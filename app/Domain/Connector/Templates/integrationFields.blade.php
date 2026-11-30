@@ -65,6 +65,10 @@
         <p class="lt-lead">{{ __('text.integration_match_fields') }} {{ $countText }}</p>
 
         <form id="import-fields-form" method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}">
+            {{-- The upload and entity this page is for: if another tab changes them, nothing is checked. --}}
+            @foreach (($importContext ?? []) as $name => $value)
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}" />
+            @endforeach
 
             @if (!empty($importProjects))
                 <div class="lt-import-question">
