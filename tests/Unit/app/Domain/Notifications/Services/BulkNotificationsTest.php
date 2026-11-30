@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Notifications\Services;
 use Leantime\Core\Language;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\BulkNotifications;
+use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Events\TicketAssigned;
@@ -21,12 +22,16 @@ class BulkNotificationsTest extends TestCase
     /** @var array<int, Notification> Notifications that were sent. */
     private array $sent = [];
 
+    /** @var array<int, array{0: int, 1: string, 2: int}> notifyBatchMention() calls: person, message, project. */
+    private array $mentionNotices = [];
+
     /** @var array<int, array<int, int>> Ticket ids of each stored-people lookup. */
     private array $peopleLookups = [];
 
     private function bulk(string $actor = 'Ada', ?string $projectName = null): BulkNotifications
     {
         $this->sent = [];
+        $this->mentionNotices = [];
         session(['userdata.id' => 1, 'userdata.name' => $actor]);
 
         return new BulkNotifications(
@@ -56,6 +61,11 @@ class BulkNotificationsTest extends TestCase
                     $this->peopleLookups[] = $ticketIds;
 
                     return array_intersect_key([6 => [12, 13]], array_flip($ticketIds));
+                },
+            ]),
+            $this->make(NotificationService::class, [
+                'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId) {
+                    $this->mentionNotices[] = [$userId, $message, $projectId];
                 },
             ]),
         );
@@ -138,6 +148,41 @@ class BulkNotificationsTest extends TestCase
             BulkNotifications::record($this->saved(3, 3));
         });
         $this->assertSame('email_notifications.import_todo_subject|Ada|1|Project 9', $this->sent[0]->subject);
+    }
+
+    public function test_mentioned_people_get_the_summary_and_one_notice_for_the_batch(): void
+    {
+        $bulk = $this->bulk();
+        $mention = fn (int $userId) => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
+
+        $bulk->hold(function () use ($mention) {
+            BulkNotifications::record($this->saved(1, 3, extra: ['description' => $mention(8)]));
+            BulkNotifications::record($this->saved(2, 4, extra: ['description' => $mention(8).$mention(9)]));
+            // Done, so no summary for it, but Eve was still mentioned.
+            BulkNotifications::record($this->saved(3, 0, extra: ['description' => $mention(8)]));
+            // Mentioning yourself is no news.
+            BulkNotifications::record($this->saved(4, 3, extra: ['description' => $mention(1)]));
+        });
+
+        $summary = $this->sent[0];
+        $this->assertContains(8, $summary->involvedUserIds, 'a mentioned person gets the summary even with "My work"');
+        $this->assertContains(9, $summary->entity['collaborators'], 'and passes every filter');
+        $this->assertSame([
+            [8, 'email_notifications.import_mentioned|Ada|3|Project 9', 9],
+            [9, 'email_notifications.import_mentioned_one|Ada|1|Project 9', 9],
+        ], $this->mentionNotices, 'one notice per person, counting every to-do that mentions them');
+    }
+
+    public function test_a_batch_of_done_items_still_tells_the_people_mentioned(): void
+    {
+        $bulk = $this->bulk();
+
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 0, extra: ['description' => '<a data-tagged-user-id="8">@Eve</a>']));
+        }, BulkNotifications::ADDED);
+
+        $this->assertSame([], $this->sent);
+        $this->assertSame([[8, 'email_notifications.bulk_added_mentioned_one|Ada|1|Project 9', 9]], $this->mentionNotices);
     }
 
     public function test_an_import_of_only_done_or_archived_items_sends_nothing(): void

@@ -5,6 +5,7 @@ namespace Leantime\Domain\Notifications\Services;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Domain\Notifications\Models\Notification;
+use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Events\TicketAssigned;
@@ -30,6 +31,9 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
  *
  * Only to-do (module 'tickets') notifications are held; others are sent as usual.
  *
+ * People mentioned in the items count as involved in the summary, and each gets one "mentioned
+ * you" notice for the batch (Notifications::notifyBatchMention()) instead of one per item.
+ *
  * Used by the import, and by the MCP bulkAddTasks tool when an assistant adds a batch of to-dos.
  * Nothing else holds notifications: edits in the app, bulk edits and single changes send theirs
  * as before.
@@ -52,7 +56,7 @@ class BulkNotifications
      * What was saved while held, per item. An item counts once, in the project it was last
      * saved into: two rows that move one item to different projects don't count it in both.
      *
-     * @var array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, peopleKnown: bool}>
+     * @var array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, mentioned: array<int, int>, peopleKnown: bool}>
      */
     private static array $items = [];
 
@@ -69,6 +73,7 @@ class BulkNotifications
         private ?TicketRepository $ticketRepository = null,
         private ?LanguageCore $language = null,
         private ?ProjectRepository $projectRepository = null,
+        private ?NotificationService $notificationService = null,
     ) {}
 
     /**
@@ -145,6 +150,9 @@ class BulkNotifications
             // summary is sent.
             'people' => array_values(array_unique(array_merge($known['people'] ?? [], self::ids([$entity['editorId'] ?? null, $entity['userId'] ?? null]), $collaborators))),
             'collaborators' => array_values(array_unique(array_merge($known['collaborators'] ?? [], $collaborators))),
+            // People mentioned in the description: the summary reaches them, and each gets one
+            // "mentioned you" notice for the batch instead of one per item.
+            'mentioned' => array_values(array_unique(array_merge($known['mentioned'] ?? [], ProjectService::mentionedUserIds($notification)))),
             'peopleKnown' => ($known['peopleKnown'] ?? false) || (array_key_exists('editorId', $entity) && array_key_exists('userId', $entity)),
         ];
 
@@ -187,6 +195,7 @@ class BulkNotifications
         $this->projectRepository ??= app()->make(ProjectRepository::class);
         $this->ticketRepository ??= app()->make(TicketRepository::class);
         $this->language ??= app()->make(LanguageCore::class);
+        $this->notificationService ??= app()->make(NotificationService::class);
 
         $byProject = [];
         foreach ($items as $itemId => $item) {
@@ -206,7 +215,7 @@ class BulkNotifications
     /**
      * Sends the summary for one project, unless every item is done or archived.
      *
-     * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, peopleKnown: bool}>  $projectItems
+     * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, mentioned: array<int, int>, peopleKnown: bool}>  $projectItems
      * @param  array<int, int>  $assignments  Item id => assignee id.
      */
     private function sendSummary(int $projectId, array $projectItems, array $assignments): void
@@ -232,6 +241,15 @@ class BulkNotifications
             $isOpen ? $openItems[$itemId] = $item : $closed++;
         }
 
+        // Names without markup: the email puts the message into its HTML as it is, while push,
+        // chat and webhooks show it as plain text (so the names aren't HTML-escaped either).
+        $actor = strip_tags((string) session('userdata.name'));
+        $projectName = strip_tags((string) $this->projectService->getProjectName($projectId));
+
+        // A mention is personal: each person mentioned gets one notice for the batch, even when
+        // every item that mentions them is done.
+        $this->sendMentionNotices($projectId, $projectItems, $actor, $projectName);
+
         $open = count($openItems);
         if ($open === 0) {
             return;
@@ -249,15 +267,14 @@ class BulkNotifications
                 $involved[] = $assignments[$itemId];
             }
             array_push($collaborators, ...$item['collaborators']);
+            // Mentioned people pass every filter, as a mention does on a single item.
+            array_push($involved, ...$item['mentioned']);
+            array_push($collaborators, ...$item['mentioned']);
         }
 
         // One item reads "1 open to-do", more "3 open to-dos".
         $allMilestones = $milestones === count($projectItems);
         $kind = $open === 1 ? ($allMilestones ? 'milestone' : 'todo') : ($allMilestones ? 'milestones' : 'todos');
-        // Names without markup: the email puts the message into its HTML as it is, while push,
-        // chat and webhooks show it as plain text (so the names aren't HTML-escaped either).
-        $actor = strip_tags((string) session('userdata.name'));
-        $projectName = strip_tags((string) $this->projectService->getProjectName($projectId));
 
         // "imported … into" for a file, "added … to" for an assistant's batch.
         $prefix = self::$reason === self::ADDED ? 'email_notifications.bulk_added_' : 'email_notifications.import_';
@@ -289,6 +306,41 @@ class BulkNotifications
         $notification->involvedUserIds = array_values(array_diff(array_unique($involved), [(int) $notification->authorId]));
 
         $this->projectService->notifyProjectUsers($notification);
+    }
+
+    /**
+     * Sends each person mentioned in the batch one notice: "Ada mentioned you in 3 imported
+     * to-dos in Website Redesign". Not to the person who imported (mentioning yourself is no
+     * news). A failed notice never stops the others or the summary.
+     *
+     * @param  array<int, array<string, mixed>>  $projectItems  The project's held items.
+     */
+    private function sendMentionNotices(int $projectId, array $projectItems, string $actor, string $projectName): void
+    {
+        $authorId = (int) (session('userdata.id') ?? 0);
+        $count = [];
+        foreach ($projectItems as $item) {
+            foreach ($item['mentioned'] ?? [] as $userId) {
+                if ((int) $userId !== $authorId) {
+                    $count[(int) $userId] = ($count[(int) $userId] ?? 0) + 1;
+                }
+            }
+        }
+
+        $prefix = self::$reason === self::ADDED ? 'email_notifications.bulk_added_mentioned' : 'email_notifications.import_mentioned';
+        foreach ($count as $userId => $items) {
+            try {
+                $this->notificationService->notifyBatchMention(
+                    $userId,
+                    sprintf($this->language->__($items === 1 ? $prefix.'_one' : $prefix), $actor, $items, $projectName),
+                    BASE_URL.'/projects/changeCurrentProject/'.$projectId,
+                    $authorId,
+                    $projectId,
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Import mention notice failed for user #'.$userId.' ('.get_class($e).')');
+            }
+        }
     }
 
     /**

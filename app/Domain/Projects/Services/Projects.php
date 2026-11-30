@@ -868,6 +868,19 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function extractMentionedUserIds(Notification $notification): array
     {
+        return self::mentionedUserIds($notification);
+    }
+
+    /**
+     * The people mentioned in a notification's item (its description, or a comment's text):
+     * the same rule for a notification sent now and for one held during an import
+     * (BulkNotifications).
+     *
+     * @param  Notification  $notification  The notification to scan for mentions.
+     * @return array<int> Mentioned user ids.
+     */
+    public static function mentionedUserIds(Notification $notification): array
+    {
         $fields = self::mentionFields((string) $notification->module);
 
         $contentToCheck = '';
@@ -901,7 +914,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        return array_unique($userIds);
+        return array_values(array_unique($userIds));
     }
 
     /**
