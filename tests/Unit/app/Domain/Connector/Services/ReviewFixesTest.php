@@ -83,6 +83,33 @@ class ReviewFixesTest extends TestCase
         $this->assertSame('', $rows[0]['Owner']);
     }
 
+    public function test_a_choice_whose_result_has_a_problem_is_offered_again_for_the_file_value(): void
+    {
+        $fixes = $this->fixes();
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        $raw = [['Owner' => 'Zed Nobody'], ['Owner' => 'Zed Nobody'], ['Owner' => 'ben@example.com']];
+        $zed = ReviewFixes::fixKey('Owner', 'Zed Nobody');
+        $applied = [$zed => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => 'ben@example.com']];
+        // Ben isn't on the project's team: rows 2 and 3 have him because of the choice, row 4 from the file.
+        $fixable = ['Owner' => ['notification.import_row_assignee_not_on_team' => ['ben@example.com' => [2, 3, 4]]]];
+
+        $choices = $fixes->choices('tickets', $fields, $raw, $fixable, $applied, ['editorId' => ['name' => 'Assigned To']]);
+        $open = array_column($choices['open'], null, 'label');
+
+        $this->assertSame(['"Zed Nobody" in Assigned To', '"ben@example.com" in Assigned To'], array_keys($open));
+        $this->assertSame([$zed, 'Zed Nobody', 2], [$open['"Zed Nobody" in Assigned To']['key'], $open['"Zed Nobody" in Assigned To']['from'], $open['"Zed Nobody" in Assigned To']['rows']]);
+        $this->assertSame(1, $open['"ben@example.com" in Assigned To']['rows']);
+        $this->assertTrue($choices['applied'][0]['replaced']);
+
+        // A new choice replaces the earlier one; one left at Choose… keeps it.
+        $posted = ['fixes' => [$zed => $applied[$zed]]];
+        $this->assertSame('chloe@example.com', $fixes->fromRequest($posted + ['choose' => [$zed => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => 'chloe@example.com']]])[$zed]['to']);
+        $this->assertSame('ben@example.com', $fixes->fromRequest($posted + ['choose' => [$zed => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => '']]])[$zed]['to']);
+
+        $rows = $fixes->apply($raw, $fixes->fromRequest($posted + ['choose' => [$zed => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => 'chloe@example.com']]]));
+        $this->assertSame(['chloe@example.com', 'chloe@example.com', 'ben@example.com'], array_column($rows, 'Owner'));
+    }
+
     public function test_choices_are_offered_per_problem_value_and_for_empty_assignees_and_due_dates(): void
     {
         $fields = [
