@@ -97,8 +97,8 @@ class ReviewTable
                 $cellProblems = $rowProblems[$column['source']] ?? [];
                 $cell = $column['notInFile'] !== null
                     ? $this->notInFileCell($column, $reviewed, $isUpdate)
-                    : ($resolve && $cellProblems === []
-                    ? $this->resolvedCell($column, $raw, $reviewed, $isUpdate)
+                    : ($resolve
+                    ? ($cellProblems === [] ? $this->resolvedCell($column, $raw, $reviewed, $isUpdate) : $this->problemCell($column, $raw, $reviewed))
                     : $this->plainCell((string) ($raw[$column['source']] ?? '')));
                 $cell['problems'] = $cellProblems;
                 $cells[] = $cell;
@@ -136,6 +136,28 @@ class ReviewTable
     private function plainCell(string $value): array
     {
         return ['value' => trim($value), 'note' => null, 'problems' => [], 'muted' => false, 'userId' => null];
+    }
+
+    /**
+     * A to-do or milestone value with a problem, as the review read it: the file's value, or what
+     * a choice on the check step put there, with the file's value as a note. The problem is about
+     * the value that was read.
+     *
+     * @param  array{source: string, field: string, name: string}  $column
+     * @param  array<string, mixed>  $raw  The row as in the file.
+     * @param  array<string, mixed>  $reviewed  The row as the review read it.
+     * @return array{value: string, note: ?string, problems: array<int, string>, muted: bool, userId: ?int}
+     */
+    private function problemCell(array $column, array $raw, array $reviewed): array
+    {
+        $inFile = trim((string) ($raw[$column['source']] ?? ''));
+        $read = $reviewed[$column['source']] ?? $inFile;
+        $read = is_scalar($read) ? trim((string) $read) : $inFile;
+        if ($read === $inFile || $read === ReviewFixes::EMPTY) {
+            return $this->plainCell($inFile);
+        }
+
+        return ['note' => $this->inFileNote($inFile, $read)] + $this->plainCell($read);
     }
 
     /**

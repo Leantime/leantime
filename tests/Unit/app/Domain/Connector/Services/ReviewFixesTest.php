@@ -100,6 +100,8 @@ class ReviewFixesTest extends TestCase
         $this->assertSame([$zed, 'Zed Nobody', 2], [$open['"Zed Nobody" in Assigned To']['key'], $open['"Zed Nobody" in Assigned To']['from'], $open['"Zed Nobody" in Assigned To']['rows']]);
         $this->assertSame(1, $open['"ben@example.com" in Assigned To']['rows']);
         $this->assertTrue($choices['applied'][0]['replaced']);
+        $this->assertSame('Ben Ortiz', $open['"Zed Nobody" in Assigned To']['chosen'], 'the choice says what was chosen before');
+        $this->assertNull($open['"ben@example.com" in Assigned To']['chosen']);
 
         // A new choice replaces the earlier one; one left at Choose… keeps it.
         $posted = ['fixes' => [$zed => $applied[$zed]]];

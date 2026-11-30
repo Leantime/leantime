@@ -110,7 +110,7 @@
                     <input type="hidden" name="choose[{{ $choice['key'] }}][column]" value="{{ $choice['column'] }}" />
                     <input type="hidden" name="choose[{{ $choice['key'] }}][from]" value="{{ $choice['from'] }}" />
                     <x-global::forms.field layout="inline" :labelWidth="300" for="fix-{{ $choice['key'] }}" :label="$choice['label']"
-                        :help="sprintf(__($choice['rows'] === 1 ? 'text.import_fix_rows_one' : 'text.import_fix_rows'), number_format($choice['rows']))">
+                        :help="sprintf(__($choice['rows'] === 1 ? 'text.import_fix_rows_one' : 'text.import_fix_rows'), number_format($choice['rows'])).($choice['chosen'] !== null ? ' · '.sprintf(__('text.import_fix_chosen'), $choice['chosen']) : '')">
                         @if ($choice['kind'] === 'date')
                             <x-global::forms.date-picker name="choose[{{ $choice['key'] }}][to]" id="fix-{{ $choice['key'] }}" />
                         @else

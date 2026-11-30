@@ -116,7 +116,7 @@ class ReviewFixes
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
      * @param  array<string, array{column: string, from: string, to: string}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>}>, applied: array<int, array{key: string, column: string, from: string, to: string, label: string, toLabel: string, replaced: bool}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, chosen: ?string}>, applied: array<int, array{key: string, column: string, from: string, to: string, label: string, toLabel: string, replaced: bool}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -178,15 +178,19 @@ class ReviewFixes
                 'dateToFinish' => 'date',
                 default => '',
             };
+            $toLabel = $fix['to'] === self::EMPTY
+                ? $this->language->__('label.import_fix_unassigned')
+                : ($this->options($kind)[$fix['to']] ?? $fix['to']);
             $appliedList[] = $fix + [
                 'key' => $key,
                 // Being chosen again above, because what was chosen has a problem.
                 'replaced' => isset($open[$key]),
                 'label' => $this->label($fix['from'], $leantimeFields[$field]['name'] ?? $fix['column']),
-                'toLabel' => $fix['to'] === self::EMPTY
-                    ? $this->language->__('label.import_fix_unassigned')
-                    : ($this->options($kind)[$fix['to']] ?? $fix['to']),
+                'toLabel' => $toLabel,
             ];
+            if (isset($open[$key])) {
+                $open[$key]['chosen'] = $toLabel;
+            }
         }
 
         return ['open' => array_values($open), 'applied' => $appliedList];
@@ -203,7 +207,7 @@ class ReviewFixes
     /**
      * One choice to offer.
      *
-     * @return array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>}
+     * @return array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, chosen: ?string}
      */
     private function choice(string $key, string $column, string $from, string $kind, int $rows, string $fieldName): array
     {
@@ -221,6 +225,8 @@ class ReviewFixes
             'rows' => $rows,
             'kind' => $kind,
             'options' => $options,
+            // What was chosen before, when this choice replaces it.
+            'chosen' => null,
         ];
     }
 
