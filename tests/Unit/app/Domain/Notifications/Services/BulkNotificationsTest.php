@@ -121,6 +121,25 @@ class BulkNotificationsTest extends TestCase
         }
     }
 
+    public function test_a_batch_an_assistant_added_is_worded_as_added_and_an_import_after_it_as_imported(): void
+    {
+        $bulk = $this->bulk();
+
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 3));
+            BulkNotifications::record($this->saved(2, 4));
+        }, BulkNotifications::ADDED);
+
+        $this->assertSame('email_notifications.bulk_added_todos_subject|Ada|2|Project 9', $this->sent[0]->subject);
+        $this->assertSame(BulkNotifications::ADDED, $this->sent[0]->action);
+
+        $this->sent = [];
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(3, 3));
+        });
+        $this->assertSame('email_notifications.import_todo_subject|Ada|1|Project 9', $this->sent[0]->subject);
+    }
+
     public function test_an_import_of_only_done_or_archived_items_sends_nothing(): void
     {
         $bulk = $this->bulk();
