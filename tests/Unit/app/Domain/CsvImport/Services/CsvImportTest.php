@@ -119,7 +119,7 @@ class CsvImportTest extends TestCase
     {
         // JSON-RPC only calls methods marked @api; these have no permission check of their own,
         // so they stay internal to the import pages, which check connector.manage.
-        foreach (['currentTable', 'rereadUpload'] as $method) {
+        foreach (['currentTable', 'processUpload', 'rereadUpload'] as $method) {
             $doc = (string) (new \ReflectionMethod(\Leantime\Domain\CsvImport\Services\CsvImport::class, $method))->getDocComment();
             $this->assertDoesNotMatchRegularExpression('/^\s*\*\s*@api\b/m', $doc, $method.' must not be callable over JSON-RPC');
         }
