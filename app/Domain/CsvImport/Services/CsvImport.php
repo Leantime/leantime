@@ -148,7 +148,9 @@ class CsvImport extends Provider implements ProviderIntegration
      * Any format FileReader reads works: CSV, TSV, text and Excel (.xlsx). The upload replaces
      * the session's previous one.
      *
-     * @api
+     * Not exposed over JSON-RPC: it has no permission check of its own, and only the upload
+     * page, which checks connector.manage, calls it. (It was marked @api before, but a JSON-RPC
+     * call can't send an uploaded file, so no API client could have used it.)
      *
      * @param  UploadedFile  $file  The uploaded file.
      * @return int The id of the created integration record.
