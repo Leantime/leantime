@@ -151,6 +151,17 @@ class CsvImport extends Provider implements ProviderIntegration
     }
 
     /**
+     * The id of the session's current upload, or null. The import pages send it along, so a page
+     * built for an earlier upload (another tab uploaded since) checks nothing.
+     */
+    public function currentUploadId(): ?string
+    {
+        $id = session(self::SESSION_FILE);
+
+        return ImportFiles::isId($id) ? (string) $id : null;
+    }
+
+    /**
      * The table of the current upload, or null when there is none (or it was cleaned up).
      *
      * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.

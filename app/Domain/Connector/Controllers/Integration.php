@@ -170,6 +170,8 @@ class Integration extends Controller
         $this->tpl->assign('providerFields', $providerFields);
         $this->tpl->assign('examples', $this->firstValues($provider, $providerFields));
         $this->tpl->assign('entity', $entity);
+        // Sent back with the matching and every check-step choice: see pageIsCurrent().
+        $this->tpl->assign('importContext', $this->importContext($provider, $entity));
         $this->tpl->assign('entityName', $this->integrationService->getAvailableEntities()[$entity]['name'] ?? $entity);
         $this->tpl->assign('guide', $this->connectorService->getEntityGuide($entity));
 
@@ -203,6 +205,14 @@ class Integration extends Controller
         $fields = $this->connectorService->getFieldMappings($params);
         $projectId = is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null;
         $entity = (string) session('currentImportEntity');
+
+        // A page built for another upload or entity (changed in another tab since) checks nothing.
+        if (! $this->pageIsCurrent($params, $provider, $entity)) {
+            $this->tpl->setNotification($this->language->__('notification.import_changed_in_other_tab'), 'error');
+
+            return Frontcontroller::redirect($provider->stepUrl('connect'));
+        }
+
         // Matched for the person from a preset: its value translations start as choices they can undo.
         if (! empty($params['presetId']) && ! isset($params['fixes'])) {
             $params['fixes'] = $this->importReview->presetChoices($this->presets->all()[(string) $params['presetId']] ?? null, $fields, $values);
@@ -220,7 +230,7 @@ class Integration extends Controller
         // The matching is sent again with the choices, so the check runs on the same columns.
         $this->tpl->assign('matchParams', array_filter(
             $params,
-            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore'], true)),
+            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importUpload', 'importEntity'], true)),
             ARRAY_FILTER_USE_BOTH
         ));
         $this->tpl->assign('importedBefore', array_keys($review['importedBefore']));
@@ -229,6 +239,37 @@ class Integration extends Controller
         $this->tpl->assign('importToken', $review['undecided'] ? '' : $this->integrationService->getCachedImportToken());
 
         return $this->tpl->display('connector.integrationImport');
+    }
+
+    /**
+     * What an import page was built for: the upload (when the provider has one) and the entity.
+     *
+     * @return array{importUpload: string, importEntity: string}
+     */
+    private function importContext(object $provider, string $entity): array
+    {
+        $upload = method_exists($provider, 'currentUploadId') ? (string) ($provider->currentUploadId() ?? '') : '';
+
+        return ['importUpload' => $upload, 'importEntity' => $entity];
+    }
+
+    /**
+     * Whether a posted page was built for the session's current upload and entity. The upload
+     * and entity live in the session, so another tab that uploads a file or picks another
+     * entity changes them for every tab; a page of the earlier one must not check the newer
+     * file with its own matching. A post without them (an older page) counts as current.
+     *
+     * @param  array<string, mixed>  $params  The posted form.
+     */
+    private function pageIsCurrent(array $params, object $provider, string $entity): bool
+    {
+        foreach ($this->importContext($provider, $entity) as $name => $value) {
+            if (isset($params[$name]) && (string) $params[$name] !== $value) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
