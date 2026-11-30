@@ -55,7 +55,9 @@ class ReviewTable
         $columns = array_map(fn (array $match) => [
             'source' => (string) $match['sourceField'],
             'field' => (string) $match['leantimeField'],
-            'name' => (string) ($leantimeFields[$match['leantimeField']]['name'] ?? $match['leantimeField']),
+            'name' => $match['leantimeField'] === Connector::KEEP_IN_DESCRIPTION
+                ? $this->language->__('label.import_keep_in_description')
+                : (string) ($leantimeFields[$match['leantimeField']]['name'] ?? $match['leantimeField']),
             'notInFile' => null,
         ], array_values($fields));
 

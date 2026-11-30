@@ -929,4 +929,38 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertCount(1, $flags);
         $this->assertSame(['4' => [4]], $connector->reviewProblems($flags)['fixable']['Custom field (Story Points)']['notification.import_row_invalid_effort'], 'an effort Leantime has no size for is a choice');
     }
+
+    public function test_columns_kept_in_the_description_are_added_once_and_escaped(): void
+    {
+        $this->texts = ['text.import_kept_heading' => 'From the import file'];
+        $stored = $this->ticket(12, 'task');
+        $stored->description = '<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Old</p>';
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => (int) $id === 12 ? $stored : false], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Custom field (Team)', 'leantimeField' => Connector::KEEP_IN_DESCRIPTION],
+            ['sourceField' => 'Sprint', 'leantimeField' => Connector::KEEP_IN_DESCRIPTION],
+        ];
+        $this->assertSame([], $connector->parseValues($fields, [
+            ['ID' => '', 'Summary' => 'New', 'Project' => 'Website', 'Custom field (Team)' => 'R&D <b>core</b>', 'Sprint' => 'Sprint 4'],
+            ['ID' => '12', 'Summary' => 'Again', 'Project' => 'Website', 'Custom field (Team)' => 'Platform', 'Sprint' => ''],
+        ], 'tickets'));
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
+
+        $this->assertSame('add', $calls[0][0]);
+        $this->assertSame('<p><strong>From the import file</strong></p><p><strong>Team:</strong> R&amp;D &lt;b&gt;core&lt;/b&gt;</p><p><strong>Sprint:</strong> Sprint 4</p>', $calls[0][1]['description']);
+        $this->assertArrayNotHasKey(Connector::KEEP_IN_DESCRIPTION, $calls[0][1]);
+
+        // An update keeps what was written in Leantime and replaces the lines a former import added.
+        $this->assertSame('update', $calls[1][0]);
+        $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p>', $calls[1][1]['description']);
+    }
 }

@@ -180,6 +180,8 @@ class Integration extends Controller
         $this->tpl->assign('suggested', $suggest ? $this->presets->suggest(array_map('strval', $providerFields), $this->integrationService->getEntityFields($entity), $preset, $entity) : null);
         $this->tpl->assign('leftovers', array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])));
         $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
+        // To-dos and milestones have a description to keep columns in that match no field.
+        $this->tpl->assign('canKeepInDescription', in_array($entity, ['tickets', 'milestones'], true));
         // Rows without a project of their own go into the project chosen here (nothing is pre-selected).
         $this->tpl->assign('importProjects', in_array($entity, self::PROJECT_ENTITIES, true) ? $this->projectsByName() : []);
 

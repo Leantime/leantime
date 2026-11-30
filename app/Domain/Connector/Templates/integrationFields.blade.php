@@ -155,6 +155,10 @@
                                 @foreach ($leantimeFields as $key => $field)
                                     <option value="{{ $heading }}|{{ $key }}" @if (($matchedField[$heading] ?? null) === $key) selected @endif>{{ $field['name'] }}</option>
                                 @endforeach
+                                {{-- Not a field: the column's values go to the end of the description, so nothing is lost. --}}
+                                @if ($canKeepInDescription ?? false)
+                                    <option value="{{ $heading }}|{{ \Leantime\Domain\Connector\Services\Connector::KEEP_IN_DESCRIPTION }}" @if (($matchedField[$heading] ?? null) === \Leantime\Domain\Connector\Services\Connector::KEEP_IN_DESCRIPTION) selected @endif>{{ __('label.import_keep_in_description') }}</option>
+                                @endif
                             </x-global::forms.select>
                         </td>
                     </tr>

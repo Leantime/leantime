@@ -27,6 +27,12 @@ class Connector
     /** Leantime fields several columns can be mapped to; their values are combined. */
     private const MULTI_COLUMN_FIELDS = ['tags'];
 
+    /**
+     * "Keep in the description" on the matching step: the column isn't a field, its values are
+     * added to the end of each to-do's or milestone's description, one line per column.
+     */
+    public const KEEP_IN_DESCRIPTION = 'keepInDescription';
+
     /** @var array<int|string, int> Spreadsheet row number per record index of the rows being handled. */
     private array $sheetRows = [];
 
@@ -262,7 +268,7 @@ class Connector
 
         $flags = [];
         foreach ($columns as $leantimeField => $sourceFields) {
-            if (count($sourceFields) > 1 && ! in_array($leantimeField, self::MULTI_COLUMN_FIELDS, true)) {
+            if (count($sourceFields) > 1 && ! in_array($leantimeField, [...self::MULTI_COLUMN_FIELDS, self::KEEP_IN_DESCRIPTION], true)) {
                 $flags[] = sprintf(
                     $this->language->__('notification.import_mapped_twice'),
                     $fieldNames[$leantimeField]['name'] ?? $leantimeField,
@@ -702,7 +708,7 @@ class Connector
         $result = new ImportResult;
 
         foreach ($finalValues as $index => $row) {
-            $ticket = $this->mapRow($finalMappings, $row);
+            $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
 
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
@@ -981,7 +987,7 @@ class Connector
         $result = new ImportResult;
 
         foreach ($finalValues as $index => $row) {
-            $ticket = $this->mapRow($finalMappings, $row);
+            $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
             foreach (['editorId', 'projectId'] as $key) {
@@ -1034,6 +1040,14 @@ class Connector
             $field = $finalMappings[$i + 1];
             $cell = $row[$finalMappings[$i]] ?? '';
 
+            if ($field === self::KEEP_IN_DESCRIPTION) {
+                if (trim((string) $cell) !== '') {
+                    $values[self::KEEP_IN_DESCRIPTION][] = [(string) $finalMappings[$i], trim((string) $cell)];
+                }
+
+                continue;
+            }
+
             // Several columns mapped to Tags (Jira's repeated Labels) are combined.
             if (in_array($field, self::MULTI_COLUMN_FIELDS, true) && isset($values[$field])) {
                 $values[$field] = implode(',', array_filter([trim((string) $values[$field]), trim((string) $cell)], fn ($v) => $v !== ''));
@@ -1045,6 +1059,48 @@ class Connector
         }
 
         return $values;
+    }
+
+    /**
+     * Adds the values of the columns kept in the description to the end of it, under "From the
+     * import file", one line per column ("Team: Platform"). An update without a Description
+     * column adds them to the stored description, and a re-import replaces the lines it added
+     * before instead of adding them twice.
+     *
+     * @param  array<string, mixed>  $ticket  A mapped row; its kept columns are removed.
+     * @return array<string, mixed>
+     */
+    private function withKeptColumns(array $ticket): array
+    {
+        $kept = (array) ($ticket[self::KEEP_IN_DESCRIPTION] ?? []);
+        unset($ticket[self::KEEP_IN_DESCRIPTION]);
+        if ($kept === []) {
+            return $ticket;
+        }
+
+        $heading = '<p><strong>'.e($this->language->__('text.import_kept_heading')).'</strong></p>';
+        $lines = '';
+        foreach ($kept as [$column, $value]) {
+            // Jira names its custom fields "Custom field (Team)": the line says "Team".
+            $name = preg_replace('/^custom field \((.+)\)$/i', '$1', trim((string) $column)) ?? (string) $column;
+            $lines .= '<p><strong>'.e($name).':</strong> '.e((string) $value).'</p>';
+        }
+
+        if (array_key_exists('description', $ticket)) {
+            $description = (string) $ticket['description'];
+        } elseif (isset($ticket['id']) && is_numeric($ticket['id']) && ($stored = $this->ticketService->getTicket((int) $ticket['id']))) {
+            $description = (string) ($stored->description ?? '');
+        } else {
+            $description = '';
+        }
+
+        $previous = strpos($description, $heading);
+        if ($previous !== false) {
+            $description = substr($description, 0, $previous);
+        }
+        $ticket['description'] = rtrim($description).$heading.$lines;
+
+        return $ticket;
     }
 
     /**
