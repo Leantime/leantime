@@ -208,7 +208,11 @@ class Integration extends Controller
 
         // Choices from the check step change every row with the same value; the file stays as it is.
         $fixes = $this->reviewFixes->fromRequest($params);
-        $flags = $this->connectorService->parseValues($fields, $this->reviewFixes->apply($values, $fixes), $entity, $projectId);
+        // Time columns of a known export (Jira's estimates, in seconds) are read as hours. The
+        // check table still shows the file's value under each one.
+        $headings = array_values(array_diff(array_map('strval', array_keys((array) (reset($values) ?: []))), [Connector::ROW_KEY]));
+        $inHours = $this->presets->inHours($this->presets->recognise($headings, $entity), $this->reviewFixes->apply($values, $fixes));
+        $flags = $this->connectorService->parseValues($fields, $inHours, $entity, $projectId);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connectorService->reviewProblems($flags);
         $leantimeFields = $this->integrationService->getEntityFields($entity);

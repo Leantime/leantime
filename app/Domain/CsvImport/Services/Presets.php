@@ -196,6 +196,35 @@ class Presets
     }
 
     /**
+     * The rows with the preset's time columns read as hours: Jira exports estimates in seconds
+     * (8 hours = 28800). Cells that aren't a number are left for the review to flag.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function inHours(?array $preset, array $rows): array
+    {
+        $seconds = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['seconds'] ?? []));
+        if ($seconds === []) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            foreach ($row as $heading => $value) {
+                $cell = trim((string) $value);
+                if ($cell === '' || ! is_numeric($cell) || ! in_array(mb_strtolower(self::baseHeading((string) $heading)), $seconds, true)) {
+                    continue;
+                }
+                $row[$heading] = rtrim(rtrim(number_format((float) $cell / 3600, 2, '.', ''), '0'), '.');
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
      * A heading without the reader's numbering of repeated headings: "Labels (2)" → "Labels".
      */
     public static function baseHeading(string $heading): string

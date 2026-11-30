@@ -28,6 +28,7 @@ class ReviewFixes
         'notification.import_row_project_empty' => 'project',
         'notification.import_row_invalid_priority' => 'priority',
         'notification.import_row_invalid_type' => 'type',
+        'notification.import_row_invalid_effort' => 'effort',
         Connector::UNKNOWN_STATUS => 'status',
     ];
 
@@ -174,6 +175,7 @@ class ReviewFixes
                 'projectName' => 'project',
                 'priority' => 'priority',
                 'type' => 'type',
+                'storypoints' => 'effort',
                 'status' => 'status',
                 'dateToFinish' => 'date',
                 default => '',
@@ -271,6 +273,11 @@ class ReviewFixes
             case 'priority':
                 foreach ($this->ticketService->getPriorityLabels() as $number => $label) {
                     $options[(string) $number] = (string) $label;
+                }
+                break;
+            case 'effort':
+                foreach ($this->ticketService->getEffortLabels() as $points => $label) {
+                    $options[(string) $points] = (string) $label;
                 }
                 break;
             case 'type':

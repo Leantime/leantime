@@ -190,6 +190,7 @@ class Connector
         'notification.import_row_project_empty',
         'notification.import_row_invalid_priority',
         'notification.import_row_invalid_type',
+        'notification.import_row_invalid_effort',
     ];
 
     /** @var array<int|string, array<string, mixed>> The rows as the last review read them (ids resolved, values normalised). */
@@ -404,6 +405,11 @@ class Connector
             $validStorypoints = array_map('strval', array_keys($this->ticketService->getEffortLabels()));
             foreach ($values as $index => $effortRow) {
                 $storypoints = trim((string) ($effortRow[$matchingStorypointsField] ?? ''));
+                // Number fields come as "3.0" from Jira: read them as the effort they are.
+                if (is_numeric($storypoints)) {
+                    $storypoints = (string) (0 + $storypoints);
+                    $values[$index][$matchingStorypointsField] = $storypoints;
+                }
                 if ($storypoints !== '' && ! in_array($storypoints, $validStorypoints, true)) {
                     $flags[] = $this->cellFlag($matchingStorypointsField, 'notification.import_row_invalid_effort', $this->rowNumber($index), $storypoints, implode(', ', $validStorypoints));
                 }

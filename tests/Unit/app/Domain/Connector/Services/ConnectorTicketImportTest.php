@@ -902,4 +902,31 @@ class ConnectorTicketImportTest extends TestCase
         $connector->parseValues($fields, [['Summary' => 'B', 'Project' => 'Website', 'Status' => 'kind:inprogress']], 'tickets');
         $this->assertSame([7], array_column($connector->reviewedValues(), 'status'));
     }
+
+    public function test_story_points_written_as_decimals_are_read_and_others_are_a_choice(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getEffortLabels' => fn () => ['0.5' => '< 2min', '1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L', '8' => 'XL', '13' => 'XXL'],
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Custom field (Story Points)', 'leantimeField' => 'storypoints'],
+        ];
+        $flags = $connector->parseValues($fields, [
+            ['Summary' => 'A', 'Project' => 'Website', 'Custom field (Story Points)' => '3.0'],
+            ['Summary' => 'B', 'Project' => 'Website', 'Custom field (Story Points)' => '0.5'],
+            ['Summary' => 'C', 'Project' => 'Website', 'Custom field (Story Points)' => '4'],
+        ], 'tickets');
+
+        $this->assertSame(['3', '0.5', '4'], array_column($connector->reviewedValues(), 'Custom field (Story Points)'), 'Jira writes number fields as 3.0');
+        $this->assertCount(1, $flags);
+        $this->assertSame(['4' => [4]], $connector->reviewProblems($flags)['fixable']['Custom field (Story Points)']['notification.import_row_invalid_effort'], 'an effort Leantime has no size for is a choice');
+    }
 }

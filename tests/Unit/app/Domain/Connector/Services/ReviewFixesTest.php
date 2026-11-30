@@ -26,6 +26,7 @@ class ReviewFixesTest extends TestCase
             $this->make(Tickets::class, [
                 'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High'],
                 'getTicketTypes' => fn () => ['task', 'subtask', 'story', 'bug'],
+                'getEffortLabels' => fn () => ['1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L'],
             ]),
             $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
                 'label.import_fix_value' => '"%1$s" in %2$s',
@@ -145,5 +146,16 @@ class ReviewFixesTest extends TestCase
         $choices = $this->fixes()->choices('tickets', $fields, $raw, [], [ReviewFixes::fixKey('Due', '') => $applied['k']], $names);
         $this->assertSame(['Empty Assigned To'], array_column($choices['open'], 'label'));
         $this->assertSame(['Empty Due Date', '12/24/2026'], [$choices['applied'][0]['label'], $choices['applied'][0]['toLabel']]);
+    }
+
+    public function test_an_effort_leantime_has_no_size_for_is_a_choice_of_sizes(): void
+    {
+        $fields = [['sourceField' => 'Story Points', 'leantimeField' => 'storypoints']];
+        $fixable = ['Story Points' => ['notification.import_row_invalid_effort' => ['4' => [2, 3]]]];
+
+        $choices = $this->fixes()->choices('tickets', $fields, [['Story Points' => '4'], ['Story Points' => '4']], $fixable, [], ['storypoints' => ['name' => 'Effort']]);
+
+        $this->assertSame('"4" in Effort', $choices['open'][0]['label']);
+        $this->assertSame(['1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L'], $choices['open'][0]['options']);
     }
 }

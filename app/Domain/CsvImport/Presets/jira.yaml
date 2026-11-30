@@ -23,6 +23,19 @@ columns:
   Due date: dateToFinish
   Due Date: dateToFinish
   Labels: tags
+  # Jira keeps these as custom fields; Leantime has a field of its own for each.
+  # Effort's sizes are story points (1 XS, 2 S, 3 M, 5 L, 8 XL, 13 XXL).
+  Custom field (Story Points): storypoints
+  Custom field (Story point estimate): storypoints
+  Original Estimate: planHours
+  Remaining Estimate: hourRemaining
+  Custom field (Start date): editFrom
+  Components: tags
+  Component/s: tags
+
+# Time columns Jira exports in seconds (8 hours = 28800). They are read as hours, so the check
+# step shows "8 h" with "28800 in your file" under it.
+seconds: [Original Estimate, Remaining Estimate]
 
 # Cell value => Leantime value, per field (case-insensitive). Statuses go to a kind of status
 # (new, inprogress, done): the import uses the project's own status of that kind. Each
@@ -49,4 +62,4 @@ values:
 
 # Columns Jira exports that the import doesn't use yet, so the matching step can say why.
 # Created isn't here as a column: a new to-do's creation date is always the day it is imported.
-leftovers: [Issue key, Issue id, Sprint, Reporter, Creator, Created, Updated, Resolved, Original estimate, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Components]
+leftovers: [Issue key, Issue id, Sprint, Reporter, Creator, Created, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Custom field (Epic Link), Custom field (Rank)]

@@ -20,6 +20,7 @@ class PresetsTest extends TestCase
         'type' => ['name' => 'Type'], 'editorId' => ['name' => 'Assigned To'], 'priority' => ['name' => 'Priority'],
         'date' => ['name' => 'Created On'], 'dateToFinish' => ['name' => 'Due Date'], 'status' => ['name' => 'Status'],
         'tags' => ['name' => 'Tags'], 'projectName' => ['name' => 'Project'], 'planHours' => ['name' => 'Planned Hours'],
+        'storypoints' => ['name' => 'Effort'], 'hourRemaining' => ['name' => 'Hours Left'], 'editFrom' => ['name' => 'Work Start'],
     ];
 
     public function test_a_jira_export_is_recognised_and_a_plain_sheet_is_not(): void
@@ -91,5 +92,25 @@ class PresetsTest extends TestCase
         $this->assertNotContains('Waiting for customer', array_column($choices, 'from'), 'a value the preset doesn\'t know is left for the check step');
         $this->assertNotContains('Medium', array_column($choices, 'from'), 'a value Leantime reads already needs no translation');
         $this->assertNotContains('Story', array_column($choices, 'from'));
+    }
+
+    public function test_jira_custom_fields_with_a_leantime_field_are_matched_and_estimates_read_as_hours(): void
+    {
+        $presets = new Presets;
+        $headings = array_merge(self::JIRA, ['Custom field (Story Points)', 'Original Estimate', 'Remaining Estimate', 'Custom field (Start date)', 'Components', 'Components (2)', 'Custom field (Team)']);
+        $jira = $presets->recognise($headings);
+
+        $suggested = $presets->suggest($headings, self::FIELDS, $jira, 'tickets');
+        $this->assertSame('storypoints', $suggested['Custom field (Story Points)']);
+        $this->assertSame('planHours', $suggested['Original Estimate']);
+        $this->assertSame('hourRemaining', $suggested['Remaining Estimate']);
+        $this->assertSame('editFrom', $suggested['Custom field (Start date)']);
+        $this->assertSame(['tags', 'tags'], [$suggested['Components'], $suggested['Components (2)']]);
+        $this->assertArrayNotHasKey('Custom field (Team)', $suggested, 'a custom field Leantime has no field for is left to the person');
+
+        $rows = $presets->inHours($jira, [['Original Estimate' => '28800', 'Remaining Estimate' => '5400', 'Summary' => '3600'], ['Original Estimate' => '', 'Remaining Estimate' => 'soon']]);
+        $this->assertSame(['8', '1.5', '3600'], [$rows[0]['Original Estimate'], $rows[0]['Remaining Estimate'], $rows[0]['Summary']]);
+        $this->assertSame(['', 'soon'], [$rows[1]['Original Estimate'], $rows[1]['Remaining Estimate']], 'an empty or wrong cell is left for the review');
+        $this->assertSame([['Original Estimate' => '28800']], $presets->inHours(null, [['Original Estimate' => '28800']]), 'only a recognised export is converted');
     }
 }
