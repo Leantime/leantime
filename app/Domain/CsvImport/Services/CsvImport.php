@@ -132,7 +132,7 @@ class CsvImport extends Provider implements ProviderIntegration
     /**
      * The table of the current upload, or null when there is none (or it was cleaned up).
      *
-     * @api
+     * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.
      */
     public function currentTable(): ?ImportTable
     {
@@ -175,7 +175,8 @@ class CsvImport extends Provider implements ProviderIntegration
     /**
      * Reads the current upload again with another sheet or heading row.
      *
-     * @api
+     * Not exposed over JSON-RPC: it changes an integration record by id, and only the import
+     * pages, which check connector.manage, call it.
      *
      * @param  int  $integrationId  The upload's integration record, whose headings are updated.
      * @param  int|null  $sheetIndex  Excel sheet to read; null keeps the detected one.
