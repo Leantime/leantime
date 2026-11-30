@@ -147,11 +147,19 @@ class TableBuilder
      * The first opening row that fills at least 60% of the widest opening row with mostly
      * text. A title or "Plan name: Website" above the table fills only a cell or two.
      *
+     * The last filled row is never the guess when there are others: headings need a row under
+     * them, and a file whose only data row is taken for its headings would be rejected before
+     * the person could pick the heading row on the preview ("Title,," above "One,Ada,note").
+     *
      * @param  array<int, array<int, string>>  $grid  Cleaned rows.
      */
     private function findHeaderRow(array $grid): int
     {
-        $opening = array_slice($grid, 0, self::HEADER_SCAN_ROWS, true);
+        $candidates = $grid;
+        if (count($candidates) > 1) {
+            unset($candidates[array_key_last($candidates)]);
+        }
+        $opening = array_slice($candidates, 0, self::HEADER_SCAN_ROWS, true);
         $widest = max(array_map('count', $opening));
         $needed = max(1, (int) ceil($widest * 0.6));
 
