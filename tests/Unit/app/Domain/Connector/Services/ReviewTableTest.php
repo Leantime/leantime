@@ -100,4 +100,21 @@ class ReviewTableTest extends TestCase
         $this->assertSame(1, $table['hiddenRows']);
         $this->assertSame(['Urgent', ['Not a priority.']], [$table['rows'][0]['cells'][1]['value'], $table['rows'][0]['cells'][1]['problems']]);
     }
+
+    public function test_a_problem_after_a_choice_shows_the_chosen_value_with_the_file_value_under_it(): void
+    {
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        $raw = [['Title' => 'One', 'Owner' => 'Zed Nobody', '__sheetRow' => 2]];
+        // "Zed Nobody" was changed to Dev on the check step, and Dev isn't on the team.
+        $reviewed = [['Title' => 'One', 'Owner' => 'dev@example.com', 'projectId' => 9]];
+        $problems = ['cells' => [2 => ['Owner' => ['Not on the team.']]], 'general' => []];
+
+        $table = $this->table()->build('tickets', $fields, $raw, $reviewed, $problems, ['headline' => ['name' => 'Title'], 'editorId' => ['name' => 'Assigned To']]);
+        $cell = $table['rows'][0]['cells'][1];
+
+        $this->assertSame('dev@example.com', $cell['value']);
+        $this->assertNotNull($cell['note'], 'the file value is shown under the chosen one');
+        $this->assertStringContainsString('Zed Nobody', (string) $cell['note']);
+        $this->assertSame(['Not on the team.'], $cell['problems']);
+    }
 }
