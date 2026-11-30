@@ -1,0 +1,166 @@
+<?php
+
+namespace Unit\app\Domain\Connector\Tools;
+
+use Laravel\Mcp\Request;
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Language;
+use Leantime\Domain\Connector\Models\ImportResult;
+use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportReview;
+use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\Connector\Services\ReviewFixes;
+use Leantime\Domain\Connector\Tools\ImportRowsTool;
+use Leantime\Domain\Connector\Tools\PreviewImportTool;
+use Leantime\Domain\CsvImport\Services\FileReader;
+use Leantime\Domain\CsvImport\Services\Presets;
+use Leantime\Domain\CsvImport\Services\TableBuilder;
+use Unit\TestCase;
+
+/**
+ * The MCP import tools: they read the file the assistant passes and run the import page's review.
+ */
+class ImportToolsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    /** @var array<int, array<int, mixed>> Arguments of each ImportReview::review() call. */
+    private array $reviews = [];
+
+    private bool $imported = false;
+
+    /**
+     * @param  array<string, mixed>  $review  What the review finds (flags, importedBefore …).
+     * @return array{0: PreviewImportTool, 1: ImportRowsTool}
+     */
+    private function tools(bool $canImport = true, array $review = []): array
+    {
+        $this->reviews = [];
+        $this->imported = false;
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index]);
+        $fields = ['headline' => ['name' => 'Title'], 'status' => ['name' => 'Status'], 'priority' => ['name' => 'Priority'], 'id' => ['name' => 'Id']];
+
+        $importReview = $this->make(ImportReview::class, [
+            'recognise' => fn () => (new Presets)->all()['jira'] ?? null,
+            'presetChoices' => fn ($preset, $fields, $values) => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
+            'review' => function (...$args) use ($review) {
+                $this->reviews[] = $args;
+
+                return $review + [
+                    'entity' => $args[2], 'values' => $args[0], 'fields' => $args[1], 'parseFields' => $args[1], 'flags' => [],
+                    'problems' => ['cells' => [], 'general' => [], 'fixable' => []], 'fixes' => $args[4],
+                    'fixChoices' => ['open' => [], 'applied' => []], 'table' => ['total' => count($args[0]), 'counts' => ['new' => count($args[0])], 'projects' => ['Website']],
+                    'preset' => null, 'importedBefore' => [], 'beforeChoice' => $args[5], 'undecided' => false, 'reviewedValues' => $args[0],
+                ];
+            },
+            'import' => function (array $reviewed) {
+                if ($reviewed['flags'] !== []) {
+                    return false;
+                }
+                $this->imported = true;
+                $result = new ImportResult;
+                $result->addImported();
+
+                return $result;
+            },
+        ]);
+        $integrations = $this->make(Integrations::class, [
+            'getAvailableEntities' => fn () => ['tickets' => ['name' => 'To-Dos']],
+            'getEntityFields' => fn () => $fields,
+        ]);
+        $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]);
+        $reviewFixes = $this->make(ReviewFixes::class, []);
+        $reader = new FileReader(new TableBuilder($language), $language);
+        $args = [$importReview, $integrations, new Presets, $reviewFixes, $reader, $permissions, $language];
+
+        return [new PreviewImportTool(...$args), new ImportRowsTool(...$args)];
+    }
+
+    public function test_only_people_who_may_import_can_use_them(): void
+    {
+        [$preview, $import] = $this->tools(canImport: false);
+
+        $this->assertTrue($preview->handle(new Request(['csv' => "Title\nOne\n"]))->isError());
+        $this->assertTrue($import->handle(new Request(['csv' => "Title\nOne\n"]))->isError());
+        $this->assertSame([], $this->reviews);
+    }
+
+    public function test_csv_text_is_read_like_a_file_and_matched_for_the_person(): void
+    {
+        [$preview] = $this->tools();
+
+        $result = $preview->handle(new Request(['csv' => "Summary;Status;Priority;Team\nLogin;To Do;Highest;\n", 'projectId' => 9]));
+
+        $this->assertFalse($result->isError());
+        [$values, $fields, $entity, $projectId, $fixes, $before] = $this->reviews[0];
+        $this->assertSame('Login', $values[0]['Summary'], 'semicolons are read as in an upload');
+        $this->assertSame('2', $values[0][Connector::ROW_KEY]);
+        $this->assertSame(['tickets', 9, ''], [$entity, $projectId, $before]);
+        $this->assertContains(['sourceField' => 'Summary', 'leantimeField' => 'headline'], $fields, 'without a match, the suggestions are used');
+        $this->assertSame([ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']], $fixes, 'and the tool\'s value translations');
+
+        $data = json_decode((string) $result->content(), true);
+        $this->assertSame(['Team'], $data['emptyColumns']);
+        $this->assertTrue($data['readyToImport']);
+        $this->assertArrayHasKey(Connector::KEEP_IN_DESCRIPTION, $data['availableFields']);
+    }
+
+    public function test_the_persons_matching_and_choices_replace_the_suggestions(): void
+    {
+        [, $import] = $this->tools();
+
+        $result = $import->handle(new Request([
+            'rows' => [['Name' => 'One', 'State' => 'Urgent'], ['Name' => 'Two', 'State' => '']],
+            'match' => ['State' => Connector::KEEP_IN_DESCRIPTION],
+            'choices' => [['column' => 'State', 'from' => 'Urgent', 'to' => 'Very urgent']],
+            'importedBefore' => 'update',
+        ]));
+
+        [$values, $fields, , , $fixes, $before] = $this->reviews[0];
+        $this->assertSame('3', $values[1][Connector::ROW_KEY]);
+        $this->assertSame([['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'State', 'leantimeField' => Connector::KEEP_IN_DESCRIPTION]], $fields, 'State would be suggested as Status; the person keeps it in the description');
+        $this->assertSame([
+            ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1'],
+            ReviewFixes::fixKey('State', 'Urgent') => ['column' => 'State', 'from' => 'Urgent', 'to' => 'Very urgent'],
+        ], $fixes, 'a choice is added to the translations');
+        $this->assertSame('update', $before);
+        $this->assertTrue($this->imported);
+        $this->assertSame(1, json_decode((string) $result->content(), true)['imported']);
+    }
+
+    public function test_nothing_is_imported_while_something_needs_a_choice(): void
+    {
+        [, $import] = $this->tools(review: ['flags' => ['Choose what to do with the 2 rows imported before.']]);
+
+        $result = json_decode((string) $import->handle(new Request(['csv' => "Title\nOne\n"]))->content(), true);
+
+        $this->assertFalse($this->imported);
+        $this->assertSame(0, $result['imported']);
+        $this->assertFalse($result['readyToImport']);
+    }
+
+    public function test_unknown_columns_and_fields_are_explained(): void
+    {
+        [$preview] = $this->tools();
+
+        $this->assertTrue($preview->handle(new Request(['csv' => "Title\nOne\n", 'match' => ['Owner' => 'editorId']]))->isError());
+        $this->assertTrue($preview->handle(new Request(['csv' => "Title\nOne\n", 'match' => ['Title' => 'nonsense']]))->isError());
+        $this->assertTrue($preview->handle(new Request([]))->isError());
+        $this->assertSame([], $this->reviews);
+    }
+
+    public function test_a_translation_can_be_undone_and_a_suggested_column_left_out(): void
+    {
+        [$preview] = $this->tools();
+
+        $preview->handle(new Request([
+            'csv' => "Summary,Priority\nLogin,Highest\n",
+            'match' => ['Priority' => ''],
+            'choices' => [['column' => 'Priority', 'from' => 'Highest', 'to' => '']],
+        ]));
+
+        [, $fields, , , $fixes] = $this->reviews[0];
+        $this->assertSame([['sourceField' => 'Summary', 'leantimeField' => 'headline']], $fields);
+        $this->assertSame([], $fixes);
+    }
+}
