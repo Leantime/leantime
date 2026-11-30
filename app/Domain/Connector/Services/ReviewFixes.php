@@ -45,24 +45,28 @@ class ReviewFixes
     ) {}
 
     /**
-     * The choices sent from the check step, without the one being undone.
+     * The choices sent from the check step, without the one being undone. Choices already made
+     * come as fixes[…]; choices made now come as choose[…] and replace a made choice for the same
+     * file value. A choice left at "Choose…" changes nothing, so the made choice stays.
      *
-     * @param  array<string, mixed>  $params  The posted form: fixes[hash][column|from|to], undo.
+     * @param  array<string, mixed>  $params  The posted form: fixes[hash][column|from|to], choose[hash][column|from|to], undoFix.
      * @return array<string, array{column: string, from: string, to: string}> Keyed by fixKey().
      */
     public function fromRequest(array $params): array
     {
         $fixes = [];
-        foreach ((array) ($params['fixes'] ?? []) as $fix) {
-            if (! is_array($fix) || ! isset($fix['column'], $fix['to']) || ! is_string($fix['column']) || ! is_string($fix['to'])) {
-                continue;
+        foreach (['fixes', 'choose'] as $group) {
+            foreach ((array) ($params[$group] ?? []) as $fix) {
+                if (! is_array($fix) || ! isset($fix['column'], $fix['to']) || ! is_string($fix['column']) || ! is_string($fix['to'])) {
+                    continue;
+                }
+                $to = trim($fix['to']);
+                if ($to === '') {
+                    continue;
+                }
+                $from = trim((string) ($fix['from'] ?? ''));
+                $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to];
             }
-            $to = trim($fix['to']);
-            if ($to === '') {
-                continue;
-            }
-            $key = self::fixKey($fix['column'], (string) ($fix['from'] ?? ''));
-            $fixes[$key] = ['column' => $fix['column'], 'from' => trim((string) ($fix['from'] ?? '')), 'to' => $to];
         }
 
         unset($fixes[(string) ($params['undoFix'] ?? '')]);
@@ -103,7 +107,8 @@ class ReviewFixes
 
     /**
      * The choices to offer: one per fixable problem value, and for to-dos and milestones one for
-     * the empty cells of Assigned To and Due Date. Choices already made are listed separately.
+     * the empty cells of Assigned To and Due Date. Choices already made are listed separately;
+     * one whose result has a problem is offered again (and marked replaced).
      *
      * @param  string  $entity  Entity key.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
@@ -111,7 +116,7 @@ class ReviewFixes
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
      * @param  array<string, array{column: string, from: string, to: string}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>}>, applied: array<int, array{key: string, column: string, from: string, to: string, label: string, toLabel: string}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>}>, applied: array<int, array{key: string, column: string, from: string, to: string, label: string, toLabel: string, replaced: bool}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -121,6 +126,12 @@ class ReviewFixes
             $fieldOf[(string) $match['sourceField']] = (string) $match['leantimeField'];
         }
 
+        // The file's rows by spreadsheet row number, to find what a flagged cell said in the file.
+        $rawByRow = [];
+        foreach ($rawValues as $index => $row) {
+            $rawByRow[(int) ($row[Connector::ROW_KEY] ?? ((int) $index + 2))] = $row;
+        }
+
         foreach ($fixable as $column => $byProblem) {
             foreach ($byProblem as $problem => $byValue) {
                 $kind = self::KIND_OF_PROBLEM[$problem] ?? null;
@@ -128,10 +139,15 @@ class ReviewFixes
                 if ($kind === null || ($kind === 'person' && ($fieldOf[$column] ?? '') !== 'editorId')) {
                     continue;
                 }
-                foreach ($byValue as $from => $rows) {
-                    $key = self::fixKey($column, (string) $from);
-                    $open[$key] ??= $this->choice($key, $column, (string) $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
-                    $open[$key]['rows'] += count(array_unique($rows));
+                foreach ($byValue as $value => $rows) {
+                    // A choice is about the value in the file. When an earlier choice put this value
+                    // there (Ben, who isn't on the team, for "Zed Nobody"), the new choice replaces it.
+                    foreach (array_unique($rows) as $rowNumber) {
+                        $from = isset($rawByRow[$rowNumber]) ? trim((string) ($rawByRow[$rowNumber][$column] ?? '')) : (string) $value;
+                        $key = self::fixKey($column, $from);
+                        $open[$key] ??= $this->choice($key, $column, $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
+                        $open[$key]['rows']++;
+                    }
                 }
             }
         }
@@ -164,6 +180,8 @@ class ReviewFixes
             };
             $appliedList[] = $fix + [
                 'key' => $key,
+                // Being chosen again above, because what was chosen has a problem.
+                'replaced' => isset($open[$key]),
                 'label' => $this->label($fix['from'], $leantimeFields[$field]['name'] ?? $fix['column']),
                 'toLabel' => $fix['to'] === self::EMPTY
                     ? $this->language->__('label.import_fix_unassigned')
