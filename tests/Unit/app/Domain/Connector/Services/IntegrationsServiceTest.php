@@ -180,4 +180,17 @@ class IntegrationsServiceTest extends TestCase
         $this->assertSame([], $payload['fields']);
         $this->assertSame([], $payload['values']);
     }
+
+    public function test_plugins_add_their_own_fields_for_an_entity(): void
+    {
+        \Leantime\Core\Events\EventDispatcher::add_filter_listener(
+            \Leantime\Domain\Connector\Events\ImportFieldsFilter::class,
+            fn (array $fields, \Leantime\Domain\Connector\Events\ImportFieldsFilter $filter) => $filter->entity === 'tickets'
+                ? $fields + ['plugin:CustomFields:12' => ['name' => 'Budget code (custom field)']]
+                : $fields
+        );
+
+        $this->assertSame('Budget code (custom field)', $this->makeService()->getEntityFields('tickets')['plugin:CustomFields:12']['name'] ?? null);
+        $this->assertArrayNotHasKey('plugin:CustomFields:12', $this->makeService()->getEntityFields('projects'));
+    }
 }

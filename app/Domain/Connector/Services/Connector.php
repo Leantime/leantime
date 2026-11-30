@@ -6,6 +6,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Connector\Events\ImportFieldsFilter;
+use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Repositories\ImportedItems;
 use Leantime\Domain\Connector\Repositories\LeantimeEntities;
@@ -313,7 +315,8 @@ class Connector
 
         $flags = [];
         foreach ($columns as $leantimeField => $sourceFields) {
-            if (count($sourceFields) > 1 && ! in_array($leantimeField, [...self::MULTI_COLUMN_FIELDS, self::KEEP_IN_DESCRIPTION], true)) {
+            if (count($sourceFields) > 1 && ! in_array($leantimeField, [...self::MULTI_COLUMN_FIELDS, self::KEEP_IN_DESCRIPTION], true)
+                && ! str_starts_with((string) $leantimeField, ImportFieldsFilter::PLUGIN_PREFIX)) {
                 $flags[] = sprintf(
                     $this->language->__('notification.import_mapped_twice'),
                     $fieldNames[$leantimeField]['name'] ?? $leantimeField,
@@ -751,6 +754,7 @@ class Connector
     private function importTickets(array $finalMappings, array $finalValues): ImportResult
     {
         $result = new ImportResult;
+        $items = [];
 
         foreach ($finalValues as $index => $row) {
             $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
@@ -837,6 +841,9 @@ class Connector
 
             // Where it came from, so importing the same file again can update it.
             $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+            if ($ticketId > 0) {
+                $items[] = $this->importedItem($ticketId, ! isset($ticket['id']), $source, $finalMappings, $row);
+            }
             if ($source !== null && $ticketId > 0) {
                 try {
                     $this->importedItems()->remember($ticketId, 'Ticket', $source[0], $source[1], $this->unmappedValues($finalMappings, $row), (int) session('userdata.id'));
@@ -846,6 +853,8 @@ class Connector
                 }
             }
         }
+
+        $this->announceImported('tickets', $items);
 
         return $result;
     }
@@ -1043,6 +1052,7 @@ class Connector
     private function importMilestones(array $finalMappings, array $finalValues): ImportResult
     {
         $result = new ImportResult;
+        $items = [];
 
         foreach ($finalValues as $index => $row) {
             $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
@@ -1079,7 +1089,13 @@ class Connector
             }
 
             $this->recordSave($result, $index, $saved);
+            $milestoneId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+            if (! is_array($saved) && $saved !== false && $milestoneId > 0) {
+                $items[] = $this->importedItem($milestoneId, ! isset($ticket['id']), null, $finalMappings, $row);
+            }
         }
+
+        $this->announceImported('milestones', $items);
 
         return $result;
     }
@@ -1097,6 +1113,11 @@ class Connector
         for ($i = 0; $i < count($finalMappings); $i = $i + 2) {
             $field = $finalMappings[$i + 1];
             $cell = $row[$finalMappings[$i]] ?? '';
+
+            // A plugin's field: the plugin gets its values after the import (see ItemsImported).
+            if (str_starts_with((string) $field, ImportFieldsFilter::PLUGIN_PREFIX)) {
+                continue;
+            }
 
             if (str_starts_with((string) $field, self::SOURCE_KEY.':')) {
                 if (trim((string) $cell) !== '') {
@@ -1125,6 +1146,69 @@ class Connector
         }
 
         return $values;
+    }
+
+    /**
+     * One saved item for ItemsImported.
+     *
+     * @param  int  $id  The saved to-do or milestone.
+     * @param  bool  $isNew  Whether the row added it.
+     * @param  array{0: string, 1: string}|null  $source  Where it came from (e.g. "jira", "WEB-1").
+     * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
+     * @param  array<string, mixed>  $row  The row as reviewed.
+     * @return array{id: int, isNew: bool, source: ?string, key: ?string, pluginValues: array<string, array<string, string>>, unmatched: array<string, string>}
+     */
+    private function importedItem(int $id, bool $isNew, ?array $source, array $finalMappings, array $row): array
+    {
+        $pluginValues = [];
+        for ($i = 0; $i < count($finalMappings); $i = $i + 2) {
+            $field = (string) $finalMappings[$i + 1];
+            if (str_starts_with($field, ImportFieldsFilter::PLUGIN_PREFIX)) {
+                $pluginValues[$field][(string) $finalMappings[$i]] = trim((string) ($row[$finalMappings[$i]] ?? ''));
+            }
+        }
+
+        return [
+            'id' => $id,
+            'isNew' => $isNew,
+            'source' => $source[0] ?? null,
+            'key' => $source[1] ?? null,
+            'pluginValues' => $pluginValues,
+            'unmatched' => $this->unmappedValues($finalMappings, $row),
+        ];
+    }
+
+    /**
+     * Tells plugins what an import saved (see ItemsImported). A failing listener never turns
+     * the saved rows into an error.
+     *
+     * @param  string  $entity  tickets or milestones.
+     * @param  array<int, array<string, mixed>>  $items  From importedItem().
+     */
+    private function announceImported(string $entity, array $items): void
+    {
+        if ($items === []) {
+            return;
+        }
+
+        try {
+            ItemsImported::dispatch(entity: $entity, items: $items);
+        } catch (\Throwable $e) {
+            Log::error($e);
+        }
+    }
+
+    /**
+     * What earlier imports remembered about to-dos: where each came from and the values of the
+     * file's columns nobody matched. A plugin installed after the import can use them, e.g. to
+     * create and fill custom fields, without importing the file again.
+     *
+     * @param  string|null  $source  Only items from this source (e.g. "jira"), or all.
+     * @return array<int, array{id: int, source: string, key: string, values: array<string, string>}>
+     */
+    public function importedItemsWithValues(?string $source = null): array
+    {
+        return $this->importedItems()->all('Ticket', $source);
     }
 
     /**

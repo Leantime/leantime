@@ -53,6 +53,36 @@ class ImportedItems
     }
 
     /**
+     * Every item imported, with where it came from and the values kept with it.
+     *
+     * @param  string  $entityType  The item type, e.g. "Ticket".
+     * @param  string|null  $source  Only this source (e.g. "jira"), or all.
+     * @return array<int, array{id: int, source: string, key: string, values: array<string, string>}>
+     */
+    public function all(string $entityType, ?string $source = null): array
+    {
+        $query = $this->db->table('zp_entity_relationship')
+            ->where('relationship', EntityRelationshipEnum::ImportedFrom->value)
+            ->where('entityAType', $entityType);
+        if ($source !== null) {
+            $query->where('entityB', 0)->where('entityBType', $source);
+        }
+
+        $items = [];
+        foreach ($query->orderBy('id')->get(['entityA', 'entityBType', 'meta']) as $row) {
+            $meta = json_decode((string) $row->meta, true);
+            $items[] = [
+                'id' => (int) $row->entityA,
+                'source' => (string) $row->entityBType,
+                'key' => is_array($meta) ? (string) ($meta['key'] ?? '') : '',
+                'values' => is_array($meta) ? array_map('strval', (array) ($meta['values'] ?? [])) : [],
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
      * Remembers where an item came from, replacing what an earlier import remembered for it.
      *
      * @param  int  $itemId  The item.

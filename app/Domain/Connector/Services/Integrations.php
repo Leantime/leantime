@@ -5,6 +5,7 @@ namespace Leantime\Domain\Connector\Services;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Domain\Connector\Events\ImportFieldsFilter;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
@@ -132,7 +133,10 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function getEntityFields(string $entity): array
     {
-        return $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [];
+        // Plugins add their own fields here (see ImportFieldsFilter).
+        $fields = ImportFieldsFilter::dispatch(fields: $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [], entity: $entity);
+
+        return is_array($fields) ? $fields : [];
     }
 
     /**

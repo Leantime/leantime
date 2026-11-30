@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
+use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Repositories\ImportedItems;
 use Leantime\Domain\Connector\Services\Connector;
@@ -1020,5 +1021,51 @@ class ConnectorTicketImportTest extends TestCase
 
         $this->assertArrayNotHasKey(Connector::SOURCE_KEY, $calls[0][1], 'the key is not a to-do field');
         $this->assertSame([[31, 'Ticket', 'jira', 'WEB-2', ['Custom field (Team)' => 'Platform'], 5]], $this->remembered, 'the key and the columns that weren\'t imported are kept');
+    }
+
+    public function test_plugin_fields_reach_the_plugin_after_the_import_and_never_the_to_do(): void
+    {
+        session(['userdata.id' => 5]);
+        $this->importedItems();
+        $announced = [];
+        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function (ItemsImported $event) use (&$announced) {
+            $announced[] = $event;
+        });
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => function ($values) use (&$calls) {
+                $calls[] = ['add', $values];
+
+                return 40 + count($calls);
+            },
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        // Two columns into one plugin field ("New custom field from this column"), one unmatched.
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Team', 'leantimeField' => 'plugin:CustomFields:new'],
+            ['sourceField' => 'Budget code', 'leantimeField' => 'plugin:CustomFields:new'],
+        ];
+        $this->assertSame([], $connector->parseValues($fields, [
+            ['Summary' => 'A', 'Project' => 'Website', 'Team' => 'Platform', 'Budget code' => 'BC-7', 'Rank' => '0|i01'],
+        ], 'tickets'), 'several columns may go to one plugin field');
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
+
+        $this->assertArrayNotHasKey('plugin:CustomFields:new', $calls[0][1]);
+        $this->assertCount(1, $announced);
+        $this->assertSame('tickets', $announced[0]->entity);
+        $this->assertSame([[
+            'id' => 41,
+            'isNew' => true,
+            'source' => null,
+            'key' => null,
+            'pluginValues' => ['plugin:CustomFields:new' => ['Team' => 'Platform', 'Budget code' => 'BC-7']],
+            'unmatched' => ['Rank' => '0|i01'],
+        ]], $announced[0]->items);
     }
 }
