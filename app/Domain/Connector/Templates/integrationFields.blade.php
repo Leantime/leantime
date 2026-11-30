@@ -51,6 +51,9 @@
             }
         }
     }
+    // Columns with no value in any row are listed once under the table, not as rows to match:
+    // Jira's "all fields" export has dozens. A matched one stays in the table.
+    $emptyColumns = array_values(array_filter($providerFields, fn ($heading) => ($examples[$heading] ?? '') === '' && ! isset($matchedField[$heading])));
     $matchedCount = count($matchedField);
     $columnCount = count($providerFields);
     $countText = match (true) {
@@ -134,6 +137,7 @@
                 </thead>
                 <tbody>
                 @foreach ($providerFields as $heading)
+                    @continue(in_array($heading, $emptyColumns, true))
                     <tr>
                         <td>
                             <strong>{{ $heading }}</strong>
@@ -166,6 +170,13 @@
                 </tbody>
             </table>
             </div>
+
+            @if ($emptyColumns !== [])
+                <details class="lt-import-empty-columns">
+                    <summary class="lt-cell-note">{{ sprintf(__(count($emptyColumns) === 1 ? 'text.import_empty_columns_one' : 'text.import_empty_columns'), count($emptyColumns)) }}</summary>
+                    <p class="lt-cell-note">{{ sprintf(__('text.import_empty_columns_help'), implode(', ', $emptyColumns)) }}</p>
+                </details>
+            @endif
 
             <div class="lt-form-actions">
                 <x-global::forms.button tag="a" :link="$backUrl" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>

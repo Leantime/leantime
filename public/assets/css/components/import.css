@@ -30,6 +30,19 @@
     text-decoration: underline;
 }
 
+/* Match step: columns with no values, listed once under the table. */
+.lt-import-empty-columns {
+    margin: 8px 0 0;
+}
+
+.lt-import-empty-columns > summary {
+    cursor: pointer;
+}
+
+.lt-import-empty-columns > p {
+    margin: 4px 0 0;
+}
+
 .lt-import-file-form {
     margin-top: 12px;
 }
