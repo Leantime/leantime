@@ -29,11 +29,24 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
  * per-row notification gives them.
  *
  * Only to-do (module 'tickets') notifications are held; others are sent as usual.
+ *
+ * Used by the import, and by the MCP bulkAddTasks tool when an assistant adds a batch of to-dos.
+ * Nothing else holds notifications: edits in the app, bulk edits and single changes send theirs
+ * as before.
  */
 class BulkNotifications
 {
+    /** An import of a file: "Ada imported 24 open to-dos into Website Redesign". */
+    public const IMPORTED = 'imported';
+
+    /** A batch an assistant added (MCP bulkAddTasks): "Ada added 20 open to-dos to Website Redesign". */
+    public const ADDED = 'added';
+
     /** How many hold() calls are running; nested holds send once, at the end of the outermost. */
     private static int $depth = 0;
+
+    /** What the outermost hold is for (IMPORTED or ADDED), for the summary's wording. */
+    private static string $reason = self::IMPORTED;
 
     /**
      * What was saved while held, per item. An item counts once, in the project it was last
@@ -66,10 +79,14 @@ class BulkNotifications
      * @template T
      *
      * @param  callable(): T  $work
+     * @param  string  $reason  What the batch is (IMPORTED or ADDED); the outermost hold's words the summary.
      * @return T What $work returned.
      */
-    public function hold(callable $work): mixed
+    public function hold(callable $work, string $reason = self::IMPORTED): mixed
     {
+        if (self::$depth === 0) {
+            self::$reason = $reason === self::ADDED ? self::ADDED : self::IMPORTED;
+        }
         self::$depth++;
 
         try {
@@ -242,17 +259,19 @@ class BulkNotifications
         $actor = strip_tags((string) session('userdata.name'));
         $projectName = strip_tags((string) $this->projectService->getProjectName($projectId));
 
-        $message = sprintf($this->language->__('email_notifications.import_'.$kind.'_message'), $actor, $open, $projectName);
+        // "imported … into" for a file, "added … to" for an assistant's batch.
+        $prefix = self::$reason === self::ADDED ? 'email_notifications.bulk_added_' : 'email_notifications.import_';
+        $message = sprintf($this->language->__($prefix.$kind.'_message'), $actor, $open, $projectName);
         if ($closed > 0) {
             $message .= ' '.sprintf($this->language->__($closed === 1 ? 'email_notifications.import_closed_note_one' : 'email_notifications.import_closed_note'), $closed);
         }
 
         $notification = new Notification;
         $notification->module = 'tickets';
-        $notification->action = 'imported';
+        $notification->action = self::$reason;
         $notification->projectId = $projectId;
         $notification->authorId = session('userdata.id') ?? -1;
-        $notification->subject = sprintf($this->language->__('email_notifications.import_'.$kind.'_subject'), $actor, $open, $projectName);
+        $notification->subject = sprintf($this->language->__($prefix.$kind.'_subject'), $actor, $open, $projectName);
         $notification->message = $message;
         $notification->url = [
             'url' => BASE_URL.'/projects/changeCurrentProject/'.$projectId,
