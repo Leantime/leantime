@@ -3694,7 +3694,8 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::VIEW)]
     public function getMyClosedTicketsForDate(?int $userId = null, ?string $date = null): array
     {
-        $date = $date ?: dtHelper()->userNow()->format('Y-m-d');
+        // Only an omitted date means today; a supplied one is validated by the range form.
+        $date ??= dtHelper()->userNow()->format('Y-m-d');
 
         return $this->getMyClosedTicketsForRange($userId, $date, $date);
     }
@@ -3721,7 +3722,8 @@ class Tickets extends BaseService
      * Dates are days in the user's timezone; they are converted to the UTC span they cover
      * before matching history timestamps.
      *
-     * Bounds: an omitted $from or $to defaults to today; the range is then
+     * Bounds: an omitted (null) $from or $to defaults to today; any supplied value,
+     * including an empty string, must be a real date. The range is then
      * normalized so the earlier date is the lower bound (a reversed range is
      * swapped rather than returning nothing). So passing only one bound yields
      * the span between that date and today, in date order.
@@ -3748,8 +3750,9 @@ class Tickets extends BaseService
         // across midnight can't disagree on bounds.
         $userNow = dtHelper()->userNow();
         $today = $userNow->format('Y-m-d');
-        $fromDay = $this->parseUserDay($from ?: $today, 'from', $userNow->getTimezone());
-        $toDay = $this->parseUserDay($to ?: $today, 'to', $userNow->getTimezone());
+        // Only an omitted bound means today. A supplied one, even "" or "0", must be a real date.
+        $fromDay = $this->parseUserDay($from ?? $today, 'from', $userNow->getTimezone());
+        $toDay = $this->parseUserDay($to ?? $today, 'to', $userNow->getTimezone());
         // Tolerate a reversed range rather than returning nothing.
         if ($fromDay > $toDay) {
             [$fromDay, $toDay] = [$toDay, $fromDay];

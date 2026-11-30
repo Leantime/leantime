@@ -1324,7 +1324,8 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildServiceWithTicketRepository($ticketRepository);
 
-        foreach (['2026-02-31', 'yesterday'] as $badDay) {
+        // "" and "0" too: only an omitted bound means today.
+        foreach (['2026-02-31', 'yesterday', '', '0'] as $badDay) {
             try {
                 $service->getMyClosedTicketsForRange(1, $badDay, '2026-03-05');
                 $this->fail("{$badDay} should be rejected");
@@ -1334,6 +1335,14 @@ class TicketsServiceTest extends TestCase
         }
 
         $this->assertFalse($queried, 'history must not be queried for an invalid range');
+
+        try {
+            $service->getMyClosedTicketsForDate(1, '0');
+            $this->fail('a supplied "0" date should be rejected, not read as today');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('from', $e->getErrorData());
+        }
+        $this->assertFalse($queried);
     }
 
     /**
