@@ -342,9 +342,17 @@ class Projects extends BaseService implements ChecksProjectAccess
      * The id the inbox records a notification under: the entity's id when the notification
      * carries an entity, else the project's. The same value goes on the queued email, so the
      * digest can match it against the inbox row.
+     *
+     * A notification about no single item (an import summary) says so with an explicit null
+     * id and gets none: under the project's id it would share its inbox identity with the
+     * to-do that has that id, and reading one would mark the other's email as seen.
      */
-    private function notificationEntityId(Notification $notification): int
+    private function notificationEntityId(Notification $notification): ?int
     {
+        if (is_array($notification->entity) && array_key_exists('id', $notification->entity) && $notification->entity['id'] === null) {
+            return null;
+        }
+
         if (isset($notification->entity) && is_array($notification->entity) && isset($notification->entity['id'])) {
             return (int) $notification->entity['id'];
         }

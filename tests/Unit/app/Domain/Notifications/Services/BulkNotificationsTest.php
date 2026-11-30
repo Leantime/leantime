@@ -46,7 +46,7 @@ class BulkNotificationsTest extends TestCase
                 ],
             ]),
             $this->make(Language::class, [
-                '__' => fn (string $index, string $default = '') => $index === 'email_notifications.import_closed_note'
+                '__' => fn (string $index, string $default = '') => str_starts_with($index, 'email_notifications.import_closed_note')
                     ? $index.'|%1$s'
                     : $index.'|%1$s|%2$s|%3$s',
             ]),
@@ -145,8 +145,45 @@ class BulkNotificationsTest extends TestCase
         });
 
         $this->assertCount(2, $this->sent);
-        $this->assertSame('email_notifications.import_todos_subject|Ada|1|Project 9', $this->sent[0]->subject);
-        $this->assertSame('email_notifications.import_milestones_subject|Ada|1|Project 10', $this->sent[1]->subject);
+        $this->assertSame('email_notifications.import_todo_subject|Ada|1|Project 9', $this->sent[0]->subject);
+        $this->assertSame('email_notifications.import_milestone_subject|Ada|1|Project 10', $this->sent[1]->subject);
+    }
+
+    public function test_an_item_moved_to_another_project_counts_once_in_the_project_it_ends_in(): void
+    {
+        $bulk = $this->bulk();
+
+        $bulk->hold(function () {
+            // Two rows update to-do 1: first into project 9, then into project 10.
+            BulkNotifications::record($this->saved(1, 3, 'updated', 9));
+            BulkNotifications::record($this->saved(1, null, 'updated', 10));
+            BulkNotifications::record($this->saved(2, 4, 'created', 9));
+        });
+
+        $subjects = array_map(fn (Notification $summary) => $summary->subject, $this->sent);
+        sort($subjects);
+        // Project 9 counts only to-do 2; to-do 1 counts in project 10 alone.
+        $this->assertSame([
+            'email_notifications.import_todo_subject|Ada|1|Project 10',
+            'email_notifications.import_todo_subject|Ada|1|Project 9',
+        ], $subjects);
+    }
+
+    public function test_the_summary_is_about_no_single_item_and_one_item_reads_singular(): void
+    {
+        $bulk = $this->bulk();
+
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(9, 3));
+            BulkNotifications::record($this->saved(10, 0));
+        });
+
+        $summary = $this->sent[0];
+        // Not under the project's id (9), which is also to-do 9's.
+        $this->assertArrayHasKey('id', $summary->entity);
+        $this->assertNull($summary->entity['id']);
+        $this->assertSame('email_notifications.import_todo_subject|Ada|1|Project 9', $summary->subject);
+        $this->assertStringContainsString('email_notifications.import_closed_note_one|1', $summary->message);
     }
 
     public function test_outside_an_import_and_for_other_modules_notifications_are_sent_as_usual(): void
