@@ -167,8 +167,15 @@ class Connector
     /** Date formats of other tools' exports, tried when the user's format and the standard ones don't fit. */
     private const EXPORT_DATE_FORMATS = ['d/M/y g:i A', 'd/M/y H:i', 'd/M/y'];
 
-    /** The usual name of each kind of status, preferred when a status is chosen by kind. */
-    private const USUAL_STATUS_NAMES = ['NEW' => 'New', 'INPROGRESS' => 'In Progress', 'DONE' => 'Done'];
+    /**
+     * The usual status of each kind, preferred when a status is chosen by kind: its language key
+     * (how the default statuses are stored) and its English name.
+     */
+    private const USUAL_STATUSES = [
+        'NEW' => ['status.new', 'New'],
+        'INPROGRESS' => ['status.in_progress', 'In Progress'],
+        'DONE' => ['status.done', 'Done'],
+    ];
 
     /** @var array<int, array<int|string, mixed>> Status labels by project id. */
     private array $statusLabelsByProject = [];
@@ -1209,17 +1216,25 @@ class Connector
         $labels = $this->statusLabelsByProject[$projectId] ??= $this->ticketService->getStatusLabels($projectId);
 
         if (str_starts_with($value, 'kind:')) {
-            // The status of that kind with the usual name (New, In Progress, Done), else the first
-            // of that kind: in the default set the first in-progress status is Blocked.
+            // The usual status of that kind (New, In Progress, Done), else the first of that kind.
+            // In the default set the first in-progress status is Blocked and the first done one
+            // Archived. The usual status is found by its language key, by its name in the
+            // install's language ("In Arbeit") or by its English name.
             $kind = strtoupper(substr($value, 5));
-            $usualName = self::USUAL_STATUS_NAMES[$kind] ?? '';
+            $usualNames = [];
+            foreach (self::USUAL_STATUSES[$kind] ?? [] as $name) {
+                $usualNames[] = mb_strtolower($name);
+            }
+            if (isset(self::USUAL_STATUSES[$kind])) {
+                $usualNames[] = mb_strtolower($this->language->__(self::USUAL_STATUSES[$kind][0]));
+            }
             $first = null;
             foreach ($labels as $id => $label) {
                 if (strtoupper((string) ($label['statusType'] ?? '')) !== $kind) {
                     continue;
                 }
                 $name = (string) ($label['name'] ?? '');
-                if (strcasecmp($name, $usualName) === 0 || strcasecmp($this->language->__($name), $usualName) === 0) {
+                if (in_array(mb_strtolower($name), $usualNames, true) || in_array(mb_strtolower($this->language->__($name)), $usualNames, true)) {
                     return (int) $id;
                 }
                 $first ??= (int) $id;

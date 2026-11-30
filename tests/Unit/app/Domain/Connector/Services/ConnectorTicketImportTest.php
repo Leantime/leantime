@@ -29,6 +29,9 @@ class ConnectorTicketImportTest extends TestCase
      * by key and arguments. One-argument messages get one placeholder (sprintf throws on
      * missing arguments).
      */
+    /** @var array<string, string> Translations the language stub returns as they are. */
+    private array $texts = [];
+
     private function language(): Language
     {
         $noArgument = ['notification.import_choose_project'];
@@ -40,6 +43,7 @@ class ConnectorTicketImportTest extends TestCase
         return $this->make(Language::class, [
             // A cell message takes the same arguments as its row message.
             '__' => fn (string $index, string $default = '') => match (true) {
+                isset($this->texts[$index]) => $this->texts[$index],
                 in_array($index, $noArgument, true) => $index,
                 in_array(str_replace('import_cell_', 'import_row_', $index), $oneArgument, true) => $index.'|%1$s',
                 in_array(str_replace('import_cell_', 'import_row_', $index), $twoArguments, true) => $index.'|%1$s|%2$s',
@@ -848,5 +852,54 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('2026-12-01 09:00:00', $reviewed[0]['Due']);
         // The unknown status is offered as a choice on the check step.
         $this->assertSame(['Waiting' => [4]], $connector->reviewProblems($flags)['fixable']['Status'][Connector::UNKNOWN_STATUS]);
+    }
+
+    public function test_a_kind_of_status_finds_the_usual_status_on_a_translated_install(): void
+    {
+        // A German install: the default statuses are stored as language keys and read in German.
+        $this->texts = [
+            'status.new' => 'Neu', 'status.blocked' => 'Blockiert', 'status.in_progress' => 'In Arbeit',
+            'status.archived' => 'Archiviert', 'status.done' => 'Erledigt',
+        ];
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getStatusLabels' => fn () => [
+                3 => ['name' => 'status.new', 'statusType' => 'NEW'],
+                1 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS'],
+                4 => ['name' => 'status.in_progress', 'statusType' => 'INPROGRESS'],
+                -1 => ['name' => 'status.archived', 'statusType' => 'DONE'],
+                0 => ['name' => 'status.done', 'statusType' => 'DONE'],
+            ],
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+        $connector->parseValues($fields, [
+            ['Summary' => 'A', 'Project' => 'Website', 'Status' => 'kind:new'],
+            ['Summary' => 'B', 'Project' => 'Website', 'Status' => 'kind:inprogress'],
+            ['Summary' => 'C', 'Project' => 'Website', 'Status' => 'kind:done'],
+            ['Summary' => 'D', 'Project' => 'Website', 'Status' => 'In Arbeit'],
+        ], 'tickets');
+
+        $this->assertSame([3, 4, 0, 4], array_column($connector->reviewedValues(), 'status'), 'In Arbeit and Erledigt, not Blockiert or Archiviert');
+
+        // A project whose statuses were renamed by hand in German.
+        $this->texts = ['status.in_progress' => 'In Arbeit'];
+        $connector = $this->connector($calls, [
+            'getStatusLabels' => fn () => [1 => ['name' => 'Blockiert', 'statusType' => 'INPROGRESS'], 7 => ['name' => 'In Arbeit', 'statusType' => 'INPROGRESS']],
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $connector->parseValues($fields, [['Summary' => 'B', 'Project' => 'Website', 'Status' => 'kind:inprogress']], 'tickets');
+        $this->assertSame([7], array_column($connector->reviewedValues(), 'status'));
     }
 }
