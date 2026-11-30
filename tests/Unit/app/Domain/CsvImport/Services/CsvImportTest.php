@@ -114,4 +114,14 @@ class CsvImportTest extends TestCase
         $this->assertSame(['Title', 'Owner'], $table->headers);
         $this->assertSame([5, ['fields' => '["Title","Owner"]']], $patched, 'the mapping step offers the new headings');
     }
+
+    public function test_only_the_import_pages_can_read_or_change_an_upload(): void
+    {
+        // JSON-RPC only calls methods marked @api; these have no permission check of their own,
+        // so they stay internal to the import pages, which check connector.manage.
+        foreach (['currentTable', 'rereadUpload'] as $method) {
+            $doc = (string) (new \ReflectionMethod(\Leantime\Domain\CsvImport\Services\CsvImport::class, $method))->getDocComment();
+            $this->assertDoesNotMatchRegularExpression('/^\s*\*\s*@api\b/m', $doc, $method.' must not be callable over JSON-RPC');
+        }
+    }
 }
