@@ -74,6 +74,41 @@
             @endif
         @endif
 
+        {{-- Rows an earlier import of this tool's file made to-dos from: update those, or import them as new. Nothing is chosen for the person. --}}
+        @php
+            $importedBefore = $importedBefore ?? [];
+            $beforeChoice = $beforeChoice ?? '';
+        @endphp
+        @if ($importedBefore !== [])
+            <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" class="lt-import-before">
+                @foreach (($matchParams ?? []) as $name => $value)
+                    @continue($name === 'importedBefore')
+                    <input type="hidden" name="{{ $name }}" value="{{ $value }}" />
+                @endforeach
+                @foreach (($fixChoices['applied'] ?? []) as $fix)
+                    <input type="hidden" name="fixes[{{ $fix['key'] }}][column]" value="{{ $fix['column'] }}" />
+                    <input type="hidden" name="fixes[{{ $fix['key'] }}][from]" value="{{ $fix['from'] }}" />
+                    <input type="hidden" name="fixes[{{ $fix['key'] }}][to]" value="{{ $fix['to'] }}" />
+                @endforeach
+                @php
+                    $shownKeys = implode(', ', array_slice($importedBefore, 0, 5)).(count($importedBefore) > 5 ? ', …' : '');
+                @endphp
+                <x-global::elements.section-header as="h5" :description="sprintf(__(count($importedBefore) === 1 ? 'text.import_before_help_one' : 'text.import_before_help'), count($importedBefore), $shownKeys)">{{ __('headlines.import_before') }}</x-global::elements.section-header>
+                @if ($beforeChoice !== '')
+                    <p>
+                        <i class="fa fa-circle-check" aria-hidden="true"></i>
+                        {{ __('text.import_before_chosen_'.$beforeChoice) }}
+                        <x-global::forms.button inputType="submit" contentRole="link" name="importedBefore" value="{{ $beforeChoice === 'update' ? 'new' : 'update' }}">{{ __('buttons.import_before_switch_'.$beforeChoice) }}</x-global::forms.button>
+                    </p>
+                @else
+                    <div class="lt-import-before-actions">
+                        <x-global::forms.button inputType="submit" contentRole="secondary" name="importedBefore" value="update">{{ __('buttons.import_before_update') }}</x-global::forms.button>
+                        <x-global::forms.button inputType="submit" contentRole="secondary" name="importedBefore" value="new">{{ __('buttons.import_before_new') }}</x-global::forms.button>
+                    </div>
+                @endif
+            </form>
+        @endif
+
         {{-- One choice changes every row with the same value (a person, a priority, a project, an empty due date). --}}
         @php
             $fixChoices = $fixChoices ?? ['open' => [], 'applied' => []];
@@ -142,6 +177,8 @@
                             {{ $column['name'] }}
                             @if ($column['notInFile'] !== null)
                                 <span class="lt-cell-note">{{ __('text.import_column_not_in_file') }} <x-global::elements.info-tip :text="$column['notInFile']" /></span>
+                            @elseif ($column['source'] === \Leantime\Domain\Connector\Services\Connector::IMPORTED_ID)
+                                <span class="lt-cell-note">{{ __('text.import_column_imported_before') }}</span>
                             @elseif (strcasecmp($column['name'], $column['source']) !== 0)
                                 <span class="lt-cell-note">{{ sprintf(__('text.import_column_from'), $column['source']) }}</span>
                             @endif

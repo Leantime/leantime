@@ -225,6 +225,29 @@ class Presets
     }
 
     /**
+     * The file's column that names each row in the tool it came from (Jira's "Issue key"), or
+     * null when the preset has none or the file lacks it.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function keyColumn(?array $preset, array $headings): ?string
+    {
+        $key = mb_strtolower(trim((string) ($preset['key'] ?? '')));
+        if ($key === '') {
+            return null;
+        }
+
+        foreach ($headings as $heading) {
+            if (mb_strtolower(self::baseHeading((string) $heading)) === $key) {
+                return (string) $heading;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * A heading without the reader's numbering of repeated headings: "Labels (2)" → "Labels".
      */
     public static function baseHeading(string $heading): string

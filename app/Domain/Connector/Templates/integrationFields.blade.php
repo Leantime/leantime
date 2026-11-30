@@ -141,7 +141,9 @@
                     <tr>
                         <td>
                             <strong>{{ $heading }}</strong>
-                            @if (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $leftovers, true))
+                            @if (($keyColumn ?? null) === $heading)
+                                <span class="lt-cell-note">{{ __('text.import_column_key') }}</span>
+                            @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $leftovers, true))
                                 <span class="lt-cell-note">{{ __('text.import_column_leftover') }}</span>
                             @endif
                         </td>

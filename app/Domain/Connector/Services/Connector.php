@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Models\ImportResult;
+use Leantime\Domain\Connector\Repositories\ImportedItems;
 use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
@@ -33,6 +34,19 @@ class Connector
      */
     public const KEEP_IN_DESCRIPTION = 'keepInDescription';
 
+    /**
+     * The column that names each row in the tool it came from (Jira's Issue key), as a field:
+     * "importSourceKey:jira". It isn't saved on the to-do; the import remembers it with the
+     * to-do (see ImportedItems), so the same file can update the to-dos later.
+     */
+    public const SOURCE_KEY = 'importSourceKey';
+
+    /**
+     * A column the check step adds when rows were imported before and the person chose to
+     * update them: the id of the to-do each row made last time.
+     */
+    public const IMPORTED_ID = '__importedId';
+
     /** @var array<int|string, int> Spreadsheet row number per record index of the rows being handled. */
     private array $sheetRows = [];
 
@@ -50,8 +64,39 @@ class Connector
         private Ideas $ideaRepo,
         private Language $language,
         private ?ReviewedRows $reviewedRows = null,
+        private ?ImportedItems $importedItems = null,
     ) {
         $this->reviewedRows ??= new ReviewedRows;
+    }
+
+    /**
+     * The to-dos imported from a source before, for the keys a file has: "WEB-1" => 2140. Only
+     * to-dos that still exist count; a deleted one is imported as new again.
+     *
+     * @param  string  $source  The source, e.g. "jira".
+     * @param  array<int, string>  $keys  The file's keys.
+     * @return array<string, int> Key => to-do id.
+     */
+    public function importedBefore(string $source, array $keys): array
+    {
+        $known = $this->importedItems()->idsByKey($source, 'Ticket');
+        $found = [];
+        foreach (array_unique(array_filter(array_map('trim', $keys), fn (string $key) => $key !== '')) as $key) {
+            $id = $known[$key] ?? null;
+            if ($id !== null && $this->isTicketToUpdate($id, milestone: false)) {
+                $found[$key] = $id;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * The repository of where imported items came from, made when first needed.
+     */
+    private function importedItems(): ImportedItems
+    {
+        return $this->importedItems ??= app()->make(ImportedItems::class);
     }
 
     /**
@@ -709,6 +754,8 @@ class Connector
 
         foreach ($finalValues as $index => $row) {
             $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
+            $source = $ticket[self::SOURCE_KEY] ?? null;
+            unset($ticket[self::SOURCE_KEY]);
 
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
@@ -787,6 +834,17 @@ class Connector
             }
 
             $result->addImported();
+
+            // Where it came from, so importing the same file again can update it.
+            $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+            if ($source !== null && $ticketId > 0) {
+                try {
+                    $this->importedItems()->remember($ticketId, 'Ticket', $source[0], $source[1], $this->unmappedValues($finalMappings, $row), (int) session('userdata.id'));
+                } catch (\Throwable $e) {
+                    // The to-do is saved; a later import just won't recognise it.
+                    Log::warning($e);
+                }
+            }
         }
 
         return $result;
@@ -1040,6 +1098,14 @@ class Connector
             $field = $finalMappings[$i + 1];
             $cell = $row[$finalMappings[$i]] ?? '';
 
+            if (str_starts_with((string) $field, self::SOURCE_KEY.':')) {
+                if (trim((string) $cell) !== '') {
+                    $values[self::SOURCE_KEY] = [substr((string) $field, strlen(self::SOURCE_KEY) + 1), trim((string) $cell)];
+                }
+
+                continue;
+            }
+
             if ($field === self::KEEP_IN_DESCRIPTION) {
                 if (trim((string) $cell) !== '') {
                     $values[self::KEEP_IN_DESCRIPTION][] = [(string) $finalMappings[$i], trim((string) $cell)];
@@ -1056,6 +1122,35 @@ class Connector
             }
 
             $values[$field] = $cell;
+        }
+
+        return $values;
+    }
+
+    /**
+     * The row's values in columns that weren't matched to anything, by heading: kept with the
+     * imported item, so a plugin installed later can still use them.
+     *
+     * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
+     * @param  array<string, mixed>  $row  A row as reviewed.
+     * @return array<string, string>
+     */
+    private function unmappedValues(array $finalMappings, array $row): array
+    {
+        $mapped = [];
+        for ($i = 0; $i < count($finalMappings); $i = $i + 2) {
+            $mapped[(string) $finalMappings[$i]] = true;
+        }
+
+        $values = [];
+        foreach ($row as $heading => $value) {
+            $heading = (string) $heading;
+            // Not the review's own keys (the resolved assignee, project and status) either.
+            if (isset($mapped[$heading]) || str_starts_with($heading, '__') || in_array($heading, ['editorId', 'projectId', 'status'], true)
+                || ! is_scalar($value) || trim((string) $value) === '') {
+                continue;
+            }
+            $values[$heading] = trim((string) $value);
         }
 
         return $values;

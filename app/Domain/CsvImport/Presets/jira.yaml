@@ -33,6 +33,10 @@ columns:
   Components: tags
   Component/s: tags
 
+# The column that names each row in Jira. Leantime remembers it with the to-do, so importing the
+# same issues again can update the to-dos instead of adding them twice.
+key: Issue key
+
 # Time columns Jira exports in seconds (8 hours = 28800). They are read as hours, so the check
 # step shows "8 h" with "28800 in your file" under it.
 seconds: [Original Estimate, Remaining Estimate]
@@ -62,4 +66,4 @@ values:
 
 # Columns Jira exports that the import doesn't use yet, so the matching step can say why.
 # Created isn't here as a column: a new to-do's creation date is always the day it is imported.
-leftovers: [Issue key, Issue id, Sprint, Reporter, Creator, Created, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Custom field (Epic Link), Custom field (Rank)]
+leftovers: [Issue id, Sprint, Reporter, Creator, Created, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Custom field (Epic Link), Custom field (Rank)]

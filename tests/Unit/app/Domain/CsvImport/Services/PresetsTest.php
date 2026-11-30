@@ -113,4 +113,14 @@ class PresetsTest extends TestCase
         $this->assertSame(['', 'soon'], [$rows[1]['Original Estimate'], $rows[1]['Remaining Estimate']], 'an empty or wrong cell is left for the review');
         $this->assertSame([['Original Estimate' => '28800']], $presets->inHours(null, [['Original Estimate' => '28800']]), 'only a recognised export is converted');
     }
+
+    public function test_the_key_column_is_found_in_a_jira_file(): void
+    {
+        $presets = new Presets;
+        $jira = $presets->recognise(self::JIRA);
+
+        $this->assertSame('Issue key', $presets->keyColumn($jira, self::JIRA));
+        $this->assertNull($presets->keyColumn($jira, ['Summary', 'Status']));
+        $this->assertNull($presets->keyColumn(null, self::JIRA));
+    }
 }

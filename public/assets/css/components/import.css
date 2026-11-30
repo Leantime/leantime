@@ -114,3 +114,14 @@
 .lt-import-check td:not(:first-child) {
     min-width: 7rem;
 }
+
+/* Check step: rows imported before, and the two choices for them. */
+.lt-import-before {
+    margin: 0 0 24px;
+}
+
+.lt-import-before-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

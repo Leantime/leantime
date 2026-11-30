@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Connector\Services;
 use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\ImportResult;
+use Leantime\Domain\Connector\Repositories\ImportedItems;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ReviewedRows;
 use Leantime\Domain\Connector\Services\ReviewFixes;
@@ -95,7 +96,29 @@ class ConnectorTicketImportTest extends TestCase
             $this->make(Goalcanvas::class, $goalOverrides),
             $this->make(Ideas::class, $ideaOverrides),
             $this->language(),
+            null,
+            $this->importedItems,
         );
+    }
+
+    /** Where imported to-dos came from, as a test sets it up; remember() calls are recorded. */
+    private ?ImportedItems $importedItems = null;
+
+    /** @var array<int, array<int, mixed>> */
+    private array $remembered = [];
+
+    /**
+     * @param  array<string, int>  $known  Key => to-do id imported before.
+     */
+    private function importedItems(array $known = []): void
+    {
+        $this->remembered = [];
+        $this->importedItems = $this->make(ImportedItems::class, [
+            'idsByKey' => fn (string $source, string $entityType) => $source === 'jira' && $entityType === 'Ticket' ? $known : [],
+            'remember' => function (...$args) {
+                $this->remembered[] = $args;
+            },
+        ]);
     }
 
     public function test_unresolved_status_is_omitted_and_resolved_status_is_kept(): void
@@ -962,5 +985,40 @@ class ConnectorTicketImportTest extends TestCase
         // An update keeps what was written in Leantime and replaces the lines a former import added.
         $this->assertSame('update', $calls[1][0]);
         $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p>', $calls[1][1]['description']);
+    }
+
+    public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void
+    {
+        session(['userdata.id' => 5]);
+        $this->importedItems(['WEB-1' => 12, 'WEB-9' => 99]);
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => function ($values) use (&$calls) {
+                $calls[] = ['add', $values];
+
+                return 31;
+            },
+            // 12 still exists; 99 was deleted since.
+            'getTicket' => fn ($id) => (int) $id === 12 ? $this->ticket(12, 'task') : false,
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $this->assertSame(['WEB-1' => 12], $connector->importedBefore('jira', ['WEB-1', 'WEB-2', 'WEB-9', '']), 'a deleted to-do is imported as new again');
+
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+        ];
+        $this->assertSame([], $connector->parseValues($fields, [
+            ['Summary' => 'New one', 'Project' => 'Website', 'Issue key' => 'WEB-2', 'Custom field (Team)' => 'Platform', 'Sprint' => ''],
+        ], 'tickets'));
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
+
+        $this->assertArrayNotHasKey(Connector::SOURCE_KEY, $calls[0][1], 'the key is not a to-do field');
+        $this->assertSame([[31, 'Ticket', 'jira', 'WEB-2', ['Custom field (Team)' => 'Platform'], 5]], $this->remembered, 'the key and the columns that weren\'t imported are kept');
     }
 }

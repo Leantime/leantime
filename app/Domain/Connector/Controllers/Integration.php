@@ -179,6 +179,8 @@ class Integration extends Controller
         $this->tpl->assign('preset', $preset);
         $this->tpl->assign('suggested', $suggest ? $this->presets->suggest(array_map('strval', $providerFields), $this->integrationService->getEntityFields($entity), $preset, $entity) : null);
         $this->tpl->assign('leftovers', array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])));
+        // Jira's Issue key: remembered with each to-do, so the same file can update them later.
+        $this->tpl->assign('keyColumn', $entity === 'tickets' ? $this->presets->keyColumn($preset, array_map('strval', $providerFields)) : null);
         $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
         // To-dos and milestones have a description to keep columns in that match no field.
         $this->tpl->assign('canKeepInDescription', in_array($entity, ['tickets', 'milestones'], true));
@@ -210,13 +212,47 @@ class Integration extends Controller
 
         // Choices from the check step change every row with the same value; the file stays as it is.
         $fixes = $this->reviewFixes->fromRequest($params);
+        $headings = array_values(array_diff(array_map('strval', array_keys((array) (reset($values) ?: []))), [Connector::ROW_KEY]));
+        $recognised = $this->presets->recognise($headings, $entity);
+
+        // Rows a former import of this tool's file made to-dos from: the person chooses whether
+        // they update those to-dos or come in as new ones. Nothing is imported until they do.
+        // Not when the file's own Id column is matched: that already says which to-dos to update.
+        $keyColumn = $entity === 'tickets' ? $this->presets->keyColumn($recognised, $headings) : null;
+        $idMatched = in_array('id', array_column($fields, 'leantimeField'), true);
+        $importedBefore = [];
+        if ($keyColumn !== null && ! $idMatched) {
+            $importedBefore = $this->connectorService->importedBefore((string) $recognised['id'], array_map(fn ($row) => (string) ($row[$keyColumn] ?? ''), $values));
+        }
+        $beforeChoice = in_array($params['importedBefore'] ?? '', ['update', 'new'], true) ? (string) $params['importedBefore'] : '';
+        if ($importedBefore !== [] && $beforeChoice === 'update') {
+            foreach ($values as &$row) {
+                $id = $importedBefore[trim((string) ($row[$keyColumn] ?? ''))] ?? null;
+                if ($id !== null) {
+                    $row[Connector::IMPORTED_ID] = (string) $id;
+                }
+            }
+            unset($row);
+            // First, where the check table shows a file's own Id column: "Updates #2146".
+            array_unshift($fields, ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id']);
+        }
+        // The key goes along as a field of its own, so the import remembers it with each to-do.
+        $parseFields = $keyColumn !== null && ! $idMatched
+            ? [...$fields, ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']]]
+            : $fields;
+
         // Time columns of a known export (Jira's estimates, in seconds) are read as hours. The
         // check table still shows the file's value under each one.
-        $headings = array_values(array_diff(array_map('strval', array_keys((array) (reset($values) ?: []))), [Connector::ROW_KEY]));
-        $inHours = $this->presets->inHours($this->presets->recognise($headings, $entity), $this->reviewFixes->apply($values, $fixes));
-        $flags = $this->connectorService->parseValues($fields, $inHours, $entity, $projectId);
+        $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes));
+        $flags = $this->connectorService->parseValues($parseFields, $inHours, $entity, $projectId);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connectorService->reviewProblems($flags);
+        $undecided = $importedBefore !== [] && $beforeChoice === '';
+        if ($undecided) {
+            $ask = sprintf($this->language->__(count($importedBefore) === 1 ? 'text.import_before_choose_one' : 'text.import_before_choose'), count($importedBefore));
+            $flags[] = $ask;
+            $problems['general'][] = $ask;
+        }
         $leantimeFields = $this->integrationService->getEntityFields($entity);
 
         $this->tpl->assign('entity', $entity);
@@ -228,10 +264,13 @@ class Integration extends Controller
         // The matching is sent again with the choices, so the check runs on the same columns.
         $this->tpl->assign('matchParams', array_filter(
             $params,
-            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || $name === 'importProjectId'),
+            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore'], true)),
             ARRAY_FILTER_USE_BOTH
         ));
-        $this->tpl->assign('importToken', $this->integrationService->getCachedImportToken());
+        $this->tpl->assign('importedBefore', array_keys($importedBefore));
+        $this->tpl->assign('beforeChoice', $beforeChoice);
+        // Until the person has chosen, the reviewed rows can't be imported.
+        $this->tpl->assign('importToken', $undecided ? '' : $this->integrationService->getCachedImportToken());
 
         return $this->tpl->display('connector.integrationImport');
     }
