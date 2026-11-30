@@ -226,6 +226,17 @@ a,b,c,d
         $this->assertSame(0, $chosen->rowsAbove);
     }
 
+    public function test_the_only_data_row_is_never_taken_for_the_headings(): void
+    {
+        // One heading of three looks like a title, but the row under it is the file's only data
+        // row: taking that for the headings would leave nothing to import and reject the upload.
+        $table = $this->reader()->read($this->file("Title,,\nOne,Ada,note\n"));
+
+        $this->assertSame(1, $table->headerRow);
+        $this->assertSame(['Title', 'label.import_column_letter|B', 'label.import_column_letter|C'], $table->headers);
+        $this->assertSame(1, $table->rowCount());
+    }
+
     public function test_unnamed_columns_and_invisible_characters(): void
     {
         $table = $this->reader()->read($this->file("Title,\u{00A0}Owner\u{200B},,\nOne,Ada,,note\n"));
