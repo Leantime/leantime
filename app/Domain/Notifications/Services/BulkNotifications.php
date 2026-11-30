@@ -36,9 +36,10 @@ class BulkNotifications
     private static int $depth = 0;
 
     /**
-     * What was saved while held, per project and item.
+     * What was saved while held, per item. An item counts once, in the project it was last
+     * saved into: two rows that move one item to different projects don't count it in both.
      *
-     * @var array<int, array<int, array{action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, peopleKnown: bool}>>
+     * @var array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, peopleKnown: bool}>
      */
     private static array $items = [];
 
@@ -111,13 +112,16 @@ class BulkNotifications
             return true;
         }
 
-        $known = self::$items[$projectId][$itemId] ?? null;
+        $known = self::$items[$itemId] ?? null;
+        // Status ids belong to a project: one known from another project says nothing here.
+        $knownStatus = $known !== null && $known['projectId'] === $projectId ? $known['status'] : null;
         $collaborators = self::ids(is_array($entity['collaborators'] ?? null) ? $entity['collaborators'] : []);
-        self::$items[$projectId][$itemId] = [
+        self::$items[$itemId] = [
+            'projectId' => $projectId,
             // An item added and then changed in the same import counts as added.
             'action' => $known['action'] ?? (string) $notification->action,
             // An update that leaves the status out keeps the last one known.
-            'status' => array_key_exists('status', $entity) ? $entity['status'] : ($known['status'] ?? null),
+            'status' => array_key_exists('status', $entity) ? $entity['status'] : $knownStatus,
             'type' => strtolower((string) ($entity['type'] ?? $known['type'] ?? '')),
             // Assignee and creator as saved. When either is missing (an update's entity has no
             // creator, and may leave the assignee out), the stored ones are looked up when the
@@ -167,7 +171,12 @@ class BulkNotifications
         $this->ticketRepository ??= app()->make(TicketRepository::class);
         $this->language ??= app()->make(LanguageCore::class);
 
-        foreach ($items as $projectId => $projectItems) {
+        $byProject = [];
+        foreach ($items as $itemId => $item) {
+            $byProject[$item['projectId']][$itemId] = $item;
+        }
+
+        foreach ($byProject as $projectId => $projectItems) {
             try {
                 $this->sendSummary($projectId, $projectItems, $assignments);
             } catch (\Throwable $e) {
@@ -180,7 +189,7 @@ class BulkNotifications
     /**
      * Sends the summary for one project, unless every item is done or archived.
      *
-     * @param  array<int, array{action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, peopleKnown: bool}>  $projectItems
+     * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, peopleKnown: bool}>  $projectItems
      * @param  array<int, int>  $assignments  Item id => assignee id.
      */
     private function sendSummary(int $projectId, array $projectItems, array $assignments): void
@@ -225,7 +234,9 @@ class BulkNotifications
             array_push($collaborators, ...$item['collaborators']);
         }
 
-        $kind = $milestones === count($projectItems) ? 'milestones' : 'todos';
+        // One item reads "1 open to-do", more "3 open to-dos".
+        $allMilestones = $milestones === count($projectItems);
+        $kind = $open === 1 ? ($allMilestones ? 'milestone' : 'todo') : ($allMilestones ? 'milestones' : 'todos');
         // Names without markup: the email puts the message into its HTML as it is, while push,
         // chat and webhooks show it as plain text (so the names aren't HTML-escaped either).
         $actor = strip_tags((string) session('userdata.name'));
@@ -233,7 +244,7 @@ class BulkNotifications
 
         $message = sprintf($this->language->__('email_notifications.import_'.$kind.'_message'), $actor, $open, $projectName);
         if ($closed > 0) {
-            $message .= ' '.sprintf($this->language->__('email_notifications.import_closed_note'), $closed);
+            $message .= ' '.sprintf($this->language->__($closed === 1 ? 'email_notifications.import_closed_note_one' : 'email_notifications.import_closed_note'), $closed);
         }
 
         $notification = new Notification;
@@ -248,6 +259,9 @@ class BulkNotifications
             'text' => $this->language->__('email_notifications.import_cta'),
         ];
         $notification->entity = [
+            // About no single item: the inbox and the digest must not take it for the to-do
+            // whose id is the project's (see Projects::notificationEntityId()).
+            'id' => null,
             'projectId' => $projectId,
             // The per-row notifications let collaborators past the relevance and category filters.
             'collaborators' => array_values(array_unique($collaborators)),
