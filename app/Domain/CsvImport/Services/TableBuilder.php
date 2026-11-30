@@ -3,6 +3,7 @@
 namespace Leantime\Domain\CsvImport\Services;
 
 use Leantime\Core\Language;
+use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
 use Leantime\Domain\CsvImport\Models\ImportTable;
 
@@ -179,7 +180,8 @@ class TableBuilder
      * The mapping step separates a column from its Leantime field with "|", so a "|" in a
      * heading becomes "/".
      *
-     * A heading is never the row number's key, and a number is never given twice: for
+     * A heading is never the row number's key or the import's own Connector::IMPORTED_ID, and a
+     * number is never given twice: for
      * "Labels, Labels, Labels (2)" the second column becomes "Labels (2)" and the third
      * "Labels (2) (2)".
      *
@@ -190,7 +192,8 @@ class TableBuilder
     private function headers(array $cells, array $columns): array
     {
         $headers = [];
-        $taken = [mb_strtolower(ImportTable::ROW_KEY) => true];
+        // Reserved for the import itself: a file's heading never stands in for them.
+        $taken = [mb_strtolower(ImportTable::ROW_KEY) => true, mb_strtolower(Connector::IMPORTED_ID) => true];
         foreach ($columns as $column) {
             $name = str_replace('|', '/', $this->cleanHeading($cells[$column] ?? ''));
             if ($name === '') {

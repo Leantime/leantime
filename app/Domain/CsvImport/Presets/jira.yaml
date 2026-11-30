@@ -37,6 +37,10 @@ columns:
 # same issues again can update the to-dos instead of adding them twice.
 key: Issue key
 
+# The column with each row's id in Jira: unique within one Jira site, so a WEB-1 from another
+# site isn't taken for this one's.
+ref: Issue id
+
 # Time columns Jira exports in seconds (8 hours = 28800). They are read as hours, so the check
 # step shows "8 h" with "28800 in your file" under it.
 seconds: [Original Estimate, Remaining Estimate]
@@ -66,4 +70,4 @@ values:
 
 # Columns Jira exports that the import doesn't use yet, so the matching step can say why.
 # Created isn't here as a column: a new to-do's creation date is always the day it is imported.
-leftovers: [Issue id, Sprint, Reporter, Creator, Created, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Custom field (Epic Link), Custom field (Rank)]
+leftovers: [Sprint, Reporter, Creator, Created, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Custom field (Epic Link), Custom field (Rank)]

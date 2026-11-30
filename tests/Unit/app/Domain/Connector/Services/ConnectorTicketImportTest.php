@@ -108,14 +108,31 @@ class ConnectorTicketImportTest extends TestCase
     /** @var array<int, array<int, mixed>> */
     private array $remembered = [];
 
+    /** @var array<int, array<int, string>> The keys of each lookup. */
+    private array $lookedUp = [];
+
     /**
-     * @param  array<string, int>  $known  Key => to-do id imported before.
+     * @param  array<string, int|array<int, array{id: int, ref: ?string}>>  $known  Key => to-do id (no ref) or every item imported with it.
      */
     private function importedItems(array $known = []): void
     {
         $this->remembered = [];
+        $this->lookedUp = [];
         $this->importedItems = $this->make(ImportedItems::class, [
-            'idsByKey' => fn (string $source, string $entityType) => $source === 'jira' && $entityType === 'Ticket' ? $known : [],
+            'itemsByKeys' => function (string $source, string $entityType, array $keys) use ($known) {
+                $this->lookedUp[] = $keys;
+                if ($source !== 'jira' || $entityType !== 'Ticket') {
+                    return [];
+                }
+                $items = [];
+                foreach ($keys as $key) {
+                    if (isset($known[$key])) {
+                        $items[$key] = is_int($known[$key]) ? [['id' => $known[$key], 'ref' => null]] : $known[$key];
+                    }
+                }
+
+                return $items;
+            },
             'remember' => function (...$args) {
                 $this->remembered[] = $args;
             },
@@ -1007,20 +1024,23 @@ class ConnectorTicketImportTest extends TestCase
             'isUserAssignedToProject' => fn () => true,
         ]);
 
-        $this->assertSame(['WEB-1' => 12], $connector->importedBefore('jira', ['WEB-1', 'WEB-2', 'WEB-9', '']), 'a deleted to-do is imported as new again');
+        $this->assertSame(['WEB-1' => 12], $connector->importedBefore('jira', ['WEB-1' => null, 'WEB-2' => null, 'WEB-9' => null, '' => null]), 'a deleted to-do is imported as new again');
+        $this->assertSame([['WEB-1', 'WEB-2', 'WEB-9']], $this->lookedUp, 'only the file\'s keys are looked up');
 
         $fields = [
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
             ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
             ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+            ['sourceField' => 'Issue id', 'leantimeField' => Connector::SOURCE_REF.':jira'],
         ];
         $this->assertSame([], $connector->parseValues($fields, [
-            ['Summary' => 'New one', 'Project' => 'Website', 'Issue key' => 'WEB-2', 'Custom field (Team)' => 'Platform', 'Sprint' => ''],
+            ['Summary' => 'New one', 'Project' => 'Website', 'Issue key' => 'WEB-2', 'Issue id' => '10002', 'Custom field (Team)' => 'Platform', 'Sprint' => ''],
         ], 'tickets'));
         $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
 
         $this->assertArrayNotHasKey(Connector::SOURCE_KEY, $calls[0][1], 'the key is not a to-do field');
-        $this->assertSame([[31, 'Ticket', 'jira', 'WEB-2', ['Custom field (Team)' => 'Platform'], 5]], $this->remembered, 'the key and the columns that weren\'t imported are kept');
+        $this->assertArrayNotHasKey(Connector::SOURCE_REF, $calls[0][1]);
+        $this->assertSame([[31, 'Ticket', 'jira', 'WEB-2', '10002', ['Custom field (Team)' => 'Platform'], 5]], $this->remembered, 'the key, the Issue id and the columns that weren\'t imported are kept');
     }
 
     public function test_plugin_fields_reach_the_plugin_after_the_import_and_never_the_to_do(): void
@@ -1067,5 +1087,19 @@ class ConnectorTicketImportTest extends TestCase
             'pluginValues' => ['plugin:CustomFields:new' => ['Team' => 'Platform', 'Budget code' => 'BC-7']],
             'unmatched' => ['Rank' => '0|i01'],
         ]], $announced[0]->items);
+    }
+
+    public function test_another_jira_sites_issue_or_an_ambiguous_key_is_not_updated(): void
+    {
+        $this->importedItems([
+            'WEB-1' => [['id' => 12, 'ref' => '10001']],
+            // Imported as new twice: which one to update isn't clear.
+            'WEB-3' => [['id' => 13, 'ref' => '10003'], ['id' => 14, 'ref' => '10003']],
+        ]);
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'task')]);
+
+        $this->assertSame(['WEB-1' => 12], $connector->importedBefore('jira', ['WEB-1' => '10001', 'WEB-3' => '10003']));
+        $this->assertSame([], $connector->importedBefore('jira', ['WEB-1' => '20001']), 'the same key from another Jira site');
     }
 }

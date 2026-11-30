@@ -233,7 +233,29 @@ class Presets
      */
     public function keyColumn(?array $preset, array $headings): ?string
     {
-        $key = mb_strtolower(trim((string) ($preset['key'] ?? '')));
+        return $this->presetColumn($preset, 'key', $headings);
+    }
+
+    /**
+     * The file's column with each row's id in the tool it came from (Jira's "Issue id"), or null.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function refColumn(?array $preset, array $headings): ?string
+    {
+        return $this->presetColumn($preset, 'ref', $headings);
+    }
+
+    /**
+     * The file's column a preset names under $name, or null.
+     *
+     * @param  array<string, mixed>|null  $preset
+     * @param  array<int, string>  $headings
+     */
+    private function presetColumn(?array $preset, string $name, array $headings): ?string
+    {
+        $key = mb_strtolower(trim((string) ($preset[$name] ?? '')));
         if ($key === '') {
             return null;
         }

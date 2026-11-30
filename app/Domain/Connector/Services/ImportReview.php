@@ -91,13 +91,25 @@ class ImportReview
         $recognised = $this->presets->recognise($headings, $entity);
         $beforeChoice = in_array($beforeChoice, ['update', 'new'], true) ? $beforeChoice : '';
 
+        // Only the step below says which to-do a row updates: a column of that name from a file
+        // or from rows an assistant passed is dropped.
+        foreach ($values as &$row) {
+            unset($row[Connector::IMPORTED_ID]);
+        }
+        unset($row);
+
         // Rows a former import of this tool's file made to-dos from. Not when the file's own Id
         // column is matched: that already says which to-dos to update.
         $keyColumn = $entity === 'tickets' ? $this->presets->keyColumn($recognised, $headings) : null;
+        $refColumn = $keyColumn !== null ? $this->presets->refColumn($recognised, $headings) : null;
         $idMatched = in_array('id', array_column($fields, 'leantimeField'), true);
         $importedBefore = [];
         if ($keyColumn !== null && ! $idMatched) {
-            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], array_map(fn ($row) => (string) ($row[$keyColumn] ?? ''), $values));
+            $refsByKey = [];
+            foreach ($values as $row) {
+                $refsByKey[trim((string) ($row[$keyColumn] ?? ''))] = $refColumn !== null ? trim((string) ($row[$refColumn] ?? '')) : null;
+            }
+            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], $refsByKey);
         }
         if ($importedBefore !== [] && $beforeChoice === 'update') {
             foreach ($values as &$row) {
@@ -111,9 +123,13 @@ class ImportReview
             array_unshift($fields, ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id']);
         }
         // The key goes along as a field of its own, so the import remembers it with each to-do.
-        $parseFields = $keyColumn !== null && ! $idMatched
-            ? [...$fields, ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']]]
-            : $fields;
+        $parseFields = $fields;
+        if ($keyColumn !== null && ! $idMatched) {
+            $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']];
+            if ($refColumn !== null) {
+                $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.$recognised['id']];
+            }
+        }
 
         // Time columns of a known export (Jira's estimates, in seconds) are read as hours. The
         // check table still shows the file's value under each one.

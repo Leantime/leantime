@@ -181,6 +181,7 @@ class Integration extends Controller
         $this->tpl->assign('leftovers', array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])));
         // Jira's Issue key: remembered with each to-do, so the same file can update them later.
         $this->tpl->assign('keyColumn', $entity === 'tickets' ? $this->presets->keyColumn($preset, array_map('strval', $providerFields)) : null);
+        $this->tpl->assign('refColumn', $entity === 'tickets' ? $this->presets->refColumn($preset, array_map('strval', $providerFields)) : null);
         $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
         // To-dos and milestones have a description to keep columns in that match no field.
         $this->tpl->assign('canKeepInDescription', in_array($entity, ['tickets', 'milestones'], true));

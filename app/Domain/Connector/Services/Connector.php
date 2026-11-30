@@ -49,6 +49,13 @@ class Connector
      */
     public const IMPORTED_ID = '__importedId';
 
+    /**
+     * The column with each row's id in the tool it came from (Jira's Issue id), as a field:
+     * "importSourceRef:jira". Remembered with the key, so another Jira site's WEB-1 isn't taken
+     * for this one's.
+     */
+    public const SOURCE_REF = 'importSourceRef';
+
     /** @var array<int|string, int> Spreadsheet row number per record index of the rows being handled. */
     private array $sheetRows = [];
 
@@ -72,21 +79,34 @@ class Connector
     }
 
     /**
-     * The to-dos imported from a source before, for the keys a file has: "WEB-1" => 2140. Only
-     * to-dos that still exist count; a deleted one is imported as new again.
+     * The to-dos imported from a source before, for the keys a file has: "WEB-1" => 2140.
+     *
+     * A key matches only when the item's id in the other tool matches too, when the file has
+     * one (Jira's Issue id: two Jira sites can both have a WEB-1). A key that points to more
+     * than one to-do (the issue was imported as new twice) is left out: which one to update
+     * isn't clear. Only to-dos that still exist count; a deleted one is imported as new again.
      *
      * @param  string  $source  The source, e.g. "jira".
-     * @param  array<int, string>  $keys  The file's keys.
+     * @param  array<string, string|null>  $refsByKey  The file's keys, each with its id in the other tool or null.
      * @return array<string, int> Key => to-do id.
      */
-    public function importedBefore(string $source, array $keys): array
+    public function importedBefore(string $source, array $refsByKey): array
     {
-        $known = $this->importedItems()->idsByKey($source, 'Ticket');
+        $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
+        $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map('strval', array_keys($refsByKey)));
+
         $found = [];
-        foreach (array_unique(array_filter(array_map('trim', $keys), fn (string $key) => $key !== '')) as $key) {
-            $id = $known[$key] ?? null;
-            if ($id !== null && $this->isTicketToUpdate($id, milestone: false)) {
-                $found[$key] = $id;
+        foreach ($refsByKey as $key => $ref) {
+            $ref = $ref !== null && trim($ref) !== '' ? trim($ref) : null;
+            $ids = [];
+            foreach ($known[(string) $key] ?? [] as $item) {
+                if ($ref === null || $item['ref'] === null || $item['ref'] === $ref) {
+                    $ids[$item['id']] = true;
+                }
+            }
+            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $this->isTicketToUpdate($id, milestone: false), ARRAY_FILTER_USE_BOTH));
+            if (count($ids) === 1) {
+                $found[(string) $key] = $ids[0];
             }
         }
 
@@ -759,7 +779,8 @@ class Connector
         foreach ($finalValues as $index => $row) {
             $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
             $source = $ticket[self::SOURCE_KEY] ?? null;
-            unset($ticket[self::SOURCE_KEY]);
+            $sourceRef = $ticket[self::SOURCE_REF] ?? null;
+            unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
 
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
@@ -846,7 +867,7 @@ class Connector
             }
             if ($source !== null && $ticketId > 0) {
                 try {
-                    $this->importedItems()->remember($ticketId, 'Ticket', $source[0], $source[1], $this->unmappedValues($finalMappings, $row), (int) session('userdata.id'));
+                    $this->importedItems()->remember($ticketId, 'Ticket', $source[0], $source[1], $sourceRef, $this->unmappedValues($finalMappings, $row), (int) session('userdata.id'));
                 } catch (\Throwable $e) {
                     // The to-do is saved; a later import just won't recognise it.
                     Log::warning($e);
@@ -1116,6 +1137,14 @@ class Connector
 
             // A plugin's field: the plugin gets its values after the import (see ItemsImported).
             if (str_starts_with((string) $field, ImportFieldsFilter::PLUGIN_PREFIX)) {
+                continue;
+            }
+
+            if (str_starts_with((string) $field, self::SOURCE_REF.':')) {
+                if (trim((string) $cell) !== '') {
+                    $values[self::SOURCE_REF] = trim((string) $cell);
+                }
+
                 continue;
             }
 

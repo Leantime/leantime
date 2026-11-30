@@ -237,6 +237,14 @@ a,b,c,d
         $this->assertSame(1, $table->rowCount());
     }
 
+    public function test_a_heading_never_stands_in_for_the_imports_own_columns(): void
+    {
+        $table = $this->reader()->read($this->file("Title,__importedId\nOne,777\n"));
+
+        $this->assertSame(['Title', '__importedId (2)'], $table->headers);
+        $this->assertSame('777', $table->rows[0]['__importedId (2)']);
+    }
+
     public function test_unnamed_columns_and_invisible_characters(): void
     {
         $table = $this->reader()->read($this->file("Title,\u{00A0}Owner\u{200B},,\nOne,Ada,,note\n"));

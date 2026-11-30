@@ -120,6 +120,7 @@ class PresetsTest extends TestCase
         $jira = $presets->recognise(self::JIRA);
 
         $this->assertSame('Issue key', $presets->keyColumn($jira, self::JIRA));
+        $this->assertSame('Issue id', $presets->refColumn($jira, self::JIRA), 'Jira\'s Issue id tells two Jira sites apart');
         $this->assertNull($presets->keyColumn($jira, ['Summary', 'Status']));
         $this->assertNull($presets->keyColumn(null, self::JIRA));
     }
