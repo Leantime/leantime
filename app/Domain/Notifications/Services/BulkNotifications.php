@@ -226,8 +226,10 @@ class BulkNotifications
         }
 
         $kind = $milestones === count($projectItems) ? 'milestones' : 'todos';
-        $actor = (string) session('userdata.name');
-        $projectName = (string) $this->projectService->getProjectName($projectId);
+        // Names without markup: the email puts the message into its HTML as it is, while push,
+        // chat and webhooks show it as plain text (so the names aren't HTML-escaped either).
+        $actor = strip_tags((string) session('userdata.name'));
+        $projectName = strip_tags((string) $this->projectService->getProjectName($projectId));
 
         $message = sprintf($this->language->__('email_notifications.import_'.$kind.'_message'), $actor, $open, $projectName);
         if ($closed > 0) {

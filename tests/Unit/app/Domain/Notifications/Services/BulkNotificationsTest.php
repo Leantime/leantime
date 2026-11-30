@@ -24,17 +24,17 @@ class BulkNotificationsTest extends TestCase
     /** @var array<int, array<int, int>> Ticket ids of each stored-people lookup. */
     private array $peopleLookups = [];
 
-    private function bulk(): BulkNotifications
+    private function bulk(string $actor = 'Ada', ?string $projectName = null): BulkNotifications
     {
         $this->sent = [];
-        session(['userdata.id' => 1, 'userdata.name' => 'Ada']);
+        session(['userdata.id' => 1, 'userdata.name' => $actor]);
 
         return new BulkNotifications(
             $this->make(Projects::class, [
                 'notifyProjectUsers' => function (Notification $notification) {
                     $this->sent[] = $notification;
                 },
-                'getProjectName' => fn ($id) => 'Project '.$id,
+                'getProjectName' => fn ($id) => $projectName ?? 'Project '.$id,
             ]),
             $this->make(TicketRepository::class, [
                 // 3 new, 4 in progress, 0 done, -1 archived (DONE type).
@@ -102,6 +102,23 @@ class BulkNotificationsTest extends TestCase
         $this->assertSame([7], $summary->involvedUserIds, 'the assignee of an open item is involved; the assignee of a done one is not');
         $this->assertSame([], $summary->entity['collaborators'], 'assignees go through everyone\'s preferences, including the email switch');
         $this->assertFalse(BulkNotifications::isHolding());
+    }
+
+    public function test_names_in_the_summary_carry_no_markup(): void
+    {
+        // The email puts the message into its HTML as it is, so a name with a link or image in it
+        // would become a link or image in everyone's email.
+        $bulk = $this->bulk('Ada <img src="https://tracker.example/p.gif">', 'Q&A <a href="https://evil.example">Click</a>');
+
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 3));
+        });
+
+        $summary = $this->sent[0];
+        foreach ([$summary->subject, $summary->message] as $text) {
+            $this->assertStringNotContainsString('<', $text);
+            $this->assertStringContainsString('Q&A Click', $text, 'plain text stays readable for push and chat');
+        }
     }
 
     public function test_an_import_of_only_done_or_archived_items_sends_nothing(): void
