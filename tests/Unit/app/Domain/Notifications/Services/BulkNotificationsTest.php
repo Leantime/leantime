@@ -28,6 +28,12 @@ class BulkNotificationsTest extends TestCase
     /** @var array<int, array<int, int>> Ticket ids of each stored-people lookup. */
     private array $peopleLookups = [];
 
+    /** @var array<int, array<int, int>> Person => to-dos they already had a mention notice for. */
+    private array $mentionedBefore = [];
+
+    /** @var array<int, array<int, int>> Person => to-dos the last notice recorded. */
+    private array $recordedFor = [];
+
     private function bulk(string $actor = 'Ada', ?string $projectName = null): BulkNotifications
     {
         $this->sent = [];
@@ -64,9 +70,14 @@ class BulkNotificationsTest extends TestCase
                 },
             ]),
             $this->make(NotificationService::class, [
-                'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId) {
+                'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId, array $itemIds = []) {
                     $this->mentionNotices[] = [$userId, $message, $projectId];
+                    $this->recordedFor[$userId] = $itemIds;
                 },
+                'mentionedItems' => fn (string $module, array $userIds, array $itemIds) => array_map(
+                    fn (array $ids) => array_values(array_intersect($ids, $itemIds)),
+                    array_intersect_key($this->mentionedBefore, array_flip($userIds)),
+                ),
             ]),
         );
     }
@@ -171,6 +182,46 @@ class BulkNotificationsTest extends TestCase
             [8, 'email_notifications.import_mentioned|Ada|3|Project 9', 9],
             [9, 'email_notifications.import_mentioned_one|Ada|1|Project 9', 9],
         ], $this->mentionNotices, 'one notice per person, counting every to-do that mentions them');
+    }
+
+    public function test_a_mention_counts_only_in_the_project_the_item_ends_in(): void
+    {
+        $bulk = $this->bulk();
+
+        $bulk->hold(function () {
+            // Eve is mentioned while to-do 1 is in project 9; a later row moves it to project 10
+            // and no longer mentions her.
+            BulkNotifications::record($this->saved(1, 3, 'updated', 9, extra: ['description' => '<a data-tagged-user-id="8">@Eve</a>', 'collaborators' => [8]]));
+            BulkNotifications::record($this->saved(1, 3, 'updated', 10, extra: ['description' => 'No mention']));
+        });
+
+        $this->assertSame([], $this->mentionNotices, 'Eve is not told about project 10');
+        $this->assertNotContains(8, $this->sent[0]->involvedUserIds);
+        $this->assertNotContains(8, $this->sent[0]->entity['collaborators'], 'nor let past its filters');
+    }
+
+    public function test_people_already_told_about_a_to_do_are_not_told_again(): void
+    {
+        $bulk = $this->bulk();
+        // Eve had a mention notice for to-do 1 (an earlier import or an ordinary edit).
+        $this->mentionedBefore = [8 => [1]];
+        $mention = '<a data-tagged-user-id="8">@Eve</a>';
+
+        $bulk->hold(function () use ($mention) {
+            BulkNotifications::record($this->saved(1, 3, 'updated', extra: ['description' => $mention]));
+            BulkNotifications::record($this->saved(2, 3, extra: ['description' => $mention]));
+        });
+        $this->assertSame([[8, 'email_notifications.import_mentioned_one|Ada|1|Project 9', 9]], $this->mentionNotices, 'only the new to-do counts');
+        $this->assertSame([2], $this->recordedFor[8], 'and it is recorded, so the next import finds it');
+
+        // Importing the same file again: nothing new to tell her.
+        $this->mentionedBefore = [8 => [1, 2]];
+        $bulk = $this->bulk();
+        $bulk->hold(function () use ($mention) {
+            BulkNotifications::record($this->saved(1, 3, 'updated', extra: ['description' => $mention]));
+            BulkNotifications::record($this->saved(2, 3, 'updated', extra: ['description' => $mention]));
+        });
+        $this->assertSame([], $this->mentionNotices);
     }
 
     public function test_a_batch_of_done_items_still_tells_the_people_mentioned(): void

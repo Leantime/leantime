@@ -135,8 +135,11 @@ class BulkNotifications
         }
 
         $known = self::$items[$itemId] ?? null;
-        // Status ids belong to a project: one known from another project says nothing here.
-        $knownStatus = $known !== null && $known['projectId'] === $projectId ? $known['status'] : null;
+        // Moved to another project by a later row: what was known in the old project (status ids,
+        // people, mentions) says nothing here, and its people may not see this project.
+        $sameProject = $known !== null && $known['projectId'] === $projectId;
+        $knownStatus = $sameProject ? $known['status'] : null;
+        $knownPeople = $sameProject ? $known : [];
         $collaborators = self::ids(is_array($entity['collaborators'] ?? null) ? $entity['collaborators'] : []);
         self::$items[$itemId] = [
             'projectId' => $projectId,
@@ -148,12 +151,12 @@ class BulkNotifications
             // Assignee and creator as saved. When either is missing (an update's entity has no
             // creator, and may leave the assignee out), the stored ones are looked up when the
             // summary is sent.
-            'people' => array_values(array_unique(array_merge($known['people'] ?? [], self::ids([$entity['editorId'] ?? null, $entity['userId'] ?? null]), $collaborators))),
-            'collaborators' => array_values(array_unique(array_merge($known['collaborators'] ?? [], $collaborators))),
+            'people' => array_values(array_unique(array_merge($knownPeople['people'] ?? [], self::ids([$entity['editorId'] ?? null, $entity['userId'] ?? null]), $collaborators))),
+            'collaborators' => array_values(array_unique(array_merge($knownPeople['collaborators'] ?? [], $collaborators))),
             // People mentioned in the description: the summary reaches them, and each gets one
             // "mentioned you" notice for the batch instead of one per item.
-            'mentioned' => array_values(array_unique(array_merge($known['mentioned'] ?? [], ProjectService::mentionedUserIds($notification)))),
-            'peopleKnown' => ($known['peopleKnown'] ?? false) || (array_key_exists('editorId', $entity) && array_key_exists('userId', $entity)),
+            'mentioned' => array_values(array_unique(array_merge($knownPeople['mentioned'] ?? [], ProjectService::mentionedUserIds($notification)))),
+            'peopleKnown' => ($knownPeople['peopleKnown'] ?? false) || (array_key_exists('editorId', $entity) && array_key_exists('userId', $entity)),
         ];
 
         return true;
@@ -311,24 +314,39 @@ class BulkNotifications
     /**
      * Sends each person mentioned in the batch one notice: "Ada mentioned you in 3 imported
      * to-dos in Website Redesign". Not to the person who imported (mentioning yourself is no
-     * news). A failed notice never stops the others or the summary.
+     * news), and not about to-dos the person was told about before (as the ordinary mention
+     * path checks). A failed notice never stops the others or the summary.
      *
-     * @param  array<int, array<string, mixed>>  $projectItems  The project's held items.
+     * @param  array<int, array<string, mixed>>  $projectItems  The project's held items, by id.
      */
     private function sendMentionNotices(int $projectId, array $projectItems, string $actor, string $projectName): void
     {
         $authorId = (int) (session('userdata.id') ?? 0);
-        $count = [];
-        foreach ($projectItems as $item) {
+        $mentions = [];
+        foreach ($projectItems as $itemId => $item) {
             foreach ($item['mentioned'] ?? [] as $userId) {
                 if ((int) $userId !== $authorId) {
-                    $count[(int) $userId] = ($count[(int) $userId] ?? 0) + 1;
+                    $mentions[(int) $userId][] = (int) $itemId;
                 }
+            }
+        }
+        if ($mentions === []) {
+            return;
+        }
+
+        // One lookup for the batch: who was already notified about which of these to-dos.
+        $before = $this->notificationService->mentionedItems('tickets', array_keys($mentions), array_keys($projectItems));
+        $newItems = [];
+        foreach ($mentions as $userId => $itemIds) {
+            $new = array_values(array_diff($itemIds, $before[$userId] ?? []));
+            if ($new !== []) {
+                $newItems[$userId] = $new;
             }
         }
 
         $prefix = self::$reason === self::ADDED ? 'email_notifications.bulk_added_mentioned' : 'email_notifications.import_mentioned';
-        foreach ($count as $userId => $items) {
+        foreach ($newItems as $userId => $itemIds) {
+            $items = count($itemIds);
             try {
                 $this->notificationService->notifyBatchMention(
                     $userId,
@@ -336,6 +354,7 @@ class BulkNotifications
                     BASE_URL.'/projects/changeCurrentProject/'.$projectId,
                     $authorId,
                     $projectId,
+                    $itemIds,
                 );
             } catch (\Throwable $e) {
                 Log::warning('Import mention notice failed for user #'.$userId.' ('.get_class($e).')');
