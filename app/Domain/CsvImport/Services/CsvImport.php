@@ -162,6 +162,27 @@ class CsvImport extends Provider implements ProviderIntegration
     }
 
     /**
+     * Whether an integration record belongs to the session's current upload. Each upload keeps
+     * its file id on its record (meta), so a page of an earlier upload (another tab, or the back
+     * button) can't read or change the newer file under its own record.
+     *
+     * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.
+     *
+     * @param  int  $integrationId  The upload's integration record.
+     */
+    public function isCurrentUpload(int $integrationId): bool
+    {
+        $upload = $this->currentUploadId();
+        if ($upload === null || $integrationId <= 0) {
+            return false;
+        }
+
+        $integration = $this->integrationService->get($integrationId);
+
+        return is_object($integration) && (string) ($integration->meta ?? '') === $upload;
+    }
+
+    /**
      * The table of the current upload, or null when there is none (or it was cleaned up).
      *
      * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.
@@ -199,10 +220,13 @@ class CsvImport extends Provider implements ProviderIntegration
             $this->importFiles->delete($previous);
         }
 
-        session([self::SESSION_FILE => $this->importFiles->store($file->getRealPath(), $table)]);
+        $upload = $this->importFiles->store($file->getRealPath(), $table);
+        session([self::SESSION_FILE => $upload]);
 
         $integration = new Integration;
         $integration->fields = $this->encodeFields($table->headers);
+        // Which upload the record is for: see isCurrentUpload().
+        $integration->meta = $upload;
 
         return (int) $this->integrationService->create($integration);
     }
@@ -217,13 +241,17 @@ class CsvImport extends Provider implements ProviderIntegration
      * @param  int|null  $sheetIndex  Excel sheet to read; null keeps the detected one.
      * @param  int|null  $headerRow  Row the headings are on; null to find it.
      *
-     * @throws ImportFileException When there is no upload or that sheet or row can't be used.
+     * @throws ImportFileException When there is no upload, the record is for an earlier upload,
+     *                             or that sheet or row can't be used.
      */
     public function rereadUpload(int $integrationId, ?int $sheetIndex, ?int $headerRow): ImportTable
     {
         $id = session(self::SESSION_FILE);
         if (! ImportFiles::isId($id) || ! is_file($this->importFiles->sourcePath($id))) {
             throw new ImportFileException(__('notification.import_file_gone'));
+        }
+        if (! $this->isCurrentUpload($integrationId)) {
+            throw new ImportFileException(__('notification.import_file_replaced'));
         }
 
         $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);

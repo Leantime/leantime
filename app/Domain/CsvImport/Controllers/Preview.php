@@ -60,6 +60,11 @@ class Preview extends Controller
             return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$this->csvImport->id);
         }
 
+        // A newer file was uploaded since this page's record was made: don't show it under this one.
+        if (! $this->csvImport->isCurrentUpload($integrationId)) {
+            return $this->toNewerUpload();
+        }
+
         $this->tpl->assign('provider', $this->csvImport);
         $this->tpl->assign('table', $table);
         $this->tpl->assign('preview', $table->preview(self::PREVIEW_ROWS));
@@ -86,6 +91,11 @@ class Preview extends Controller
         $sheetIndex = isset($params['sheetIndex']) && is_numeric($params['sheetIndex']) ? (int) $params['sheetIndex'] : null;
         $headerRow = isset($params['headerRow']) && is_numeric($params['headerRow']) && (int) $params['headerRow'] > 0 ? (int) $params['headerRow'] : null;
 
+        // A page of an earlier upload must not read the newer file again under its own record.
+        if (! $this->csvImport->isCurrentUpload($integrationId)) {
+            return $this->toNewerUpload();
+        }
+
         // A different sheet has its own heading row: find it again.
         $current = $this->csvImport->currentTable();
         if ($current !== null && $sheetIndex !== null && $sheetIndex !== $current->sheetIndex) {
@@ -99,5 +109,15 @@ class Preview extends Controller
         }
 
         return Frontcontroller::redirect(BASE_URL.'/csvImport/preview?integrationId='.$integrationId);
+    }
+
+    /**
+     * Back to the upload page, saying a newer file was uploaded and nothing was changed.
+     */
+    private function toNewerUpload(): Response
+    {
+        $this->tpl->setNotification($this->language->__('notification.import_file_replaced'), 'error');
+
+        return Frontcontroller::redirect($this->csvImport->stepUrl('connect'));
     }
 }
