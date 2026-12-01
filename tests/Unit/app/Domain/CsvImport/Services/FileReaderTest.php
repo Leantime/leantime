@@ -382,6 +382,23 @@ a,b,c,d
         $this->assertRefused($cells, 'notification.import_file_too_large', $this->reader(maxCells: 4));
     }
 
+    public function test_pictures_and_other_files_in_a_workbook_do_not_count_toward_its_size(): void
+    {
+        $path = $this->xlsx(['Sheet1' => [['Title', 'Owner'], ['Launch', 'Ada']]]);
+        // A pasted screenshot, a thumbnail and an embedded file: none of them hold the table.
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('xl/media/image1.png', random_bytes(150000));
+        $zip->addFromString('docProps/thumbnail.jpeg', random_bytes(60000));
+        $zip->addFromString('xl/embeddings/oleObject1.bin', random_bytes(60000));
+        $zip->close();
+
+        $table = $this->reader(maxUnpackedBytes: 100000)->read($path);
+
+        $this->assertSame(['Title', 'Owner'], $table->headers);
+        $this->assertSame('Ada', $table->rows[0]['Owner']);
+    }
+
     public function test_a_workbook_that_understates_its_size_is_refused_by_the_bytes_it_unpacks(): void
     {
         $path = $this->xlsx(['Sheet1' => [['Title'], [str_repeat('x', 200000)]]]);

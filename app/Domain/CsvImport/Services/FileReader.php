@@ -153,7 +153,9 @@ class FileReader
      * SimpleXLSX unpacks every record it finds in the file, with no limit, and the sizes an
      * archive declares can be false. So each file the archive lists is unpacked here while the
      * bytes are counted, the archive is refused past the limit, and SimpleXLSX only ever sees
-     * the rebuilt copy: no undeclared records and no more than the limit unpacked.
+     * the rebuilt copy: no undeclared records and no more than the limit unpacked. Only the XML
+     * parts are copied (and counted): pictures, thumbnails, embedded files and macros are never
+     * read, so a small sheet with a large screenshot in it isn't refused.
      *
      * @return string Path of the copy; the caller removes it.
      *
@@ -181,6 +183,11 @@ class FileReader
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $name = (string) $zip->getNameIndex($i);
                 if ($name === '' || str_ends_with($name, '/')) {
+                    continue;
+                }
+                // Only the XML parts hold the workbook: pictures, thumbnails, embedded files and
+                // macros are never read, so they are left out instead of counting toward the size.
+                if (! preg_match('/\.(xml|rels)$/i', $name)) {
                     continue;
                 }
 
