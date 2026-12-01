@@ -183,6 +183,26 @@ class CsvImport extends Provider implements ProviderIntegration
     }
 
     /**
+     * A fingerprint of the current upload's table: the file, sheet, heading row and headings.
+     * The matching page sends it along; when the sheet or heading row was changed since (in
+     * another tab), its matching is for other columns and nothing is checked.
+     *
+     * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.
+     *
+     * @return string|null Null when there is no upload.
+     */
+    public function tableVersion(): ?string
+    {
+        $upload = session(self::SESSION_FILE);
+        $table = $this->currentTable();
+        if (! ImportFiles::isId($upload) || $table === null) {
+            return null;
+        }
+
+        return sha1(json_encode([$upload, $table->sheetIndex, $table->headerRow, $table->headers], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '');
+    }
+
+    /**
      * The table of the current upload, or null when there is none (or it was cleaned up).
      *
      * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.

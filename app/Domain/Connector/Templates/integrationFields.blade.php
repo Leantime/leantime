@@ -102,7 +102,7 @@
         <p class="lt-lead">{{ __('text.integration_match_fields') }} @if ($suggested === null){{ $countText }}@endif</p>
 
         <form id="import-fields-form" method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}">
-            {{-- The upload and entity this page is for: if another tab changes them, nothing is checked. --}}
+            {{-- The upload, entity and table this page is for: if another tab changes them, nothing is checked. --}}
             @foreach (($importContext ?? []) as $name => $value)
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}" />
             @endforeach
