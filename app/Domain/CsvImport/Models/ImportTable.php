@@ -29,6 +29,7 @@ class ImportTable
      * @param  int  $sheetIndex  Sheet the rows come from.
      * @param  int  $rowsAbove  Filled rows above the heading row, which aren't imported.
      * @param  string|null  $fileName  Name of the uploaded file, as the person's computer named it.
+     * @param  array<int, string>  $headerRowChoices  Rows that can be the heading row, by row number, with their first values.
      */
     public function __construct(
         public string $format,
@@ -41,6 +42,7 @@ class ImportTable
         public int $sheetIndex = 0,
         public int $rowsAbove = 0,
         public ?string $fileName = null,
+        public array $headerRowChoices = [],
     ) {}
 
     /**
@@ -87,6 +89,7 @@ class ImportTable
             'sheetIndex' => $this->sheetIndex,
             'rowsAbove' => $this->rowsAbove,
             'fileName' => $this->fileName,
+            'headerRowChoices' => $this->headerRowChoices,
         ];
     }
 
@@ -108,6 +111,23 @@ class ImportTable
             sheetIndex: (int) ($data['sheetIndex'] ?? 0),
             rowsAbove: (int) ($data['rowsAbove'] ?? 0),
             fileName: isset($data['fileName']) ? (string) $data['fileName'] : null,
+            headerRowChoices: self::rowChoices((array) ($data['headerRowChoices'] ?? [])),
         );
+    }
+
+    /**
+     * Heading row choices read back from storage: row numbers as integers, texts as strings.
+     *
+     * @param  array<int|string, mixed>  $choices
+     * @return array<int, string>
+     */
+    private static function rowChoices(array $choices): array
+    {
+        $rows = [];
+        foreach ($choices as $row => $text) {
+            $rows[(int) $row] = (string) $text;
+        }
+
+        return $rows;
     }
 }
