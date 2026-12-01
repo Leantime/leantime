@@ -89,8 +89,15 @@ class Notifications
         return $row === null ? null : (array) $row;
     }
 
+    /** Most notifications one INSERT writes: 9 values a row stay far below the 65,535 placeholders MySQL and PostgreSQL allow per query. */
+    public const INSERT_CHUNK = 500;
+
     /**
-     * @return bool|void
+     * Saves notifications, in chunks of INSERT_CHUNK rows inside one transaction: a batch import
+     * can write a mention record for each of 10,000 to-dos, which one INSERT can't hold.
+     *
+     * @param  array<int, array<string, mixed>>  $notifications
+     * @return bool|void True once all are saved; nothing when there are none.
      */
     public function addNotifications(array $notifications)
     {
@@ -114,7 +121,13 @@ class Notifications
             ];
         }
 
-        return $this->db->table('zp_notifications')->insert($insertData);
+        return $this->db->transaction(function () use ($insertData): bool {
+            foreach (array_chunk($insertData, self::INSERT_CHUNK) as $chunk) {
+                $this->db->table('zp_notifications')->insert($chunk);
+            }
+
+            return true;
+        });
     }
 
     /**

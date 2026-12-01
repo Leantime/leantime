@@ -167,4 +167,23 @@ class NotificationsRepositoryTest extends TestCase
         sort($mentioned[2]);
         $this->assertSame([2 => [12, 13, 14]], $mentioned, 'records and ordinary mentions both count as told');
     }
+
+    public function test_a_batch_of_10000_notifications_is_saved_in_bounded_inserts(): void
+    {
+        $notifications = [];
+        for ($i = 1; $i <= 10000; $i++) {
+            $notifications[] = ['userId' => 2, 'read' => '1', 'type' => NotificationsRepository::MENTION_RECORD, 'module' => 'tickets', 'moduleId' => $i, 'message' => 'm', 'datetime' => '2026-11-30 10:00:00', 'url' => 'u', 'authorId' => 9];
+        }
+        $this->connection->enableQueryLog();
+
+        $this->assertTrue($this->repo->addNotifications($notifications));
+
+        // One INSERT would need 90,000 placeholders: more than SQLite (32,766), MySQL or PostgreSQL (65,535) take.
+        $inserts = array_filter($this->connection->getQueryLog(), fn (array $q) => str_starts_with(strtolower($q['query']), 'insert'));
+        $this->assertCount(intdiv(10000, NotificationsRepository::INSERT_CHUNK), $inserts);
+        foreach ($inserts as $insert) {
+            $this->assertLessThanOrEqual(NotificationsRepository::INSERT_CHUNK * 9, count($insert['bindings']));
+        }
+        $this->assertSame(10000, $this->connection->table('zp_notifications')->count());
+    }
 }
