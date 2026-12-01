@@ -158,6 +158,14 @@ class Integration extends Controller
      */
     private function handleFieldsStep(array $params, object $provider, IntegrationModel $currentIntegration): Response
     {
+        // A file's record from before a newer upload would pair its headings with the newer
+        // file's rows (and could change its entity): start from the newer file instead.
+        if (method_exists($provider, 'isCurrentUpload') && ! $provider->isCurrentUpload((int) ($currentIntegration->id ?? 0))) {
+            $this->tpl->setNotification($this->language->__('notification.import_file_replaced'), 'error');
+
+            return Frontcontroller::redirect($provider->stepUrl('connect'));
+        }
+
         $entity = $this->integrationService->resolveImportEntity($params, $currentIntegration);
 
         if ($entity === null) {
