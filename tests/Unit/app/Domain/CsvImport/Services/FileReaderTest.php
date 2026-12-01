@@ -166,6 +166,21 @@ a,b,c,d
         $this->assertSame('2', $table->rows[0][ImportTable::ROW_KEY]);
     }
 
+    public function test_many_columns_with_one_heading_are_numbered_in_one_pass(): void
+    {
+        // A heading that is taken already, and one that differs only in case.
+        $table = $this->reader()->read($this->file("Notes,Notes (2),Notes,notes\na,b,c,d\n"));
+        $this->assertSame(['Notes', 'Notes (2)', 'Notes (3)', 'notes (4)'], $table->headers);
+
+        // 20,000 columns named alike: counting up from 2 for each took half a minute before.
+        $count = 20000;
+        $start = microtime(true);
+        $table = $this->reader()->read($this->file(implode(',', array_fill(0, $count, 'Notes'))."\n".implode(',', array_fill(0, $count, 'x'))."\n"));
+        $this->assertSame('Notes ('.$count.')', end($table->headers));
+        $this->assertCount($count, array_unique($table->headers));
+        $this->assertLessThan(10.0, microtime(true) - $start, 'far below the time a quadratic count takes');
+    }
+
     public function test_semicolons_tabs_and_quoted_separators(): void
     {
         $semicolons = $this->reader()->read($this->file("Titel;Projekt;Stunden\n\"Angebot, neu\";Website;2,5\nRechnung;Website;1\n"));
@@ -224,6 +239,24 @@ a,b,c,d
         $this->assertSame(['Title', 'label.import_column_letter|B', 'label.import_column_letter|C'], $chosen->headers);
         $this->assertSame(2, $chosen->rowCount());
         $this->assertSame(0, $chosen->rowsAbove);
+    }
+
+    public function test_the_heading_row_choices_are_the_rows_that_hold_something_by_their_number(): void
+    {
+        // A title, 20 blank rows, then the table: the headings are on row 23.
+        $csv = "Quarterly report\nQ4 2026\n".str_repeat("\n", 20)."Title,Owner,Project\nOne,Ada,Web\nTwo,Ben,Web\n";
+
+        $table = $this->reader()->read($this->file($csv));
+
+        $this->assertSame(23, $table->headerRow);
+        $this->assertSame([1 => 'Quarterly report', 2 => 'Q4 2026', 23 => 'Title, Owner, Project', 24 => 'One, Ada, Web'], $table->headerRowChoices, 'blank rows are no choice and the last row would leave nothing to import');
+
+        $stored = ImportTable::fromArray(json_decode((string) json_encode($table->toArray()), true));
+        $this->assertSame($table->headerRowChoices, $stored->headerRowChoices, 'the choices survive between requests');
+
+        // A row picked by hand far down is a choice too, so the page can show it as chosen.
+        $grid = "Title,Owner\n".implode('', array_map(fn (int $n) => "Row {$n},Ada\n", range(1, 30)));
+        $this->assertArrayHasKey(26, $this->reader()->read($this->file($grid), null, 26)->headerRowChoices);
     }
 
     public function test_the_only_data_row_is_never_taken_for_the_headings(): void
@@ -373,6 +406,23 @@ a,b,c,d
 
         $cells = $this->xlsx(['Sheet1' => [['Title', 'Owner'], ['One', 'Ada'], ['Two', 'Ben']]]);
         $this->assertRefused($cells, 'notification.import_file_too_large', $this->reader(maxCells: 4));
+    }
+
+    public function test_pictures_and_other_files_in_a_workbook_do_not_count_toward_its_size(): void
+    {
+        $path = $this->xlsx(['Sheet1' => [['Title', 'Owner'], ['Launch', 'Ada']]]);
+        // A pasted screenshot, a thumbnail and an embedded file: none of them hold the table.
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('xl/media/image1.png', random_bytes(150000));
+        $zip->addFromString('docProps/thumbnail.jpeg', random_bytes(60000));
+        $zip->addFromString('xl/embeddings/oleObject1.bin', random_bytes(60000));
+        $zip->close();
+
+        $table = $this->reader(maxUnpackedBytes: 100000)->read($path);
+
+        $this->assertSame(['Title', 'Owner'], $table->headers);
+        $this->assertSame('Ada', $table->rows[0]['Owner']);
     }
 
     public function test_a_workbook_that_understates_its_size_is_refused_by_the_bytes_it_unpacks(): void
