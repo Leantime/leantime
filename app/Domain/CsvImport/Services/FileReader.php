@@ -307,42 +307,93 @@ class FileReader
     /**
      * A cell value as text.
      *
-     * A date cell whose number format shows no time becomes a plain date (2026-12-05), so a due
-     * date stays a date. A date-time cell keeps its time, midnight included, and text is kept
-     * as typed.
+     * Excel keeps dates, times and durations as numbers; their number format says which. So a
+     * number cell with a format is read by what the format shows (see numberKind()):
+     * - a date stays a date (2026-12-05), with its time when the format shows one or the time
+     *   isn't midnight (2026-11-25 09:30:00);
+     * - a time of day is a time (12:00), a duration its hours (30:00), with seconds when shown;
+     * - any other format is the number (12.5), even with an "m" in a colour like [Magenta].
+     * Text and numbers without a format are kept as they are.
      */
     private function cellText(SimpleXLSX $xlsx, \SimpleXMLElement $cell): string
     {
+        $type = (string) $cell['t'];
+        $style = (int) $cell['s'];
+        $format = (string) ($xlsx->cellFormats[$style]['format'] ?? '');
+        if (($type === '' || $type === 'n') && $style > 0 && $format !== '' && is_numeric((string) $cell->v)) {
+            return $this->formattedNumber($xlsx, (float) $cell->v, $format);
+        }
+
         $value = $xlsx->value($cell);
         if (is_bool($value)) {
             return $value ? 'TRUE' : 'FALSE';
         }
 
-        $text = trim((string) $value);
-
-        if (preg_match('/^(\d{4}-\d{2}-\d{2}) 00:00:00$/', $text, $date) === 1 && $this->isDateOnlyCell($xlsx, $cell)) {
-            return $date[1];
-        }
-
-        return $text;
+        return trim((string) $value);
     }
 
     /**
-     * Whether a cell is a number formatted as a date without a time.
+     * A number cell as its format shows it: a date, a time of day, a duration or a number.
      */
-    private function isDateOnlyCell(SimpleXLSX $xlsx, \SimpleXMLElement $cell): bool
+    private function formattedNumber(SimpleXLSX $xlsx, float $number, string $format): string
     {
-        $type = (string) $cell['t'];
-        if ($type !== '' && $type !== 'n') {
-            return false;
+        [$kind, $seconds] = self::numberKind($format);
+
+        if ($kind === 'date') {
+            $text = gmdate('Y-m-d H:i:s', $xlsx->unixstamp($number));
+
+            // A format without a time shows a date: midnight is no time of its own.
+            return ! $seconds && str_ends_with($text, ' 00:00:00') ? substr($text, 0, 10) : $text;
         }
 
-        $format = (string) ($xlsx->cellFormats[(int) $cell['s']]['format'] ?? '');
+        if ($kind === 'time' || $kind === 'duration') {
+            // A time of day is the part after the date; a duration counts all of it.
+            $total = (int) round(($kind === 'time' ? $number - floor($number) : abs($number)) * 86400);
+            if ($kind === 'time') {
+                $total %= 86400;
+            }
+            $text = sprintf('%02d:%02d', intdiv($total, 3600), intdiv($total % 3600, 60)).($seconds ? sprintf(':%02d', $total % 60) : '');
 
-        // Quoted text and [colour]/[locale] sections aren't part of the date pattern.
-        $pattern = (string) preg_replace('/"[^"]*"|\[[^\]]*\]/', '', $format);
+            return $kind === 'duration' && $number < 0 ? '-'.$text : $text;
+        }
 
-        return $pattern !== '' && preg_match('/[hHsS]|AM\/PM|A\/P/i', $pattern) !== 1;
+        return $number == floor($number) && abs($number) < PHP_INT_MAX ? (string) (int) $number : (string) $number;
+    }
+
+    /**
+     * What a number format shows: a date, a time of day, a duration ([h]:mm) or a number, and
+     * whether it shows a time (for a date) or seconds (for a time or duration).
+     *
+     * Only the format's first section counts. Quoted text, escaped and padding characters,
+     * colours and locales ([Red], [$-409]) aren't part of the pattern. Then y or d is a date,
+     * h or s a time of day (m beside them is minutes), m alone a month, so a date too.
+     *
+     * @return array{0: string, 1: bool} Kind (date, time, duration or number), and whether time or seconds show.
+     */
+    public static function numberKind(string $format): array
+    {
+        $pattern = (string) preg_replace('/"[^"]*"|\\\\.|[_*]./', '', $format);
+        $pattern = explode(';', $pattern)[0];
+
+        if (preg_match('/\[(h+|m+|s+)\]/i', $pattern) === 1) {
+            return ['duration', preg_match('/s/i', (string) preg_replace('/\[[^\]]*\]/', '', $pattern)) === 1 || preg_match('/\[s+\]/i', $pattern) === 1];
+        }
+
+        $pattern = strtolower((string) preg_replace('/\[[^\]]*\]/', '', $pattern));
+        $clock = preg_match('/am\/pm|a\/p/', $pattern) === 1;
+        $pattern = (string) preg_replace('/am\/pm|a\/p/', '', $pattern);
+
+        if (preg_match('/[yd]/', $pattern) === 1) {
+            return ['date', $clock || preg_match('/[hs]/', $pattern) === 1];
+        }
+        if ($clock || preg_match('/[hs]/', $pattern) === 1) {
+            return ['time', str_contains($pattern, 's')];
+        }
+        if (str_contains($pattern, 'm')) {
+            return ['date', false];
+        }
+
+        return ['number', false];
     }
 
     /**
