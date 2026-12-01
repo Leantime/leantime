@@ -750,7 +750,7 @@ class Connector
                 continue;
             }
 
-            $result->addImported();
+            $result->addImported(isset($ticket['id']));
         }
 
         return $result;
@@ -984,7 +984,7 @@ class Connector
                 continue;
             }
 
-            $this->recordSave($result, $index, $saved);
+            $this->recordSave($result, $index, $saved, isset($ticket['id']));
         }
 
         return $result;
@@ -1023,7 +1023,7 @@ class Connector
      * @param  int  $index  Zero-based record index.
      * @param  mixed  $saved  What the save call returned.
      */
-    private function recordSave(ImportResult $result, int $index, mixed $saved): void
+    private function recordSave(ImportResult $result, int $index, mixed $saved, bool $update = false): void
     {
         if (is_array($saved) || $saved === false) {
             $result->addFailure($this->rowNumber($index), $this->saveErrorMessage($saved));
@@ -1031,7 +1031,7 @@ class Connector
             return;
         }
 
-        $result->addImported();
+        $result->addImported($update);
     }
 
     /**

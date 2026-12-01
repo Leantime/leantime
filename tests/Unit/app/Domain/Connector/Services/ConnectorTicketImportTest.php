@@ -541,8 +541,9 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([], $flags);
 
         $rows = (new ReviewedRows)->load()['values'];
-        $connector->importValues($fields, $rows, 'tickets');
+        $result = $connector->importValues($fields, $rows, 'tickets');
 
+        $this->assertSame([2, 1], [$result->imported, $result->updated], 'the Done page says 1 new, 1 updated');
         $this->assertSame(['add', 5], [$calls[0][0], $calls[0][1]['editorId']]);
         $this->assertSame(9, $calls[0][1]['projectId']);
         $this->assertSame('update', $calls[1][0]);

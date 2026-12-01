@@ -15,9 +15,14 @@
 
     // "3 to-dos imported into Website Redesign"; other imports say how many rows came in.
     $kind = in_array($importedEntity, ['tickets', 'milestones'], true) ? $importedEntity : 'rows';
+    $updated = $importResult?->updated ?? 0;
+    // "2 to-dos updated in Website Redesign" when every row changed an existing one.
+    $verb = $imported > 0 && $updated === $imported ? '_updated' : '';
     $title = count($importedProjects) === 1
-        ? sprintf(__('text.import_done_'.$kind.($imported === 1 ? '_one' : '').'_into'), $imported, reset($importedProjects))
-        : sprintf(__('text.import_done_'.$kind.($imported === 1 ? '_one' : '')), $imported);
+        ? sprintf(__('text.import_done_'.$kind.$verb.($imported === 1 ? '_one' : '').'_into'), $imported, reset($importedProjects))
+        : sprintf(__('text.import_done_'.$kind.$verb.($imported === 1 ? '_one' : '')), $imported);
+    // Some new, some updated: "1 new, 2 updated."
+    $mix = $updated > 0 && $updated < $imported ? sprintf(__('text.import_done_mix'), $imported - $updated, $updated) : null;
 @endphp
 
 <x-global::layout.page-header icon="fa-solid fa-circle-nodes">
@@ -32,6 +37,9 @@
 
         @if ($succeeded)
             <x-global::elements.empty-state icon="fa fa-circle-check" titleAs="h3" :title="$importResult !== null ? $title : __('headlines.integration_success')" class="lt-import-done">
+                @if ($mix !== null)
+                    {{ $mix }}
+                @endif
                 @if (count($importedProjects) > 1)
                     {{ sprintf(__('text.import_done_projects'), implode(', ', $importedProjects)) }}
                 @endif

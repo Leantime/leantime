@@ -13,15 +13,23 @@ class ImportResult
     /** Rows that were saved. */
     public int $imported = 0;
 
+    /** Of the saved rows, those that updated an existing item. */
+    public int $updated = 0;
+
     /** @var array<int, array{row: int, message: string}> Rows that were not saved. */
     public array $failures = [];
 
     /**
      * Records a row that was saved.
+     *
+     * @param  bool  $update  Whether the row updated an existing item rather than adding one.
      */
-    public function addImported(): void
+    public function addImported(bool $update = false): void
     {
         $this->imported++;
+        if ($update) {
+            $this->updated++;
+        }
     }
 
     /**
