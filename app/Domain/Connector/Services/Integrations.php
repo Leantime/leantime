@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
+use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
@@ -135,8 +136,14 @@ class Integrations
     {
         // Plugins add their own fields here (see ImportFieldsFilter).
         $fields = ImportFieldsFilter::dispatch(fields: $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [], entity: $entity);
+        $fields = is_array($fields) ? $fields : [];
 
-        return is_array($fields) ? $fields : [];
+        // Only imports that hand plugin values back (ItemsImported) offer plugin fields.
+        if (! in_array($entity, ItemsImported::ENTITIES, true)) {
+            $fields = array_filter($fields, fn ($key) => ! str_starts_with((string) $key, ImportFieldsFilter::PLUGIN_PREFIX), ARRAY_FILTER_USE_KEY);
+        }
+
+        return $fields;
     }
 
     /**

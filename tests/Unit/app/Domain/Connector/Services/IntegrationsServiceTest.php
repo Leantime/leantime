@@ -193,4 +193,30 @@ class IntegrationsServiceTest extends TestCase
         $this->assertSame('Budget code (custom field)', $this->makeService()->getEntityFields('tickets')['plugin:CustomFields:12']['name'] ?? null);
         $this->assertArrayNotHasKey('plugin:CustomFields:12', $this->makeService()->getEntityFields('projects'));
     }
+
+    public function test_plugin_fields_are_offered_only_where_the_plugin_gets_their_values(): void
+    {
+        // Listeners stay registered for the rest of the run: this one only acts during this test.
+        $active = true;
+        \Leantime\Core\Events\EventDispatcher::add_filter_listener(
+            \Leantime\Domain\Connector\Events\ImportFieldsFilter::class,
+            function (array $fields) use (&$active) {
+                return $active ? $fields + ['plugin:Everywhere:1' => ['name' => 'Everywhere']] : $fields;
+            }
+        );
+
+        try {
+            $service = $this->makeService();
+            foreach (['tickets', 'milestones'] as $entity) {
+                $this->assertArrayHasKey('plugin:Everywhere:1', $service->getEntityFields($entity), $entity.' hands plugin values back');
+            }
+            foreach (['projects', 'users', 'ideas', 'goals'] as $entity) {
+                $fields = $service->getEntityFields($entity);
+                $this->assertArrayNotHasKey('plugin:Everywhere:1', $fields, $entity.' would drop the values');
+                $this->assertNotSame([], $fields, $entity.' keeps its own fields');
+            }
+        } finally {
+            $active = false;
+        }
+    }
 }

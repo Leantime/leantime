@@ -22,6 +22,9 @@ final class ItemsImported implements LeantimeEvent
 {
     use InteractsWithEvents;
 
+    /** The imports that fire this event, so the only ones that offer plugin fields (see ImportFieldsFilter). */
+    public const ENTITIES = ['tickets', 'milestones'];
+
     /**
      * @param  string  $entity  tickets or milestones.
      * @param  array<int, array{id: int, isNew: bool, source: ?string, key: ?string, pluginValues: array<string, array<string, string>>, unmatched: array<string, string>}>  $items  One per saved row.
