@@ -800,10 +800,16 @@ class Connector
             // The parse step only lets known types through; a blank cell or no Type column is a task.
             $ticket['type'] = strtolower(trim((string) ($ticket['type'] ?? ''))) ?: 'task';
 
-            try {
-                $ticket['date'] = dtHelper()->parseUserDateTime(trim((string) ($ticket['date'] ?? '')))->formatDateForUser();
-            } catch (\Exception $e) {
-                $ticket['date'] = dtHelper()->userNow()->formatDateForUser();
+            // Created On: a new to-do keeps the file's creation date (stored in UTC); without one it
+            // is the import day (see Tickets::addTicket()). An update keeps the to-do's own.
+            $created = trim((string) ($ticket['date'] ?? ''));
+            unset($ticket['date']);
+            if ($created !== '') {
+                try {
+                    $ticket['date'] = dtHelper()->parseUserDateTime($created)->formatDateTimeForDb();
+                } catch (\Exception) {
+                    // The check step flags a date it can't read; the import day is used.
+                }
             }
 
             if (array_key_exists('dateToFinish', $ticket)) {

@@ -172,6 +172,24 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(11, $calls[2][1]['status']);
     }
 
+    public function test_a_new_to_do_gets_the_creation_date_of_the_file(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1];
+
+        $this->connector($calls)->importValues($fields, [
+            $base + ['Title' => 'Old one', 'Created' => '2024-03-15 09:30'],
+            $base + ['Title' => 'No date', 'Created' => ''],
+        ], 'tickets');
+
+        $this->assertSame(dtHelper()->parseUserDateTime('2024-03-15 09:30')->formatDateTimeForDb(), $calls[0][1]['date'], 'in the stored format (UTC), for the to-do service to keep');
+        $this->assertArrayNotHasKey('date', $calls[1][1], 'without one, the to-do service uses the import day');
+    }
+
     public function test_mapped_type_is_used_and_defaults_to_task(): void
     {
         $calls = [];
