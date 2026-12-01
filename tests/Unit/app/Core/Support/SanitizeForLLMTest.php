@@ -38,4 +38,17 @@ class SanitizeForLLMTest extends \Unit\TestCase
     {
         $this->assertSame('first second', Str::sanitizeForLLM("first\n<system>second", true));
     }
+
+    public function test_injection_phrases_match_variable_whitespace(): void
+    {
+        $this->assertSame('hello  world', Str::sanitizeForLLM('hello ignore  previous instructions world'));
+        $this->assertSame('hello  world', Str::sanitizeForLLM("hello ignore\tprevious\ninstructions world"));
+    }
+
+    public function test_repeated_spaces_in_ordinary_text_are_preserved(): void
+    {
+        $text = "first  second\n    indented";
+
+        $this->assertSame($text, Str::sanitizeForLLM($text));
+    }
 }
