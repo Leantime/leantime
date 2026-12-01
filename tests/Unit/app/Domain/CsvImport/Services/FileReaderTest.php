@@ -373,6 +373,20 @@ a,b,c,d
         $this->assertSame(1, $table->sheetIndex);
     }
 
+    public function test_a_cover_sheet_with_only_a_title_does_not_block_the_workbook(): void
+    {
+        $path = $this->xlsx(['Cover' => [['Quarterly report']], 'Data' => [['Title', 'Owner'], ['Launch', 'Ada'], ['Ship', 'Ben']]]);
+
+        $table = $this->reader()->read($path);
+
+        $this->assertSame(1, $table->sheetIndex, 'the first sheet that holds a table');
+        $this->assertSame(['Title', 'Owner'], $table->headers);
+        $this->assertSame(['Cover', 'Data'], array_values($table->sheetNames), 'the cover stays a choice');
+
+        // Without a table anywhere, the first sheet with a value is read (and says it has no rows).
+        $this->assertRefused($this->xlsx(['Empty' => [], 'Cover' => [['Quarterly report']]]), 'notification.import_file_no_rows');
+    }
+
     public function test_the_format_comes_from_the_content_not_the_name(): void
     {
         $renamed = $this->xlsx(['Sheet1' => [['Title'], ['From Excel']]], [], 'csv');

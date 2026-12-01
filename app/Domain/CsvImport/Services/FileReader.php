@@ -228,30 +228,42 @@ class FileReader
     }
 
     /**
-     * The first sheet with a cell that holds a value, or the first sheet.
+     * The sheet read when the person hasn't picked one: the first that holds a table (two rows
+     * with a value: headings and at least one row), else the first with any value, else the
+     * first sheet.
      *
+     * A cover or notes sheet with only a title comes first in many workbooks; taking it would
+     * refuse the whole file ("no rows") before the person could pick the sheet with the table.
      * A sheet can have rows only because cells were formatted or cleared; those rows don't count.
      *
      * @param  array<int, int>  $sheetIndexes  Visible sheets.
      */
     private function firstSheetWithData(SimpleXLSX $xlsx, array $sheetIndexes): int
     {
+        $withValue = null;
         foreach ($sheetIndexes as $index) {
             $sheet = $xlsx->worksheet($index);
             if ($sheet === false || ! isset($sheet->sheetData->row)) {
                 continue;
             }
 
+            $rowsWithValue = 0;
             foreach ($sheet->sheetData->row as $row) {
                 foreach ($row->c as $cell) {
                     if ($this->cellText($xlsx, $cell) !== '') {
-                        return $index;
+                        $rowsWithValue++;
+                        $withValue ??= $index;
+
+                        break;
                     }
+                }
+                if ($rowsWithValue >= 2) {
+                    return $index;
                 }
             }
         }
 
-        return $sheetIndexes[0] ?? 0;
+        return $withValue ?? $sheetIndexes[0] ?? 0;
     }
 
     /**
