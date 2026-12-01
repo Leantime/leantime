@@ -57,12 +57,15 @@ class FileReaderTest extends TestCase
      *                                                                ['date' => 46361.0] cell is a date,
      *                                                                ['datetime' => 46361.0] a date-time,
      *                                                                ['formatted' => true] a cell with a
-     *                                                                style but no value.
+     *                                                                style but no value,
+     *                                                                ['number' => 0.5, 'format' => 'h:mm']
+     *                                                                a number with its own format.
      * @param  array<int|string, string>  $hidden  Names of hidden sheets, or name => state ('veryHidden').
      */
     private function xlsx(array $sheets, array $hidden = [], string $extension = 'xlsx'): string
     {
         $strings = [];
+        $customFormats = [];
         $sheetXml = [];
         $index = 0;
         foreach ($sheets as $rows) {
@@ -72,7 +75,15 @@ class FileReaderTest extends TestCase
                 $xml .= '<row r="'.($r + 1).'">';
                 foreach ($cells as $c => $value) {
                     $ref = TableBuilder::columnLetter($c).($r + 1);
-                    if (is_array($value) && isset($value['formatted'])) {
+                    if (is_array($value) && isset($value['format'])) {
+                        // A number with its own format: styles 3 and up, numFmt 164 and up.
+                        $style = array_search($value['format'], $customFormats, true);
+                        if ($style === false) {
+                            $customFormats[] = $value['format'];
+                            $style = count($customFormats) - 1;
+                        }
+                        $xml .= '<c r="'.$ref.'" s="'.(3 + $style).'"><v>'.$value['number'].'</v></c>';
+                    } elseif (is_array($value) && isset($value['formatted'])) {
                         $xml .= '<c r="'.$ref.'" s="1"/>';
                     } elseif (is_array($value) && isset($value['datetime'])) {
                         $xml .= '<c r="'.$ref.'" s="2"><v>'.$value['datetime'].'</v></c>';
@@ -117,7 +128,13 @@ class FileReaderTest extends TestCase
         $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
         $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'.$workbookSheets.'</sheets></workbook>');
         $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'.$rels.'</Relationships>');
-        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="22" applyNumberFormat="1"/></cellXfs></styleSheet>');
+        $numFmts = '';
+        $customXfs = '';
+        foreach ($customFormats as $i => $format) {
+            $numFmts .= '<numFmt numFmtId="'.(164 + $i).'" formatCode="'.htmlspecialchars($format, ENT_XML1 | ENT_QUOTES).'"/>';
+            $customXfs .= '<xf numFmtId="'.(164 + $i).'" applyNumberFormat="1"/>';
+        }
+        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'.($numFmts !== '' ? '<numFmts>'.$numFmts.'</numFmts>' : '').'<cellXfs count="'.(3 + count($customFormats)).'"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="22" applyNumberFormat="1"/>'.$customXfs.'</cellXfs></styleSheet>');
         $shared = '';
         foreach ($strings as $string) {
             $shared .= '<si><t xml:space="preserve">'.htmlspecialchars($string, ENT_XML1).'</t></si>';
@@ -357,6 +374,64 @@ a,b,c,d
         $this->assertSame('Tasks', $table->sheetName(), 'a sheet with formatting but no values is skipped');
     }
 
+    public function test_times_durations_and_coloured_numbers_read_as_they_show(): void
+    {
+        $path = $this->xlsx(['Sheet1' => [
+            ['Title', 'Meeting', 'Spent', 'Budget', 'Lap', 'Month', 'Year'],
+            ['One', ['number' => 0.5, 'format' => 'h:mm AM/PM'], ['number' => 1.25, 'format' => '[h]:mm'], ['number' => 12.5, 'format' => '[Magenta]0.00'], ['number' => 0.0034722222, 'format' => 'mm:ss'], ['number' => 46357, 'format' => 'mmm yyyy'], ['number' => 46357, 'format' => 'yyyy']],
+            ['Two', ['number' => 46357.75, 'format' => 'hh:mm'], ['number' => -0.5, 'format' => '[h]:mm:ss'], ['number' => 3, 'format' => '#,##0 "days"'], '', '', ''],
+        ]]);
+
+        $rows = $this->reader()->read($path)->rows;
+
+        $this->assertSame('12:00', $rows[0]['Meeting'], 'a time of day, not 1970-01-01 12:00:00');
+        $this->assertSame('18:00', $rows[1]['Meeting'], 'a date-time shown as a time is its time');
+        $this->assertSame('30:00', $rows[0]['Spent'], 'a duration counts all its hours, not 1899-12-31 06:00:00');
+        $this->assertSame('-12:00:00', $rows[1]['Spent']);
+        $this->assertSame('12.5', $rows[0]['Budget'], 'the m in [Magenta] is no month');
+        $this->assertSame('3', $rows[1]['Budget'], 'quoted text is no format');
+        $this->assertSame('00:05:00', $rows[0]['Lap'], 'm next to s is minutes');
+        $this->assertSame('2026-12-01', $rows[0]['Month']);
+        $this->assertSame('2026-12-01', $rows[0]['Year'], 'a year-only format is a date too');
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: bool}>
+     */
+    public static function numberFormats(): array
+    {
+        return [
+            'general' => ['General', 'number', false],
+            'percent' => ['0.00%', 'number', false],
+            'red negatives' => ['#,##0.00;[Red]-#,##0.00', 'number', false],
+            'currency locale' => ['[$€-2] #,##0.00', 'number', false],
+            'escaped h' => ['\\h0', 'number', false],
+            'padding' => ['_(#,##0_)', 'number', false],
+            'scientific' => ['0.00E+00', 'number', false],
+            'date' => ['mm-dd-yy', 'date', false],
+            'locale date' => ['[$-409]mmmm d, yyyy', 'date', false],
+            'weekday' => ['dddd', 'date', false],
+            'month name' => ['mmmm', 'date', false],
+            'date-time' => ['m/d/yy h:mm', 'date', true],
+            'date with AM/PM' => ['d/m/yyyy h AM/PM', 'date', true],
+            'time' => ['h:mm', 'time', false],
+            'time with seconds' => ['hh:mm:ss', 'time', true],
+            'AM/PM time' => ['h:mm AM/PM', 'time', false],
+            'minutes and seconds' => ['mm:ss', 'time', true],
+            'hours elapsed' => ['[h]:mm', 'duration', false],
+            'hours elapsed with seconds' => ['[h]:mm:ss', 'duration', true],
+            'minutes elapsed' => ['[mm]:ss', 'duration', true],
+        ];
+    }
+
+    /**
+     * @dataProvider numberFormats
+     */
+    public function test_a_number_format_says_what_its_numbers_are(string $format, string $kind, bool $showsMore): void
+    {
+        $this->assertSame([$kind, $showsMore], FileReader::numberKind($format));
+    }
+
     public function test_midnight_stays_a_time_when_the_cell_shows_one(): void
     {
         $path = $this->xlsx(['Sheet1' => [
@@ -379,6 +454,20 @@ a,b,c,d
 
         $this->assertSame(['C', 'D'], $table->headers);
         $this->assertSame(1, $table->sheetIndex);
+    }
+
+    public function test_a_cover_sheet_with_only_a_title_does_not_block_the_workbook(): void
+    {
+        $path = $this->xlsx(['Cover' => [['Quarterly report']], 'Data' => [['Title', 'Owner'], ['Launch', 'Ada'], ['Ship', 'Ben']]]);
+
+        $table = $this->reader()->read($path);
+
+        $this->assertSame(1, $table->sheetIndex, 'the first sheet that holds a table');
+        $this->assertSame(['Title', 'Owner'], $table->headers);
+        $this->assertSame(['Cover', 'Data'], array_values($table->sheetNames), 'the cover stays a choice');
+
+        // Without a table anywhere, the first sheet with a value is read (and says it has no rows).
+        $this->assertRefused($this->xlsx(['Empty' => [], 'Cover' => [['Quarterly report']]]), 'notification.import_file_no_rows');
     }
 
     public function test_the_format_comes_from_the_content_not_the_name(): void
