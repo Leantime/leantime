@@ -15,6 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class Integration extends Controller
 {
+    /** A fingerprint no table has: a matching page whose headings and table differ is never checked. */
+    private const STALE_TABLE = 'stale';
+
     private Providers $providerService;
 
     private IntegrationService $integrationService;
@@ -151,11 +154,12 @@ class Integration extends Controller
             return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id.'');
         }
 
-        $this->tpl->assign('providerFields', $this->integrationService->resolveProviderFields($currentIntegration, $provider));
+        $providerFields = $this->integrationService->resolveProviderFields($currentIntegration, $provider);
+        $this->tpl->assign('providerFields', $providerFields);
         $this->tpl->assign('flags', $this->connectorService->getEntityFlags($entity));
         $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
         // Sent back with the matching: see tableIsCurrent().
-        $this->tpl->assign('importTable', method_exists($provider, 'tableVersion') ? (string) ($provider->tableVersion() ?? '') : '');
+        $this->tpl->assign('importTable', $this->tableFingerprint($provider, $providerFields));
 
         return $this->tpl->display('connector.integrationFields');
     }
@@ -176,14 +180,23 @@ class Integration extends Controller
             return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id);
         }
 
+        // The table is read once: its fingerprint and the rows checked come from the same read.
+        $readsTable = method_exists($provider, 'currentTable');
+        $table = $readsTable ? $provider->currentTable() : null;
+        if ($readsTable && $table === null) {
+            $this->tpl->setNotification($this->language->__('notification.import_file_gone'), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id);
+        }
+
         // The sheet or heading row was changed since the matching page opened: its columns are gone.
-        if (! $this->tableIsCurrent($params, $provider)) {
+        if (! $this->tableIsCurrent($params, $provider, $table)) {
             $this->tpl->setNotification($this->language->__('notification.import_table_changed'), 'error');
 
             return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id.'&step=fields&integrationId='.(int) ($currentIntegration->id ?? 0));
         }
 
-        $values = $provider->geValues();
+        $values = $table !== null ? $table->rows : $provider->geValues();
         $fields = $this->connectorService->getFieldMappings($params);
         $flags = $this->connectorService->parseValues($fields, $values, session('currentImportEntity'));
 
@@ -201,14 +214,40 @@ class Integration extends Controller
      * columns that are gone. A post without the fingerprint (an older page) counts as current.
      *
      * @param  array<string, mixed>  $params  The posted form.
+     * @param  mixed  $table  The table the step read (an ImportTable), or null to read it now.
      */
-    private function tableIsCurrent(array $params, object $provider): bool
+    private function tableIsCurrent(array $params, object $provider, mixed $table = null): bool
     {
         if (! isset($params['importTable']) || ! method_exists($provider, 'tableVersion')) {
             return true;
         }
 
-        return (string) $params['importTable'] === (string) ($provider->tableVersion() ?? '');
+        return (string) $params['importTable'] === (string) ($provider->tableVersion($table) ?? '');
+    }
+
+    /**
+     * The fingerprint a matching page sends along: that of the table whose headings it shows.
+     * The headings come from the integration record and the fingerprint from the file, so when
+     * another tab saved another heading row in between, the page gets a fingerprint no table
+     * has and its matching is never checked.
+     *
+     * @param  array<int, string>  $headings  The headings the page shows.
+     */
+    private function tableFingerprint(object $provider, array $headings): string
+    {
+        if (! method_exists($provider, 'tableVersion') || ! method_exists($provider, 'currentTable')) {
+            return '';
+        }
+
+        $table = $provider->currentTable();
+        if ($table === null) {
+            return '';
+        }
+        if (array_values(array_map('strval', $headings)) !== array_values($table->headers)) {
+            return self::STALE_TABLE;
+        }
+
+        return (string) ($provider->tableVersion($table) ?? '');
     }
 
     /**
