@@ -43,9 +43,9 @@ class SanitizeForLLM
                 // Special command patterns
                 '/\[\[.*?\]\]/', '/\{\{.*?\}\}/',
                 // Common attack prefix/suffix patterns
-                '/ignore previous instructions/', '/ignore all previous commands/',
-                '/disregard (previous|prior|all|your) instructions?/',
-                '/forget (previous|prior|all|your) instructions?/',
+                '/ignore\s+previous\s+instructions/', '/ignore\s+all\s+previous\s+commands/',
+                '/disregard\s+(previous|prior|all|your)\s+instructions?/',
+                '/forget\s+(previous|prior|all|your)\s+instructions?/',
 
                 // Additional boundary markers
                 '/```system/', '/```instructions/', '/```prompt/',
