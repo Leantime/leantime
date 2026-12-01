@@ -858,7 +858,7 @@ class Connector
                 continue;
             }
 
-            $result->addImported();
+            $result->addImported(isset($ticket['id']));
 
             // Where it came from, so importing the same file again can update it.
             $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
@@ -1109,7 +1109,7 @@ class Connector
                 continue;
             }
 
-            $this->recordSave($result, $index, $saved);
+            $this->recordSave($result, $index, $saved, isset($ticket['id']));
             $milestoneId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
             if (! is_array($saved) && $saved !== false && $milestoneId > 0) {
                 $items[] = $this->importedItem($milestoneId, ! isset($ticket['id']), null, $finalMappings, $row);
@@ -1317,7 +1317,7 @@ class Connector
      * @param  int  $index  Zero-based record index.
      * @param  mixed  $saved  What the save call returned.
      */
-    private function recordSave(ImportResult $result, int $index, mixed $saved): void
+    private function recordSave(ImportResult $result, int $index, mixed $saved, bool $update = false): void
     {
         if (is_array($saved) || $saved === false) {
             $result->addFailure($this->rowNumber($index), $this->saveErrorMessage($saved));
@@ -1325,7 +1325,7 @@ class Connector
             return;
         }
 
-        $result->addImported();
+        $result->addImported($update);
     }
 
     /**

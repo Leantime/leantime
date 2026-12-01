@@ -29,7 +29,8 @@
             <x-global::feedback.alert tone="danger" :title="$review['problemRows'] > 0
                 ? sprintf(__($review['problemRows'] === 1 ? 'text.import_check_row_needs_fix' : 'text.import_check_rows_need_fix'), $review['problemRows'], $review['total'])
                 : __('text.import_check_file_needs_fix')">
-                {{ __('text.integration_resolve_errors') }}
+                {{-- With choices below, they are the quickest way to fix the rows. --}}
+                {{ __(($fixChoices['open'] ?? []) !== [] ? 'text.integration_resolve_errors_choices' : 'text.integration_resolve_errors') }}
                 @if ($generalProblems !== [])
                     <ul>
                         @foreach ($generalProblems as $problem)
@@ -222,7 +223,7 @@
         @if ($review['hiddenRows'] > 0)
             <p class="lt-cell-note">
                 {{ $needsFix
-                    ? sprintf(__('text.import_check_hidden_fine'), $review['hiddenRows'])
+                    ? sprintf(__($review['hiddenRows'] === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), $review['hiddenRows'])
                     : sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
             </p>
         @endif
