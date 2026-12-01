@@ -93,7 +93,42 @@ class TableBuilder
         // preview says when rows were left above the headings and the person can change it.
         $rowsAbove = count(array_filter(array_keys($grid), fn (int $rowNumber) => $rowNumber < $headerRow));
 
-        return new ImportTable(format: $format, headers: array_values($headers), rows: $rows, headerRow: $headerRow, rowsAbove: $rowsAbove);
+        return new ImportTable(
+            format: $format,
+            headers: array_values($headers),
+            rows: $rows,
+            headerRow: $headerRow,
+            rowsAbove: $rowsAbove,
+            headerRowChoices: $this->headerRowChoices($grid, $headerRow),
+        );
+    }
+
+    /**
+     * The rows the person can pick as the heading row: the first rows that hold something (not
+     * the last, which would leave nothing to import), by their row number in the file, each
+     * with its first values so they can see which one has the headings. Blank rows and a table
+     * further down the sheet keep their real row numbers, so the choice can't miss the row.
+     *
+     * @param  array<int, array<int, string>>  $grid  Cleaned rows by row number.
+     * @param  int  $headerRow  The heading row in use; always among the choices.
+     * @return array<int, string> Row number => its first values.
+     */
+    private function headerRowChoices(array $grid, int $headerRow): array
+    {
+        $rowNumbers = array_keys($grid);
+        array_pop($rowNumbers);
+        $rowNumbers = array_slice($rowNumbers, 0, self::HEADER_SCAN_ROWS);
+        if (! in_array($headerRow, $rowNumbers, true)) {
+            $rowNumbers[] = $headerRow;
+            sort($rowNumbers);
+        }
+
+        $choices = [];
+        foreach ($rowNumbers as $rowNumber) {
+            $choices[$rowNumber] = mb_strimwidth(implode(', ', array_slice(array_values($grid[$rowNumber]), 0, 3)), 0, 60, '…');
+        }
+
+        return $choices;
     }
 
     /**

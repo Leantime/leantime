@@ -62,10 +62,11 @@
 
             <x-global::forms.field layout="inline" for="headerRow" :label="__('label.import_headings_on_row')">
                 <div class="lt-field-row">
-                    <x-global::forms.select name="headerRow" id="headerRow" width="sm">
-                        @for ($row = 1; $row <= \Leantime\Domain\CsvImport\Services\TableBuilder::HEADER_SCAN_ROWS; $row++)
-                            <option value="{{ $row }}" @if ($row === $table->headerRow) selected @endif>{{ $row }}</option>
-                        @endfor
+                    {{-- The rows that hold something, by their number in the file, with their first values. --}}
+                    <x-global::forms.select name="headerRow" id="headerRow" width="md">
+                        @foreach (($table->headerRowChoices ?: [$table->headerRow => '']) as $row => $firstValues)
+                            <option value="{{ $row }}" @if ($row === $table->headerRow) selected @endif>{{ $firstValues !== '' ? $row.' · '.$firstValues : $row }}</option>
+                        @endforeach
                     </x-global::forms.select>
                     <x-global::forms.button inputType="submit" contentRole="secondary">{{ __('buttons.import_change') }}</x-global::forms.button>
                 </div>

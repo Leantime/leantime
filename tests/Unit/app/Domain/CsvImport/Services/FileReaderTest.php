@@ -241,6 +241,24 @@ a,b,c,d
         $this->assertSame(0, $chosen->rowsAbove);
     }
 
+    public function test_the_heading_row_choices_are_the_rows_that_hold_something_by_their_number(): void
+    {
+        // A title, 20 blank rows, then the table: the headings are on row 23.
+        $csv = "Quarterly report\nQ4 2026\n".str_repeat("\n", 20)."Title,Owner,Project\nOne,Ada,Web\nTwo,Ben,Web\n";
+
+        $table = $this->reader()->read($this->file($csv));
+
+        $this->assertSame(23, $table->headerRow);
+        $this->assertSame([1 => 'Quarterly report', 2 => 'Q4 2026', 23 => 'Title, Owner, Project', 24 => 'One, Ada, Web'], $table->headerRowChoices, 'blank rows are no choice and the last row would leave nothing to import');
+
+        $stored = ImportTable::fromArray(json_decode((string) json_encode($table->toArray()), true));
+        $this->assertSame($table->headerRowChoices, $stored->headerRowChoices, 'the choices survive between requests');
+
+        // A row picked by hand far down is a choice too, so the page can show it as chosen.
+        $grid = "Title,Owner\n".implode('', array_map(fn (int $n) => "Row {$n},Ada\n", range(1, 30)));
+        $this->assertArrayHasKey(26, $this->reader()->read($this->file($grid), null, 26)->headerRowChoices);
+    }
+
     public function test_the_only_data_row_is_never_taken_for_the_headings(): void
     {
         // One heading of three looks like a title, but the row under it is the file's only data

@@ -28,6 +28,7 @@ class ImportTable
      * @param  array<int, string>  $sheetNames  Visible sheets of an Excel file, by sheet index.
      * @param  int  $sheetIndex  Sheet the rows come from.
      * @param  int  $rowsAbove  Filled rows above the heading row, which aren't imported.
+     * @param  array<int, string>  $headerRowChoices  Rows that can be the heading row, by row number, with their first values.
      */
     public function __construct(
         public string $format,
@@ -39,6 +40,7 @@ class ImportTable
         public array $sheetNames = [],
         public int $sheetIndex = 0,
         public int $rowsAbove = 0,
+        public array $headerRowChoices = [],
     ) {}
 
     /**
@@ -84,6 +86,7 @@ class ImportTable
             'sheetNames' => $this->sheetNames,
             'sheetIndex' => $this->sheetIndex,
             'rowsAbove' => $this->rowsAbove,
+            'headerRowChoices' => $this->headerRowChoices,
         ];
     }
 
@@ -104,6 +107,23 @@ class ImportTable
             sheetNames: array_map('strval', (array) ($data['sheetNames'] ?? [])),
             sheetIndex: (int) ($data['sheetIndex'] ?? 0),
             rowsAbove: (int) ($data['rowsAbove'] ?? 0),
+            headerRowChoices: self::rowChoices((array) ($data['headerRowChoices'] ?? [])),
         );
+    }
+
+    /**
+     * Heading row choices read back from storage: row numbers as integers, texts as strings.
+     *
+     * @param  array<int|string, mixed>  $choices
+     * @return array<int, string>
+     */
+    private static function rowChoices(array $choices): array
+    {
+        $rows = [];
+        foreach ($choices as $row => $text) {
+            $rows[(int) $row] = (string) $text;
+        }
+
+        return $rows;
     }
 }
