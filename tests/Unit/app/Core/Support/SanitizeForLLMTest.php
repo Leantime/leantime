@@ -10,14 +10,14 @@ class SanitizeForLLMTest extends \Unit\TestCase
 {
     public function test_user_content_characters_and_indentation_are_preserved(): void
     {
-        $description = "Quotes: \"double quotes\"\nJSON: {\"json\": 1}\nPath: C:\\path\n    indented  spacing";
+        $description = "Quotes: \"double quotes\"\nJSON: {\"json\": 1}\nPath: C:\\path\nPath with control-letter sequence: C:\\bin\n    indented  spacing";
 
         $this->assertSame($description, Str::sanitizeForLLM($description));
     }
 
     public function test_ticket_formatter_preserves_user_content_characters_and_indentation(): void
     {
-        $description = "Quotes: \"double quotes\"\nJSON: {\"json\": 1}\nPath: C:\\path\n    indented  spacing";
+        $description = "Quotes: \"double quotes\"\nJSON: {\"json\": 1}\nPath: C:\\path\nPath with control-letter sequence: C:\\bin\n    indented  spacing";
         $ticket = new Tickets([
             'id' => 123,
             'headline' => 'Ticket headline',
@@ -32,5 +32,10 @@ class SanitizeForLLMTest extends \Unit\TestCase
     public function test_prompt_injection_patterns_are_still_removed(): void
     {
         $this->assertSame('hello world', Str::sanitizeForLLM('hello <system>world</system>'));
+    }
+
+    public function test_prompt_injection_patterns_are_removed_before_newlines_are_removed(): void
+    {
+        $this->assertSame('first second', Str::sanitizeForLLM("first\n<system>second", true));
     }
 }
