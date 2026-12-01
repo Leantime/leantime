@@ -187,14 +187,18 @@ class CsvImport extends Provider implements ProviderIntegration
      * The matching page sends it along; when the sheet or heading row was changed since (in
      * another tab), its matching is for other columns and nothing is checked.
      *
+     * Pass the table a step already read, so the fingerprint and the rows it uses come from the
+     * same read: another tab can save another sheet or heading row in between two reads.
+     *
      * Not exposed over JSON-RPC: only the import pages use it, and they check connector.manage.
      *
+     * @param  ImportTable|null  $table  The table to fingerprint; null reads the current one.
      * @return string|null Null when there is no upload.
      */
-    public function tableVersion(): ?string
+    public function tableVersion(?ImportTable $table = null): ?string
     {
         $upload = session(self::SESSION_FILE);
-        $table = $this->currentTable();
+        $table ??= $this->currentTable();
         if (! ImportFiles::isId($upload) || $table === null) {
             return null;
         }

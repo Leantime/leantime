@@ -196,6 +196,20 @@ class CsvImportTest extends TestCase
         $this->assertNotSame($first, $service->tableVersion());
     }
 
+    public function test_the_fingerprint_is_of_the_table_a_step_read(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\nTwo,Ben\n"));
+
+        // A step reads the table; before it reads again, another tab saves another heading row.
+        $read = $service->currentTable();
+        $this->assertSame($service->tableVersion(), $service->tableVersion($read));
+        $service->rereadUpload($id, null, 2);
+
+        $this->assertNotSame($service->tableVersion(), $service->tableVersion($read), 'the rows the step read are not the current table');
+    }
+
     public function test_only_the_import_pages_can_read_or_change_an_upload(): void
     {
         // JSON-RPC only calls methods marked @api; these have no permission check of their own,
