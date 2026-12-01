@@ -129,7 +129,7 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'parse') {
-            return $this->handleParseStep($this->incomingRequest->request->all(), $provider);
+            return $this->handleParseStep($this->incomingRequest->request->all(), $provider, $currentIntegration);
         }
 
         if ($params['step'] == 'import') {
@@ -189,9 +189,17 @@ class Integration extends Controller
      *
      * @param  array  $params  POST request parameters
      * @param  object  $provider  Provider instance
+     * @param  IntegrationModel  $currentIntegration  Integration being configured
      */
-    private function handleParseStep(array $params, object $provider): Response
+    private function handleParseStep(array $params, object $provider, IntegrationModel $currentIntegration): Response
     {
+        // A matching page of an earlier upload would check the newer file's rows.
+        if (method_exists($provider, 'isCurrentUpload') && ! $provider->isCurrentUpload((int) ($currentIntegration->id ?? 0))) {
+            $this->tpl->setNotification($this->language->__('notification.import_file_replaced'), 'error');
+
+            return Frontcontroller::redirect($provider->stepUrl('connect'));
+        }
+
         $values = $provider->geValues();
         $fields = $this->connectorService->getFieldMappings($params);
         $projectId = is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null;
@@ -202,6 +210,13 @@ class Integration extends Controller
             $this->tpl->setNotification($this->language->__('notification.import_changed_in_other_tab'), 'error');
 
             return Frontcontroller::redirect($provider->stepUrl('connect'));
+        }
+
+        // The sheet or heading row was changed since the matching page opened: its columns are gone.
+        if (! $this->tableIsCurrent($params, $provider)) {
+            $this->tpl->setNotification($this->language->__('notification.import_table_changed'), 'error');
+
+            return Frontcontroller::redirect($provider->stepUrl('fields', (int) ($currentIntegration->id ?? 0)));
         }
 
         // Choices from the check step change every row with the same value; the file stays as it is.
@@ -220,7 +235,7 @@ class Integration extends Controller
         // The matching is sent again with the choices, so the check runs on the same columns.
         $this->tpl->assign('matchParams', array_filter(
             $params,
-            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importUpload', 'importEntity'], true)),
+            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importUpload', 'importEntity', 'importTable'], true)),
             ARRAY_FILTER_USE_BOTH
         ));
         $this->tpl->assign('importToken', $this->integrationService->getCachedImportToken());
@@ -229,15 +244,17 @@ class Integration extends Controller
     }
 
     /**
-     * What an import page was built for: the upload (when the provider has one) and the entity.
+     * What an import page was built for: the upload (when the provider has one), the entity
+     * and the upload's table (sheet, heading row and headings).
      *
-     * @return array{importUpload: string, importEntity: string}
+     * @return array{importUpload: string, importEntity: string, importTable: string}
      */
     private function importContext(object $provider, string $entity): array
     {
         $upload = method_exists($provider, 'currentUploadId') ? (string) ($provider->currentUploadId() ?? '') : '';
+        $table = method_exists($provider, 'tableVersion') ? (string) ($provider->tableVersion() ?? '') : '';
 
-        return ['importUpload' => $upload, 'importEntity' => $entity];
+        return ['importUpload' => $upload, 'importEntity' => $entity, 'importTable' => $table];
     }
 
     /**
@@ -250,13 +267,30 @@ class Integration extends Controller
      */
     private function pageIsCurrent(array $params, object $provider, string $entity): bool
     {
-        foreach ($this->importContext($provider, $entity) as $name => $value) {
-            if (isset($params[$name]) && (string) $params[$name] !== $value) {
+        $context = $this->importContext($provider, $entity);
+        foreach (['importUpload', 'importEntity'] as $name) {
+            if (isset($params[$name]) && (string) $params[$name] !== $context[$name]) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Whether a posted page was built for the table the upload has now. Another tab can pick
+     * another sheet or heading row of the same upload; the page's matching is then for columns
+     * that are gone. A post without the fingerprint (an older page) counts as current.
+     *
+     * @param  array<string, mixed>  $params  The posted form.
+     */
+    private function tableIsCurrent(array $params, object $provider): bool
+    {
+        if (! isset($params['importTable']) || ! method_exists($provider, 'tableVersion')) {
+            return true;
+        }
+
+        return (string) $params['importTable'] === (string) ($provider->tableVersion() ?? '');
     }
 
     /**
