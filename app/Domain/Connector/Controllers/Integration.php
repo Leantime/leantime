@@ -111,7 +111,7 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'parse') {
-            return $this->handleParseStep($this->incomingRequest->request->all(), $provider);
+            return $this->handleParseStep($this->incomingRequest->request->all(), $provider, $currentIntegration);
         }
 
         if ($params['step'] == 'import') {
@@ -154,6 +154,8 @@ class Integration extends Controller
         $this->tpl->assign('providerFields', $this->integrationService->resolveProviderFields($currentIntegration, $provider));
         $this->tpl->assign('flags', $this->connectorService->getEntityFlags($entity));
         $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
+        // Sent back with the matching: see tableIsCurrent().
+        $this->tpl->assign('importTable', method_exists($provider, 'tableVersion') ? (string) ($provider->tableVersion() ?? '') : '');
 
         return $this->tpl->display('connector.integrationFields');
     }
@@ -163,9 +165,24 @@ class Integration extends Controller
      *
      * @param  array  $params  POST request parameters
      * @param  object  $provider  Provider instance
+     * @param  IntegrationModel  $currentIntegration  Integration being configured
      */
-    private function handleParseStep(array $params, object $provider): Response
+    private function handleParseStep(array $params, object $provider, IntegrationModel $currentIntegration): Response
     {
+        // A matching page of an earlier upload would check the newer file's rows.
+        if (method_exists($provider, 'isCurrentUpload') && ! $provider->isCurrentUpload((int) ($currentIntegration->id ?? 0))) {
+            $this->tpl->setNotification($this->language->__('notification.import_file_replaced'), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id);
+        }
+
+        // The sheet or heading row was changed since the matching page opened: its columns are gone.
+        if (! $this->tableIsCurrent($params, $provider)) {
+            $this->tpl->setNotification($this->language->__('notification.import_table_changed'), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id.'&step=fields&integrationId='.(int) ($currentIntegration->id ?? 0));
+        }
+
         $values = $provider->geValues();
         $fields = $this->connectorService->getFieldMappings($params);
         $flags = $this->connectorService->parseValues($fields, $values, session('currentImportEntity'));
@@ -176,6 +193,22 @@ class Integration extends Controller
         $this->tpl->assign('importToken', $this->integrationService->getCachedImportToken());
 
         return $this->tpl->display('connector.integrationImport');
+    }
+
+    /**
+     * Whether a posted matching page was built for the table the upload has now. Another tab can
+     * pick another sheet or heading row of the same upload; the page's matching is then for
+     * columns that are gone. A post without the fingerprint (an older page) counts as current.
+     *
+     * @param  array<string, mixed>  $params  The posted form.
+     */
+    private function tableIsCurrent(array $params, object $provider): bool
+    {
+        if (! isset($params['importTable']) || ! method_exists($provider, 'tableVersion')) {
+            return true;
+        }
+
+        return (string) $params['importTable'] === (string) ($provider->tableVersion() ?? '');
     }
 
     /**

@@ -32,6 +32,7 @@
                 <p class="mb-2">{{ __('text.integration_match_fields') }}</p><br />
 
                 <form method="post" action="{{ BASE_URL }}/connector/integration/?provider={{ $provider->id }}&step=parse{{ $urlAppend }}">
+                    <input type="hidden" name="importTable" value="{{ $importTable ?? '' }}" />
                     <table class="table table-bordered">
                         <thead>
                         <tr>

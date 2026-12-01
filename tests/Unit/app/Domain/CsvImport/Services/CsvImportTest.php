@@ -172,11 +172,35 @@ class CsvImportTest extends TestCase
         $this->assertSame(1, $service->currentTable()->headerRow, 'the newer file keeps its own heading row');
     }
 
+    public function test_the_table_fingerprint_changes_with_the_heading_row_and_the_file_only(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
+        $this->assertNull($service->tableVersion(), 'no upload, no fingerprint');
+
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\nTwo,Ben\n"));
+        $first = $service->tableVersion();
+        $this->assertSame($first, $service->tableVersion(), 'the same table, the same fingerprint');
+
+        // Another tab picks another heading row: a matching page from before is for other columns.
+        $service->rereadUpload($id, null, 2);
+        $second = $service->tableVersion();
+        $this->assertNotSame($first, $second);
+
+        // Back to the first heading row: the columns are those of the first page again.
+        $service->rereadUpload($id, null, 1);
+        $this->assertSame($first, $service->tableVersion());
+
+        // The same content uploaded again is another upload.
+        $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\nTwo,Ben\n"));
+        $this->assertNotSame($first, $service->tableVersion());
+    }
+
     public function test_only_the_import_pages_can_read_or_change_an_upload(): void
     {
         // JSON-RPC only calls methods marked @api; these have no permission check of their own,
         // so they stay internal to the import pages, which check connector.manage.
-        foreach (['currentTable', 'processUpload', 'rereadUpload', 'isCurrentUpload'] as $method) {
+        foreach (['currentTable', 'processUpload', 'rereadUpload', 'isCurrentUpload', 'tableVersion'] as $method) {
             $doc = (string) (new \ReflectionMethod(\Leantime\Domain\CsvImport\Services\CsvImport::class, $method))->getDocComment();
             $this->assertDoesNotMatchRegularExpression('/^\s*\*\s*@api\b/m', $doc, $method.' must not be callable over JSON-RPC');
         }
