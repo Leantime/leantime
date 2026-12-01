@@ -42,11 +42,24 @@ class ImportFiles
 
     /**
      * Replaces the table of a stored file (another sheet or heading row was picked).
+     *
+     * @throws \RuntimeException When the table can't be written.
      */
     public function saveTable(string $id, ImportTable $table): void
     {
         $this->ensureDirectory();
-        file_put_contents($this->tablePath($id), json_encode($table->toArray(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), LOCK_EX);
+        $path = $this->tablePath($id);
+        $json = json_encode($table->toArray(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        // Written next to it, then renamed over it: a rename is atomic, so a step reading the
+        // table while another tab saves a new heading row reads the old table or the new one,
+        // never a cut-off file (which would read as "the uploaded file isn't available").
+        $temporary = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
+        if (file_put_contents($temporary, $json) === false || ! rename($temporary, $path)) {
+            @unlink($temporary);
+
+            throw new \RuntimeException('Could not save the import table.');
+        }
     }
 
     /**
