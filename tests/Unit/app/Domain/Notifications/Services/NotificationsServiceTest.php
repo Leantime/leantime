@@ -159,12 +159,16 @@ class NotificationsServiceTest extends TestCase
         ]));
         $service = new Notifications($repository, $users, $this->make(LanguageCore::class, ['__' => fn ($key) => $key]));
 
-        $service->notifyBatchMention(8, 'Ada mentioned you in 3 imported to-dos in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9);
-        $service->notifyBatchMention(9, 'Ada mentioned you in 1 imported to-do in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9);
+        $service->notifyBatchMention(8, 'Ada mentioned you in 3 imported to-dos in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [21, 22, 23]);
+        $service->notifyBatchMention(9, 'Ada mentioned you in 1 imported to-do in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [24]);
 
-        $this->assertCount(1, $added, 'only active people');
-        $this->assertSame([8, 'mention', 'tickets', null], [$added[0]['userId'], $added[0]['type'], $added[0]['module'], $added[0]['moduleId']]);
+        $this->assertCount(4, $added, 'only active people: the notice and a record per to-do');
+        $this->assertSame([8, 'mention', 'tickets', null, '0'], [$added[0]['userId'], $added[0]['type'], $added[0]['module'], $added[0]['moduleId'], $added[0]['read']]);
         $this->assertSame('Ada mentioned you in 3 imported to-dos in Website.', $added[0]['message']);
-        $this->assertSame([['eve@example.com']], $mailed);
+        $records = array_slice($added, 1);
+        $this->assertSame([21, 22, 23], array_column($records, 'moduleId'), 'the next import or edit finds these');
+        $this->assertSame([NotificationRepository::MENTION_RECORD], array_values(array_unique(array_column($records, 'type'))));
+        $this->assertSame(['1'], array_values(array_unique(array_column($records, 'read'))), 'read from the start: not news');
+        $this->assertSame([['eve@example.com']], $mailed, 'one email for the batch');
     }
 }
