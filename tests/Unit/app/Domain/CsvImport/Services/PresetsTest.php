@@ -44,6 +44,7 @@ class PresetsTest extends TestCase
             'Status' => 'status',
             'Priority' => 'priority',
             'Assignee' => 'editorId',
+            'Created' => 'date',
             'Due date' => 'dateToFinish',
             'Labels' => 'tags',
             'Labels (2)' => 'tags',
