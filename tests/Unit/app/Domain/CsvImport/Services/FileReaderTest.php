@@ -166,6 +166,21 @@ a,b,c,d
         $this->assertSame('2', $table->rows[0][ImportTable::ROW_KEY]);
     }
 
+    public function test_many_columns_with_one_heading_are_numbered_in_one_pass(): void
+    {
+        // A heading that is taken already, and one that differs only in case.
+        $table = $this->reader()->read($this->file("Notes,Notes (2),Notes,notes\na,b,c,d\n"));
+        $this->assertSame(['Notes', 'Notes (2)', 'Notes (3)', 'notes (4)'], $table->headers);
+
+        // 20,000 columns named alike: counting up from 2 for each took half a minute before.
+        $count = 20000;
+        $start = microtime(true);
+        $table = $this->reader()->read($this->file(implode(',', array_fill(0, $count, 'Notes'))."\n".implode(',', array_fill(0, $count, 'x'))."\n"));
+        $this->assertSame('Notes ('.$count.')', end($table->headers));
+        $this->assertCount($count, array_unique($table->headers));
+        $this->assertLessThan(10.0, microtime(true) - $start, 'far below the time a quadratic count takes');
+    }
+
     public function test_semicolons_tabs_and_quoted_separators(): void
     {
         $semicolons = $this->reader()->read($this->file("Titel;Projekt;Stunden\n\"Angebot, neu\";Website;2,5\nRechnung;Website;1\n"));

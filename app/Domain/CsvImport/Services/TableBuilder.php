@@ -191,16 +191,23 @@ class TableBuilder
     {
         $headers = [];
         $taken = [mb_strtolower(ImportTable::ROW_KEY) => true];
+        // The next number to try per heading, so many columns with one heading don't each count up
+        // from 2 again (20,000 of them took half a minute).
+        $next = [];
         foreach ($columns as $column) {
             $name = str_replace('|', '/', $this->cleanHeading($cells[$column] ?? ''));
             if ($name === '') {
                 $name = sprintf($this->language->__('label.import_column_letter'), self::columnLetter($column));
             }
 
+            $key = mb_strtolower($name);
             $unique = $name;
-            for ($number = 2; isset($taken[mb_strtolower($unique)]); $number++) {
+            $number = $next[$key] ?? 2;
+            while (isset($taken[mb_strtolower($unique)])) {
                 $unique = $name.' ('.$number.')';
+                $number++;
             }
+            $next[$key] = $number;
             $taken[mb_strtolower($unique)] = true;
 
             $headers[$column] = $unique;
