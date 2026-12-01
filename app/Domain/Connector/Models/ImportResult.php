@@ -16,6 +16,12 @@ class ImportResult
     /** Of the saved rows, those that updated an existing item. */
     public int $updated = 0;
 
+    /** Rows saved as milestones (a Jira epic imported as a milestone), not counted in $imported. */
+    public int $milestones = 0;
+
+    /** Sprints the import created for sprint names the projects didn't have yet. */
+    public int $sprints = 0;
+
     /** @var array<int, array{row: int, message: string}> Rows that were not saved. */
     public array $failures = [];
 
@@ -30,6 +36,22 @@ class ImportResult
         if ($update) {
             $this->updated++;
         }
+    }
+
+    /**
+     * Records a row that was saved as a milestone (added or updated).
+     */
+    public function addMilestone(): void
+    {
+        $this->milestones++;
+    }
+
+    /**
+     * Records a sprint the import created.
+     */
+    public function addSprint(): void
+    {
+        $this->sprints++;
     }
 
     /**

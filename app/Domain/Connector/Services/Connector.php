@@ -15,6 +15,7 @@ use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Projects\Services\Projects;
+use Leantime\Domain\Sprints\Services\Sprints;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Users\Services\Users;
 use Ramsey\Uuid\Uuid;
@@ -56,6 +57,55 @@ class Connector
      */
     public const SOURCE_REF = 'importSourceRef';
 
+    /**
+     * What a row of a recognised tool's file is in its structure (set by the check step, see
+     * ImportReview): "milestone" (a Jira epic imported as a milestone) or "subtask" (a Jira
+     * sub-task whose parent is found).
+     */
+    public const ROW_KIND = '__kind';
+
+    /** The key of the row (a milestone in the same file) a to-do goes into. */
+    public const MILESTONE_KEY = '__milestoneKey';
+
+    /** The id of a milestone an earlier import made, which a to-do goes into. */
+    public const MILESTONE_ID = '__milestoneId';
+
+    /** The key of the row (a to-do in the same file) a subtask belongs to. */
+    public const PARENT_KEY = '__parentKey';
+
+    /** The id of a to-do an earlier import made, which a subtask belongs to. */
+    public const PARENT_ID = '__parentId';
+
+    /** The id of the project's sprint a row's sprint name names. */
+    public const SPRINT_ID = '__sprintId';
+
+    /** A sprint name the row's project doesn't have yet: the sprint is created when the person chooses so. */
+    public const NEW_SPRINT = '__newSprint';
+
+    /** Row values only the check step sets: a column of the same name in a file is dropped. */
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT];
+
+    /** Days a new sprint lasts when none of its to-dos has a date to go by. */
+    private const SPRINT_DAYS = 14;
+
+    /**
+     * The person's choices about a file's structure: "newSprints" create or leave, for sprint
+     * names the projects don't have yet (see withChoices()).
+     *
+     * @var array<string, string>
+     */
+    private array $choices = [];
+
+    /**
+     * Sprints the reviewed rows name that their projects don't have yet (see newSprints()).
+     *
+     * @var array<int, array<string, array{name: string, projectId: int, rows: int, start: string, end: string}>>
+     */
+    private array $newSprints = [];
+
+    /** @var array<int, array<string, int>> Sprint ids by lower-case name, per project. */
+    private array $sprintsByName = [];
+
     /** @var array<int|string, int> Spreadsheet row number per record index of the rows being handled. */
     private array $sheetRows = [];
 
@@ -74,8 +124,74 @@ class Connector
         private Language $language,
         private ?ReviewedRows $reviewedRows = null,
         private ?ImportedItems $importedItems = null,
+        private ?Sprints $sprintService = null,
     ) {
         $this->reviewedRows ??= new ReviewedRows;
+    }
+
+    /**
+     * The person's choices about the file's structure, for the next parseValues():
+     * "newSprints" => "create" or "leave" (sprint names the projects don't have yet), or "" when
+     * not chosen yet. Not exposed over JSON-RPC: the import pages and tools set it.
+     *
+     * @param  array<string, string>  $choices
+     */
+    public function withChoices(array $choices): void
+    {
+        $this->choices = array_map('strval', $choices);
+    }
+
+    /**
+     * The sprints the reviewed rows name that their projects don't have yet, with the dates they
+     * would get (from their to-dos' dates) and how many rows go into each.
+     *
+     * @return array<int, array{name: string, projectId: int, project: string, rows: int, start: string, end: string}>
+     */
+    public function newSprints(): array
+    {
+        $list = [];
+        foreach ($this->newSprints as $projectId => $sprints) {
+            foreach ($sprints as $sprint) {
+                $list[] = $sprint + ['project' => $this->projectNames[$projectId] ?? (string) $projectId];
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * To-dos and milestones an earlier import made from these keys (Jira's Issue keys of rows'
+     * parents that aren't in the file): "WEB-1" => id and whether it's a milestone. Only keys
+     * that name exactly one item that still exists. Not exposed over JSON-RPC.
+     *
+     * @param  string  $source  The source, e.g. "jira".
+     * @param  array<int, string>  $keys
+     * @return array<string, array{id: int, milestone: bool}>
+     */
+    public function importedParents(string $source, array $keys): array
+    {
+        $keys = array_values(array_unique(array_filter(array_map('trim', $keys), fn (string $key) => $key !== '')));
+        if ($keys === []) {
+            return [];
+        }
+
+        $parents = [];
+        foreach ($this->importedItems()->itemsByKeys($source, 'Ticket', $keys) as $key => $items) {
+            if (count($items) !== 1) {
+                continue;
+            }
+            $ticket = $this->ticketRepository->getTicket((int) $items[0]['id']);
+            if ($ticket) {
+                $parents[(string) $key] = ['id' => (int) $items[0]['id'], 'milestone' => ($ticket->type ?? '') === 'milestone'];
+            }
+        }
+
+        return $parents;
+    }
+
+    private function sprints(): Sprints
+    {
+        return $this->sprintService ??= app()->make(Sprints::class);
     }
 
     /**
@@ -335,7 +451,8 @@ class Connector
 
         $flags = [];
         foreach ($columns as $leantimeField => $sourceFields) {
-            if (count($sourceFields) > 1 && ! in_array($leantimeField, [...self::MULTI_COLUMN_FIELDS, self::KEEP_IN_DESCRIPTION], true)
+            // Sprint: Jira repeats it for every sprint an issue was in; the last one with a value counts.
+            if (count($sourceFields) > 1 && ! in_array($leantimeField, [...self::MULTI_COLUMN_FIELDS, self::KEEP_IN_DESCRIPTION, 'sprint'], true)
                 && ! str_starts_with((string) $leantimeField, ImportFieldsFilter::PLUGIN_PREFIX)) {
                 $flags[] = sprintf(
                     $this->language->__('notification.import_mapped_twice'),
@@ -422,6 +539,10 @@ class Connector
         if ($matchingTypeField) {
             $validTypes = $this->importableTicketTypes();
             foreach ($values as $index => $typeRow) {
+                // An epic imported as a milestone, or a sub-task with its parent: the check step set what it is.
+                if (! empty($typeRow[self::ROW_KIND])) {
+                    continue;
+                }
                 $type = strtolower(trim((string) ($typeRow[$matchingTypeField] ?? '')));
                 if ($type !== '' && ! in_array($type, $validTypes, true)) {
                     $flags[] = $this->cellFlag($matchingTypeField, 'notification.import_row_invalid_type', $this->rowNumber($index), $typeRow[$matchingTypeField], implode(', ', $validTypes));
@@ -492,10 +613,178 @@ class Connector
 
         array_push($flags, ...$this->priorityFlags($fields, $values));
         array_push($flags, ...$this->numberFlags($fields, $values, 'tickets', ['planHours', 'hourRemaining']));
+        array_push($flags, ...$this->sprintFlags($fields, $values));
 
         $this->cacheSerializedFieldValues($fields, $values, $flags);
 
         return $flags;
+    }
+
+    /**
+     * Reads the Sprint column by name: a sprint of the row's project with that name (or id) is
+     * the row's sprint. Jira repeats the column for every sprint an issue was in; the last one
+     * with a value is where the work ended. Names the project doesn't have yet are listed (see
+     * newSprints()); the person chooses whether they are created, and until they do, nothing can
+     * be imported.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int, array<string, mixed>>  $values  Rows; each gets its sprint id or new sprint name.
+     * @return array<int, string> The question, while new sprints aren't decided on.
+     */
+    private function sprintFlags(array $fields, array &$values): array
+    {
+        $this->newSprints = [];
+        $columns = array_values(array_map(fn (array $item) => $item['sourceField'], array_filter($fields, fn (array $item) => $item['leantimeField'] === 'sprint')));
+        if ($columns === []) {
+            return [];
+        }
+
+        $choice = $this->choices['newSprints'] ?? '';
+        foreach ($values as $index => &$row) {
+            unset($row[self::SPRINT_ID], $row[self::NEW_SPRINT]);
+            $name = '';
+            foreach ($columns as $column) {
+                $cell = trim((string) ($row[$column] ?? ''));
+                $name = $cell !== '' ? $cell : $name;
+            }
+            $projectId = (int) ($row['projectId'] ?? 0);
+            if ($name === '' || $projectId <= 0) {
+                continue;
+            }
+
+            $sprintId = $this->sprintIdByName($projectId, $name);
+            if ($sprintId !== null) {
+                $row[self::SPRINT_ID] = $sprintId;
+
+                continue;
+            }
+
+            $this->newSprints[$projectId][mb_strtolower($name)] ??= ['name' => $name, 'projectId' => $projectId, 'rows' => 0, 'start' => '', 'end' => ''];
+            $this->newSprints[$projectId][mb_strtolower($name)]['rows']++;
+            if ($choice !== 'leave') {
+                $row[self::NEW_SPRINT] = $name;
+            }
+        }
+        unset($row);
+
+        if ($this->newSprints === []) {
+            return [];
+        }
+
+        // Their dates: from the to-dos that go into them (shown on the check step, set at import).
+        $dates = $this->newSprintDates($fields, $values);
+        foreach ($this->newSprints as $projectId => &$sprints) {
+            foreach ($sprints as $lowerName => &$sprint) {
+                $sprint['start'] = $dates[$projectId][$lowerName]['start'] ?? '';
+                $sprint['end'] = $dates[$projectId][$lowerName]['end'] ?? '';
+            }
+            unset($sprint);
+        }
+        unset($sprints);
+
+        if (! in_array($choice, ['create', 'leave'], true)) {
+            $count = count($this->newSprints(), COUNT_NORMAL);
+
+            return [$this->flag($count === 1 ? 'text.import_sprints_choose_one' : 'text.import_sprints_choose', $count)];
+        }
+
+        return [];
+    }
+
+    /**
+     * The id of a project's sprint by its name (case doesn't matter) or by its id.
+     */
+    private function sprintIdByName(int $projectId, string $name): ?int
+    {
+        if (! isset($this->sprintsByName[$projectId])) {
+            $this->sprintsByName[$projectId] = [];
+            foreach ($this->sprints()->getAllSprints($projectId) as $sprint) {
+                $this->sprintsByName[$projectId][mb_strtolower(trim((string) $sprint->name))] ??= (int) $sprint->id;
+                $this->sprintsByName[$projectId]['#'.(int) $sprint->id] = (int) $sprint->id;
+            }
+        }
+
+        return $this->sprintsByName[$projectId][mb_strtolower($name)]
+            ?? (is_numeric($name) ? ($this->sprintsByName[$projectId]['#'.(int) $name] ?? null) : null);
+    }
+
+    /**
+     * The dates of the sprints rows name that don't exist yet, from the to-dos that go into
+     * them: from the earliest work start (or creation date) to the latest due date (or work
+     * end). Without dates, two weeks from today; an end before the start is two weeks after it.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int, array<string, mixed>>  $rows  Rows with NEW_SPRINT set.
+     * @return array<int, array<string, array{start: string, end: string}>> Y-m-d dates by project and lower-case name.
+     */
+    private function newSprintDates(array $fields, array $rows): array
+    {
+        $starts = array_filter([$this->columnFor($fields, 'editFrom'), $this->columnFor($fields, 'date')]);
+        $ends = array_filter([$this->columnFor($fields, 'dateToFinish'), $this->columnFor($fields, 'editTo')]);
+        $read = function (array $row, array $columns): ?CarbonImmutable {
+            foreach ($columns as $column) {
+                $cell = trim((string) ($row[$column] ?? ''));
+                if ($cell === '') {
+                    continue;
+                }
+                try {
+                    return dtHelper()->parseUserDateTime($cell);
+                } catch (\Exception) {
+                    continue;
+                }
+            }
+
+            return null;
+        };
+
+        $span = [];
+        foreach ($rows as $row) {
+            $name = (string) ($row[self::NEW_SPRINT] ?? $this->lastSprintName($fields, $row));
+            $projectId = (int) ($row['projectId'] ?? 0);
+            if ($name === '' || $projectId <= 0) {
+                continue;
+            }
+            $key = mb_strtolower($name);
+            $span[$projectId][$key] ??= ['start' => null, 'end' => null];
+            $start = $read($row, $starts);
+            $end = $read($row, $ends);
+            if ($start !== null && ($span[$projectId][$key]['start'] === null || $start->lt($span[$projectId][$key]['start']))) {
+                $span[$projectId][$key]['start'] = $start;
+            }
+            if ($end !== null && ($span[$projectId][$key]['end'] === null || $end->gt($span[$projectId][$key]['end']))) {
+                $span[$projectId][$key]['end'] = $end;
+            }
+        }
+
+        $dates = [];
+        foreach ($span as $projectId => $sprints) {
+            foreach ($sprints as $key => $dateSpan) {
+                $start = $dateSpan['start'] ?? ($dateSpan['end'] !== null ? $dateSpan['end']->subDays(self::SPRINT_DAYS - 1) : dtHelper()->userNow());
+                $end = $dateSpan['end'] !== null && $dateSpan['end']->gte($start) ? $dateSpan['end'] : $start->addDays(self::SPRINT_DAYS - 1);
+                $dates[$projectId][$key] = ['start' => $start->format('Y-m-d'), 'end' => $end->format('Y-m-d')];
+            }
+        }
+
+        return $dates;
+    }
+
+    /**
+     * The last sprint name a row's Sprint columns hold, or "".
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<string, mixed>  $row
+     */
+    private function lastSprintName(array $fields, array $row): string
+    {
+        $name = '';
+        foreach ($fields as $item) {
+            if ($item['leantimeField'] === 'sprint') {
+                $cell = trim((string) ($row[$item['sourceField']] ?? ''));
+                $name = $cell !== '' ? $cell : $name;
+            }
+        }
+
+        return $name;
     }
 
     private function parseProjects($fields, $values)
@@ -775,8 +1064,25 @@ class Connector
     {
         $result = new ImportResult;
         $items = [];
+        $milestoneItems = [];
+        $fields = $this->fieldsOf($finalMappings);
 
+        // Sprints the person chose to create, before the rows that go into them.
+        $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
+
+        // Milestones first, then to-dos, then subtasks: each can then name the one it belongs to.
+        $order = [];
         foreach ($finalValues as $index => $row) {
+            $order[match ($row[self::ROW_KIND] ?? '') {
+                'milestone' => 0, 'subtask' => 2, default => 1
+            }][] = $index;
+        }
+        ksort($order);
+        $idsByKey = [];
+
+        foreach (array_merge(...array_values($order ?: [[]])) as $index) {
+            $row = $finalValues[$index];
+            $kind = (string) ($row[self::ROW_KIND] ?? '');
             $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
@@ -798,7 +1104,11 @@ class Connector
             }
 
             // The parse step only lets known types through; a blank cell or no Type column is a task.
-            $ticket['type'] = strtolower(trim((string) ($ticket['type'] ?? ''))) ?: 'task';
+            $ticket['type'] = match ($kind) {
+                'milestone' => 'milestone',
+                'subtask' => 'subtask',
+                default => strtolower(trim((string) ($ticket['type'] ?? ''))) ?: 'task',
+            };
 
             // Created On: a new to-do keeps the file's creation date (stored in UTC); without one it
             // is the import day (see Tickets::addTicket()). An update keeps the to-do's own.
@@ -835,11 +1145,37 @@ class Connector
                 }
             }
 
+            // A milestone needs a start and an end (see milestoneDates()).
+            if ($kind === 'milestone') {
+                [$ticket['editFrom'], $ticket['editTo']] = $this->milestoneDates($fields, $finalValues, $row);
+            }
+
+            // Where it belongs: the milestone of its epic, the to-do a subtask is part of, its sprint.
+            unset($ticket['sprint']);
+            if (isset($row[self::SPRINT_ID])) {
+                $ticket['sprint'] = (int) $row[self::SPRINT_ID];
+            } elseif (isset($row[self::NEW_SPRINT]) && isset($sprintIds[(int) ($row['projectId'] ?? 0)][mb_strtolower((string) $row[self::NEW_SPRINT])])) {
+                $ticket['sprint'] = $sprintIds[(int) $row['projectId']][mb_strtolower((string) $row[self::NEW_SPRINT])];
+            }
+            $milestoneId = isset($row[self::MILESTONE_KEY]) ? ($idsByKey[(string) $row[self::MILESTONE_KEY]] ?? null) : ($row[self::MILESTONE_ID] ?? null);
+            if ($milestoneId !== null) {
+                $ticket['milestoneid'] = (int) $milestoneId;
+            }
+            if ($kind === 'subtask') {
+                $parentId = isset($row[self::PARENT_KEY]) ? ($idsByKey[(string) $row[self::PARENT_KEY]] ?? null) : ($row[self::PARENT_ID] ?? null);
+                if ($parentId !== null) {
+                    $ticket['dependingTicketId'] = (int) $parentId;
+                } else {
+                    // Its parent row couldn't be saved: it comes in as a to-do of its own.
+                    $ticket['type'] = 'task';
+                }
+            }
+
             try {
                 if (isset($ticket['id']) && is_numeric($ticket['id'])) {
                     // updateTicket() answers "not allowed" for an Id that doesn't exist, and would turn
                     // a milestone into a to-do; neither is what the row asked for.
-                    if (! $this->isTicketToUpdate($ticket['id'], milestone: false)) {
+                    if (! $this->isTicketToUpdate($ticket['id'], milestone: $kind === 'milestone')) {
                         $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($ticket['id']));
 
                         continue;
@@ -864,12 +1200,24 @@ class Connector
                 continue;
             }
 
-            $result->addImported(isset($ticket['id']));
+            if ($kind === 'milestone') {
+                $result->addMilestone();
+            } else {
+                $result->addImported(isset($ticket['id']));
+            }
 
             // Where it came from, so importing the same file again can update it.
             $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
             if ($ticketId > 0) {
-                $items[] = $this->importedItem($ticketId, ! isset($ticket['id']), $source, $finalMappings, $row);
+                $item = $this->importedItem($ticketId, ! isset($ticket['id']), $source, $finalMappings, $row);
+                if ($kind === 'milestone') {
+                    $milestoneItems[] = $item;
+                } else {
+                    $items[] = $item;
+                }
+                if ($source !== null) {
+                    $idsByKey[$source[1]] = $ticketId;
+                }
             }
             if ($source !== null && $ticketId > 0) {
                 try {
@@ -881,9 +1229,149 @@ class Connector
             }
         }
 
+        $this->announceImported('milestones', $milestoneItems);
         $this->announceImported('tickets', $items);
 
         return $result;
+    }
+
+    /**
+     * Column mappings from the pairs importValues() works with.
+     *
+     * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
+     * @return array<int, array{sourceField: string, leantimeField: string}>
+     */
+    private function fieldsOf(array $finalMappings): array
+    {
+        $fields = [];
+        for ($i = 0; $i + 1 < count($finalMappings); $i += 2) {
+            $fields[] = ['sourceField' => (string) $finalMappings[$i], 'leantimeField' => (string) $finalMappings[$i + 1]];
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Creates the sprints rows name that their projects don't have yet (the person chose so on
+     * the check step), with the dates of the to-dos that go into them.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, int>> Sprint id by project and lower-case name.
+     */
+    private function createNewSprints(array $fields, array $rows, ImportResult $result): array
+    {
+        $wanted = [];
+        foreach ($rows as $row) {
+            $name = trim((string) ($row[self::NEW_SPRINT] ?? ''));
+            $projectId = (int) ($row['projectId'] ?? 0);
+            if ($name !== '' && $projectId > 0) {
+                $wanted[$projectId][mb_strtolower($name)] ??= $name;
+            }
+        }
+        if ($wanted === []) {
+            return [];
+        }
+
+        $dates = $this->newSprintDates($fields, $rows);
+        $ids = [];
+        foreach ($wanted as $projectId => $names) {
+            foreach ($names as $key => $name) {
+                // Made by a row before (another import of the same file): use it.
+                $existing = $this->sprintIdByName($projectId, $name);
+                if ($existing !== null) {
+                    $ids[$projectId][$key] = $existing;
+
+                    continue;
+                }
+                try {
+                    $id = $this->sprints()->addSprint([
+                        'name' => $name,
+                        'projectId' => $projectId,
+                        'startDate' => $dates[$projectId][$key]['start'] ?? dtHelper()->userNow()->format('Y-m-d'),
+                        'endDate' => $dates[$projectId][$key]['end'] ?? dtHelper()->userNow()->addDays(self::SPRINT_DAYS - 1)->format('Y-m-d'),
+                    ]);
+                } catch (\Throwable $e) {
+                    // The to-dos still come in, without the sprint.
+                    Log::warning($e);
+                    $id = false;
+                }
+                if ($id) {
+                    $ids[$projectId][$key] = (int) $id;
+                    $this->sprintsByName[$projectId][$key] = (int) $id;
+                    $result->addSprint();
+                }
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * A milestone's start and end (an epic's): its own work start (or creation date) and due
+     * date (or work end); without an end, the latest due date of the to-dos in it, else its
+     * start. Without a start, the import day.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
+     * @param  array<string, mixed>  $row  The milestone's row.
+     * @return array{0: string, 1: string} Dates in the user's format.
+     */
+    private function milestoneDates(array $fields, array $rows, array $row): array
+    {
+        $read = function (array $source, array $columns): ?CarbonImmutable {
+            foreach (array_filter($columns) as $column) {
+                $cell = trim((string) ($source[$column] ?? ''));
+                if ($cell === '') {
+                    continue;
+                }
+                try {
+                    return dtHelper()->parseUserDateTime($cell);
+                } catch (\Exception) {
+                    continue;
+                }
+            }
+
+            return null;
+        };
+        $startColumns = [$this->columnFor($fields, 'editFrom'), $this->columnFor($fields, 'date')];
+        $endColumns = [$this->columnFor($fields, 'dateToFinish'), $this->columnFor($fields, 'editTo')];
+
+        $start = $read($row, $startColumns);
+        $end = $read($row, $endColumns);
+        if ($end === null) {
+            $key = $this->sourceKeyOf($fields, $row);
+            foreach ($key !== '' ? $rows : [] as $child) {
+                if ((string) ($child[self::MILESTONE_KEY] ?? '') !== $key) {
+                    continue;
+                }
+                $childEnd = $read($child, $endColumns);
+                if ($childEnd !== null && ($end === null || $childEnd->gt($end))) {
+                    $end = $childEnd;
+                }
+            }
+        }
+        $start ??= $end ?? dtHelper()->userNow();
+        $end = $end !== null && $end->gte($start) ? $end : $start;
+
+        return [$start->formatDateForUser(), $end->formatDateForUser()];
+    }
+
+    /**
+     * A row's key in the tool it came from (the column mapped to the source key), or "".
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<string, mixed>  $row
+     */
+    private function sourceKeyOf(array $fields, array $row): string
+    {
+        foreach ($fields as $item) {
+            if (str_starts_with($item['leantimeField'], self::SOURCE_KEY.':')) {
+                return trim((string) ($row[$item['sourceField']] ?? ''));
+            }
+        }
+
+        return '';
     }
 
     /**

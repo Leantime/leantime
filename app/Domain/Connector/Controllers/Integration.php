@@ -192,6 +192,8 @@ class Integration extends Controller
         $this->tpl->assign('preset', $preset);
         $this->tpl->assign('suggested', $suggest ? $this->presets->suggest(array_map('strval', $providerFields), $this->integrationService->getEntityFields($entity), $preset, $entity) : null);
         $this->tpl->assign('leftovers', array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])));
+        // The columns that say how rows hang together (Jira's Parent key): used on the check step.
+        $this->tpl->assign('structureColumns', array_map('mb_strtolower', array_merge(...array_map(fn ($names) => array_map('strval', (array) $names), [(array) ($preset['structure']['parent'] ?? []), (array) ($preset['structure']['parentId'] ?? [])]))));
         // Jira's Issue key: remembered with each to-do, so the same file can update them later.
         $this->tpl->assign('keyColumn', $entity === 'tickets' ? $this->presets->keyColumn($preset, array_map('strval', $providerFields)) : null);
         $this->tpl->assign('refColumn', $entity === 'tickets' ? $this->presets->refColumn($preset, array_map('strval', $providerFields)) : null);
@@ -255,7 +257,10 @@ class Integration extends Controller
         }
 
         // Choices from the check step change every row with the same value; the file stays as it is.
-        $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''));
+        $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''), [
+            'epics' => (string) ($params['importEpics'] ?? ''),
+            'newSprints' => (string) ($params['newSprints'] ?? ''),
+        ]);
 
         $this->tpl->assign('entity', $entity);
         $this->tpl->assign('entityName', $this->integrationService->getAvailableEntities()[$entity]['name'] ?? $entity);
@@ -266,11 +271,13 @@ class Integration extends Controller
         // The matching is sent again with the choices, so the check runs on the same columns.
         $this->tpl->assign('matchParams', array_filter(
             $params,
-            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importUpload', 'importEntity', 'importTable'], true)),
+            fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'newSprints', 'importUpload', 'importEntity', 'importTable'], true)),
             ARRAY_FILTER_USE_BOTH
         ));
         $this->tpl->assign('importedBefore', array_keys($review['importedBefore']));
         $this->tpl->assign('beforeChoice', $review['beforeChoice']);
+        // Epics, sub-tasks and new sprints, and what the person chose for them.
+        $this->tpl->assign('structure', $review['structure']);
         // Until the person has chosen what rows imported before do, the reviewed rows can't be imported.
         $this->tpl->assign('importToken', $review['undecided'] ? '' : $this->integrationService->getCachedImportToken());
 

@@ -16,6 +16,16 @@
     // "3 to-dos imported into Website Redesign"; other imports say how many rows came in.
     $kind = in_array($importedEntity, ['tickets', 'milestones'], true) ? $importedEntity : 'rows';
     $updated = $importResult?->updated ?? 0;
+    // Jira's epics as milestones and the sprints made for the file: "Also 2 milestones and 3 new sprints."
+    $milestones = $importResult?->milestones ?? 0;
+    $sprints = $importResult?->sprints ?? 0;
+    if ($imported === 0 && $milestones > 0) {
+        [$kind, $imported, $milestones] = ['milestones', $milestones, 0];
+    }
+    $also = array_filter([
+        $milestones > 0 ? sprintf(__($milestones === 1 ? 'text.import_done_also_milestones_one' : 'text.import_done_also_milestones'), $milestones) : null,
+        $sprints > 0 ? sprintf(__($sprints === 1 ? 'text.import_done_also_sprints_one' : 'text.import_done_also_sprints'), $sprints) : null,
+    ]);
     // "2 to-dos updated in Website Redesign" when every row changed an existing one.
     $verb = $imported > 0 && $updated === $imported ? '_updated' : '';
     $title = count($importedProjects) === 1
@@ -39,6 +49,9 @@
             <x-global::elements.empty-state icon="fa fa-circle-check" titleAs="h3" :title="$importResult !== null ? $title : __('headlines.integration_success')" class="lt-import-done">
                 @if ($mix !== null)
                     {{ $mix }}
+                @endif
+                @if ($also !== [])
+                    {{ sprintf(__('text.import_done_also'), implode(__('text.import_done_also_and'), $also)) }}
                 @endif
                 @if (count($importedProjects) > 1)
                     {{ sprintf(__('text.import_done_projects'), implode(', ', $importedProjects)) }}

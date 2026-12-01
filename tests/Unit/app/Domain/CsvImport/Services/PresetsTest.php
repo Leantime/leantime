@@ -48,6 +48,8 @@ class PresetsTest extends TestCase
             'Due date' => 'dateToFinish',
             'Labels' => 'tags',
             'Labels (2)' => 'tags',
+            // Sprint names go to Leantime's sprints of the row's project (created when the person chooses).
+            'Sprint' => 'sprint',
             'Description' => 'description',
         ], $suggested);
 

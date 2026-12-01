@@ -39,7 +39,7 @@ class ImportRowsTool extends Tool
     public function description(): string
     {
         return 'Imports a CSV export (or rows) into Leantime, after previewImport and only once the person agreed to what it showed. '
-            .'Pass the same file, entity, projectId and match as for previewImport, plus the person\'s answers in choices and importedBefore. '
+            .'Pass the same file, entity, projectId and match as for previewImport, plus the person\'s answers in choices, importedBefore, epics and newSprints. '
             .'Rows with an Id, or rows imported before with importedBefore "update", change existing to-dos. '
             .'Nothing is imported while anything needs a fix or a choice: the answer then lists what is left, as previewImport does. '
             .'The project team gets one summary notification per project, not one per row. Only administrators and owners can import.';
@@ -72,6 +72,8 @@ class ImportRowsTool extends Tool
 
         return Response::json([
             'imported' => $result->imported,
+            'milestones' => $result->milestones,
+            'sprintsCreated' => $result->sprints,
             'failed' => $result->failures,
             'projects' => array_values($review['table']['projects'] ?? []),
         ]);

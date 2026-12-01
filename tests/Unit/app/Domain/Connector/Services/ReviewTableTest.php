@@ -75,7 +75,7 @@ class ReviewTableTest extends TestCase
         $this->assertSame(['In Progress', null], [$one[4]['value'], $one[4]['note']]);
         $this->assertSame('text.import_note_status_start', $two[4]['note'], 'an unknown status says what happens instead');
 
-        $this->assertSame(['new' => 3, 'updates' => 0, 'assigned' => 2, 'unassigned' => 1], $table['counts']);
+        $this->assertSame(['new' => 3, 'updates' => 0, 'newMilestones' => 0, 'milestoneUpdates' => 0, 'assigned' => 2, 'unassigned' => 1], $table['counts']);
         $this->assertSame(['Website'], $table['projects']);
         // No Project or Type column in the file: each gets a column saying where its values come from.
         $added = array_values(array_filter($table['columns'], fn (array $column) => $column['notInFile'] !== null));

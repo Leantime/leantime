@@ -63,6 +63,12 @@ trait ImportToolSupport
             'importedBefore' => $schema->string()
                 ->enum(['update', 'new'])
                 ->description('For rows a former import of the same tool\'s file made to-dos from: "update" those to-dos, or import them as "new". Required when previewImport lists importedBefore.'),
+            'epics' => $schema->string()
+                ->enum(['milestones', 'todos'])
+                ->description('What Jira epics become: "milestones" (the issues whose parent is the epic go into it) or "todos". Required when previewImport lists structure.epics.'),
+            'newSprints' => $schema->string()
+                ->enum(['create', 'leave'])
+                ->description('For sprint names the projects don\'t have yet: "create" them (dates from their to-dos) or "leave" their to-dos out of sprints. Required when previewImport lists structure.newSprints.'),
         ];
     }
 
@@ -132,7 +138,10 @@ trait ImportToolSupport
         }
 
         $projectId = is_numeric($arguments['projectId'] ?? null) ? (int) $arguments['projectId'] : null;
-        $review = $this->importReview->review($values, $fields, $entity, $projectId, $fixes, (string) ($arguments['importedBefore'] ?? ''));
+        $review = $this->importReview->review($values, $fields, $entity, $projectId, $fixes, (string) ($arguments['importedBefore'] ?? ''), [
+            'epics' => (string) ($arguments['epics'] ?? ''),
+            'newSprints' => (string) ($arguments['newSprints'] ?? ''),
+        ]);
 
         return $review + ['matches' => $matches, 'headings' => $headings, 'entityFields' => $entityFields];
     }
@@ -182,6 +191,37 @@ trait ImportToolSupport
         }
 
         return array_values($rows);
+    }
+
+    /**
+     * Epics, sub-tasks and new sprints, for the assistant: what was found and what was chosen.
+     *
+     * @param  array<string, mixed>  $structure  ImportReview's structure.
+     * @return array<string, mixed>|null Null when the file has none of them.
+     */
+    private function structureData(array $structure): ?array
+    {
+        $epics = (int) ($structure['epics'] ?? 0);
+        $newSprints = (array) ($structure['newSprints'] ?? []);
+        if ($epics === 0 && $newSprints === [] && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
+            return null;
+        }
+
+        return [
+            'epics' => $epics === 0 ? null : [
+                'count' => $epics,
+                'choice' => ($structure['epicChoice'] ?? '') !== '' ? $structure['epicChoice'] : 'not chosen yet: pass epics "milestones" or "todos"',
+                'toDosInMilestones' => (int) ($structure['inMilestones'] ?? 0),
+            ],
+            'subtasks' => (int) ($structure['subtasks'] ?? 0),
+            'subTasksWithoutParent' => (int) ($structure['withoutParent'] ?? 0),
+            'newSprints' => $newSprints === [] ? null : [
+                'sprints' => array_map(fn (array $sprint) => [
+                    'name' => $sprint['name'], 'project' => $sprint['project'], 'toDos' => $sprint['rows'], 'start' => $sprint['start'], 'end' => $sprint['end'],
+                ], $newSprints),
+                'choice' => ($structure['sprintChoice'] ?? '') !== '' ? $structure['sprintChoice'] : 'not chosen yet: pass newSprints "create" or "leave"',
+            ],
+        ];
     }
 
     /**
@@ -258,6 +298,7 @@ trait ImportToolSupport
                 'keys' => array_keys($review['importedBefore']),
                 'choice' => $review['beforeChoice'] !== '' ? $review['beforeChoice'] : 'not chosen yet: pass importedBefore "update" or "new"',
             ],
+            'structure' => $this->structureData($review['structure'] ?? []),
             'problems' => ['file' => array_values($review['problems']['general']), 'cells' => $cells],
             'readyToImport' => $review['flags'] === [],
         ];

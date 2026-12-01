@@ -70,7 +70,8 @@ class ReviewTable
         $assigneeColumn = $this->sourceOf($columns, 'editorId');
         $rows = [];
         $problemRows = 0;
-        $counts = ['new' => 0, 'updates' => 0, 'assigned' => 0, 'unassigned' => 0];
+        // Jira epics imported as milestones are counted as milestones, not as to-dos.
+        $counts = ['new' => 0, 'updates' => 0, 'newMilestones' => 0, 'milestoneUpdates' => 0, 'assigned' => 0, 'unassigned' => 0];
         $projects = [];
 
         foreach ($rawValues as $index => $raw) {
@@ -82,7 +83,8 @@ class ReviewTable
             }
 
             $isUpdate = $idColumn !== null && is_numeric(trim((string) ($raw[$idColumn] ?? '')));
-            $counts[$isUpdate ? 'updates' : 'new']++;
+            $isMilestone = $entity === 'tickets' && ($raw[Connector::ROW_KIND] ?? '') === 'milestone';
+            $counts[$isMilestone ? ($isUpdate ? 'milestoneUpdates' : 'newMilestones') : ($isUpdate ? 'updates' : 'new')]++;
             if ($resolve) {
                 if ((int) ($reviewed['editorId'] ?? 0) > 0) {
                     $counts['assigned']++;

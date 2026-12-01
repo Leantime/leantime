@@ -24,6 +24,8 @@ columns:
   Due Date: dateToFinish
   # When the issue was made: a new to-do keeps it, so its history starts when the work did.
   Created: date
+  # Repeated for every sprint the issue was in; the last one is where the work ended.
+  Sprint: sprint
   Labels: tags
   # Jira keeps these as custom fields; Leantime has a field of its own for each.
   # Effort's sizes are story points (1 XS, 2 S, 3 M, 5 L, 8 XL, 13 XXL).
@@ -71,4 +73,14 @@ values:
     Epic: task
 
 # Columns Jira exports that the import doesn't use yet, so the matching step can say why.
-leftovers: [Sprint, Reporter, Creator, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent, Parent id, Fix versions, Custom field (Epic Link), Custom field (Rank)]
+leftovers: [Reporter, Creator, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent summary, Fix versions, Custom field (Rank)]
+
+# How issues hang together. Epics can become milestones (the person chooses on the check step),
+# with the issues whose parent is the epic inside; a sub-task becomes a subtask of its parent.
+# Cloud exports have Parent key (and Parent, the parent's Issue id); Data Center and older
+# exports have Custom field (Epic Link) or (Parent Link).
+structure:
+  parent: [Parent key, Custom field (Epic Link), Custom field (Parent Link)]
+  parentId: [Parent, Parent id]
+  epics: [Epic]
+  subtasks: [Sub-task, Subtask, Sous-tâche, Subtarea, Unteraufgabe]

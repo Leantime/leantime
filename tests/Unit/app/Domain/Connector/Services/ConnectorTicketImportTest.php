@@ -13,6 +13,8 @@ use Leantime\Domain\Connector\Services\ReviewFixes;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Projects\Services\Projects;
+use Leantime\Domain\Sprints\Models\Sprints as SprintModel;
+use Leantime\Domain\Sprints\Services\Sprints;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -99,7 +101,40 @@ class ConnectorTicketImportTest extends TestCase
             $this->language(),
             null,
             $this->importedItems,
+            $this->sprints,
         );
+    }
+
+    /** The project's sprints as a test sets them up; addSprint() calls are recorded. */
+    private ?Sprints $sprints = null;
+
+    /** @var array<int, array<string, mixed>> */
+    private array $addedSprints = [];
+
+    /**
+     * @param  array<int, string>  $existing  Sprint id => name in project 9.
+     */
+    private function sprints(array $existing): void
+    {
+        $this->addedSprints = [];
+        $this->sprints = $this->make(Sprints::class, [
+            'getAllSprints' => function ($projectId) use ($existing) {
+                $list = [];
+                foreach ((int) $projectId === 9 ? $existing : [] as $id => $name) {
+                    $sprint = new SprintModel;
+                    $sprint->id = $id;
+                    $sprint->name = $name;
+                    $list[] = $sprint;
+                }
+
+                return $list;
+            },
+            'addSprint' => function ($params) {
+                $this->addedSprints[] = $params;
+
+                return 70 + count($this->addedSprints);
+            },
+        ]);
     }
 
     /** Where imported to-dos came from, as a test sets it up; remember() calls are recorded. */
@@ -188,6 +223,95 @@ class ConnectorTicketImportTest extends TestCase
 
         $this->assertSame(dtHelper()->parseUserDateTime('2024-03-15 09:30')->formatDateTimeForDb(), $calls[0][1]['date'], 'in the stored format (UTC), for the to-do service to keep');
         $this->assertArrayNotHasKey('date', $calls[1][1], 'without one, the to-do service uses the import day');
+    }
+
+    public function test_epics_come_first_as_milestones_and_subtasks_last_under_their_to_do(): void
+    {
+        $this->importedItems();
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => function ($values) use (&$calls) {
+                $calls[] = ['add', $values];
+
+                return 100 + count($calls);
+            },
+        ]);
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+            ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1, 'Due' => ''];
+
+        // In file order: a sub-task, its story, the story's epic, and a sub-task of a to-do imported before.
+        $result = $connector->importValues($fields, [
+            $base + ['Summary' => 'Fix the button', 'Issue key' => 'WEB-3', Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => 'WEB-2'],
+            ['Summary' => 'Checkout page', 'Issue key' => 'WEB-2', Connector::MILESTONE_KEY => 'WEB-1', 'Due' => '2026-12-10'] + $base,
+            $base + ['Summary' => 'New checkout', 'Issue key' => 'WEB-1', Connector::ROW_KIND => 'milestone'],
+            $base + ['Summary' => 'Old sub-task', 'Issue key' => 'WEB-4', Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
+        ], 'tickets');
+
+        $this->assertSame(['New checkout', 'Checkout page', 'Fix the button', 'Old sub-task'], array_map(fn ($call) => $call[1]['headline'], $calls), 'milestones, then to-dos, then subtasks');
+        $this->assertSame('milestone', $calls[0][1]['type']);
+        $this->assertSame(dtHelper()->parseUserDateTime('2026-12-10')->formatDateForUser(), $calls[0][1]['editTo'], 'an epic without dates ends with the to-dos in it');
+        $this->assertSame(101, $calls[1][1]['milestoneid'], 'the story goes into its epic\'s milestone');
+        $this->assertSame(['subtask', 102], [$calls[2][1]['type'], $calls[2][1]['dependingTicketId']], 'the sub-task belongs to the story');
+        $this->assertSame(['subtask', 50], [$calls[3][1]['type'], $calls[3][1]['dependingTicketId']], 'or to a to-do an earlier import made');
+        $this->assertSame([1, 3], [$result->milestones, $result->imported], 'a milestone isn\'t counted as a to-do');
+        $this->assertSame(['WEB-1', 'WEB-2', 'WEB-3', 'WEB-4'], array_column($this->remembered, 3), 'every key is remembered, the milestone\'s too');
+    }
+
+    public function test_sprints_are_found_by_name_and_new_ones_created_when_the_person_chooses(): void
+    {
+        $this->texts = ['text.import_sprints_choose_one' => 'choose|%s'];
+        $this->sprints([5 => 'Sprint 1']);
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Sprint', 'leantimeField' => 'sprint'],
+            ['sourceField' => 'Sprint (2)', 'leantimeField' => 'sprint'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        $rows = [
+            ['Title' => 'A', 'Sprint' => 'sprint 1', 'Sprint (2)' => '', 'Due' => ''],
+            ['Title' => 'B', 'Sprint' => 'Sprint 1', 'Sprint (2)' => 'Sprint 2', 'Due' => '2026-12-10'],
+            ['Title' => 'C', 'Sprint' => 'Sprint 2', 'Sprint (2)' => '', 'Due' => '2026-12-03'],
+        ];
+
+        // Not chosen yet: the new sprint is listed, and nothing can be imported.
+        $this->assertSame(['choose|1'], $connector->parseValues($fields, $rows, 'tickets', 9), 'Sprint twice is no "mapped twice"');
+        $this->assertSame([['name' => 'Sprint 2', 'projectId' => 9, 'rows' => 2, 'start' => '2026-11-27', 'end' => '2026-12-10', 'project' => 'Website']], $connector->newSprints(), 'two weeks up to the latest due date');
+
+        $connector->withChoices(['newSprints' => 'create']);
+        $this->assertSame([], $connector->parseValues($fields, $rows, 'tickets', 9));
+        $result = $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
+
+        $this->assertSame([['name' => 'Sprint 2', 'projectId' => 9, 'startDate' => '2026-11-27', 'endDate' => '2026-12-10']], $this->addedSprints);
+        $this->assertSame([5, 71, 71], array_map(fn ($call) => $call[1]['sprint'] ?? null, $calls), 'by name, case aside; the last sprint listed counts');
+        $this->assertSame(1, $result->sprints);
+    }
+
+    public function test_to_dos_of_new_sprints_can_come_in_without_one(): void
+    {
+        $this->sprints([]);
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Sprint', 'leantimeField' => 'sprint']];
+
+        $connector->withChoices(['newSprints' => 'leave']);
+        $this->assertSame([], $connector->parseValues($fields, [['Title' => 'A', 'Sprint' => 'Sprint 9']], 'tickets', 9));
+        $result = $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
+
+        $this->assertSame([], $this->addedSprints);
+        $this->assertArrayNotHasKey('sprint', $calls[0][1], 'the name "Sprint 9" is never saved as a sprint id');
+        $this->assertSame(0, $result->sprints);
     }
 
     public function test_mapped_type_is_used_and_defaults_to_task(): void

@@ -147,6 +147,8 @@
                             <strong>{{ $heading }}</strong>
                             @if (in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true))
                                 <span class="lt-cell-note">{{ __('text.import_column_key') }}</span>
+                            @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $structureColumns ?? [], true))
+                                <span class="lt-cell-note">{{ __('text.import_column_structure') }}</span>
                             @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $leftovers, true))
                                 <span class="lt-cell-note">{{ __('text.import_column_leftover') }}</span>
                             @endif

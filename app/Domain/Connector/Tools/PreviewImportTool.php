@@ -39,7 +39,7 @@ class PreviewImportTool extends Tool
     {
         return 'Checks a CSV export from another tool (Jira, Trello, Asana, a spreadsheet …) before importing it into Leantime, and saves nothing. '
             .'Leantime recognises known tools, matches the columns, translates their values (Jira statuses, priorities, story points, estimates in seconds), and lists what needs a choice. '
-            .'Show the person what will happen (recognised, columns, choicesApplied, choicesNeeded, importedBefore, problems) in plain words, ask them about every choice and anything unclear, '
+            .'Show the person what will happen (recognised, columns, choicesApplied, choicesNeeded, importedBefore, structure, problems) in plain words, ask them about every choice and anything unclear, '
             .'then call importRows with the same file and their answers. Call previewImport again after changing match or choices to see the result. '
             .'Only administrators and owners can import.';
     }

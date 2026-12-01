@@ -58,4 +58,71 @@ class ImportReviewTest extends TestCase
         $this->assertArrayNotHasKey(Connector::IMPORTED_ID, $values[1], 'a row can\'t name the to-do it updates');
         $this->assertContains(['sourceField' => 'Issue id', 'leantimeField' => Connector::SOURCE_REF.':jira'], $fields);
     }
+
+    /**
+     * A review whose parse step records the rows it gets, with parents an earlier import made.
+     *
+     * @param  array<int, array<string, mixed>>  $parsed  Filled with the rows the parse step gets.
+     */
+    private function structureReview(array &$parsed): ImportReview
+    {
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => fn () => [],
+            'importedParents' => fn (string $source, array $keys) => array_intersect_key([
+                'OLD-9' => ['id' => 50, 'milestone' => false],
+                'OLD-1' => ['id' => 60, 'milestone' => true],
+            ], array_flip($keys)),
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = $values;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'newSprints' => fn () => [],
+        ]);
+
+        return new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
+        );
+    }
+
+    public function test_epics_sub_tasks_and_their_parents_are_marked_for_the_import(): void
+    {
+        $jira = ['Summary' => 'x', 'Status' => 'To Do', 'Priority' => 'High', 'Assignee' => '', 'Reporter' => '', 'Created' => ''];
+        $rows = [
+            ['Issue key' => 'WEB-1', 'Issue Type' => 'Epic', 'Parent key' => ''] + $jira,
+            ['Issue key' => 'WEB-2', 'Issue Type' => 'Story', 'Parent key' => 'WEB-1'] + $jira,
+            ['Issue key' => 'WEB-3', 'Issue Type' => 'Sub-task', 'Parent key' => 'WEB-2'] + $jira,
+            // Parents an earlier import made: a to-do and a milestone.
+            ['Issue key' => 'WEB-4', 'Issue Type' => 'Sub-task', 'Parent key' => 'OLD-9'] + $jira,
+            ['Issue key' => 'WEB-5', 'Issue Type' => 'Story', 'Parent key' => 'OLD-1'] + $jira,
+            // A parent nobody knows, and a file that tries to say what a row is.
+            ['Issue key' => 'WEB-6', 'Issue Type' => 'Sub-task', 'Parent key' => 'NONE-1', Connector::ROW_KIND => 'milestone'] + $jira,
+        ];
+        $fields = [['sourceField' => 'Summary', 'leantimeField' => 'headline'], ['sourceField' => 'Issue Type', 'leantimeField' => 'type']];
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'newSprints' => [], 'sprintChoice' => ''], $result['structure']);
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
+        $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
+        $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);
+        $this->assertSame('60', $parsed[4][Connector::MILESTONE_ID], 'into a milestone an earlier import made');
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[5], 'no parent: a to-do; and a file can\'t say what a row is');
+
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['epics' => 'milestones']);
+
+        $this->assertSame([], $result['flags']);
+        $this->assertSame(['milestone', 'milestone'], [$parsed[0][Connector::ROW_KIND], $parsed[0]['Issue Type']]);
+        $this->assertSame('WEB-1', $parsed[1][Connector::MILESTONE_KEY], 'the story goes into its epic');
+        $this->assertSame(2, $result['structure']['inMilestones']);
+    }
 }

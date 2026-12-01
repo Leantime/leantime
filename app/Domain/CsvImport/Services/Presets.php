@@ -21,8 +21,8 @@ class Presets
     /** Fields never suggested: a matched Id updates existing items, so that is always a choice. */
     private const NEVER_SUGGESTED = ['id', 'itemId'];
 
-    /** Fields that take several columns (their values are combined). */
-    private const MULTI_COLUMN_FIELDS = ['tags'];
+    /** Fields that take several columns: Tags combines their values, Sprint takes the last one with a value. */
+    private const MULTI_COLUMN_FIELDS = ['tags', 'sprint'];
 
     /** @var array<string, array<string, mixed>>|null Presets by id, common.yaml excluded. */
     private ?array $presets = null;
