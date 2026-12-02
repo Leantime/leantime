@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 
 /**
@@ -53,6 +54,11 @@ class CreateGoalTool extends Tool
                 ->description('Type of metric (e.g., "percent", "currency", "number").'),
             'status' => $schema->string()
                 ->description('Status of the goal (e.g., "status_ontrack", "status_atrisk", "status_miss").'),
+            'parentGoalId' => $schema->integer()
+                ->description(GoalLinkArguments::PARENT_GOAL_DESCRIPTION),
+            'childLinking' => $schema->string()
+                ->enum(['linkonly', 'linkAndReport', 'nolink'])
+                ->description(GoalLinkArguments::CHILD_LINKING_DESCRIPTION),
         ];
     }
 
@@ -106,7 +112,24 @@ class CreateGoalTool extends Tool
             $values['milestoneId'] = $milestoneId;
         }
 
-        $goalId = $this->goalcanvasService->createGoal($values);
+        try {
+            $link = GoalLinkArguments::columns($arguments, $this->goalcanvasService, function () use ($values): int {
+                $board = $this->goalcanvasService->getSingleCanvas($values['canvasId']);
+                if (! is_array($board)) {
+                    throw new AuthorizationException;
+                }
+
+                return (int) $board['projectId'];
+            });
+            if (is_string($link)) {
+                return Response::error($link);
+            }
+
+            $goalId = $this->goalcanvasService->createGoal($values + $link);
+        } catch (AuthorizationException) {
+            // Unknown, foreign, or unauthorized board — one message for all three.
+            return Response::error("Goal board with ID {$values['canvasId']} not found.");
+        }
 
         if ($goalId) {
             return Response::text("Goal created successfully with ID: {$goalId}");

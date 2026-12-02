@@ -277,6 +277,20 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a goal in $projectId may roll up to $parentGoalId: it must be one of the goals
+     * {@see getParentKPIs()} offers for that project, i.e. a goal set to `linkonly` or
+     * `linkAndReport` in its parent or grandparent project, with Goals switched on there.
+     */
+    public function isLinkableParentGoal(int $projectId, int $parentGoalId): bool
+    {
+        if ($projectId <= 0 || $parentGoalId <= 0) {
+            return false;
+        }
+
+        return array_key_exists($parentGoalId, $this->getParentKPIs($projectId));
+    }
+
+    /**
      * Goals linked to a milestone, authorized for VIEW against the milestone's
      * project. Reachable beyond the milestone UI (MCP getGoalsByMilestone wraps
      * it verbatim), so the caller's access to the milestone cannot be assumed —
