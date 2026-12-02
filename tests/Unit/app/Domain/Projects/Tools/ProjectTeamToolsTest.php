@@ -3,7 +3,9 @@
 namespace Unit\app\Domain\Projects\Tools;
 
 use Laravel\Mcp\Request;
+use Leantime\Core\Auth\Permissions\PermissionEnforcer;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\AddUserToProjectTool;
 use Leantime\Domain\Projects\Tools\RemoveUserFromProjectTool;
@@ -17,6 +19,26 @@ use Unit\TestCase;
 class ProjectTeamToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests are about the tool; the permission gate itself is stubbed open here.
+        $this->allowServiceCalls(true);
+    }
+
+    /** Stubs the permission check every guarded service call runs first. */
+    private function allowServiceCalls(bool $allowed): void
+    {
+        app()->instance(PermissionEnforcer::class, $this->make(PermissionEnforcer::class, [
+            'enforce' => function () use ($allowed) {
+                if (! $allowed) {
+                    throw new AuthorizationException;
+                }
+            },
+        ]));
+    }
 
     private function permissions(bool $allowed): PermissionService
     {
@@ -112,5 +134,18 @@ class ProjectTeamToolsTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertStringContainsString('not active', (string) $result->content());
+    }
+
+    public function test_both_tools_refuse_when_the_service_permission_check_fails(): void
+    {
+        $this->allowServiceCalls(false);
+        $request = new Request(['userId' => 2, 'projectId' => 9]);
+
+        $add = (new AddUserToProjectTool($this->projects(true, true), $this->permissions(true), $this->users()))->handle($request);
+        $remove = (new RemoveUserFromProjectTool($this->projects(true, true), $this->permissions(true), $this->users()))->handle($request);
+
+        $this->assertTrue($add->isError());
+        $this->assertTrue($remove->isError());
+        $this->assertStringContainsString("don't have permission", (string) $add->content());
     }
 }

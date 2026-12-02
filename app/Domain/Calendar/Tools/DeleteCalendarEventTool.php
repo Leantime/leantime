@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
@@ -15,6 +16,8 @@ use Leantime\Domain\Calendar\Services\Calendar;
 #[IsDestructive]
 class DeleteCalendarEventTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -52,6 +55,10 @@ class DeleteCalendarEventTool extends Tool
     public function handle(Request $request): Response
     {
         $arguments = $request->all();
+
+        if ($denied = $this->permissionDenied($this->calendarService, 'delEvent')) {
+            return $denied;
+        }
 
         $id = (int) ($arguments['id'] ?? 0);
         $result = $this->calendarService->delEvent($id);

@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Comments\Services\Comments;
 
 /**
@@ -16,6 +17,8 @@ use Leantime\Domain\Comments\Services\Comments;
 #[IsReadOnly]
 class PollCommentsTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Comments $commentsService,
     ) {}
@@ -57,6 +60,10 @@ class PollCommentsTool extends Tool
 
         $projectId = ($arguments['projectId'] ?? null);
         $moduleId = ($arguments['moduleId'] ?? null);
+
+        if ($denied = $this->permissionDenied($this->commentsService, 'pollComments', ['projectId' => $projectId])) {
+            return $denied;
+        }
 
         $comments = $this->commentsService->pollComments($projectId, $moduleId);
 

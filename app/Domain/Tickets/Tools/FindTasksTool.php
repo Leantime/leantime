@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -18,6 +19,8 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
 #[IsReadOnly]
 class FindTasksTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -115,6 +118,10 @@ class FindTasksTool extends Tool
 
         $allResults = [];
         $totalTasks = 0;
+
+        if ($denied = $this->permissionDenied($this->ticketsService, 'getAll')) {
+            return $denied;
+        }
 
         foreach ($projectScopes as $projectId) {
             $searchCriteria = $baseCriteria;

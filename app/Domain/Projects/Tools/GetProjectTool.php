@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -17,6 +18,8 @@ use Leantime\Domain\Projects\Services\Projects;
 #[IsReadOnly]
 class GetProjectTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Projects $projectService,
         private Comments $commentsService,
@@ -57,10 +60,27 @@ class GetProjectTool extends Tool
         $arguments = $request->all();
 
         $projectId = (int) ($arguments['projectId'] ?? 0);
+
+        if ($projectId <= 0) {
+            return Response::error('Project not found.');
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
+            return $denied;
+        }
+
         $project = $this->projectService->getProject($projectId);
 
         if (! $project) {
             return Response::error('Project not found.');
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProjectProgress', ['projectId' => $projectId])) {
+            return $denied;
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getUsersAssignedToProject', ['projectId' => $projectId])) {
+            return $denied;
         }
 
         $progress = $this->projectService->getProjectProgress($projectId);

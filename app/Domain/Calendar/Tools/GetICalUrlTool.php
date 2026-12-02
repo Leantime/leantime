@@ -5,6 +5,7 @@ namespace Leantime\Domain\Calendar\Tools;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
@@ -13,6 +14,8 @@ use Leantime\Domain\Calendar\Services\Calendar;
 #[IsReadOnly]
 class GetICalUrlTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -37,6 +40,10 @@ class GetICalUrlTool extends Tool
      */
     public function handle(): Response
     {
+        if ($denied = $this->permissionDenied($this->calendarService, 'getICalUrl')) {
+            return $denied;
+        }
+
         try {
             $url = $this->calendarService->getICalUrl();
 

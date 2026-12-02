@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -18,6 +19,8 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 #[IsReadOnly]
 class GetFullProjectOverviewTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Projects $projectService,
         private Comments $commentsService,
@@ -71,6 +74,18 @@ class GetFullProjectOverviewTool extends Tool
 
         // This method consolidates what would normally be 3-4 separate tool calls
         $response = "# Complete Project Overview\n\n";
+
+        if ($projectId <= 0) {
+            return Response::error("Project with ID {$projectId} not found.");
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
+            return $denied;
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProjectProgress', ['projectId' => $projectId])) {
+            return $denied;
+        }
 
         try {
             // Get project details (equivalent to getProject tool)
@@ -159,6 +174,10 @@ class GetFullProjectOverviewTool extends Tool
             // Add quick task summary
             $response .= "## Task Summary\n";
             try {
+                if ($this->permissionDenied($this->ticketsService, 'getAll') !== null) {
+                    throw new \RuntimeException('Not allowed to view the project\'s tasks.');
+                }
+
                 $allTasks = $this->ticketsService->getAll(['currentProject' => $projectId], 100);
                 $taskStats = $this->calculateTaskStats($allTasks);
 

@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -17,6 +18,8 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsDestructive(false)]
 class BreakdownTaskTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
         private Tickets $ticketService,
@@ -68,6 +71,14 @@ class BreakdownTaskTool extends Tool
         $subtasks = ($arguments['subtasks'] ?? []);
         $startDate = $arguments['startDate'];
         $endDate = ($arguments['endDate'] ?? null);
+
+        if ($denied = $this->permissionDenied($this->ticketService, 'getTicket')) {
+            return $denied;
+        }
+
+        if ($denied = $this->permissionDenied($this->ticketService, 'getScheduledTasks')) {
+            return $denied;
+        }
 
         $task = $this->ticketService->getTicket($taskId);
 

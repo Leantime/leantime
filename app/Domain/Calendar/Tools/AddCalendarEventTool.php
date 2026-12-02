@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
@@ -15,6 +16,8 @@ use Leantime\Domain\Calendar\Services\Calendar;
 #[IsDestructive(false)]
 class AddCalendarEventTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -60,6 +63,10 @@ class AddCalendarEventTool extends Tool
     public function handle(Request $request): Response
     {
         $arguments = $request->all();
+
+        if ($denied = $this->permissionDenied($this->calendarService, 'addEvent')) {
+            return $denied;
+        }
 
         $result = $this->calendarService->addEvent([
             'description' => $arguments['eventTitle'],

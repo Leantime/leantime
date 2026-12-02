@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -17,6 +18,8 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsDestructive(false)]
 class CreateSubtasksForTaskTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -74,6 +77,10 @@ class CreateSubtasksForTaskTool extends Tool
         $parentTaskId = (int) ($arguments['parentTaskId'] ?? 0);
         $subtasks = ($arguments['subtasks'] ?? []);
         $projectId = ($arguments['projectId'] ?? null);
+
+        if ($denied = $this->permissionDenied($this->ticketsService, 'getTicket')) {
+            return $denied;
+        }
 
         $parentTask = $this->ticketsService->getTicket($parentTaskId);
         if (! $parentTask) {

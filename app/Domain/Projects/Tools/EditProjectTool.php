@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -16,6 +17,8 @@ use Leantime\Domain\Projects\Services\Projects;
 #[IsIdempotent]
 class EditProjectTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Projects $projectService,
         private Modulemanager $moduleManager,
@@ -73,6 +76,14 @@ class EditProjectTool extends Tool
 
         $id = (int) ($arguments['id'] ?? 0);
 
+        if ($id <= 0) {
+            return Response::error('Project not found.');
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $id])) {
+            return $denied;
+        }
+
         // Get current project to ensure it exists
         $currentProject = $this->projectService->getProject($id);
         if (! $currentProject) {
@@ -126,6 +137,10 @@ class EditProjectTool extends Tool
         // If no values were provided, return early
         if (empty($values)) {
             return Response::text('No changes provided for the project.');
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'editProject')) {
+            return $denied;
         }
 
         $this->projectService->editProject($values, $id);

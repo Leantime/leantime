@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
@@ -16,6 +17,8 @@ use Leantime\Domain\Calendar\Services\Calendar;
 #[IsIdempotent]
 class BulkEditCalendarEventsTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -58,6 +61,10 @@ class BulkEditCalendarEventsTool extends Tool
         $results = [];
         $successCount = 0;
         $failureCount = 0;
+
+        if ($denied = $this->permissionDenied($this->calendarService, 'editEvent')) {
+            return $denied;
+        }
 
         foreach ($updates as $update) {
             if (! isset($update['id'])) {

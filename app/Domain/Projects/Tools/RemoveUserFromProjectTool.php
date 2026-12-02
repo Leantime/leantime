@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
@@ -18,6 +19,8 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
 #[IsIdempotent]
 class RemoveUserFromProjectTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Projects $projectService,
         private PermissionService $permissionService,
@@ -70,7 +73,15 @@ class RemoveUserFromProjectTool extends Tool
             return Response::error('You do not have permission to change project teams.');
         }
 
-        if ($userId <= 0 || $projectId <= 0 || ! $this->projectService->getProject($projectId)) {
+        if ($userId <= 0 || $projectId <= 0) {
+            return Response::error("Project {$projectId} was not found or you do not have access to it.");
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
+            return $denied;
+        }
+
+        if (! $this->projectService->getProject($projectId)) {
             return Response::error("Project {$projectId} was not found or you do not have access to it.");
         }
 
@@ -79,6 +90,10 @@ class RemoveUserFromProjectTool extends Tool
         $user = ($this->users ?? app(UserRepository::class))->getUser($userId);
         if (empty($user)) {
             return Response::error("User {$userId} was not found. Use getUsersAssignedToProject or another user lookup to find the right ID.");
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'removeUserFromProject')) {
+            return $denied;
         }
 
         if ($this->projectService->removeUserFromProject($userId, $projectId)) {

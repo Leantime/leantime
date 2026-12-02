@@ -7,6 +7,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
@@ -17,6 +19,7 @@ class GetTimesheetSummaryTool extends Tool
 {
     public function __construct(
         private Timesheets $timesheetsService,
+        private PermissionService $permissions,
     ) {}
 
     /**
@@ -64,12 +67,12 @@ class GetTimesheetSummaryTool extends Tool
         $arguments = $request->all();
 
         $currentUserId = (int) session('userdata.id');
-        $userRole = session('userdata.role');
 
         // User ID 0 (or omitted) means the current user per server instructions
         $userId = (int) ($arguments['userId'] ?? 0) ?: $currentUserId;
 
-        if ($userId !== $currentUserId && ! in_array($userRole, ['admin', 'manager', 'owner'])) {
+        // Other people's time needs timesheets.manage (Manager and above by default), as in the Timesheets service.
+        if ($userId !== $currentUserId && ! $this->permissions->currentUserCan(TimesheetsPermissions::MANAGE)) {
             return Response::error("You don't have permission to view other users' timesheet data.");
         }
 

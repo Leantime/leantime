@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Calendar\Support\CalendarEventFormatter;
 
@@ -16,6 +17,8 @@ use Leantime\Domain\Calendar\Support\CalendarEventFormatter;
 #[IsReadOnly]
 class GetCalendarTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -59,6 +62,10 @@ class GetCalendarTool extends Tool
 
         $from = $arguments['from'];
         $until = $arguments['until'];
+
+        if ($denied = $this->permissionDenied($this->calendarService, 'getExternalCalendarEvents')) {
+            return $denied;
+        }
 
         $events = $this->calendarService->getCalendar(session('userdata.id'), $from, $until);
 

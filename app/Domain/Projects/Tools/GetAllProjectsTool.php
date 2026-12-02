@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -17,6 +18,8 @@ use Leantime\Domain\Projects\Services\Projects;
 #[IsReadOnly]
 class GetAllProjectsTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Projects $projectService,
         private Comments $commentsService,
@@ -80,8 +83,8 @@ class GetAllProjectsTool extends Tool
                 'progress' => isset($project['progress']['percent']) ? round($project['progress']['percent']).'%' : 'Not calculated',
             ];
 
-            // Add detailed progress information if requested
-            if ($includeProgressDetails) {
+            // Add detailed progress information if requested, for projects the user may see it for
+            if ($includeProgressDetails && $this->permissionDenied($this->projectService, 'getProjectProgress', ['projectId' => $project['id']]) === null) {
                 try {
                     $progress = $this->projectService->getProjectProgress($project['id']);
                     $projectComments = $this->commentsService->getComments('project', $project['id'], 1);

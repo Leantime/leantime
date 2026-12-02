@@ -10,6 +10,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
@@ -18,6 +19,8 @@ use Leantime\Domain\Calendar\Services\Calendar;
 #[IsDestructive(false)]
 class BulkAddCalendarEventsTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -86,6 +89,10 @@ class BulkAddCalendarEventsTool extends Tool
 
         if (! empty($validationErrors)) {
             return Response::error("Validation failed:\n- ".implode("\n- ", $validationErrors));
+        }
+
+        if ($denied = $this->permissionDenied($this->calendarService, 'addEvent')) {
+            return $denied;
         }
 
         foreach ($events as $eventData) {

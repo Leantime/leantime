@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -17,6 +18,8 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly]
 class GetStatusLabelsTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Tickets $ticketsService,
         private Projects $projectService,
@@ -71,8 +74,20 @@ class GetStatusLabelsTool extends Tool
 
         // Only for a project the caller can view: getProject() returns false otherwise, so a
         // foreign project id must not expose its status configuration.
-        if ($projectId <= 0 || ! $this->projectService->getProject($projectId)) {
+        if ($projectId <= 0) {
             return Response::error("Project {$projectId} was not found or you do not have access to it.");
+        }
+
+        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
+            return $denied;
+        }
+
+        if (! $this->projectService->getProject($projectId)) {
+            return Response::error("Project {$projectId} was not found or you do not have access to it.");
+        }
+
+        if ($denied = $this->permissionDenied($this->ticketsService, 'getStatusLabels', ['projectId' => $projectId])) {
+            return $denied;
         }
 
         $status = $this->ticketsService->getStatusLabels($projectId);

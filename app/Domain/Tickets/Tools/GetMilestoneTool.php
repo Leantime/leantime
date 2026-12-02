@@ -8,6 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -16,6 +17,8 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly]
 class GetMilestoneTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -66,6 +69,10 @@ class GetMilestoneTool extends Tool
         $arguments = $request->all();
 
         $id = (int) ($arguments['id'] ?? 0);
+        if ($denied = $this->permissionDenied($this->ticketsService, 'getTicket')) {
+            return $denied;
+        }
+
         $ticket = $this->ticketsService->getTicket($id);
 
         if (! $ticket) {

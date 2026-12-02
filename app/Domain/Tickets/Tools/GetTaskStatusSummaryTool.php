@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -16,6 +17,8 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly]
 class GetTaskStatusSummaryTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -73,6 +76,10 @@ class GetTaskStatusSummaryTool extends Tool
         $arguments = $request->all();
 
         $projectId = isset($arguments['projectId']) && (int) $arguments['projectId'] > 0 ? (int) $arguments['projectId'] : null;
+
+        if ($denied = $this->permissionDenied($this->ticketsService, 'getStatusSummary', ['projectId' => $projectId])) {
+            return $denied;
+        }
 
         try {
             $summary = $this->ticketsService->getStatusSummary(

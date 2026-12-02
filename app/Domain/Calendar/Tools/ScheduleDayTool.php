@@ -7,6 +7,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -15,6 +16,8 @@ use Leantime\Domain\Tickets\Services\Tickets;
  */
 class ScheduleDayTool extends Tool
 {
+    use EnforcesServicePermissions;
+
     public function __construct(
         private Calendar $calendarService,
         private Tickets $ticketService,
@@ -73,6 +76,14 @@ class ScheduleDayTool extends Tool
         $dateFrom = $dateObj->startOfDay();
         $dateTo = $dateObj->endOfDay();
 
+        if ($denied = $this->permissionDenied($this->ticketService, 'getScheduledTasks')) {
+            return $denied;
+        }
+
+        if ($denied = $this->permissionDenied($this->ticketService, 'getTicket')) {
+            return $denied;
+        }
+
         $existingEvents = $this->calendarService->getCalendar(session('userdata.id'), $dateFrom, $dateTo);
         $existingTasks = $this->ticketService->getScheduledTasks($dateFrom, $dateTo, session('userdata.id'));
 
@@ -127,6 +138,10 @@ class ScheduleDayTool extends Tool
             }
 
             return Response::text("Day scheduling completed for {$date}.\n\nTask scheduling: Success: {$successCount}, Failed: {$failureCount}");
+        }
+
+        if ($denied = $this->permissionDenied($this->calendarService, 'addEvent')) {
+            return $denied;
         }
 
         $scheduledEvents = $this->scheduleItemsInSlots($availableSlots, $events);
