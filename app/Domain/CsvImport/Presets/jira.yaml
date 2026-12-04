@@ -67,9 +67,14 @@ values:
   # Only what Leantime doesn't read already: High, Medium, Low, Lowest and Story, Bug, Task are its own.
   priority:
     Highest: 1
+  # Every sub-task name in structure.subtasks is here too: a sub-task whose parent isn't in the
+  # file comes in as a to-do.
   type:
     Sub-task: task
     Subtask: task
+    Sous-tâche: task
+    Subtarea: task
+    Unteraufgabe: task
     Epic: task
 
 # Columns Jira exports that the import doesn't use yet, so the matching step can say why.

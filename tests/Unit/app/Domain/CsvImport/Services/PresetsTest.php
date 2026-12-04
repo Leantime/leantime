@@ -108,6 +108,19 @@ class PresetsTest extends TestCase
         $this->assertNotContains('Story', array_column($choices, 'from'));
     }
 
+    public function test_a_sub_task_in_any_language_becomes_a_to_do_when_its_parent_is_missing(): void
+    {
+        $presets = new Presets;
+        $jira = $presets->all()['jira'];
+        $translated = array_map('mb_strtolower', array_keys((array) $jira['values']['type']));
+        foreach ((array) $jira['structure']['subtasks'] as $name) {
+            $this->assertContains(mb_strtolower((string) $name), $translated, '"'.$name.'" has a type, so the check step doesn\'t stop on it');
+        }
+
+        $choices = $presets->valueChoices($jira, [['sourceField' => 'Issue Type', 'leantimeField' => 'type']], [['Issue Type' => 'Sous-tâche']]);
+        $this->assertSame([['column' => 'Issue Type', 'from' => 'Sous-tâche', 'to' => 'task']], $choices);
+    }
+
     public function test_jira_custom_fields_with_a_leantime_field_are_matched_and_estimates_read_as_hours(): void
     {
         $presets = new Presets;
