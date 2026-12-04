@@ -112,13 +112,21 @@ class ImportReview
         $keyColumn = $entity === 'tickets' ? $this->presets->keyColumn($recognised, $headings) : null;
         $refColumn = $keyColumn !== null ? $this->presets->refColumn($recognised, $headings) : null;
         $idMatched = in_array('id', array_column($fields, 'leantimeField'), true);
+        // Epics, sub-tasks and what they belong to (the person chooses what epics become). First:
+        // an epic updates the milestone an earlier import made of it, not a to-do.
+        $structure = $this->structure($recognised, $fields, $values, $keyColumn, $refColumn, $entity, $epicChoice);
         $importedBefore = [];
         if ($keyColumn !== null && ! $idMatched) {
             $refsByKey = [];
+            $milestoneKeys = [];
             foreach ($values as $row) {
-                $refsByKey[trim((string) ($row[$keyColumn] ?? ''))] = $refColumn !== null ? trim((string) ($row[$refColumn] ?? '')) : null;
+                $key = trim((string) ($row[$keyColumn] ?? ''));
+                $refsByKey[$key] = $refColumn !== null ? trim((string) ($row[$refColumn] ?? '')) : null;
+                if (($row[Connector::ROW_KIND] ?? '') === 'milestone') {
+                    $milestoneKeys[] = $key;
+                }
             }
-            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], $refsByKey);
+            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], $refsByKey, $milestoneKeys);
         }
         if ($importedBefore !== [] && $beforeChoice === 'update') {
             foreach ($values as &$row) {
@@ -131,8 +139,6 @@ class ImportReview
             // First, where the check table shows a file's own Id column: "Updates #2146".
             array_unshift($fields, ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id']);
         }
-        // Epics, sub-tasks and what they belong to (the person chooses what epics become).
-        $structure = $this->structure($recognised, $fields, $values, $keyColumn, $refColumn, $entity, $epicChoice);
         $this->connector->withChoices(['newSprints' => $sprintChoice]);
 
         // The key goes along as a field of its own, so the import remembers it with each to-do.

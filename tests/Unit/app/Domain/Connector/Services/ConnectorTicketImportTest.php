@@ -261,6 +261,41 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['WEB-1', 'WEB-2', 'WEB-3', 'WEB-4'], array_column($this->remembered, 3), 'every key is remembered, the milestone\'s too');
     }
 
+    public function test_importing_the_same_epics_again_updates_their_milestones(): void
+    {
+        $this->importedItems(['WEB-1' => 60, 'WEB-2' => 12]);
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getTicket' => fn ($id) => match ((int) $id) {
+                60 => $this->ticket(60, 'milestone'),
+                12 => $this->ticket(12, 'task'),
+                default => false,
+            },
+        ]);
+
+        // The epic came in as a milestone before: it updates that milestone when it is one again.
+        $refs = ['WEB-1' => null, 'WEB-2' => null];
+        $this->assertSame(['WEB-1' => 60, 'WEB-2' => 12], $connector->importedBefore('jira', $refs, ['WEB-1']));
+        $this->assertSame(['WEB-2' => 12], $connector->importedBefore('jira', $refs), 'brought in as a to-do now, the epic is new');
+        $this->assertSame([], $connector->importedBefore('jira', $refs, ['WEB-2']), 'a to-do is never updated as a milestone');
+
+        $fields = [
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+            ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1, 'Due' => ''];
+        $result = $connector->importValues($fields, [
+            $base + ['Summary' => 'Checkout page', 'Issue key' => 'WEB-2', Connector::IMPORTED_ID => '12', Connector::MILESTONE_KEY => 'WEB-1'],
+            $base + ['Summary' => 'New checkout', 'Issue key' => 'WEB-1', Connector::IMPORTED_ID => '60', Connector::ROW_KIND => 'milestone'],
+        ], 'tickets');
+
+        $this->assertSame([['update', 60, 'milestone'], ['update', 12, 'task']], array_map(fn ($call) => [$call[0], (int) $call[1]['id'], $call[1]['type']], $calls), 'nothing is added');
+        $this->assertSame(60, $calls[1][1]['milestoneid'], 'the story stays in its milestone');
+        $this->assertSame([1, 0, 1], [$result->milestones, $result->imported - $result->updated, $result->updated]);
+    }
+
     public function test_sprints_are_found_by_name_and_new_ones_created_when_the_person_chooses(): void
     {
         $this->texts = ['text.import_sprints_choose_one' => 'choose|%s'];

@@ -195,19 +195,26 @@ class Connector
     }
 
     /**
-     * The to-dos imported from a source before, for the keys a file has: "WEB-1" => 2140.
+     * The to-dos and milestones imported from a source before, for the keys a file has:
+     * "WEB-1" => 2140.
      *
      * A key matches only when the item's id in the other tool matches too, when the file has
      * one (Jira's Issue id: two Jira sites can both have a WEB-1). A key that points to more
-     * than one to-do (the issue was imported as new twice) is left out: which one to update
-     * isn't clear. Only to-dos that still exist count; a deleted one is imported as new again.
+     * than one item (the issue was imported as new twice) is left out: which one to update
+     * isn't clear. Only items that still exist count; a deleted one is imported as new again.
+     * The item must be what the row becomes this time: a milestone for the keys in
+     * $milestoneKeys (epics the person brings in as milestones), a to-do for the others. An
+     * epic that came in as a to-do before and as a milestone now (or the other way round) is
+     * imported as new.
      *
      * @param  string  $source  The source, e.g. "jira".
      * @param  array<string, string|null>  $refsByKey  The file's keys, each with its id in the other tool or null.
-     * @return array<string, int> Key => to-do id.
+     * @param  array<int, string>  $milestoneKeys  Keys of the rows that become milestones.
+     * @return array<string, int> Key => to-do or milestone id.
      */
-    public function importedBefore(string $source, array $refsByKey): array
+    public function importedBefore(string $source, array $refsByKey, array $milestoneKeys = []): array
     {
+        $milestoneKeys = array_fill_keys(array_map('strval', $milestoneKeys), true);
         $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
         $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map('strval', array_keys($refsByKey)));
 
@@ -220,7 +227,8 @@ class Connector
                     $ids[$item['id']] = true;
                 }
             }
-            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $this->isTicketToUpdate($id, milestone: false), ARRAY_FILTER_USE_BOTH));
+            $milestone = isset($milestoneKeys[(string) $key]);
+            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $this->isTicketToUpdate($id, milestone: $milestone), ARRAY_FILTER_USE_BOTH));
             if (count($ids) === 1) {
                 $found[(string) $key] = $ids[0];
             }

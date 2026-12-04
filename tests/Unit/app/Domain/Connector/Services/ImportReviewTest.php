@@ -125,4 +125,47 @@ class ImportReviewTest extends TestCase
         $this->assertSame('WEB-1', $parsed[1][Connector::MILESTONE_KEY], 'the story goes into its epic');
         $this->assertSame(2, $result['structure']['inMilestones']);
     }
+
+    public function test_an_epic_brought_in_as_a_milestone_again_is_matched_to_its_milestone(): void
+    {
+        $parsed = [];
+        $lookups = [];
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => function (string $source, array $refsByKey, array $milestoneKeys = []) use (&$lookups) {
+                $lookups[] = $milestoneKeys;
+
+                return in_array('WEB-1', $milestoneKeys, true) ? ['WEB-1' => 60, 'WEB-2' => 12] : ['WEB-2' => 12];
+            },
+            'importedParents' => fn () => [],
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = $values;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'newSprints' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
+        );
+        $jira = ['Summary' => 'x', 'Status' => 'To Do', 'Priority' => 'High', 'Assignee' => '', 'Reporter' => '', 'Created' => ''];
+        $rows = [
+            ['Issue key' => 'WEB-1', 'Issue Type' => 'Epic', 'Parent key' => ''] + $jira,
+            ['Issue key' => 'WEB-2', 'Issue Type' => 'Story', 'Parent key' => 'WEB-1'] + $jira,
+        ];
+        $fields = [['sourceField' => 'Summary', 'leantimeField' => 'headline'], ['sourceField' => 'Issue Type', 'leantimeField' => 'type']];
+
+        $result = $review->review($rows, $fields, 'tickets', 9, [], 'update', ['epics' => 'milestones']);
+
+        $this->assertSame([['WEB-1']], $lookups, 'the epics that become milestones are matched to milestones');
+        $this->assertSame(['WEB-1' => 60, 'WEB-2' => 12], $result['importedBefore']);
+        $this->assertSame(['60', 'milestone'], [$parsed[0][Connector::IMPORTED_ID], $parsed[0][Connector::ROW_KIND]], 'the epic updates its milestone');
+        $this->assertSame(['12', 'WEB-1'], [$parsed[1][Connector::IMPORTED_ID], $parsed[1][Connector::MILESTONE_KEY]]);
+    }
 }
