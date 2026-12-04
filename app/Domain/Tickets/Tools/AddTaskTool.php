@@ -60,7 +60,7 @@ class AddTaskTool extends Tool
             'description' => $schema->string()
                 ->description('Task description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
             'tags' => $schema->string()
-                ->description('Comma-separated tags.'),
+                ->description('Comma-separated tags, like "agent,urgent".'),
             'collaborators' => $schema->array()->items($schema->integer())
                 ->description('User IDs of collaborators. Like the assignee, they must be on the project team (see getUsersAssignedToProject).'),
             'priority' => $schema->integer()

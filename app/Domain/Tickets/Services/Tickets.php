@@ -2145,6 +2145,30 @@ class Tickets extends BaseService
     }
 
     /**
+     * Tags as stored: comma-separated, each trimmed, empty ones dropped.
+     *
+     * @param  mixed  $tags  A comma-separated string, or a list of tag strings.
+     *
+     * @throws ValidationException When $tags is neither, so a batch reports it instead of stopping.
+     */
+    private static function tagList(mixed $tags): string
+    {
+        if ($tags === null) {
+            return '';
+        }
+
+        if (is_string($tags)) {
+            $tags = explode(',', $tags);
+        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
+            $message = 'tags must be a comma-separated string or a list of strings.';
+
+            throw new ValidationException(['tags' => [$message]], $message);
+        }
+
+        return implode(',', array_values(array_filter(array_map('trim', $tags), fn ($tag) => $tag !== '')));
+    }
+
+    /**
      * Adds a new ticket quickly based on the provided parameters.
      *
      * @param  array  $params  An associative array of ticket details which may include:
@@ -2159,7 +2183,7 @@ class Tickets extends BaseService
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
      *                         - milestone (int)          : The ID of the associated milestone.
-     *                         - tags (string)            : Comma-separated tags.
+     *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
      *                         - priority (int)           : The priority of the ticket.
      *                         - storypoints (float)      : The effort of the ticket.
      * @return array|bool|int Returns the ticket ID on success or false on failure.
@@ -2182,6 +2206,8 @@ class Tickets extends BaseService
         $status = $this->resolveStatusInput($params['status'] ?? null, (int) $projectId, fallBackOnUnknownId: true)
             ?? $this->defaultNewStatus((int) $projectId);
 
+        $tags = self::tagList($params['tags'] ?? '');
+
         $values = [
             'headline' => $params['headline'],
             'type' => $params['type'] ?? 'task',
@@ -2198,7 +2224,7 @@ class Tickets extends BaseService
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
-            'tags' => implode(',', array_map('trim', explode(',', $params['tags'] ?? ''))),
+            'tags' => $tags,
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
             'milestoneid' => isset($params['milestone']) ? (int) $params['milestone'] : '',

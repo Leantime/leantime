@@ -43,7 +43,7 @@ class BulkAddTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds multiple tasks in a single operation. Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated), priority, storypoints (effort), editorId, collaborators (array of user IDs), userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
+        return 'Adds multiple tasks in a single operation. Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), editorId, collaborators (array of user IDs), userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
             ' The assignee (editorId) and collaborators must be on the project team: pick them with getUsersAssignedToProject.';
     }
 

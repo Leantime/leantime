@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Tickets\Tools;
 
 use Laravel\Mcp\Request;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Tickets\Tools\AddTaskTool;
 use Leantime\Domain\Tickets\Tools\BulkAddTasksTool;
@@ -32,6 +33,30 @@ class BulkAddTasksToolTest extends TestCase
 
         $this->assertStringContainsString('Success: 1, Failed: 1', $text);
         $this->assertStringContainsString('Headline Missing', $text);
+    }
+
+    public function test_a_refused_task_is_reported_and_the_batch_goes_on(): void
+    {
+        $created = [];
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function ($params) use (&$created) {
+                if (! is_string($params['tags']) && ! is_array($params['tags'])) {
+                    throw new ValidationException(['tags' => ['bad tags']], 'tags must be a comma-separated string or a list of strings.');
+                }
+
+                $created[] = $params['headline'];
+
+                return 42;
+            },
+        ]);
+
+        $text = (string) (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [
+            ['headline' => 'Bad tags', 'projectId' => 9, 'tags' => 42],
+            ['headline' => 'List tags', 'projectId' => 9, 'tags' => ['agent']],
+        ]]))->content();
+
+        $this->assertStringContainsString('Success: 1, Failed: 1', $text);
+        $this->assertSame(['List tags'], $created);
     }
 
     public function test_single_and_bulk_creation_forward_tags_priority_and_effort(): void
