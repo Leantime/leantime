@@ -241,8 +241,14 @@ class Connector
                 }
             }
         } else {
+            // Without an assignee column, new rows are the importer's; a row that updates an existing
+            // item keeps its assignee.
             $id = session('userdata.id');
+            $idColumn = $this->sourceColumnFor($fields, 'id');
             foreach ($values as &$row) {
+                if ($idColumn !== null && is_numeric($row[$idColumn] ?? null)) {
+                    continue;
+                }
                 $row['editorId'] = $id;
             }
         }
@@ -683,8 +689,14 @@ class Connector
                 }
             }
         } else {
+            // Without an assignee column, new rows are the importer's; a row that updates an existing
+            // item keeps its assignee.
             $id = session('userdata.id');
+            $idColumn = $this->sourceColumnFor($fields, 'id');
             foreach ($values as &$row) {
+                if ($idColumn !== null && is_numeric($row[$idColumn] ?? null)) {
+                    continue;
+                }
                 $row['editorId'] = $id;
             }
         }
@@ -792,7 +804,12 @@ class Connector
         foreach ($finalValues as $index => $row) {
             $ticket = $this->mapRow($finalMappings, $row);
 
-            $ticket['editorId'] = $row['editorId'] ?? '';
+            // A row that updates an item has no editorId when the file has no assignee column. Leaving
+            // it out keeps the stored assignee (updateTicket() keeps omitted fields).
+            unset($ticket['editorId']);
+            if (array_key_exists('editorId', $row)) {
+                $ticket['editorId'] = $row['editorId'];
+            }
             $ticket['projectId'] = $row['projectId'] ?? '';
             // Only send a status that was resolved to an id of the ticket's project. Without one,
             // addTicket() uses the project's NEW status and updateTicket() keeps the stored status
@@ -802,8 +819,16 @@ class Connector
                 $ticket['status'] = $row['status'];
             }
 
-            // The parse step only lets known types through; a blank cell or no Type column is a task.
-            $ticket['type'] = strtolower(trim((string) ($ticket['type'] ?? ''))) ?: 'task';
+            // The parse step only lets known types through. Without a type (a blank cell or no
+            // Type column) a new to-do is a task, and an update keeps the to-do's own type
+            // (updateTicket() keeps omitted fields), so a story stays a story.
+            $type = strtolower(trim((string) ($ticket['type'] ?? '')));
+            unset($ticket['type']);
+            if ($type !== '') {
+                $ticket['type'] = $type;
+            } elseif (! (isset($ticket['id']) && is_numeric($ticket['id']))) {
+                $ticket['type'] = 'task';
+            }
 
             try {
                 $ticket['date'] = dtHelper()->parseUserDateTime(trim((string) ($ticket['date'] ?? '')))->formatDateForUser();
@@ -836,6 +861,14 @@ class Connector
 
             try {
                 if (isset($ticket['id']) && is_numeric($ticket['id'])) {
+                    // updateTicket() answers "not allowed" for an Id that doesn't exist, and would turn
+                    // a milestone into a to-do; neither is what the row asked for.
+                    if (! $this->isTicketToUpdate($ticket['id'], milestone: false)) {
+                        $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($ticket['id']));
+
+                        continue;
+                    }
+
                     $saved = $this->ticketService->updateTicket($ticket);
                 } else {
                     unset($ticket['id']);
@@ -1057,7 +1090,12 @@ class Connector
 
         foreach ($finalValues as $index => $row) {
             $ticket = $this->mapRow($finalMappings, $row);
-            $ticket['editorId'] = $row['editorId'] ?? '';
+            // A row that updates an item has no editorId when the file has no assignee column. Leaving
+            // it out keeps the stored assignee (updateTicket() keeps omitted fields).
+            unset($ticket['editorId']);
+            if (array_key_exists('editorId', $row)) {
+                $ticket['editorId'] = $row['editorId'];
+            }
             $ticket['projectId'] = $row['projectId'] ?? '';
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
@@ -1065,6 +1103,12 @@ class Connector
 
             try {
                 if (isset($ticket['id']) && is_numeric($ticket['id'])) {
+                    if (! $this->isTicketToUpdate($ticket['id'], milestone: true)) {
+                        $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($ticket['id']));
+
+                        continue;
+                    }
+
                     $saved = $this->ticketService->updateTicket($ticket);
                 } else {
                     unset($ticket['id']);
@@ -1082,6 +1126,22 @@ class Connector
         }
 
         return $result;
+    }
+
+    /**
+     * The column of the file matched to a Leantime field, or null when none is.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     */
+    private function sourceColumnFor(array $fields, string $leantimeField): ?string
+    {
+        foreach ($fields as $item) {
+            if ($item['leantimeField'] === $leantimeField) {
+                return (string) $item['sourceField'];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1161,6 +1221,23 @@ class Connector
     private function idNotFoundMessage(mixed $id): string
     {
         return sprintf($this->language->__('notification.import_row_id_not_found'), (string) $id);
+    }
+
+    /**
+     * Whether an Id names a to-do (or, for a milestone import, a milestone) that the person
+     * can see, so the row updates what it means to.
+     *
+     * @param  mixed  $id  The row's Id.
+     * @param  bool  $milestone  True for a milestone import, false for a to-do import.
+     */
+    private function isTicketToUpdate(mixed $id, bool $milestone): bool
+    {
+        $existing = (int) $id > 0 ? $this->ticketService->getTicket((int) $id) : false;
+        if (! $existing) {
+            return false;
+        }
+
+        return ($existing->type === 'milestone') === $milestone;
     }
 
     /**
