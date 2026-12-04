@@ -312,4 +312,53 @@ class Comments
 
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
+
+    /**
+     * The latest comment (top level or reply) on each of a set of entities, keyed by entity id.
+     *
+     * Access-agnostic: callers must authorize the entities first.
+     *
+     * @param  string  $module  The stored comment module (ticket, project, ...)
+     * @param  array<int, int>  $moduleIds  The entity ids
+     * @return array<int, array<string, mixed>> Comment rows (id, moduleId, text, date, userId,
+     *                                          firstname, lastname) keyed by moduleId
+     */
+    public function getLatestComments(string $module, array $moduleIds): array
+    {
+        $moduleIds = array_values(array_unique(array_filter(array_map('intval', $moduleIds))));
+
+        if ($moduleIds === []) {
+            return [];
+        }
+
+        $latestIds = $this->db->table('zp_comment')
+            ->selectRaw('MAX(id)')
+            ->where('module', $module)
+            ->whereIn('moduleId', $moduleIds)
+            ->groupBy('moduleId');
+
+        $rows = $this->db->table('zp_comment as comment')
+            ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
+            ->select(
+                'comment.id',
+                'comment.moduleId',
+                'comment.module',
+                'comment.text',
+                'comment.date',
+                'comment.userId',
+                'user.firstname',
+                'user.lastname'
+            )
+            ->whereIn('comment.id', $latestIds)
+            ->get()
+            // Exact module match, as in getComments(): the collation may compare loosely.
+            ->filter(fn ($row) => $row->module === $module);
+
+        $latest = [];
+        foreach ($rows as $row) {
+            $latest[(int) $row->moduleId] = (array) $row;
+        }
+
+        return $latest;
+    }
 }
