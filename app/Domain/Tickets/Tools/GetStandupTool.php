@@ -50,6 +50,7 @@ class GetStandupTool extends Tool
             .'milestones (not done, with progress and end date); '
             .'projectUpdates (posted in the period); '
             .'time (hours per person on the days of the period; scope "you" means only your own time is visible to you). '
+            .'Latest comments are null and projectUpdates is empty when you can\'t view comments in the project. '
             .'For a daily standup leave since and until out (since = start of the previous working day). For a weekly summary, set since to Monday 00:00.';
     }
 

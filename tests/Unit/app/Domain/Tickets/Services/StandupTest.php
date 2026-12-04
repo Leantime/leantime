@@ -8,8 +8,10 @@ use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Standup;
@@ -65,6 +67,13 @@ class StandupTest extends TestCase
 
     private bool $canViewProject = true;
 
+    private bool $canViewComments = true;
+
+    private bool $latestCommentsRead = false;
+
+    /** @var list<TicketModel> Milestones the repository returns (flat). */
+    private array $milestoneRows = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -108,6 +117,60 @@ class StandupTest extends TestCase
         $this->assertSame('Ada Lovelace', $done[0]['assignee']);
         $this->assertSame('Ben Example', $done[0]['closedBy']);
         $this->assertSame('2026-11-24T15:00:00-05:00', $done[0]['closedAt']);
+    }
+
+    public function test_done_counts_a_to_do_moved_on_to_another_done_status_after_the_period(): void
+    {
+        // Closed into Done in the period, archived afterwards: the period's history still shows it closing.
+        $this->ticketsById = [40 => $this->ticket(40, status: -1, editorId: 5)];
+        $this->events = [$this->event(40, '0', '2026-11-24 20:00:00', 6)];
+
+        $done = $this->service()->getStandup(4, '2026-11-24T00:00:00', '2026-11-25T23:59:59')['done'];
+
+        $this->assertSame([40], array_column($done, 'id'));
+        $this->assertSame('Done', $done[0]['status']);
+    }
+
+    public function test_dates_with_an_offset_are_read_in_the_persons_timezone(): void
+    {
+        $period = $this->service()->getStandup(4, '2026-11-24T05:00:00Z', '2026-11-25T04:59:59Z')['period'];
+
+        $this->assertSame('2026-11-24T00:00:00-05:00', $period['since']);
+        $this->assertSame('2026-11-24T23:59:59-05:00', $period['until']);
+        $this->assertSame(self::TZ, $period['timezone']);
+    }
+
+    public function test_open_milestones_under_a_done_parent_are_kept_and_sorted_by_end(): void
+    {
+        // The repository's flat list: the parent (done) isn't in it, its open children are.
+        $this->milestoneRows = [
+            $this->milestone(51, 'Launch', parentId: 50, end: '2026-12-10 05:00:00'),
+            $this->milestone(52, 'Beta', parentId: 50, end: '2026-11-20 05:00:00'),
+            $this->milestone(53, 'Someday', parentId: 0, end: null),
+        ];
+
+        $milestones = $this->service()->getStandup(4)['milestones'];
+
+        $this->assertSame([52, 51, 53], array_column($milestones, 'id'));
+        $this->assertTrue($milestones[0]['pastEnd']);
+        $this->assertSame('2026-12-10', $milestones[1]['end']);
+    }
+
+    public function test_comments_and_project_updates_need_comments_view(): void
+    {
+        $this->canViewComments = false;
+        $this->open = [$this->openTicket(21, status: 1)];
+        $this->latestComments = [21 => ['text' => 'Secret', 'date' => '2026-11-24 15:30:00', 'firstname' => 'Chloe', 'lastname' => 'Example']];
+        $this->updates = [['id' => 3, 'date' => '2026-11-25 13:00:00', 'status' => 'green', 'text' => 'Secret', 'firstname' => 'Ada', 'lastname' => 'Lovelace']];
+
+        $standup = $this->service()->getStandup(4);
+
+        $this->assertNull($standup['open'][0]['tasks'][0]['latestComment']);
+        $this->assertSame([], $standup['projectUpdates']);
+        $this->assertFalse($this->latestCommentsRead);
+
+        $this->expectException(AuthorizationException::class);
+        $this->service()->getProjectUpdates(4);
     }
 
     public function test_the_period_is_sent_to_the_database_in_utc(): void
@@ -256,10 +319,10 @@ class StandupTest extends TestCase
 
         $service = new Standup(
             $this->make(TicketService::class, [
-                'getAllMilestones' => fn () => [],
                 'getMilestoneProgress' => fn () => 0.0,
             ]),
             $this->make(TicketRepository::class, [
+                'getAllMilestones' => fn () => $test->milestoneRows,
                 'getStateLabels' => fn () => self::LABELS,
                 'getAllBySearchCriteria' => fn () => $test->open,
                 'getTicketsByIdsWithinProjects' => fn (array $ids) => array_values(array_intersect_key($test->ticketsById, array_flip($ids))),
@@ -269,7 +332,11 @@ class StandupTest extends TestCase
                 'getUserNames' => fn (array $ids) => array_intersect_key([5 => 'Ada Lovelace', 6 => 'Ben Example'], array_flip($ids)),
             ]),
             $this->make(CommentRepository::class, [
-                'getLatestComments' => fn () => $test->latestComments,
+                'getLatestComments' => function () use ($test) {
+                    $test->latestCommentsRead = true;
+
+                    return $test->latestComments;
+                },
                 'getComments' => fn () => $test->updates,
             ]),
             $this->make(TimesheetService::class, [
@@ -284,15 +351,38 @@ class StandupTest extends TestCase
         );
 
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permission) => $permission === TimesheetsPermissions::MANAGE ? $test->canManageTime : $test->canViewProject,
-            'authorize' => function () use ($test) {
-                if (! $test->canViewProject) {
+            'currentUserCan' => fn (string $permission) => $test->allows($permission),
+            'authorize' => function (string $permission) use ($test) {
+                if (! $test->allows($permission)) {
                     throw new AuthorizationException;
                 }
             },
         ]));
 
         return $service;
+    }
+
+    /** Whether the stubbed person has $permission in the project. */
+    private function allows(string $permission): bool
+    {
+        return match ($permission) {
+            TimesheetsPermissions::MANAGE => $this->canManageTime,
+            CommentsPermissions::VIEW => $this->canViewComments,
+            default => $this->canViewProject,
+        };
+    }
+
+    private function milestone(int $id, string $headline, int $parentId, ?string $end): TicketModel
+    {
+        $milestone = new TicketModel;
+        $milestone->id = $id;
+        $milestone->headline = $headline;
+        $milestone->type = 'milestone';
+        $milestone->milestoneid = $parentId;
+        $milestone->editFrom = $end === null ? null : '2026-11-01 05:00:00';
+        $milestone->editTo = $end;
+
+        return $milestone;
     }
 
     /** @return array<string, mixed> */

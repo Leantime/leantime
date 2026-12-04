@@ -12,6 +12,7 @@ use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
@@ -23,8 +24,9 @@ use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 /**
  * Everything a project's standup or weekly summary needs, in one read.
  *
- * - Done: to-dos moved into a Done status within the period (from the status history, so a
- *   to-do finished earlier and only edited in the period doesn't count), with who closed it.
+ * - Done: to-dos whose last status change within the period moved them into a Done status
+ *   (from the status history, so a to-do finished earlier and only edited in the period doesn't
+ *   count, and one reopened later in the period doesn't either), with who closed it.
  * - Open: to-dos in an in-progress status (Blocked, In Progress, Waiting for Approval by default),
  *   grouped by status name, with the assignee, the hours logged on each and its latest comment.
  * - Coming up and overdue: open to-dos due within the next 7 days, and those past due.
@@ -32,6 +34,9 @@ use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
  * - Project updates posted within the period.
  * - Time logged per person on the days of the period. Everyone's time needs timesheets.manage;
  *   without it the person sees only their own.
+ *
+ * Comments and project updates need comments.view in the project; without it the latest comments
+ * are null and the project updates are empty.
  *
  * Days and dates are read in the signed-in person's timezone.
  */
@@ -98,6 +103,7 @@ class Standup extends BaseService
 
         $project = $this->projects->getProject($projectId);
         $labels = $this->statusLabels($projectId);
+        $canViewComments = $this->can(CommentsPermissions::VIEW, $projectId);
         $sinceDb = $sinceAt->setTimezone('UTC')->format('Y-m-d H:i:s');
         $untilDb = $untilAt->setTimezone('UTC')->format('Y-m-d H:i:s');
 
@@ -119,11 +125,11 @@ class Standup extends BaseService
                 'timezone' => $timezone,
             ],
             'done' => $done,
-            'open' => $this->openByStatus($openTickets, $labels),
+            'open' => $this->openByStatus($openTickets, $labels, $canViewComments),
             'comingUp' => $comingUp,
             'overdue' => $overdue,
             'milestones' => $this->milestones($projectId, $untilAt),
-            'projectUpdates' => $this->projectUpdates($projectId, $sinceDb, $untilDb, $timezone),
+            'projectUpdates' => $canViewComments ? $this->projectUpdates($projectId, $sinceDb, $untilDb, $timezone) : [],
             'time' => $this->time($projectId, $sinceAt, $untilAt),
         ];
     }
@@ -137,18 +143,18 @@ class Standup extends BaseService
      * @return list<array{id: int, date: string, author: string, status: string, text: string}>
      *
      * @throws ValidationException When a date can't be read, or the period is reversed.
-     * @throws AuthorizationException When the person may not view the project.
+     * @throws AuthorizationException When the person may not view the project's comments.
      *
      * @api
      */
-    #[RequiresPermission(TicketsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(CommentsPermissions::VIEW, projectIdParam: 'projectId')]
     public function getProjectUpdates(int $projectId, ?string $since = null, ?string $until = null): array
     {
         if ($projectId <= 0) {
             throw new ValidationException(['projectId' => ['projectId must be a positive id.']], 'projectId must be a positive id.');
         }
 
-        $this->authorize(TicketsPermissions::VIEW, $projectId);
+        $this->authorize(CommentsPermissions::VIEW, $projectId);
 
         $now = dtHelper()->userNow();
         $sinceAt = $since !== null && $since !== '' ? $this->parseDate('since', $since) : $now->subDays(7);
@@ -203,7 +209,10 @@ class Standup extends BaseService
     }
 
     /**
-     * To-dos that are Done now and were moved to that status within the period.
+     * To-dos whose last status change within the period moved them into a Done status.
+     *
+     * Any Done status counts, so a to-do moved on to another Done status after the period still
+     * shows. Archived (-1) doesn't: archiving isn't finishing.
      *
      * @param  array<int, array{name: string, statusType: string}>  $labels
      * @return list<array<string, mixed>>
@@ -222,23 +231,24 @@ class Standup extends BaseService
         }
 
         $closed = [];
+        $seen = [];
         foreach ($events as $event) {
             $ticket = $tickets[$event['ticketId']] ?? null;
 
-            if ($ticket === null || isset($closed[$event['ticketId']])) {
+            if ($ticket === null) {
                 continue;
             }
 
-            $status = (int) $ticket['status'];
-
-            // Archived counts as done in the status list, but archiving isn't finishing.
-            if ($status === -1 || ($labels[$status]['statusType'] ?? '') !== 'DONE') {
+            // Events are newest first, so the first one per to-do is its last change in the period.
+            if (isset($seen[$event['ticketId']])) {
                 continue;
             }
 
-            // Events are newest first: the first change into the current status is the latest.
-            if ($event['changeValue'] === (string) $status) {
-                $closed[$event['ticketId']] = ['ticket' => $ticket, 'event' => $event];
+            $seen[$event['ticketId']] = true;
+            $status = (int) $event['changeValue'];
+
+            if ($event['changeValue'] !== '' && $status !== -1 && ($labels[$status]['statusType'] ?? '') === 'DONE') {
+                $closed[$event['ticketId']] = ['ticket' => $ticket, 'event' => $event, 'status' => $status];
             }
         }
 
@@ -252,7 +262,7 @@ class Standup extends BaseService
             $out[] = [
                 'id' => $id,
                 'headline' => (string) $item['ticket']['headline'],
-                'status' => $labels[(int) $item['ticket']['status']]['name'] ?? '',
+                'status' => $labels[$item['status']]['name'] ?? '',
                 'assignee' => $names[(int) ($item['ticket']['editorId'] ?? 0)] ?? null,
                 'closedAt' => self::dbToUser($item['event']['dateModified'], $timezone),
                 'closedBy' => $names[(int) $item['event']['userId']] ?? null,
@@ -267,16 +277,17 @@ class Standup extends BaseService
      *
      * @param  array<int, array<string, mixed>>  $openTickets
      * @param  array<int, array{name: string, statusType: string}>  $labels
+     * @param  bool  $withComments  Whether to add each to-do's latest comment (needs comments.view).
      * @return list<array{status: string, tasks: list<array<string, mixed>>}>
      */
-    private function openByStatus(array $openTickets, array $labels): array
+    private function openByStatus(array $openTickets, array $labels, bool $withComments): array
     {
         $inProgress = array_values(array_filter(
             $openTickets,
             fn ($ticket) => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
         ));
 
-        $latest = $this->comments->getLatestComments('ticket', array_map(fn ($t) => (int) $t['id'], $inProgress));
+        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn ($t) => (int) $t['id'], $inProgress)) : [];
         $timezone = dtHelper()->userNow()->getTimezone()->getName();
 
         $groups = [];
@@ -355,6 +366,9 @@ class Standup extends BaseService
     /**
      * Milestones that aren't done, with progress and dates.
      *
+     * Reads the flat repository list: the service's getAllMilestones() builds a tree, which drops
+     * open milestones whose parent milestone is done.
+     *
      * @return list<array<string, mixed>>
      */
     private function milestones(int $projectId, CarbonImmutable $untilAt): array
@@ -363,7 +377,7 @@ class Standup extends BaseService
         $today = $untilAt->format('Y-m-d');
         $out = [];
 
-        foreach ($this->tickets->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone', 'status' => 'not_done']) as $milestone) {
+        foreach ($this->ticketRepository->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone', 'status' => 'not_done']) ?: [] as $milestone) {
             $milestone = (array) $milestone;
             $end = self::dueDay($milestone['editTo'] ?? null, $timezone);
 
@@ -383,6 +397,9 @@ class Standup extends BaseService
                 'pastEnd' => $end !== null && $end < $today,
             ];
         }
+
+        // Soonest end first; milestones without an end date last.
+        usort($out, fn ($a, $b) => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
 
         return $out;
     }
@@ -470,11 +487,14 @@ class Standup extends BaseService
         return $result;
     }
 
-    /** Parses a date argument in the person's timezone. */
+    /**
+     * Parses a date argument as a time in the person's timezone. A date with its own offset (like
+     * Z) keeps its instant but is moved to the person's timezone, so days are counted there.
+     */
     private function parseDate(string $field, string $value): CarbonImmutable
     {
         try {
-            return dtHelper()->parseUserDateTime($value);
+            return dtHelper()->parseUserDateTime($value)->setTimezone(dtHelper()->userNow()->getTimezone());
         } catch (CarbonInvalidArgument) {
             $message = "{$field} must be a date and time in ISO 8601 format, like 2026-11-30T09:00:00.";
 
