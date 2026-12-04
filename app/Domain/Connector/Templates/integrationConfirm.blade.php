@@ -58,6 +58,10 @@
                 @if (count($importedProjects) > 1)
                     {{ sprintf(__('text.import_done_projects'), implode(', ', $importedProjects)) }}
                 @endif
+                {{-- What plugins did with the import ("… on each to-do's Custom Fields tab"). --}}
+                @foreach ($importResult?->notes ?? [] as $note)
+                    <span class="lt-import-note">{{ $note }}</span>
+                @endforeach
                 <x-slot:actions>
                     @if (count($importedProjects) === 1)
                         <x-global::forms.button tag="a" link="{{ BASE_URL }}/projects/changeCurrentProject/{{ array_key_first($importedProjects) }}" contentRole="primary">{{ sprintf(__('buttons.import_open_project'), reset($importedProjects)) }}</x-global::forms.button>
@@ -77,6 +81,9 @@
                         <li>{{ sprintf(__('notification.import_row_failed'), $failure['row'], $failure['message']) }}</li>
                     @endforeach
                 </ul>
+                @foreach ($importResult?->notes ?? [] as $note)
+                    <p>{{ $note }}</p>
+                @endforeach
             </x-global::feedback.alert>
 
             <div class="lt-form-actions">

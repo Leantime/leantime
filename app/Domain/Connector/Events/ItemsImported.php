@@ -17,6 +17,10 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * - unmatched: the columns matched to nothing, as heading => value.
  *
  * Fired after the rows are saved, before the import's summary notification is sent.
+ *
+ * A listener can tell the person where its part went with addNote(): the import's Done page
+ * shows each note under the result (and an assistant's importRows returns them), e.g. "12
+ * custom field values saved. They are on each to-do's Custom Fields tab."
  */
 final class ItemsImported implements LeantimeEvent
 {
@@ -29,8 +33,35 @@ final class ItemsImported implements LeantimeEvent
      * @param  string  $entity  tickets or milestones.
      * @param  array<int, array{id: int, isNew: bool, source: ?string, key: ?string, pluginValues: array<string, array<string, string>>, unmatched: array<string, string>}>  $items  One per saved row.
      */
+    /** @var array<int, string> Lines for the import's Done page (see addNote()). */
+    private array $notes = [];
+
     public function __construct(
         public readonly string $entity,
         public readonly array $items,
     ) {}
+
+    /**
+     * Adds a line the import's Done page shows: plain text, one sentence or two. The same
+     * line twice is shown once.
+     *
+     * @param  string  $note  What the listener did with the import, for the person importing.
+     */
+    public function addNote(string $note): void
+    {
+        $note = trim($note);
+        if ($note !== '' && ! in_array($note, $this->notes, true)) {
+            $this->notes[] = $note;
+        }
+    }
+
+    /**
+     * The lines listeners added.
+     *
+     * @return array<int, string>
+     */
+    public function notes(): array
+    {
+        return $this->notes;
+    }
 }

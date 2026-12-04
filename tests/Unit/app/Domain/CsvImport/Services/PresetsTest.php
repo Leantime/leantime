@@ -58,6 +58,17 @@ class PresetsTest extends TestCase
             $presets->suggest(['Task name', 'Owner', 'Deadline', 'Id', 'Colour'], self::FIELDS, null, 'tickets'));
     }
 
+    public function test_a_custom_field_named_like_the_column_wins_over_a_usual_heading(): void
+    {
+        $presets = new Presets;
+        // "Stage" is one of the usual headings for Status; a custom field called Stage gives its name as an alias.
+        $fields = self::FIELDS + ['plugin:CustomFields:5' => ['name' => 'Stage (custom field)', 'aliases' => ['Stage']]];
+
+        $this->assertSame(['Stage' => 'plugin:CustomFields:5', 'State' => 'status'],
+            $presets->suggest(['Stage', 'State'], $fields, null, 'tickets'));
+        $this->assertSame(['Stage' => 'status'], $presets->suggest(['Stage'], self::FIELDS, null, 'tickets'), 'without the field, Stage is still a status');
+    }
+
     public function test_other_entities_get_their_own_field_names_not_the_to_do_headings(): void
     {
         $presets = new Presets;

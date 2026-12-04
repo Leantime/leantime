@@ -75,6 +75,8 @@ class ImportRowsTool extends Tool
             'milestones' => $result->milestones,
             'sprintsCreated' => $result->sprints,
             'failed' => $result->failures,
+            // What plugins did with the import, e.g. where the custom field values went.
+            'notes' => $result->notes,
             'projects' => array_values($review['table']['projects'] ?? []),
         ]);
     }

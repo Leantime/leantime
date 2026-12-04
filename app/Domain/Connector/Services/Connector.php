@@ -4,6 +4,7 @@ namespace Leantime\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
@@ -1248,8 +1249,8 @@ class Connector
             }
         }
 
-        $this->announceImported('milestones', $milestoneItems);
-        $this->announceImported('tickets', $items);
+        $this->announceImported('milestones', $milestoneItems, $result);
+        $this->announceImported('tickets', $items, $result);
 
         return $result;
     }
@@ -1629,7 +1630,7 @@ class Connector
             }
         }
 
-        $this->announceImported('milestones', $items);
+        $this->announceImported('milestones', $items, $result);
 
         return $result;
     }
@@ -1721,23 +1722,27 @@ class Connector
     }
 
     /**
-     * Tells plugins what an import saved (see ItemsImported). A failing listener never turns
-     * the saved rows into an error.
+     * Tells plugins what an import saved (see ItemsImported) and keeps the notes they add for
+     * the Done page. A failing listener never turns the saved rows into an error.
      *
      * @param  string  $entity  tickets or milestones.
      * @param  array<int, array<string, mixed>>  $items  From importedItem().
+     * @param  ImportResult  $result  The import's result, which gets the listeners' notes.
      */
-    private function announceImported(string $entity, array $items): void
+    private function announceImported(string $entity, array $items, ImportResult $result): void
     {
         if ($items === []) {
             return;
         }
 
+        $event = new ItemsImported(entity: $entity, items: $items);
         try {
-            ItemsImported::dispatch(entity: $entity, items: $items);
+            EventDispatcher::dispatch_event($event);
         } catch (\Throwable $e) {
             Log::error($e);
         }
+        // Notes added before a listener failed still show.
+        $result->notes = array_values(array_unique([...$result->notes, ...$event->notes()]));
     }
 
     /**

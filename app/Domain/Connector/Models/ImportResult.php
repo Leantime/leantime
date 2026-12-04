@@ -25,6 +25,9 @@ class ImportResult
     /** @var array<int, array{row: int, message: string}> Rows that were not saved. */
     public array $failures = [];
 
+    /** @var array<int, string> What plugins did with the import, for the Done page (see ItemsImported::addNote()). */
+    public array $notes = [];
+
     /**
      * Records a row that was saved.
      *

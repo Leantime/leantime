@@ -76,6 +76,12 @@
     color: var(--green);
 }
 
+/* Done: what a plugin did with the import, each on its own line under the result. */
+.lt-import-done .lt-import-note {
+    display: block;
+    margin-top: 4px;
+}
+
 /* Check step: a header's note ("Not in your file (?)", "from …") stays on one line. */
 .lt-import-check th .lt-cell-note {
     white-space: nowrap;

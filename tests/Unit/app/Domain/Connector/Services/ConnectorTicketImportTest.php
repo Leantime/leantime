@@ -1326,6 +1326,43 @@ class ConnectorTicketImportTest extends TestCase
         ]], $announced[0]->items);
     }
 
+    public function test_a_plugin_can_tell_the_person_where_its_values_went(): void
+    {
+        session(['userdata.id' => 5]);
+        $this->importedItems();
+        // Listeners stay registered for the rest of the run: only this test's import gets notes.
+        $active = true;
+        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function (ItemsImported $event) use (&$active) {
+            if ($active) {
+                $event->addNote(' 2 custom field values saved. ');
+                $event->addNote('2 custom field values saved.');
+            }
+        });
+        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function () use (&$active) {
+            if ($active) {
+                throw new \RuntimeException('a broken plugin');
+            }
+        });
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Team', 'leantimeField' => 'plugin:CustomFields:new'],
+        ];
+        $connector->parseValues($fields, [['Summary' => 'A', 'Project' => 'Website', 'Team' => 'Platform']], 'tickets');
+
+        $result = $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
+        $active = false;
+
+        $this->assertSame(['2 custom field values saved.'], $result->notes, 'trimmed, once, and kept when a later listener fails');
+        $this->assertTrue($result->isSuccessful(), 'a failing listener doesn\'t fail the saved rows');
+    }
+
     public function test_another_jira_sites_issue_or_an_ambiguous_key_is_not_updated(): void
     {
         $this->importedItems([
