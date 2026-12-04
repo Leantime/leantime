@@ -497,4 +497,32 @@ class ConnectorTicketImportTest extends TestCase
             $this->assertSame(7, $calls[1][1]['editorId'] ?? null, $entity.': a new row is the importer\'s');
         }
     }
+
+    public function test_an_update_without_a_type_keeps_its_type(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'story')]);
+
+        // No Type column.
+        $connector->importValues(
+            [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline']],
+            [['ID' => '12', 'Title' => 'Renamed', 'projectId' => 9, 'editorId' => 1]],
+            'tickets',
+        );
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('type', $calls[0][1], 'the story stays a story');
+
+        // A blank Type cell: an update keeps its type, a new to-do is a task.
+        $calls = [];
+        $connector->importValues(
+            [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Type', 'leantimeField' => 'type']],
+            [
+                ['ID' => '12', 'Title' => 'Renamed', 'Type' => '', 'projectId' => 9, 'editorId' => 1],
+                ['ID' => '', 'Title' => 'New', 'Type' => '', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+        $this->assertArrayNotHasKey('type', $calls[0][1]);
+        $this->assertSame('task', $calls[1][1]['type']);
+    }
 }
