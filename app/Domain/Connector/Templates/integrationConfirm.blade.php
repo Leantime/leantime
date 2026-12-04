@@ -9,6 +9,8 @@
     $importResult = $importResult ?? null;
     $imported = $importResult?->imported ?? 0;
     $failed = $importResult?->failedCount() ?? 0;
+    // Every saved row, Jira's epics saved as milestones too, for a partly failed import.
+    $saved = $importResult?->savedCount() ?? 0;
     $importedEntity = $importedEntity ?? '';
     $importedProjects = $importedProjects ?? [];
     $succeeded = $importResult === null || $importResult->isSuccessful();
@@ -66,10 +68,10 @@
         @else
             {{-- Some rows came in (warning) or none did (danger); each failed row with its sheet row number. --}}
             <x-global::feedback.alert
-                :tone="$imported > 0 ? 'warning' : 'danger'"
-                :title="$imported > 0 ? __('headlines.integration_partial') : __('headlines.integration_failed')"
+                :tone="$saved > 0 ? 'warning' : 'danger'"
+                :title="$saved > 0 ? __('headlines.integration_partial') : __('headlines.integration_failed')"
             >
-                <p>{{ $imported > 0 ? sprintf(__('text.integration_partial'), $imported, $failed) : __('text.integration_failed') }}</p>
+                <p>{{ $saved > 0 ? sprintf(__('text.integration_partial'), $saved, $failed) : __('text.integration_failed') }}</p>
                 <ul>
                     @foreach ($importResult->failures as $failure)
                         <li>{{ sprintf(__('notification.import_row_failed'), $failure['row'], $failure['message']) }}</li>

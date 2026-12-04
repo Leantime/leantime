@@ -296,6 +296,33 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([1, 0, 1], [$result->milestones, $result->imported - $result->updated, $result->updated]);
     }
 
+    public function test_a_partly_failed_import_counts_the_milestones_it_saved(): void
+    {
+        $this->importedItems();
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => function ($values) use (&$calls) {
+                $calls[] = ['add', $values];
+
+                return $values['headline'] === 'Broken' ? false : 100 + count($calls);
+            },
+        ]);
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1];
+
+        $result = $connector->importValues($fields, [
+            $base + ['Summary' => 'New checkout', 'Issue key' => 'WEB-1', Connector::ROW_KIND => 'milestone'],
+            $base + ['Summary' => 'Checkout page', 'Issue key' => 'WEB-2', Connector::MILESTONE_KEY => 'WEB-1'],
+            $base + ['Summary' => 'Broken', 'Issue key' => 'WEB-3'],
+        ], 'tickets');
+
+        $this->assertSame([1, 1, 1], [$result->imported, $result->milestones, $result->failedCount()]);
+        $this->assertSame(2, $result->savedCount(), 'the result page says 2 rows came in, not 1');
+    }
+
     public function test_sprints_are_found_by_name_and_new_ones_created_when_the_person_chooses(): void
     {
         $this->texts = ['text.import_sprints_choose_one' => 'choose|%s'];

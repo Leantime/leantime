@@ -74,6 +74,14 @@ class ImportResult
     }
 
     /**
+     * Number of rows that were saved: to-dos (or other items) and milestones.
+     */
+    public function savedCount(): int
+    {
+        return $this->imported + $this->milestones;
+    }
+
+    /**
      * Number of rows that were not saved.
      */
     public function failedCount(): int
