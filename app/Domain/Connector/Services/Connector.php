@@ -689,8 +689,16 @@ class Connector
                 $ticket['status'] = $row['status'];
             }
 
-            // The parse step only lets known types through; a blank cell or no Type column is a task.
-            $ticket['type'] = strtolower(trim((string) ($ticket['type'] ?? ''))) ?: 'task';
+            // The parse step only lets known types through. Without a type (a blank cell or no
+            // Type column) a new to-do is a task, and an update keeps the to-do's own type
+            // (updateTicket() keeps omitted fields), so a story stays a story.
+            $type = strtolower(trim((string) ($ticket['type'] ?? '')));
+            unset($ticket['type']);
+            if ($type !== '') {
+                $ticket['type'] = $type;
+            } elseif (! (isset($ticket['id']) && is_numeric($ticket['id']))) {
+                $ticket['type'] = 'task';
+            }
 
             // Created On: a new to-do keeps the file's creation date (stored in UTC); without one it
             // is the import day (see Tickets::addTicket()). An update keeps the to-do's own.
