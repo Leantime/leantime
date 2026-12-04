@@ -748,6 +748,38 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is kept for import');
     }
 
+    public function test_a_review_for_an_assistant_stores_nothing(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+        ];
+        $reviewedRows = new ReviewedRows;
+        $reviewedRows->forget();
+        $before = glob(storage_path('app/imports/reviewed-*.json')) ?: [];
+
+        $flags = $connector->parseValues($fields, [['Title' => 'One', 'Project' => 'Website']], 'tickets', keepForImport: false);
+
+        $this->assertSame([], $flags);
+        $this->assertSame('', $reviewedRows->token(), 'no token for an import step');
+        $this->assertSame($before, glob(storage_path('app/imports/reviewed-*.json')) ?: [], 'no copy of the rows on disk');
+        $this->assertSame('One', $connector->reviewedValues()[0]['Title'] ?? null, 'the rows are there to import in the same request');
+
+        // The import page's review keeps them; the assistant's next review leaves that alone.
+        $connector->parseValues($fields, [['Title' => 'Two', 'Project' => 'Website']], 'tickets');
+        $token = $reviewedRows->token();
+        $this->assertNotSame('', $token);
+        $connector->parseValues($fields, [['Title' => 'Three', 'Project' => ''], ['Title' => '', 'Project' => 'Website']], 'tickets', keepForImport: false);
+        $this->assertSame($token, $reviewedRows->token());
+        $reviewedRows->forget();
+    }
+
     public function test_messages_use_the_row_number_of_the_spreadsheet(): void
     {
         $calls = [];

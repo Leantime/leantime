@@ -337,6 +337,9 @@ class Connector
     /** The entity being reviewed; stored with the reviewed rows so the import uses the same one. */
     private string $reviewedEntity = '';
 
+    /** Whether the review keeps its rows for the import page's import step (see parseValues()). */
+    private bool $keepForImport = true;
+
     /** The project chosen for new rows that don't name one, or null when none was chosen. */
     private ?int $defaultProjectId = null;
 
@@ -394,18 +397,24 @@ class Connector
     private array $reviewedValues = [];
 
     /**
-     * Reviews the mapped rows of one import and stores them for the import step when nothing
-     * is flagged.
+     * Reviews the mapped rows of one import and, when nothing is flagged and $keepForImport
+     * is true, stores them for the import page's import step.
+     *
+     * reviewedValues() holds the reviewed rows either way. An assistant's tool imports from
+     * those in the same request, so it keeps nothing: its requests have no lasting session,
+     * so a stored copy would stay on disk until the daily cleanup.
      *
      * @param  array  $fields  Column mappings (sourceField, leantimeField).
      * @param  array  $values  Rows from the file.
      * @param  string  $entity  Entity key (tickets, projects, users, ideas, goals, milestones).
      * @param  int|null  $defaultProjectId  Project for new to-dos and milestones whose row names none.
+     * @param  bool  $keepForImport  Store the rows for the import page's import step (and clear what an earlier review stored).
      * @return array|false The review flags, or false for an unknown entity.
      */
-    public function parseValues($fields, $values, $entity, ?int $defaultProjectId = null)
+    public function parseValues($fields, $values, $entity, ?int $defaultProjectId = null, bool $keepForImport = true)
     {
         $this->reviewedEntity = (string) $entity;
+        $this->keepForImport = $keepForImport;
         $this->flagRows = [];
         $this->cellProblems = [];
         $this->cellMessages = [];
@@ -432,7 +441,9 @@ class Connector
         // A field that takes one value can't come from two columns; nothing is stored for import.
         $mappedTwice = $this->mappedTwiceFlags($fields, (string) $entity);
         if ($mappedTwice !== []) {
-            $this->reviewedRows->forget();
+            if ($this->keepForImport) {
+                $this->reviewedRows->forget();
+            }
 
             return array_merge($mappedTwice, $flags);
         }
@@ -2519,7 +2530,8 @@ class Connector
     }
 
     /**
-     * Stores the reviewed rows for the import step, with a token the import step claims once.
+     * Keeps the reviewed rows and, for the import page, stores them for the import step, with
+     * a token the import step claims once.
      *
      * Rows the review flagged are not stored (and an earlier clean review is cleared), so a
      * request straight to the import step can't import rows the review rejected.
@@ -2531,6 +2543,11 @@ class Connector
     private function cacheSerializedFieldValues(array $fields, array $values, array $flags): void
     {
         $this->reviewedValues = $values;
+
+        // An assistant's review imports from reviewedValues(); nothing is stored or cleared.
+        if (! $this->keepForImport) {
+            return;
+        }
 
         if ($flags !== []) {
             $this->reviewedRows->forget();

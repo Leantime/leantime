@@ -105,6 +105,21 @@ class ImportToolsTest extends TestCase
         $this->assertArrayHasKey(Connector::KEEP_IN_DESCRIPTION, $data['availableFields']);
     }
 
+    public function test_an_assistant_review_keeps_no_copy_of_the_rows(): void
+    {
+        [$preview, $import] = $this->tools();
+
+        $preview->handle(new Request(['csv' => "Title\nOne\n"]));
+        $import->handle(new Request(['csv' => "Title\nOne\n"]));
+
+        // Its requests have no lasting session: a stored copy would stay until the daily cleanup.
+        $this->assertCount(2, $this->reviews);
+        foreach ($this->reviews as $args) {
+            $this->assertFalse($args[7] ?? $args['keepForImport'] ?? false, 'only the import page keeps rows for its import step');
+        }
+        $this->assertTrue($this->imported, 'importRows imports from the review itself');
+    }
+
     public function test_the_persons_matching_and_choices_replace_the_suggestions(): void
     {
         [, $import] = $this->tools();

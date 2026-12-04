@@ -72,6 +72,7 @@ class ImportReview
      * @param  array<string, array{column: string, from: string, to: string}>  $fixes  The person's choices.
      * @param  string  $beforeChoice  For rows imported before: "update", "new", or "" (not chosen yet).
      * @param  array<string, string>  $choices  The file's structure: "epics" => "milestones" or "todos", "newSprints" => "create" or "leave" ("" or missing: not chosen yet).
+     * @param  bool  $keepForImport  Store rows that pass for the import page's import step. An assistant's tool imports from "reviewedValues" in the same request instead, so it keeps nothing.
      * @return array{
      *     entity: string,
      *     values: array<int|string, array<string, mixed>>,
@@ -91,7 +92,7 @@ class ImportReview
      *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, newSprints: array<int, array<string, mixed>>, sprintChoice: string}
      * }
      */
-    public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = []): array
+    public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
     {
         $epicChoice = in_array($choices['epics'] ?? '', ['milestones', 'todos'], true) ? (string) $choices['epics'] : '';
         $sprintChoice = in_array($choices['newSprints'] ?? '', ['create', 'leave'], true) ? (string) $choices['newSprints'] : '';
@@ -154,7 +155,7 @@ class ImportReview
         // Time columns of a known export (Jira's estimates, in seconds) are read as hours. The
         // check table still shows the file's value under each one.
         $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes));
-        $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId);
+        $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);
 
