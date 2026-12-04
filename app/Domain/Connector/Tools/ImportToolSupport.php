@@ -62,7 +62,7 @@ trait ImportToolSupport
                 ->description('Values to change for every row that has them: [{column, from, to}], e.g. {"column": "Priority", "from": "Urgent", "to": "1"}. Take "to" from the options of choicesNeeded. from "" means empty cells; to "__empty__" leaves them empty (unassigned). The translations in choicesApplied stay unless a choice changes them; to "" undoes one.'),
             'importedBefore' => $schema->string()
                 ->enum(['update', 'new'])
-                ->description('For rows a former import of the same tool\'s file made to-dos from: "update" those to-dos, or import them as "new". Required when previewImport lists importedBefore.'),
+                ->description('For rows a former import of the same tool\'s file made to-dos or milestones from: "update" those, or add them again as "new" (the earlier ones stay). Required when previewImport lists importedBefore.'),
             'epics' => $schema->string()
                 ->enum(['milestones', 'todos'])
                 ->description('What Jira epics become: "milestones" (the issues whose parent is the epic go into it) or "todos". Required when previewImport lists structure.epics.'),
@@ -296,6 +296,7 @@ trait ImportToolSupport
             ], $review['fixChoices']['open']),
             'importedBefore' => $review['importedBefore'] === [] ? null : [
                 'keys' => array_keys($review['importedBefore']),
+                'milestones' => $review['importedBeforeMilestones'] ?? 0,
                 'choice' => $review['beforeChoice'] !== '' ? $review['beforeChoice'] : 'not chosen yet: pass importedBefore "update" or "new"',
             ],
             'structure' => $this->structureData($review['structure'] ?? []),

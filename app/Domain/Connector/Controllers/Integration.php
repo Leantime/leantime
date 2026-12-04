@@ -275,6 +275,7 @@ class Integration extends Controller
             ARRAY_FILTER_USE_BOTH
         ));
         $this->tpl->assign('importedBefore', array_keys($review['importedBefore']));
+        $this->tpl->assign('importedBeforeMilestones', $review['importedBeforeMilestones']);
         $this->tpl->assign('beforeChoice', $review['beforeChoice']);
         // Epics, sub-tasks and new sprints, and what the person chose for them.
         $this->tpl->assign('structure', $review['structure']);

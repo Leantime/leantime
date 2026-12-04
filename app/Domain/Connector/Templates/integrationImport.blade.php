@@ -82,10 +82,18 @@
             @endif
         @endif
 
-        {{-- Rows an earlier import of this tool's file made to-dos from: update those, or import them as new. Nothing is chosen for the person. --}}
+        {{-- Rows an earlier import of this tool's file made to-dos or milestones from: update those, or add them again. Nothing is chosen for the person. --}}
         @php
             $importedBefore = $importedBefore ?? [];
             $beforeChoice = $beforeChoice ?? '';
+            $beforeOne = count($importedBefore) === 1 ? '_one' : '';
+            // What they are: "4 to-dos and 1 milestone".
+            $beforeMilestones = (int) ($importedBeforeMilestones ?? 0);
+            $beforeTodos = count($importedBefore) - $beforeMilestones;
+            $beforeWhat = implode(__('text.import_done_also_and'), array_filter([
+                $beforeTodos > 0 ? sprintf(__($beforeTodos === 1 ? 'text.import_count_tickets_one' : 'text.import_count_tickets'), $beforeTodos) : '',
+                $beforeMilestones > 0 ? sprintf(__($beforeMilestones === 1 ? 'text.import_done_also_milestones_one' : 'text.import_done_also_milestones'), $beforeMilestones) : '',
+            ]));
         @endphp
         @if ($importedBefore !== [])
             <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" class="lt-import-before">
@@ -101,17 +109,17 @@
                 @php
                     $shownKeys = implode(', ', array_slice($importedBefore, 0, 5)).(count($importedBefore) > 5 ? ', …' : '');
                 @endphp
-                <x-global::elements.section-header as="h5" :description="sprintf(__(count($importedBefore) === 1 ? 'text.import_before_help_one' : 'text.import_before_help'), count($importedBefore), $shownKeys)">{{ __('headlines.import_before') }}</x-global::elements.section-header>
+                <x-global::elements.section-header as="h5" :description="sprintf(__('text.import_before_help'.$beforeOne), count($importedBefore), $shownKeys, $beforeWhat)">{{ __('headlines.import_before') }}</x-global::elements.section-header>
                 @if ($beforeChoice !== '')
                     <p>
                         <i class="fa fa-circle-check" aria-hidden="true"></i>
-                        {{ __('text.import_before_chosen_'.$beforeChoice) }}
-                        <x-global::forms.button inputType="submit" contentRole="link" name="importedBefore" value="{{ $beforeChoice === 'update' ? 'new' : 'update' }}">{{ __('buttons.import_before_switch_'.$beforeChoice) }}</x-global::forms.button>
+                        {{ sprintf(__('text.import_before_chosen_'.$beforeChoice.$beforeOne), $beforeWhat) }}
+                        <x-global::forms.button inputType="submit" contentRole="link" name="importedBefore" value="{{ $beforeChoice === 'update' ? 'new' : 'update' }}">{{ __('buttons.import_before_switch_'.$beforeChoice.$beforeOne) }}</x-global::forms.button>
                     </p>
                 @else
                     <div class="lt-import-before-actions">
-                        <x-global::forms.button inputType="submit" contentRole="secondary" name="importedBefore" value="update">{{ __('buttons.import_before_update') }}</x-global::forms.button>
-                        <x-global::forms.button inputType="submit" contentRole="secondary" name="importedBefore" value="new">{{ __('buttons.import_before_new') }}</x-global::forms.button>
+                        <x-global::forms.button inputType="submit" contentRole="secondary" name="importedBefore" value="update">{{ __('buttons.import_before_update'.$beforeOne) }}</x-global::forms.button>
+                        <x-global::forms.button inputType="submit" contentRole="secondary" name="importedBefore" value="new">{{ __('buttons.import_before_new'.$beforeOne) }}</x-global::forms.button>
                     </div>
                 @endif
             </form>

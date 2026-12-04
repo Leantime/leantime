@@ -84,6 +84,7 @@ class ImportReview
      *     table: array<string, mixed>,
      *     preset: array<string, mixed>|null,
      *     importedBefore: array<string, int>,
+     *     importedBeforeMilestones: int,
      *     beforeChoice: string,
      *     undecided: bool,
      *     reviewedValues: array<int|string, array<string, mixed>>,
@@ -116,9 +117,9 @@ class ImportReview
         // an epic updates the milestone an earlier import made of it, not a to-do.
         $structure = $this->structure($recognised, $fields, $values, $keyColumn, $refColumn, $entity, $epicChoice);
         $importedBefore = [];
+        $milestoneKeys = [];
         if ($keyColumn !== null && ! $idMatched) {
             $refsByKey = [];
-            $milestoneKeys = [];
             foreach ($values as $row) {
                 $key = trim((string) ($row[$keyColumn] ?? ''));
                 $refsByKey[$key] = $refColumn !== null ? trim((string) ($row[$refColumn] ?? '')) : null;
@@ -187,6 +188,8 @@ class ImportReview
             'table' => $this->reviewTable->build($entity, $fields, $values, $reviewedValues, $problems, $leantimeFields),
             'preset' => $recognised,
             'importedBefore' => $importedBefore,
+            // Of those, the epics that update a milestone (the others update to-dos).
+            'importedBeforeMilestones' => count(array_intersect_key($importedBefore, array_flip($milestoneKeys))),
             'beforeChoice' => $beforeChoice,
             'undecided' => $undecided,
             'reviewedValues' => $reviewedValues,

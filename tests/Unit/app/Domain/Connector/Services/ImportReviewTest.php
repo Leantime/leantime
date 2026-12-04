@@ -165,6 +165,7 @@ class ImportReviewTest extends TestCase
 
         $this->assertSame([['WEB-1']], $lookups, 'the epics that become milestones are matched to milestones');
         $this->assertSame(['WEB-1' => 60, 'WEB-2' => 12], $result['importedBefore']);
+        $this->assertSame(1, $result['importedBeforeMilestones'], 'the Check step says what they are: 1 to-do and 1 milestone');
         $this->assertSame(['60', 'milestone'], [$parsed[0][Connector::IMPORTED_ID], $parsed[0][Connector::ROW_KIND]], 'the epic updates its milestone');
         $this->assertSame(['12', 'WEB-1'], [$parsed[1][Connector::IMPORTED_ID], $parsed[1][Connector::MILESTONE_KEY]]);
     }
