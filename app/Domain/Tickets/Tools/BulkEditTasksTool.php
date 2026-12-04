@@ -9,6 +9,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -81,6 +82,10 @@ class BulkEditTasksTool extends Tool
 
             $id = $update['id'];
             unset($update['id']);
+
+            if (isset($update['description']) && is_string($update['description'])) {
+                $update['description'] = PlainTextHtml::fromText($update['description']);
+            }
 
             try {
                 $ignoredFields = $this->ticketsService->getIgnoredPatchFields($update);

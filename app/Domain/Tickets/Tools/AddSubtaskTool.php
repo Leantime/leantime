@@ -8,6 +8,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -59,7 +60,7 @@ class AddSubtaskTool extends Tool
                 ->description('Title of the subtask.')
                 ->required(),
             'description' => $schema->string()
-                ->description('Subtask description.'),
+                ->description('Subtask description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
             'projectId' => $schema->integer()
                 ->description('Project ID.'),
             'editorId' => $schema->integer()
@@ -92,7 +93,7 @@ class AddSubtaskTool extends Tool
 
         $params = [
             'headline' => $arguments['headline'],
-            'description' => ($arguments['description'] ?? ''),
+            'description' => PlainTextHtml::fromText((string) ($arguments['description'] ?? '')),
             'projectId' => ($arguments['projectId'] ?? null),
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),

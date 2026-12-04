@@ -57,6 +57,28 @@ class BulkAddTasksToolTest extends TestCase
         $this->assertCount(2, $created);
     }
 
+    public function test_creation_forwards_collaborators_and_keeps_line_breaks(): void
+    {
+        $created = [];
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function ($params) use (&$created) {
+                $created[] = $params;
+
+                return 42;
+            },
+        ]);
+        $task = ['headline' => 'From the meeting', 'projectId' => 9, 'collaborators' => [5, 6], 'description' => "Agenda:\n- budget\n- hiring"];
+
+        (new AddTaskTool($tickets))->handle(new Request($task));
+        (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [$task]]));
+
+        $this->assertCount(2, $created);
+        foreach ($created as $params) {
+            $this->assertSame([5, 6], $params['collaborators']);
+            $this->assertSame('<p>Agenda:</p><ul><li>budget</li><li>hiring</li></ul>', $params['description']);
+        }
+    }
+
     public function test_find_tasks_passes_tags_and_open_status_to_service(): void
     {
         $criteria = null;
