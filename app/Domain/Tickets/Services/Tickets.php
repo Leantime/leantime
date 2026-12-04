@@ -2163,7 +2163,7 @@ class Tickets extends BaseService
      *                         - priority (int)           : The priority of the ticket.
      *                         - storypoints (float)      : The effort of the ticket.
      * @return array|bool|int Returns the ticket ID on success or false on failure.
-     *                    If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
+     *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
      * @api
      */
