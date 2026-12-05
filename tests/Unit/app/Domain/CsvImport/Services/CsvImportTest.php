@@ -229,7 +229,7 @@ class CsvImportTest extends TestCase
             $service->rereadUpload($id, null, 2);
             $this->fail('the change should wait for the other one');
         } catch (\Leantime\Domain\CsvImport\Exceptions\ImportFileException $e) {
-            $this->assertStringContainsString('import_file_busy', $e->getMessage());
+            $this->assertSame(__('notification.import_file_busy'), $e->getMessage());
         } finally {
             $lock->release();
         }
