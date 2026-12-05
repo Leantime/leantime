@@ -317,11 +317,7 @@
                         <td colspan="2"><strong>{!! __('label.total_hours') !!}</strong></td>
                         <td colspan="10"><strong>{{ $sum }}</strong> <small class="tw-opacity-60 tw-whitespace-nowrap">({{ \Leantime\Core\Support\Format::hoursMinutes($sum, __('text.hours_minutes_short')) }})</small></td>
 
-                        <td>
-                            @can('timesheets.manage')
-                            <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="saveInvoice" />
-                            @endcan
-                        </td>
+                        <td></td>
                         <td>
                             @can('timesheets.manage')
                             <input type="checkbox" id="checkAllEmpl" style="vertical-align: baseline;"/> {!! __('label.select_all') !!}</td>
@@ -339,6 +335,13 @@
                     </tr>
                 </tfoot>
             </table>
+            {{-- Not in the tfoot: DataTables hides a footer cell with its column (Columns menu, kept by stateSave), so a hidden column took the button with it. --}}
+            @can('timesheets.manage')
+            <div class="right">
+                <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="saveInvoice" />
+            </div>
+            <div class="clearall"></div>
+            @endcan
         </form>
     </x-global::layout.content-box>
 </div>
