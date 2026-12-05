@@ -1131,8 +1131,10 @@ class Tickets
 
         $from = $dateFrom->formatDateTimeForDb();
         $to = $dateTo->formatDateTimeForDb();
-        $editFrom = "CASE WHEN zp_tickets.editFrom < '1970-01-02' THEN NULL ELSE zp_tickets.editFrom END";
-        $editTo = "CASE WHEN zp_tickets.editTo < '1970-01-02' THEN NULL ELSE zp_tickets.editTo END";
+        $editFromColumn = $this->dbHelper->wrapColumn('zp_tickets.editFrom');
+        $editToColumn = $this->dbHelper->wrapColumn('zp_tickets.editTo');
+        $editFrom = "CASE WHEN {$editFromColumn} < '1970-01-02' THEN NULL ELSE {$editFromColumn} END";
+        $editTo = "CASE WHEN {$editToColumn} < '1970-01-02' THEN NULL ELSE {$editToColumn} END";
 
         $query->where(function ($q) use ($from, $to, $editFrom, $editTo) {
             $q->whereRaw('('.$editFrom.') <= ?', [$to])

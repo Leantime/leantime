@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Tickets\Repositories;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\SQLiteConnection;
+use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Support\CarbonMacros;
 use Leantime\Domain\Tickets\Repositories\Tickets;
 use Unit\TestCase;
@@ -33,6 +34,7 @@ class ScheduledTasksOverlapTest extends TestCase
 
         $this->tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($this->tickets, $connection);
+        (new \ReflectionProperty(Tickets::class, 'dbHelper'))->setValue($this->tickets, new DatabaseHelper($connection));
     }
 
     protected function tearDown(): void
