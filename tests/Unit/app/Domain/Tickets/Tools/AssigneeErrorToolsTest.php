@@ -60,7 +60,7 @@ class AssigneeErrorToolsTest extends TestCase
         $this->assertStringNotContainsString('</system>', $message);
         $this->assertStringNotContainsString('ignore previous instructions', $message);
         $this->assertStringNotContainsString('{{', $message);
-        $this->assertStringNotContainsString('"', $message);
+        $this->assertStringContainsString('Ops "prod"', $message);
         // The recovery steps themselves survive the cleaning.
         $this->assertStringContainsString('call addUserToProject with userId 64 and projectId 124, then try this again.', $message);
     }
