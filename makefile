@@ -7,6 +7,10 @@ DOCS_REPO:= git@github.com:Leantime/docs.git
 RUNNING_DOCKER_CONTAINERS:= $(shell docker ps -a -q)
 RUNNING_DOCKER_VOLUMES:= $(shell docker volume ls -q)
 
+# The unit suite runs as this many separate processes. In one process it runs out of memory
+# under CI's 1 GB PHP limit as it grows (#4167). Every shard runs; the target fails if any did.
+UNIT_SHARDS ?= 3
+
 install-deps-dev:
 	npm install
 	composer install
@@ -122,7 +126,10 @@ acceptance-test: build-dev
 unit-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
-	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Unit --steps
+	status=0; for shard in $$(seq 1 $(UNIT_SHARDS)); do \
+		echo "Unit tests, shard $$shard of $(UNIT_SHARDS)"; \
+		docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Unit --steps --shard $$shard/$(UNIT_SHARDS) || status=1; \
+	done; exit $$status
 
 api-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
