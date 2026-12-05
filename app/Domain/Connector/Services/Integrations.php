@@ -224,8 +224,8 @@ class Integrations
      * are handed out only when the submitted token matches, so a Confirm from an older review
      * (another tab reviewed something else since) imports nothing. The first request to claim
      * the token gets the rows; any other (a double click, a reload, a parallel request) gets
-     * nothing, even when it read the session before the first one cleared it, because the
-     * claim is an atomic cache add.
+     * nothing, even when it read the same session, because the claim is an atomic cache add.
+     * The session itself isn't cleared, so a review another tab stored meanwhile survives.
      *
      * @api
      *
@@ -250,7 +250,10 @@ class Integrations
         }
 
         $payload['entity'] = (string) session('serImportEntity', '');
-        $this->forgetCachedImportPayload();
+
+        // The session is left alone: the claim above already makes this review's token useless,
+        // and clearing the shared session keys would also clear a review another tab stored
+        // while this import ran.
 
         return $payload;
     }

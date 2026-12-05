@@ -40,13 +40,24 @@ class IntegrationsImportClaimTest extends TestCase
         $first = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([['Title' => 'One']], $first['values']);
         $this->assertSame('tickets', $first['entity'], 'the import uses the entity that was reviewed');
-        $this->assertNull(session('serValues'), 'the claim clears the session');
+        $this->assertSame($token, session('serImportToken'), 'the claim leaves the session alone: a review another tab stored meanwhile must survive');
 
-        // A second Confirm that read the session before the first request saved its changes
-        // still sees the same rows and token. The token was claimed, so it gets nothing.
-        $this->storeReviewedRows($token);
+        // A reload, a second Confirm or a parallel request sends the same token. It was claimed,
+        // so it gets nothing.
         $second = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([], $second['values']);
+    }
+
+    public function test_confirming_one_tab_keeps_the_review_another_tab_stored_meanwhile(): void
+    {
+        $first = 'tab-a-'.uniqid();
+        $this->storeReviewedRows($first);
+        // Tab B checks another file while tab A's Confirm is on its way.
+        $second = 'tab-b-'.uniqid();
+        $this->storeReviewedRows($second);
+
+        $this->assertSame([], $this->service()->claimCachedImportPayload($first)['values'], "tab A's older review imports nothing");
+        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($second)['values'], "tab B's review can still be confirmed");
     }
 
     public function test_rows_without_a_token_are_not_imported(): void
