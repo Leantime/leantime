@@ -2,10 +2,13 @@
 
 namespace Unit\app\Domain\Queue\Workers;
 
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
+use Leantime\Core\Support\UserLocales;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationsRepository;
+use Leantime\Domain\Notifications\Services\EmailDigest;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Queue\Workers\EmailWorker;
@@ -35,7 +38,6 @@ class EmailWorkerTest extends TestCase
         'email_notifications.hi' => 'Hi, ',
         'email_notifications.digest_greeting' => 'Hi %s,',
         'email_notifications.digest_since' => 'What changed since your last email (%s).',
-        'email_notifications.digest_yesterday' => 'Yesterday %s',
         'email_notifications.digest_and' => '%1$s and %2$s',
         'email_notifications.digest_open_leantime' => 'Open Leantime',
         'email_notifications.digest_footer' => "You get this email when your work changes. <a href='%s'>Change how often</a> in your notification settings.",
@@ -83,18 +85,35 @@ class EmailWorkerTest extends TestCase
         $footer = null;
         $text = '';
 
+        $settings = $this->make(SettingRepository::class, [
+            'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
+            'getSettingsForKeys' => fn (array $keys) => array_intersect_key($this->settings, array_flip($keys)),
+            'saveSetting' => function ($key, $value) {
+                $this->settings[$key] = (string) $value;
+
+                return true;
+            },
+        ]);
+
+        $digest = new EmailDigest(
+            $settings,
+            $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
+            new UserLocales($settings, $this->make(Environment::class, ['defaultTimezone' => 'UTC', 'language' => 'en-US'])),
+            $this->make(ProjectRepository::class, [
+                'getProject' => function ($id) {
+                    $this->projectLookups++;
+
+                    return (int) $id === 5 ? ['id' => 5, 'name' => 'Sales'] : false;
+                },
+            ]),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://app.example.com']),
+        );
+
         return new EmailWorker(
             $this->make(UserRepository::class, [
                 'getUser' => fn ($id) => (int) $id === 404 ? false : ['id' => (int) $id, 'username' => 'user'.$id.'@example.com', 'firstname' => $this->firstNames[(int) $id] ?? ''],
             ]),
-            $this->make(SettingRepository::class, [
-                'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
-                'saveSetting' => function ($key, $value) {
-                    $this->settings[$key] = (string) $value;
-
-                    return true;
-                },
-            ]),
+            $settings,
             $this->make(Mailer::class, [
                 'setContext' => fn () => null,
                 'setSubject' => function ($value) use (&$subject) {
@@ -125,7 +144,6 @@ class EmailWorkerTest extends TestCase
                     return true;
                 },
             ]),
-            $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
             $this->make(NotificationsRepository::class, [
                 'latestByEntity' => function (int $userId, array $entities) {
                     $this->lookups[] = compact('userId', 'entities');
@@ -133,14 +151,7 @@ class EmailWorkerTest extends TestCase
                     return $this->latest;
                 },
             ]),
-            $this->make(ProjectRepository::class, [
-                'getProject' => function ($id) {
-                    $this->projectLookups++;
-
-                    return (int) $id === 5 ? ['id' => 5, 'name' => 'Sales'] : false;
-                },
-            ]),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://app.example.com']),
+            $digest,
         );
     }
 
@@ -589,6 +600,27 @@ class EmailWorkerTest extends TestCase
         $this->worker()->handleQueue([$this->summaryRow('h1', 'Marcel updated this task', gmdate('Y-m-d H:i:s', time() - 120))]);
 
         $this->assertStringContainsString('What changed since your last email (Yesterday 12:00 PM).', $this->sent[0]['html']);
+    }
+
+    public function test_times_follow_the_readers_own_time_format(): void
+    {
+        $this->settings['usersettings.2.timezone'] = 'UTC';
+        $this->settings['usersettings.2.time_format'] = 'H:i';
+        $this->settings['usersettings.2.lastMessageDate'] = gmdate('Y-m-d H:i:s', strtotime('-1 day', strtotime(gmdate('Y-m-d 16:02:00'))));
+        $this->worker()->handleQueue([$this->summaryRow('h1', 'Marcel updated this task', gmdate('Y-m-d H:i:s', time() - 120))]);
+
+        $this->assertStringContainsString('What changed since your last email (Yesterday 16:02).', $this->sent[0]['html']);
+    }
+
+    public function test_without_their_own_language_the_companys_names_the_day(): void
+    {
+        $this->settings['usersettings.2.timezone'] = 'UTC';
+        $this->settings['companysettings.language'] = 'de-DE';
+        $this->settings['usersettings.2.lastMessageDate'] = gmdate('Y-m-d H:i:s', strtotime('-1 day', strtotime(gmdate('Y-m-d 12:00:00'))));
+        $this->worker()->handleQueue([$this->summaryRow('h1', 'Marcel updated this task', gmdate('Y-m-d H:i:s', time() - 120))]);
+
+        // German day word, and de-DE's 24-hour default time format.
+        $this->assertStringContainsString('(Gestern 12:00).', $this->sent[0]['html']);
     }
 
     public function test_without_a_last_email_the_subtitle_is_general(): void
