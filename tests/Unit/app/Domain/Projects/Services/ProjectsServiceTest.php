@@ -373,6 +373,25 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame(['inbox', 'email'], $seen['order'], 'the unread inbox row exists before the queued email, so a digest run in between can never take the email for an already-read one');
     }
 
+    public function test_a_notification_about_no_single_item_gets_no_entity_and_one_without_an_id_keeps_the_project(): void
+    {
+        // An import summary: under the project's id (5) it would share its identity with to-do #5.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = ['id' => null, 'projectId' => 5];
+        });
+
+        $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+        foreach ($seen['inAppNotifications'] as $row) {
+            $this->assertNull($row['moduleId']);
+        }
+
+        // Without an id at all, the project's id is still used, as before.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = ['projectId' => 5];
+        });
+        $this->assertSame(['module' => 'tickets', 'moduleId' => 5], $seen['emailEntity']);
+    }
+
     /**
      * Mentions and collaborators bypass the relevance/category filters, but a bypass is no
      * licence to post project content to someone's endpoint: the webhook boundary rechecks
