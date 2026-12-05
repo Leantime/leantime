@@ -23,6 +23,7 @@ class ReviewTableTest extends TestCase
             'text.import_value_hours' => '%s h',
             'text.import_value_update' => 'Updates #%s',
             'text.import_note_created_future' => '%s in your file is in the future, so today',
+            'text.import_note_created_before_1970' => '%s in your file is before 1970, so today',
             'text.import_value_keeps' => 'Stays as it is',
         ];
 
@@ -99,15 +100,17 @@ class ReviewTableTest extends TestCase
             ['ID' => '', 'Title' => 'Past', 'Created' => '2025-03-04', '__sheetRow' => 2],
             ['ID' => '', 'Title' => 'Future', 'Created' => $future, '__sheetRow' => 3],
             ['ID' => '12', 'Title' => 'Update', 'Created' => '2025-03-04', '__sheetRow' => 4],
+            ['ID' => '', 'Title' => 'Old', 'Created' => '1968-01-01 09:30:00', '__sheetRow' => 5],
         ];
         $reviewed = array_map(fn (array $row) => $row + ['projectId' => 9], $raw);
 
         $table = $this->table()->build('tickets', $fields, $raw, $reviewed, ['cells' => [], 'general' => []], ['id' => ['name' => 'Id'], 'headline' => ['name' => 'Title'], 'date' => ['name' => 'Created On']]);
-        [$past, $later, $update] = array_map(fn (array $row) => $row['cells'][2], $table['rows']);
+        [$past, $later, $update, $old] = array_map(fn (array $row) => $row['cells'][2], $table['rows']);
 
         $this->assertSame(dtHelper()->parseUserDateTime('2025-03-04')->formatDateForUser(), $past['value']);
         $this->assertSame([dtHelper()->userNow()->formatDateForUser(), $future.' in your file is in the future, so today'], [$later['value'], $later['note']], 'a to-do is not created in the future: it gets today');
         $this->assertSame(['Stays as it is', '2025-03-04 in your file', true], [$update['value'], $update['note'], $update['muted']], 'an update keeps its own creation date');
+        $this->assertSame([dtHelper()->userNow()->formatDateForUser(), '1968-01-01 09:30:00 in your file is before 1970, so today'], [$old['value'], $old['note']], 'a to-do is not created before 1970: it gets today');
     }
 
     public function test_with_problems_only_the_rows_that_need_a_fix_are_shown_with_the_file_value(): void

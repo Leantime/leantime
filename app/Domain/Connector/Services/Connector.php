@@ -116,11 +116,12 @@ class Connector
     private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
 
     /**
-     * Keys the review fills in on a row (the assignee's id, the project's id, the status id).
-     * A file column with the same name that isn't mapped is dropped from the row, so its raw
-     * value can't be saved as one of them.
+     * Keys the review fills in on a row (the assignee's id, the project's id, the status id),
+     * each with the field whose column fills it. A file column with the same name that isn't
+     * mapped is dropped from the row, so its raw value can't be saved as one of them. One that
+     * is mapped to another field is flagged: the row has one place for both values.
      */
-    private const RESOLVED_KEYS = ['editorId', 'projectId', 'status'];
+    private const RESOLVED_KEYS = ['editorId' => 'editorId', 'projectId' => 'projectName', 'status' => 'status'];
 
     /**
      * User ids by email, looked up once per import: a file names the same people on many rows.
@@ -453,14 +454,53 @@ class Connector
         }
         $flags = $this->inRowOrder(array_values($flags));
 
-        // A field that takes one value can't come from two columns; nothing is stored for import.
-        $mappedTwice = $this->mappedTwiceFlags($fields, (string) $entity);
-        if ($mappedTwice !== []) {
+        // A field takes one value, so it can't come from two columns: only the first column was
+        // checked, and the last one would be saved. A column named like a key the review fills in
+        // can only feed that key's field. Nothing is stored for import.
+        $mappingFlags = array_merge(
+            $this->mappedTwiceFlags($fields, (string) $entity),
+            $this->reservedColumnFlags($fields, (string) $entity)
+        );
+        if ($mappingFlags !== []) {
             if ($this->keepForImport) {
                 $this->reviewedRows->forget();
             }
 
-            return array_merge($mappedTwice, $flags);
+            return array_merge($mappingFlags, $flags);
+        }
+
+        return $flags;
+    }
+
+    /**
+     * Flags a to-do or milestone column named editorId, projectId or status that is mapped to
+     * another field than the one that fills it. The review writes the resolved assignee, project
+     * or status under that name, so the column's own value would be overwritten, or, where
+     * nothing overwrites it, be saved as the assignee, project or status.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  string  $entity  The entity, for the fields' names.
+     * @return array<int, string>
+     */
+    private function reservedColumnFlags(array $fields, string $entity): array
+    {
+        if (! in_array($entity, ['tickets', 'milestones'], true)) {
+            return [];
+        }
+
+        $fieldNames = app()->make(LeantimeEntities::class)->availableLeantimeEntities[$entity]['fields'] ?? [];
+
+        $flags = [];
+        foreach ($fields as $item) {
+            $ownField = self::RESOLVED_KEYS[$item['sourceField']] ?? null;
+            if ($ownField !== null && $item['leantimeField'] !== $ownField) {
+                $flags[] = sprintf(
+                    $this->language->__('notification.import_reserved_column'),
+                    $item['sourceField'],
+                    $fieldNames[$ownField]['name'] ?? $ownField,
+                    $fieldNames[$item['leantimeField']]['name'] ?? $item['leantimeField']
+                );
+            }
         }
 
         return $flags;
@@ -527,7 +567,7 @@ class Connector
     {
         $sources = array_column($fields, 'sourceField');
         foreach ($values as &$row) {
-            foreach (self::RESOLVED_KEYS as $key) {
+            foreach (array_keys(self::RESOLVED_KEYS) as $key) {
                 if (! in_array($key, $sources, true)) {
                     unset($row[$key]);
                 }
@@ -998,7 +1038,9 @@ class Connector
         }
         if ($matchingCanvasIdSourceField) {
             foreach ($values as $index => $boardRow) {
-                if (! $this->ideaRepo->getSingleCanvas($boardRow[$matchingCanvasIdSourceField])) {
+                // A board id is a whole number: the lookup would read 5abc as board 5.
+                $canvasId = trim((string) ($boardRow[$matchingCanvasIdSourceField] ?? ''));
+                if (! $this->isWholeId($canvasId) || ! $this->ideaRepo->getSingleCanvas((int) $canvasId)) {
                     $flags[] = $this->cellFlag($matchingCanvasIdSourceField, 'notification.import_row_unknown_board', $this->rowNumber($index), $boardRow[$matchingCanvasIdSourceField]);
                 }
             }
@@ -1040,7 +1082,9 @@ class Connector
 
         if ($matchingCanvasIdSourceField) {
             foreach ($values as $index => $boardRow) {
-                if (! $this->goalCanvasRepo->getSingleCanvas($boardRow[$matchingCanvasIdSourceField])) {
+                // A board id is a whole number: the lookup would read 5abc as board 5.
+                $canvasId = trim((string) ($boardRow[$matchingCanvasIdSourceField] ?? ''));
+                if (! $this->isWholeId($canvasId) || ! $this->goalCanvasRepo->getSingleCanvas((int) $canvasId)) {
                     $flags[] = $this->cellFlag($matchingCanvasIdSourceField, 'notification.import_row_unknown_board', $this->rowNumber($index), $boardRow[$matchingCanvasIdSourceField]);
                 }
             }
@@ -1980,7 +2024,8 @@ class Connector
     }
 
     /**
-     * Whether a board item exists and belongs to the board the row names.
+     * Whether a board item exists and belongs to the board the row names. The ids are compared
+     * as numbers, so a CanvasId written 005 names board 5, as it did in the review.
      *
      * @param  mixed  $item  The stored item, or false when there is none.
      * @param  array<string, mixed>  $values  The row's values.
@@ -1989,7 +2034,8 @@ class Connector
     {
         return is_array($item)
             && isset($values['canvasId'])
-            && (string) $item['canvasId'] === trim((string) $values['canvasId']);
+            && $this->isWholeId($values['canvasId'])
+            && (int) $item['canvasId'] === (int) trim((string) $values['canvasId']);
     }
 
     /**

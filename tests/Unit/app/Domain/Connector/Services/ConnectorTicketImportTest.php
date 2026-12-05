@@ -39,10 +39,11 @@ class ConnectorTicketImportTest extends TestCase
     private function language(): Language
     {
         $noArgument = ['notification.import_choose_project'];
+        // notification.import_reserved_column and the rest take three.
 
         $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty'];
 
-        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project'];
+        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
 
         return $this->make(Language::class, [
             // A cell message takes the same arguments as its row message.
@@ -1535,6 +1536,86 @@ class ConnectorTicketImportTest extends TestCase
 
         $this->assertSame(['notification.import_mapped_twice|Type|Kind, Type'], $flags);
         $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
+    }
+
+    public function test_a_column_named_like_a_resolved_key_can_only_feed_its_own_field(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            [],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+        );
+
+        // An update with no Assigned To column would save 99 as the assignee.
+        $flags = $connector->parseValues([
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'editorId', 'leantimeField' => 'description'],
+        ], [['ID' => '12', 'Title' => 'One', 'Project' => 'Website', 'editorId' => '99']], 'tickets');
+
+        $this->assertSame(['notification.import_reserved_column|editorId|Assigned To|Description'], $flags);
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
+
+        // The same column mapped to the field it is named for is fine.
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'projectId', 'leantimeField' => 'projectName'],
+        ], [['Title' => 'One', 'projectId' => 'Website']], 'milestones');
+
+        $this->assertSame([], preg_grep('/import_reserved_column/', $flags));
+        $this->assertNotSame([], $flags, 'the rest of the review still runs');
+    }
+
+    public function test_a_board_id_is_a_whole_number_compared_as_a_number(): void
+    {
+        $calls = [];
+        $edited = [];
+        $looked = [];
+        $connector = $this->connector(
+            $calls,
+            [],
+            [],
+            [],
+            [],
+            [
+                'getSingleCanvas' => function ($id) use (&$looked) {
+                    $looked[] = $id;
+
+                    return [['id' => 7]];
+                },
+                'getSingleCanvasItem' => fn (int $id) => $id === 30 ? ['canvasId' => 7] : false,
+                'editCanvasItem' => function ($values) use (&$edited) {
+                    $edited[] = $values['itemId'];
+                },
+            ],
+        );
+
+        $fields = [
+            ['sourceField' => 'Board', 'leantimeField' => 'canvasId'],
+            ['sourceField' => 'Text', 'leantimeField' => 'description'],
+            ['sourceField' => 'More', 'leantimeField' => 'data'],
+        ];
+        $flags = $connector->parseValues($fields, [
+            ['Board' => '007', 'Text' => 'a', 'More' => 'b'],
+            ['Board' => '7abc', 'Text' => 'a', 'More' => 'b'],
+        ], 'ideas');
+        $this->assertSame(['notification.import_row_unknown_board|3|7abc'], $flags, 'the lookup would read 7abc as board 7');
+        $this->assertSame([7], $looked, 'only whole numbers are looked up');
+
+        // The review accepted 007 as board 7, so an update on board 7 goes through.
+        $ideas = $connector->importValues(
+            [['sourceField' => 'ID', 'leantimeField' => 'itemId'], ['sourceField' => 'Board', 'leantimeField' => 'canvasId']],
+            [['ID' => '30', 'Board' => '007']],
+            'ideas'
+        );
+        $this->assertSame(1, $ideas->imported);
+        $this->assertSame(['30'], $edited);
     }
 
     public function test_an_update_without_a_type_keeps_its_type(): void
