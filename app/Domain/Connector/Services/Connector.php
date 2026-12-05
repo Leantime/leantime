@@ -795,7 +795,7 @@ class Connector
             unset($ticket['date']);
             if ($created !== '') {
                 try {
-                    $ticket['date'] = dtHelper()->parseUserDateTime($created)->formatDateTimeForDb();
+                    $ticket['date'] = $this->parseImportDate($created)->formatDateTimeForDb();
                 } catch (\Exception) {
                     // The check step flags a date it can't read; the import day is used.
                 }
@@ -803,7 +803,7 @@ class Connector
 
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
-                    $ticket['dateToFinish'] = dtHelper()->parseUserDateTime(trim((string) $ticket['dateToFinish']))->formatDateForUser();
+                    $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();
                 } catch (\Exception $e) {
                     $ticket['dateToFinish'] = '';
                 }
@@ -1260,7 +1260,7 @@ class Connector
                 $dateRow[$sourceField] = $value;
 
                 try {
-                    dtHelper()->parseUserDateTime($value);
+                    $this->parseImportDate($value);
                 } catch (\Exception $e) {
                     $flags[] = $this->cellFlag($sourceField, 'notification.import_row_invalid_date', $this->rowNumber($index), $sourceField, $value);
                 }
@@ -1302,7 +1302,7 @@ class Connector
         }
 
         try {
-            $date = dtHelper()->parseUserDateTime($value);
+            $date = $this->parseImportDate($value);
         } catch (\Exception $e) {
             return null;
         }
@@ -1311,6 +1311,16 @@ class Connector
         $hasTime = preg_match('/\d{1,2}:\d{2}|\d{8}T\d{4}/i', $value) === 1;
 
         return $hasTime ? $date : $date->formatDateForUser();
+    }
+
+    /**
+     * Reads a date or time from the file (see ImportDates::parse()).
+     *
+     * @throws \Exception When the value isn't a date.
+     */
+    private function parseImportDate(string $value): CarbonImmutable
+    {
+        return (new ImportDates)->parse($value);
     }
 
     /**
