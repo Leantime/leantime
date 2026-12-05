@@ -1027,8 +1027,10 @@ return [
         |
         */
 
+        // There is no failed-jobs table yet, so failed jobs are logged, not stored. Set
+        // QUEUE_FAILED_DRIVER=database-uuids once a failed_jobs table exists.
         'failed' => [
-            'driver' => 'database-uuids',
+            'driver' => env('QUEUE_FAILED_DRIVER', 'null'),
             'database' => env('LEAN_DB_DEFAULT_CONNECTION', 'mysql'),
             'table' => 'failed_jobs',
         ],

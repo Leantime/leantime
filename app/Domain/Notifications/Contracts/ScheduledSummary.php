@@ -60,7 +60,8 @@ interface ScheduledSummary
     public function sentSince(array $sinceByUser): array;
 
     /**
-     * The person's summary, or null when there's nothing to send.
+     * The person's summary, or null when there's nothing to send. Called when the queued job runs,
+     * so it is also where a switch turned off since queueing (e.g. for the workspace) stops it.
      *
      * @param  array<string, mixed>  $mine
      * @return array<string, mixed>|null

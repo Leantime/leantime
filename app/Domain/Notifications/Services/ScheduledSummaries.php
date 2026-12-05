@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Notifications\Services;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Domain\Notifications\Contracts\ScheduledSummary;
 use Leantime\Domain\Notifications\Jobs\SendScheduledSummary;
@@ -17,14 +18,20 @@ use Leantime\Domain\Notifications\Jobs\SendScheduledSummary;
  * `queue:work` process works too.
  *
  * Each job calls {@see sendOne()}, which checks again that the summary is still due and unsent
- * (the job may have waited), builds it, writes the inbox row and then emails and pushes. One
- * queued job per person and period at a time (ShouldBeUnique), and one being sent per person at a
- * time (WithoutOverlapping), so a person gets at most one summary per period.
+ * (the job may have waited), builds it, writes the inbox row and then emails and pushes. A person
+ * gets at most one summary per period: one queued job per person and period (ShouldBeUnique), and
+ * the last inbox check and the write happen together under the person's lock.
  */
 class ScheduledSummaries
 {
     /** How many users are read at a time while queueing. */
     public const USERS_PER_CHUNK = 200;
+
+    /**
+     * How long a person's send lock lasts. It covers only the last inbox check and the write, never
+     * the build, so it can't run out while held.
+     */
+    public const SEND_LOCK_SECONDS = 30;
 
     /**
      * Queues this kind's summary for everyone it's due for and who hasn't had it this period.
@@ -80,21 +87,23 @@ class ScheduledSummaries
      *
      * The job may have waited in the queue, so this checks again: the person's settings now, still
      * the same period and inside its window (a morning summary that waited until the afternoon is
-     * stale), and no inbox row yet. Then it builds the summary, writes the inbox row, and emails
-     * and pushes. A failure is logged and nothing more is sent; the person stays due, so the next
-     * scheduled run queues them again.
+     * stale), and no inbox row yet. Then it builds the summary. Building can take a while, so the
+     * clock is read again: a summary whose period or window ended meanwhile is dropped. Under the
+     * person's lock, the inbox is checked once more and the row written; email and push follow.
+     * A failure is logged and nothing more is sent; the person stays due, so the next scheduled
+     * run queues them again.
      *
      * @param  string  $periodStartUtc  The period the job was queued for.
-     * @param  CarbonImmutable|null  $nowUtc  The send time; now when null.
+     * @param  CarbonImmutable|null  $nowUtc  The send time (tests); the real clock when null.
      * @return bool Whether a summary went out.
      */
     public function sendOne(ScheduledSummary $kind, int $userId, string $periodStartUtc, ?CarbonImmutable $nowUtc = null): bool
     {
-        $nowUtc ??= CarbonImmutable::now('UTC');
+        $clock = fn (): CarbonImmutable => $nowUtc ?? CarbonImmutable::now('UTC');
 
         try {
             $mine = $kind->settingsFor([$userId])[$userId] ?? null;
-            if ($mine === null || $kind->periodStartIfDue($mine, $nowUtc) !== $periodStartUtc) {
+            if ($mine === null || $kind->periodStartIfDue($mine, $clock()) !== $periodStartUtc) {
                 return false;
             }
 
@@ -102,7 +111,7 @@ class ScheduledSummaries
                 return false;
             }
 
-            $summary = $kind->buildFor($userId, $nowUtc, $mine);
+            $summary = $kind->buildFor($userId, $clock(), $mine);
             if ($summary === null) {
                 return false;
             }
@@ -112,7 +121,27 @@ class ScheduledSummaries
                 return false;
             }
 
-            $kind->record($user, $summary, $nowUtc);
+            // Still the same period and inside its window after building?
+            $sendNow = $clock();
+            if ($kind->periodStartIfDue($mine, $sendNow) !== $periodStartUtc) {
+                return false;
+            }
+
+            $lock = Cache::lock('scheduled-summary:'.$kind->key().':'.$userId, self::SEND_LOCK_SECONDS);
+            if (! $lock->get()) {
+                return false; // another job is writing this person's summary right now
+            }
+
+            try {
+                if (isset($kind->sentSince([$userId => $periodStartUtc])[$userId])) {
+                    return false;
+                }
+
+                $kind->record($user, $summary, $sendNow);
+            } finally {
+                $lock->release();
+            }
+
             $kind->deliver($user, $summary, $mine);
 
             return true;
