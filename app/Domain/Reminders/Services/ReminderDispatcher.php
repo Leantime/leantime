@@ -117,9 +117,13 @@ class ReminderDispatcher implements ScheduledSummary
         return $this->reminders->summariesSentSince($sinceByUser);
     }
 
-    /** The morning summary, or null on an empty day. */
+    /** The morning summary, or null on an empty day or when reminders were switched off since it was queued. */
     public function buildFor(int $userId, CarbonImmutable $nowUtc, array $mine): ?array
     {
+        if (! $this->settings->workspaceEnabled()) {
+            return null;
+        }
+
         $summary = $this->builder->build($userId, $nowUtc, $mine['timezone'], $mine['taskPreset']);
 
         return $summary['isEmpty'] ? null : $summary;

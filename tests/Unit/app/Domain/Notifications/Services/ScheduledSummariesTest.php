@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Notifications\Services;
 
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Leantime\Domain\Notifications\Contracts\ScheduledSummary;
 use Leantime\Domain\Notifications\Jobs\SendScheduledSummary;
@@ -98,6 +99,37 @@ class ScheduledSummariesTest extends TestCase
         $this->assertSame(['2026-11-23 08:01:00', '2026-11-23 08:03:00'], array_column($this->kind->inbox, 'at'));
     }
 
+    public function test_a_summary_whose_period_ended_while_it_was_built_is_not_sent(): void
+    {
+        // Building takes until Tuesday: last week's summary is stale by the time it would be written.
+        $this->kind->whileBuilding = fn () => $this->clockAt('2026-11-24 00:00:01');
+
+        (new ScheduledSummaries)->queueDue($this->kind, $this->clockAt('2026-11-23 23:59:59'));
+
+        $this->assertSame([], $this->kind->inbox);
+        $this->assertSame([], $this->kind->delivered);
+    }
+
+    public function test_the_row_carries_the_time_it_was_written_not_when_building_started(): void
+    {
+        $this->kind->whileBuilding = fn () => $this->clockAt('2026-11-23 08:00:40');
+
+        (new ScheduledSummaries)->queueDue($this->kind, $this->clockAt('2026-11-23 08:00:00'));
+
+        $this->assertSame(['2026-11-23 08:00:40', '2026-11-23 08:00:40'], array_column($this->kind->inbox, 'at'));
+    }
+
+    public function test_a_person_whose_summary_another_job_is_writing_is_skipped(): void
+    {
+        $lock = Cache::lock('scheduled-summary:test-weekly:1', 30);
+        $this->assertTrue($lock->get());
+
+        (new ScheduledSummaries)->queueDue($this->kind, $this->clockAt('2026-11-23 08:00:00'));
+        $this->assertSame([2], array_column($this->kind->delivered, 'user'));
+
+        $lock->release();
+    }
+
     public function test_a_job_only_ever_builds_a_summary_kind(): void
     {
         $job = new SendScheduledSummary(\stdClass::class, 1, '2026-11-23 00:00:00');
@@ -134,6 +166,9 @@ class WeeklyTestSummary implements ScheduledSummary
     public array $recordFailsFor = [];
 
     public bool $starts = true;
+
+    /** Runs while a summary is built (e.g. moves the clock on). */
+    public ?\Closure $whileBuilding = null;
 
     /**
      * @param  list<int>  $users
@@ -185,6 +220,10 @@ class WeeklyTestSummary implements ScheduledSummary
 
     public function buildFor(int $userId, CarbonImmutable $nowUtc, array $mine): ?array
     {
+        if ($this->whileBuilding !== null) {
+            ($this->whileBuilding)();
+        }
+
         return in_array($userId, $this->emptyFor, true) ? null : ['items' => [1]];
     }
 

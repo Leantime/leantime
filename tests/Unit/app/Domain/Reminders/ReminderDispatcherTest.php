@@ -403,6 +403,19 @@ class ReminderDispatcherTest extends TestCase
         Queue::assertPushed(SendScheduledSummary::class, 1);
     }
 
+    public function test_reminders_switched_off_for_the_workspace_while_it_waited_stop_it(): void
+    {
+        Queue::fake();
+        $this->userSettings[8]['summary'] = false;
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
+
+        $this->workspaceEnabled = false;
+        $this->workQueue();
+
+        $this->assertSame([], $this->sentTo());
+        $this->assertSame(0, $this->db->table('zp_notifications')->count());
+    }
+
     public function test_a_summary_switched_off_while_it_waited_is_not_sent(): void
     {
         Queue::fake();

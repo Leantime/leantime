@@ -7,7 +7,6 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use Leantime\Domain\Notifications\Contracts\ScheduledSummary;
 use Leantime\Domain\Notifications\Services\ScheduledSummaries;
@@ -21,10 +20,12 @@ class SendScheduledSummary implements ShouldBeUnique, ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable;
 
     /**
-     * One try. A summary is for a moment: one that failed is queued again by the next scheduled
-     * run while it is still due, and not after.
+     * A few tries. The send never throws (failures are logged and the person stays due), so a
+     * second try only happens when a worker picked the job up again because the first one took
+     * longer than the queue's retry_after; the inbox check under the send lock stops a second
+     * summary. A summary is for a moment, so the period check ends it once it's stale.
      */
-    public int $tries = 1;
+    public int $tries = 3;
 
     /**
      * How long this job keeps another one for the same person and period out of the queue. Longer
@@ -46,17 +47,6 @@ class SendScheduledSummary implements ShouldBeUnique, ShouldQueue
     public function uniqueId(): string
     {
         return $this->kind.':'.$this->userId.':'.$this->periodStartUtc;
-    }
-
-    /**
-     * One summary of a kind being sent to a person at a time, even with more than one worker:
-     * a second one waits for nothing and is dropped (the inbox check would stop it anyway).
-     *
-     * @return array<int, object>
-     */
-    public function middleware(): array
-    {
-        return [(new WithoutOverlapping($this->kind.':'.$this->userId))->dontRelease()->expireAfter(120)];
     }
 
     public function handle(ScheduledSummaries $summaries): void
