@@ -29,6 +29,9 @@ class ImportDates
      * The shared date helper reads a trailing Z as a letter, in the person's timezone (#4137),
      * so zoned times are read here before falling back to it.
      *
+     * An impossible date or time (2026-02-31T09:00Z) is refused, not rolled over to the next
+     * month or day, so the check step flags it for correction.
+     *
      * @throws \Exception When the value isn't a date.
      */
     public function parse(string $value): CarbonImmutable
@@ -43,9 +46,16 @@ class ImportDates
                 continue;
             }
 
-            if ($date instanceof CarbonImmutable) {
-                return $date->setTimezone($userTimezone);
+            if (! $date instanceof CarbonImmutable) {
+                continue;
             }
+
+            // The parser rolls 31 February over to 3 March and only warns about it.
+            if (! empty(CarbonImmutable::getLastErrors()['warnings'] ?? [])) {
+                throw new \InvalidArgumentException('Not a real date: '.$value);
+            }
+
+            return $date->setTimezone($userTimezone);
         }
 
         return dtHelper()->parseUserDateTime($value);
