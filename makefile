@@ -123,13 +123,19 @@ acceptance-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --steps
 
-unit-test: build-dev
+unit-test: check-unit-shards build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
-	status=0; for shard in $$(seq 1 $(UNIT_SHARDS)); do \
+	status=0; shard=1; while [ $$shard -le $(UNIT_SHARDS) ]; do \
 		echo "Unit tests, shard $$shard of $(UNIT_SHARDS)"; \
 		docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Unit --steps --shard $$shard/$(UNIT_SHARDS) || status=1; \
+		shard=$$((shard + 1)); \
 	done; exit $$status
+
+# Fails unless UNIT_SHARDS is a whole number from 1 up, so a bad value can't skip every test.
+check-unit-shards:
+	@case "$(UNIT_SHARDS)" in ''|*[!0-9]*) echo "UNIT_SHARDS must be a whole number from 1 up, not '$(UNIT_SHARDS)'."; exit 1;; esac; \
+	if [ "$(UNIT_SHARDS)" -lt 1 ]; then echo "UNIT_SHARDS must be a whole number from 1 up, not '$(UNIT_SHARDS)'."; exit 1; fi
 
 api-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
@@ -182,4 +188,4 @@ clear-cache:
 	find ./storage/framework/views -type d -empty -delete
 
 
-.PHONY: install-deps build-js build package clean run-dev
+.PHONY: install-deps build-js build package clean run-dev check-unit-shards
