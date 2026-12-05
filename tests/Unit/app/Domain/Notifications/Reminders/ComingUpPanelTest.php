@@ -128,7 +128,8 @@ class ComingUpPanelTest extends TestCase
     {
         $assigned = $this->openPanel(['summaryTime' => '07:30']);
 
-        $this->assertSame('reminders.comingUp', $assigned['__response']->getContent());
+        $this->assertSame('notifications.comingUp', $assigned['__response']->getContent());
+        $this->assertTrue(view()->exists('notifications::comingUp'), 'the panel names a view that exists');
         $this->assertSame(0, $assigned['__limit'], 'all of it, not the top 5');
         $this->assertTrue($assigned['summaryOn']);
         $this->assertSame('07:30', $assigned['summaryTime'], '24-hour format');
