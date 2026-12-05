@@ -11,13 +11,13 @@ use Ramsey\Uuid\Uuid;
  * They are stored in a file on the server's own disk (storage/app/imports, next to the
  * uploaded files, and removed by the same daily cleanup), not in the session: a large file's
  * rows would otherwise travel with every request. The session keeps only the token that
- * names the file, and the entity that was reviewed.
+ * names the file. The entity that was reviewed is in the file with the rows: the session is
+ * saved by merging the keys a request changed, so a token and an entity kept as two session
+ * keys could pair one review's rows with another tab's entity (to-dos imported as milestones).
  */
 class ReviewedRows
 {
     private const SESSION_TOKEN = 'serImportToken';
-
-    private const SESSION_ENTITY = 'serImportEntity';
 
     /**
      * Stores reviewed rows, replacing earlier ones, and returns their token.
@@ -36,11 +36,11 @@ class ReviewedRows
         }
         file_put_contents(
             $this->path($token),
-            json_encode(['fields' => $fields, 'values' => $values], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            json_encode(['entity' => $entity, 'fields' => $fields, 'values' => $values], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             LOCK_EX
         );
 
-        session([self::SESSION_TOKEN => $token, self::SESSION_ENTITY => $entity]);
+        session([self::SESSION_TOKEN => $token]);
 
         return $token;
     }
@@ -79,7 +79,7 @@ class ReviewedRows
         return [
             'values' => (array) ($data['values'] ?? []),
             'fields' => (array) ($data['fields'] ?? []),
-            'entity' => (string) session(self::SESSION_ENTITY, ''),
+            'entity' => (string) ($data['entity'] ?? ''),
         ];
     }
 
@@ -93,7 +93,7 @@ class ReviewedRows
             @unlink($this->path($token));
         }
 
-        session()->forget([self::SESSION_TOKEN, self::SESSION_ENTITY, 'serValues', 'serFields']);
+        session()->forget([self::SESSION_TOKEN, 'serValues', 'serFields']);
     }
 
     /**
