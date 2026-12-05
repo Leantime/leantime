@@ -3,12 +3,15 @@
 namespace Leantime\Domain\Reminders\Services;
 
 use Carbon\CarbonImmutable;
+use Leantime\Domain\Notifications\Contracts\ScheduledSummary;
+use Leantime\Domain\Notifications\Services\ScheduledSummaries;
 use Leantime\Domain\Reminders\Repositories\Reminders as ReminderRepository;
 
 /**
- * The reminder job ('reminders:dispatch', every five minutes, never two at once): the morning
- * summary, sent through the shared {@see ScheduledSummaryRunner} loop (claiming by inbox row,
- * per-person lock, run budget and resume cursor are described there).
+ * The morning summary, the first kind of {@see ScheduledSummary}. The reminder job
+ * ('reminders:dispatch', every five minutes) calls {@see run()}, which queues a summary for
+ * everyone who is due; {@see ScheduledSummaries} sends them (queueing, the checks before sending
+ * and "at most one per period" are described there).
  *
  * A person's morning summary is due from their summary time until {@see WINDOW_MINUTES} after
  * it, in their timezone. A run that was missed catches up on the next one inside that window;
@@ -25,7 +28,7 @@ use Leantime\Domain\Reminders\Repositories\Reminders as ReminderRepository;
  *
  * Every run records a heartbeat, so admins can be told when the scheduler isn't running.
  */
-class ReminderDispatcher extends ScheduledSummaryRunner
+class ReminderDispatcher implements ScheduledSummary
 {
     /** How long after the summary time a summary may still go out. */
     public const WINDOW_MINUTES = 180;
@@ -36,15 +39,29 @@ class ReminderDispatcher extends ScheduledSummaryRunner
      */
     public const LAST_RUN_TIME = '23:55';
 
-    /** Where a run that reached its time limit stopped: the last user id it handled. */
-    public const CURSOR_KEY = 'reminders:dispatch:cursor';
-
     public function __construct(
         private ReminderRepository $reminders,
         private ReminderSettings $settings,
         private SummaryBuilder $builder,
         private ReminderNotifier $notifier,
+        private ScheduledSummaries $summaries,
     ) {}
+
+    /**
+     * Queues the morning summary for everyone it's due for.
+     *
+     * @param  CarbonImmutable|null  $nowUtc  The time to check against; now when null.
+     * @return int How many people were due.
+     */
+    public function run(?CarbonImmutable $nowUtc = null): int
+    {
+        return $this->summaries->queueDue($this, $nowUtc);
+    }
+
+    public function key(): string
+    {
+        return 'morning';
+    }
 
     /**
      * Since when (UTC, the person's local midnight) a person's summary counts as sent today, when
@@ -69,14 +86,14 @@ class ReminderDispatcher extends ScheduledSummaryRunner
     }
 
     /** Records the heartbeat; sends nothing when reminders are off for the workspace. */
-    protected function startRun(CarbonImmutable $nowUtc): bool
+    public function startRun(CarbonImmutable $nowUtc): bool
     {
         $this->settings->recordHeartbeat($nowUtc->format('Y-m-d H:i:s'));
 
         return $this->settings->workspaceEnabled();
     }
 
-    protected function usersAfter(int $afterId, int $limit): array
+    public function usersAfter(int $afterId, int $limit): array
     {
         return $this->reminders->activeUsers($afterId, $limit);
     }
@@ -84,63 +101,48 @@ class ReminderDispatcher extends ScheduledSummaryRunner
     /**
      * @return array<int, array{summary: bool, summaryTime: string, taskPreset: string, timezone: string}>
      */
-    protected function settingsFor(array $userIds): array
+    public function settingsFor(array $userIds): array
     {
         return $this->settings->forUsers($userIds);
     }
 
     /** The person's local midnight (UTC) while their summary is due; see {@see dueSince()}. */
-    protected function periodStartIfDue(array $mine, CarbonImmutable $nowUtc): ?string
+    public function periodStartIfDue(array $mine, CarbonImmutable $nowUtc): ?string
     {
         return self::dueSince($mine, $nowUtc);
     }
 
-    protected function sentSince(array $sinceByUser): array
+    public function sentSince(array $sinceByUser): array
     {
         return $this->reminders->summariesSentSince($sinceByUser);
     }
 
     /** The morning summary, or null on an empty day. */
-    protected function buildFor(int $userId, CarbonImmutable $nowUtc, array $mine): ?array
+    public function buildFor(int $userId, CarbonImmutable $nowUtc, array $mine): ?array
     {
         $summary = $this->builder->build($userId, $nowUtc, $mine['timezone'], $mine['taskPreset']);
 
         return $summary['isEmpty'] ? null : $summary;
     }
 
-    protected function activeUser(int $userId): ?array
+    public function activeUser(int $userId): ?array
     {
         return $this->reminders->activeUser($userId);
     }
 
-    protected function record(array $user, array $summary, CarbonImmutable $sendNowUtc): void
+    public function record(array $user, array $summary, CarbonImmutable $sendNowUtc): void
     {
         $this->notifier->recordSummary($user, $summary, $sendNowUtc);
     }
 
-    protected function deliver(array $user, array $summary, array $mine): void
+    public function deliver(array $user, array $summary, array $mine): void
     {
         $this->notifier->deliverSummary($user, $summary, $mine['summaryTime']);
     }
 
-    protected function cursorKey(): string
-    {
-        return self::CURSOR_KEY;
-    }
-
-    protected function lockKey(int $userId): string
-    {
-        return 'reminders:summary:'.$userId;
-    }
-
-    protected function label(): string
+    public function label(): string
     {
         return 'Morning summary';
-    }
-
-    protected function runLabel(): string
-    {
-        return 'Morning summaries';
     }
 
     /**

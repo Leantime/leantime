@@ -32,6 +32,8 @@ return [
 
             \Illuminate\Pipeline\PipelineServiceProvider::class,
             \Illuminate\Queue\QueueServiceProvider::class,
+            // Dispatches queued jobs (e.g. scheduled summaries) onto the queue above.
+            \Illuminate\Bus\BusServiceProvider::class,
 
             \Leantime\Core\Sessions\SessionServiceProvider::class,
 
