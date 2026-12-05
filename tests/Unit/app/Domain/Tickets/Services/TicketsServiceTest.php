@@ -933,6 +933,23 @@ class TicketsServiceTest extends TestCase
         $this->assertSame(12, $updatedId);
     }
 
+    public function test_an_import_keeps_the_creation_date_of_the_file(): void
+    {
+        $service = (new \ReflectionClass(TicketsService::class))->newInstanceWithoutConstructor();
+        $createdOn = new \ReflectionMethod(TicketsService::class, 'createdOn');
+        $now = gmdate('Y-m-d H:i:s');
+
+        $this->assertSame('2024-03-15 09:30:00', $createdOn->invoke($service, ['date' => '2024-03-15 09:30:00'], 'import'), 'a to-do made years ago keeps that date');
+        $this->assertGreaterThanOrEqual($now, $createdOn->invoke($service, ['date' => '2099-01-01 00:00:00'], 'import'), 'a creation date in the future is now');
+        $this->assertGreaterThanOrEqual($now, $createdOn->invoke($service, [], 'import'), 'without one, the import day');
+        $this->assertGreaterThanOrEqual($now, $createdOn->invoke($service, ['date' => '2024-03-15'], 'import'), 'only the stored format is taken');
+        foreach (['2024-02-31 09:30:00', '2024-01-01 25:00:00', '2023-02-29 00:00:00', '2024-13-01 00:00:00', '0000-00-00 00:00:00', '1969-12-31 23:59:59'] as $impossible) {
+            $this->assertGreaterThanOrEqual($now, $createdOn->invoke($service, ['date' => $impossible], 'import'), $impossible.' is no creation date');
+        }
+        $this->assertSame('2024-02-29 23:59:59', $createdOn->invoke($service, ['date' => '2024-02-29 23:59:59'], 'import'), 'a leap day is one');
+        $this->assertGreaterThanOrEqual($now, $createdOn->invoke($service, ['date' => '2024-03-15 09:30:00'], 'modal'), 'other ways of adding a to-do always use now');
+    }
+
     public function test_upsert_subtask_new_subtask_inherits_the_parent_sprint(): void
     {
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentSprint' => 99]);
