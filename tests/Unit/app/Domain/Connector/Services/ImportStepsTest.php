@@ -1,0 +1,214 @@
+<?php
+
+namespace Unit\app\Domain\Connector\Services;
+
+use Leantime\Domain\Connector\Exceptions\ImportStepException;
+use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
+use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportReview;
+use Leantime\Domain\Connector\Services\ImportSteps;
+use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\Connector\Services\ReviewFixes;
+use Leantime\Domain\CsvImport\Models\ImportTable;
+use Leantime\Domain\CsvImport\Services\Presets;
+use Leantime\Domain\Projects\Services\Projects;
+use Unit\TestCase;
+
+/**
+ * The import steps refuse pages built for another upload, entity or table, and say which step
+ * to start again from.
+ */
+class ImportStepsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    /**
+     * @param  array<string, mixed>  $integrations  Methods of the Integrations stub.
+     * @param  array<string, mixed>  $projects  Methods of the Projects stub.
+     */
+    private function steps(array $integrations = [], array $projects = []): ImportSteps
+    {
+        return new ImportSteps(
+            $this->make(Integrations::class, $integrations + [
+                'resolveImportEntity' => 'tickets',
+                'resolveProviderFields' => ['Title', 'Owner'],
+                'getAvailableEntities' => ['tickets' => ['name' => 'To-Dos']],
+                'getEntityFields' => [],
+                'getCachedImportToken' => 'token',
+            ]),
+            $this->make(Connector::class, [
+                'getEntityGuide' => [],
+                'getFieldMappings' => [],
+            ]),
+            $this->make(Projects::class, $projects + ['getAllProjects' => []]),
+            $this->make(ReviewFixes::class, ['fromRequest' => []]),
+            $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
+            $this->make(ImportReview::class, ['review' => [
+                'flags' => [],
+                'problems' => ['general' => [], 'fixable' => []],
+                'table' => [],
+                'fixChoices' => [],
+                'importedBefore' => [],
+                'importedBeforeMilestones' => [],
+                'beforeChoice' => '',
+                'structure' => [],
+                'undecided' => false,
+            ]]),
+        );
+    }
+
+    /**
+     * A provider with one upload ('upload-1') and one table.
+     */
+    private function provider(bool $currentUpload = true, ?ImportTable $table = null): object
+    {
+        $table ??= new ImportTable('csv', ['Title', 'Owner'], [['Title' => '', 'Owner' => 'Ann'], ['Title' => 'Second', 'Owner' => 'Bo']]);
+
+        return new FakeImportProvider($currentUpload, $table);
+    }
+
+    private function integration(int $id = 7): IntegrationModel
+    {
+        $integration = new IntegrationModel;
+        $integration->id = $id;
+
+        return $integration;
+    }
+
+    /**
+     * Runs a step and returns the exception it threw.
+     */
+    private function refusal(callable $step): ImportStepException
+    {
+        try {
+            $step();
+        } catch (ImportStepException $e) {
+            return $e;
+        }
+        $this->fail('The step went on instead of starting again.');
+    }
+
+    public function test_the_matching_step_shows_an_example_per_column_and_the_projects_by_name(): void
+    {
+        $page = $this->steps(projects: ['getAllProjects' => [['id' => 2, 'name' => 'beta'], ['id' => 1, 'name' => 'Alpha']]])
+            ->matchingStep([], $this->provider(), $this->integration());
+
+        $this->assertSame(['Title' => 'Second', 'Owner' => 'Ann'], $page['examples'], 'the first filled value of each column');
+        $this->assertSame(['Alpha', 'beta'], array_column($page['importProjects'], 'name'));
+        $this->assertSame('To-Dos', $page['entityName']);
+        $this->assertSame(['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner'], $page['importContext']);
+    }
+
+    public function test_a_matching_page_for_headings_the_table_no_longer_has_gets_a_fingerprint_no_table_has(): void
+    {
+        $page = $this->steps(['resolveProviderFields' => ['Old heading']])->matchingStep([], $this->provider(), $this->integration());
+
+        $this->assertSame('stale', $page['importContext']['importTable']);
+    }
+
+    public function test_a_replaced_file_starts_again_from_the_upload(): void
+    {
+        $e = $this->refusal(fn () => $this->steps()->matchingStep([], $this->provider(currentUpload: false), $this->integration()));
+
+        $this->assertSame('notification.import_file_replaced', $e->notificationKey);
+        $this->assertSame('connect', $e->restartStep);
+    }
+
+    public function test_no_entity_starts_again_with_the_same_integration(): void
+    {
+        $e = $this->refusal(fn () => $this->steps(['resolveImportEntity' => null])->matchingStep([], $this->provider(), $this->integration(9)));
+
+        $this->assertSame('notification.import_entity_not_set', $e->notificationKey);
+        $this->assertSame(9, $e->integrationId);
+    }
+
+    public function test_a_page_from_another_upload_checks_nothing(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $e = $this->refusal(fn () => $this->steps()->checkStep(['importUpload' => 'upload-0'], $this->provider(), $this->integration()));
+
+        $this->assertSame('notification.import_changed_in_other_tab', $e->notificationKey);
+    }
+
+    public function test_a_page_for_another_heading_row_goes_back_to_the_matching(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $e = $this->refusal(fn () => $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Other'], $this->provider(), $this->integration(5)));
+
+        $this->assertSame('notification.import_table_changed', $e->notificationKey);
+        $this->assertSame('fields', $e->restartStep);
+        $this->assertSame(5, $e->integrationId);
+    }
+
+    public function test_a_current_page_is_checked_and_keeps_only_the_matching_fields(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $page = $this->steps()->checkStep(
+            ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline', 'undoFix' => 'x', 'fixes' => []],
+            $this->provider(),
+            $this->integration()
+        );
+
+        $this->assertSame(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline'], $page['matchParams']);
+        $this->assertSame('token', $page['importToken']);
+    }
+
+    public function test_a_file_that_is_gone_starts_again_from_the_upload(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $gone = new FakeImportProvider(true, null);
+
+        $e = $this->refusal(fn () => $this->steps()->checkStep([], $gone, $this->integration()));
+
+        $this->assertSame('notification.import_file_gone', $e->notificationKey);
+    }
+
+    public function test_nothing_to_import_starts_again_from_the_upload(): void
+    {
+        $e = $this->refusal(fn () => $this->steps(['claimCachedImportPayload' => ['values' => [], 'fields' => [], 'entity' => 'tickets']])->importStep('used-token'));
+
+        $this->assertSame('notification.import_nothing_to_import', $e->notificationKey);
+        $this->assertSame('connect', $e->restartStep);
+    }
+}
+
+/**
+ * A provider with one upload ('upload-1') and the given table (null: the file is gone).
+ */
+class FakeImportProvider
+{
+    public function __construct(private bool $currentUpload, private ?ImportTable $table) {}
+
+    public function isCurrentUpload(int $integrationId): bool
+    {
+        return $this->currentUpload;
+    }
+
+    public function currentUploadId(): ?string
+    {
+        return 'upload-1';
+    }
+
+    public function currentTable(): ?ImportTable
+    {
+        return $this->table;
+    }
+
+    public function tableVersion(?ImportTable $table = null): ?string
+    {
+        $table ??= $this->table;
+
+        return $table === null ? null : 'v-'.implode(',', $table->headers);
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    public function geValues(): array
+    {
+        return $this->table->rows ?? [];
+    }
+}

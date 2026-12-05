@@ -1,0 +1,94 @@
+<?php
+
+namespace Leantime\Domain\Connector\Models;
+
+/**
+ * Outcome of one import run: how many rows were saved and which rows failed, and why.
+ *
+ * Row numbers are spreadsheet row numbers (the header is row 1, the first record row 2), so
+ * the person importing can find the row in their file.
+ */
+class ImportResult
+{
+    /** Rows that were saved. */
+    public int $imported = 0;
+
+    /** Of the saved rows, those that updated an existing item. */
+    public int $updated = 0;
+
+    /** Rows saved as milestones (a Jira epic imported as a milestone), not counted in $imported. */
+    public int $milestones = 0;
+
+    /** Sprints the import created for sprint names the projects didn't have yet. */
+    public int $sprints = 0;
+
+    /** @var array<int, array{row: int, message: string}> Rows that were not saved. */
+    public array $failures = [];
+
+    /** @var array<int, string> What plugins did with the import, for the Done page (see ItemsImported::addNote()). */
+    public array $notes = [];
+
+    /**
+     * Records a row that was saved.
+     *
+     * @param  bool  $update  Whether the row updated an existing item rather than adding one.
+     */
+    public function addImported(bool $update = false): void
+    {
+        $this->imported++;
+        if ($update) {
+            $this->updated++;
+        }
+    }
+
+    /**
+     * Records a row that was saved as a milestone (added or updated).
+     */
+    public function addMilestone(): void
+    {
+        $this->milestones++;
+    }
+
+    /**
+     * Records a sprint the import created.
+     */
+    public function addSprint(): void
+    {
+        $this->sprints++;
+    }
+
+    /**
+     * Records a row that was not saved.
+     *
+     * @param  int  $row  Spreadsheet row number (header = 1).
+     * @param  string  $message  Why the row was not saved, ready to show to the user.
+     */
+    public function addFailure(int $row, string $message): void
+    {
+        $this->failures[] = ['row' => $row, 'message' => $message];
+    }
+
+    /**
+     * Whether every row was saved.
+     */
+    public function isSuccessful(): bool
+    {
+        return $this->failures === [];
+    }
+
+    /**
+     * Number of rows that were saved: to-dos (or other items) and milestones.
+     */
+    public function savedCount(): int
+    {
+        return $this->imported + $this->milestones;
+    }
+
+    /**
+     * Number of rows that were not saved.
+     */
+    public function failedCount(): int
+    {
+        return count($this->failures);
+    }
+}

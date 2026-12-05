@@ -3,7 +3,10 @@
 namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Domain\Connector\Events\ImportFieldsFilter;
+use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
@@ -18,10 +21,13 @@ class Integrations
     /**
      * Initializes the service dependencies.
      */
-    public function __construct(IntegrationsRepo $integrationRepo, LeantimeEntities $leantimeEntities)
+    private ReviewedRows $reviewedRows;
+
+    public function __construct(IntegrationsRepo $integrationRepo, LeantimeEntities $leantimeEntities, ?ReviewedRows $reviewedRows = null)
     {
         $this->integrationRepo = $integrationRepo;
         $this->leantimeEntities = $leantimeEntities;
+        $this->reviewedRows = $reviewedRows ?? new ReviewedRows;
     }
 
     /**
@@ -128,7 +134,16 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function getEntityFields(string $entity): array
     {
-        return $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [];
+        // Plugins add their own fields here (see ImportFieldsFilter).
+        $fields = ImportFieldsFilter::dispatch(fields: $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [], entity: $entity);
+        $fields = is_array($fields) ? $fields : [];
+
+        // Only imports that hand plugin values back (ItemsImported) offer plugin fields.
+        if (! in_array($entity, ItemsImported::ENTITIES, true)) {
+            $fields = array_filter($fields, fn ($key) => ! str_starts_with((string) $key, ImportFieldsFilter::PLUGIN_PREFIX), ARRAY_FILTER_USE_KEY);
+        }
+
+        return $fields;
     }
 
     /**
@@ -148,8 +163,12 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function resolveImportEntity(array $request, IntegrationModel $currentIntegration): ?string
     {
-        if (isset($request['leantimeEntities'])) {
-            $entity = $request['leantimeEntities'];
+        if (array_key_exists('leantimeEntities', $request)) {
+            // Asked on this request: nothing chosen (or something unknown) is no choice.
+            $entity = (string) $request['leantimeEntities'];
+            if (! array_key_exists($entity, $this->getAvailableEntities())) {
+                return null;
+            }
             session(['currentImportEntity' => $entity]);
         } elseif (session()->exists('currentImportEntity') && session('currentImportEntity') != '') {
             $entity = session('currentImportEntity');
@@ -180,6 +199,12 @@ class Integrations
     public function resolveProviderFields(IntegrationModel $currentIntegration, object $provider): array
     {
         if (isset($currentIntegration->fields) && $currentIntegration->fields != '') {
+            // Stored as a JSON list (headings may contain commas), or comma-separated by older uploads.
+            $decoded = json_decode((string) $currentIntegration->fields, true);
+            if (is_array($decoded)) {
+                return array_values(array_map('strval', $decoded));
+            }
+
             return explode(',', $currentIntegration->fields);
         }
 
@@ -187,21 +212,77 @@ class Integrations
     }
 
     /**
-     * Reads the cached, serialized import payload (fields + values) from the session.
-     *
-     * Pairs with Connector::cacheSerializedFieldValues() which writes the keys.
-     * Uses safe_unserialize() to avoid object injection.
+     * Reads the rows the last review stored (see ReviewedRows), without claiming them.
      *
      * @api
      *
-     * @return array{values: array, fields: array} The decoded values and field mappings
+     * @return array{values: array, fields: array, entity: string} The rows, mappings and entity.
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function getCachedImportPayload(): array
     {
-        return [
-            'values' => safe_unserialize(session('serValues'), []),
-            'fields' => safe_unserialize(session('serFields'), []),
-        ];
+        return $this->reviewedRows->load();
+    }
+
+    /**
+     * The token of the rows the last review stored, for the review page's Confirm form.
+     *
+     * @api
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function getCachedImportToken(): string
+    {
+        return $this->reviewedRows->token();
+    }
+
+    /**
+     * Hands out the reviewed import payload once, to the Confirm of the review that stored it.
+     *
+     * The review step stores a token with the rows and puts it in its Confirm form. The rows
+     * are handed out only when the submitted token matches, so a Confirm from an older review
+     * (another tab reviewed something else since) imports nothing. The first request to claim
+     * the token gets the rows; any other (a double click, a reload, a parallel request) gets
+     * nothing, even when it read the stored rows before the first one removed them, because
+     * the claim is an atomic cache add. The claim leaves the session alone, so a review that
+     * another tab stored meanwhile can still be confirmed.
+     *
+     * @api
+     *
+     * @param  string  $token  The token the Confirm form submitted.
+     * @return array{values: array, fields: array, entity: string} The rows, their mappings and
+     *                                                             the reviewed entity; empty when
+     *                                                             there is nothing to import.
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function claimCachedImportPayload(string $token): array
+    {
+        $nothing = ['values' => [], 'fields' => [], 'entity' => ''];
+        $payload = $this->getCachedImportPayload();
+        $storedToken = $this->getCachedImportToken();
+
+        if ($storedToken === '' || ! hash_equals($storedToken, $token) || empty($payload['values']) || empty($payload['fields'])) {
+            return $nothing;
+        }
+
+        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->addDay())) {
+            return $nothing;
+        }
+
+        // Only this review's file: clearing the session too would also clear a review another
+        // tab stored meanwhile (see ReviewedRows::discard()).
+        $this->reviewedRows->discard($storedToken);
+
+        return $payload;
+    }
+
+    /**
+     * Clears the cached import payload and its token.
+     *
+     * @api
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function forgetCachedImportPayload(): void
+    {
+        $this->reviewedRows->forget();
     }
 }

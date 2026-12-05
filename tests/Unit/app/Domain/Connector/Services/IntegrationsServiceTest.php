@@ -6,6 +6,7 @@ use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
 use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\Connector\Services\ReviewedRows;
 use Unit\TestCase;
 
 /**
@@ -155,28 +156,67 @@ class IntegrationsServiceTest extends TestCase
         $this->assertFalse($patched, 'No record should be patched when the entity cannot be resolved');
     }
 
-    public function test_get_cached_import_payload_decodes_session_serialized_data(): void
+    public function test_get_cached_import_payload_reads_the_reviewed_rows(): void
     {
         $fields = [['sourceField' => 'a', 'leantimeField' => 'headline']];
         $values = [['a' => 'Hello']];
 
-        session(['serFields' => serialize($fields)]);
-        session(['serValues' => serialize($values)]);
+        (new ReviewedRows)->store($fields, $values, 'tickets');
 
         $payload = $this->makeService()->getCachedImportPayload();
 
         $this->assertSame($fields, $payload['fields']);
         $this->assertSame($values, $payload['values']);
+        $this->assertSame('tickets', $payload['entity']);
+        $this->assertNull(session('serValues'), 'the rows are kept in a file, not in the session');
     }
 
     public function test_get_cached_import_payload_defaults_to_empty_arrays(): void
     {
-        session()->forget('serFields');
-        session()->forget('serValues');
+        (new ReviewedRows)->forget();
 
         $payload = $this->makeService()->getCachedImportPayload();
 
         $this->assertSame([], $payload['fields']);
         $this->assertSame([], $payload['values']);
+    }
+
+    public function test_plugins_add_their_own_fields_for_an_entity(): void
+    {
+        \Leantime\Core\Events\EventDispatcher::add_filter_listener(
+            \Leantime\Domain\Connector\Events\ImportFieldsFilter::class,
+            fn (array $fields, \Leantime\Domain\Connector\Events\ImportFieldsFilter $filter) => $filter->entity === 'tickets'
+                ? $fields + ['plugin:CustomFields:12' => ['name' => 'Budget code (custom field)']]
+                : $fields
+        );
+
+        $this->assertSame('Budget code (custom field)', $this->makeService()->getEntityFields('tickets')['plugin:CustomFields:12']['name'] ?? null);
+        $this->assertArrayNotHasKey('plugin:CustomFields:12', $this->makeService()->getEntityFields('projects'));
+    }
+
+    public function test_plugin_fields_are_offered_only_where_the_plugin_gets_their_values(): void
+    {
+        // Listeners stay registered for the rest of the run: this one only acts during this test.
+        $active = true;
+        \Leantime\Core\Events\EventDispatcher::add_filter_listener(
+            \Leantime\Domain\Connector\Events\ImportFieldsFilter::class,
+            function (array $fields) use (&$active) {
+                return $active ? $fields + ['plugin:Everywhere:1' => ['name' => 'Everywhere']] : $fields;
+            }
+        );
+
+        try {
+            $service = $this->makeService();
+            foreach (['tickets', 'milestones'] as $entity) {
+                $this->assertArrayHasKey('plugin:Everywhere:1', $service->getEntityFields($entity), $entity.' hands plugin values back');
+            }
+            foreach (['projects', 'users', 'ideas', 'goals'] as $entity) {
+                $fields = $service->getEntityFields($entity);
+                $this->assertArrayNotHasKey('plugin:Everywhere:1', $fields, $entity.' would drop the values');
+                $this->assertNotSame([], $fields, $entity.' keeps its own fields');
+            }
+        } finally {
+            $active = false;
+        }
     }
 }

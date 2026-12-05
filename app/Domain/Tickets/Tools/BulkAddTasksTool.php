@@ -9,6 +9,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -42,7 +43,8 @@ class BulkAddTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds multiple task in a single operation. Expects an array of task data where each element contains the same fields as addTicket. Required fields for each ticket: headline, projectId. Optional fields: description, editorId, userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
+        return 'Adds several tasks in one operation. Use this whenever you add more than one task, and put all of them in one call: the project team then gets one summary ("Ada added 20 open to-dos to Website Redesign") instead of a notification per task. '.
+            'Expects an array of task data where each element contains the same fields as addTicket. Required fields for each ticket: headline, projectId. Optional fields: description, editorId, userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
             ' The assignee (editorId) must be on the project team: pick one with getUsersAssignedToProject.';
     }
 
@@ -64,6 +66,16 @@ class BulkAddTasksTool extends Tool
      * Handle the tool request.
      */
     public function handle(Request $request): Response
+    {
+        // One summary per project for the batch ("Ada added 20 open to-dos to …"), not a
+        // notification per to-do. Only this call is held; nothing else changes.
+        return (new BulkNotifications)->hold(fn () => $this->addTasks($request), BulkNotifications::ADDED);
+    }
+
+    /**
+     * Adds the tasks of the request and says how it went.
+     */
+    private function addTasks(Request $request): Response
     {
         $arguments = $request->all();
 
