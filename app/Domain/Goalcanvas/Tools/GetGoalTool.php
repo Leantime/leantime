@@ -83,6 +83,8 @@ class GetGoalTool extends Tool
             'startDate' => $goal['startDate'],
             'endDate' => $goal['endDate'],
             'milestones' => $milestones !== [] ? Str::sanitizeForLLM(implode('; ', $milestones)) : 'None',
+            'parentGoalId' => (int) ($goal['kpi'] ?? 0) ?: 'None',
+            'childLinking' => Str::sanitizeForLLM((string) ($goal['setting'] ?? '')) ?: 'None',
             'author' => $goal['authorFirstname'].' '.$goal['authorLastname'],
             'created' => $goal['created'],
         ];

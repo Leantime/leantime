@@ -49,6 +49,11 @@ class EditGoalTool extends Tool
                 ->description('Updated type of metric (e.g., "percent", "currency", "number").'),
             'status' => $schema->string()
                 ->description('Updated status of the goal (e.g., "status_ontrack", "status_atrisk", "status_miss").'),
+            'parentGoalId' => $schema->integer()
+                ->description(GoalLinkArguments::PARENT_GOAL_DESCRIPTION.' Use 0 to remove the link.'),
+            'childLinking' => $schema->string()
+                ->enum(['linkonly', 'linkAndReport', 'nolink'])
+                ->description(GoalLinkArguments::CHILD_LINKING_DESCRIPTION),
         ];
     }
 
@@ -92,11 +97,24 @@ class EditGoalTool extends Tool
             }
         }
 
-        if ($params === []) {
-            return Response::error('Provide at least one field to update.');
-        }
-
         try {
+            $link = GoalLinkArguments::columns($arguments, $this->goalcanvasService, function () use ($id): int {
+                $goal = $this->goalcanvasService->getGoalItem($id);
+                if (! is_array($goal)) {
+                    throw new AuthorizationException;
+                }
+
+                return (int) $goal['projectId'];
+            });
+            if (is_string($link)) {
+                return Response::error($link);
+            }
+            $params += $link;
+
+            if ($params === []) {
+                return Response::error('Provide at least one field to update.');
+            }
+
             $updated = $this->goalcanvasService->patchGoalItem($id, $params);
         } catch (AuthorizationException) {
             // Unknown, foreign, or unauthorized goal id — one message for all three, so the
