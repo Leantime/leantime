@@ -531,7 +531,7 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertSame([], $flags);
-        $this->assertSame('tickets', session('serImportEntity'));
+        $this->assertSame('tickets', (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['entity'], 'the entity is stored with the rows');
         $this->assertNotEmpty(session('serImportToken'));
     }
 
