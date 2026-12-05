@@ -7,12 +7,18 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Leantime\Core\Auth\Permissions\CallsService;
+use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Create a structured day plan with appropriate events and breaks.
  */
+#[CallsService(Calendar::class, 'getCalendar')]
+#[CallsService(Tickets::class, 'getScheduledTasks')]
+#[CallsService(Tickets::class, 'getTicket')]
+#[CallsService(Calendar::class, 'addEvent', checkedInTool: true)]
 class ScheduleDayTool extends Tool
 {
     public function __construct(
@@ -127,6 +133,11 @@ class ScheduleDayTool extends Tool
             }
 
             return Response::text("Day scheduling completed for {$date}.\n\nTask scheduling: Success: {$successCount}, Failed: {$failureCount}");
+        }
+
+        // Only creating events needs calendar.create; scheduling existing to-dos above doesn't.
+        if (! app(ToolPermissions::class)->allows($this->calendarService, 'addEvent')) {
+            return Response::error("You don't have permission to do this. Ask an administrator if you need it.");
         }
 
         $scheduledEvents = $this->scheduleItemsInSlots($availableSlots, $events);

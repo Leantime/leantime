@@ -8,12 +8,14 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Comments\Services\Comments;
 
 /**
  * Poll for all comments across the account.
  */
 #[IsReadOnly]
+#[CallsService(Comments::class, 'pollComments')]
 class PollCommentsTool extends Tool
 {
     public function __construct(

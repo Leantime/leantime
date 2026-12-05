@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Tickets\Support\TicketFormatter;
 
@@ -14,6 +15,7 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
  * Get a single task by ID.
  */
 #[IsReadOnly]
+#[CallsService(Tickets::class, 'getTicket')]
 class GetTaskTool extends Tool
 {
     public function __construct(

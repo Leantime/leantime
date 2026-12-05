@@ -3,7 +3,10 @@
 namespace Unit\app\Domain\Projects\Tools;
 
 use Laravel\Mcp\Request;
+use Leantime\Core\Auth\Permissions\PermissionEnforcer;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Auth\Permissions\ToolPermissions;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\AddUserToProjectTool;
 use Leantime\Domain\Projects\Tools\RemoveUserFromProjectTool;
@@ -17,6 +20,26 @@ use Unit\TestCase;
 class ProjectTeamToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests are about the tool; the permission gate itself is stubbed open here.
+        $this->allowServiceCalls(true);
+    }
+
+    /** Stubs the permission check every guarded service call runs first. */
+    private function allowServiceCalls(bool $allowed): void
+    {
+        app()->instance(PermissionEnforcer::class, $this->make(PermissionEnforcer::class, [
+            'enforce' => function () use ($allowed) {
+                if (! $allowed) {
+                    throw new AuthorizationException;
+                }
+            },
+        ]));
+    }
 
     private function permissions(bool $allowed): PermissionService
     {
@@ -112,5 +135,19 @@ class ProjectTeamToolsTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertStringContainsString('not active', (string) $result->content());
+    }
+
+    public function test_the_mcp_server_refuses_both_tools_when_the_permission_check_fails(): void
+    {
+        $this->allowServiceCalls(false);
+
+        foreach ([AddUserToProjectTool::class, RemoveUserFromProjectTool::class] as $tool) {
+            try {
+                app(ToolPermissions::class)->authorize($tool, ['userId' => 2, 'projectId' => 9]);
+                $this->fail($tool.' was allowed.');
+            } catch (AuthorizationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 }

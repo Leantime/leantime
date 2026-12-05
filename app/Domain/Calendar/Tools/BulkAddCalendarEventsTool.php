@@ -10,12 +10,14 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Add multiple calendar events in a single operation.
  */
 #[IsDestructive(false)]
+#[CallsService(Calendar::class, 'addEvent')]
 class BulkAddCalendarEventsTool extends Tool
 {
     public function __construct(
