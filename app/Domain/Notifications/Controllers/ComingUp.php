@@ -38,6 +38,6 @@ class ComingUp extends Controller
         $this->tpl->assign('summaryOn', $settings['summary'] && $settings['workspaceEnabled']);
         $this->tpl->assign('summaryTime', ReminderSettings::formatTime($settings['summaryTime'], $this->settings->timeFormat((int) session('userdata.id'))));
 
-        return $this->tpl->displayPartial('reminders.comingUp');
+        return $this->tpl->displayPartial('notifications.comingUp');
     }
 }
