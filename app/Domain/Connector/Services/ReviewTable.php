@@ -258,12 +258,16 @@ class ReviewTable
                     return $cell;
                 }
                 // Shown as it is saved (see Tickets::createdOn()): an update keeps its own creation
-                // date, and a new one can't be created in the future, so it gets today's.
+                // date, and a new one can't be created in the future or before 1970 (UTC), so it
+                // gets today's.
                 if ($isUpdate) {
                     return ['value' => $this->language->__('text.import_value_keeps'), 'note' => sprintf($this->language->__('text.import_note_in_file'), $inFile), 'muted' => true] + $cell;
                 }
                 if ($created->greaterThan(dtHelper()->userNow())) {
                     return ['value' => dtHelper()->userNow()->formatDateForUser(), 'note' => sprintf($this->language->__('text.import_note_created_future'), $inFile)] + $cell;
+                }
+                if ($created->formatDateTimeForDb() < '1970-01-01 00:00:00') {
+                    return ['value' => dtHelper()->userNow()->formatDateForUser(), 'note' => sprintf($this->language->__('text.import_note_created_before_1970'), $inFile)] + $cell;
                 }
 
                 $shown = $created->formatDateForUser();
