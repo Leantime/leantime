@@ -257,7 +257,7 @@ class ReviewTable
                     return $cell;
                 }
                 try {
-                    $created = dtHelper()->parseUserDateTime($read);
+                    $created = (new ImportDates)->parse($read);
                 } catch (\Exception $e) {
                     return $cell;
                 }
@@ -285,7 +285,7 @@ class ReviewTable
                     return $cell;
                 }
                 try {
-                    $date = dtHelper()->parseUserDateTime($read);
+                    $date = (new ImportDates)->parse($read);
                 } catch (\Exception $e) {
                     return $cell;
                 }

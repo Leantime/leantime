@@ -829,7 +829,7 @@ class Connector
                     continue;
                 }
                 try {
-                    return dtHelper()->parseUserDateTime($cell);
+                    return $this->parseImportDate($cell);
                 } catch (\Exception) {
                     continue;
                 }
@@ -1231,7 +1231,7 @@ class Connector
             unset($ticket['date']);
             if ($created !== '') {
                 try {
-                    $ticket['date'] = dtHelper()->parseUserDateTime($created)->formatDateTimeForDb();
+                    $ticket['date'] = $this->parseImportDate($created)->formatDateTimeForDb();
                 } catch (\Exception) {
                     // The check step flags a date it can't read; the import day is used.
                 }
@@ -1239,7 +1239,7 @@ class Connector
 
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
-                    $ticket['dateToFinish'] = dtHelper()->parseUserDateTime(trim((string) $ticket['dateToFinish']))->formatDateForUser();
+                    $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();
                 } catch (\Exception $e) {
                     $ticket['dateToFinish'] = '';
                 }
@@ -1441,7 +1441,7 @@ class Connector
                     continue;
                 }
                 try {
-                    return dtHelper()->parseUserDateTime($cell);
+                    return $this->parseImportDate($cell);
                 } catch (\Exception) {
                     continue;
                 }
@@ -2061,7 +2061,7 @@ class Connector
                     continue;
                 }
                 try {
-                    dtHelper()->parseUserDateTime($value);
+                    $this->parseImportDate($value);
                 } catch (\Exception $e) {
                     // Another tool's format (Jira's 01/Dec/26 9:00 AM) becomes a standard date and time.
                     $exported = self::exportDate($value);
@@ -2187,7 +2187,7 @@ class Connector
         }
 
         try {
-            $date = dtHelper()->parseUserDateTime($value);
+            $date = $this->parseImportDate($value);
         } catch (\Exception $e) {
             return null;
         }
@@ -2196,6 +2196,16 @@ class Connector
         $hasTime = preg_match('/\d{1,2}:\d{2}|\d{8}T\d{4}/i', $value) === 1;
 
         return $hasTime ? $date : $date->formatDateForUser();
+    }
+
+    /**
+     * Reads a date or time from the file (see ImportDates::parse()).
+     *
+     * @throws \Exception When the value isn't a date.
+     */
+    private function parseImportDate(string $value): CarbonImmutable
+    {
+        return (new ImportDates)->parse($value);
     }
 
     /**
