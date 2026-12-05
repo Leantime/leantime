@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
@@ -11,6 +12,9 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 
 class Integrations
 {
+    /** Seconds a passed review can be confirmed in; after that the file is checked again. */
+    public const REVIEW_LIFETIME = 86400;
+
     private IntegrationsRepo $integrationRepo;
 
     private LeantimeEntities $leantimeEntities;
@@ -203,5 +207,86 @@ class Integrations
             'values' => safe_unserialize(session('serValues'), []),
             'fields' => safe_unserialize(session('serFields'), []),
         ];
+    }
+
+    /**
+     * The token of the rows the last review stored, for the review page's Confirm form.
+     *
+     * @api
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function getCachedImportToken(): string
+    {
+        return (string) session('serImportToken', '');
+    }
+
+    /**
+     * Hands out the reviewed import payload once, to the Confirm of the review that stored it.
+     *
+     * The review step stores a token with the rows and puts it in its Confirm form. The rows
+     * are handed out only when the submitted token matches, so a Confirm from an older review
+     * (another tab reviewed something else since) imports nothing. The first request to claim
+     * the token gets the rows; any other (a double click, a reload, a parallel request) gets
+     * nothing, even when it read the same session, because the claim is an atomic cache add.
+     * The session itself isn't cleared, so a review another tab stored meanwhile survives.
+     *
+     * @api
+     *
+     * @param  string  $token  The token the Confirm form submitted.
+     * @return array{values: array, fields: array, entity: string} The rows, their mappings and
+     *                                                             the reviewed entity; empty when
+     *                                                             there is nothing to import.
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function claimCachedImportPayload(string $token): array
+    {
+        $nothing = ['values' => [], 'fields' => [], 'entity' => ''];
+        $payload = $this->getCachedImportPayload();
+        $storedToken = $this->getCachedImportToken();
+
+        if ($storedToken === '' || ! hash_equals($storedToken, $token) || empty($payload['values']) || empty($payload['fields'])) {
+            return $nothing;
+        }
+
+        // A review is confirmed within its lifetime or not at all. The claim marker is kept an
+        // hour past that deadline, so it can't expire while the review could still be claimed.
+        $expires = $this->tokenDeadline($storedToken);
+        if ($expires === null || $expires <= now()->getTimestamp()) {
+            return $nothing;
+        }
+
+        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->setTimestamp($expires)->addHour())) {
+            return $nothing;
+        }
+
+        $payload['entity'] = (string) session('serImportEntity', '');
+
+        // The session is left alone: the claim above already makes this review's token useless,
+        // and clearing the shared session keys would also clear a review another tab stored
+        // while this import ran.
+
+        return $payload;
+    }
+
+    /**
+     * The deadline a review token carries (its part after the last dot, a Unix timestamp), or
+     * null for a token without one.
+     */
+    private function tokenDeadline(string $token): ?int
+    {
+        $deadline = substr((string) strrchr($token, '.'), 1);
+
+        return ctype_digit($deadline) ? (int) $deadline : null;
+    }
+
+    /**
+     * Clears the cached import payload and its token.
+     *
+     * @api
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function forgetCachedImportPayload(): void
+    {
+        session()->forget(['serValues', 'serFields', 'serImportEntity', 'serImportToken']);
     }
 }
