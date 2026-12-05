@@ -8,17 +8,16 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 
 /**
  * Get all goals for a project.
  */
 #[IsReadOnly]
+#[CallsService(Goalcanvas::class, 'pollGoals')]
 class GetAllGoalsTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Goalcanvas $goalcanvasService,
     ) {}
@@ -61,10 +60,6 @@ class GetAllGoalsTool extends Tool
 
         $projectId = (int) ($arguments['projectId'] ?? 0);
         $boardId = ($arguments['boardId'] ?? null);
-
-        if ($denied = $this->permissionDenied($this->goalcanvasService, 'pollGoals', ['projectId' => $projectId])) {
-            return $denied;
-        }
 
         $goals = $this->goalcanvasService->pollGoals($projectId, $boardId);
 

@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Goalcanvas\Tools;
 
 use Laravel\Mcp\Request;
 use Leantime\Core\Auth\Permissions\PermissionEnforcer;
+use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 use Leantime\Domain\Goalcanvas\Tools\GetParentKPIsTool;
@@ -64,19 +65,11 @@ class GetParentKPIsToolTest extends TestCase
         $this->assertStringContainsString('Revenue', (string) $result->content());
     }
 
-    public function test_refuses_when_the_permission_check_fails(): void
+    public function test_the_mcp_server_refuses_the_call_when_the_permission_check_fails(): void
     {
         $this->allowServiceCalls(false);
-        $goalcanvas = $this->make(Goalcanvas::class, [
-            'getParentKPIs' => function () {
-                throw new \RuntimeException('must not read KPIs without permission');
-            },
-        ]);
-        $projects = $this->make(Projects::class, ['getProject' => fn () => ['id' => 9]]);
 
-        $result = (new GetParentKPIsTool($goalcanvas, $projects))->handle(new Request(['projectId' => 9]));
-
-        $this->assertTrue($result->isError());
-        $this->assertStringContainsString("don't have permission", (string) $result->content());
+        $this->expectException(AuthorizationException::class);
+        app(ToolPermissions::class)->authorize(GetParentKPIsTool::class, ['projectId' => 9]);
     }
 }

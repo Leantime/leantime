@@ -6,16 +6,16 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
  * Stop a running timer.
  */
+#[CallsService(Timesheets::class, 'punchOut')]
+#[CallsService(Timesheets::class, 'stopActiveTimer')]
 class StopTimerTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Timesheets $timesheetsService,
     ) {}
@@ -54,14 +54,6 @@ class StopTimerTool extends Tool
         $arguments = $request->all();
 
         $ticketId = ($arguments['ticketId'] ?? null);
-
-        if ($denied = $this->permissionDenied($this->timesheetsService, 'punchOut')) {
-            return $denied;
-        }
-
-        if ($denied = $this->permissionDenied($this->timesheetsService, 'stopActiveTimer')) {
-            return $denied;
-        }
 
         if ($ticketId !== null && (int) $ticketId > 0) {
             $this->timesheetsService->punchOut((int) $ticketId);

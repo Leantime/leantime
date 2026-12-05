@@ -8,17 +8,16 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Get status labels across all projects for a user.
  */
 #[IsReadOnly]
+#[CallsService(Tickets::class, 'getAllStatusLabelsByUserId')]
 class GetAllStatusLabelsByUserIdTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -71,10 +70,6 @@ class GetAllStatusLabelsByUserIdTool extends Tool
         $userId = (int) ($arguments['userId'] ?? 0);
         if ($userId === 0) {
             $userId = session('userdata.id');
-        }
-
-        if ($denied = $this->permissionDenied($this->ticketsService, 'getAllStatusLabelsByUserId')) {
-            return $denied;
         }
 
         $status = $this->ticketsService->getAllStatusLabelsByUserId($userId);

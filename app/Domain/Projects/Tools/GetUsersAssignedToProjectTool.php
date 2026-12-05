@@ -8,17 +8,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Gets all users assigned to a specific project.
  */
 #[IsReadOnly]
+#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
+#[CallsService(Projects::class, 'getUsersAssignedToProject')]
 class GetUsersAssignedToProjectTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Projects $projectService,
     ) {}
@@ -64,20 +64,8 @@ class GetUsersAssignedToProjectTool extends Tool
 
         // Only for a project the caller can view: getProject() returns false otherwise, so a
         // foreign project id must not expose its member list (names, emails, roles).
-        if ($projectId <= 0) {
+        if ($projectId <= 0 || ! $this->projectService->getProject($projectId)) {
             return Response::error("Project {$projectId} was not found or you do not have access to it.");
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
-            return $denied;
-        }
-
-        if (! $this->projectService->getProject($projectId)) {
-            return Response::error("Project {$projectId} was not found or you do not have access to it.");
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'getUsersAssignedToProject', ['projectId' => $projectId])) {
-            return $denied;
         }
 
         $users = $this->projectService->getUsersAssignedToProject($projectId, $teamOnly);

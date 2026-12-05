@@ -7,17 +7,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Search for milestones in a project.
  */
 #[IsReadOnly]
+#[CallsService(Tickets::class, 'getAllMilestones')]
+#[CallsService(Tickets::class, 'getMilestoneProgress')]
 class FindMilestonesTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -68,14 +68,6 @@ class FindMilestonesTool extends Tool
         $arguments = $request->all();
 
         $projectId = (int) ($arguments['projectId'] ?? 0);
-        if ($denied = $this->permissionDenied($this->ticketsService, 'getAllMilestones')) {
-            return $denied;
-        }
-
-        if ($denied = $this->permissionDenied($this->ticketsService, 'getMilestoneProgress')) {
-            return $denied;
-        }
-
         $milestones = $this->ticketsService->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone']);
 
         $results = "## MILESTONES \n";

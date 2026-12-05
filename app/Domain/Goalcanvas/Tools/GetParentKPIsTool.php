@@ -8,7 +8,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -16,10 +16,10 @@ use Leantime\Domain\Projects\Services\Projects;
  * Get all available parent KPIs (goals) that can be linked to other goals.
  */
 #[IsReadOnly]
+#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
+#[CallsService(Goalcanvas::class, 'getParentKPIs')]
 class GetParentKPIsTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Goalcanvas $goalcanvasService,
         private Projects $projectService,
@@ -63,20 +63,8 @@ class GetParentKPIsTool extends Tool
 
         // Only for a project the caller can view: getProject() returns false otherwise, so a
         // foreign project id must not expose its KPIs.
-        if ($projectId <= 0) {
+        if ($projectId <= 0 || ! $this->projectService->getProject($projectId)) {
             return Response::error("Project {$projectId} was not found or you do not have access to it.");
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
-            return $denied;
-        }
-
-        if (! $this->projectService->getProject($projectId)) {
-            return Response::error("Project {$projectId} was not found or you do not have access to it.");
-        }
-
-        if ($denied = $this->permissionDenied($this->goalcanvasService, 'getParentKPIs', ['projectId' => $projectId])) {
-            return $denied;
         }
 
         $parentKPIs = $this->goalcanvasService->getParentKPIs($projectId);

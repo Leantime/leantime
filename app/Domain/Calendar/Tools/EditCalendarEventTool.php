@@ -7,17 +7,16 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Edit an existing calendar event.
  */
 #[IsIdempotent]
+#[CallsService(Calendar::class, 'editEvent')]
 class EditCalendarEventTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -66,10 +65,6 @@ class EditCalendarEventTool extends Tool
     public function handle(Request $request): Response
     {
         $arguments = $request->all();
-
-        if ($denied = $this->permissionDenied($this->calendarService, 'editEvent')) {
-            return $denied;
-        }
 
         $result = $this->calendarService->editEvent([
             'id' => (int) ($arguments['id'] ?? 0),

@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Projects\Tools;
 use Laravel\Mcp\Request;
 use Leantime\Core\Auth\Permissions\PermissionEnforcer;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\AddUserToProjectTool;
@@ -136,16 +137,17 @@ class ProjectTeamToolsTest extends TestCase
         $this->assertStringContainsString('not active', (string) $result->content());
     }
 
-    public function test_both_tools_refuse_when_the_service_permission_check_fails(): void
+    public function test_the_mcp_server_refuses_both_tools_when_the_permission_check_fails(): void
     {
         $this->allowServiceCalls(false);
-        $request = new Request(['userId' => 2, 'projectId' => 9]);
 
-        $add = (new AddUserToProjectTool($this->projects(true, true), $this->permissions(true), $this->users()))->handle($request);
-        $remove = (new RemoveUserFromProjectTool($this->projects(true, true), $this->permissions(true), $this->users()))->handle($request);
-
-        $this->assertTrue($add->isError());
-        $this->assertTrue($remove->isError());
-        $this->assertStringContainsString("don't have permission", (string) $add->content());
+        foreach ([AddUserToProjectTool::class, RemoveUserFromProjectTool::class] as $tool) {
+            try {
+                app(ToolPermissions::class)->authorize($tool, ['userId' => 2, 'projectId' => 9]);
+                $this->fail($tool.' was allowed.');
+            } catch (AuthorizationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 }

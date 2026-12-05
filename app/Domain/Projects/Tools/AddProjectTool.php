@@ -7,7 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -15,10 +15,9 @@ use Leantime\Domain\Projects\Services\Projects;
  * Creates a new project with the specified details.
  */
 #[IsDestructive(false)]
+#[CallsService(Projects::class, 'addProject')]
 class AddProjectTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Projects $projectService,
         private Modulemanager $moduleManager,
@@ -84,10 +83,6 @@ class AddProjectTool extends Tool
         $parent = ($arguments['parent'] ?? null);
         if ($parent && $this->moduleManager->isModuleAvailable('pgmPro')) {
             $values['parent'] = $parent;
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'addProject')) {
-            return $denied;
         }
 
         $projectId = $this->projectService->addProject($values);

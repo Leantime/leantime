@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Projects\Tools;
 
 use Laravel\Mcp\Request;
 use Leantime\Core\Auth\Permissions\PermissionEnforcer;
+use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\GetUsersAssignedToProjectTool;
@@ -64,19 +65,11 @@ class GetUsersAssignedToProjectToolTest extends TestCase
         $this->assertStringContainsString('a@b.c', (string) $result->content());
     }
 
-    public function test_refuses_when_the_permission_check_fails(): void
+    public function test_the_mcp_server_refuses_the_call_when_the_permission_check_fails(): void
     {
         $this->allowServiceCalls(false);
-        $projects = $this->make(Projects::class, [
-            'getProject' => fn () => ['id' => 9],
-            'getUsersAssignedToProject' => function () {
-                throw new \RuntimeException('must not list members without permission');
-            },
-        ]);
 
-        $result = (new GetUsersAssignedToProjectTool($projects))->handle(new Request(['projectId' => 9]));
-
-        $this->assertTrue($result->isError());
-        $this->assertStringContainsString("don't have permission", (string) $result->content());
+        $this->expectException(AuthorizationException::class);
+        app(ToolPermissions::class)->authorize(GetUsersAssignedToProjectTool::class, ['projectId' => 9]);
     }
 }

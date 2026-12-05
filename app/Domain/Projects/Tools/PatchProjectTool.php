@@ -7,7 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -15,10 +15,10 @@ use Leantime\Domain\Projects\Services\Projects;
  * Updates specific fields of an existing project.
  */
 #[IsIdempotent]
+#[CallsService(Projects::class, 'getProject')]
+#[CallsService(Projects::class, 'patch')]
 class PatchProjectTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Projects $projectService,
         private Modulemanager $moduleManager,
@@ -64,14 +64,6 @@ class PatchProjectTool extends Tool
         $id = (int) ($arguments['id'] ?? 0);
         $params = ($arguments['params'] ?? null);
 
-        if ($id <= 0) {
-            return Response::error('Project not found.');
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $id])) {
-            return $denied;
-        }
-
         // Get current project to ensure it exists
         $currentProject = $this->projectService->getProject($id);
         if (! $currentProject) {
@@ -90,10 +82,6 @@ class PatchProjectTool extends Tool
         // Handle parent field if PgmPro plugin is active
         if (isset($params['parent']) && ! $this->moduleManager->isModuleAvailable('pgmPro')) {
             unset($params['parent']);
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'patch')) {
-            return $denied;
         }
 
         $result = $this->projectService->patch($id, $params);

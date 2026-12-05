@@ -8,7 +8,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
+use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -16,10 +17,9 @@ use Leantime\Domain\Projects\Services\Projects;
  * Gets all projects the current user has access to with comprehensive progress information.
  */
 #[IsReadOnly]
+#[CallsService(Projects::class, 'getProjectProgress', checkedInTool: true)]
 class GetAllProjectsTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Projects $projectService,
         private Comments $commentsService,
@@ -84,7 +84,7 @@ class GetAllProjectsTool extends Tool
             ];
 
             // Add detailed progress information if requested, for projects the user may see it for
-            if ($includeProgressDetails && $this->permissionDenied($this->projectService, 'getProjectProgress', ['projectId' => $project['id']]) === null) {
+            if ($includeProgressDetails && app(ToolPermissions::class)->allows($this->projectService, 'getProjectProgress', ['projectId' => $project['id']])) {
                 try {
                     $progress = $this->projectService->getProjectProgress($project['id']);
                     $projectComments = $this->commentsService->getComments('project', $project['id'], 1);

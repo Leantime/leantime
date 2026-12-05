@@ -7,7 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\EnforcesServicePermissions;
+use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -15,10 +15,9 @@ use Leantime\Domain\Projects\Services\Projects;
  * Add a project status update with a red/yellow/green indicator.
  */
 #[IsDestructive(false)]
+#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
 class AddProjectStatusUpdateTool extends Tool
 {
-    use EnforcesServicePermissions;
-
     public function __construct(
         private Comments $commentsService,
         private Projects $projectService,
@@ -69,10 +68,6 @@ class AddProjectStatusUpdateTool extends Tool
 
         if (! in_array($status, ['green', 'yellow', 'red'])) {
             return Response::error("Invalid status value. Must be 'green', 'yellow', or 'red'.");
-        }
-
-        if ($denied = $this->permissionDenied($this->projectService, 'getProject', ['id' => $projectId])) {
-            return $denied;
         }
 
         $project = $this->projectService->getProject($projectId);
