@@ -141,6 +141,45 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('task', $calls[1][1]['type']);
     }
 
+    public function test_a_time_that_names_its_timezone_is_read_in_that_timezone(): void
+    {
+        $timezone = session('usersettings.timezone');
+        session(['usersettings.timezone' => 'America/New_York']);
+        app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+
+        try {
+            $calls = [];
+            $this->connector($calls)->importValues(
+                [
+                    ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+                    ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+                    ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+                ],
+                [
+                    ['Title' => 'Zulu', 'Start' => '2026-11-25T09:00:00Z', 'Due' => '2026-11-26T02:00:00Z', 'projectId' => 9, 'editorId' => 1],
+                    ['Title' => 'Compact', 'Start' => '20261125T090000Z', 'Due' => '', 'projectId' => 9, 'editorId' => 1],
+                    ['Title' => 'Offset', 'Start' => '2026-11-25T09:00:00+02:00', 'Due' => '', 'projectId' => 9, 'editorId' => 1],
+                    ['Title' => 'Local', 'Start' => '2026-11-25 09:00', 'Due' => '', 'projectId' => 9, 'editorId' => 1],
+                ],
+                'tickets'
+            );
+
+            $utc = fn (int $row) => $calls[$row][1]['editFrom']->setTimezone('UTC')->format('Y-m-d H:i');
+            $this->assertSame('2026-11-25 09:00', $utc(0), '09:00Z is 09:00 UTC, not 09:00 in New York');
+            $this->assertSame('2026-11-25 09:00', $utc(1), 'the compact form too');
+            $this->assertSame('2026-11-25 07:00', $utc(2), 'an offset is honoured');
+            $this->assertSame('2026-11-25 14:00', $utc(3), 'a time without a timezone is the person\'s own');
+            $this->assertSame(
+                dtHelper()->parseUserDateTime('2026-11-25')->formatDateForUser(),
+                $calls[0][1]['dateToFinish'],
+                '02:00 UTC on the 26th is still the 25th in New York'
+            );
+        } finally {
+            session(['usersettings.timezone' => $timezone]);
+            app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+        }
+    }
+
     public function test_work_dates_come_from_their_own_columns_and_unmapped_dates_are_left_out(): void
     {
         $calls = [];
@@ -170,7 +209,7 @@ class ConnectorTicketImportTest extends TestCase
 
         $compact = $calls[2][1]['editFrom'];
         $this->assertInstanceOf(CarbonImmutable::class, $compact, 'a compact ISO 8601 time (20261125T090000Z) is a time too');
-        $this->assertTrue($compact->eq(dtHelper()->parseUserDateTime('20261125T090000Z')), 'the parsed time is passed on, not a day boundary');
+        $this->assertSame('2026-11-25 09:00', $compact->setTimezone('UTC')->format('Y-m-d H:i'), 'the parsed time is passed on, not a day boundary');
 
         $calls = [];
         $this->connector($calls)->importValues(

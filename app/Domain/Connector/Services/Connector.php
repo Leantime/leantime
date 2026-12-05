@@ -34,6 +34,17 @@ class Connector
      */
     private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
 
+    /** Time formats that name their own timezone, with the timezone a Z stands for (null: the offset in the value). */
+    private const ZONED_FORMATS = [
+        'Y-m-d\\TH:i:s\\Z' => 'UTC',
+        'Y-m-d\\TH:i:s.u\\Z' => 'UTC',
+        'Y-m-d\\TH:i\\Z' => 'UTC',
+        'Ymd\\THis\\Z' => 'UTC',
+        'Y-m-d\\TH:i:sP' => null,
+        'Y-m-d\\TH:i:s.uP' => null,
+        'Y-m-d\\TH:iP' => null,
+    ];
+
     /**
      * Keys the review fills in on a row (the assignee's id, the project's id, the status id),
      * each with the field whose column fills it. A file column with the same name that isn't
@@ -909,14 +920,14 @@ class Connector
             }
 
             try {
-                $ticket['date'] = dtHelper()->parseUserDateTime(trim((string) ($ticket['date'] ?? '')))->formatDateForUser();
+                $ticket['date'] = $this->parseImportDate((string) ($ticket['date'] ?? ''))->formatDateForUser();
             } catch (\Exception $e) {
                 $ticket['date'] = dtHelper()->userNow()->formatDateForUser();
             }
 
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
-                    $ticket['dateToFinish'] = dtHelper()->parseUserDateTime(trim((string) $ticket['dateToFinish']))->formatDateForUser();
+                    $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();
                 } catch (\Exception $e) {
                     $ticket['dateToFinish'] = '';
                 }
@@ -1387,7 +1398,7 @@ class Connector
                 }
 
                 try {
-                    dtHelper()->parseUserDateTime($value);
+                    $this->parseImportDate($value);
                 } catch (\Exception $e) {
                     $flags[] = sprintf(
                         $this->language->__('notification.import_row_invalid_date'),
@@ -1421,7 +1432,7 @@ class Connector
         }
 
         try {
-            $date = dtHelper()->parseUserDateTime($value);
+            $date = $this->parseImportDate($value);
         } catch (\Exception $e) {
             return null;
         }
@@ -1430,6 +1441,37 @@ class Connector
         $hasTime = preg_match('/\d{1,2}:\d{2}|\d{8}T\d{4}/i', $value) === 1;
 
         return $hasTime ? $date : $date->formatDateForUser();
+    }
+
+    /**
+     * Reads a date or time from the file. A time that names its own timezone
+     * (2026-11-25T09:00:00Z, 20261125T090000Z, 2026-11-25T09:00:00+02:00) is read in that
+     * timezone and returned in the person's, so 09:00 UTC stays 09:00 UTC. Anything else is
+     * read in the person's timezone and format, as they would type it.
+     *
+     * The shared date helper reads a trailing Z as a letter, in the person's timezone (#4137),
+     * so zoned times are read here before falling back to it.
+     *
+     * @throws \Exception When the value isn't a date.
+     */
+    private function parseImportDate(string $value): CarbonImmutable
+    {
+        $value = trim($value);
+        $userTimezone = dtHelper()->userNow()->getTimezone();
+
+        foreach (self::ZONED_FORMATS as $format => $timezone) {
+            try {
+                $date = CarbonImmutable::createFromFormat('!'.$format, $value, $timezone);
+            } catch (\Exception $e) {
+                continue;
+            }
+
+            if ($date instanceof CarbonImmutable) {
+                return $date->setTimezone($userTimezone);
+            }
+        }
+
+        return dtHelper()->parseUserDateTime($value);
     }
 
     /**
