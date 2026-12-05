@@ -36,6 +36,13 @@ class Connector
     private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
 
     /**
+     * Keys the review fills in on a row (the assignee's id, the project's id, the status id).
+     * A file column with the same name that isn't mapped is dropped from the row, so its raw
+     * value can't be saved as one of them.
+     */
+    private const RESOLVED_KEYS = ['editorId', 'projectId', 'status'];
+
+    /**
      * User ids by email, looked up once per import: a file names the same people on many rows.
      *
      * @var array<string, int|false>
@@ -277,6 +284,30 @@ class Connector
     }
 
     /**
+     * Drops file columns named like a key the review fills in (editorId, projectId, status)
+     * that aren't mapped: an unmapped column is never imported, and its raw value would
+     * otherwise be saved as the assignee, project or status.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows from the file.
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withoutUnmappedResolvedKeys(array $fields, array $values): array
+    {
+        $sources = array_column($fields, 'sourceField');
+        foreach ($values as &$row) {
+            foreach (self::RESOLVED_KEYS as $key) {
+                if (! in_array($key, $sources, true)) {
+                    unset($row[$key]);
+                }
+            }
+        }
+        unset($row);
+
+        return $values;
+    }
+
+    /**
      * Reviews to-do rows: required columns, people, projects, statuses, types, priorities,
      * numbers, dates and team membership. Each problem is reported with its spreadsheet row.
      *
@@ -286,6 +317,7 @@ class Connector
      */
     private function parseTickets($fields, $values)
     {
+        $values = $this->withoutUnmappedResolvedKeys($fields, $values);
         $flags = $this->requiredColumnFlags($fields, 'tickets', ['headline']);
 
         $matchingSourceField = $this->columnFor($fields, 'editorId');
@@ -620,6 +652,7 @@ class Connector
      */
     private function parseMilestones($fields, $values)
     {
+        $values = $this->withoutUnmappedResolvedKeys($fields, $values);
         $flags = $this->requiredColumnFlags($fields, 'milestones', ['headline', 'editFrom', 'editTo']);
 
         $matchingIdField = $this->columnFor($fields, 'id');
@@ -1427,6 +1460,8 @@ class Connector
         $flags = [];
 
         foreach ($values as $index => &$row) {
+            // The cell is read first: the column itself may be called editorId.
+            $person = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
             unset($row['editorId']);
             $isUpdate = $this->isUpdateRow($row, $idColumn);
 
@@ -1438,7 +1473,6 @@ class Connector
                 continue;
             }
 
-            $person = trim((string) ($row[$column] ?? ''));
             // "Leave unassigned" chosen on the check step: clear the assignee, on updates too.
             if ($person === ReviewFixes::EMPTY) {
                 $row['editorId'] = '';
@@ -1536,8 +1570,9 @@ class Connector
         $needsProject = false;
 
         foreach ($values as $index => &$row) {
-            unset($row['projectId']);
+            // The cell is read first: the column itself may be called projectId.
             $name = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
+            unset($row['projectId']);
 
             if ($name === '') {
                 if ($this->isUpdateRow($row, $idColumn)) {
