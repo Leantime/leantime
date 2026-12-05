@@ -8,6 +8,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -41,7 +42,7 @@ class EditTaskTool extends Tool
      */
     public function description(): string
     {
-        return 'Updates an existing task as defined by the `id` parameter and using an array `params` where the key is the column name and the value is the value that it should be updated to. Dates need to be provided as iso8601 strings (example: 2024-04-30T15:00:00-04:00). Commonly updated fields are: headline, type, description, projectId, status (a status id from the getStatusLabels tool, a status name, or a status type: new, inprogress, done), dependingTicketId (parent task; omitted fields are never changed), storypoints (often called effort), dateToFinish (due date), planHours. Due dates should not be used as a form of timeboxing since they may represent client due dates. Instead use editFrom and editTo dates to schedule a task for a specific user. editorId (assignee) and collaborators (user ids) must be on the project team: pick them with getUsersAssignedToProject. Send editorId 0 to unassign.';
+        return 'Updates an existing task as defined by the `id` parameter and using an array `params` where the key is the column name and the value is the value that it should be updated to. The description takes HTML, or plain text whose line breaks and "- " bullet lines are kept. Dates need to be provided as iso8601 strings (example: 2024-04-30T15:00:00-04:00). Commonly updated fields are: headline, type, description, projectId, status (a status id from the getStatusLabels tool, a status name, or a status type: new, inprogress, done), dependingTicketId (parent task; omitted fields are never changed), storypoints (often called effort), dateToFinish (due date), planHours. Due dates should not be used as a form of timeboxing since they may represent client due dates. Instead use editFrom and editTo dates to schedule a task for a specific user. editorId (assignee) and collaborators (user ids) must be on the project team: pick them with getUsersAssignedToProject. Send editorId 0 to unassign.';
     }
 
     /**
@@ -77,6 +78,10 @@ class EditTaskTool extends Tool
 
         if (! is_array($params)) {
             return Response::error('The params parameter is not a valid object. Provide key-value pairs.');
+        }
+
+        if (isset($params['description']) && is_string($params['description'])) {
+            $params['description'] = PlainTextHtml::fromText($params['description']);
         }
 
         // patchTicket() reports a missing/inaccessible task, a denied edit, an invalid status or

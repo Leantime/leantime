@@ -9,6 +9,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -42,8 +43,8 @@ class BulkAddTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds multiple task in a single operation. Expects an array of task data where each element contains the same fields as addTicket. Required fields for each ticket: headline, projectId. Optional fields: description, editorId, userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
-            ' The assignee (editorId) must be on the project team: pick one with getUsersAssignedToProject.';
+        return 'Adds multiple tasks in a single operation. Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), editorId, collaborators (array of user IDs), userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
+            ' The assignee (editorId) and collaborators must be on the project team: pick them with getUsersAssignedToProject.';
     }
 
     /**
@@ -76,7 +77,11 @@ class BulkAddTasksTool extends Tool
             try {
                 $params = [
                     'headline' => $taskData['headline'] ?? '',
-                    'description' => $taskData['description'] ?? '',
+                    'description' => PlainTextHtml::fromText((string) ($taskData['description'] ?? '')),
+                    'tags' => $taskData['tags'] ?? '',
+                    'collaborators' => $taskData['collaborators'] ?? [],
+                    'priority' => $taskData['priority'] ?? null,
+                    'storypoints' => $taskData['storypoints'] ?? null,
                     'projectId' => $taskData['projectId'] ?? null,
                     'editorId' => $taskData['editorId'] ?? null,
                     'userId' => $taskData['userId'] ?? null,

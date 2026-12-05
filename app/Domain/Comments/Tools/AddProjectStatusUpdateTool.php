@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -31,7 +32,7 @@ class AddProjectStatusUpdateTool extends Tool
                 ->description('Project ID to add status update to.')
                 ->required(),
             'text' => $schema->string()
-                ->description('Status update text.')
+                ->description('Status update text: HTML, or plain text (line breaks and "- " bullet lines are kept).')
                 ->required(),
             'status' => $schema->string()
                 ->description('Status indicator (green, yellow, red).')
@@ -74,7 +75,7 @@ class AddProjectStatusUpdateTool extends Tool
         }
 
         $values = [
-            'text' => $arguments['text'],
+            'text' => PlainTextHtml::fromText((string) $arguments['text']),
             'father' => 0,
             'status' => $status,
         ];
