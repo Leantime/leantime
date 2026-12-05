@@ -115,6 +115,13 @@ class Connector
      */
     private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
 
+    /**
+     * User ids by email, looked up once per import: a file names the same people on many rows.
+     *
+     * @var array<string, int|false>
+     */
+    private array $userIdsByEmail = [];
+
     public function __construct(
         private Users $userService,
         private Projects $projectService,
@@ -574,6 +581,7 @@ class Connector
         // here shows the problem on the review step, before anything is written. Like the ticket
         // service, only a new assignee is checked: an update that keeps a to-do's assignee saves
         // even if that person has left the team since.
+        $onTeam = [];
         foreach ($values as $index => $teamRow) {
             $editorId = (int) ($teamRow['editorId'] ?? 0);
             $projectId = (int) ($teamRow['projectId'] ?? 0);
@@ -581,7 +589,8 @@ class Connector
                 continue;
             }
 
-            if ($this->projectService->isUserAssignedToProject($editorId, $projectId)) {
+            // Once per person and project: a file repeats them on many rows.
+            if ($onTeam[$editorId.':'.$projectId] ??= $this->projectService->isUserAssignedToProject($editorId, $projectId)) {
                 continue;
             }
 
@@ -1423,7 +1432,7 @@ class Connector
             try {
                 if (isset($values['id']) && is_numeric($values['id'])) {
                     // editProject() returns nothing and doesn't report a missing project, so check first.
-                    if ($this->projectService->getProject((int) $values['id']) === false) {
+                    if (! $this->isWholeId($values['id']) || $this->projectService->getProject((int) $values['id']) === false) {
                         $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($values['id']));
 
                         continue;
@@ -1515,7 +1524,8 @@ class Connector
                 if (isset($values['itemId']) && is_numeric($values['itemId'])) {
                     // editCanvasItem() doesn't report a missing item, so check that the idea exists
                     // on the board the row names (the review checked that board is an idea board).
-                    if (! $this->isItemOnBoard($this->ideaRepo->getSingleCanvasItem((int) $values['itemId']), $values)) {
+                    $existing = $this->isWholeId($values['itemId']) ? $this->ideaRepo->getSingleCanvasItem((int) $values['itemId']) : false;
+                    if (! $this->isItemOnBoard($existing, $values)) {
                         $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($values['itemId']));
 
                         continue;
@@ -1561,7 +1571,7 @@ class Connector
                 if (isset($values['itemId']) && is_numeric($values['itemId'])) {
                     // editCanvasItem() doesn't report a missing goal, so check that the goal exists
                     // on the board the row names (the review checked that board is a goal board).
-                    $existing = (int) $values['itemId'] > 0 ? $this->goalCanvasRepo->getSingleCanvasItem((int) $values['itemId']) : false;
+                    $existing = $this->isWholeId($values['itemId']) ? $this->goalCanvasRepo->getSingleCanvasItem((int) $values['itemId']) : false;
                     if (! $this->isItemOnBoard($existing, $values) || ($existing['box'] ?? '') !== 'goal') {
                         $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($values['itemId']));
 
@@ -1891,6 +1901,35 @@ class Connector
     }
 
     /**
+     * The id of the active user with this email, or false when there is none.
+     *
+     * Each email is looked up once per import: a file names the same people on many rows.
+     *
+     * @param  string  $email  The email as the file has it.
+     */
+    private function userIdByEmail(string $email): int|false
+    {
+        $email = trim($email);
+
+        return $this->userIdsByEmail[$email] ??= (int) ($this->userService->getUserByEmail($email)['id'] ?? 0) ?: false;
+    }
+
+    /**
+     * Whether a row's Id is a whole number above 0, so it can name an item.
+     *
+     * An Id such as 12.9 or 1e2 passes is_numeric() but would be cut to 12 or 1 by an int cast,
+     * and the row would update another item than the one it names.
+     *
+     * @param  mixed  $id  The row's Id.
+     */
+    private function isWholeId(mixed $id): bool
+    {
+        $id = trim((string) $id);
+
+        return preg_match('/^\d+$/', $id) === 1 && (int) $id > 0;
+    }
+
+    /**
      * Whether an Id names a to-do (or, for a milestone import, a milestone) that the person
      * can see, so the row updates what it means to.
      *
@@ -1899,7 +1938,7 @@ class Connector
      */
     private function isTicketToUpdate(mixed $id, bool $milestone): bool
     {
-        $existing = (int) $id > 0 ? $this->ticketService->getTicket((int) $id) : false;
+        $existing = $this->isWholeId($id) ? $this->ticketService->getTicket((int) $id) : false;
         if (! $existing) {
             return false;
         }
@@ -2320,9 +2359,7 @@ class Connector
     private function findPerson(string $person): int|string
     {
         if (str_contains($person, '@')) {
-            $user = $this->userService->getUserByEmail($person);
-
-            return is_array($user) && isset($user['id']) ? (int) $user['id'] : 'notification.import_row_unknown_email';
+            return $this->userIdByEmail($person) ?: 'notification.import_row_unknown_email';
         }
 
         $ids = $this->peopleByName()[$this->normalisedName($person)] ?? [];

@@ -242,8 +242,9 @@ class Integrations
      * are handed out only when the submitted token matches, so a Confirm from an older review
      * (another tab reviewed something else since) imports nothing. The first request to claim
      * the token gets the rows; any other (a double click, a reload, a parallel request) gets
-     * nothing, even when it read the session before the first one cleared it, because the
-     * claim is an atomic cache add.
+     * nothing, even when it read the stored rows before the first one removed them, because
+     * the claim is an atomic cache add. The claim leaves the session alone, so a review that
+     * another tab stored meanwhile can still be confirmed.
      *
      * @api
      *
@@ -267,7 +268,9 @@ class Integrations
             return $nothing;
         }
 
-        $this->forgetCachedImportPayload();
+        // Only this review's file: clearing the session too would also clear a review another
+        // tab stored meanwhile (see ReviewedRows::discard()).
+        $this->reviewedRows->discard($storedToken);
 
         return $payload;
     }

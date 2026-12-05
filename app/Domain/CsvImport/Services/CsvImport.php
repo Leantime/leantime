@@ -2,6 +2,8 @@
 
 namespace Leantime\Domain\CsvImport\Services;
 
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Connector\Models\Entity;
 use Leantime\Domain\Connector\Models\Integration;
@@ -42,6 +44,9 @@ class CsvImport extends Provider implements ProviderIntegration
      */
     /** Session key of the current upload's file id. */
     public const SESSION_FILE = 'csvImporter.fileId';
+
+    /** Seconds a change to the table waits for another change to the same upload to finish. */
+    protected const TABLE_LOCK_WAIT = 10;
 
     /** The import docs page. */
     public const DOCS_URL = 'https://docs.leantime.io/using-leantime/import-csv';
@@ -265,8 +270,13 @@ class CsvImport extends Provider implements ProviderIntegration
      * @param  int|null  $sheetIndex  Excel sheet to read; null keeps the detected one.
      * @param  int|null  $headerRow  Row the headings are on; null to find it.
      *
+     * The table and the record's headings are saved under one lock per upload: two changes
+     * at once (two tabs) would otherwise leave the table of one and the headings of the other,
+     * and the matching page would then call its columns out of date on every refresh.
+     *
      * @throws ImportFileException When there is no upload, the record is for an earlier upload,
-     *                             or that sheet or row can't be used.
+     *                             that sheet or row can't be used, or another change to the
+     *                             same upload is still being saved.
      */
     public function rereadUpload(int $integrationId, ?int $sheetIndex, ?int $headerRow): ImportTable
     {
@@ -278,12 +288,18 @@ class CsvImport extends Provider implements ProviderIntegration
             throw new ImportFileException(__('notification.import_file_replaced'));
         }
 
-        $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
-        $table->fileName = $this->importFiles->table($id)?->fileName;
-        $this->importFiles->saveTable($id, $table);
-        $this->integrationService->patch($integrationId, ['fields' => $this->encodeFields($table->headers)]);
+        try {
+            return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
+                $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
+                $table->fileName = $this->importFiles->table($id)?->fileName;
+                $this->importFiles->saveTable($id, $table);
+                $this->integrationService->patch($integrationId, ['fields' => $this->encodeFields($table->headers)]);
 
-        return $table;
+                return $table;
+            });
+        } catch (LockTimeoutException) {
+            throw new ImportFileException(__('notification.import_file_busy'));
+        }
     }
 
     /**

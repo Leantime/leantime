@@ -531,6 +531,56 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('|2|', $joined, 'the valid first row is not flagged');
     }
 
+    public function test_the_review_looks_up_each_person_status_and_team_once(): void
+    {
+        $calls = [];
+        $lookups = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => function (int $projectId) use (&$lookups) {
+                $lookups[] = 'statuses '.$projectId;
+
+                return [0 => ['name' => 'Done', 'statusType' => 'DONE']];
+            }],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => function (int $userId, int $projectId) use (&$lookups) {
+                    $lookups[] = 'team '.$userId;
+
+                    return true;
+                },
+            ],
+            ['getUserByEmail' => function ($email) use (&$lookups) {
+                $lookups[] = 'user '.$email;
+
+                return $email === 'ada@example.com' ? ['id' => 1] : false;
+            }],
+        );
+
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+        $row = fn (string $title, string $email, string $status) => ['Title' => $title, 'Project' => 'Website', 'Assignee' => $email, 'Status' => $status];
+        $flags = $connector->parseValues($fields, [
+            $row('One', 'ada@example.com', 'Done'),
+            $row('Two', 'ada@example.com', 'Done'),
+            $row('Three', 'nobody@example.com', 'Waiting'),
+            $row('Four', 'nobody@example.com', 'Waiting'),
+            $row('Five', 'ada@example.com', 'Done'),
+        ], 'tickets');
+
+        $this->assertSame(
+            ['user ada@example.com', 'user nobody@example.com', 'statuses 9', 'team 1'],
+            $lookups,
+            'a large file names the same people and statuses on many rows: each is looked up once'
+        );
+        $this->assertSame(2, substr_count(implode("\n", $flags), 'notification.import_row_unknown_email'), 'every row is still checked');
+    }
+
     public function test_a_flagged_review_leaves_nothing_to_import(): void
     {
         // An earlier clean review of another file left rows waiting.
@@ -582,11 +632,14 @@ class ConnectorTicketImportTest extends TestCase
 
         $projects = $connector->importValues(
             [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Name', 'leantimeField' => 'name']],
-            [['ID' => '3', 'Name' => 'Kept'], ['ID' => '404', 'Name' => 'Missing']],
+            [['ID' => '3', 'Name' => 'Kept'], ['ID' => '404', 'Name' => 'Missing'], ['ID' => '3.9', 'Name' => 'Not a whole number']],
             'projects'
         );
         $this->assertSame(1, $projects->imported);
-        $this->assertSame([['row' => 3, 'message' => 'notification.import_row_id_not_found|404']], $projects->failures);
+        $this->assertSame([
+            ['row' => 3, 'message' => 'notification.import_row_id_not_found|404'],
+            ['row' => 4, 'message' => 'notification.import_row_id_not_found|3.9'],
+        ], $projects->failures, '3.9 is not project 3');
 
         $goalFields = [['sourceField' => 'ID', 'leantimeField' => 'itemId'], ['sourceField' => 'Board', 'leantimeField' => 'canvasId']];
         $goals = $connector->importValues($goalFields, [
@@ -594,13 +647,14 @@ class ConnectorTicketImportTest extends TestCase
             ['ID' => '21', 'Board' => '5'],   // not a goal
             ['ID' => '20', 'Board' => '6'],   // a goal, but on another board
             ['ID' => '0', 'Board' => '5'],    // not an id
+            ['ID' => '20.5', 'Board' => '5'], // not goal 20
         ], 'goals');
         $this->assertSame(1, $goals->imported);
-        $this->assertSame([3, 4, 5], array_column($goals->failures, 'row'));
+        $this->assertSame([3, 4, 5, 6], array_column($goals->failures, 'row'));
 
-        $ideas = $connector->importValues($goalFields, [['ID' => '30', 'Board' => '7'], ['ID' => '30', 'Board' => '8']], 'ideas');
+        $ideas = $connector->importValues($goalFields, [['ID' => '30', 'Board' => '7'], ['ID' => '30', 'Board' => '8'], ['ID' => '3e1', 'Board' => '7']], 'ideas');
         $this->assertSame(1, $ideas->imported);
-        $this->assertSame([3], array_column($ideas->failures, 'row'));
+        $this->assertSame([3, 4], array_column($ideas->failures, 'row'), '3e1 is not idea 30');
 
         $this->assertSame([['project', 3], ['goal', '20'], ['idea', '30']], $edited, 'only items that exist on the named board are edited');
     }
@@ -622,13 +676,15 @@ class ConnectorTicketImportTest extends TestCase
             ['ID' => '404', 'Title' => 'Missing'],
             ['ID' => '40', 'Title' => 'A milestone'],
             ['ID' => '0', 'Title' => 'Not an id'],
+            ['ID' => '12.9', 'Title' => 'Not to-do 12'],
         ], 'tickets');
         $this->assertSame(1, $todos->imported);
         $this->assertSame([
             ['row' => 3, 'message' => 'notification.import_row_id_not_found|404'],
             ['row' => 4, 'message' => 'notification.import_row_id_not_found|40'],
             ['row' => 5, 'message' => 'notification.import_row_id_not_found|0'],
-        ], $todos->failures, 'a milestone is never turned into a to-do');
+            ['row' => 6, 'message' => 'notification.import_row_id_not_found|12.9'],
+        ], $todos->failures, 'a milestone is never turned into a to-do, and 12.9 is not to-do 12');
 
         $milestones = $connector->importValues($fields, [
             ['ID' => '40', 'Title' => 'A milestone'],

@@ -210,6 +210,37 @@ class CsvImportTest extends TestCase
         $this->assertNotSame($service->tableVersion(), $service->tableVersion($read), 'the rows the step read are not the current table');
     }
 
+    public function test_a_change_waits_for_another_change_to_the_same_upload(): void
+    {
+        $patched = [];
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $service = new class($this->recordingIntegrations($patched), new FileReader(new TableBuilder($language), $language), new ImportFiles) extends CsvImport
+        {
+            protected const TABLE_LOCK_WAIT = 0;
+        };
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
+        $before = $service->tableVersion();
+
+        // Another tab is saving a change to this upload: the table and its headings are saved
+        // together, so this change says so instead of mixing its table with the other's headings.
+        $lock = \Illuminate\Support\Facades\Cache::lock('csvimport.table.'.session(CsvImport::SESSION_FILE), 60);
+        $this->assertTrue($lock->get());
+        try {
+            $service->rereadUpload($id, null, 2);
+            $this->fail('the change should wait for the other one');
+        } catch (\Leantime\Domain\CsvImport\Exceptions\ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_busy'), $e->getMessage());
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertSame([], $patched, 'the headings are unchanged');
+        $this->assertSame($before, $service->tableVersion(), 'the table is unchanged');
+
+        $service->rereadUpload($id, null, 2);
+        $this->assertSame([[$id, ['fields' => '["Title","Owner"]']]], $patched, 'once the other change is saved, this one goes through');
+    }
+
     public function test_only_the_import_pages_can_read_or_change_an_upload(): void
     {
         // JSON-RPC only calls methods marked @api; these have no permission check of their own,
