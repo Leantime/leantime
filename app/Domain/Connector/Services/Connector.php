@@ -1245,20 +1245,7 @@ class Connector
                 }
             }
 
-            // Edit From / Edit To come from their own columns. Without a value they are left out:
-            // a new to-do has no work dates, an existing one keeps its own.
-            foreach (['editFrom', 'editTo'] as $workDate) {
-                if (! array_key_exists($workDate, $ticket)) {
-                    continue;
-                }
-
-                $workDateValue = $this->workDateValue((string) $ticket[$workDate]);
-                if ($workDateValue === null) {
-                    unset($ticket[$workDate]);
-                } else {
-                    $ticket[$workDate] = $workDateValue;
-                }
-            }
+            $ticket = $this->withWorkDates($ticket);
 
             // A milestone needs a start and an end (see milestoneDates()).
             if ($kind === 'milestone') {
@@ -1697,6 +1684,8 @@ class Connector
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
             $ticket['type'] = 'milestone';
+            // Read like a to-do's, so a time the check step accepted (2026-11-25T09:00:00.000Z) is saved.
+            $ticket = $this->withWorkDates($ticket);
 
             try {
                 if (isset($ticket['id']) && is_numeric($ticket['id'])) {
@@ -2166,6 +2155,32 @@ class Connector
         }
 
         return null;
+    }
+
+    /**
+     * Edit From / Edit To as the ticket service saves them. They come from their own columns;
+     * without a value they are left out, so a new item has no work dates and an existing one
+     * keeps its own.
+     *
+     * @param  array<string, mixed>  $ticket  The row, mapped to Leantime fields.
+     * @return array<string, mixed>
+     */
+    private function withWorkDates(array $ticket): array
+    {
+        foreach (['editFrom', 'editTo'] as $workDate) {
+            if (! array_key_exists($workDate, $ticket)) {
+                continue;
+            }
+
+            $workDateValue = $this->workDateValue((string) $ticket[$workDate]);
+            if ($workDateValue === null) {
+                unset($ticket[$workDate]);
+            } else {
+                $ticket[$workDate] = $workDateValue;
+            }
+        }
+
+        return $ticket;
     }
 
     /**
