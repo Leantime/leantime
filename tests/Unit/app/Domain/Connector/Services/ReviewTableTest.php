@@ -22,6 +22,8 @@ class ReviewTableTest extends TestCase
             'text.import_note_in_file' => '%s in your file',
             'text.import_value_hours' => '%s h',
             'text.import_value_update' => 'Updates #%s',
+            'text.import_note_created_future' => '%s in your file is in the future, so today',
+            'text.import_value_keeps' => 'Stays as it is',
         ];
 
         return new ReviewTable(
@@ -83,6 +85,29 @@ class ReviewTableTest extends TestCase
         $this->assertSame('text.import_column_default_project', $added[0]['notInFile']);
         $this->assertSame(['Website', true], [$one[5]['value'], $one[5]['muted']]);
         $this->assertSame('Task', $one[6]['value']);
+    }
+
+    public function test_created_on_is_shown_as_it_is_saved(): void
+    {
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+        ];
+        $future = dtHelper()->userNow()->addYear()->format('Y-m-d');
+        $raw = [
+            ['ID' => '', 'Title' => 'Past', 'Created' => '2025-03-04', '__sheetRow' => 2],
+            ['ID' => '', 'Title' => 'Future', 'Created' => $future, '__sheetRow' => 3],
+            ['ID' => '12', 'Title' => 'Update', 'Created' => '2025-03-04', '__sheetRow' => 4],
+        ];
+        $reviewed = array_map(fn (array $row) => $row + ['projectId' => 9], $raw);
+
+        $table = $this->table()->build('tickets', $fields, $raw, $reviewed, ['cells' => [], 'general' => []], ['id' => ['name' => 'Id'], 'headline' => ['name' => 'Title'], 'date' => ['name' => 'Created On']]);
+        [$past, $later, $update] = array_map(fn (array $row) => $row['cells'][2], $table['rows']);
+
+        $this->assertSame(dtHelper()->parseUserDateTime('2025-03-04')->formatDateForUser(), $past['value']);
+        $this->assertSame([dtHelper()->userNow()->formatDateForUser(), $future.' in your file is in the future, so today'], [$later['value'], $later['note']], 'a to-do is not created in the future: it gets today');
+        $this->assertSame(['Stays as it is', '2025-03-04 in your file', true], [$update['value'], $update['note'], $update['muted']], 'an update keeps its own creation date');
     }
 
     public function test_with_problems_only_the_rows_that_need_a_fix_are_shown_with_the_file_value(): void
