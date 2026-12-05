@@ -207,6 +207,12 @@ class ShowTicket extends Controller
             $tab = '#comment';
         }
 
+        if ($tab === '#comment') {
+            // Comment forms are nested in the ticket form, so saveTicket is also
+            // present on comment requests. Do not save unchanged ticket fields.
+            return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id.$tab);
+        }
+
         // Log time
         if (isset($params['saveTimes']) === true) {
 
