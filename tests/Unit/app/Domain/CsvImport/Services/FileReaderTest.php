@@ -352,6 +352,24 @@ a,b,c,d
         $this->assertSame(['5', '6'], array_column($table->rows, ImportTable::ROW_KEY));
     }
 
+    public function test_excel_dates_that_are_no_dates_or_round_up_read_as_excel_shows_them(): void
+    {
+        $date = fn (float $number) => ['number' => $number, 'format' => 'yyyy-mm-dd'];
+        $dateTime = fn (float $number) => ['number' => $number, 'format' => 'yyyy-mm-dd hh:mm'];
+        $table = $this->reader()->read($this->xlsx(['Tasks' => [
+            ['Title', 'Due', 'Start'],
+            ['Day 0', $date(0), $dateTime(0.5)],
+            ['Negative', $date(-3), $dateTime(-3)],
+            ['Almost midnight', $date(46361.9999999), $dateTime(46361.9999999)],
+        ]]));
+
+        $this->assertSame('', $table->rows[0]['Due'], 'day 0 (Excel shows 1900-01-00) is no date, not 1970-01-01');
+        $this->assertSame('12:00:00', $table->rows[0]['Start'], 'day 0 with a time is that time of day');
+        $this->assertSame('-3', $table->rows[1]['Due'], 'Excel can\'t show a negative date: the check step reports the number');
+        $this->assertSame('2026-12-05', $table->rows[2]['Due'], 'without a time, the day Excel shows');
+        $this->assertSame('2026-12-06 00:00:00', $table->rows[2]['Start'], 'with a time, rounded to the next midnight as Excel shows it');
+    }
+
     public function test_very_hidden_and_formatted_only_sheets_are_not_picked(): void
     {
         $path = $this->xlsx([

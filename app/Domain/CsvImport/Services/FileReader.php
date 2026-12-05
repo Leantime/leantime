@@ -310,7 +310,8 @@ class FileReader
      * Excel keeps dates, times and durations as numbers; their number format says which. So a
      * number cell with a format is read by what the format shows (see numberKind()):
      * - a date stays a date (2026-12-05), with its time when the format shows one or the time
-     *   isn't midnight (2026-11-25 09:30:00);
+     *   isn't midnight (2026-11-25 09:30:00); day 0 is no date (empty, or only its time), and a
+     *   negative number, which Excel can't show as a date, stays a number;
      * - a time of day is a time (12:00), a duration its hours (30:00), with seconds when shown;
      * - any other format is the number (12.5), even with an "m" in a colour like [Magenta].
      * Text and numbers without a format are kept as they are.
@@ -340,7 +341,28 @@ class FileReader
         [$kind, $seconds] = self::numberKind($format);
 
         if ($kind === 'date') {
-            $text = gmdate('Y-m-d H:i:s', $xlsx->unixstamp($number));
+            // Excel can't show a negative date (it shows ####): keep the number, so the check
+            // step reports it instead of importing a date from 1899.
+            if ($number < 0) {
+                return (string) $number;
+            }
+
+            $days = floor($number);
+            $time = (int) round(($number - $days) * 86400);
+            if ($time >= 86400) {
+                // 23:59:59.9 shows as the next day's 00:00 with a time, and as the same day without.
+                $days += $seconds ? 1 : 0;
+                $time = 0;
+            }
+
+            // Day 0 is no date (Excel shows 1900-01-00), often an empty cell a formula refers
+            // to. Without a time it's empty; with one, it's that time of day. (In a workbook
+            // that counts from 1904, day 0 is 1904-01-01, a real date.)
+            if ($days < 1 && ! $xlsx->date1904) {
+                return $time === 0 ? '' : sprintf('%02d:%02d:%02d', intdiv($time, 3600), intdiv($time % 3600, 60), $time % 60);
+            }
+
+            $text = gmdate('Y-m-d H:i:s', $xlsx->unixstamp($days) + $time);
 
             // A format without a time shows a date: midnight is no time of its own.
             return ! $seconds && str_ends_with($text, ' 00:00:00') ? substr($text, 0, 10) : $text;
