@@ -158,8 +158,9 @@ class Integration extends Controller
         $this->tpl->assign('providerFields', $providerFields);
         $this->tpl->assign('flags', $this->connectorService->getEntityFlags($entity));
         $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
-        // Sent back with the matching: see tableIsCurrent().
+        // Sent back with the matching: see tableIsCurrent() and handleParseStep().
         $this->tpl->assign('importTable', $this->tableFingerprint($provider, $providerFields));
+        $this->tpl->assign('importEntity', $entity);
 
         return $this->tpl->display('connector.integrationFields');
     }
@@ -196,9 +197,19 @@ class Integration extends Controller
             return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id.'&step=fields&integrationId='.(int) ($currentIntegration->id ?? 0));
         }
 
+        // The matching is for the kind of item the page was opened for. Another tab can pick
+        // another kind (milestones instead of to-dos) for the same upload: checking this page's
+        // matching as that kind would import the rows as the wrong kind.
+        $entity = (string) session('currentImportEntity', '');
+        if ((string) ($params['importEntity'] ?? '') !== $entity) {
+            $this->tpl->setNotification($this->language->__('notification.import_entity_changed'), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id.'&step=fields&integrationId='.(int) ($currentIntegration->id ?? 0));
+        }
+
         $values = $table !== null ? $table->rows : $provider->geValues();
         $fields = $this->connectorService->getFieldMappings($params);
-        $flags = $this->connectorService->parseValues($fields, $values, session('currentImportEntity'));
+        $flags = $this->connectorService->parseValues($fields, $values, $entity);
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('fields', $fields);
