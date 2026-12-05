@@ -177,4 +177,33 @@ class NotificationsServiceTest extends TestCase
         $this->assertSame(['1'], array_values(array_unique(array_column($records, 'read'))), 'read from the start: not news');
         $this->assertSame([['eve@example.com']], $mailed, 'one email for the batch');
     }
+
+    public function test_a_mention_record_is_looked_up_only_when_there_is_no_mention_notification(): void
+    {
+        $recordLookups = 0;
+        $added = [];
+        $notified = [8 => [['id' => 1, 'type' => 'mention']], 9 => []];
+        $repository = $this->make(NotificationRepository::class, [
+            'getAllNotifications' => fn (int $userId) => $notified[$userId] ?? [],
+            'mentionedItems' => function (string $module, array $userIds, array $moduleIds) use (&$recordLookups) {
+                $recordLookups++;
+
+                // A batch notice covered to-do 21 for person 9.
+                return [9 => [21]];
+            },
+            'addNotifications' => function (array $notifications) use (&$added) {
+                array_push($added, ...$notifications);
+
+                return true;
+            },
+        ]);
+        $users = $this->make(UserRepository::class, ['getUser' => fn ($id) => ['id' => (int) $id, 'firstname' => 'Ada']]);
+        $service = new Notifications($repository, $users, $this->make(LanguageCore::class, ['__' => fn ($key) => $key]));
+
+        $content = '<a data-tagged-user-id="8">@Eve</a> <a data-tagged-user-id="9">@Ben</a>';
+        $service->processMentions($content, 'tickets', 21, 1, 'http://localhost/#/tickets/showTicket/21');
+
+        $this->assertSame(1, $recordLookups, 'Eve already has a mention notification, so only Ben is looked up');
+        $this->assertSame([], $added, 'neither is told again');
+    }
 }
