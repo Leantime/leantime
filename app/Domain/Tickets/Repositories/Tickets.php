@@ -1056,6 +1056,16 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
+    /**
+     * Retrieves to-dos whose scheduled work period overlaps the given UTC datetime range.
+     * Null, empty and legacy pre-1970 end dates are treated as unset and fall back to the start;
+     * rows without a usable start stay unscheduled.
+     *
+     * @param  CarbonImmutable  $dateFrom  The range start, expected in UTC.
+     * @param  CarbonImmutable  $dateTo  The range end, expected in UTC.
+     * @param  int|null  $userId  Optional user ID to filter the to-dos.
+     * @return array<int, array<string, mixed>>
+     */
     public function getScheduledTasks(CarbonImmutable $dateFrom, CarbonImmutable $dateTo, ?int $userId = null)
     {
         $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
@@ -1119,9 +1129,16 @@ class Tickets
             });
         }
 
-        $query->where(function ($q) use ($dateFrom, $dateTo) {
-            $q->whereBetween('zp_tickets.editFrom', [$dateFrom->formatDateTimeForDb(), $dateTo->formatDateTimeForDb()])
-                ->orWhereBetween('zp_tickets.editTo', [$dateFrom->formatDateTimeForDb(), $dateTo->formatDateTimeForDb()]);
+        $from = $dateFrom->formatDateTimeForDb();
+        $to = $dateTo->formatDateTimeForDb();
+        $editFromColumn = $this->dbHelper->wrapColumn('zp_tickets.editFrom');
+        $editToColumn = $this->dbHelper->wrapColumn('zp_tickets.editTo');
+        $editFrom = "CASE WHEN {$editFromColumn} < '1970-01-02' THEN NULL ELSE {$editFromColumn} END";
+        $editTo = "CASE WHEN {$editToColumn} < '1970-01-02' THEN NULL ELSE {$editToColumn} END";
+
+        $query->where(function ($q) use ($from, $to, $editFrom, $editTo) {
+            $q->whereRaw('('.$editFrom.') <= ?', [$to])
+                ->whereRaw('COALESCE(('.$editTo.'), ('.$editFrom.')) >= ?', [$from]);
         });
 
         $results = $query->get();
