@@ -96,6 +96,24 @@ class ReviewedRows
         session()->forget([self::SESSION_TOKEN, self::SESSION_ENTITY, 'serValues', 'serFields']);
     }
 
+    /**
+     * Removes the rows stored under a token, and leaves the session as it is.
+     *
+     * For the import step, which claims the rows: the session is saved by merging the keys a
+     * request changed, so clearing the token here would also clear a newer token that another
+     * tab's review stored meanwhile, and that tab's Confirm would then import nothing. The token
+     * left in the session names a file that is gone, so it loads nothing, and a claimed token
+     * can't be claimed again (see Integrations::claimCachedImportPayload()).
+     *
+     * @param  string  $token  The token of the rows to remove.
+     */
+    public function discard(string $token): void
+    {
+        if (Uuid::isValid($token) && is_file($this->path($token))) {
+            @unlink($this->path($token));
+        }
+    }
+
     private function path(string $token): string
     {
         return $this->directory().'/reviewed-'.$token.'.json';

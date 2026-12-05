@@ -38,9 +38,11 @@ class IntegrationsImportClaimTest extends TestCase
         $this->assertSame([['Title' => 'One']], $first['values']);
         $this->assertSame('tickets', $first['entity'], 'the import uses the entity that was reviewed');
         $this->assertFileDoesNotExist($file, 'the claim removes the stored rows');
+        $this->assertSame($token, session('serImportToken'), 'the claim leaves the session alone: a review another tab stored meanwhile must survive');
+        $this->assertSame([], $this->service()->getCachedImportPayload()['values'], 'the token left in the session loads nothing');
 
-        // A parallel Confirm that read the session and the file before the first request
-        // removed them still sees the same rows and token. The token was claimed: nothing.
+        // A parallel Confirm that read the file before the first request removed it still sees
+        // the same rows and token. The token was claimed: nothing.
         file_put_contents($file, $stored);
         session(['serImportToken' => $token, 'serImportEntity' => 'tickets']);
         $second = $this->service()->claimCachedImportPayload($token);
@@ -63,5 +65,22 @@ class IntegrationsImportClaimTest extends TestCase
 
         $this->assertSame([], $this->service()->claimCachedImportPayload($tokenA)['values']);
         $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($tokenB)['values'], 'tab B can still confirm its own review');
+    }
+
+    public function test_a_claim_keeps_a_review_another_tab_stored_meanwhile(): void
+    {
+        // Tab A confirms its review while tab B reviews another file. The session is saved by
+        // merging the keys a request changed: a claim that cleared the token would clear B's.
+        $tokenA = $this->storeReviewedRows();
+        $fileA = storage_path('app/imports/reviewed-'.$tokenA.'.json');
+        $tokenB = (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Two']], 'tickets');
+        file_put_contents($fileA, json_encode(['fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]]));
+
+        // A's request read its own token before B stored; the claim only removes A's file.
+        (new ReviewedRows)->discard($tokenA);
+
+        $this->assertFileDoesNotExist($fileA);
+        $this->assertSame($tokenB, session('serImportToken'));
+        $this->assertSame([['Title' => 'Two']], $this->service()->claimCachedImportPayload($tokenB)['values'], 'tab B can still confirm its review');
     }
 }
