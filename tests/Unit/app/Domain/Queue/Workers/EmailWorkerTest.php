@@ -744,6 +744,35 @@ class EmailWorkerTest extends TestCase
         $this->assertSame(2, substr_count($html, '<strong style="font-weight: 600;">Sam</strong>'));
     }
 
+    public function test_the_same_words_from_two_people_with_the_same_first_name_both_show(): void
+    {
+        $this->worker()->handleQueue([
+            $this->summaryRow('h1', 'Sam commented', gmdate('Y-m-d H:i:s', time() - 180), ['quote' => 'Looks good', 'actor' => 'Sam', 'actorId' => 7, 'comment' => true]),
+            $this->summaryRow('h2', 'Sam commented', gmdate('Y-m-d H:i:s', time() - 120), ['quote' => 'Looks good', 'actor' => 'Sam', 'actorId' => 8, 'comment' => true]),
+        ]);
+
+        $this->assertSame(2, substr_count($this->sent[0]['html'], 'Looks good'), 'not one save repeated: two people');
+    }
+
+    public function test_an_image_only_comment_is_still_a_comment(): void
+    {
+        // No text to quote, but a comment: it joins a change by the same person...
+        $this->worker()->handleQueue([
+            $this->summaryRow('h1', 'Marcel commented', gmdate('Y-m-d H:i:s', time() - 180), ['quote' => '', 'actor' => 'Marcel', 'actorId' => 1, 'comment' => true]),
+            $this->summaryRow('h2', 'Marcel moved this to Done', gmdate('Y-m-d H:i:s', time() - 120), ['actor' => 'Marcel', 'actorId' => 1, 'comment' => false]),
+        ]);
+        $this->assertStringContainsString('commented and moved this to Done', $this->sent[0]['html']);
+
+        // ...and never another comment ("commented and commented").
+        $this->sent = [];
+        $this->settings = [];
+        $this->worker()->handleQueue([
+            $this->summaryRow('h3', 'Marcel commented', gmdate('Y-m-d H:i:s', time() - 180), ['quote' => 'See the screenshot', 'actor' => 'Marcel', 'actorId' => 1, 'comment' => true]),
+            $this->summaryRow('h4', 'Marcel commented', gmdate('Y-m-d H:i:s', time() - 120), ['quote' => '', 'actor' => 'Marcel', 'actorId' => 1, 'comment' => true]),
+        ]);
+        $this->assertStringNotContainsString('commented and commented', $this->sent[0]['html']);
+    }
+
     public function test_rows_with_a_name_but_no_id_are_never_joined(): void
     {
         $this->worker()->handleQueue([

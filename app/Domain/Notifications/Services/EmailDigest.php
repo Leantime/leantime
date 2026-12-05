@@ -302,7 +302,8 @@ class EmailDigest
                 }
                 // The title is part of it: an update and a rename in the same two minutes read the
                 // same line but carry different names, and the newest name heads the item.
-                $fingerprint = $row['summary']['title']."\n".$row['summary']['line']."\n".$row['summary']['quote']."\n".$row['summary']['detail'];
+                // So is who did it: two people with the same first name can write the same words.
+                $fingerprint = $row['summary']['actorId']."\n".$row['summary']['title']."\n".$row['summary']['line']."\n".$row['summary']['quote']."\n".$row['summary']['detail'];
                 $at = $this->utc((string) $row['thedate'])?->getTimestamp() ?? 0;
                 if ($lastKept !== null && $lastKept['fingerprint'] === $fingerprint && abs($at - $lastKept['at']) <= self::SAME_SAVE_SECONDS) {
                     return false;
@@ -441,7 +442,7 @@ class EmailDigest
             return false;
         }
         // Exactly one of the two is a comment.
-        if (($a['summary']['quote'] !== '') === ($b['summary']['quote'] !== '')) {
+        if ($a['summary']['comment'] === $b['summary']['comment']) {
             return false;
         }
         $at = $this->utc((string) $a['thedate'])?->getTimestamp();

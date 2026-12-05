@@ -237,7 +237,7 @@ class EmailWorker
     /**
      * A queued row's summary, decoded; null when it has none or it is unusable.
      *
-     * @return array{group: string, title: string, line: string, quote: string, detail: string, url: string, actor: string, actorId: int}|null
+     * @return array{group: string, title: string, line: string, quote: string, detail: string, url: string, actor: string, actorId: int, comment: bool}|null
      */
     private static function summary(mixed $json): ?array
     {
@@ -265,6 +265,9 @@ class EmailWorker
             'actor' => is_string($data['actor'] ?? null) ? $data['actor'] : '',
             // The name is only a first name; the id decides whether two lines are the same person's.
             'actorId' => is_int($data['actorId'] ?? null) ? $data['actorId'] : 0,
+            // Whether the row is a comment. Rows queued before it existed: a comment is the one
+            // with a quote.
+            'comment' => is_bool($data['comment'] ?? null) ? $data['comment'] : (is_string($data['quote'] ?? null) && $data['quote'] !== ''),
         ];
     }
 }

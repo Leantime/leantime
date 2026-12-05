@@ -245,7 +245,7 @@ class PushTextTest extends TestCase
         ]));
 
         $this->assertSame(
-            ['group' => 'tickets:2267', 'title' => 'Email campaign for .org users', 'line' => 'Marcel commented', 'quote' => 'Can we ship this Friday?', 'actor' => 'Marcel', 'actorId' => 7],
+            ['group' => 'tickets:2267', 'title' => 'Email campaign for .org users', 'line' => 'Marcel commented', 'quote' => 'Can we ship this Friday?', 'actor' => 'Marcel', 'actorId' => 7, 'comment' => true],
             $parts
         );
     }
