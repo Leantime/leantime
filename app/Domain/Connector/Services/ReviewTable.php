@@ -253,6 +253,27 @@ class ReviewTable
                 return ['value' => $hours, 'note' => $this->inFileNote($inFile, $read)] + $cell;
 
             case 'date':
+                if ($read === '') {
+                    return $cell;
+                }
+                try {
+                    $created = dtHelper()->parseUserDateTime($read);
+                } catch (\Exception $e) {
+                    return $cell;
+                }
+                // Shown as it is saved (see Tickets::createdOn()): an update keeps its own creation
+                // date, and a new one can't be created in the future, so it gets today's.
+                if ($isUpdate) {
+                    return ['value' => $this->language->__('text.import_value_keeps'), 'note' => sprintf($this->language->__('text.import_note_in_file'), $inFile), 'muted' => true] + $cell;
+                }
+                if ($created->greaterThan(dtHelper()->userNow())) {
+                    return ['value' => dtHelper()->userNow()->formatDateForUser(), 'note' => sprintf($this->language->__('text.import_note_created_future'), $inFile)] + $cell;
+                }
+
+                $shown = $created->formatDateForUser();
+
+                return ['value' => $shown, 'note' => $this->inFileNote($inFile, $shown)] + $cell;
+
             case 'dateToFinish':
             case 'editFrom':
             case 'editTo':

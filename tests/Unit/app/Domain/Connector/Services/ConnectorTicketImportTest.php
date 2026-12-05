@@ -1470,17 +1470,71 @@ class ConnectorTicketImportTest extends TestCase
             $calls = [];
             $storedType = $entity === 'milestones' ? 'milestone' : 'task';
             $flags = $connector->parseValues($fields, [
-                ['ID' => '12', 'Title' => 'Renamed', 'Project' => 'Website'] + $dates,
-                ['ID' => '', 'Title' => 'New', 'Project' => 'Website'] + $dates,
+                // Columns named editorId and status that aren't mapped are not imported.
+                ['ID' => '12', 'Title' => 'Renamed', 'Project' => 'Website', 'editorId' => '99', 'status' => 'Done'] + $dates,
+                ['ID' => '', 'Title' => 'New', 'Project' => 'Website', 'editorId' => '99'] + $dates,
             ], $entity);
             $this->assertSame([], $flags, $entity);
             $connector->importValues($fields, (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['values'], $entity);
 
             $update = $calls[0][1];
             $this->assertSame('update', $calls[0][0]);
-            $this->assertArrayNotHasKey('editorId', $update, $entity.': an update keeps its assignee');
+            $this->assertArrayNotHasKey('editorId', $update, $entity.': an update keeps its assignee, whatever an unmapped editorId column says');
+            $this->assertArrayNotHasKey('status', $update, $entity.': an unmapped status column is not saved as the status');
             $this->assertSame(7, $calls[1][1]['editorId'] ?? null, $entity.': a new row is the importer\'s');
         }
+    }
+
+    public function test_columns_named_editor_id_or_project_id_can_be_mapped(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+            ['getUserByEmail' => fn ($email) => $email === 'ada@example.com' ? ['id' => 4] : false],
+        );
+
+        // A Leantime export names its columns editorId and projectId.
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'projectId', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'editorId', 'leantimeField' => 'editorId'],
+        ], [['Title' => 'One', 'projectId' => 'Website', 'editorId' => 'ada@example.com']], 'tickets');
+
+        $this->assertSame([], $flags, 'the cells are read before the review fills in the ids');
+        $row = (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['values'][0];
+        $this->assertSame(4, $row['editorId']);
+        $this->assertSame(9, $row['projectId']);
+    }
+
+    public function test_a_field_mapped_from_two_columns_is_flagged_and_nothing_is_stored(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+        );
+
+        // Only the first Type column was checked, and the second one was saved.
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Kind', 'leantimeField' => 'type'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+        ], [['Title' => 'One', 'Project' => 'Website', 'Kind' => 'Story', 'Type' => 'Anything']], 'tickets');
+
+        $this->assertSame(['notification.import_mapped_twice|Type|Kind, Type'], $flags);
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
     }
 
     public function test_an_update_without_a_type_keeps_its_type(): void
