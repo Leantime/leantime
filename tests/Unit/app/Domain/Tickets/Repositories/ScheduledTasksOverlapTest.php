@@ -108,6 +108,8 @@ class ScheduledTasksOverlapTest extends TestCase
             ['id' => 6, 'headline' => 'Unscheduled', 'editFrom' => null, 'editTo' => null] + $ticket,
             ['id' => 7, 'headline' => 'Empty end date', 'editFrom' => '2026-11-24 13:00:00', 'editTo' => ''] + $ticket,
             ['id' => 8, 'headline' => 'Zero end date', 'editFrom' => '2026-11-24 14:00:00', 'editTo' => '0000-00-00 00:00:00'] + $ticket,
+            ['id' => 9, 'headline' => 'Zero dates only', 'editFrom' => '0000-00-00 00:00:00', 'editTo' => '0000-00-00 00:00:00'] + $ticket,
+            ['id' => 10, 'headline' => 'Empty dates only', 'editFrom' => '', 'editTo' => ''] + $ticket,
         ]);
     }
 }
