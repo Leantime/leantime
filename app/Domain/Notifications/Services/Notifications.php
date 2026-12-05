@@ -525,10 +525,15 @@ class Notifications
                     ['type' => 'mention', 'module' => $module, 'moduleId' => $moduleId]
                 );
 
-                // Or a batch notice covered this item (a mention record).
-                $recorded = (int) $moduleId > 0 && in_array((int) $moduleId, $this->notificationsRepo->mentionedItems($module, [(int) $taggedUser], [(int) $moduleId])[(int) $taggedUser] ?? [], true);
+                $alreadyNotified = $userMentions !== false && count($userMentions) > 0;
 
-                if (! $recorded && ($userMentions === false || count($userMentions) == 0)) {
+                // Or a batch notice covered this item (a mention record). Only looked up when
+                // there is no notification, so saving an item with old mentions costs one query.
+                if (! $alreadyNotified && (int) $moduleId > 0) {
+                    $alreadyNotified = in_array((int) $moduleId, $this->notificationsRepo->mentionedItems($module, [(int) $taggedUser], [(int) $moduleId])[(int) $taggedUser] ?? [], true);
+                }
+
+                if (! $alreadyNotified) {
                     $notification = [
                         'userId' => $taggedUser,
                         'read' => '0',
