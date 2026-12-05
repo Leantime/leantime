@@ -299,30 +299,6 @@ class Tickets
     }
 
     /**
-     * Union the status keys matching a semantic type ("done" / "not_done") across every
-     * project in scope. Keys are deduped so a cross-project board can filter correctly
-     * even when projects define different custom status label sets.
-     *
-     * @param  int[]  $projectIds
-     * @return int[]
-     */
-    private function collectStatusKeysByType(array $projectIds, string $filter): array
-    {
-        $statusKeys = [];
-
-        foreach ($projectIds as $projectId) {
-            foreach ($this->getStateLabels($projectId) as $key => $status) {
-                $isDone = ($status['statusType'] ?? '') === 'DONE';
-                if (($filter === 'done' && $isDone) || ($filter === 'not_done' && ! $isDone)) {
-                    $statusKeys[$key] = true;
-                }
-            }
-        }
-
-        return array_keys($statusKeys);
-    }
-
-    /**
      * Limit a ticket query to projects the user may see: assigned projects, projects open to
      * everyone, projects open to the user's client, or every project for manager+ (role that sees all projects).
      *
@@ -872,16 +848,12 @@ class Tickets
         } elseif (isset($searchCriteria['status']) && $searchCriteria['status'] != '') {
             $statusArray = explode(',', $searchCriteria['status']);
 
+            // "not_done" / "done" go through each project's own labels, so they also work
+            // without a project scope (a person's to-dos across all their projects).
             if (array_search('not_done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'not_done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'NOT_DONE');
             } elseif (array_search('done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
                 $statuses = array_map('intval', explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
@@ -1682,16 +1654,12 @@ class Tickets
         } elseif (isset($searchCriteria['status']) && $searchCriteria['status'] != '') {
             $statusArray = explode(',', $searchCriteria['status']);
 
+            // "not_done" / "done" go through each project's own labels, so they also work
+            // without a project scope (a person's to-dos across all their projects).
             if (array_search('not_done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'not_done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'NOT_DONE');
             } elseif (array_search('done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
                 $statuses = array_map('intval', explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
@@ -2427,8 +2395,9 @@ class Tickets
      *
      * A general reporting primitive. Every time a ticket's status changes,
      * addTicketChange() writes a zp_tickethistory row (changeType 'status',
-     * changeValue = the new status id, dateModified = timestamp). This returns
-     * those rows for the given tickets over [fromDate, toDate], newest first.
+     * changeValue = the new status id, userId = who made the change,
+     * dateModified = UTC timestamp). This returns those rows for the given
+     * tickets over [fromDate, toDate], newest first.
      *
      * Deliberately status-config-agnostic: callers resolve changeValue against
      * their project's status labels to decide which changes count as "to DONE",
@@ -2437,9 +2406,9 @@ class Tickets
      * progress rollups.
      *
      * @param  int[]  $ticketIds
-     * @param  string  $fromDate  inclusive, 'Y-m-d'
-     * @param  string  $toDate  inclusive, 'Y-m-d'
-     * @return array<int, array{ticketId:int, changeValue:string, dateModified:string}>
+     * @param  string  $fromDate  inclusive, UTC: 'Y-m-d' (from the start of that day) or 'Y-m-d H:i:s'
+     * @param  string  $toDate  inclusive, UTC: 'Y-m-d' (to the end of that day) or 'Y-m-d H:i:s'
+     * @return array<int, array{ticketId:int, changeValue:string, userId:int, dateModified:string}>
      */
     public function getStatusChangeEvents(array $ticketIds, string $fromDate, string $toDate): array
     {
@@ -2447,11 +2416,15 @@ class Tickets
             return [];
         }
 
+        // A bare date covers the whole day; a full timestamp is used as given.
+        $from = strlen($fromDate) === 10 ? $fromDate.' 00:00:00' : $fromDate;
+        $to = strlen($toDate) === 10 ? $toDate.' 23:59:59' : $toDate;
+
         $rows = $this->connection->table('zp_tickethistory')
-            ->select('ticketId', 'changeValue', 'dateModified')
+            ->select('ticketId', 'changeValue', 'userId', 'dateModified')
             ->where('changeType', 'status')
             ->whereIn('ticketId', $ticketIds)
-            ->whereBetween('dateModified', [$fromDate.' 00:00:00', $toDate.' 23:59:59'])
+            ->whereBetween('dateModified', [$from, $to])
             ->orderBy('dateModified', 'desc')
             ->get();
 
