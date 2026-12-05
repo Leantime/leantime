@@ -299,30 +299,6 @@ class Tickets
     }
 
     /**
-     * Union the status keys matching a semantic type ("done" / "not_done") across every
-     * project in scope. Keys are deduped so a cross-project board can filter correctly
-     * even when projects define different custom status label sets.
-     *
-     * @param  int[]  $projectIds
-     * @return int[]
-     */
-    private function collectStatusKeysByType(array $projectIds, string $filter): array
-    {
-        $statusKeys = [];
-
-        foreach ($projectIds as $projectId) {
-            foreach ($this->getStateLabels($projectId) as $key => $status) {
-                $isDone = ($status['statusType'] ?? '') === 'DONE';
-                if (($filter === 'done' && $isDone) || ($filter === 'not_done' && ! $isDone)) {
-                    $statusKeys[$key] = true;
-                }
-            }
-        }
-
-        return array_keys($statusKeys);
-    }
-
-    /**
      * Limit a ticket query to projects the user may see: assigned projects, projects open to
      * everyone, projects open to the user's client, or every project for manager+ (role that sees all projects).
      *
@@ -872,16 +848,12 @@ class Tickets
         } elseif (isset($searchCriteria['status']) && $searchCriteria['status'] != '') {
             $statusArray = explode(',', $searchCriteria['status']);
 
+            // "not_done" / "done" go through each project's own labels, so they also work
+            // without a project scope (a person's to-dos across all their projects).
             if (array_search('not_done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'not_done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'NOT_DONE');
             } elseif (array_search('done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
                 $statuses = array_map('intval', explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
@@ -1682,16 +1654,12 @@ class Tickets
         } elseif (isset($searchCriteria['status']) && $searchCriteria['status'] != '') {
             $statusArray = explode(',', $searchCriteria['status']);
 
+            // "not_done" / "done" go through each project's own labels, so they also work
+            // without a project scope (a person's to-dos across all their projects).
             if (array_search('not_done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'not_done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'NOT_DONE');
             } elseif (array_search('done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
                 $statuses = array_map('intval', explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
