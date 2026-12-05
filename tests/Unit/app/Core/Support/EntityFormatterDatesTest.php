@@ -2,7 +2,9 @@
 
 namespace Unit\app\Core\Support;
 
+use Carbon\CarbonImmutable;
 use Leantime\Core\Support\AbstractEntityFormatter;
+use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\DateTimeHelper;
 use Unit\TestCase;
 
@@ -23,6 +25,8 @@ class EntityFormatterDatesTest extends TestCase
     {
         session(['usersettings.timezone' => 'America/New_York']);
         app()->forgetInstance(DateTimeHelper::class);
+        // The Localization middleware registers the macros with the person's settings on each request.
+        CarbonImmutable::mixin(new CarbonMacros('America/New_York', 'en-US', 'Y-m-d', 'H:i'));
 
         $this->assertSame('2026-12-05T17:00:00-05:00', $this->formatter()->date('2026-12-05 22:00:00'));
     }

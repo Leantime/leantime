@@ -2,7 +2,6 @@
 
 namespace Leantime\Core\Support;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -190,10 +189,7 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
         }
 
         try {
-            $dateTime = CarbonImmutable::parse($date, 'UTC') // DB values are UTC
-                ->setTimezone(dtHelper()->userNow()->getTimezone());
-
-            return $dateTime->toIso8601String();
+            return dtHelper()->parseDbDateTime((string) $date)->setToUserTimezone()->toIso8601String();
         } catch (\Exception $e) {
             return $this->sanitizeValue($date);
         }
