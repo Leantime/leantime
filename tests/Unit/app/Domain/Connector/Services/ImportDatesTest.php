@@ -37,4 +37,25 @@ class ImportDatesTest extends TestCase
 
         (new ImportDates)->parse('next week');
     }
+
+    /**
+     * @dataProvider impossibleTimes
+     */
+    public function test_an_impossible_date_or_time_is_refused_not_rolled_over(string $value): void
+    {
+        $this->expectException(\Exception::class);
+
+        (new ImportDates)->parse($value);
+    }
+
+    public static function impossibleTimes(): array
+    {
+        return [
+            '31 February, minutes' => ['2026-02-31T09:00Z'],
+            '31 February, seconds' => ['2026-02-31T09:00:00Z'],
+            'month 13, offset' => ['2026-13-01T09:00:00+02:00'],
+            'hour 25' => ['2026-11-25T25:00Z'],
+            'compact 30 February' => ['20260230T090000Z'],
+        ];
+    }
 }
