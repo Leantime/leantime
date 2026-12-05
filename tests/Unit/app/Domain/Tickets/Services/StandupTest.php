@@ -15,7 +15,6 @@ use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Standup;
-use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 use Unit\TestCase;
@@ -73,6 +72,12 @@ class StandupTest extends TestCase
 
     /** @var list<TicketModel> Milestones the repository returns (flat). */
     private array $milestoneRows = [];
+
+    /** @var list<array<string, mixed>> To-dos of the milestones (one search for all). */
+    private array $milestoneTasks = [];
+
+    /** @var array<string, mixed>|null The criteria of that search. */
+    private ?array $milestoneSearch = null;
 
     protected function setUp(): void
     {
@@ -152,8 +157,23 @@ class StandupTest extends TestCase
         $milestones = $this->service()->getStandup(4)['milestones'];
 
         $this->assertSame([52, 51, 53], array_column($milestones, 'id'));
+        // One search for all milestones, across every sprint.
+        $this->assertSame('51,52,53', $this->milestoneSearch['milestone']);
+        $this->assertSame('', $this->milestoneSearch['sprint']);
         $this->assertTrue($milestones[0]['pastEnd']);
         $this->assertSame('2026-12-10', $milestones[1]['end']);
+    }
+
+    public function test_milestone_progress_weighs_effort_and_priority_of_done_to_dos(): void
+    {
+        $this->milestoneRows = [$this->milestone(60, 'Release', parentId: 0, end: '2026-12-10 05:00:00')];
+        $this->milestoneTasks = [
+            ['id' => 1, 'milestoneid' => 60, 'status' => 0, 'storypoints' => 3, 'priority' => 3], // done: 4.5
+            ['id' => 2, 'milestoneid' => 60, 'status' => 4, 'storypoints' => 3, 'priority' => 3], // open: 4.5
+            ['id' => 3, 'milestoneid' => 99, 'status' => 0, 'storypoints' => 8, 'priority' => 1], // another milestone
+        ];
+
+        $this->assertSame(50.0, $this->service()->getStandup(4)['milestones'][0]['progress']);
     }
 
     public function test_comments_and_project_updates_need_comments_view(): void
@@ -318,13 +338,18 @@ class StandupTest extends TestCase
         $test = $this;
 
         $service = new Standup(
-            $this->make(TicketService::class, [
-                'getMilestoneProgress' => fn () => 0.0,
-            ]),
             $this->make(TicketRepository::class, [
                 'getAllMilestones' => fn () => $test->milestoneRows,
                 'getStateLabels' => fn () => self::LABELS,
-                'getAllBySearchCriteria' => fn () => $test->open,
+                'getAllBySearchCriteria' => function (array $criteria) use ($test) {
+                    if (isset($criteria['milestone'])) {
+                        $test->milestoneSearch = $criteria;
+
+                        return $test->milestoneTasks;
+                    }
+
+                    return $test->open;
+                },
                 'getTicketsByIdsWithinProjects' => fn (array $ids) => array_values(array_intersect_key($test->ticketsById, array_flip($ids))),
             ]),
             $history ?? $this->make(TicketHistory::class, [

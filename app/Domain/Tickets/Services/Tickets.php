@@ -1925,8 +1925,19 @@ class Tickets extends BaseService
         $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId, 'currentSprint' => '']);
         $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
 
-        $statusLabels = $this->getStatusLabels($milestone->projectId);
+        return self::progressOf($tickets ?: [], $this->getStatusLabels($milestone->projectId));
+    }
 
+    /**
+     * Percent done (0-100) of a set of to-dos: each to-do weighs its effort (default 3) times a
+     * priority factor (priority 1 weighs 2, 5 weighs 1), and the done ones' share of the total is
+     * the progress. Milestone progress uses it.
+     *
+     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status.
+     * @param  array<int|string, array<string, mixed>>  $statusLabels  The project's status labels, with statusType.
+     */
+    public static function progressOf(iterable $tickets, array $statusLabels): float
+    {
         $defaultEffort = 3;
         $defaultPriority = 3; // low number high priority high priority 1-5 low priority
 
@@ -1941,7 +1952,6 @@ class Tickets extends BaseService
 
         $totalScore = 0;
         $doneScore = 0;
-        $inProgressScore = 0;
 
         foreach ($tickets as $ticket) {
             $effort = empty($ticket['storypoints']) ? $defaultEffort : $ticket['storypoints'];
@@ -1956,15 +1966,6 @@ class Tickets extends BaseService
                 && $statusLabels[$ticket['status']]['statusType'] == 'DONE'
             ) {
                 $doneScore += $ticketScore;
-
-                continue;
-            }
-
-            if (
-                isset($statusLabels[$ticket['status']])
-                && $statusLabels[$ticket['status']]['statusType'] == 'INPROGRESS'
-            ) {
-                $inProgressScore += $ticketScore;
             }
         }
 
@@ -1972,9 +1973,7 @@ class Tickets extends BaseService
             return (float) 0;
         }
 
-        $percentDone = $doneScore / $totalScore * 100;
-
-        return (float) $percentDone;
+        return (float) ($doneScore / $totalScore * 100);
     }
 
     public function getBulkMilestoneProgress(array $milestones)

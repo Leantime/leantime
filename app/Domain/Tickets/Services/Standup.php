@@ -6,7 +6,6 @@ namespace Leantime\Domain\Tickets\Services;
 
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidArgumentException as CarbonInvalidArgument;
-use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -52,7 +51,6 @@ class Standup extends BaseService
     public const EXCERPT_LENGTH = 400;
 
     public function __construct(
-        private Tickets $tickets,
         private TicketRepository $ticketRepository,
         private TicketHistory $ticketHistory,
         private CommentRepository $comments,
@@ -128,7 +126,7 @@ class Standup extends BaseService
             'open' => $this->openByStatus($openTickets, $labels, $canViewComments),
             'comingUp' => $comingUp,
             'overdue' => $overdue,
-            'milestones' => $this->milestones($projectId, $untilAt),
+            'milestones' => $this->milestones($projectId, $labels, $untilAt),
             'projectUpdates' => $canViewComments ? $this->projectUpdates($projectId, $sinceDb, $untilDb, $timezone) : [],
             'time' => $this->time($projectId, $sinceAt, $untilAt),
         ];
@@ -367,31 +365,44 @@ class Standup extends BaseService
      * Milestones that aren't done, with progress and dates.
      *
      * Reads the flat repository list: the service's getAllMilestones() builds a tree, which drops
-     * open milestones whose parent milestone is done.
+     * open milestones whose parent milestone is done. Progress comes from one query for all of
+     * them, across every sprint (the person's sprint filter in the app doesn't apply).
      *
+     * @param  array<int, array{name: string, statusType: string}>  $labels
      * @return list<array<string, mixed>>
      */
-    private function milestones(int $projectId, CarbonImmutable $untilAt): array
+    private function milestones(int $projectId, array $labels, CarbonImmutable $untilAt): array
     {
         $timezone = $untilAt->getTimezone()->getName();
         $today = $untilAt->format('Y-m-d');
+
+        $milestones = array_map(
+            fn ($milestone) => (array) $milestone,
+            $this->ticketRepository->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone', 'status' => 'not_done']) ?: []
+        );
+
+        if ($milestones === []) {
+            return [];
+        }
+
+        $byMilestone = [];
+        foreach ($this->ticketRepository->getAllBySearchCriteria([
+            'currentProject' => $projectId,
+            'milestone' => implode(',', array_map(fn ($m) => (int) $m['id'], $milestones)),
+            'excludeType' => 'milestone',
+            'sprint' => '',
+        ], 'standard', null, false) ?: [] as $ticket) {
+            $byMilestone[(int) $ticket['milestoneid']][] = $ticket;
+        }
+
         $out = [];
-
-        foreach ($this->ticketRepository->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone', 'status' => 'not_done']) ?: [] as $milestone) {
-            $milestone = (array) $milestone;
+        foreach ($milestones as $milestone) {
             $end = self::dueDay($milestone['editTo'] ?? null, $timezone);
-
-            try {
-                $progress = round($this->tickets->getMilestoneProgress((int) $milestone['id']), 1);
-            } catch (\Throwable $e) {
-                Log::warning('Standup: no progress for milestone '.$milestone['id'].': '.$e->getMessage());
-                $progress = null;
-            }
 
             $out[] = [
                 'id' => (int) $milestone['id'],
                 'headline' => (string) $milestone['headline'],
-                'progress' => $progress,
+                'progress' => round(Tickets::progressOf($byMilestone[(int) $milestone['id']] ?? [], $labels), 1),
                 'start' => self::dueDay($milestone['editFrom'] ?? null, $timezone),
                 'end' => $end,
                 'pastEnd' => $end !== null && $end < $today,
