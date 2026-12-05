@@ -9,6 +9,7 @@ RUNNING_DOCKER_VOLUMES:= $(shell docker volume ls -q)
 
 # The unit suite runs as this many separate processes. In one process it runs out of memory
 # under CI's 1 GB PHP limit as it grows (#4167). Every shard runs; the target fails if any did.
+# Must be a whole number from 1 to 99 (see check-unit-shards).
 UNIT_SHARDS ?= 3
 
 install-deps-dev:
@@ -123,7 +124,9 @@ acceptance-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --steps
 
-unit-test: check-unit-shards build-dev
+# The shard check runs before the build, also under make -j: build-dev starts from the recipe.
+unit-test: check-unit-shards
+	$(MAKE) build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	status=0; shard=1; while [ $$shard -le $(UNIT_SHARDS) ]; do \
@@ -132,10 +135,10 @@ unit-test: check-unit-shards build-dev
 		shard=$$((shard + 1)); \
 	done; exit $$status
 
-# Fails unless UNIT_SHARDS is a whole number from 1 up, so a bad value can't skip every test.
+# Fails unless UNIT_SHARDS is a whole number from 1 to 99, so a bad value can't skip every test.
+# A pattern, not a numeric comparison: an out-of-range number can't make the test error out.
 check-unit-shards:
-	@case "$(UNIT_SHARDS)" in ''|*[!0-9]*) echo "UNIT_SHARDS must be a whole number from 1 up, not '$(UNIT_SHARDS)'."; exit 1;; esac; \
-	if [ "$(UNIT_SHARDS)" -lt 1 ]; then echo "UNIT_SHARDS must be a whole number from 1 up, not '$(UNIT_SHARDS)'."; exit 1; fi
+	@case "$(UNIT_SHARDS)" in [1-9]|[1-9][0-9]) ;; *) echo "UNIT_SHARDS must be a whole number from 1 to 99, not '$(UNIT_SHARDS)'."; exit 1;; esac
 
 api-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
