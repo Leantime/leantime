@@ -139,6 +139,25 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('task', $calls[1][1]['type']);
     }
 
+    public function test_milestone_work_dates_are_read_like_a_to_dos(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [
+                ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+                ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+                ['sourceField' => 'End', 'leantimeField' => 'editTo'],
+            ],
+            [['Title' => 'Launch', 'Start' => '2026-11-25T09:00:00.000Z', 'End' => '2026-11-26', 'projectId' => 9, 'editorId' => 1]],
+            'milestones'
+        );
+
+        $milestone = $calls[0][1];
+        $this->assertInstanceOf(CarbonImmutable::class, $milestone['editFrom'], 'a time with fractions of a second reaches the ticket service already read');
+        $this->assertSame('2026-11-25 09:00', $milestone['editFrom']->setTimezone('UTC')->format('Y-m-d H:i'));
+        $this->assertSame(dtHelper()->parseUserDateTime('2026-11-26')->formatDateForUser(), $milestone['editTo']);
+    }
+
     public function test_a_time_that_names_its_timezone_is_read_in_that_timezone(): void
     {
         $timezone = session('usersettings.timezone');

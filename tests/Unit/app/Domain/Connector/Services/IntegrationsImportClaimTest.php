@@ -22,6 +22,14 @@ class IntegrationsImportClaimTest extends TestCase
     /**
      * Puts a reviewed payload in the session, as the review step does.
      */
+    /**
+     * A review token as the review step makes it: unique, with its deadline after the last dot.
+     */
+    private function token(string $prefix, int $secondsLeft = 3600): string
+    {
+        return $prefix.'-'.uniqid().'.'.(now()->getTimestamp() + $secondsLeft);
+    }
+
     private function storeReviewedRows(string $token): void
     {
         session([
@@ -34,7 +42,7 @@ class IntegrationsImportClaimTest extends TestCase
 
     public function test_the_first_claim_gets_the_rows_and_a_later_one_gets_nothing(): void
     {
-        $token = 'claim-test-'.uniqid();
+        $token = $this->token('claim-test');
         $this->storeReviewedRows($token);
 
         $first = $this->service()->claimCachedImportPayload($token);
@@ -50,10 +58,10 @@ class IntegrationsImportClaimTest extends TestCase
 
     public function test_confirming_one_tab_keeps_the_review_another_tab_stored_meanwhile(): void
     {
-        $first = 'tab-a-'.uniqid();
+        $first = $this->token('tab-a');
         $this->storeReviewedRows($first);
         // Tab B checks another file while tab A's Confirm is on its way.
-        $second = 'tab-b-'.uniqid();
+        $second = $this->token('tab-b');
         $this->storeReviewedRows($second);
 
         $this->assertSame([], $this->service()->claimCachedImportPayload($first)['values'], "tab A's older review imports nothing");
@@ -71,9 +79,20 @@ class IntegrationsImportClaimTest extends TestCase
     public function test_a_confirm_from_an_older_review_imports_nothing(): void
     {
         // Tab A reviewed with token "a"; tab B has reviewed another file since.
-        $this->storeReviewedRows('claim-test-b-'.uniqid());
+        $this->storeReviewedRows($this->token('claim-test-b'));
 
-        $this->assertSame([], $this->service()->claimCachedImportPayload('claim-test-a')['values']);
+        $this->assertSame([], $this->service()->claimCachedImportPayload($this->token('claim-test-a'))['values']);
         $this->assertNotNull(session('serValues'), 'tab B can still confirm its own review');
+    }
+
+    public function test_a_review_past_its_deadline_imports_nothing(): void
+    {
+        $expired = $this->token('expired', -60);
+        $this->storeReviewedRows($expired);
+        $this->assertSame([], $this->service()->claimCachedImportPayload($expired)['values'], 'an old Confirm can\'t import once its claim record could be gone');
+
+        $undated = 'no-deadline-'.uniqid();
+        $this->storeReviewedRows($undated);
+        $this->assertSame([], $this->service()->claimCachedImportPayload($undated)['values'], 'a token without a deadline is refused');
     }
 }

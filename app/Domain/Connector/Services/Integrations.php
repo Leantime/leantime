@@ -12,6 +12,9 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 
 class Integrations
 {
+    /** Seconds a passed review can be confirmed in; after that the file is checked again. */
+    public const REVIEW_LIFETIME = 86400;
+
     private IntegrationsRepo $integrationRepo;
 
     private LeantimeEntities $leantimeEntities;
@@ -245,7 +248,14 @@ class Integrations
             return $nothing;
         }
 
-        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->addDay())) {
+        // A review is confirmed within its lifetime or not at all. The claim marker is kept an
+        // hour past that deadline, so it can't expire while the review could still be claimed.
+        $expires = $this->tokenDeadline($storedToken);
+        if ($expires === null || $expires <= now()->getTimestamp()) {
+            return $nothing;
+        }
+
+        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->setTimestamp($expires)->addHour())) {
             return $nothing;
         }
 
@@ -256,6 +266,17 @@ class Integrations
         // while this import ran.
 
         return $payload;
+    }
+
+    /**
+     * The deadline a review token carries (its part after the last dot, a Unix timestamp), or
+     * null for a token without one.
+     */
+    private function tokenDeadline(string $token): ?int
+    {
+        $deadline = substr((string) strrchr($token, '.'), 1);
+
+        return ctype_digit($deadline) ? (int) $deadline : null;
     }
 
     /**
