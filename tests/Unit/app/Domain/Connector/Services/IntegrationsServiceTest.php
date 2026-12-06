@@ -160,8 +160,7 @@ class IntegrationsServiceTest extends TestCase
         $fields = [['sourceField' => 'a', 'leantimeField' => 'headline']];
         $values = [['a' => 'Hello']];
 
-        session(['serFields' => serialize($fields)]);
-        session(['serValues' => serialize($values)]);
+        session([Integrations::REVIEW_KEY => serialize(['token' => 't.1', 'fields' => $fields, 'values' => $values, 'entity' => 'tickets'])]);
 
         $payload = $this->makeService()->getCachedImportPayload();
 
@@ -171,8 +170,7 @@ class IntegrationsServiceTest extends TestCase
 
     public function test_get_cached_import_payload_defaults_to_empty_arrays(): void
     {
-        session()->forget('serFields');
-        session()->forget('serValues');
+        session()->forget(Integrations::REVIEW_KEY);
 
         $payload = $this->makeService()->getCachedImportPayload();
 

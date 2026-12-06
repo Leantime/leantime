@@ -100,4 +100,20 @@ class CsvImportTest extends TestCase
         $this->assertSame('first', $records[0]['col']);
         $this->assertSame('third', $records[2]['col']);
     }
+
+    public function test_a_blank_row_keeps_the_row_numbers_of_the_rows_after_it(): void
+    {
+        session()->forget('csv_records');
+
+        $integrationService = $this->make(Integrations::class, [
+            'create' => fn () => 1,
+        ]);
+
+        $file = $this->makeCsvUpload("Title\nFirst\n\nThird\n");
+
+        $this->makeService($integrationService)->processUpload($file);
+
+        // Key 0 is spreadsheet row 2. The blank row 3 is skipped, so Third keeps row 4 (key 2).
+        $this->assertSame([0 => ['Title' => 'First'], 2 => ['Title' => 'Third']], session('csv_records'));
+    }
 }
