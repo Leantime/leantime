@@ -719,7 +719,8 @@ class Connector
      * BulkNotifications), so an import doesn't notify the team once per row.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
-     * @param  array<int, array<string, mixed>>  $values  Rows as returned by the parse step.
+     * @param  array<int, array<string, mixed>>  $values  Rows as returned by the parse step, each
+     *                                                    with its sheet row under ROW_KEY.
      * @param  string  $entity  Entity key (tickets, projects, users, ideas, goals, milestones).
      * @return ImportResult|false The outcome per row, or false for an unknown entity.
      */
