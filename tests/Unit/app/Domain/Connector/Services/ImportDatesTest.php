@@ -31,6 +31,12 @@ class ImportDatesTest extends TestCase
         }
     }
 
+    public function test_a_real_date_in_the_persons_format_is_still_read(): void
+    {
+        $this->assertSame('2026-11-25', (new ImportDates)->parse('11/25/2026')->format('Y-m-d'));
+        $this->assertSame('2026-02-28 09:00', (new ImportDates)->parse('2026-02-28 09:00:00')->format('Y-m-d H:i'));
+    }
+
     public function test_a_value_that_is_no_date_is_refused(): void
     {
         $this->expectException(\Exception::class);
@@ -56,6 +62,9 @@ class ImportDatesTest extends TestCase
             'month 13, offset' => ['2026-13-01T09:00:00+02:00'],
             'hour 25' => ['2026-11-25T25:00Z'],
             'compact 30 February' => ['20260230T090000Z'],
+            '31 February, no timezone' => ['2026-02-31 09:00:00'],
+            'hour 25, no timezone' => ['2026-11-25 25:00:00'],
+            '31 February, the person\'s format' => ['02/31/2026'],
         ];
     }
 }
