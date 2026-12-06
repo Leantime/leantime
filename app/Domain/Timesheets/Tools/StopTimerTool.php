@@ -6,14 +6,11 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
  * Stop a running timer.
  */
-#[CallsService(Timesheets::class, 'punchOut')]
-#[CallsService(Timesheets::class, 'stopActiveTimer')]
 class StopTimerTool extends Tool
 {
     public function __construct(

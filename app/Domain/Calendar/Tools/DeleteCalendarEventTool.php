@@ -7,14 +7,12 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Delete a calendar event.
  */
 #[IsDestructive]
-#[CallsService(Calendar::class, 'delEvent')]
 class DeleteCalendarEventTool extends Tool
 {
     public function __construct(

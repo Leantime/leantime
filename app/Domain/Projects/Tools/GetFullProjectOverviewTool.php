@@ -7,8 +7,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
-use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -18,9 +16,6 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
  * Gets comprehensive project information in a single call.
  */
 #[IsReadOnly]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
-#[CallsService(Projects::class, 'getProjectProgress')]
-#[CallsService(Tickets::class, 'getAll', checkedInTool: true)]
 class GetFullProjectOverviewTool extends Tool
 {
     public function __construct(
@@ -164,10 +159,6 @@ class GetFullProjectOverviewTool extends Tool
             // Add quick task summary
             $response .= "## Task Summary\n";
             try {
-                if (! app(ToolPermissions::class)->allows($this->ticketsService, 'getAll')) {
-                    throw new \RuntimeException('Not allowed to view the project\'s tasks.');
-                }
-
                 $allTasks = $this->ticketsService->getAll(['currentProject' => $projectId], 100);
                 $taskStats = $this->calculateTaskStats($allTasks);
 

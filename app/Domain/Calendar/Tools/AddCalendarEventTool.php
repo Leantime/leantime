@@ -7,14 +7,12 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Add a new calendar event.
  */
 #[IsDestructive(false)]
-#[CallsService(Calendar::class, 'addEvent')]
 class AddCalendarEventTool extends Tool
 {
     public function __construct(

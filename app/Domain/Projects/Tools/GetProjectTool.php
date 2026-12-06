@@ -8,7 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -16,9 +15,6 @@ use Leantime\Domain\Projects\Services\Projects;
  * Gets detailed information about a specific project by its ID.
  */
 #[IsReadOnly]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
-#[CallsService(Projects::class, 'getProjectProgress')]
-#[CallsService(Projects::class, 'getUsersAssignedToProject')]
 class GetProjectTool extends Tool
 {
     public function __construct(

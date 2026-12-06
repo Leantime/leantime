@@ -7,7 +7,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -15,8 +14,6 @@ use Leantime\Domain\Projects\Services\Projects;
  * Updates an existing project with the specified details.
  */
 #[IsIdempotent]
-#[CallsService(Projects::class, 'getProject')]
-#[CallsService(Projects::class, 'editProject')]
 class EditProjectTool extends Tool
 {
     public function __construct(

@@ -8,7 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -16,7 +15,6 @@ use Leantime\Domain\Tickets\Services\Tickets;
  * Create multiple subtasks for a parent task.
  */
 #[IsDestructive(false)]
-#[CallsService(Tickets::class, 'getTicket')]
 class CreateSubtasksForTaskTool extends Tool
 {
     public function __construct(

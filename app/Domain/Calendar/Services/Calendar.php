@@ -620,7 +620,7 @@ class Calendar extends BaseService
      * Internal: builds the calendar feed (personal events + ticket due/edit events) for a GIVEN
      * user id. Deliberately NOT @api — it trusts the $userId param. The web caller passes the
      * session id; RPC callers must use {@see getMyCalendar()}, which pins to the session user.
-     * Reading a calendar needs calendar.view, as getMyCalendar() does (MCP tools declare this method).
+     * Reading a calendar needs calendar.view, as getMyCalendar() does (MCP tools call this method).
      *
      * @param  int  $userId  The user whose calendar to build
      * @param  null|string|CarbonImmutable  $from  Optional start of the window

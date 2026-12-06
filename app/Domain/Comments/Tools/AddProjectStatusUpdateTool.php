@@ -7,7 +7,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -15,7 +14,6 @@ use Leantime\Domain\Projects\Services\Projects;
  * Add a project status update with a red/yellow/green indicator.
  */
 #[IsDestructive(false)]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
 class AddProjectStatusUpdateTool extends Tool
 {
     public function __construct(

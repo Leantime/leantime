@@ -8,7 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -16,8 +15,6 @@ use Leantime\Domain\Projects\Services\Projects;
  * Get all available parent KPIs (goals) that can be linked to other goals.
  */
 #[IsReadOnly]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
-#[CallsService(Goalcanvas::class, 'getParentKPIs')]
 class GetParentKPIsTool extends Tool
 {
     public function __construct(

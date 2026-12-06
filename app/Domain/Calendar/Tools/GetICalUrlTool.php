@@ -5,14 +5,12 @@ namespace Leantime\Domain\Calendar\Tools;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Get the iCal URL for the user calendar.
  */
 #[IsReadOnly]
-#[CallsService(Calendar::class, 'getICalUrl')]
 class GetICalUrlTool extends Tool
 {
     public function __construct(

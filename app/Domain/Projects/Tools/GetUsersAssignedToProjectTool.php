@@ -8,15 +8,12 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Gets all users assigned to a specific project.
  */
 #[IsReadOnly]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
-#[CallsService(Projects::class, 'getUsersAssignedToProject')]
 class GetUsersAssignedToProjectTool extends Tool
 {
     public function __construct(

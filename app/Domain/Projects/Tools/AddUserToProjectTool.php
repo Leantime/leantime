@@ -7,7 +7,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
@@ -17,8 +16,6 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * Adds one user to one project's team (and leaves their other projects alone).
  */
 #[IsIdempotent]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'])]
-#[CallsService(Projects::class, 'addUserToProject')]
 class AddUserToProjectTool extends Tool
 {
     public function __construct(

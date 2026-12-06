@@ -7,14 +7,12 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Edit an existing calendar event.
  */
 #[IsIdempotent]
-#[CallsService(Calendar::class, 'editEvent')]
 class EditCalendarEventTool extends Tool
 {
     public function __construct(

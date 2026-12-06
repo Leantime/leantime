@@ -7,7 +7,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -17,7 +16,6 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
  * Search for tasks across multiple projects efficiently.
  */
 #[IsReadOnly]
-#[CallsService(Tickets::class, 'getAll')]
 class FindTasksTool extends Tool
 {
     public function __construct(

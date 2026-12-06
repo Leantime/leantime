@@ -7,15 +7,12 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Search for milestones in a project.
  */
 #[IsReadOnly]
-#[CallsService(Tickets::class, 'getAllMilestones')]
-#[CallsService(Tickets::class, 'getMilestoneProgress')]
 class FindMilestonesTool extends Tool
 {
     public function __construct(

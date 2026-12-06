@@ -8,7 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -16,9 +15,6 @@ use Leantime\Domain\Tickets\Services\Tickets;
  * Break down a task into multiple subtasks and schedule them.
  */
 #[IsDestructive(false)]
-#[CallsService(Tickets::class, 'getTicket')]
-#[CallsService(Tickets::class, 'getScheduledTasks')]
-#[CallsService(Calendar::class, 'getCalendar')]
 class BreakdownTaskTool extends Tool
 {
     public function __construct(

@@ -7,9 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\CallsService;
 use Leantime\Core\Auth\Permissions\PermissionService;
-use Leantime\Core\Auth\Permissions\ToolPermissions;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
@@ -19,7 +17,6 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
  * Get timesheet entries for an entire project.
  */
 #[IsReadOnly]
-#[CallsService(Projects::class, 'getProject', ['id' => 'projectId'], checkedInTool: true)]
 class GetProjectTimesheetsTool extends Tool
 {
     public function __construct(
@@ -101,10 +98,7 @@ class GetProjectTimesheetsTool extends Tool
             return Response::text('No timesheet entries found for this project in the specified date range.');
         }
 
-        // The name is a label only: a timesheet manager who can't open the project still gets the data.
-        $project = app(ToolPermissions::class)->allows($this->projectsService, 'getProject', ['id' => $projectId])
-            ? $this->projectsService->getProject($projectId)
-            : false;
+        $project = $this->projectsService->getProject($projectId);
 
         $projectName = is_array($project) ? ($project['name'] ?? '') : '';
         $response = '## Project Timesheet Summary: '.($projectName !== '' ? $projectName : 'Project #'.$projectId)."\n";
