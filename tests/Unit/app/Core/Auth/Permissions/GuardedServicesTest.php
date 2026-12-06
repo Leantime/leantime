@@ -1,0 +1,227 @@
+<?php
+
+namespace Unit\app\Core\Auth\Permissions;
+
+use Leantime\Core\Auth\Permissions\GuardedServices;
+use Leantime\Core\Auth\Permissions\PermissionEnforcer;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Unit\TestCase;
+
+/**
+ * Service methods called by an entry point (JSON-RPC, MCP) check their own #[RequiresPermission]:
+ * the outermost call only, with the arguments it was given, and nothing outside a scope.
+ */
+class GuardedServicesTest extends TestCase
+{
+    /** @var list<array{0: string, 1: string, 2: array<string, mixed>}> Checks the enforcer ran. */
+    private array $checked = [];
+
+    /** @var list<string> Methods the person may not call. */
+    private array $denied = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        GuardedServices::$namespaces[] = 'Unit\\';
+        GuardedServices::install(app());
+        GuardedTestService::$ran = [];
+
+        $enforcer = $this->createMock(PermissionEnforcer::class);
+        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params = []) {
+            $class = is_object($class) ? $class::class : $class;
+            $this->checked[] = [$class, $method, $params];
+
+            if (in_array($method, $this->denied, true)) {
+                throw new AuthorizationException;
+            }
+        });
+        app()->instance(PermissionEnforcer::class, $enforcer);
+    }
+
+    protected function tearDown(): void
+    {
+        GuardedServices::$namespaces = ['Leantime\\'];
+
+        parent::tearDown();
+    }
+
+    public function test_outside_a_scope_nothing_is_checked(): void
+    {
+        $this->denied = ['getThing'];
+
+        app(GuardedTestService::class)->getThing(9);
+
+        $this->assertSame([], $this->checked);
+        $this->assertSame(['getThing'], GuardedTestService::$ran);
+    }
+
+    public function test_the_outermost_call_is_checked_with_its_arguments_by_name(): void
+    {
+        GuardedServices::scope(fn () => app(GuardedTestService::class)->getThing(9, false));
+
+        $this->assertSame([[GuardedTestService::class, 'getThing', ['projectId' => 9, 'withDetails' => false]]], $this->checked);
+    }
+
+    public function test_arguments_left_out_are_not_passed_to_the_check(): void
+    {
+        GuardedServices::scope(fn () => app(GuardedTestService::class)->getThing(9));
+
+        $this->assertSame([[GuardedTestService::class, 'getThing', ['projectId' => 9]]], $this->checked);
+    }
+
+    public function test_a_refused_method_does_not_run(): void
+    {
+        $this->denied = ['getThing'];
+
+        try {
+            GuardedServices::scope(fn () => app(GuardedTestService::class)->getThing(9));
+            $this->fail('getThing() ran without permission.');
+        } catch (AuthorizationException) {
+            $this->assertSame([], GuardedTestService::$ran);
+        }
+    }
+
+    public function test_calls_inside_a_checked_method_are_not_checked_again(): void
+    {
+        GuardedServices::scope(fn () => app(GuardedTestService::class)->getThingAndHelper(9));
+
+        $this->assertSame(['getThingAndHelper'], array_column($this->checked, 1));
+        $this->assertSame(['getThing', 'helper', 'getThingAndHelper'], GuardedTestService::$ran);
+    }
+
+    public function test_calls_inside_a_method_without_a_permission_are_not_checked_either(): void
+    {
+        // Like JSON-RPC: only the method the entry point calls counts, attribute or not.
+        GuardedServices::scope(fn () => app(GuardedTestService::class)->unguardedWrapper(9));
+
+        $this->assertSame([], $this->checked);
+        $this->assertSame(['getThing', 'helper'], GuardedTestService::$ran);
+    }
+
+    public function test_the_entry_point_chooses_the_exception_for_a_refusal(): void
+    {
+        $this->denied = ['getThing'];
+
+        $this->expectException(\DomainException::class);
+
+        GuardedServices::scope(
+            fn () => app(GuardedTestService::class)->getThing(9),
+            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+        );
+    }
+
+    public function test_a_refusal_from_the_service_itself_is_mapped_the_same_way(): void
+    {
+        $this->expectException(\DomainException::class);
+
+        GuardedServices::scope(
+            fn () => app(GuardedTestService::class)->refuses(),
+            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+        );
+    }
+
+    public function test_call_checks_a_service_the_container_already_holds(): void
+    {
+        // A singleton or test double isn't a guarded subclass: it's checked against the class asked for.
+        app()->instance(GuardedTestService::class, new GuardedTestService);
+        $this->denied = ['getThing'];
+
+        $this->expectException(AuthorizationException::class);
+
+        try {
+            GuardedServices::call(GuardedTestService::class, 'getThing', [9, true]);
+        } finally {
+            $this->assertSame([[GuardedTestService::class, 'getThing', ['projectId' => 9, 'withDetails' => true]]], $this->checked);
+            $this->assertSame([], GuardedTestService::$ran);
+        }
+    }
+
+    public function test_call_resolves_a_guarded_service_and_checks_it(): void
+    {
+        $result = GuardedServices::call(GuardedTestService::class, 'getThing', [9, true]);
+
+        $this->assertSame('thing', $result);
+        $this->assertSame([[GuardedTestService::class, 'getThing', ['projectId' => 9, 'withDetails' => true]]], $this->checked);
+    }
+
+    public function test_the_guarded_class_is_cached_as_a_file(): void
+    {
+        $guarded = GuardedServices::guardedClass(GuardedTestService::class);
+
+        $file = (new \ReflectionClass($guarded))->getFileName();
+
+        $this->assertStringStartsWith(storage_path('framework/cache/guarded-services/'), $file);
+        $this->assertFileExists($file);
+    }
+
+    public function test_a_class_without_permission_methods_is_not_guarded(): void
+    {
+        $this->assertNull(GuardedServices::guardedClass(\stdClass::class));
+    }
+
+    /**
+     * Every core domain service with #[RequiresPermission] methods gets a guarded subclass that
+     * keeps its signatures. One that can't would fail every JSON-RPC and MCP call to it.
+     */
+    public function test_every_core_service_with_permission_methods_can_be_guarded(): void
+    {
+        $guarded = 0;
+
+        foreach (glob(APP_ROOT.'/app/Domain/*/Services/*.php') as $file) {
+            $class = 'Leantime\\Domain\\'.basename(dirname($file, 2)).'\\Services\\'.basename($file, '.php');
+            if (! class_exists($class) || ! (new \ReflectionClass($class))->isInstantiable()) {
+                continue;
+            }
+
+            $subclass = GuardedServices::guardedClass($class);
+            if ($subclass !== null) {
+                $this->assertTrue(is_subclass_of($subclass, $class), $class);
+                $guarded++;
+            }
+        }
+
+        $this->assertGreaterThan(20, $guarded);
+    }
+}
+
+class GuardedTestService
+{
+    /** @var list<string> */
+    public static array $ran = [];
+
+    #[RequiresPermission('things.view', projectIdParam: 'projectId')]
+    public function getThing(int $projectId, bool $withDetails = true): string
+    {
+        self::$ran[] = 'getThing';
+
+        return 'thing';
+    }
+
+    #[RequiresPermission('things.view', projectIdParam: 'projectId')]
+    public function getThingAndHelper(int $projectId): void
+    {
+        $this->getThing($projectId);
+        $this->helper();
+        self::$ran[] = 'getThingAndHelper';
+    }
+
+    public function unguardedWrapper(int $projectId): void
+    {
+        $this->getThing($projectId);
+        $this->helper();
+    }
+
+    #[RequiresPermission('things.manage')]
+    public function helper(): void
+    {
+        self::$ran[] = 'helper';
+    }
+
+    #[RequiresPermission('things.view')]
+    public function refuses(): void
+    {
+        throw new AuthorizationException;
+    }
+}
