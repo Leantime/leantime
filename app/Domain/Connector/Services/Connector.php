@@ -1332,6 +1332,10 @@ class Connector
     /**
      * Reads a date or time from the file (see ImportDates::parse()).
      *
+     * An impossible date or time (2026-02-31T09:00Z, 2026-02-31 09:00, 2026-11-25 25:00) is
+     * refused, not rolled over to the next month or day, so the check step flags it for
+     * correction.
+     *
      * @throws \Exception When the value isn't a date.
      */
     private function parseImportDate(string $value): CarbonImmutable
