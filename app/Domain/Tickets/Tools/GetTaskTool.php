@@ -41,7 +41,7 @@ class GetTaskTool extends Tool
      */
     public function description(): string
     {
-        return 'Gets one individual task by task id. If the user is not allowed to see the task, false is returned. All dates are returned in the format YYYY-MM-DD hh:mm:ss in the UTC timezone';
+        return 'Gets one individual task by task id. If the user is not allowed to see the task, false is returned. Dates are returned as ISO 8601 with an offset, in the person\'s timezone (example: 2026-11-30T09:00:00-05:00). A due date set as a plain calendar day has no time or offset (example: 2026-11-30): it is due that day wherever the person is, so don\'t convert it.';
     }
 
     /**
