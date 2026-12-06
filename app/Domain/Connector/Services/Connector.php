@@ -312,7 +312,7 @@ class Connector
             $flags[] = 'You must have a headline column';
         }
 
-        if ($matchingSourceField) {
+        if ($matchingSourceField !== '') {
             foreach ($values as &$row) {
                 if (strpos($row[$matchingSourceField], '@') !== false) {
                     $id = false;
@@ -352,7 +352,7 @@ class Connector
             }
         }
 
-        if ($matchingProjectSourceField) {
+        if ($matchingProjectSourceField !== '') {
             $allProjects = $this->projectService->getAllProjects();
 
             foreach ($values as &$row) {
@@ -379,7 +379,7 @@ class Connector
             }
         }
 
-        if ($matchingStatusField) {
+        if ($matchingStatusField !== '') {
             // Looked up once per status name and project: a file repeats them on every row.
             $statusIds = [];
             foreach ($values as &$row) {
@@ -405,7 +405,7 @@ class Connector
             }
         }
 
-        if ($matchingTypeField) {
+        if ($matchingTypeField !== '') {
             $validTypes = $this->importableTicketTypes();
             foreach ($values as $index => $typeRow) {
                 $type = strtolower(trim((string) ($typeRow[$matchingTypeField] ?? '')));
@@ -471,7 +471,7 @@ class Connector
             }
         }
 
-        if ($matchingStorypointsField) {
+        if ($matchingStorypointsField !== '') {
             // Cast keys to strings: PHP coerces numeric-string array keys (e.g. '1')
             // to ints, which would break the strict comparison below against the
             // string CSV value.
@@ -507,7 +507,7 @@ class Connector
                 $matchingUsersSourceField = $item['sourceField'];
             }
         }
-        if ($matchingUsersSourceField) {
+        if ($matchingUsersSourceField !== '') {
             foreach ($values as $row) {
                 $emails = explode(',', $row[$matchingUsersSourceField]);
                 $users = [];
@@ -524,10 +524,10 @@ class Connector
             }
         }
 
-        if (! $matchingProjectNameSourceField) {
+        if ($matchingProjectNameSourceField === '') {
             $flags[] = 'You must have a column with Project Names';
         }
-        if (! $matchingClientIdSourceField) {
+        if ($matchingClientIdSourceField === '') {
             $flags[] = 'You must have a column with ClientId';
         }
 
@@ -590,16 +590,16 @@ class Connector
                 }
             }
         }
-        if (! $matchingSendInviteSourceField) {
+        if ($matchingSendInviteSourceField === '') {
             $flags[] = 'You must have a column specifying if the user should receive an invite.';
         }
-        if (! $matchingUsernameSourceField) {
+        if ($matchingUsernameSourceField === '') {
             $flags[] = 'You must have a column with Emails.';
         }
-        if (! $matchingRoleSourceField) {
+        if ($matchingRoleSourceField === '') {
             $flags[] = 'You must have a column with Roles.';
         }
-        if (! $matchingFirstNameSourceField) {
+        if ($matchingFirstNameSourceField === '') {
             $flags[] = 'You must have a column with First Names.';
         }
 
@@ -632,7 +632,7 @@ class Connector
             }
         }
 
-        if ($matchingAuthorSourceField) {
+        if ($matchingAuthorSourceField !== '') {
             foreach ($values as &$row) {
                 if (str_contains($row[$matchingAuthorSourceField], '@')) {
                     $id = $this->userService->getUserByEmail(
@@ -654,7 +654,7 @@ class Connector
                 $row['author'] = $id;
             }
         }
-        if ($matchingCanvasIdSourceField) {
+        if ($matchingCanvasIdSourceField !== '') {
             foreach ($values as &$row) {
                 // A board id is a whole number: the lookup would read 5abc as board 5.
                 $canvasId = $row[$matchingCanvasIdSourceField] ?? '';
@@ -663,13 +663,13 @@ class Connector
                 }
             }
         }
-        if (! $matchingDataSourceField) {
+        if ($matchingDataSourceField === '') {
             $flags[] = 'You must have a column matching to Data.';
         }
-        if (! $matchingDescriptionSourceField) {
+        if ($matchingDescriptionSourceField === '') {
             $flags[] = 'You must have a column matching to Description.';
         }
-        if (! $matchingCanvasIdSourceField) {
+        if ($matchingCanvasIdSourceField === '') {
             $flags[] = 'You must have a column matching to CanvasId.';
         }
 
@@ -706,7 +706,7 @@ class Connector
             }
         }
 
-        if ($matchingCanvasIdSourceField) {
+        if ($matchingCanvasIdSourceField !== '') {
             foreach ($values as &$row) {
                 // A board id is a whole number: the lookup would read 5abc as board 5.
                 $canvasId = $row[$matchingCanvasIdSourceField] ?? '';
@@ -716,19 +716,19 @@ class Connector
             }
         }
 
-        if (! $matchingTitleSourceField) {
+        if ($matchingTitleSourceField === '') {
             $flags[] = 'You must have a column matching to Title.';
         }
-        if (! $matchingCanvasIdSourceField) {
+        if ($matchingCanvasIdSourceField === '') {
             $flags[] = 'You must have a column matching to CanvasId.';
         }
-        if (! $matchingCurrentValueSourceField) {
+        if ($matchingCurrentValueSourceField === '') {
             $flags[] = 'You must have a column matching to CurrentValue.';
         }
-        if (! $matchingStartValueSourceField) {
+        if ($matchingStartValueSourceField === '') {
             $flags[] = 'You must have a column matching to StartValue.';
         }
-        if (! $matchingEndValueSourceField) {
+        if ($matchingEndValueSourceField === '') {
             $flags[] = 'You must have a column matching to EndValue.';
         }
 
@@ -763,7 +763,7 @@ class Connector
             $flags[] = 'You must have a headline column';
         }
 
-        if ($matchingSourceField) {
+        if ($matchingSourceField !== '') {
             foreach ($values as &$row) {
                 if (str_contains($row[$matchingSourceField], '@')) {
                     $id = $this->userIdByEmail((string) $row[$matchingSourceField]);
@@ -800,7 +800,7 @@ class Connector
             }
         }
 
-        if ($matchingProjectSourceField) {
+        if ($matchingProjectSourceField !== '') {
             $allProjects = $this->projectService->getAllProjects();
 
             foreach ($values as &$row) {
@@ -829,10 +829,10 @@ class Connector
                 $matchingEndDateSourceField = $field['sourceField'];
             }
         }
-        if (! $matchingEndDateSourceField) {
+        if ($matchingEndDateSourceField === '') {
             $flags[] = 'You must have a column matching to a valid Edit To.';
         }
-        if (! $matchingStartDateSourceField) {
+        if ($matchingStartDateSourceField === '') {
             $flags[] = 'You must have a column matching to a valid Edit From.';
         }
 
