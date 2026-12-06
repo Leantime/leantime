@@ -546,7 +546,7 @@ class Connector
             }
         }
 
-        if ($matchingSendInviteSourceField && $matchingUsernameSourceField && $matchingRoleSourceField && $matchingFirstNameSourceField) {
+        if ($matchingSendInviteSourceField !== '' && $matchingUsernameSourceField !== '' && $matchingRoleSourceField !== '' && $matchingFirstNameSourceField !== '') {
             foreach ($values as $index => &$row) {
                 if (strtolower($row[$matchingSendInviteSourceField]) == 'yes') {
                     $row['sendInvite'] = true;
