@@ -51,6 +51,9 @@ class CsvImport extends Provider implements ProviderIntegration
     /** The import docs page. */
     public const DOCS_URL = 'https://docs.leantime.io/using-leantime/import-csv';
 
+    /** Most bytes the headings may take as stored: the integration's fields column is a TEXT. */
+    public const MAX_FIELDS_BYTES = 65535;
+
     public function __construct(
         private Integrations $integrationService,
         private FileReader $fileReader,
@@ -210,6 +213,8 @@ class CsvImport extends Provider implements ProviderIntegration
     public function processUpload(UploadedFile $file): int
     {
         $table = $this->fileReader->read($file->getRealPath());
+        // Checked before anything changes, so a file with too many columns keeps the previous upload.
+        $fields = $this->encodeFields($table->headers);
 
         $previous = session(self::SESSION_FILE);
         if (ImportFiles::isId($previous)) {
@@ -220,7 +225,7 @@ class CsvImport extends Provider implements ProviderIntegration
         session([self::SESSION_FILE => $upload]);
 
         $integration = new Integration;
-        $integration->fields = $this->encodeFields($table->headers);
+        $integration->fields = $fields;
         // Which upload the record is for: see isCurrentUpload().
         $integration->meta = $upload;
 
@@ -258,8 +263,10 @@ class CsvImport extends Provider implements ProviderIntegration
         try {
             return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
                 $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
+                // Checked before the table is saved, so the table and the headings stay a pair.
+                $fields = $this->encodeFields($table->headers);
                 $this->importFiles->saveTable($id, $table);
-                $this->integrationService->patch($integrationId, ['fields' => $this->encodeFields($table->headers)]);
+                $this->integrationService->patch($integrationId, ['fields' => $fields]);
 
                 return $table;
             });
@@ -272,9 +279,16 @@ class CsvImport extends Provider implements ProviderIntegration
      * Headings as stored on the integration record: JSON, because headings may contain commas.
      *
      * @param  array<int, string>  $headers
+     *
+     * @throws ImportFileException When they don't fit the record (thousands of columns).
      */
     private function encodeFields(array $headers): string
     {
-        return json_encode(array_values($headers), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $fields = json_encode(array_values($headers), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        if (strlen($fields) > self::MAX_FIELDS_BYTES) {
+            throw new ImportFileException(__('notification.import_file_too_many_columns'));
+        }
+
+        return $fields;
     }
 }

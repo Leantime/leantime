@@ -5,6 +5,7 @@ namespace Unit\app\Domain\CsvImport\Services;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\Integration;
 use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
 use Leantime\Domain\CsvImport\Services\CsvImport;
 use Leantime\Domain\CsvImport\Services\FileReader;
 use Leantime\Domain\CsvImport\Services\ImportFiles;
@@ -107,6 +108,51 @@ class CsvImportTest extends TestCase
 
         $this->assertSame(['Title', 'Owner'], $table->headers);
         $this->assertSame([[$id, ['fields' => '["Title","Owner"]']]], $patched, 'the mapping step offers the new headings');
+    }
+
+    public function test_a_file_with_too_many_columns_is_refused_and_keeps_the_previous_upload(): void
+    {
+        $created = 0;
+        $service = $this->makeService($this->make(Integrations::class, ['create' => function () use (&$created) {
+            return ++$created;
+        }]));
+        $service->processUpload($this->makeCsvUpload("Title\nOne\n"));
+        $previous = session(CsvImport::SESSION_FILE);
+
+        // 6,000 headings take about 80 KB as stored; the record holds 64 KB.
+        $headings = implode(',', array_map(fn (int $i) => 'Heading '.$i, range(1, 6000)));
+        try {
+            $service->processUpload($this->makeCsvUpload($headings."\n".str_repeat('x,', 5999)."x\n"));
+            $this->fail('expected the file to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_too_many_columns'), $e->getMessage());
+        }
+
+        $this->assertSame(1, $created, 'no record for the refused file');
+        $this->assertSame($previous, session(CsvImport::SESSION_FILE));
+        $this->assertSame(['One'], array_column($service->geValues(), 'Title'), 'the previous upload is still there');
+    }
+
+    public function test_another_heading_row_with_too_many_columns_changes_nothing(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
+
+        // Row 3 holds 30 headings of 3,000 characters: 90 KB as stored.
+        $long = implode(',', array_map(fn (int $i) => str_repeat((string) ($i % 10), 3000), range(1, 30)));
+        $id = $service->processUpload($this->makeCsvUpload("Title,Owner\nOne,Ada\n".$long."\nTwo,Ben\n"));
+        $before = $service->getFields();
+        $patched = [];
+
+        try {
+            $service->rereadUpload($id, null, 3);
+            $this->fail('expected the heading row to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_too_many_columns'), $e->getMessage());
+        }
+
+        $this->assertSame([], $patched, 'the stored headings are unchanged');
+        $this->assertSame($before, $service->getFields(), 'and so is the table they belong to');
     }
 
     /**

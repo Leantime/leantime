@@ -213,6 +213,17 @@ a,b,c,d
         $this->assertSame(',', $this->reader()->read($this->file($multiline))->delimiter, 'separators in a quoted cell over several lines do not count');
     }
 
+    public function test_a_quote_inside_an_unquoted_cell_does_not_hide_the_separators(): void
+    {
+        // Inch marks: a quote in the middle of a cell is a character, not the start of a quoted cell.
+        $pair = "Screen 1\" model,first description\nOther 1,27\" monitor;desk;chair\n";
+        $table = $this->reader()->read($this->file("Title,Description\n".str_repeat($pair, 5)));
+
+        $this->assertSame(',', $table->delimiter);
+        $this->assertSame(['Title', 'Description'], $table->headers);
+        $this->assertSame('27" monitor;desk;chair', $table->rows[1]['Description']);
+    }
+
     public function test_encodings_are_converted_to_utf8(): void
     {
         $windows = $this->reader()->read($this->file("Title,Owner\nCaf\xE9 menu,Ren\xE9e\n"));
@@ -505,6 +516,53 @@ a,b,c,d
 
         $cells = $this->xlsx(['Sheet1' => [['Title', 'Owner'], ['One', 'Ada'], ['Two', 'Ben']]]);
         $this->assertRefused($cells, 'notification.import_file_too_large', $this->reader(maxCells: 4));
+    }
+
+    public function test_one_long_text_in_many_cells_counts_once_per_cell(): void
+    {
+        // Every cell points at the same 5,000-character text: 5 KB in the file, 5 KB per cell in the table.
+        $workbook = function (int $rows): string {
+            $path = $this->xlsx(['Sheet1' => [['Title'], [str_repeat('x', 5000)]]]);
+            $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row>';
+            for ($r = 2; $r <= $rows + 1; $r++) {
+                $xml .= '<row r="'.$r.'"><c r="A'.$r.'" t="s"><v>1</v></c></row>';
+            }
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $zip->addFromString('xl/worksheets/sheet1.xml', $xml.'</sheetData></worksheet>');
+            $zip->close();
+
+            return $path;
+        };
+
+        $this->assertCount(10, $this->reader(maxUnpackedBytes: 100000)->read($workbook(10))->rows);
+        $this->assertRefused($workbook(40), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 100000));
+    }
+
+    public function test_a_workbook_part_that_declares_entities_is_refused(): void
+    {
+        $laughs = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE sst [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>'
+            .'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>&b;</t></si></sst>';
+        $withSharedStrings = function (string $sharedStrings): string {
+            $path = $this->xlsx(['Sheet1' => [['Title'], ['Launch']]]);
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $zip->addFromString('xl/sharedStrings.xml', $sharedStrings);
+            $zip->close();
+
+            return $path;
+        };
+
+        $this->assertRefused($withSharedStrings($laughs), 'notification.import_file_unreadable');
+        // The same in UTF-16, with and without a byte order mark.
+        $this->assertRefused($withSharedStrings("\xFF\xFE".mb_convert_encoding(str_replace('UTF-8', 'UTF-16', $laughs), 'UTF-16LE', 'UTF-8')), 'notification.import_file_unreadable');
+        $this->assertRefused($withSharedStrings(mb_convert_encoding(str_replace('UTF-8', 'UTF-16', $laughs), 'UTF-16BE', 'UTF-8')), 'notification.import_file_unreadable');
+        // An encoding whose markup can't be checked byte by byte.
+        $this->assertRefused($withSharedStrings(str_replace('UTF-8', 'UTF-7', $laughs)), 'notification.import_file_unreadable');
+        $this->assertRefused($withSharedStrings(mb_convert_encoding($laughs, 'UTF-32BE', 'UTF-8')), 'notification.import_file_unreadable');
+
+        // A workbook as Excel writes it reads as before.
+        $this->assertSame('Launch', $this->reader()->read($withSharedStrings('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>Launch</t></si></sst>'))->rows[0]['Title']);
     }
 
     public function test_pictures_and_other_files_in_a_workbook_do_not_count_toward_its_size(): void

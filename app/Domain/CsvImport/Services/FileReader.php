@@ -19,12 +19,17 @@ use Shuchkin\SimpleXLSX;
  * - Excel (.xlsx): read with SimpleXLSX, cell by cell, so a sheet formatted across whole
  *   columns isn't padded to its declared size. Date cells become dates.
  *
- * Both are capped (unpacked size and number of cells) so a small upload can't exhaust the
- * server's memory. TableBuilder then finds the headings and builds the rows.
+ * Both are capped (unpacked size, number of cells and, for Excel, the text the cells hold) so a
+ * small upload can't exhaust the server's memory. TableBuilder then finds the headings and
+ * builds the rows.
  */
 class FileReader
 {
-    /** Most bytes an Excel file may unpack to. */
+    /**
+     * Most bytes an Excel file may unpack to, and most bytes of text its cells may hold. Cells
+     * can share one text, so the cells' text is counted on its own: one long text in many
+     * cells is a small file but a large table.
+     */
     public const MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
 
     /** Most cells (filled or not, up to the last filled one in each row) a file may hold. */
@@ -41,7 +46,8 @@ class FileReader
 
     /**
      * @param  int  $maxCells  Most cells a file may hold (lower in tests).
-     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to (lower in tests).
+     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to, and most bytes of
+     *                                 text its cells may hold (lower in tests).
      */
     public function __construct(
         private TableBuilder $tableBuilder,
@@ -155,7 +161,8 @@ class FileReader
      * bytes are counted, the archive is refused past the limit, and SimpleXLSX only ever sees
      * the rebuilt copy: no undeclared records and no more than the limit unpacked. Only the XML
      * parts are copied (and counted): pictures, thumbnails, embedded files and macros are never
-     * read, so a small sheet with a large screenshot in it isn't refused.
+     * read, so a small sheet with a large screenshot in it isn't refused. A part that declares
+     * a document type is refused (see mayDeclareEntities()).
      *
      * @return string Path of the copy; the caller removes it.
      *
@@ -213,6 +220,10 @@ class FileReader
                     fclose($stream);
                 }
 
+                if (self::mayDeclareEntities($contents)) {
+                    throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+                }
+
                 $copy->addFromString($name, $contents);
             }
 
@@ -225,6 +236,35 @@ class FileReader
         }
 
         return $copyPath;
+    }
+
+    /**
+     * Whether an XML part may declare a document type or entities, which Excel never writes.
+     *
+     * SimpleXLSX parses with LIBXML_PARSEHUGE, so entities that expand into each other would
+     * grow a small part into more text than the server's memory holds, below every limit here.
+     * The part is checked in the encoding the parser will read it in: UTF-16 is converted
+     * first, and a part in an encoding whose markup isn't plain ASCII bytes (UTF-32, EBCDIC,
+     * UTF-7, ...) can't be checked byte by byte, so it counts as declaring one.
+     */
+    private static function mayDeclareEntities(string $xml): bool
+    {
+        foreach (["\x00\x00\xFE\xFF", "\xFF\xFE\x00\x00", "\x00\x00\x00<", "<\x00\x00\x00", "\x4C\x6F\xA7\x94"] as $start) {
+            if (str_starts_with($xml, $start)) {
+                return true;
+            }
+        }
+
+        if (str_starts_with($xml, "\xFF\xFE") || str_starts_with($xml, "<\x00")) {
+            $xml = (string) mb_convert_encoding($xml, 'UTF-8', 'UTF-16LE');
+        } elseif (str_starts_with($xml, "\xFE\xFF") || str_starts_with($xml, "\x00<")) {
+            $xml = (string) mb_convert_encoding($xml, 'UTF-8', 'UTF-16BE');
+        } elseif (preg_match('/^(?:\xEF\xBB\xBF)?\s*<\?xml[^>]*?encoding\s*=\s*["\']([^"\']*)/i', $xml, $declared) === 1
+            && preg_match('/^(utf-?8|us-ascii|ascii|iso-8859-\d+|windows-125\d|latin-?1)$/i', trim($declared[1])) !== 1) {
+            return true;
+        }
+
+        return stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false;
     }
 
     /**
@@ -280,6 +320,7 @@ class FileReader
 
         $grid = [];
         $cells = 0;
+        $bytes = 0;
         $rowNumber = 0;
         foreach ($sheet->sheetData->row as $row) {
             // Rows without an r attribute follow the previous one.
@@ -294,7 +335,9 @@ class FileReader
                     continue;
                 }
 
-                if (++$cells > $this->maxCells) {
+                // Each cell's text counts, also when cells share one text: the table holds it once per cell.
+                $bytes += strlen($value);
+                if (++$cells > $this->maxCells || $bytes > $this->maxUnpackedBytes) {
                     throw $this->tooLarge();
                 }
                 $grid[$rowNumber][$column] = $value;
@@ -448,23 +491,31 @@ class FileReader
     /**
      * Finds the separator: the candidate that splits the first records into the same number of
      * columns most consistently, preferring more columns.
+     *
+     * Each candidate reads the records with the CSV reader the import reads the file with, so
+     * quotes count as they do there: a quoted cell (a description over several lines, a comma
+     * in a value) is one cell, and a quote inside an unquoted cell (27" monitor) is a character.
      */
     private function detectDelimiter(string $text): string
     {
-        $records = $this->delimiterCounts($text);
+        $csv = Reader::createFromString($text);
+        $csv->setEscape('');
 
         $best = ',';
         $bestScore = [0.0, 0];
         foreach (self::DELIMITERS as $delimiter) {
-            $counts = array_values(array_filter(array_column($records, $delimiter), fn (int $count) => $count > 0));
-            if ($counts === []) {
+            $csv->setDelimiter($delimiter);
+            $columns = $this->sampleColumnCounts($csv);
+            // Records the candidate doesn't split say nothing for it.
+            $split = array_values(array_filter($columns, fn (int $count) => $count > 1));
+            if ($split === []) {
                 continue;
             }
 
-            $frequency = array_count_values($counts);
+            $frequency = array_count_values($split);
             arsort($frequency);
             $mode = (int) array_key_first($frequency);
-            $score = [$frequency[$mode] / max(count($records), 1), $mode];
+            $score = [$frequency[$mode] / count($columns), $mode];
 
             if ($score > $bestScore) {
                 $best = $delimiter;
@@ -476,62 +527,26 @@ class FileReader
     }
 
     /**
-     * How often each candidate separator appears in each of the first records.
+     * How many columns each of the first records has, read with the reader's separator.
+     * Blank lines are no records.
      *
-     * Records are read like a CSV reader reads them: separators and line breaks inside quoted
-     * cells don't count, so a description over several lines stays one record.
-     *
-     * @return array<int, array<string, int>> Per record: separator => count.
+     * @return array<int, int>
      */
-    private function delimiterCounts(string $text): array
+    private function sampleColumnCounts(Reader $csv): array
     {
-        $empty = array_fill_keys(self::DELIMITERS, 0);
-        $records = [];
-        $counts = $empty;
-        $filled = false;
-        $quoted = false;
-        $length = strlen($text);
-
-        for ($i = 0; $i < $length; $i++) {
-            $char = $text[$i];
-
-            if ($char === '"') {
-                $quoted = ! $quoted;
-                $filled = true;
-
+        $counts = [];
+        foreach ($csv->getRecords() as $record) {
+            if (count($record) === 1 && trim((string) reset($record)) === '') {
                 continue;
             }
 
-            if ($quoted) {
-                continue;
-            }
-
-            if ($char === "\n" || $char === "\r") {
-                if ($filled) {
-                    $records[] = $counts;
-                    if (count($records) >= self::DELIMITER_SAMPLE_RECORDS) {
-                        return $records;
-                    }
-                }
-                $counts = $empty;
-                $filled = false;
-
-                continue;
-            }
-
-            if (isset($counts[$char])) {
-                $counts[$char]++;
-            }
-            if ($char !== ' ' && $char !== "\t") {
-                $filled = true;
+            $counts[] = count($record);
+            if (count($counts) >= self::DELIMITER_SAMPLE_RECORDS) {
+                break;
             }
         }
 
-        if ($filled) {
-            $records[] = $counts;
-        }
-
-        return $records;
+        return $counts;
     }
 
     /**
