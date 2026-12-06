@@ -54,6 +54,9 @@ class StandupTest extends TestCase
     /** @var list<array<string, mixed>> Project updates (newest first). */
     private array $updates = [];
 
+    /** @var array{0: string, 1: string}|null The UTC period the updates were read for. */
+    private ?array $updatesPeriod = null;
+
     /** @var list<array<string, mixed>> Timesheet entries. */
     private array $timeEntries = [];
 
@@ -260,6 +263,8 @@ class StandupTest extends TestCase
         $updates = $this->service()->getStandup(4, '2026-11-24T00:00:00')['projectUpdates'];
 
         $this->assertSame([3], array_column($updates, 'id'));
+        // The period goes to the database query in UTC, so old updates are never loaded.
+        $this->assertSame(CarbonImmutable::parse('2026-11-24 00:00:00', self::TZ)->utc()->format('Y-m-d H:i:s'), $this->updatesPeriod[0]);
         $this->assertSame('Decided to ship Friday.', $updates[0]['text']);
         $this->assertSame('yellow', $updates[0]['status']);
     }
@@ -362,7 +367,12 @@ class StandupTest extends TestCase
 
                     return $test->latestComments;
                 },
-                'getComments' => fn () => $test->updates,
+                'getCommentsBetween' => function (string $module, int $projectId, string $from, string $until) use ($test) {
+                    $test->updatesPeriod = [$from, $until];
+
+                    // The repository applies the period; the stub does the same.
+                    return array_values(array_filter($test->updates, fn ($u) => $u['date'] >= $from && $u['date'] <= $until));
+                },
             ]),
             $this->make(TimesheetService::class, [
                 'getAll' => function ($dateFrom, $dateTo, $projectId = -1, $kind = 'all', $userId = null) use ($test) {

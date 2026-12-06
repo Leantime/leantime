@@ -424,12 +424,8 @@ class Standup extends BaseService
     {
         $out = [];
 
-        foreach ($this->comments->getComments('project', $projectId, 0, 0) ?: [] as $update) {
+        foreach ($this->comments->getCommentsBetween('project', $projectId, $sinceDb, $untilDb) as $update) {
             $date = (string) ($update['date'] ?? '');
-
-            if ($date < $sinceDb || $date > $untilDb) {
-                continue;
-            }
 
             $out[] = [
                 'id' => (int) $update['id'],
