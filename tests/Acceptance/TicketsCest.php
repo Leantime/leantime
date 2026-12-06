@@ -125,6 +125,29 @@ class TicketsCest
         JS);
 
         Assert::assertLessThanOrEqual($clampTest['viewport'], $clampTest['right'], 'A wide menu is clipped by the viewport: '.json_encode($clampTest));
+
+        $I->resizeWindow(375, 800);
+        $narrowClampTest = $I->executeJS(<<<'JS'
+            var wrapper = document.createElement('div');
+            wrapper.className = 'dropdown open';
+            wrapper.setAttribute('data-lt-dropdown-float', '');
+            var toggle = document.createElement('a');
+            toggle.setAttribute('data-toggle', 'dropdown');
+            toggle.style.cssText = 'position:fixed;left:300px;top:20px;width:20px;height:20px;';
+            var menu = document.createElement('ul');
+            menu.className = 'dropdown-menu';
+            menu.style.width = '400px';
+            wrapper.appendChild(toggle);
+            wrapper.appendChild(menu);
+            document.body.appendChild(wrapper);
+            leantime.menus.place(wrapper);
+            var rect = menu.getBoundingClientRect();
+            var result = { left: rect.left, right: rect.right, viewport: window.innerWidth };
+            wrapper.remove();
+            return result;
+        JS);
+
+        Assert::assertGreaterThanOrEqual(0, $narrowClampTest['left'], 'A menu wider than the viewport is hidden at its left edge: '.json_encode($narrowClampTest));
     }
 
     #[Group('ticket')]
