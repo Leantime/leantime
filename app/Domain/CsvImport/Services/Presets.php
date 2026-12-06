@@ -195,25 +195,38 @@ class Presets
         return $choices;
     }
 
+    /** Leantime fields that hold hours, so the only ones a time column in seconds is converted for. */
+    private const HOUR_FIELDS = ['planHours', 'hourRemaining'];
+
     /**
      * The rows with the preset's time columns read as hours: Jira exports estimates in seconds
-     * (8 hours = 28800). Cells that aren't a number are left for the review to flag.
+     * (8 hours = 28800). Only a column matched to an hours field is converted; matched to
+     * anything else (kept in the description, a plugin field, or nothing) it keeps the file's
+     * value. Cells that aren't a number are left for the review to flag.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
      * @return array<int|string, array<string, mixed>>
      */
-    public function inHours(?array $preset, array $rows): array
+    public function inHours(?array $preset, array $rows, array $fields): array
     {
         $seconds = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['seconds'] ?? []));
-        if ($seconds === []) {
+        $toHours = [];
+        foreach ($fields as $field) {
+            $heading = $field['sourceField'];
+            if (in_array($field['leantimeField'], self::HOUR_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($heading)), $seconds, true)) {
+                $toHours[$heading] = true;
+            }
+        }
+        if ($toHours === []) {
             return $rows;
         }
 
         foreach ($rows as &$row) {
             foreach ($row as $heading => $value) {
                 $cell = trim((string) $value);
-                if ($cell === '' || ! is_numeric($cell) || ! in_array(mb_strtolower(self::baseHeading((string) $heading)), $seconds, true)) {
+                if ($cell === '' || ! is_numeric($cell) || ! isset($toHours[(string) $heading])) {
                     continue;
                 }
                 $row[$heading] = rtrim(rtrim(number_format((float) $cell / 3600, 2, '.', ''), '0'), '.');

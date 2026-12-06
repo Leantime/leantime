@@ -135,10 +135,16 @@ class PresetsTest extends TestCase
         $this->assertSame(['tags', 'tags'], [$suggested['Components'], $suggested['Components (2)']]);
         $this->assertArrayNotHasKey('Custom field (Team)', $suggested, 'a custom field Leantime has no field for is left to the person');
 
-        $rows = $presets->inHours($jira, [['Original Estimate' => '28800', 'Remaining Estimate' => '5400', 'Summary' => '3600'], ['Original Estimate' => '', 'Remaining Estimate' => 'soon']]);
+        $hours = [['sourceField' => 'Original Estimate', 'leantimeField' => 'planHours'], ['sourceField' => 'Remaining Estimate', 'leantimeField' => 'hourRemaining'], ['sourceField' => 'Summary', 'leantimeField' => 'headline']];
+        $rows = $presets->inHours($jira, [['Original Estimate' => '28800', 'Remaining Estimate' => '5400', 'Summary' => '3600'], ['Original Estimate' => '', 'Remaining Estimate' => 'soon']], $hours);
         $this->assertSame(['8', '1.5', '3600'], [$rows[0]['Original Estimate'], $rows[0]['Remaining Estimate'], $rows[0]['Summary']]);
         $this->assertSame(['', 'soon'], [$rows[1]['Original Estimate'], $rows[1]['Remaining Estimate']], 'an empty or wrong cell is left for the review');
-        $this->assertSame([['Original Estimate' => '28800']], $presets->inHours(null, [['Original Estimate' => '28800']]), 'only a recognised export is converted');
+        $this->assertSame([['Original Estimate' => '28800']], $presets->inHours(null, [['Original Estimate' => '28800']], $hours), 'only a recognised export is converted');
+
+        // Kept in the description, or matched to nothing, an estimate keeps the file's value.
+        $elsewhere = [['sourceField' => 'Original Estimate', 'leantimeField' => 'description'], ['sourceField' => 'Remaining Estimate (2)', 'leantimeField' => 'hourRemaining']];
+        $rows = $presets->inHours($jira, [['Original Estimate' => '28800', 'Remaining Estimate' => '5400', 'Remaining Estimate (2)' => '7200']], $elsewhere);
+        $this->assertSame(['28800', '5400', '2'], [$rows[0]['Original Estimate'], $rows[0]['Remaining Estimate'], $rows[0]['Remaining Estimate (2)']], 'only the columns matched to an hours field are converted');
     }
 
     public function test_the_key_column_is_found_in_a_jira_file(): void
