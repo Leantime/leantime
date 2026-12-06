@@ -36,7 +36,7 @@ class Notifications
             )
             ->leftJoin('zp_user', 'zp_notifications.authorId', '=', 'zp_user.id')
             ->where('userId', $userId)
-            ->where('zp_notifications.type', '!=', 'ainotification');
+            ->whereNotIn('zp_notifications.type', self::NOT_IN_INBOX);
 
         if ($showNewOnly === true) {
             $query->where('read', 0);
@@ -89,8 +89,15 @@ class Notifications
         return $row === null ? null : (array) $row;
     }
 
+    /** Most notifications one INSERT writes: 9 values a row stay far below the 65,535 placeholders MySQL and PostgreSQL allow per query. */
+    public const INSERT_CHUNK = 500;
+
     /**
-     * @return bool|void
+     * Saves notifications, in chunks of INSERT_CHUNK rows inside one transaction: a batch import
+     * can write a mention record for each of 10,000 to-dos, which one INSERT can't hold.
+     *
+     * @param  array<int, array<string, mixed>>  $notifications
+     * @return bool|void True once all are saved; nothing when there are none.
      */
     public function addNotifications(array $notifications)
     {
@@ -102,7 +109,8 @@ class Notifications
         foreach ($notifications as $notif) {
             $insertData[] = [
                 'userId' => $notif['userId'],
-                'read' => 0,
+                // Unread unless marked read (a mention record starts read).
+                'read' => (int) ($notif['read'] ?? 0) === 1 ? 1 : 0,
                 'type' => $notif['type'],
                 'module' => $notif['module'],
                 'moduleId' => $notif['moduleId'],
@@ -113,8 +121,24 @@ class Notifications
             ];
         }
 
-        return $this->db->table('zp_notifications')->insert($insertData);
+        return $this->db->transaction(function () use ($insertData): bool {
+            foreach (array_chunk($insertData, self::INSERT_CHUNK) as $chunk) {
+                $this->db->table('zp_notifications')->insert($chunk);
+            }
+
+            return true;
+        });
     }
+
+    /**
+     * A record that someone was told they were mentioned in an item, kept without a message of its
+     * own: a batch import sends one notice for many to-dos and keeps one of these per to-do, so
+     * a later import or edit doesn't tell them again. Never shown in the inbox or counted.
+     */
+    public const MENTION_RECORD = 'mention_record';
+
+    /** Types the inbox, its unread count and the digest's "seen" check leave out. */
+    public const NOT_IN_INBOX = ['ainotification', self::MENTION_RECORD];
 
     /** Entities per query in {@see latestByEntity()}: two WHERE terms each, well under SQLite's depth limit. */
     public const ENTITY_QUERY_CHUNK = 200;
@@ -161,6 +185,8 @@ class Notifications
                 ->selectRaw('MAX(CASE WHEN '.$read.' = 1 THEN '.$datetime.' END) as '.$grammar->wrap('lastRead'))
                 ->selectRaw('MAX(CASE WHEN '.$read.' = 1 THEN NULL ELSE '.$datetime.' END) as '.$grammar->wrap('lastUnread'))
                 ->where('userId', $userId)
+                // A mention record is "read" from the start; it says nothing about what was seen.
+                ->where('type', '!=', self::MENTION_RECORD)
                 ->where(function ($query) use ($chunk) {
                     foreach ($chunk as $pair) {
                         $query->orWhere(function ($entity) use ($pair) {
@@ -209,7 +235,7 @@ class Notifications
 
     /**
      * Unread notification count for the given user. Excludes the
-     * legacy ainotification type to match the inbox query's scope —
+     * legacy ainotification type and mention records to match the inbox query's scope —
      * counts and inbox rows should be the same set. Uses the
      * (userId, read) composite index, so single fast lookup.
      */
@@ -217,10 +243,45 @@ class Notifications
     {
         return (int) $this->db->table('zp_notifications')
             ->where('userId', $userId)
-            ->where('type', '!=', 'ainotification')
+            ->whereNotIn('type', self::NOT_IN_INBOX)
             ->where(function ($q) {
                 $q->where('read', 0)->orWhereNull('read');
             })
             ->count();
+    }
+
+    /**
+     * The items each person was already told they were mentioned in: a mention notification
+     * (the ordinary path sends one per person and item, and never a second) or a mention record
+     * (a batch notice covered it).
+     *
+     * @param  string  $module  The module of the items, e.g. "tickets".
+     * @param  array<int, int>  $userIds  The people.
+     * @param  array<int, int>  $moduleIds  The items.
+     * @return array<int, array<int, int>> Person => ids of the items they were notified about.
+     */
+    public function mentionedItems(string $module, array $userIds, array $moduleIds): array
+    {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), fn (int $id) => $id > 0)));
+        $moduleIds = array_values(array_unique(array_filter(array_map('intval', $moduleIds), fn (int $id) => $id > 0)));
+        if ($userIds === [] || $moduleIds === []) {
+            return [];
+        }
+
+        $mentioned = [];
+        foreach (array_chunk($moduleIds, 500) as $chunk) {
+            $rows = $this->db->table('zp_notifications')
+                ->whereIn('type', ['mention', self::MENTION_RECORD])
+                ->where('module', $module)
+                ->whereIn('userId', $userIds)
+                ->whereIn('moduleId', $chunk)
+                ->distinct()
+                ->get(['userId', 'moduleId']);
+            foreach ($rows as $row) {
+                $mentioned[(int) $row->userId][] = (int) $row->moduleId;
+            }
+        }
+
+        return $mentioned;
     }
 }
