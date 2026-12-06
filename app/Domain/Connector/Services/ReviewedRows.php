@@ -19,6 +19,9 @@ class ReviewedRows
 {
     private const SESSION_TOKEN = 'serImportToken';
 
+    /** What is handed out when there are no rows. */
+    public const NOTHING = ['values' => [], 'fields' => [], 'entity' => ''];
+
     /**
      * Stores reviewed rows, replacing earlier ones, and returns their token.
      *
@@ -62,25 +65,9 @@ class ReviewedRows
      */
     public function load(): array
     {
-        $nothing = ['values' => [], 'fields' => [], 'entity' => ''];
         $token = $this->token();
-        if ($token === '' || ! is_file($this->path($token))) {
-            return $nothing;
-        }
 
-        try {
-            $data = json_decode((string) file_get_contents($this->path($token)), true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
-            Log::warning('Unreadable reviewed import rows '.$token);
-
-            return $nothing;
-        }
-
-        return [
-            'values' => (array) ($data['values'] ?? []),
-            'fields' => (array) ($data['fields'] ?? []),
-            'entity' => (string) ($data['entity'] ?? ''),
-        ];
+        return $token === '' ? self::NOTHING : $this->read($this->path($token));
     }
 
     /**
@@ -97,21 +84,59 @@ class ReviewedRows
     }
 
     /**
-     * Removes the rows stored under a token, and leaves the session as it is.
+     * Takes the rows stored under a token, once: the first call gets them, any other gets nothing.
      *
-     * For the import step, which claims the rows: the session is saved by merging the keys a
-     * request changed, so clearing the token here would also clear a newer token that another
-     * tab's review stored meanwhile, and that tab's Confirm would then import nothing. The token
-     * left in the session names a file that is gone, so it loads nothing, and a claimed token
-     * can't be claimed again (see Integrations::claimCachedImportPayload()).
+     * The file is renamed to a name of this call's own before it is read, and renaming is
+     * atomic, so of two Confirms sent at the same time only one gets the rows. The session is
+     * left as it is: it is saved by merging the keys a request changed, so clearing the token
+     * here would also clear a newer token that another tab's review stored meanwhile, and that
+     * tab's Confirm would then import nothing. The token left in the session names a file that
+     * is gone, so it loads nothing.
      *
-     * @param  string  $token  The token of the rows to remove.
+     * @param  string  $token  The token of the rows to take.
+     * @return array{values: array, fields: array, entity: string}
      */
-    public function discard(string $token): void
+    public function claim(string $token): array
     {
-        if (Uuid::isValid($token) && is_file($this->path($token))) {
-            @unlink($this->path($token));
+        if (! Uuid::isValid($token)) {
+            return self::NOTHING;
         }
+
+        $claimed = $this->path($token).'.claimed-'.bin2hex(random_bytes(8));
+        if (! @rename($this->path($token), $claimed)) {
+            return self::NOTHING;
+        }
+
+        $rows = $this->read($claimed);
+        @unlink($claimed);
+
+        return $rows;
+    }
+
+    /**
+     * The rows, mappings and entity in a stored file; empty when it is missing or unreadable.
+     *
+     * @return array{values: array, fields: array, entity: string}
+     */
+    private function read(string $path): array
+    {
+        if (! is_file($path)) {
+            return self::NOTHING;
+        }
+
+        try {
+            $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            Log::warning('Unreadable reviewed import rows '.basename($path));
+
+            return self::NOTHING;
+        }
+
+        return [
+            'values' => (array) ($data['values'] ?? []),
+            'fields' => (array) ($data['fields'] ?? []),
+            'entity' => (string) ($data['entity'] ?? ''),
+        ];
     }
 
     private function path(string $token): string
