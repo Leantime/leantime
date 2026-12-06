@@ -178,6 +178,7 @@ class FileReader
 
         $copyPath = (string) tempnam(sys_get_temp_dir(), 'lt-xlsx');
         $copy = new \ZipArchive;
+        $copyOpen = false;
         try {
             if ($zip->locateName('xl/workbook.xml') === false) {
                 throw new ImportFileException($this->language->__('notification.import_file_not_workbook'));
@@ -186,6 +187,7 @@ class FileReader
             if ($copy->open($copyPath, \ZipArchive::OVERWRITE) !== true) {
                 throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
             }
+            $copyOpen = true;
 
             $unpacked = 0;
             for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -229,7 +231,14 @@ class FileReader
             }
 
             $copy->close();
+            $copyOpen = false;
         } catch (\Throwable $e) {
+            // An open archive is written when it is closed, also by its destructor after the file
+            // was deleted: drop what was added first, or a refused file's copy stays in temp.
+            if ($copyOpen) {
+                $copy->unchangeAll();
+                @$copy->close();
+            }
             @unlink($copyPath);
             throw $e;
         } finally {

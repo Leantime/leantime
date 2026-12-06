@@ -133,6 +133,25 @@ class CsvImportTest extends TestCase
         $this->assertSame(['One'], array_column($service->geValues(), 'Title'), 'the previous upload is still there');
     }
 
+    public function test_more_columns_than_the_matching_page_can_send_back_are_refused(): void
+    {
+        $max = CsvImport::maxMatchingColumns();
+        if ($max === null) {
+            $this->markTestSkipped('max_input_vars sets no limit here');
+        }
+        $service = $this->makeService($this->make(Integrations::class, ['create' => fn () => 1]));
+        $file = fn (int $columns) => $this->makeCsvUpload(implode(',', array_map(fn (int $i) => 'H'.$i, range(1, $columns)))."\n".str_repeat('x,', $columns - 1)."x\n");
+
+        // Short headings, far below the stored size limit: only the number of columns counts.
+        $this->assertSame(1, $service->processUpload($file($max)));
+        try {
+            $service->processUpload($file($max + 1));
+            $this->fail('expected the file to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_too_many_columns'), $e->getMessage());
+        }
+    }
+
     public function test_another_heading_row_with_too_many_columns_changes_nothing(): void
     {
         $patched = [];

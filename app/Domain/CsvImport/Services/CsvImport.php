@@ -54,6 +54,12 @@ class CsvImport extends Provider implements ProviderIntegration
     /** Most bytes the headings may take as stored: the integration's fields column is a TEXT. */
     public const MAX_FIELDS_BYTES = 65535;
 
+    /**
+     * Form fields the matching page sends besides one per column (its hidden fields and a
+     * margin): PHP drops every field past max_input_vars without an error.
+     */
+    public const MATCHING_FORM_OTHER_FIELDS = 10;
+
     public function __construct(
         private Integrations $integrationService,
         private FileReader $fileReader,
@@ -280,15 +286,29 @@ class CsvImport extends Provider implements ProviderIntegration
      *
      * @param  array<int, string>  $headers
      *
-     * @throws ImportFileException When they don't fit the record (thousands of columns).
+     * @throws ImportFileException When they don't fit the record, or the matching page would
+     *                             have more columns than the server accepts from one form.
      */
     private function encodeFields(array $headers): string
     {
         $fields = json_encode(array_values($headers), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        if (strlen($fields) > self::MAX_FIELDS_BYTES) {
+        $maxColumns = self::maxMatchingColumns();
+        if (strlen($fields) > self::MAX_FIELDS_BYTES || ($maxColumns !== null && count($headers) > $maxColumns)) {
             throw new ImportFileException(__('notification.import_file_too_many_columns'));
         }
 
         return $fields;
+    }
+
+    /**
+     * Most columns the matching page can send back: one field per column, and PHP drops the
+     * fields past max_input_vars without an error, so later columns' matching would be lost.
+     * Null when the server sets no limit.
+     */
+    public static function maxMatchingColumns(): ?int
+    {
+        $limit = (int) ini_get('max_input_vars');
+
+        return $limit > 0 ? max(1, $limit - self::MATCHING_FORM_OTHER_FIELDS) : null;
     }
 }

@@ -653,6 +653,18 @@ a,b,c,d
         }
     }
 
+    public function test_a_refused_workbook_leaves_no_copy_in_temp(): void
+    {
+        $copies = fn () => glob(sys_get_temp_dir().'/lt-xlsx*') ?: [];
+        $before = $copies();
+
+        // Refused while copying: the first parts were already added to the copy.
+        $this->assertRefused($this->xlsx(['Sheet1' => [['Title'], [str_repeat('x', 5000)]]]), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 2000));
+        gc_collect_cycles();
+
+        $this->assertSame([], array_values(array_diff($copies(), $before)));
+    }
+
     public function test_empty_files_and_files_without_rows(): void
     {
         $this->assertRefused($this->file(" \n\n"), 'notification.import_file_empty');
