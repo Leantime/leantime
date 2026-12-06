@@ -21,8 +21,9 @@
     // Jira's epics as milestones and the sprints made for the file: "Also 2 milestones and 3 new sprints."
     $milestones = $importResult?->milestones ?? 0;
     $sprints = $importResult?->sprints ?? 0;
+    // Only epics: the milestones are the result, said as "updated" when the file was imported before.
     if ($imported === 0 && $milestones > 0) {
-        [$kind, $imported, $milestones] = ['milestones', $milestones, 0];
+        [$kind, $imported, $updated, $milestones] = ['milestones', $milestones, $importResult->milestonesUpdated, 0];
     }
     $also = array_filter([
         $milestones > 0 ? sprintf(__($milestones === 1 ? 'text.import_done_also_milestones_one' : 'text.import_done_also_milestones'), $milestones) : null,

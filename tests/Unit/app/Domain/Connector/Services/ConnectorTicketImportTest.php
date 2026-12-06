@@ -296,6 +296,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([['update', 60, 'milestone'], ['update', 12, null]], array_map(fn ($call) => [$call[0], (int) $call[1]['id'], $call[1]['type'] ?? null], $calls), 'nothing is added; the story keeps its own type');
         $this->assertSame(60, $calls[1][1]['milestoneid'], 'the story stays in its milestone');
         $this->assertSame([1, 0, 1], [$result->milestones, $result->imported - $result->updated, $result->updated]);
+        $this->assertSame(1, $result->milestonesUpdated, 'the epic imported again is an updated milestone, not a new one');
     }
 
     public function test_a_partly_failed_import_counts_the_milestones_it_saved(): void

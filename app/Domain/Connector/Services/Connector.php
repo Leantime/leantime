@@ -1304,7 +1304,7 @@ class Connector
             }
 
             if ($kind === 'milestone') {
-                $result->addMilestone();
+                $result->addMilestone(isset($ticket['id']));
             } else {
                 $result->addImported(isset($ticket['id']));
             }

@@ -72,7 +72,9 @@ class ImportRowsTool extends Tool
 
         return Response::json([
             'imported' => $result->imported,
+            'updated' => $result->updated,
             'milestones' => $result->milestones,
+            'milestonesUpdated' => $result->milestonesUpdated,
             'sprintsCreated' => $result->sprints,
             'failed' => $result->failures,
             // What plugins did with the import, e.g. where the custom field values went.
