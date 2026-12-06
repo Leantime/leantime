@@ -354,6 +354,41 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('|2|', $joined, 'the valid first row is not flagged');
     }
 
+    public function test_the_review_flags_an_impossible_date_instead_of_rolling_it_over(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+            ['getUserByEmail' => fn ($email) => ['id' => 1]],
+        );
+
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        $values = [
+            ['Title' => 'One', 'Project' => 'Website', 'Due' => '2026-02-28 09:00:00'],
+            ['Title' => 'Two', 'Project' => 'Website', 'Due' => '2026-02-31 09:00:00'],
+            ['Title' => 'Three', 'Project' => 'Website', 'Due' => '2026-02-31T09:00:00Z'],
+            ['Title' => 'Four', 'Project' => 'Website', 'Due' => '2026-11-25 25:00:00'],
+        ];
+
+        $joined = implode("\n", $connector->parseValues($fields, $values, 'tickets'));
+
+        // Without the check, 31 February is read as 3 March and hour 25 as the next day.
+        $this->assertStringContainsString('notification.import_row_invalid_date|3|Due|2026-02-31 09:00:00', $joined);
+        $this->assertStringContainsString('notification.import_row_invalid_date|4|Due|2026-02-31T09:00:00Z', $joined);
+        $this->assertStringContainsString('notification.import_row_invalid_date|5|Due|2026-11-25 25:00:00', $joined);
+        $this->assertStringNotContainsString('|2|', $joined, '28 February is a real date');
+    }
+
     public function test_the_review_looks_up_each_person_status_and_team_once(): void
     {
         $calls = [];
