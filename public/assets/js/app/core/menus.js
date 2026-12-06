@@ -125,7 +125,7 @@ leantime.menus = (function () {
         if (left < minLeft && anchor.left + width <= window.innerWidth - edge) {
             left = anchor.left;
         }
-        left = Math.max(minLeft, Math.min(left, window.innerWidth - width - edge));
+        left = Math.min(Math.max(left, minLeft), window.innerWidth - width - edge);
         var top = openUp ? anchor.top - gap - height : anchor.bottom + gap;
         var block = containingBlock(menu);
         if (block) {
