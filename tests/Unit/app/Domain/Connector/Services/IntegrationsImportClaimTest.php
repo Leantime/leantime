@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Connector\Services;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
 use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\Connector\Services\ReviewedRows;
 use Unit\TestCase;
 
 /**
@@ -20,131 +21,85 @@ class IntegrationsImportClaimTest extends TestCase
     }
 
     /**
-     * A review token as the review step makes it: unique, with its deadline after the last dot.
+     * Stores reviewed rows, as the review step does, and returns their token.
      */
-    private function token(string $prefix, int $secondsLeft = 3600): string
+    private function storeReviewedRows(): string
     {
-        return $prefix.'-'.uniqid().'.'.(now()->getTimestamp() + $secondsLeft);
-    }
-
-    /**
-     * Puts a reviewed payload in the session, as the review step does.
-     */
-    private function storeReviewedRows(string $token, string $title = 'One'): void
-    {
-        session([Integrations::REVIEW_KEY => serialize([
-            'token' => $token,
-            'values' => [['Title' => $title]],
-            'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']],
-            'entity' => 'tickets',
-        ])]);
+        return (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'One']], 'tickets');
     }
 
     public function test_the_first_claim_gets_the_rows_and_a_later_one_gets_nothing(): void
     {
-        $token = $this->token('claim-test');
-        $this->storeReviewedRows($token);
+        $token = $this->storeReviewedRows();
+        $file = storage_path('app/imports/reviewed-'.$token.'.json');
+        $stored = (string) file_get_contents($file);
 
         $first = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([['Title' => 'One']], $first['values']);
         $this->assertSame('tickets', $first['entity'], 'the import uses the entity that was reviewed');
-        $this->assertNotNull(session(Integrations::REVIEW_KEY), 'the claim leaves the review alone: a review another tab stored meanwhile must survive');
+        $this->assertFileDoesNotExist($file, 'the claim removes the stored rows');
+        $this->assertSame($token, session('serImportToken'), 'the claim leaves the session alone: a review another tab stored meanwhile must survive');
+        $this->assertSame([], $this->service()->getCachedImportPayload()['values'], 'the token left in the session loads nothing');
 
-        // A reload, a second Confirm or a parallel request sends the same token. It was claimed,
-        // so it gets nothing.
+        // A parallel Confirm that read the file before the first request removed it still sees
+        // the same rows and token. The token was claimed: nothing.
+        file_put_contents($file, $stored);
+        session(['serImportToken' => $token]);
         $second = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([], $second['values']);
-    }
-
-    public function test_confirming_one_tab_keeps_the_review_another_tab_stored_meanwhile(): void
-    {
-        $first = $this->token('tab-a');
-        $this->storeReviewedRows($first);
-        // Tab B checks another file while tab A's Confirm is on its way.
-        $second = $this->token('tab-b');
-        $this->storeReviewedRows($second);
-
-        $this->assertSame([], $this->service()->claimCachedImportPayload($first)['values'], "tab A's older review imports nothing");
-        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($second)['values'], "tab B's review can still be confirmed");
+        @unlink($file);
     }
 
     public function test_rows_without_a_token_are_not_imported(): void
     {
-        session([Integrations::REVIEW_KEY => serialize(['values' => [['Title' => 'One']], 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'entity' => 'tickets'])]);
+        $this->storeReviewedRows();
 
         $this->assertSame([], $this->service()->claimCachedImportPayload('')['values']);
     }
 
     public function test_a_confirm_from_an_older_review_imports_nothing(): void
     {
-        // Tab A reviewed with token "a"; tab B has reviewed another file since.
-        $this->storeReviewedRows($this->token('claim-test-b'));
+        // Tab A reviewed first; tab B has reviewed another file since.
+        $tokenA = $this->storeReviewedRows();
+        $tokenB = $this->storeReviewedRows();
 
-        $this->assertSame([], $this->service()->claimCachedImportPayload($this->token('claim-test-a'))['values']);
-        $this->assertNotNull(session(Integrations::REVIEW_KEY), 'tab B can still confirm its own review');
+        $this->assertSame([], $this->service()->claimCachedImportPayload($tokenA)['values']);
+        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($tokenB)['values'], 'tab B can still confirm its own review');
     }
 
-    public function test_a_review_past_its_deadline_imports_nothing(): void
+    public function test_a_claim_keeps_a_review_another_tab_stored_meanwhile(): void
     {
-        $expired = $this->token('expired', -60);
-        $this->storeReviewedRows($expired);
-        $this->assertSame([], $this->service()->claimCachedImportPayload($expired)['values'], 'an old Confirm can\'t import once its claim record could be gone');
+        // Tab A confirms its review while tab B reviews another file. The session is saved by
+        // merging the keys a request changed: a claim that cleared the token would clear B's.
+        $tokenA = $this->storeReviewedRows();
+        $fileA = storage_path('app/imports/reviewed-'.$tokenA.'.json');
+        $tokenB = (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Two']], 'tickets');
+        file_put_contents($fileA, json_encode(['fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]]));
 
-        $undated = 'no-deadline-'.uniqid();
-        $this->storeReviewedRows($undated);
-        $this->assertSame([], $this->service()->claimCachedImportPayload($undated)['values'], 'a token without a deadline is refused');
+        // A's request read its own token before B stored; the claim only removes A's file.
+        (new ReviewedRows)->discard($tokenA);
+
+        $this->assertFileDoesNotExist($fileA);
+        $this->assertSame($tokenB, session('serImportToken'));
+        $this->assertSame([['Title' => 'Two']], $this->service()->claimCachedImportPayload($tokenB)['values'], 'tab B can still confirm its review');
     }
 
-    public function test_a_confirm_resent_after_the_cache_was_cleared_imports_nothing(): void
+    public function test_the_rows_come_with_the_entity_of_their_own_review(): void
     {
-        $token = $this->token('cache-cleared');
-        $this->storeReviewedRows($token);
-        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($token)['values']);
+        // Tab A reviews to-dos, tab B milestones. The session is saved by merging the keys a
+        // request changed, so A's token can end up next to B's choices: the entity is in A's file.
+        $tokenA = $this->storeReviewedRows();
+        (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Launch']], 'milestones');
+        // In one process B's store removed A's file; in two requests it stays. Put it back.
+        file_put_contents(
+            storage_path('app/imports/reviewed-'.$tokenA.'.json'),
+            json_encode(['entity' => 'tickets', 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]])
+        );
+        session(['serImportToken' => $tokenA]);
 
-        // An admin clears all caches, which deletes the claim record, before the review's deadline.
-        \Illuminate\Support\Facades\Cache::forget('connector.importClaimed.'.$token);
+        $claimed = $this->service()->claimCachedImportPayload($tokenA);
 
-        $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values'], 'the session remembers the claim');
-
-        $next = $this->token('next-review');
-        $this->storeReviewedRows($next);
-        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($next)['values'], 'the next review can still be confirmed');
-    }
-
-    public function test_a_review_is_one_session_value_so_a_token_always_comes_with_its_own_rows(): void
-    {
-        // The session saves only the keys a request changed. Tab A re-checks the same rows while
-        // tab B checks other rows; if A's save lands last, only A's changed keys are written
-        // over B's. With the token, rows, mappings and entity in one value, A's save brings its
-        // own rows along, so A's Confirm can never import B's rows.
-        $tabA = $this->token('tab-a');
-        $this->storeReviewedRows($tabA, 'A');
-        $afterA = session()->all();
-        $this->storeReviewedRows($this->token('tab-b'), 'B');
-        $afterB = session()->all();
-
-        $changedByA = array_diff_key($afterA, ['_token' => true]);
-        session()->replace(array_merge($afterB, array_intersect_key($changedByA, [Integrations::REVIEW_KEY => true])));
-
-        $this->assertSame([['Title' => 'A']], $this->service()->claimCachedImportPayload($tabA)['values']);
-    }
-
-    public function test_a_claim_saved_late_cannot_undo_another_tabs_claim(): void
-    {
-        // Tab A's import finishes after tab B has checked and imported other rows. A's late save
-        // writes A's claim, which has a key of its own, so B's claim stays.
-        $tabA = $this->token('tab-a');
-        $this->storeReviewedRows($tabA, 'A');
-        $this->assertSame([['Title' => 'A']], $this->service()->claimCachedImportPayload($tabA)['values']);
-        $claimedByA = array_filter(session()->all(), fn ($key) => str_starts_with((string) $key, 'connectorImportClaimed_'), ARRAY_FILTER_USE_KEY);
-
-        $tabB = $this->token('tab-b');
-        $this->storeReviewedRows($tabB, 'B');
-        $this->assertSame([['Title' => 'B']], $this->service()->claimCachedImportPayload($tabB)['values']);
-
-        session($claimedByA); // A's late save
-        \Illuminate\Support\Facades\Cache::forget('connector.importClaimed.'.$tabB);
-
-        $this->assertSame([], $this->service()->claimCachedImportPayload($tabB)['values'], "B's Confirm resent after a cache clear imports nothing");
+        $this->assertSame('tickets', $claimed['entity'], 'to-dos are imported as to-dos');
+        $this->assertSame([['Title' => 'One']], $claimed['values']);
     }
 }

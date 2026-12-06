@@ -12,22 +12,6 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 
 class Integrations
 {
-    /** Seconds a passed review can be confirmed in; after that the file is checked again. */
-    public const REVIEW_LIFETIME = 86400;
-
-    /**
-     * Session key of the passed review: its token, rows, mappings and entity in one value. The
-     * session saves only the keys a request changed, so separate keys could pair one tab's
-     * token with another tab's rows when two reviews finish at the same time.
-     */
-    public const REVIEW_KEY = 'connectorImportReview';
-
-    /**
-     * Session key prefix of a claimed review, one key per token, so a claim saved late can't
-     * overwrite another tab's.
-     */
-    private const CLAIMED_KEY_PREFIX = 'connectorImportClaimed_';
-
     private IntegrationsRepo $integrationRepo;
 
     private LeantimeEntities $leantimeEntities;
@@ -35,10 +19,13 @@ class Integrations
     /**
      * Initializes the service dependencies.
      */
-    public function __construct(IntegrationsRepo $integrationRepo, LeantimeEntities $leantimeEntities)
+    private ReviewedRows $reviewedRows;
+
+    public function __construct(IntegrationsRepo $integrationRepo, LeantimeEntities $leantimeEntities, ?ReviewedRows $reviewedRows = null)
     {
         $this->integrationRepo = $integrationRepo;
         $this->leantimeEntities = $leantimeEntities;
+        $this->reviewedRows = $reviewedRows ?? new ReviewedRows;
     }
 
     /**
@@ -197,6 +184,12 @@ class Integrations
     public function resolveProviderFields(IntegrationModel $currentIntegration, object $provider): array
     {
         if (isset($currentIntegration->fields) && $currentIntegration->fields != '') {
+            // Stored as a JSON list (headings may contain commas), or comma-separated by older uploads.
+            $decoded = json_decode((string) $currentIntegration->fields, true);
+            if (is_array($decoded)) {
+                return array_values(array_map('strval', $decoded));
+            }
+
             return explode(',', $currentIntegration->fields);
         }
 
@@ -204,20 +197,16 @@ class Integrations
     }
 
     /**
-     * Reads the cached import payload (fields + values) of the last passed review.
-     *
-     * Pairs with Connector::cacheSerializedFieldValues(), which writes it.
+     * Reads the rows the last review stored (see ReviewedRows), without claiming them.
      *
      * @api
      *
-     * @return array{values: array, fields: array} The decoded values and field mappings
+     * @return array{values: array, fields: array, entity: string} The rows, mappings and entity.
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function getCachedImportPayload(): array
     {
-        $review = $this->storedReview();
-
-        return ['values' => $review['values'], 'fields' => $review['fields']];
+        return $this->reviewedRows->load();
     }
 
     /**
@@ -228,25 +217,7 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function getCachedImportToken(): string
     {
-        return $this->storedReview()['token'];
-    }
-
-    /**
-     * The last passed review, decoded with safe_unserialize() to avoid object injection.
-     *
-     * @return array{token: string, values: array, fields: array, entity: string}
-     */
-    private function storedReview(): array
-    {
-        $review = safe_unserialize(session(self::REVIEW_KEY), []);
-        $review = is_array($review) ? $review : [];
-
-        return [
-            'token' => is_string($review['token'] ?? null) ? $review['token'] : '',
-            'values' => is_array($review['values'] ?? null) ? $review['values'] : [],
-            'fields' => is_array($review['fields'] ?? null) ? $review['fields'] : [],
-            'entity' => is_string($review['entity'] ?? null) ? $review['entity'] : '',
-        ];
+        return $this->reviewedRows->token();
     }
 
     /**
@@ -256,10 +227,9 @@ class Integrations
      * are handed out only when the submitted token matches, so a Confirm from an older review
      * (another tab reviewed something else since) imports nothing. The first request to claim
      * the token gets the rows; any other (a double click, a reload, a parallel request) gets
-     * nothing, even when it read the same session, because the claim is an atomic cache add.
-     * The claim is also noted in the session, under a key of its own per token, so a Confirm
-     * resent after the cache was cleared still imports nothing. The reviewed rows aren't
-     * cleared, so a review another tab stored meanwhile survives.
+     * nothing, even when it read the stored rows before the first one removed them, because
+     * the claim is an atomic cache add. The claim leaves the session alone, so a review that
+     * another tab stored meanwhile can still be confirmed.
      *
      * @api
      *
@@ -272,48 +242,22 @@ class Integrations
     public function claimCachedImportPayload(string $token): array
     {
         $nothing = ['values' => [], 'fields' => [], 'entity' => ''];
-        // Token, rows, mappings and entity are read from one value, so they belong together.
-        $review = $this->storedReview();
-        $storedToken = $review['token'];
+        $payload = $this->getCachedImportPayload();
+        $storedToken = $this->getCachedImportToken();
 
-        if ($storedToken === '' || ! hash_equals($storedToken, $token) || empty($review['values']) || empty($review['fields'])) {
+        if ($storedToken === '' || ! hash_equals($storedToken, $token) || empty($payload['values']) || empty($payload['fields'])) {
             return $nothing;
         }
 
-        // A review is confirmed within its lifetime or not at all. The claim marker is kept an
-        // hour past that deadline, so it can't expire while the review could still be claimed.
-        $expires = $this->tokenDeadline($storedToken);
-        if ($expires === null || $expires <= now()->getTimestamp()) {
+        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->addDay())) {
             return $nothing;
         }
 
-        // Claimed before, and the cache that recorded it was cleared since.
-        $claimedKey = self::CLAIMED_KEY_PREFIX.hash('sha256', $storedToken);
-        if (session($claimedKey) === true) {
-            return $nothing;
-        }
+        // Only this review's file: clearing the session too would also clear a review another
+        // tab stored meanwhile (see ReviewedRows::discard()).
+        $this->reviewedRows->discard($storedToken);
 
-        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->setTimestamp($expires)->addHour())) {
-            return $nothing;
-        }
-
-        // Only a key of its own is written: the session saves just the keys a request changed,
-        // so clearing the review here would also clear a review another tab stored while this
-        // import ran, and one shared claim key could be overwritten by another tab's late save.
-        session([$claimedKey => true]);
-
-        return ['values' => $review['values'], 'fields' => $review['fields'], 'entity' => $review['entity']];
-    }
-
-    /**
-     * The deadline a review token carries (its part after the last dot, a Unix timestamp), or
-     * null for a token without one.
-     */
-    private function tokenDeadline(string $token): ?int
-    {
-        $deadline = substr((string) strrchr($token, '.'), 1);
-
-        return ctype_digit($deadline) ? (int) $deadline : null;
+        return $payload;
     }
 
     /**
@@ -324,6 +268,6 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function forgetCachedImportPayload(): void
     {
-        session()->forget(self::REVIEW_KEY);
+        $this->reviewedRows->forget();
     }
 }
