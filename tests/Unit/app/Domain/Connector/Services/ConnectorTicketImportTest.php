@@ -389,6 +389,37 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('|2|', $joined, '28 February is a real date');
     }
 
+    public function test_a_column_named_0_is_checked_like_any_other(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+            ['getUserByEmail' => fn ($email) => ['id' => 1]],
+        );
+
+        // "0" is a column heading like any other, though PHP reads the string "0" as false.
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => '0', 'leantimeField' => 'type'],
+        ];
+        $values = [
+            ['Title' => 'One', 'Project' => 'Website', '0' => 'Story'],
+            ['Title' => 'Two', 'Project' => 'Website', '0' => 'Spaceship'],
+        ];
+
+        $joined = implode("\n", $connector->parseValues($fields, $values, 'tickets'));
+
+        $this->assertStringContainsString('notification.import_row_invalid_type|3|Spaceship|', $joined);
+        $this->assertStringNotContainsString('|2|', $joined);
+    }
+
     public function test_the_review_looks_up_each_person_status_and_team_once(): void
     {
         $calls = [];
