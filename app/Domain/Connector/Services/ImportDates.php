@@ -29,8 +29,9 @@ class ImportDates
      * The shared date helper reads a trailing Z as a letter, in the person's timezone (#4137),
      * so zoned times are read here before falling back to it.
      *
-     * An impossible date or time (2026-02-31T09:00Z) is refused, not rolled over to the next
-     * month or day, so the check step flags it for correction.
+     * An impossible date or time (2026-02-31T09:00Z, 2026-02-31 09:00, 2026-11-25 25:00) is
+     * refused, not rolled over to the next month or day, so the check step flags it for
+     * correction.
      *
      * @throws \Exception When the value isn't a date.
      */
@@ -50,14 +51,27 @@ class ImportDates
                 continue;
             }
 
-            // The parser rolls 31 February over to 3 March and only warns about it.
-            if (! empty(CarbonImmutable::getLastErrors()['warnings'] ?? [])) {
-                throw new \InvalidArgumentException('Not a real date: '.$value);
-            }
+            $this->refuseRolledOver($value);
 
             return $date->setTimezone($userTimezone);
         }
 
-        return dtHelper()->parseUserDateTime($value);
+        $date = dtHelper()->parseUserDateTime($value);
+        $this->refuseRolledOver($value);
+
+        return $date;
+    }
+
+    /**
+     * Refuses a value the last parse only accepted with a warning: the parser rolls 31 February
+     * over to 3 March, and hour 25 over to the next day, and only warns about it.
+     *
+     * @throws \InvalidArgumentException When the value isn't a real date or time.
+     */
+    private function refuseRolledOver(string $value): void
+    {
+        if (! empty(CarbonImmutable::getLastErrors()['warnings'] ?? [])) {
+            throw new \InvalidArgumentException('Not a real date: '.$value);
+        }
     }
 }
