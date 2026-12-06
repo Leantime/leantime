@@ -420,6 +420,26 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('|2|', $joined);
     }
 
+    public function test_a_users_email_column_named_0_is_still_checked(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [], ['getUserByEmail' => fn () => false]);
+
+        $fields = [
+            ['sourceField' => '0', 'leantimeField' => 'user'],
+            ['sourceField' => 'First', 'leantimeField' => 'firstname'],
+            ['sourceField' => 'Role', 'leantimeField' => 'role'],
+            ['sourceField' => 'Invite', 'leantimeField' => 'sendInvite'],
+        ];
+        $values = [['0' => 'not-an-email', 'First' => 'Ada', 'Role' => 'wizard', 'Invite' => 'maybe']];
+
+        $flags = $connector->parseValues($fields, $values, 'users');
+
+        $this->assertContains('The Username column must contain only valid emails', $flags);
+        $this->assertContains('wizard is not a valid role.', $flags);
+        $this->assertContains('The sendInvite column must contain only yes or no', $flags);
+    }
+
     public function test_the_review_looks_up_each_person_status_and_team_once(): void
     {
         $calls = [];
