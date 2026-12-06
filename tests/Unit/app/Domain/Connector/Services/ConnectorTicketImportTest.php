@@ -10,6 +10,7 @@ use Leantime\Domain\Connector\Repositories\ImportedItems;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ReviewedRows;
 use Leantime\Domain\Connector\Services\ReviewFixes;
+use Leantime\Domain\CsvImport\Models\ImportTable;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Projects\Services\Projects;
@@ -495,6 +496,25 @@ class ConnectorTicketImportTest extends TestCase
         foreach (['dateToFinish', 'editFrom', 'editTo'] as $unmapped) {
             $this->assertArrayNotHasKey($unmapped, $calls[0][1], "an unmapped {$unmapped} keeps the stored value");
         }
+    }
+
+    public function test_a_failed_row_after_a_blank_row_is_reported_with_its_own_row_number(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => fn ($values) => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
+        ]);
+
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
+        // Row 2 is fine, row 3 was blank (the file reader skipped it), row 4 fails.
+        $values = [
+            ['Title' => 'Fine', 'projectId' => 9, 'editorId' => 1, ImportTable::ROW_KEY => '2'],
+            ['Title' => '', 'projectId' => 9, 'editorId' => 1, ImportTable::ROW_KEY => '4'],
+        ];
+
+        $result = $connector->importValues($fields, $values, 'tickets');
+
+        $this->assertSame([4], array_column($result->failures, 'row'));
     }
 
     public function test_failed_rows_are_reported_with_their_row_number_and_do_not_stop_the_import(): void
