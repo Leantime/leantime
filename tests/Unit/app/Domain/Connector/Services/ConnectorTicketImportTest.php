@@ -44,7 +44,7 @@ class ConnectorTicketImportTest extends TestCase
 
         $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty'];
 
-        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
+        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_not_an_email', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
 
         return $this->make(Language::class, [
             // A cell message takes the same arguments as its row message.
@@ -674,6 +674,26 @@ class ConnectorTicketImportTest extends TestCase
 
         $this->assertStringContainsString('notification.import_row_invalid_type|3|Spaceship|', $joined);
         $this->assertStringNotContainsString('|2|', $joined);
+    }
+
+    public function test_a_users_email_column_named_0_is_still_checked(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [], ['getUserByEmail' => fn () => false]);
+
+        $fields = [
+            ['sourceField' => '0', 'leantimeField' => 'user'],
+            ['sourceField' => 'First', 'leantimeField' => 'firstname'],
+            ['sourceField' => 'Role', 'leantimeField' => 'role'],
+            ['sourceField' => 'Invite', 'leantimeField' => 'sendInvite'],
+        ];
+        $values = [['0' => 'not-an-email', 'First' => 'Ada', 'Role' => 'wizard', 'Invite' => 'maybe']];
+
+        $joined = implode("\n", $connector->parseValues($fields, $values, 'users'));
+
+        $this->assertStringContainsString('notification.import_row_not_an_email|2|not-an-email', $joined);
+        $this->assertStringContainsString('notification.import_row_invalid_role|2|wizard|', $joined);
+        $this->assertStringContainsString('notification.import_row_yes_or_no|2|maybe|', $joined);
     }
 
     public function test_the_review_looks_up_each_person_status_and_team_once(): void
