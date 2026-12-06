@@ -20,9 +20,6 @@ class IntegrationsImportClaimTest extends TestCase
     }
 
     /**
-     * Puts a reviewed payload in the session, as the review step does.
-     */
-    /**
      * A review token as the review step makes it: unique, with its deadline after the last dot.
      */
     private function token(string $prefix, int $secondsLeft = 3600): string
@@ -30,6 +27,9 @@ class IntegrationsImportClaimTest extends TestCase
         return $prefix.'-'.uniqid().'.'.(now()->getTimestamp() + $secondsLeft);
     }
 
+    /**
+     * Puts a reviewed payload in the session, as the review step does.
+     */
     private function storeReviewedRows(string $token): void
     {
         session([
@@ -94,5 +94,21 @@ class IntegrationsImportClaimTest extends TestCase
         $undated = 'no-deadline-'.uniqid();
         $this->storeReviewedRows($undated);
         $this->assertSame([], $this->service()->claimCachedImportPayload($undated)['values'], 'a token without a deadline is refused');
+    }
+
+    public function test_a_confirm_resent_after_the_cache_was_cleared_imports_nothing(): void
+    {
+        $token = $this->token('cache-cleared');
+        $this->storeReviewedRows($token);
+        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($token)['values']);
+
+        // An admin clears all caches, which deletes the claim record, before the review's deadline.
+        \Illuminate\Support\Facades\Cache::forget('connector.importClaimed.'.$token);
+
+        $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values'], 'the session remembers the claim');
+
+        $next = $this->token('next-review');
+        $this->storeReviewedRows($next);
+        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($next)['values'], 'the next review can still be confirmed');
     }
 }

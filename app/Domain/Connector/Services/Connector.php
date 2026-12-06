@@ -818,7 +818,10 @@ class Connector
      * number and the reason; it doesn't stop the rows after it.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
-     * @param  array<int, array<string, mixed>>  $values  Rows as returned by the parse step.
+     * @param  array<int, array<string, mixed>>  $values  Rows as returned by the parse step, keyed
+     *                                                    by their place in the file (key 0 is
+     *                                                    spreadsheet row 2), so a skipped blank
+     *                                                    row keeps the numbers right.
      * @param  string  $entity  Entity key (tickets, projects, users, ideas, goals, milestones).
      * @return ImportResult|false The outcome per row, or false for an unknown entity.
      */
@@ -830,8 +833,6 @@ class Connector
             array_push($finalMappings, $field['sourceField']);
             array_push($finalMappings, $field['leantimeField']);
         }
-
-        $values = array_values($values);
 
         return match ($entity) {
             'tickets' => $this->importTickets($finalMappings, $values),

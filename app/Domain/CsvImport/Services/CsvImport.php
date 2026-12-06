@@ -134,7 +134,9 @@ class CsvImport extends Provider implements ProviderIntegration
      * Connector integration record built from the CSV header.
      *
      * Reads the uploaded CSV (with the first row as header), materializes all
-     * records into the session under the `csv_records` key, builds an
+     * records into the session under the `csv_records` key (each keyed by its
+     * position in the file, so a skipped blank row doesn't shift the row numbers
+     * the review and the import report), builds an
      * Integration model whose `fields` are the comma separated header columns
      * and persists it via the Connector integrations service.
      *
@@ -155,9 +157,11 @@ class CsvImport extends Provider implements ProviderIntegration
 
         $header = $records->getHeader();
 
+        // The reader skips blank rows but keeps each record's offset (the header is 0). Keyed
+        // by offset - 1, the rows keep their spreadsheet row numbers: key 0 is row 2.
         $rows = [];
-        foreach ($records as $record) {
-            $rows[] = $record;
+        foreach ($records as $offset => $record) {
+            $rows[(int) $offset - 1] = $record;
         }
 
         // Temporarily store the parsed records in the session for later steps.

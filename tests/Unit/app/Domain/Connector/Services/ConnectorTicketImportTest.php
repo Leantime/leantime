@@ -241,6 +241,25 @@ class ConnectorTicketImportTest extends TestCase
         }
     }
 
+    public function test_a_failed_row_after_a_blank_row_is_reported_with_its_own_row_number(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => fn ($values) => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
+        ]);
+
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
+        // Row 2 is fine, row 3 was blank (the file reader skipped it), row 4 fails.
+        $values = [
+            0 => ['Title' => 'Fine', 'projectId' => 9, 'editorId' => 1],
+            2 => ['Title' => '', 'projectId' => 9, 'editorId' => 1],
+        ];
+
+        $result = $connector->importValues($fields, $values, 'tickets');
+
+        $this->assertSame([4], array_column($result->failures, 'row'));
+    }
+
     public function test_failed_rows_are_reported_with_their_row_number_and_do_not_stop_the_import(): void
     {
         $calls = [];

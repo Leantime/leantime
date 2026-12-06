@@ -228,7 +228,9 @@ class Integrations
      * (another tab reviewed something else since) imports nothing. The first request to claim
      * the token gets the rows; any other (a double click, a reload, a parallel request) gets
      * nothing, even when it read the same session, because the claim is an atomic cache add.
-     * The session itself isn't cleared, so a review another tab stored meanwhile survives.
+     * The claimed token is also noted in the session, so a Confirm resent after the cache was
+     * cleared still imports nothing. The reviewed rows aren't cleared, so a review another tab
+     * stored meanwhile survives.
      *
      * @api
      *
@@ -255,15 +257,22 @@ class Integrations
             return $nothing;
         }
 
+        // Claimed before, and the cache that recorded it was cleared since.
+        if (hash_equals((string) session('serImportClaimedToken', ''), $storedToken)) {
+            return $nothing;
+        }
+
         if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->setTimestamp($expires)->addHour())) {
             return $nothing;
         }
 
-        $payload['entity'] = (string) session('serImportEntity', '');
+        // Only a key of its own is written: the session saves just the keys a request changed,
+        // so clearing the shared review keys here would also clear a review another tab stored
+        // while this import ran. Only the stored token can be claimed, so remembering the last
+        // claimed one is enough.
+        session(['serImportClaimedToken' => $storedToken]);
 
-        // The session is left alone: the claim above already makes this review's token useless,
-        // and clearing the shared session keys would also clear a review another tab stored
-        // while this import ran.
+        $payload['entity'] = (string) session('serImportEntity', '');
 
         return $payload;
     }
@@ -287,6 +296,6 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function forgetCachedImportPayload(): void
     {
-        session()->forget(['serValues', 'serFields', 'serImportEntity', 'serImportToken']);
+        session()->forget(['serValues', 'serFields', 'serImportEntity', 'serImportToken', 'serImportClaimedToken']);
     }
 }
