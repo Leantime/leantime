@@ -368,9 +368,16 @@ class FileReader
         // Style 0 is a format like any other (a cell without a style uses it). Excel makes it
         // General, so a plain number there is kept as written (long ids aren't rounded), but
         // another program may make it a date.
-        if (($type === '' || $type === 'n') && $format !== '' && is_numeric((string) $cell->v)
+        $raw = trim((string) $cell->v);
+        if (($type === '' || $type === 'n') && $format !== '' && is_numeric($raw)
             && ($style > 0 || self::numberKind($format)[0] !== 'number')) {
-            return $this->formattedNumber($xlsx, (float) $cell->v, $format);
+            // A whole number shown as a number keeps its digits: through a float, an id past
+            // 2^53 (9007199254740993) would change.
+            if (self::numberKind($format)[0] === 'number' && preg_match('/^-?\d+$/', $raw) === 1) {
+                return $raw;
+            }
+
+            return $this->formattedNumber($xlsx, (float) $raw, $format);
         }
 
         $value = $xlsx->value($cell);

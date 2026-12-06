@@ -547,6 +547,11 @@ a,b,c,d
 
         $this->assertCount(20, $this->reader(maxUnpackedBytes: 200000)->read($file(20))->rows);
         $this->assertRefused($file(100), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 200000));
+
+        // Stored as JSON, a control character takes six bytes: 30 rows of 2,000 of them are
+        // 60 KB in the file but about 360 KB as stored.
+        $escaped = $this->file("Title\n".str_repeat('"'.str_repeat("\x01", 2000)."\"\n", 30));
+        $this->assertRefused($escaped, 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 200000));
     }
 
     public function test_dates_in_the_first_cell_style_read_as_dates_and_plain_numbers_stay_as_written(): void
@@ -557,11 +562,12 @@ a,b,c,d
         $this->assertSame('2026-12-05', $row['Due'], 'a cell without a style');
         $this->assertSame('2026-12-05', $row['Start'], 'a cell with style 0');
 
-        // Excel's own style 0 is General: a long id stays as written, not rounded.
-        $general = $this->workbookWithSecondColumn('<c r="B2"><v>12345678901234567</v></c><c r="C2" s="0"><v>12345678901234567</v></c>', '<xf numFmtId="0"/>');
+        // Excel's own style 0 is General: a long id stays as written, not rounded. So does one
+        // in a style that only changes the font (still General).
+        $general = $this->workbookWithSecondColumn('<c r="B2"><v>9007199254740993</v></c><c r="C2" s="1"><v>9007199254740993</v></c>', '<xf numFmtId="0"/><xf numFmtId="0" fontId="1" applyFont="1"/>');
         $row = $this->reader()->read($general)->rows[0];
-        $this->assertSame('12345678901234567', $row['Due']);
-        $this->assertSame('12345678901234567', $row['Start']);
+        $this->assertSame('9007199254740993', $row['Due']);
+        $this->assertSame('9007199254740993', $row['Start'], 'a styled cell in General');
     }
 
     /**

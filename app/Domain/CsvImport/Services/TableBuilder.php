@@ -117,26 +117,35 @@ class TableBuilder
     /**
      * About how many bytes the table takes as stored, before it is built: each row is stored
      * by heading, so every row repeats every heading. One long heading over many short rows
-     * is a small file but a large table.
+     * is a small file but a large table. Headings and values are measured as JSON, the way
+     * they are stored, where a quote or control character takes more than one byte.
      *
      * @param  array<int, array<int, string>>  $grid  Cleaned rows by row number.
      * @param  array<int, string>  $headers  Column index => heading.
      */
     private function storedBytes(array $grid, int $headerRow, array $headers): int
     {
-        $perRow = strlen(ImportTable::ROW_KEY) + self::KEY_OVERHEAD_BYTES + 10;
+        $perRow = self::jsonLength(ImportTable::ROW_KEY) + self::KEY_OVERHEAD_BYTES + 10;
         foreach ($headers as $heading) {
-            $perRow += strlen($heading) + self::KEY_OVERHEAD_BYTES;
+            $perRow += self::jsonLength($heading) + self::KEY_OVERHEAD_BYTES;
         }
 
         $bytes = 0;
         foreach ($grid as $rowNumber => $cells) {
             if ($rowNumber > $headerRow) {
-                $bytes += $perRow + array_sum(array_map('strlen', $cells));
+                $bytes += $perRow + array_sum(array_map([self::class, 'jsonLength'], $cells));
             }
         }
 
         return $bytes;
+    }
+
+    /**
+     * Bytes a text takes inside a JSON string, as the table is stored (Unicode unescaped).
+     */
+    private static function jsonLength(string $text): int
+    {
+        return strlen((string) json_encode($text, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) - 2;
     }
 
     /**
