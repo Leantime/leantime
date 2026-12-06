@@ -82,7 +82,8 @@ class ReviewTable
                 $problemRows++;
             }
 
-            $isUpdate = $idColumn !== null && is_numeric(trim((string) ($raw[$idColumn] ?? '')));
+            // Any Id updates (or fails at import); only a blank one adds (see Connector::hasId()).
+            $isUpdate = $idColumn !== null && trim((string) ($raw[$idColumn] ?? '')) !== '';
             $isMilestone = $entity === 'tickets' && ($raw[Connector::ROW_KIND] ?? '') === 'milestone';
             $counts[$isMilestone ? ($isUpdate ? 'milestoneUpdates' : 'newMilestones') : ($isUpdate ? 'updates' : 'new')]++;
             if ($resolve) {
@@ -181,7 +182,7 @@ class ReviewTable
 
         switch ($column['field']) {
             case 'id':
-                return is_numeric($inFile)
+                return $inFile !== ''
                     ? ['value' => sprintf($this->language->__('text.import_value_update'), $inFile)] + $cell
                     : ['value' => $this->language->__('text.import_value_new'), 'muted' => true] + $cell;
 

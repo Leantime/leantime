@@ -88,6 +88,26 @@ class ReviewTableTest extends TestCase
         $this->assertSame('Task', $one[6]['value']);
     }
 
+    public function test_any_id_is_shown_as_an_update_and_only_a_blank_one_as_new(): void
+    {
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+        ];
+        // The import updates the item an Id names or fails the row ("Id not found"); a mistyped
+        // Id never adds a new item, so the check table doesn't say it will.
+        $raw = [
+            ['ID' => '12', 'Title' => 'A', '__sheetRow' => 2],
+            ['ID' => '#12', 'Title' => 'B', '__sheetRow' => 3],
+            ['ID' => '', 'Title' => 'C', '__sheetRow' => 4],
+        ];
+
+        $table = $this->table()->build('tickets', $fields, $raw, $raw, ['cells' => [], 'general' => []], ['id' => ['name' => 'Id'], 'headline' => ['name' => 'Title']]);
+
+        $this->assertSame(['Updates #12', 'Updates ##12', 'text.import_value_new'], array_map(fn (array $row) => $row['cells'][0]['value'], $table['rows']));
+        $this->assertSame([2, 1], [$table['counts']['updates'], $table['counts']['new']]);
+    }
+
     public function test_created_on_is_shown_as_it_is_saved(): void
     {
         $fields = [

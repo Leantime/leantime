@@ -885,6 +885,48 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([['project', 3], ['goal', '20'], ['idea', '30']], $edited, 'only items that exist on the named board are edited');
     }
 
+    public function test_a_mistyped_id_is_reported_and_never_adds_a_new_item(): void
+    {
+        $added = [];
+        $calls = [];
+        $record = function (string $what, mixed $id = 1) use (&$added) {
+            return function () use (&$added, $what, $id) {
+                $added[] = $what;
+
+                return $id;
+            };
+        };
+        $connector = $this->connector(
+            $calls,
+            ['addTicket' => $record('ticket'), 'getTicket' => fn () => false],
+            ['addProject' => $record('project'), 'getProject' => fn () => false],
+            [],
+            ['addCanvasItem' => $record('goal', '1'), 'getSingleCanvasItem' => fn () => false],
+            ['addCanvasItem' => $record('idea', '1'), 'getSingleCanvasItem' => fn () => false],
+        );
+        // Not blank, so meant to name an item, but no Id: each row fails instead of adding a copy.
+        $mistyped = ['#12', '12a', 'abc'];
+        $rows = fn (string $idColumn, array $more) => array_map(fn ($id) => [$idColumn => $id] + $more, $mistyped);
+
+        $results = [
+            'tickets' => $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline']], $rows('ID', ['Title' => 'T']), 'tickets'),
+            'milestones' => $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline']], $rows('ID', ['Title' => 'M']), 'milestones'),
+            'projects' => $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Name', 'leantimeField' => 'name']], $rows('ID', ['Name' => 'P']), 'projects'),
+            'goals' => $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'itemId'], ['sourceField' => 'Board', 'leantimeField' => 'canvasId']], $rows('ID', ['Board' => '5']), 'goals'),
+            'ideas' => $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'itemId'], ['sourceField' => 'Board', 'leantimeField' => 'canvasId']], $rows('ID', ['Board' => '7']), 'ideas'),
+        ];
+
+        $this->assertSame([], $added, 'no mistyped Id adds an item');
+        foreach ($results as $entity => $result) {
+            $this->assertSame(0, $result->imported, $entity);
+            $this->assertSame(array_map(fn ($id) => 'notification.import_row_id_not_found|'.$id, $mistyped), array_column($result->failures, 'message'), $entity);
+        }
+
+        // A blank Id is a new item.
+        $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline']], [['ID' => ' ', 'Title' => 'New']], 'tickets');
+        $this->assertSame(['ticket'], $added);
+    }
+
     public function test_a_to_do_or_milestone_id_must_name_one_of_its_kind(): void
     {
         $calls = [];
