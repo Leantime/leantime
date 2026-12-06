@@ -371,47 +371,54 @@ class Comments
             return [];
         }
 
-        // The newest comment per entity, compared on the exact module (as in getComments()): the
-        // collation may compare loosely, so 'TICKET' rows must not win over the real 'ticket' ones.
-        // Only ids are read here; the full rows are fetched for the winners below.
-        $latestIds = [];
-        $candidates = $this->db->table('zp_comment')
-            ->select('id', 'module', 'moduleId')
-            ->where('module', $module)
-            ->whereIn('moduleId', $moduleIds)
-            ->get();
+        // The newest comment per entity, picked in SQL (MAX(id) per entity), then checked against
+        // the exact module as in getComments(): the collation may compare loosely, so a 'TICKET'
+        // row must not stand in for the real latest 'ticket' comment. A winner with the wrong
+        // module is excluded and that entity is asked again, so the common case is two queries
+        // and no entity's full comment history is loaded.
+        $latest = [];
+        $pending = $moduleIds;
+        $excluded = [];
 
-        foreach ($candidates as $candidate) {
-            if ($candidate->module !== $module) {
-                continue;
+        while ($pending !== []) {
+            $winners = $this->db->table('zp_comment')
+                ->selectRaw('MAX(id) AS id')
+                ->where('module', $module)
+                ->whereIn('moduleId', $pending)
+                ->when($excluded !== [], fn ($query) => $query->whereNotIn('id', $excluded))
+                ->groupBy('moduleId')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            if ($winners === []) {
+                break;
             }
 
-            $moduleId = (int) $candidate->moduleId;
-            $latestIds[$moduleId] = max($latestIds[$moduleId] ?? 0, (int) $candidate->id);
-        }
+            $rows = $this->db->table('zp_comment as comment')
+                ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
+                ->select(
+                    'comment.id',
+                    'comment.moduleId',
+                    'comment.module',
+                    'comment.text',
+                    'comment.date',
+                    'comment.userId',
+                    'user.firstname',
+                    'user.lastname'
+                )
+                ->whereIn('comment.id', $winners)
+                ->get();
 
-        if ($latestIds === []) {
-            return [];
-        }
-
-        $rows = $this->db->table('zp_comment as comment')
-            ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
-            ->select(
-                'comment.id',
-                'comment.moduleId',
-                'comment.module',
-                'comment.text',
-                'comment.date',
-                'comment.userId',
-                'user.firstname',
-                'user.lastname'
-            )
-            ->whereIn('comment.id', array_values($latestIds))
-            ->get();
-
-        $latest = [];
-        foreach ($rows as $row) {
-            $latest[(int) $row->moduleId] = (array) $row;
+            $pending = [];
+            foreach ($rows as $row) {
+                if ($row->module === $module) {
+                    $latest[(int) $row->moduleId] = (array) $row;
+                } else {
+                    $excluded[] = (int) $row->id;
+                    $pending[] = (int) $row->moduleId;
+                }
+            }
         }
 
         return $latest;

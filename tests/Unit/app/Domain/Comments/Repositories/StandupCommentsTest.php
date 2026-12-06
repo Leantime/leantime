@@ -53,6 +53,22 @@ class StandupCommentsTest extends TestCase
         $this->assertSame(1, (int) $latest[5]['id']);
     }
 
+    public function test_several_newer_rows_with_a_different_case_are_all_skipped(): void
+    {
+        $this->addComment(1, 'ticket', 5, '2026-11-20 10:00:00');
+        $this->addComment(2, 'Ticket', 5, '2026-11-21 10:00:00');
+        $this->addComment(3, 'TICKET', 5, '2026-11-22 10:00:00');
+        $this->addComment(4, 'TICKET', 6, '2026-11-22 10:00:00');
+        $this->addComment(5, 'ticket', 7, '2026-11-22 10:00:00');
+
+        $latest = $this->comments->getLatestComments('ticket', [5, 6, 7]);
+
+        // To-do 6 has no real 'ticket' comment at all.
+        $ids = array_map(fn ($row) => (int) $row['id'], $latest);
+        ksort($ids);
+        $this->assertSame([5 => 1, 7 => 5], $ids);
+    }
+
     public function test_the_latest_comment_includes_replies_and_is_keyed_by_entity(): void
     {
         $this->addComment(1, 'ticket', 5, '2026-11-20 10:00:00');
