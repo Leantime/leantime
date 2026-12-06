@@ -442,6 +442,67 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertContains('The sendInvite column must contain only yes or no', $flags);
     }
 
+    public function test_a_users_import_updates_invites_adds_and_carries_on_after_a_failed_row(): void
+    {
+        $saves = [];
+        $calls = [];
+        $connector = $this->connector($calls, [], [], [
+            'getUser' => fn ($id) => ['id' => (int) $id, 'user' => 'old@example.com', 'firstname' => 'Old', 'role' => 20, 'status' => 'a'],
+            'editUser' => function ($values, $id) use (&$saves) {
+                $saves[] = ['edit', $values, $id];
+
+                return true;
+            },
+            'createUserInvite' => function ($values) use (&$saves) {
+                $saves[] = ['invite', $values];
+
+                return '41';
+            },
+            'addUser' => function ($values) use (&$saves) {
+                $saves[] = ['add', $values];
+                if ($values['firstname'] === 'Broken') {
+                    throw new \RuntimeException('The email is taken');
+                }
+
+                return 42;
+            },
+        ]);
+
+        $fields = [
+            ['sourceField' => 'Email', 'leantimeField' => 'user'],
+            ['sourceField' => 'First', 'leantimeField' => 'firstname'],
+            ['sourceField' => 'Role', 'leantimeField' => 'role'],
+            ['sourceField' => 'Invite', 'leantimeField' => 'sendInvite'],
+        ];
+        // As the review leaves them: id resolved from the email, sendInvite read as true/false,
+        // the role as its key.
+        $values = [
+            ['Email' => 'ada@example.com', 'First' => 'Ada', 'Role' => 30, 'Invite' => 'no', 'id' => 5, 'sendInvite' => false],
+            ['Email' => 'ben@example.com', 'First' => 'Ben', 'Role' => 20, 'Invite' => 'yes', 'sendInvite' => true],
+            ['Email' => 'taken@example.com', 'First' => 'Broken', 'Role' => 20, 'Invite' => 'no', 'sendInvite' => false],
+            ['Email' => 'cy@example.com', 'First' => 'Cy', 'Role' => 20, 'Invite' => 'no', 'sendInvite' => false],
+        ];
+
+        $result = $connector->importValues($fields, $values, 'users');
+
+        $this->assertSame(['edit', 'invite', 'add', 'add'], array_column($saves, 0), 'a known email is updated, the rest invited or added; the row after a failure is still saved');
+        $this->assertSame(3, $result->imported);
+        $this->assertSame([['row' => 4, 'message' => 'notification.import_row_save_uncertain|The email is taken']], $result->failures);
+
+        [, $edited, $editedId] = $saves[0];
+        $this->assertSame(5, $editedId);
+        $this->assertSame(['ada@example.com', 'Ada', 30, 'a'], [$edited['user'], $edited['firstname'], $edited['role'], $edited['status']], 'the file\'s values over the stored user; what the file lacks stays');
+
+        foreach (array_slice($saves, 1) as [$how, $saved]) {
+            $this->assertArrayNotHasKey('sendInvite', $saved, $how.': sendInvite only decides how the user is created');
+            $this->assertArrayNotHasKey('id', $saved, $how.': the id comes from the email, not the file');
+            $this->assertSame(['csvImport', 1], [$saved['source'], $saved['notifications']]);
+        }
+        $this->assertArrayNotHasKey('status', $saves[1][1], 'an invite sets its own status');
+        $this->assertSame('a', $saves[3][1]['status'], 'an added user is active');
+        $this->assertNotEmpty($saves[3][1]['password'], 'and gets a random password');
+    }
+
     public function test_the_review_looks_up_each_person_status_and_team_once(): void
     {
         $calls = [];
