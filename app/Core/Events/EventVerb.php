@@ -29,6 +29,7 @@ enum EventVerb: string
     case Restored = 'restored';
     case Duplicated = 'duplicated';
     case Uploaded = 'uploaded';
+    case Imported = 'imported';
     case Sent = 'sent';
     case Notified = 'notified';
     case Registered = 'registered';
