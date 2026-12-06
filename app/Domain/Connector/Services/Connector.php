@@ -375,7 +375,7 @@ class Connector
             }
         }
 
-        if ($matchingStatusField) {
+        if ($matchingStatusField !== '') {
             // Looked up once per status name and project: a file repeats them on every row.
             $statusIds = [];
             foreach ($values as &$row) {
@@ -402,7 +402,7 @@ class Connector
             }
         }
 
-        if ($matchingTypeField) {
+        if ($matchingTypeField !== '') {
             $validTypes = $this->importableTicketTypes();
             foreach ($values as $index => $typeRow) {
                 $type = strtolower(trim((string) ($typeRow[$matchingTypeField] ?? '')));
@@ -457,7 +457,7 @@ class Connector
             }
         }
 
-        if ($matchingStorypointsField) {
+        if ($matchingStorypointsField !== '') {
             // Cast keys to strings: PHP coerces numeric-string array keys (e.g. '1')
             // to ints, which would break the strict comparison below against the
             // string CSV value.
@@ -496,7 +496,7 @@ class Connector
                 $matchingUsersSourceField = $item['sourceField'];
             }
         }
-        if ($matchingUsersSourceField) {
+        if ($matchingUsersSourceField !== '') {
             foreach ($values as $index => $row) {
                 $emails = explode(',', $row[$matchingUsersSourceField]);
                 $users = [];
@@ -609,7 +609,7 @@ class Connector
             }
         }
 
-        if ($matchingAuthorSourceField) {
+        if ($matchingAuthorSourceField !== '') {
             foreach ($values as $index => &$row) {
                 $person = trim((string) ($row[$matchingAuthorSourceField] ?? ''));
                 $found = $person === '' ? (int) session('userdata.id') : $this->findPerson($person);
@@ -626,7 +626,7 @@ class Connector
                 $row['author'] = $id;
             }
         }
-        if ($matchingCanvasIdSourceField) {
+        if ($matchingCanvasIdSourceField !== '') {
             foreach ($values as $index => $boardRow) {
                 // A board id is a whole number: the lookup would read 5abc as board 5.
                 $canvasId = trim((string) ($boardRow[$matchingCanvasIdSourceField] ?? ''));
@@ -670,7 +670,7 @@ class Connector
             }
         }
 
-        if ($matchingCanvasIdSourceField) {
+        if ($matchingCanvasIdSourceField !== '') {
             foreach ($values as $index => $boardRow) {
                 // A board id is a whole number: the lookup would read 5abc as board 5.
                 $canvasId = trim((string) ($boardRow[$matchingCanvasIdSourceField] ?? ''));
