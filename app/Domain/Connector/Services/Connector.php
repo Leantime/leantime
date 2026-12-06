@@ -1480,17 +1480,18 @@ class Connector
     private function cacheSerializedFieldValues(array $fields, array $values, array $flags): void
     {
         if ($flags !== []) {
-            session()->forget(['serValues', 'serFields', 'serImportEntity', 'serImportToken']);
+            session()->forget(Integrations::REVIEW_KEY);
 
             return;
         }
 
-        session([
-            'serFields' => serialize($fields),
-            'serValues' => serialize($values),
-            'serImportEntity' => $this->reviewedEntity,
+        // One value, so the token always comes with its own rows (see Integrations::REVIEW_KEY).
+        session([Integrations::REVIEW_KEY => serialize([
             // The token carries its deadline (see Integrations::claimCachedImportPayload()).
-            'serImportToken' => Uuid::uuid4()->toString().'.'.now()->addSeconds(Integrations::REVIEW_LIFETIME)->getTimestamp(),
-        ]);
+            'token' => Uuid::uuid4()->toString().'.'.now()->addSeconds(Integrations::REVIEW_LIFETIME)->getTimestamp(),
+            'fields' => $fields,
+            'values' => $values,
+            'entity' => $this->reviewedEntity,
+        ])]);
     }
 }

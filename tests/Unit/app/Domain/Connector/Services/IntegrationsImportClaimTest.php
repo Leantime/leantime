@@ -30,14 +30,14 @@ class IntegrationsImportClaimTest extends TestCase
     /**
      * Puts a reviewed payload in the session, as the review step does.
      */
-    private function storeReviewedRows(string $token): void
+    private function storeReviewedRows(string $token, string $title = 'One'): void
     {
-        session([
-            'serValues' => serialize([['Title' => 'One']]),
-            'serFields' => serialize([['sourceField' => 'Title', 'leantimeField' => 'headline']]),
-            'serImportEntity' => 'tickets',
-            'serImportToken' => $token,
-        ]);
+        session([Integrations::REVIEW_KEY => serialize([
+            'token' => $token,
+            'values' => [['Title' => $title]],
+            'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']],
+            'entity' => 'tickets',
+        ])]);
     }
 
     public function test_the_first_claim_gets_the_rows_and_a_later_one_gets_nothing(): void
@@ -48,7 +48,7 @@ class IntegrationsImportClaimTest extends TestCase
         $first = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([['Title' => 'One']], $first['values']);
         $this->assertSame('tickets', $first['entity'], 'the import uses the entity that was reviewed');
-        $this->assertSame($token, session('serImportToken'), 'the claim leaves the session alone: a review another tab stored meanwhile must survive');
+        $this->assertNotNull(session(Integrations::REVIEW_KEY), 'the claim leaves the review alone: a review another tab stored meanwhile must survive');
 
         // A reload, a second Confirm or a parallel request sends the same token. It was claimed,
         // so it gets nothing.
@@ -70,8 +70,7 @@ class IntegrationsImportClaimTest extends TestCase
 
     public function test_rows_without_a_token_are_not_imported(): void
     {
-        session(['serValues' => serialize([['Title' => 'One']]), 'serFields' => serialize([['sourceField' => 'Title', 'leantimeField' => 'headline']])]);
-        session()->forget('serImportToken');
+        session([Integrations::REVIEW_KEY => serialize(['values' => [['Title' => 'One']], 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'entity' => 'tickets'])]);
 
         $this->assertSame([], $this->service()->claimCachedImportPayload('')['values']);
     }
@@ -82,7 +81,7 @@ class IntegrationsImportClaimTest extends TestCase
         $this->storeReviewedRows($this->token('claim-test-b'));
 
         $this->assertSame([], $this->service()->claimCachedImportPayload($this->token('claim-test-a'))['values']);
-        $this->assertNotNull(session('serValues'), 'tab B can still confirm its own review');
+        $this->assertNotNull(session(Integrations::REVIEW_KEY), 'tab B can still confirm its own review');
     }
 
     public function test_a_review_past_its_deadline_imports_nothing(): void
@@ -110,5 +109,42 @@ class IntegrationsImportClaimTest extends TestCase
         $next = $this->token('next-review');
         $this->storeReviewedRows($next);
         $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($next)['values'], 'the next review can still be confirmed');
+    }
+
+    public function test_a_review_is_one_session_value_so_a_token_always_comes_with_its_own_rows(): void
+    {
+        // The session saves only the keys a request changed. Tab A re-checks the same rows while
+        // tab B checks other rows; if A's save lands last, only A's changed keys are written
+        // over B's. With the token, rows, mappings and entity in one value, A's save brings its
+        // own rows along, so A's Confirm can never import B's rows.
+        $tabA = $this->token('tab-a');
+        $this->storeReviewedRows($tabA, 'A');
+        $afterA = session()->all();
+        $this->storeReviewedRows($this->token('tab-b'), 'B');
+        $afterB = session()->all();
+
+        $changedByA = array_diff_key($afterA, ['_token' => true]);
+        session()->replace(array_merge($afterB, array_intersect_key($changedByA, [Integrations::REVIEW_KEY => true])));
+
+        $this->assertSame([['Title' => 'A']], $this->service()->claimCachedImportPayload($tabA)['values']);
+    }
+
+    public function test_a_claim_saved_late_cannot_undo_another_tabs_claim(): void
+    {
+        // Tab A's import finishes after tab B has checked and imported other rows. A's late save
+        // writes A's claim, which has a key of its own, so B's claim stays.
+        $tabA = $this->token('tab-a');
+        $this->storeReviewedRows($tabA, 'A');
+        $this->assertSame([['Title' => 'A']], $this->service()->claimCachedImportPayload($tabA)['values']);
+        $claimedByA = array_filter(session()->all(), fn ($key) => str_starts_with((string) $key, 'connectorImportClaimed_'), ARRAY_FILTER_USE_KEY);
+
+        $tabB = $this->token('tab-b');
+        $this->storeReviewedRows($tabB, 'B');
+        $this->assertSame([['Title' => 'B']], $this->service()->claimCachedImportPayload($tabB)['values']);
+
+        session($claimedByA); // A's late save
+        \Illuminate\Support\Facades\Cache::forget('connector.importClaimed.'.$tabB);
+
+        $this->assertSame([], $this->service()->claimCachedImportPayload($tabB)['values'], "B's Confirm resent after a cache clear imports nothing");
     }
 }

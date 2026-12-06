@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\Integrations;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Projects\Services\Projects;
@@ -409,7 +410,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_a_flagged_review_leaves_nothing_to_import(): void
     {
         // An earlier clean review of another file left rows waiting.
-        session(['serValues' => serialize([['Title' => 'Old']]), 'serFields' => serialize([['sourceField' => 'Title', 'leantimeField' => 'headline']]), 'serImportToken' => 'earlier']);
+        session([Integrations::REVIEW_KEY => serialize(['token' => 'earlier', 'values' => [['Title' => 'Old']], 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'entity' => 'tickets'])]);
 
         $calls = [];
         $flags = $this->connector($calls)->parseValues(
@@ -419,8 +420,7 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertNotEmpty($flags);
-        $this->assertNull(session('serValues'), 'rows the review rejected are not stored for the import step');
-        $this->assertNull(session('serImportToken'));
+        $this->assertNull(session(Integrations::REVIEW_KEY), 'rows the review rejected are not stored for the import step');
     }
 
     public function test_an_id_that_matches_nothing_is_reported_instead_of_counted(): void
@@ -584,8 +584,10 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertSame([], $flags);
-        $this->assertSame('tickets', session('serImportEntity'));
-        $this->assertNotEmpty(session('serImportToken'));
+        $review = unserialize(session(Integrations::REVIEW_KEY));
+        $this->assertSame('tickets', $review['entity']);
+        $this->assertNotEmpty($review['token']);
+        $this->assertSame([['Title' => 'One', 'Project' => 'Website']], array_map(fn ($row) => array_intersect_key($row, ['Title' => 1, 'Project' => 1]), $review['values']), 'the token is stored with its own rows, in one session value');
     }
 
     public function test_an_update_without_an_assignee_column_keeps_its_assignee(): void
@@ -630,7 +632,7 @@ class ConnectorTicketImportTest extends TestCase
                 ['ID' => '', 'Title' => 'New', 'Project' => 'Website', 'editorId' => '99'] + $dates,
             ], $entity);
             $this->assertSame([], $flags, $entity);
-            $connector->importValues($fields, unserialize(session('serValues')), $entity);
+            $connector->importValues($fields, unserialize(session(Integrations::REVIEW_KEY))['values'], $entity);
 
             $update = $calls[0][1];
             $this->assertSame('update', $calls[0][0]);
@@ -662,7 +664,7 @@ class ConnectorTicketImportTest extends TestCase
         ], [['Title' => 'One', 'Project' => 'Website', 'Kind' => 'Story', 'Type' => 'Anything']], 'tickets');
 
         $this->assertSame(['notification.import_mapped_twice|Type|Kind, Type'], $flags);
-        $this->assertNull(session('serValues'), 'nothing is stored for import');
+        $this->assertNull(session(Integrations::REVIEW_KEY), 'nothing is stored for import');
     }
 
     public function test_a_column_named_like_a_resolved_key_can_only_feed_its_own_field(): void
@@ -687,7 +689,7 @@ class ConnectorTicketImportTest extends TestCase
         ], [['ID' => '12', 'Title' => 'One', 'Project' => 'Website', 'editorId' => '99']], 'tickets');
 
         $this->assertSame(['notification.import_reserved_column|editorId|Assigned To|Description'], $flags);
-        $this->assertNull(session('serValues'), 'nothing is stored for import');
+        $this->assertNull(session(Integrations::REVIEW_KEY), 'nothing is stored for import');
 
         // The same column mapped to the field it is named for is fine.
         $flags = $connector->parseValues([
