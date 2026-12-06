@@ -2,9 +2,13 @@
 
 namespace Unit\app\Domain\CsvImport\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\Integration;
 use Leantime\Domain\Connector\Services\Integrations;
 use Leantime\Domain\CsvImport\Services\CsvImport;
+use Leantime\Domain\CsvImport\Services\FileReader;
+use Leantime\Domain\CsvImport\Services\ImportFiles;
+use Leantime\Domain\CsvImport\Services\TableBuilder;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Unit\TestCase;
 
@@ -39,17 +43,17 @@ class CsvImportTest extends TestCase
     }
 
     /**
-     * Build the service with a mocked Integrations dependency.
+     * Build the service with a mocked Integrations dependency and the real reader and storage.
      */
     private function makeService(Integrations $integrationService): CsvImport
     {
-        return new CsvImport($integrationService);
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+
+        return new CsvImport($integrationService, new FileReader(new TableBuilder($language), $language), new ImportFiles);
     }
 
-    public function test_process_upload_stores_records_and_builds_integration_from_header(): void
+    public function test_process_upload_keeps_the_rows_and_builds_the_integration_from_the_headings(): void
     {
-        session()->forget('csv_records');
-
         $captured = null;
         $integrationService = $this->make(Integrations::class, [
             'create' => function (object|array $object) use (&$captured) {
@@ -60,60 +64,190 @@ class CsvImportTest extends TestCase
         ]);
 
         $csv = "name,email,role\nAlice,alice@example.com,admin\nBob,bob@example.com,editor\n";
-        $file = $this->makeCsvUpload($csv);
+        $service = $this->makeService($integrationService);
 
-        $id = $this->makeService($integrationService)->processUpload($file);
+        $id = $service->processUpload($this->makeCsvUpload($csv));
 
-        // Returns the integration id from the service.
         $this->assertSame(77, $id);
 
-        // Integration model is built from the comma-joined header row.
+        // Headings are stored as JSON: a heading may contain a comma.
         $this->assertInstanceOf(Integration::class, $captured);
-        $this->assertSame('name,email,role', $captured->fields);
+        $this->assertSame('["name","email","role"]', $captured->fields);
+        $this->assertSame(session(CsvImport::SESSION_FILE), $captured->meta, 'the record knows which upload it is for');
 
-        // All data rows (excluding the header) are materialized into the session.
-        $records = session('csv_records');
+        // The rows live in a file named by the session, not in the session itself.
+        $this->assertTrue(ImportFiles::isId(session(CsvImport::SESSION_FILE)));
+        $this->assertNull(session('csv_records'));
+        $records = $service->geValues();
         $this->assertCount(2, $records);
         $this->assertSame('Alice', $records[0]['name']);
-        $this->assertSame('alice@example.com', $records[0]['email']);
-        $this->assertSame('Bob', $records[1]['name']);
         $this->assertSame('editor', $records[1]['role']);
+        $this->assertSame(['name', 'email', 'role'], $service->getFields());
     }
 
-    public function test_process_upload_persists_all_rows_not_an_exhausted_iterator(): void
+    public function test_a_new_upload_replaces_the_previous_one(): void
     {
-        // Regression test for the latent iterator-exhaustion bug: the session
-        // must contain the actual rows, not an empty set.
-        session()->forget('csv_records');
+        $service = $this->makeService($this->make(Integrations::class, ['create' => fn () => 1]));
 
-        $integrationService = $this->make(Integrations::class, [
-            'create' => fn () => 1,
-        ]);
+        $service->processUpload($this->makeCsvUpload("col\nfirst\n"));
+        $first = session(CsvImport::SESSION_FILE);
+        $service->processUpload($this->makeCsvUpload("col\nsecond\nthird\n"));
 
-        $csv = "col\nfirst\nsecond\nthird\n";
-        $file = $this->makeCsvUpload($csv);
-
-        $this->makeService($integrationService)->processUpload($file);
-
-        $records = session('csv_records');
-        $this->assertCount(3, $records);
-        $this->assertSame('first', $records[0]['col']);
-        $this->assertSame('third', $records[2]['col']);
+        $this->assertNull((new ImportFiles)->table($first), 'the earlier upload is removed');
+        $this->assertSame(['second', 'third'], array_column($service->geValues(), 'col'));
     }
 
-    public function test_a_blank_row_keeps_the_row_numbers_of_the_rows_after_it(): void
+    public function test_the_person_can_read_the_upload_again_with_another_heading_row(): void
     {
-        session()->forget('csv_records');
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
 
-        $integrationService = $this->make(Integrations::class, [
-            'create' => fn () => 1,
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
+        $table = $service->rereadUpload($id, null, 2);
+
+        $this->assertSame(['Title', 'Owner'], $table->headers);
+        $this->assertSame([[$id, ['fields' => '["Title","Owner"]']]], $patched, 'the mapping step offers the new headings');
+    }
+
+    /**
+     * Integrations that keep created records in memory, so get() returns what create() stored.
+     *
+     * @param  array<int, array{0: int, 1: array<string, mixed>}>  $patched  Filled with every patch.
+     */
+    private function recordingIntegrations(array &$patched): Integrations
+    {
+        $records = [];
+
+        return $this->make(Integrations::class, [
+            'create' => function (object|array $object) use (&$records) {
+                $id = count($records) + 1;
+                $object->id = $id;
+                $records[$id] = $object;
+
+                return $id;
+            },
+            // A closure that uses $records by reference: an arrow function would copy it empty.
+            'get' => function (int $id) use (&$records) {
+                return $records[$id] ?? false;
+            },
+            'patch' => function (int $id, array $params) use (&$patched) {
+                $patched[] = [$id, $params];
+
+                return true;
+            },
         ]);
+    }
 
-        $file = $this->makeCsvUpload("Title\nFirst\n\nThird\n");
+    public function test_each_upload_record_knows_its_file_and_only_the_newest_is_current(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
 
-        $this->makeService($integrationService)->processUpload($file);
+        $first = $service->processUpload($this->makeCsvUpload("Title\nOne\n"));
+        $this->assertTrue($service->isCurrentUpload($first));
 
-        // Key 0 is spreadsheet row 2. The blank row 3 is skipped, so Third keeps row 4 (key 2).
-        $this->assertSame([0 => ['Title' => 'First'], 2 => ['Title' => 'Third']], session('csv_records'));
+        // Another tab uploads a second file.
+        $second = $service->processUpload($this->makeCsvUpload("Name\nTwo\n"));
+
+        $this->assertFalse($service->isCurrentUpload($first), 'the first page is for a file that was replaced');
+        $this->assertTrue($service->isCurrentUpload($second));
+        $this->assertFalse($service->isCurrentUpload(99), 'an unknown record is never current');
+    }
+
+    public function test_a_page_of_an_earlier_upload_cannot_read_the_newer_file_again(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
+
+        $first = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
+        $service->processUpload($this->makeCsvUpload("Name,Team\nTwo,Web\nThree,App\nFour,Ops\n"));
+
+        try {
+            $service->rereadUpload($first, null, 2);
+            $this->fail('the earlier page must not change the newer upload');
+        } catch (\Leantime\Domain\CsvImport\Exceptions\ImportFileException) {
+        }
+
+        $this->assertSame([], $patched, "the earlier record keeps its own headings, not the newer file's");
+        $this->assertSame(1, $service->currentTable()->headerRow, 'the newer file keeps its own heading row');
+    }
+
+    public function test_the_table_fingerprint_changes_with_the_heading_row_and_the_file_only(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
+        $this->assertNull($service->tableVersion(), 'no upload, no fingerprint');
+
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\nTwo,Ben\n"));
+        $first = $service->tableVersion();
+        $this->assertSame($first, $service->tableVersion(), 'the same table, the same fingerprint');
+
+        // Another tab picks another heading row: a matching page from before is for other columns.
+        $service->rereadUpload($id, null, 2);
+        $second = $service->tableVersion();
+        $this->assertNotSame($first, $second);
+
+        // Back to the first heading row: the columns are those of the first page again.
+        $service->rereadUpload($id, null, 1);
+        $this->assertSame($first, $service->tableVersion());
+
+        // The same content uploaded again is another upload.
+        $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\nTwo,Ben\n"));
+        $this->assertNotSame($first, $service->tableVersion());
+    }
+
+    public function test_the_fingerprint_is_of_the_table_a_step_read(): void
+    {
+        $patched = [];
+        $service = $this->makeService($this->recordingIntegrations($patched));
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\nTwo,Ben\n"));
+
+        // A step reads the table; before it reads again, another tab saves another heading row.
+        $read = $service->currentTable();
+        $this->assertSame($service->tableVersion(), $service->tableVersion($read));
+        $service->rereadUpload($id, null, 2);
+
+        $this->assertNotSame($service->tableVersion(), $service->tableVersion($read), 'the rows the step read are not the current table');
+    }
+
+    public function test_a_change_waits_for_another_change_to_the_same_upload(): void
+    {
+        $patched = [];
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $service = new class($this->recordingIntegrations($patched), new FileReader(new TableBuilder($language), $language), new ImportFiles) extends CsvImport
+        {
+            protected const TABLE_LOCK_WAIT = 0;
+        };
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
+        $before = $service->tableVersion();
+
+        // Another tab is saving a change to this upload: the table and its headings are saved
+        // together, so this change says so instead of mixing its table with the other's headings.
+        $lock = \Illuminate\Support\Facades\Cache::lock('csvimport.table.'.session(CsvImport::SESSION_FILE), 60);
+        $this->assertTrue($lock->get());
+        try {
+            $service->rereadUpload($id, null, 2);
+            $this->fail('the change should wait for the other one');
+        } catch (\Leantime\Domain\CsvImport\Exceptions\ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_busy'), $e->getMessage());
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertSame([], $patched, 'the headings are unchanged');
+        $this->assertSame($before, $service->tableVersion(), 'the table is unchanged');
+
+        $service->rereadUpload($id, null, 2);
+        $this->assertSame([[$id, ['fields' => '["Title","Owner"]']]], $patched, 'once the other change is saved, this one goes through');
+    }
+
+    public function test_only_the_import_pages_can_read_or_change_an_upload(): void
+    {
+        // JSON-RPC only calls methods marked @api; these have no permission check of their own,
+        // so they stay internal to the import pages, which check connector.manage.
+        foreach (['currentTable', 'processUpload', 'rereadUpload', 'isCurrentUpload', 'tableVersion'] as $method) {
+            $doc = (string) (new \ReflectionMethod(\Leantime\Domain\CsvImport\Services\CsvImport::class, $method))->getDocComment();
+            $this->assertDoesNotMatchRegularExpression('/^\s*\*\s*@api\b/m', $doc, $method.' must not be callable over JSON-RPC');
+        }
     }
 }

@@ -6,7 +6,9 @@ use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Services\Connector;
-use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\Connector\Services\ReviewedRows;
+use Leantime\Domain\Connector\Services\ReviewFixes;
+use Leantime\Domain\CsvImport\Models\ImportTable;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Projects\Services\Projects;
@@ -30,14 +32,19 @@ class ConnectorTicketImportTest extends TestCase
      */
     private function language(): Language
     {
-        $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found'];
-        $twoArguments = ['notification.import_mapped_twice'];
+        $noArgument = ['notification.import_choose_project'];
         // notification.import_reserved_column and the rest take three.
 
+        $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty'];
+
+        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_not_an_email', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
+
         return $this->make(Language::class, [
+            // A cell message takes the same arguments as its row message.
             '__' => fn (string $index, string $default = '') => match (true) {
-                in_array($index, $oneArgument, true) => $index.'|%1$s',
-                in_array($index, $twoArguments, true) => $index.'|%1$s|%2$s',
+                in_array($index, $noArgument, true) => $index,
+                in_array(str_replace('import_cell_', 'import_row_', $index), $oneArgument, true) => $index.'|%1$s',
+                in_array(str_replace('import_cell_', 'import_row_', $index), $twoArguments, true) => $index.'|%1$s|%2$s',
                 default => $index.'|%1$s|%2$s|%3$s',
             },
         ]);
@@ -120,6 +127,24 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('status', $calls[1][1], 'a new ticket gets its project NEW status');
         $this->assertArrayNotHasKey('id', $calls[1][1], 'a blank id is not sent when adding');
         $this->assertSame(11, $calls[2][1]['status']);
+    }
+
+    public function test_a_new_to_do_gets_the_creation_date_of_the_file(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1];
+
+        $this->connector($calls)->importValues($fields, [
+            $base + ['Title' => 'Old one', 'Created' => '2024-03-15 09:30'],
+            $base + ['Title' => 'No date', 'Created' => ''],
+        ], 'tickets');
+
+        $this->assertSame(dtHelper()->parseUserDateTime('2024-03-15 09:30')->formatDateTimeForDb(), $calls[0][1]['date'], 'in the stored format (UTC), for the to-do service to keep');
+        $this->assertArrayNotHasKey('date', $calls[1][1], 'without one, the to-do service uses the import day');
     }
 
     public function test_mapped_type_is_used_and_defaults_to_task(): void
@@ -252,8 +277,8 @@ class ConnectorTicketImportTest extends TestCase
         $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
         // Row 2 is fine, row 3 was blank (the file reader skipped it), row 4 fails.
         $values = [
-            0 => ['Title' => 'Fine', 'projectId' => 9, 'editorId' => 1],
-            2 => ['Title' => '', 'projectId' => 9, 'editorId' => 1],
+            ['Title' => 'Fine', 'projectId' => 9, 'editorId' => 1, ImportTable::ROW_KEY => '2'],
+            ['Title' => '', 'projectId' => 9, 'editorId' => 1, ImportTable::ROW_KEY => '4'],
         ];
 
         $result = $connector->importValues($fields, $values, 'tickets');
@@ -433,11 +458,11 @@ class ConnectorTicketImportTest extends TestCase
         ];
         $values = [['0' => 'not-an-email', 'First' => 'Ada', 'Role' => 'wizard', 'Invite' => 'maybe']];
 
-        $flags = $connector->parseValues($fields, $values, 'users');
+        $joined = implode("\n", $connector->parseValues($fields, $values, 'users'));
 
-        $this->assertContains('The Username column must contain only valid emails', $flags);
-        $this->assertContains('wizard is not a valid role.', $flags);
-        $this->assertContains('The sendInvite column must contain only yes or no', $flags);
+        $this->assertStringContainsString('notification.import_row_not_an_email|2|not-an-email', $joined);
+        $this->assertStringContainsString('notification.import_row_invalid_role|2|wizard|', $joined);
+        $this->assertStringContainsString('notification.import_row_yes_or_no|2|maybe|', $joined);
     }
 
     public function test_a_users_import_updates_invites_adds_and_carries_on_after_a_failed_row(): void
@@ -551,13 +576,13 @@ class ConnectorTicketImportTest extends TestCase
             $lookups,
             'a large file names the same people and statuses on many rows: each is looked up once'
         );
-        $this->assertSame(2, substr_count(implode("\n", $flags), 'nobody@example.com is not a valid User'), 'every row is still checked');
+        $this->assertSame(2, substr_count(implode("\n", $flags), 'notification.import_row_unknown_email'), 'every row is still checked');
     }
 
     public function test_a_flagged_review_leaves_nothing_to_import(): void
     {
         // An earlier clean review of another file left rows waiting.
-        session([Integrations::REVIEW_KEY => serialize(['token' => 'earlier', 'values' => [['Title' => 'Old']], 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'entity' => 'tickets'])]);
+        session(['serValues' => serialize([['Title' => 'Old']]), 'serFields' => serialize([['sourceField' => 'Title', 'leantimeField' => 'headline']]), 'serImportToken' => 'earlier']);
 
         $calls = [];
         $flags = $this->connector($calls)->parseValues(
@@ -567,7 +592,8 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertNotEmpty($flags);
-        $this->assertNull(session(Integrations::REVIEW_KEY), 'rows the review rejected are not stored for the import step');
+        $this->assertNull(session('serValues'), 'rows the review rejected are not stored for the import step');
+        $this->assertNull(session('serImportToken'));
     }
 
     public function test_an_id_that_matches_nothing_is_reported_instead_of_counted(): void
@@ -773,10 +799,364 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertSame([], $flags);
-        $review = unserialize(session(Integrations::REVIEW_KEY));
-        $this->assertSame('tickets', $review['entity']);
-        $this->assertNotEmpty($review['token']);
-        $this->assertSame([['Title' => 'One', 'Project' => 'Website']], array_map(fn ($row) => array_intersect_key($row, ['Title' => 1, 'Project' => 1]), $review['values']), 'the token is stored with its own rows, in one session value');
+        $this->assertSame('tickets', (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['entity'], 'the entity is stored with the rows');
+        $this->assertNotEmpty(session('serImportToken'));
+    }
+
+    public function test_several_columns_mapped_to_tags_are_combined(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Labels', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Labels (3)', 'leantimeField' => 'tags'],
+        ];
+        $values = [['Summary' => 'Fix login', 'Labels' => 'auth', 'Labels (2)' => '', 'Labels (3)' => 'urgent', 'projectId' => 9, 'editorId' => 1]];
+
+        $this->connector($calls)->importValues($fields, $values, 'tickets');
+
+        $this->assertSame('auth,urgent', $calls[0][1]['tags']);
+    }
+
+    public function test_a_field_that_takes_one_value_mapped_from_two_columns_is_flagged(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+        );
+
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Issue key', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Labels', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+        ], [['Summary' => 'One', 'Issue key' => 'WEB-1', 'Labels' => 'a', 'Labels (2)' => 'b', 'Project' => 'Website']], 'tickets');
+
+        $this->assertSame(['notification.import_mapped_twice|Title|Summary, Issue key'], $flags, 'Tags may come from several columns; Title may not');
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is kept for import');
+    }
+
+    public function test_messages_use_the_row_number_of_the_spreadsheet(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => fn ($values) => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
+        ]);
+
+        // Headings on row 4 and an empty row 6 that was skipped: the records are rows 5 and 7.
+        $result = $connector->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline']],
+            [
+                ['Title' => 'Fine', Connector::ROW_KEY => '5', 'projectId' => 9, 'editorId' => 1],
+                ['Title' => '', Connector::ROW_KEY => '7', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets'
+        );
+
+        $this->assertSame(7, $result->failures[0]['row']);
+    }
+
+    public function test_without_an_assignee_column_new_rows_are_mine_and_updates_keep_their_assignee(): void
+    {
+        session(['userdata.id' => 5]);
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+        ];
+        $flags = $connector->parseValues($fields, [
+            ['ID' => '', 'Title' => 'New', 'Project' => 'Website'],
+            ['ID' => '12', 'Title' => 'Renamed', 'Project' => ''],
+        ], 'tickets');
+        $this->assertSame([], $flags);
+
+        $rows = (new ReviewedRows)->load()['values'];
+        $result = $connector->importValues($fields, $rows, 'tickets');
+
+        $this->assertSame([2, 1], [$result->imported, $result->updated], 'the Done page says 1 new, 1 updated');
+        $this->assertSame(['add', 5], [$calls[0][0], $calls[0][1]['editorId']]);
+        $this->assertSame(9, $calls[0][1]['projectId']);
+        $this->assertSame('update', $calls[1][0]);
+        $this->assertArrayNotHasKey('editorId', $calls[1][1], 'an update without an Assigned To column keeps its assignee');
+        $this->assertArrayNotHasKey('projectId', $calls[1][1], 'an update with an empty Project cell stays in its project');
+    }
+
+    public function test_leave_unassigned_clears_the_assignee_of_an_update_and_an_empty_cell_keeps_it(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+        ];
+        // "Leave unassigned" chosen on the check step for "Zed Nobody" in row 2; row 3's cell is empty.
+        $flags = $connector->parseValues($fields, [
+            ['ID' => '12', 'Title' => 'Was Zed', 'Assignee' => ReviewFixes::EMPTY],
+            ['ID' => '13', 'Title' => 'Empty cell', 'Assignee' => ''],
+        ], 'tickets');
+        $this->assertSame([], $flags);
+
+        $rows = (new ReviewedRows)->load()['values'];
+        $connector->importValues($fields, $rows, 'tickets');
+
+        $this->assertSame(['update', ''], [$calls[0][0], $calls[0][1]['editorId']], '"Leave unassigned" clears the assignee');
+        $this->assertArrayNotHasKey('editorId', $calls[1][1], 'an empty cell on an update keeps the assignee');
+    }
+
+    public function test_a_milestone_update_without_an_assignee_column_keeps_its_assignee(): void
+    {
+        session(['userdata.id' => 5]);
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone'),
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'From', 'leantimeField' => 'editFrom'],
+            ['sourceField' => 'To', 'leantimeField' => 'editTo'],
+        ];
+        $flags = $connector->parseValues($fields, [
+            ['ID' => '', 'Title' => 'Launch', 'Project' => 'Website', 'From' => '2026-12-01', 'To' => '2026-12-05'],
+            ['ID' => '40', 'Title' => 'Renamed', 'Project' => 'Website', 'From' => '2026-12-01', 'To' => '2026-12-05'],
+        ], 'milestones');
+        $this->assertSame([], $flags);
+
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'milestones');
+
+        $this->assertSame(['add', 5], [$calls[0][0], $calls[0][1]['editorId']]);
+        $this->assertSame('update', $calls[1][0]);
+        $this->assertArrayNotHasKey('editorId', $calls[1][1], 'a milestone update without an Assigned To column keeps its assignee');
+    }
+
+    public function test_people_are_found_by_email_or_full_name_and_an_empty_cell_leaves_a_new_row_unassigned(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ], [
+            'getUserByEmail' => fn ($email) => $email === 'ada@example.com' ? ['id' => 1] : false,
+            'getAll' => fn () => [
+                ['id' => 1, 'firstname' => 'Ada', 'lastname' => 'Lovelace'],
+                ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz'],
+                ['id' => 3, 'firstname' => 'Sam', 'lastname' => 'Lee'],
+                ['id' => 4, 'firstname' => 'Sam', 'lastname' => 'Lee'],
+            ],
+        ]);
+
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+        ];
+        $values = [
+            ['Title' => 'By email', 'Project' => 'Website', 'Assignee' => 'ada@example.com'],
+            ['Title' => 'By name', 'Project' => 'Website', 'Assignee' => '  ben   ortiz '],
+            ['Title' => 'Nobody', 'Project' => 'Website', 'Assignee' => ''],
+        ];
+        $this->assertSame([], $connector->parseValues($fields, $values, 'tickets'));
+
+        $rows = (new ReviewedRows)->load()['values'];
+        $this->assertSame([1, 2, ''], array_column($rows, 'editorId'));
+
+        $flags = implode("\n", $connector->parseValues($fields, [
+            ['Title' => 'Unknown', 'Project' => 'Website', 'Assignee' => 'Cleo Park'],
+            ['Title' => 'Twice', 'Project' => 'Website', 'Assignee' => 'Sam Lee'],
+            ['Title' => 'Bad email', 'Project' => 'Website', 'Assignee' => 'cleo@example.com'],
+        ], 'tickets'));
+        $this->assertStringContainsString('notification.import_row_unknown_person|2|Cleo Park', $flags);
+        $this->assertStringContainsString('notification.import_row_person_ambiguous|3|Sam Lee', $flags);
+        $this->assertStringContainsString('notification.import_row_unknown_email|4|cleo@example.com', $flags);
+    }
+
+    public function test_a_chosen_project_takes_new_rows_that_name_none(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => $id === 9 ? ['id' => 9, 'name' => 'Website'] : false,
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website'], ['id' => 11, 'name' => 'Launch']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Launch' ? 11 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $titleOnly = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
+
+        $this->assertSame(['notification.import_choose_project'], $connector->parseValues($titleOnly, [['Title' => 'A']], 'tickets'));
+
+        $this->assertSame([], $connector->parseValues($titleOnly, [['Title' => 'A'], ['Title' => 'B']], 'tickets', 9));
+        $this->assertSame([9, 9], array_column((new ReviewedRows)->load()['values'], 'projectId'));
+
+        // A Project column goes first; its empty cells take the chosen project.
+        $withColumn = array_merge($titleOnly, [['sourceField' => 'Project', 'leantimeField' => 'projectName']]);
+        $this->assertSame([], $connector->parseValues($withColumn, [['Title' => 'A', 'Project' => 'Launch'], ['Title' => 'B', 'Project' => '']], 'tickets', 9));
+        $this->assertSame([11, 9], array_column((new ReviewedRows)->load()['values'], 'projectId'));
+
+        // Without a chosen project, an empty cell is flagged with its row.
+        $flags = $connector->parseValues($withColumn, [['Title' => 'A', 'Project' => '']], 'tickets');
+        $this->assertSame(['notification.import_row_project_empty|2'], $flags);
+
+        // A project that doesn't exist is not used.
+        $this->assertSame(['notification.import_choose_project'], $connector->parseValues($titleOnly, [['Title' => 'A']], 'tickets', 404));
+    }
+
+    public function test_priority_names_become_numbers_and_unknown_priorities_are_flagged(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+        ], [
+            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Priority', 'leantimeField' => 'priority'],
+        ];
+        $this->assertSame([], $connector->parseValues($fields, [
+            ['Title' => 'A', 'Priority' => 'high'],
+            ['Title' => 'B', 'Priority' => '4'],
+            ['Title' => 'C', 'Priority' => ''],
+        ], 'tickets', 9));
+        $this->assertSame(['2', '4', ''], array_column((new ReviewedRows)->load()['values'], 'Priority'));
+
+        $flags = $connector->parseValues($fields, [['Title' => 'A', 'Priority' => 'Urgent']], 'tickets', 9);
+        $this->assertSame(['notification.import_row_invalid_priority|2|Urgent|1 Critical, 2 High, 3 Medium, 4 Low, 5 Lowest'], $flags);
+    }
+
+    public function test_hours_with_a_decimal_comma_are_read_and_other_text_is_flagged(): void
+    {
+        $this->assertSame('1.5', Connector::normalisedNumber('1,5'));
+        $this->assertSame('1234.5', Connector::normalisedNumber('1.234,5'));
+        $this->assertSame('1234.5', Connector::normalisedNumber('1,234.5'));
+        $this->assertSame('2', Connector::normalisedNumber(' 2 '));
+        $this->assertSame('1500', Connector::normalisedNumber("1\u{00A0}500"));
+        $this->assertNull(Connector::normalisedNumber('2h'));
+
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Hours', 'leantimeField' => 'planHours'],
+        ];
+
+        $this->assertSame([], $connector->parseValues($fields, [['Title' => 'A', 'Hours' => '2,5']], 'tickets', 9));
+        $this->assertSame('2.5', (new ReviewedRows)->load()['values'][0]['Hours']);
+
+        $flags = $connector->parseValues($fields, [['Title' => 'A', 'Hours' => 'two']], 'tickets', 9);
+        $this->assertSame(['notification.import_row_not_a_number|2|two|Planned Hours'], $flags);
+    }
+
+    public function test_dates_with_milliseconds_are_read(): void
+    {
+        $this->assertSame('2026-01-25T09:00:00Z', Connector::withoutFractionalSeconds('2026-01-25T09:00:00.000Z'));
+        $this->assertSame('2026-01-25T09:00:00+01:00', Connector::withoutFractionalSeconds('2026-01-25T09:00:00.123456+01:00'));
+        $this->assertSame('2026-01-25', Connector::withoutFractionalSeconds('2026-01-25'));
+        $this->assertSame('1.5', Connector::withoutFractionalSeconds('1.5'));
+
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'Card Name', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Due Date', 'leantimeField' => 'dateToFinish'],
+        ];
+
+        $this->assertSame([], $connector->parseValues($fields, [['Card Name' => 'A', 'Due Date' => '2026-01-25T17:00:00.000Z']], 'tickets', 9));
+        $this->assertSame('2026-01-25T17:00:00Z', (new ReviewedRows)->load()['values'][0]['Due Date']);
+    }
+
+    public function test_review_messages_are_listed_by_row(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Priority', 'leantimeField' => 'priority'],
+            ['sourceField' => 'Hours', 'leantimeField' => 'planHours'],
+        ], [
+            ['Title' => 'A', 'Project' => 'Website', 'Priority' => 'Urgent', 'Hours' => 'abc'],
+            ['Title' => 'B', 'Project' => 'Nowhere', 'Priority' => '', 'Hours' => ''],
+        ], 'tickets');
+
+        // The project check runs first, but row 2's problems come before row 3's.
+        $this->assertSame([2, 2, 3], array_map(fn (string $flag) => (int) explode('|', $flag)[1], $flags));
+        $this->assertStringStartsWith('notification.import_row_unknown_project|3|', $flags[2]);
+    }
+
+    public function test_cell_problems_are_kept_per_row_and_column_and_file_problems_stay_general(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Priority', 'leantimeField' => 'priority'],
+            ['sourceField' => 'Hours', 'leantimeField' => 'planHours'],
+        ], [
+            ['Project' => 'Website', 'Priority' => 'Urgent', 'Hours' => 'abc'],
+            ['Project' => 'Nowhere', 'Priority' => 'high', 'Hours' => '1,5'],
+        ], 'tickets');
+
+        $problems = $connector->reviewProblems($flags);
+
+        $this->assertSame(['Priority', 'Hours'], array_keys($problems['cells'][2]));
+        $this->assertStringStartsWith('notification.import_cell_invalid_priority|2|Urgent|', $problems['cells'][2]['Priority'][0]);
+        $this->assertSame(['Project'], array_keys($problems['cells'][3]));
+        // The missing Title column is about the file, not a cell.
+        $this->assertSame(['notification.import_column_required|Title'], $problems['general']);
+
+        // The review keeps the rows as it read them: the priority name became its number.
+        $this->assertSame('2', $connector->reviewedValues()[1]['Priority']);
+        $this->assertSame('1.5', $connector->reviewedValues()[1]['Hours']);
     }
 
     public function test_an_update_without_an_assignee_column_keeps_its_assignee(): void
@@ -821,7 +1201,7 @@ class ConnectorTicketImportTest extends TestCase
                 ['ID' => '', 'Title' => 'New', 'Project' => 'Website', 'editorId' => '99'] + $dates,
             ], $entity);
             $this->assertSame([], $flags, $entity);
-            $connector->importValues($fields, unserialize(session(Integrations::REVIEW_KEY))['values'], $entity);
+            $connector->importValues($fields, (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['values'], $entity);
 
             $update = $calls[0][1];
             $this->assertSame('update', $calls[0][0]);
@@ -829,6 +1209,33 @@ class ConnectorTicketImportTest extends TestCase
             $this->assertArrayNotHasKey('status', $update, $entity.': an unmapped status column is not saved as the status');
             $this->assertSame(7, $calls[1][1]['editorId'] ?? null, $entity.': a new row is the importer\'s');
         }
+    }
+
+    public function test_columns_named_editor_id_or_project_id_can_be_mapped(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+            ['getUserByEmail' => fn ($email) => $email === 'ada@example.com' ? ['id' => 4] : false],
+        );
+
+        // A Leantime export names its columns editorId and projectId.
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'projectId', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'editorId', 'leantimeField' => 'editorId'],
+        ], [['Title' => 'One', 'projectId' => 'Website', 'editorId' => 'ada@example.com']], 'tickets');
+
+        $this->assertSame([], $flags, 'the cells are read before the review fills in the ids');
+        $row = (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['values'][0];
+        $this->assertSame(4, $row['editorId']);
+        $this->assertSame(9, $row['projectId']);
     }
 
     public function test_a_field_mapped_from_two_columns_is_flagged_and_nothing_is_stored(): void
@@ -853,7 +1260,7 @@ class ConnectorTicketImportTest extends TestCase
         ], [['Title' => 'One', 'Project' => 'Website', 'Kind' => 'Story', 'Type' => 'Anything']], 'tickets');
 
         $this->assertSame(['notification.import_mapped_twice|Type|Kind, Type'], $flags);
-        $this->assertNull(session(Integrations::REVIEW_KEY), 'nothing is stored for import');
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
     }
 
     public function test_a_column_named_like_a_resolved_key_can_only_feed_its_own_field(): void
@@ -878,7 +1285,7 @@ class ConnectorTicketImportTest extends TestCase
         ], [['ID' => '12', 'Title' => 'One', 'Project' => 'Website', 'editorId' => '99']], 'tickets');
 
         $this->assertSame(['notification.import_reserved_column|editorId|Assigned To|Description'], $flags);
-        $this->assertNull(session(Integrations::REVIEW_KEY), 'nothing is stored for import');
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
 
         // The same column mapped to the field it is named for is fine.
         $flags = $connector->parseValues([
@@ -923,7 +1330,7 @@ class ConnectorTicketImportTest extends TestCase
             ['Board' => '007', 'Text' => 'a', 'More' => 'b'],
             ['Board' => '7abc', 'Text' => 'a', 'More' => 'b'],
         ], 'ideas');
-        $this->assertSame(['7abc is not a valid Canvas.'], $flags, 'the lookup would read 7abc as board 7');
+        $this->assertSame(['notification.import_row_unknown_board|3|7abc'], $flags, 'the lookup would read 7abc as board 7');
         $this->assertSame([7], $looked, 'only whole numbers are looked up');
 
         // The review accepted 007 as board 7, so an update on board 7 goes through.

@@ -31,4 +31,24 @@ class BulkAddTasksToolTest extends TestCase
         $this->assertStringContainsString('Success: 1, Failed: 1', $text);
         $this->assertStringContainsString('Headline Missing', $text);
     }
+
+    public function test_the_batch_is_held_so_the_team_gets_one_summary(): void
+    {
+        $held = [];
+        $tickets = $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
+            'quickAddTicket' => function ($params) use (&$held) {
+                $held[] = \Leantime\Domain\Notifications\Services\BulkNotifications::isHolding();
+
+                return 7;
+            },
+        ]);
+
+        (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [
+            ['headline' => 'One', 'projectId' => 9],
+            ['headline' => 'Two', 'projectId' => 9],
+        ]]));
+
+        $this->assertSame([true, true], $held, 'each to-do is saved while notifications are held');
+        $this->assertFalse(\Leantime\Domain\Notifications\Services\BulkNotifications::isHolding(), 'and only during this call');
+    }
 }

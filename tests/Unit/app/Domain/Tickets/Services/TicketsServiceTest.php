@@ -933,6 +933,33 @@ class TicketsServiceTest extends TestCase
         $this->assertSame(12, $updatedId);
     }
 
+    public function test_an_import_keeps_the_creation_date_of_the_file(): void
+    {
+        $service = (new \ReflectionClass(TicketsService::class))->newInstanceWithoutConstructor();
+        $createdOn = new \ReflectionMethod(TicketsService::class, 'createdOn');
+        $created = fn (array $values, string $via = 'import') => $createdOn->invoke($service, $values, $via);
+
+        // "Now" is checked from both sides, so a date that is merely later than now (2099) fails.
+        $isNow = function (array $values, string $via, string $message) use ($created): void {
+            $before = gmdate('Y-m-d H:i:s');
+            $value = $created($values, $via);
+            $after = gmdate('Y-m-d H:i:s');
+
+            $this->assertGreaterThanOrEqual($before, $value, $message);
+            $this->assertLessThanOrEqual($after, $value, $message);
+        };
+
+        $this->assertSame('2024-03-15 09:30:00', $created(['date' => '2024-03-15 09:30:00']), 'a to-do made years ago keeps that date');
+        $isNow(['date' => '2099-01-01 00:00:00'], 'import', 'a creation date in the future is now');
+        $isNow([], 'import', 'without one, the import day');
+        $isNow(['date' => '2024-03-15'], 'import', 'only the stored format is taken');
+        foreach (['2024-02-31 09:30:00', '2024-01-01 25:00:00', '2023-02-29 00:00:00', '2024-13-01 00:00:00', '0000-00-00 00:00:00', '1969-12-31 23:59:59'] as $impossible) {
+            $isNow(['date' => $impossible], 'import', $impossible.' is no creation date');
+        }
+        $this->assertSame('2024-02-29 23:59:59', $created(['date' => '2024-02-29 23:59:59']), 'a leap day is one');
+        $isNow(['date' => '2024-03-15 09:30:00'], 'modal', 'other ways of adding a to-do always use now');
+    }
+
     public function test_upsert_subtask_new_subtask_inherits_the_parent_sprint(): void
     {
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentSprint' => 99]);

@@ -2359,7 +2359,7 @@ class Tickets extends BaseService
             'projectId' => $values['projectId'] ?? session('currentProject'),
             'editorId' => $values['editorId'] ?? '',
             'userId' => session('userdata.id'),
-            'date' => gmdate('Y-m-d H:i:s'),
+            'date' => $this->createdOn($values, $origin),
             'dateToFinish' => $values['dateToFinish'] ?? '',
             'timeToFinish' => $values['timeToFinish'] ?? '',
             'status' => $values['status'] ?? null,
@@ -3059,6 +3059,40 @@ class Tickets extends BaseService
         );
 
         $this->dispatchTicketAssignedOnChange($ticketId, $projectId > 0 ? $projectId : null, null, $assigneeId);
+    }
+
+    /**
+     * When a new to-do was created: now, or for an import the creation date the file gives
+     * (a "Created On" column, Jira's "Created") when it isn't in the future. Imported to-dos
+     * then keep their history: lists keep their order and the project's pace counts from its
+     * real start, instead of every to-do looking made (and finished) on the import day.
+     *
+     * Any caller can declare the 'import' origin (JSON-RPC too), so the date is only taken when
+     * it is a real one in database format: no Feb 31 or 25:00, and not before 1970.
+     *
+     * @param  array<string, mixed>  $values  The to-do's values; an import's 'date' is in database format (UTC).
+     * @param  string  $origin  Where the to-do comes from ('import' for the CSV & Excel import).
+     */
+    private function createdOn(array $values, string $origin): string
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $given = is_string($values['date'] ?? null) ? trim($values['date']) : '';
+        if ($origin !== 'import' || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $given) !== 1 || $given < '1970-01-01 00:00:00') {
+            return $now;
+        }
+
+        // A date PHP would roll over (Feb 31 is Mar 3) doesn't come back the same.
+        try {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d H:i:s', $given, 'UTC');
+        } catch (\Throwable) {
+            return $now;
+        }
+        if (! $parsed || $parsed->format('Y-m-d H:i:s') !== $given) {
+            return $now;
+        }
+
+        // Same format, so the earlier one sorts first.
+        return strcmp($given, $now) < 0 ? $given : $now;
     }
 
     /**
