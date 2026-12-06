@@ -539,6 +539,50 @@ a,b,c,d
         $this->assertRefused($workbook(40), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 100000));
     }
 
+    public function test_one_long_heading_over_many_rows_counts_once_per_row(): void
+    {
+        // Every stored row repeats the headings: a 6,000-character heading over 100 rows is a
+        // 6 KB file but about 600 KB as stored.
+        $file = fn (int $rows) => $this->file(str_repeat('h', 6000)."\n".str_repeat("x\n", $rows));
+
+        $this->assertCount(20, $this->reader(maxUnpackedBytes: 200000)->read($file(20))->rows);
+        $this->assertRefused($file(100), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 200000));
+    }
+
+    public function test_dates_in_the_first_cell_style_read_as_dates_and_plain_numbers_stay_as_written(): void
+    {
+        // Another program than Excel made the first cell style a date: cells without a style use it.
+        $dated = $this->workbookWithSecondColumn('<c r="B2"><v>46361</v></c><c r="C2" s="0"><v>46361</v></c>', '<xf numFmtId="14" applyNumberFormat="1"/>');
+        $row = $this->reader()->read($dated)->rows[0];
+        $this->assertSame('2026-12-05', $row['Due'], 'a cell without a style');
+        $this->assertSame('2026-12-05', $row['Start'], 'a cell with style 0');
+
+        // Excel's own style 0 is General: a long id stays as written, not rounded.
+        $general = $this->workbookWithSecondColumn('<c r="B2"><v>12345678901234567</v></c><c r="C2" s="0"><v>12345678901234567</v></c>', '<xf numFmtId="0"/>');
+        $row = $this->reader()->read($general)->rows[0];
+        $this->assertSame('12345678901234567', $row['Due']);
+        $this->assertSame('12345678901234567', $row['Start']);
+    }
+
+    /**
+     * A workbook with headings Title, Due and Start, one row titled Launch whose Due and Start
+     * cells are given, and one cell style.
+     */
+    private function workbookWithSecondColumn(string $cells, string $firstStyle): string
+    {
+        $path = $this->xlsx(['Sheet1' => [['Title', 'Due', 'Start'], ['Launch']]]);
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1">'.$firstStyle.'</cellXfs></styleSheet>');
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            .'<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
+            .'<row r="2"><c r="A2" t="s"><v>3</v></c>'.$cells.'</row>'
+            .'</sheetData></worksheet>');
+        $zip->close();
+
+        return $path;
+    }
+
     public function test_a_workbook_part_that_declares_entities_is_refused(): void
     {
         $laughs = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE sst [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>'

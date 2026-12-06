@@ -26,9 +26,10 @@ use Shuchkin\SimpleXLSX;
 class FileReader
 {
     /**
-     * Most bytes an Excel file may unpack to, and most bytes of text its cells may hold. Cells
-     * can share one text, so the cells' text is counted on its own: one long text in many
-     * cells is a small file but a large table.
+     * Most bytes an Excel file may unpack to, most bytes of text its cells may hold, and most
+     * bytes the table may take as stored. Cells can share one text and every stored row
+     * repeats the headings, so each is counted on its own: one long text in many cells, or one
+     * long heading over many rows, is a small file but a large table.
      */
     public const MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
 
@@ -46,8 +47,8 @@ class FileReader
 
     /**
      * @param  int  $maxCells  Most cells a file may hold (lower in tests).
-     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to, and most bytes of
-     *                                 text its cells may hold (lower in tests).
+     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to, its cells' text
+     *                                 and the stored table may take (lower in tests).
      */
     public function __construct(
         private TableBuilder $tableBuilder,
@@ -108,7 +109,7 @@ class FileReader
             $grid[$index + 1] = array_map(fn ($cell) => (string) $cell, array_values($record));
         }
 
-        $table = $this->tableBuilder->build($grid, 'csv', $headerRow, $this->maxCells);
+        $table = $this->tableBuilder->build($grid, 'csv', $headerRow, $this->maxCells, $this->maxUnpackedBytes);
         $table->delimiter = $delimiter;
         $table->encoding = $encoding;
 
@@ -146,7 +147,7 @@ class FileReader
         }
 
         $grid = $this->sheetGrid($xlsx, $sheetIndex);
-        $table = $this->tableBuilder->build($grid, 'xlsx', $headerRow, $this->maxCells);
+        $table = $this->tableBuilder->build($grid, 'xlsx', $headerRow, $this->maxCells, $this->maxUnpackedBytes);
         $table->sheetNames = $sheetNames;
         $table->sheetIndex = $sheetIndex;
 
@@ -364,7 +365,11 @@ class FileReader
         $type = (string) $cell['t'];
         $style = (int) $cell['s'];
         $format = (string) ($xlsx->cellFormats[$style]['format'] ?? '');
-        if (($type === '' || $type === 'n') && $style > 0 && $format !== '' && is_numeric((string) $cell->v)) {
+        // Style 0 is a format like any other (a cell without a style uses it). Excel makes it
+        // General, so a plain number there is kept as written (long ids aren't rounded), but
+        // another program may make it a date.
+        if (($type === '' || $type === 'n') && $format !== '' && is_numeric((string) $cell->v)
+            && ($style > 0 || self::numberKind($format)[0] !== 'number')) {
             return $this->formattedNumber($xlsx, (float) $cell->v, $format);
         }
 

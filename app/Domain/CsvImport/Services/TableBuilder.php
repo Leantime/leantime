@@ -27,6 +27,9 @@ class TableBuilder
     /** How many opening rows are searched for the headings. */
     public const HEADER_SCAN_ROWS = 20;
 
+    /** Bytes the stored table adds around each heading in a row: quotes, colon and comma. */
+    private const KEY_OVERHEAD_BYTES = 6;
+
     public function __construct(private Language $language) {}
 
     /**
@@ -36,11 +39,12 @@ class TableBuilder
      * @param  string  $format  'csv' or 'xlsx'.
      * @param  int|null  $headerRow  Row the headings are on; null to find it.
      * @param  int  $maxCells  Most cells the table may hold (rows times columns).
+     * @param  int  $maxBytes  Most bytes the table may take as stored (see storedBytes()).
      *
      * @throws ImportFileException When there are no headings or no rows below them, or the
-     *                             table would hold more than $maxCells cells.
+     *                             table would hold more than $maxCells cells or $maxBytes bytes.
      */
-    public function build(array $grid, string $format, ?int $headerRow = null, int $maxCells = FileReader::MAX_CELLS): ImportTable
+    public function build(array $grid, string $format, ?int $headerRow = null, int $maxCells = FileReader::MAX_CELLS, int $maxBytes = FileReader::MAX_UNPACKED_BYTES): ImportTable
     {
         $grid = $this->clean($grid);
 
@@ -70,6 +74,13 @@ class TableBuilder
         }
 
         $headers = $this->headers($grid[$headerRow], array_keys($columns));
+
+        if ($this->storedBytes($grid, $headerRow, $headers) > $maxBytes) {
+            throw new ImportFileException(sprintf(
+                $this->language->__('notification.import_file_too_large'),
+                number_format($maxCells)
+            ));
+        }
 
         $rows = [];
         foreach ($grid as $rowNumber => $cells) {
@@ -101,6 +112,31 @@ class TableBuilder
             rowsAbove: $rowsAbove,
             headerRowChoices: $this->headerRowChoices($grid, $headerRow),
         );
+    }
+
+    /**
+     * About how many bytes the table takes as stored, before it is built: each row is stored
+     * by heading, so every row repeats every heading. One long heading over many short rows
+     * is a small file but a large table.
+     *
+     * @param  array<int, array<int, string>>  $grid  Cleaned rows by row number.
+     * @param  array<int, string>  $headers  Column index => heading.
+     */
+    private function storedBytes(array $grid, int $headerRow, array $headers): int
+    {
+        $perRow = strlen(ImportTable::ROW_KEY) + self::KEY_OVERHEAD_BYTES + 10;
+        foreach ($headers as $heading) {
+            $perRow += strlen($heading) + self::KEY_OVERHEAD_BYTES;
+        }
+
+        $bytes = 0;
+        foreach ($grid as $rowNumber => $cells) {
+            if ($rowNumber > $headerRow) {
+                $bytes += $perRow + array_sum(array_map('strlen', $cells));
+            }
+        }
+
+        return $bytes;
     }
 
     /**
