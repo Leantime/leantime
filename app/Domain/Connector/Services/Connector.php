@@ -430,7 +430,7 @@ class Connector
             }
 
             $ticketId = $matchingIdField !== '' ? trim((string) ($teamRow[$matchingIdField] ?? '')) : '';
-            if (is_numeric($ticketId)) {
+            if ($this->isWholeId($ticketId)) {
                 $existing = $this->ticketRepository->getTicket((int) $ticketId);
                 if ($existing && (int) ($existing->editorId ?? 0) === $editorId) {
                     continue;
@@ -786,7 +786,7 @@ class Connector
             unset($ticket['type']);
             if ($type !== '') {
                 $ticket['type'] = $type;
-            } elseif (! (isset($ticket['id']) && is_numeric($ticket['id']))) {
+            } elseif (! $this->hasId($ticket['id'] ?? null)) {
                 $ticket['type'] = 'task';
             }
 
@@ -813,7 +813,7 @@ class Connector
             $ticket = $this->withWorkDates($ticket);
 
             try {
-                if (isset($ticket['id']) && is_numeric($ticket['id'])) {
+                if ($this->hasId($ticket['id'] ?? null)) {
                     // updateTicket() answers "not allowed" for an Id that doesn't exist, and would turn
                     // a milestone into a to-do; neither is what the row asked for.
                     if (! $this->isTicketToUpdate($ticket['id'], milestone: false)) {
@@ -865,7 +865,7 @@ class Connector
             }
 
             try {
-                if (isset($values['id']) && is_numeric($values['id'])) {
+                if ($this->hasId($values['id'] ?? null)) {
                     // editProject() returns nothing and doesn't report a missing project, so check first.
                     if (! $this->isWholeId($values['id']) || $this->projectService->getProject((int) $values['id']) === false) {
                         $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($values['id']));
@@ -956,7 +956,7 @@ class Connector
             $values = $this->mapRow($finalMappings, $row);
 
             try {
-                if (isset($values['itemId']) && is_numeric($values['itemId'])) {
+                if ($this->hasId($values['itemId'] ?? null)) {
                     // editCanvasItem() doesn't report a missing item, so check that the idea exists
                     // on the board the row names (the review checked that board is an idea board).
                     $existing = $this->isWholeId($values['itemId']) ? $this->ideaRepo->getSingleCanvasItem((int) $values['itemId']) : false;
@@ -1003,7 +1003,7 @@ class Connector
             }
 
             try {
-                if (isset($values['itemId']) && is_numeric($values['itemId'])) {
+                if ($this->hasId($values['itemId'] ?? null)) {
                     // editCanvasItem() doesn't report a missing goal, so check that the goal exists
                     // on the board the row names (the review checked that board is a goal board).
                     $existing = $this->isWholeId($values['itemId']) ? $this->goalCanvasRepo->getSingleCanvasItem((int) $values['itemId']) : false;
@@ -1058,7 +1058,7 @@ class Connector
             $ticket = $this->withWorkDates($ticket);
 
             try {
-                if (isset($ticket['id']) && is_numeric($ticket['id'])) {
+                if ($this->hasId($ticket['id'] ?? null)) {
                     if (! $this->isTicketToUpdate($ticket['id'], milestone: true)) {
                         $result->addFailure($this->rowNumber($index), $this->idNotFoundMessage($ticket['id']));
 
@@ -1175,6 +1175,18 @@ class Connector
         $email = trim($email);
 
         return $this->userIdsByEmail[$email] ??= (int) ($this->userService->getUserByEmail($email)['id'] ?? 0) ?: false;
+    }
+
+    /**
+     * Whether a row has an Id: any value but a blank one. A row with an Id updates the item it
+     * names, or fails when that Id names nothing; it never adds a new item, so a mistyped Id
+     * (#12, 12a) can't create a copy of the item the row meant to update.
+     *
+     * @param  mixed  $id  The row's Id.
+     */
+    private function hasId(mixed $id): bool
+    {
+        return trim((string) $id) !== '';
     }
 
     /**
@@ -1509,14 +1521,14 @@ class Connector
     }
 
     /**
-     * Whether a row updates an existing item (its Id cell holds a number).
+     * Whether a row updates an existing item: its Id cell isn't blank (see hasId()).
      *
      * @param  array<string, mixed>  $row  One row.
      * @param  string  $idColumn  The column matched to Id, or ''.
      */
     private function isUpdateRow(array $row, string $idColumn): bool
     {
-        return $idColumn !== '' && is_numeric(trim((string) ($row[$idColumn] ?? '')));
+        return $idColumn !== '' && $this->hasId($row[$idColumn] ?? null);
     }
 
     /**
