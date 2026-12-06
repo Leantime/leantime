@@ -28,6 +28,7 @@ use Leantime\Domain\Files\Services\Files;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvaRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Models\Notification;
+use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Notifications\Services\Messengers;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Notifications\Services\PushPreferences;
@@ -341,9 +342,17 @@ class Projects extends BaseService implements ChecksProjectAccess
      * The id the inbox records a notification under: the entity's id when the notification
      * carries an entity, else the project's. The same value goes on the queued email, so the
      * digest can match it against the inbox row.
+     *
+     * A notification about no single item (an import summary) says so with an explicit null
+     * id and gets none: under the project's id it would share its inbox identity with the
+     * to-do that has that id, and reading one would mark the other's email as seen.
      */
-    private function notificationEntityId(Notification $notification): int
+    private function notificationEntityId(Notification $notification): ?int
     {
+        if (is_array($notification->entity) && array_key_exists('id', $notification->entity) && $notification->entity['id'] === null) {
+            return null;
+        }
+
         if (isset($notification->entity) && is_array($notification->entity) && isset($notification->entity['id'])) {
             return (int) $notification->entity['id'];
         }
@@ -357,6 +366,10 @@ class Projects extends BaseService implements ChecksProjectAccess
 
     public function notifyProjectUsers(Notification $notification): void
     {
+        // During an import, to-do notifications are collected and sent as one summary per project.
+        if (BulkNotifications::record($notification)) {
+            return;
+        }
 
         // Filter notifications (dispatch_filter returns mixed; the filter preserves the entity)
         /** @var Notification $notification */
@@ -855,6 +868,19 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function extractMentionedUserIds(Notification $notification): array
     {
+        return self::mentionedUserIds($notification);
+    }
+
+    /**
+     * The people mentioned in a notification's item (its description, or a comment's text):
+     * the same rule for a notification sent now and for one held during an import
+     * (BulkNotifications).
+     *
+     * @param  Notification  $notification  The notification to scan for mentions.
+     * @return array<int> Mentioned user ids.
+     */
+    public static function mentionedUserIds(Notification $notification): array
+    {
         $fields = self::mentionFields((string) $notification->module);
 
         $contentToCheck = '';
@@ -888,7 +914,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        return array_unique($userIds);
+        return array_values(array_unique($userIds));
     }
 
     /**
