@@ -9,7 +9,8 @@ use Leantime\Domain\Reminders\Repositories\Reminders as ReminderRepository;
 
 /**
  * The morning summary, the first kind of {@see ScheduledSummary}. The reminder job
- * ('reminders:dispatch', every five minutes) calls {@see run()}, which queues a summary for
+ * ('reminders:dispatch', every five minutes) calls {@see run()} right after the weekly summary's
+ * ({@see WeeklySummaryDispatcher}), which queues a summary for
  * everyone who is due; {@see ScheduledSummaries} sends them (queueing, the checks before sending
  * and "at most one per period" are described there).
  *
@@ -21,7 +22,8 @@ use Leantime\Domain\Reminders\Repositories\Reminders as ReminderRepository;
  *
  * The inbox is the record of what was sent. A summary writes its inbox row first, then the email
  * and push. A person who already has a summary row since their local midnight gets nothing more
- * that day.
+ * that day. A weekly summary that included Today (recorded on its inbox row) counts as that
+ * day's morning summary too.
  *
  * An empty day writes nothing. A later run inside the window still sends one summary if something
  * has come due since, so a person gets at most one summary a day, and maybe none.
@@ -112,6 +114,12 @@ class ReminderDispatcher implements ScheduledSummary
         return self::dueSince($mine, $nowUtc);
     }
 
+    /**
+     * Today's morning summary row, or a weekly summary row that included today's morning summary
+     * (the weekly kind is queued first and folds it in when both are due; see
+     * {@see WeeklySummaryDispatcher}). A weekly summary without Today doesn't count, so someone
+     * whose times differ gets both.
+     */
     public function sentSince(array $sinceByUser): array
     {
         return $this->reminders->summariesSentSince($sinceByUser);

@@ -119,9 +119,10 @@ class ScheduledSummariesTest extends TestCase
         $this->assertSame(['2026-11-23 08:00:40', '2026-11-23 08:00:40'], array_column($this->kind->inbox, 'at'));
     }
 
+    /** The lock is per person, whatever the kind: the weekly and morning jobs share it. */
     public function test_a_person_whose_summary_another_job_is_writing_is_skipped(): void
     {
-        $lock = Cache::lock('scheduled-summary:test-weekly:1', 30);
+        $lock = Cache::lock('scheduled-summary:1', 30);
         $this->assertTrue($lock->get());
 
         (new ScheduledSummaries)->queueDue($this->kind, $this->clockAt('2026-11-23 08:00:00'));

@@ -127,7 +127,9 @@ class ScheduledSummaries
                 return false;
             }
 
-            $lock = Cache::lock('scheduled-summary:'.$kind->key().':'.$userId, self::SEND_LOCK_SECONDS);
+            // One lock per person for every kind: a weekly summary that includes the morning one
+            // and the morning summary itself check and write one at a time.
+            $lock = Cache::lock('scheduled-summary:'.$userId, self::SEND_LOCK_SECONDS);
             if (! $lock->get()) {
                 return false; // another job is writing this person's summary right now
             }

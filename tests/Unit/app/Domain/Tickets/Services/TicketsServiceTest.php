@@ -1267,6 +1267,45 @@ class TicketsServiceTest extends TestCase
     }
 
     /**
+     * closedTicketsBetween: the scheduler's entry point (no session). With $withTheirAccess the
+     * person's own project access applies, the UTC times are used as given, and each row says
+     * who closed it.
+     */
+    public function test_closed_tickets_between_uses_the_person_s_access_and_utc_times(): void
+    {
+        $queries = [];
+        $ranges = [];
+        $ticketRepository = $this->make(TicketRepository::class, [
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null) use (&$queries) {
+                $queries[] = [$userId, $requestorId];
+
+                return [['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 4]];
+            },
+            'getStateLabels' => fn (...$args) => [
+                0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
+            ],
+            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$ranges) {
+                $ranges[] = [$from, $to];
+
+                return [['ticketId' => 30, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-11-20 10:00:00']];
+            },
+        ]);
+
+        $service = $this->buildServiceWithTicketRepository($ticketRepository);
+        $from = CarbonImmutable::parse('2026-11-16 00:00:00', 'UTC');
+        $to = CarbonImmutable::parse('2026-11-22 23:59:59', 'UTC');
+
+        $result = $service->closedTicketsBetween(4, $from, $to, withTheirAccess: true);
+        $service->closedTicketsBetween(4, $from, $to);
+
+        $this->assertSame([[4, 4], [4, null]], $queries, 'their access, or the signed-in user\'s');
+        $this->assertSame(['2026-11-16 00:00:00', '2026-11-22 23:59:59'], $ranges[0]);
+        $this->assertSame([30], array_column($result, 'id'));
+        $this->assertSame(7, $result[0]['closedBy']);
+        $this->assertSame('2026-11-20 10:00:00', $result[0]['dateClosed']);
+    }
+
+    /**
      * getMyClosedTicketsForRange: the dates are days in the user's timezone, matched against
      * UTC history timestamps as the UTC span of those days.
      */

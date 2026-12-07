@@ -3647,7 +3647,17 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::VIEW)]
     public function getAllDoneUserTickets(?int $userId = null, ?int $project = null): array
     {
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project);
+        return $this->doneTickets($userId, $project);
+    }
+
+    /**
+     * The person's DONE to-dos (see {@see getAllDoneUserTickets()}).
+     *
+     * @param  int|null  $requestorId  Whose project access applies; null for the signed-in user's.
+     */
+    private function doneTickets(?int $userId, ?int $project, ?int $requestorId = null): array
+    {
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, requestorId: $requestorId);
 
         $ticketArray = [];
         if (is_array($tickets)) {
@@ -3757,8 +3767,29 @@ class Tickets extends BaseService
             [$fromDay, $toDay] = [$toDay, $fromDay];
         }
 
+        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
+        // Query the UTC span those days cover, so work finished in the user's evening isn't
+        // counted on the next day (or the previous one, east of UTC).
+        return $this->closedTicketsBetween($userId, $fromDay->startOfDay()->utc(), $toDay->endOfDay()->utc());
+    }
+
+    /**
+     * The person's to-dos closed between two UTC times, newest first, each with `dateClosed` (its
+     * latest completion in the range) and `closedBy` (the user id who closed it). The rule behind
+     * {@see getMyClosedTicketsForRange()}: the to-do is DONE now and was moved to that status in
+     * the range; a to-do assigned to the person counts whoever closed it, one they only
+     * collaborate on counts when they closed it.
+     *
+     * Not exposed over JSON-RPC (no @api): it takes any user id and doesn't check permissions.
+     * Callers without a session (the weekly summary) pass $withTheirAccess, so the person's own
+     * project access applies instead of the signed-in user's, and check what they may see.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function closedTicketsBetween(int $userId, CarbonImmutable $fromUtc, CarbonImmutable $toUtc, bool $withTheirAccess = false): array
+    {
         // Candidates: the user's currently-DONE tickets (statusType resolved).
-        $doneTickets = $this->getAllDoneUserTickets($userId);
+        $doneTickets = $this->doneTickets($userId, null, $withTheirAccess ? $userId : null);
         if (empty($doneTickets)) {
             return [];
         }
@@ -3768,13 +3799,10 @@ class Tickets extends BaseService
             $byId[$ticket['id']] = $ticket;
         }
 
-        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
-        // Query the UTC span those days cover, so work finished in the user's evening isn't
-        // counted on the next day (or the previous one, east of UTC).
         $events = $this->ticketRepository->getStatusChangeEvents(
             array_keys($byId),
-            $fromDay->startOfDay()->utc()->format('Y-m-d H:i:s'),
-            $toDay->endOfDay()->utc()->format('Y-m-d H:i:s')
+            $fromUtc->utc()->format('Y-m-d H:i:s'),
+            $toUtc->utc()->format('Y-m-d H:i:s')
         );
 
         $closed = [];
@@ -3798,6 +3826,7 @@ class Tickets extends BaseService
             // are newest-first, so the first match keeps the latest completion.
             if ((string) $event['changeValue'] === (string) $ticket['status']) {
                 $ticket['dateClosed'] = $event['dateModified'];
+                $ticket['closedBy'] = (int) $event['userId'];
                 $closed[$ticketId] = $ticket;
             }
         }

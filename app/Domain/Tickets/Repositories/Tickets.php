@@ -963,9 +963,18 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
-    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false): array|false
+    /**
+     * To-dos (and other ticket types) in projects the requestor can see, optionally narrowed to one
+     * person's (assigned or collaborating), one project and some types.
+     *
+     * @param  int|null  $requestorId  Whose project access applies. Null: the signed-in user's. Pass
+     *                                 a user id when there is no session (the scheduler); their own
+     *                                 client is used for client-shared projects.
+     */
+    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null): array|false
     {
-        $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
+        $clientFromRequestor = $requestorId !== null;
+        $requestorId ??= session()->exists('userdata') ? session('userdata.id') : -1;
         $clientId = session('userdata.clientId') ?? '-1';
 
         $query = $this->connection->table('zp_tickets')
@@ -1000,16 +1009,18 @@ class Tickets
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
             ->leftJoin('zp_tickets as milestones', 'zp_tickets.milestoneid', '=', 'milestones.id')
-            ->where(function ($q) use ($requestorId, $clientId) {
+            ->where(function ($q) use ($requestorId, $clientId, $clientFromRequestor) {
                 $q->whereIn('zp_tickets.projectId', function ($subquery) use ($requestorId) {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $requestorId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
-                        $q2->where('zp_projects.psettings', 'clients')
-                            ->where('zp_projects.clientId', $clientId);
+                    ->orWhere(function ($q2) use ($clientId, $clientFromRequestor) {
+                        $q2->where('zp_projects.psettings', 'clients');
+                        $clientFromRequestor
+                            ? $q2->whereColumn('zp_projects.clientId', 'requestor.clientId')
+                            : $q2->where('zp_projects.clientId', $clientId);
                     })
                     ->orWhereIn('requestor.role', Roles::keysThatSeeAllProjects());
             });

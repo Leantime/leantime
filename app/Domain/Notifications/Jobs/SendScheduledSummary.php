@@ -35,7 +35,8 @@ class SendScheduledSummary implements ShouldBeUnique, ShouldQueue
     public int $uniqueFor = 4 * 60 * 60;
 
     /**
-     * @param  class-string<ScheduledSummary>  $kind
+     * @param  string  $kind  A {@see ScheduledSummary} class name. It is stored in the queue table, so
+     *                        {@see handle()} checks it again before building anything from it.
      * @param  string  $periodStartUtc  The period this summary is for (see ScheduledSummary::periodStartIfDue()).
      */
     public function __construct(

@@ -17,6 +17,7 @@ use Leantime\Domain\Reminders\Services\ReminderDispatcher;
 use Leantime\Domain\Reminders\Services\ReminderNotifier;
 use Leantime\Domain\Reminders\Services\ReminderSettings;
 use Leantime\Domain\Reminders\Services\SummaryBuilder;
+use Leantime\Domain\Reminders\Services\WeeklySummaryDispatcher;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Unit\TestCase;
 
@@ -453,16 +454,24 @@ class ReminderDispatcherTest extends TestCase
         $this->assertSame(10, $event->expiresAt);
         $this->assertTrue($event->onOneServer);
 
-        $runs = 0;
+        // Each run queues the weekly summaries first, then the morning ones (see WeeklySummaryDispatcher).
+        $runs = [];
+        app()->instance(WeeklySummaryDispatcher::class, $this->make(WeeklySummaryDispatcher::class, [
+            'run' => function () use (&$runs) {
+                $runs[] = 'weekly';
+
+                return 0;
+            },
+        ]));
         app()->instance(ReminderDispatcher::class, $this->make(ReminderDispatcher::class, [
             'run' => function () use (&$runs) {
-                $runs++;
+                $runs[] = 'morning';
 
                 return 0;
             },
         ]));
         $event->run(app());
 
-        $this->assertSame(1, $runs);
+        $this->assertSame(['weekly', 'morning'], $runs);
     }
 }
