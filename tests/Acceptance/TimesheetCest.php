@@ -254,6 +254,39 @@ class TimesheetCest
 
     #[Group('timesheet')]
     #[Depends('createMyTimesheet')]
+    public function showAllSaveWithHiddenColumn(AcceptanceTester $I): void
+    {
+        $I->wantTo('Mark a timesheet as invoiced with the Description column hidden');
+        $I->amOnPage('/timesheets/showAll');
+        // The wrapper exists once DataTables has set the table up.
+        $I->waitForElementVisible('#allTimesheetsTable_wrapper');
+
+        // What the Columns menu does (12 = Description). DataTables keeps the choice for the next visit (stateSave).
+        $I->executeJS('jQuery("#allTimesheetsTable").DataTable().column(12).visible(false);');
+
+        $id = null;
+        try {
+            $I->amOnPage('/timesheets/showAll');
+            $I->waitForElementVisible('#allTimesheetsTable_wrapper');
+            $I->dontSee('Description', '#allTimesheetsTable thead');
+
+            $id = $I->grabValueFrom('#allTimesheetsTable input.invoicedEmpl');
+            $I->checkOption('#allTimesheetsTable input.invoicedEmpl[value="'.$id.'"]');
+            $I->clickWithRetry('#form input[name=saveInvoice]');
+            $I->waitForElementVisible('#allTimesheetsTable_wrapper');
+            $I->seeInDatabase('zp_timesheets', ['id' => $id, 'invoicedEmpl' => 1]);
+        } finally {
+            // Drop the saved table state, so the next tests see all columns; works without a table too.
+            $I->executeJS('Object.keys(localStorage).filter(k => k.startsWith("DataTables_allTimesheetsTable_")).forEach(k => localStorage.removeItem(k));');
+            // showAllEditsTimesheet marks the entries itself.
+            if ($id !== null) {
+                $I->updateInDatabase('zp_timesheets', ['invoicedEmpl' => null, 'invoicedEmplDate' => null], ['id' => $id]);
+            }
+        }
+    }
+
+    #[Group('timesheet')]
+    #[Depends('createMyTimesheet')]
     public function showAllEditsTimesheet(AcceptanceTester $I): void
     {
         $I->wantTo('Show all timesheet list');
@@ -262,21 +295,21 @@ class TimesheetCest
 
         // Maker paid
         $I->checkOption('//*//input[@id="checkAllPaid"]');
-        $I->clickWithRetry('#allTimesheetsTable_wrapper input[name=saveInvoice]');
+        $I->clickWithRetry('#form input[name=saveInvoice]');
         $I->waitForElementVisible('#allTimesheetsTable_wrapper');
         $I->wait(2);
         $I->cantSeeElement('//*//input[@class="paid"]');
 
         // Make Invoiced
         $I->checkOption('//*/input[@id="checkAllEmpl"]');
-        $I->clickWithRetry('#allTimesheetsTable_wrapper input[name=saveInvoice]');
+        $I->clickWithRetry('#form input[name=saveInvoice]');
         $I->waitForElementVisible('#allTimesheetsTable_wrapper');
         $I->wait(2);
         $I->cantSeeElement('//*//input[@class="invoicedEmpl"]');
 
         // Make MGR Approval
         $I->checkOption('//*//input[@id="checkAllComp"]');
-        $I->clickWithRetry('#allTimesheetsTable_wrapper input[name=saveInvoice]');
+        $I->clickWithRetry('#form input[name=saveInvoice]');
         $I->waitForElementVisible('#allTimesheetsTable_wrapper');
         $I->wait(2);
         $I->cantSeeElement('//*//input[@class="invoicedComp"]');
