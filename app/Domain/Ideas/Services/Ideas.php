@@ -4,6 +4,7 @@ namespace Leantime\Domain\Ideas\Services;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
@@ -174,6 +175,10 @@ class Ideas extends BaseService
         // JSON-RPC caller could otherwise patch canvasId to move the item to another board/project
         // (bypassing the project scoping just authorized) or rewrite its id/author.
         unset($params['canvasId'], $params['id'], $params['author']);
+
+        if (array_key_exists('box', $params)) {
+            $this->assertStage($params['box']);
+        }
 
         return $this->ideasRepository->patchCanvasItem($id, $params);
     }
@@ -645,6 +650,8 @@ class Ideas extends BaseService
         }
         $this->authorize(IdeasPermissions::CREATE, $boardProjectId);
 
+        $this->assertStage($input['box'] ?? null);
+
         // Normalize to the resolved board project so the notification below targets the correct
         // project's users even if a mismatched/forged projectId was supplied.
         $projectId = $boardProjectId;
@@ -1042,5 +1049,33 @@ class Ideas extends BaseService
         $this->ideasRepository->delCanvasItem($id);
 
         return true;
+    }
+
+    /**
+     * The stages an idea can be in (its board column, the "box"): idea, research, prototype,
+     * validation, implemented, deferred. Projects can rename them, not add to them.
+     *
+     * @return array<int, string>
+     *
+     * @api
+     */
+    #[RequiresPermission(IdeasPermissions::VIEW)]
+    public function getStages(): array
+    {
+        return array_keys($this->ideasRepository->canvasTypes);
+    }
+
+    /**
+     * Refuses a stage that isn't one of getStages(): it would put the idea in no column.
+     *
+     * @throws ValidationException
+     */
+    private function assertStage(mixed $stage): void
+    {
+        if (! is_string($stage) || ! array_key_exists($stage, $this->ideasRepository->canvasTypes)) {
+            $message = 'Unknown idea stage. Use one of: '.implode(', ', array_keys($this->ideasRepository->canvasTypes)).'.';
+
+            throw new ValidationException(['box' => [$message]], $message);
+        }
     }
 }

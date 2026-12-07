@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Ideas\Services;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Modules\Module;
@@ -220,7 +221,37 @@ class IdeasServiceTest extends TestCase
     {
         $repo = $this->ideaRepoInProject9(['patchCanvasItem' => fn () => true]);
 
-        $this->assertTrue($this->makeService(ideasRepo: $repo)->patchIdeaItem(5, ['box' => 'done']));
+        $this->assertTrue($this->makeService(ideasRepo: $repo)->patchIdeaItem(5, ['box' => 'implemented']));
+    }
+
+    /**
+     * The stage is the board column ("box"). An unknown one would put the idea in no column, so
+     * create and patch refuse it, for JSON-RPC and the MCP tools alike.
+     */
+    public function test_an_unknown_stage_is_refused(): void
+    {
+        $patched = false;
+        $repo = $this->ideaRepoInProject9([
+            'patchCanvasItem' => function () use (&$patched): bool {
+                $patched = true;
+
+                return true;
+            },
+            'addCanvasItem' => fn () => throw new \LogicException('must not write'),
+        ]);
+        $service = $this->makeService(ideasRepo: $repo);
+
+        foreach ([fn () => $service->patchIdeaItem(5, ['box' => 'done']), fn () => $service->createIdeaItem(['canvasId' => 3, 'box' => 'someday', 'description' => 'Taco bar', 'status' => '', 'data' => ''], 9, self::SESSION_USER)] as $call) {
+            try {
+                $call();
+                $this->fail('Expected the stage to be refused.');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('idea, research, prototype, validation, implemented, deferred', $e->getMessage());
+            }
+        }
+
+        $this->assertFalse($patched);
+        $this->assertSame(['idea', 'research', 'prototype', 'validation', 'implemented', 'deferred'], $service->getStages());
     }
 
     public function test_patch_idea_item_fails_closed_for_unknown_item(): void
