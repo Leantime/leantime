@@ -68,8 +68,8 @@ class BulkAddTicketsTest extends TestCase
     public function test_a_malformed_to_do_doesnt_stop_the_others(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => fn ($params) => is_array($params['dateToFinish'] ?? null)
-                ? strip_tags($params['dateToFinish'])
+            'quickAddTicket' => fn ($params) => is_array($params['dateToFinish'] ?? null) || is_array($params['headline'])
+                ? strip_tags($params['dateToFinish'] ?? $params['headline'])
                 : 42,
         ]);
 
@@ -77,10 +77,14 @@ class BulkAddTicketsTest extends TestCase
             ['headline' => 'Bad date', 'projectId' => 9, 'dateToFinish' => []],
             ['headline' => 'Fine', 'projectId' => 9],
             'not a to-do',
+            ['headline' => [], 'projectId' => 9],
+            ['headline' => 'Also fine', 'projectId' => 9],
         ]);
 
         $this->assertSame(['headline' => 'Bad date', 'status' => 'error', 'message' => 'Failed to create task'], $results[0]);
         $this->assertSame(['headline' => 'Fine', 'status' => 'success', 'id' => 42], $results[1], 'the to-dos after it are still added');
         $this->assertSame('error', $results[2]['status']);
+        $this->assertSame('', $results[3]['headline'], 'a list as headline is read as no headline');
+        $this->assertSame(['headline' => 'Also fine', 'status' => 'success', 'id' => 42], $results[4], 'and the to-dos after it are still added');
     }
 }

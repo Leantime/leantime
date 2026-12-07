@@ -2266,7 +2266,8 @@ class Tickets extends BaseService
         return (new BulkNotifications)->hold(function () use ($tickets): array {
             $results = [];
             foreach ($tickets as $ticket) {
-                $headline = is_array($ticket) ? (string) ($ticket['headline'] ?? '') : '';
+                // Read without converting: a list as headline would otherwise fail before the try below.
+                $headline = is_array($ticket) && is_scalar($ticket['headline'] ?? null) ? (string) $ticket['headline'] : '';
                 try {
                     $id = is_array($ticket) ? $this->quickAddTicket($ticket) : false;
                 } catch (LeantimeExceptionInterface $e) {
