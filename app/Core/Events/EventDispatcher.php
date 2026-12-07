@@ -313,6 +313,60 @@ class EventDispatcher implements Dispatcher
     }
 
     /**
+     * Dispatches a class-based filter whose payload is a list that plugins add to (tools,
+     * summary sections, menu entries), and returns the list.
+     *
+     * Unlike dispatch_class_filter(), each listener runs on its own:
+     * - it receives the list so far and the filter, and returns the list with its own items added;
+     * - only additions count: a listener can't remove or reorder what the caller or an earlier
+     *   listener put in;
+     * - a listener that throws, or returns something other than an array, is logged and skipped,
+     *   and the listeners after it still run.
+     *
+     * So one broken plugin can't take the others' items down with it. Items are compared strictly
+     * when de-duplicating. Only listeners on the filter class are called (no legacy names).
+     *
+     * @return array<int, mixed>
+     */
+    public static function collect_class_filter(LeantimeFilter $filter): array
+    {
+        $fqcn = get_class($filter);
+
+        if (! in_array($fqcn, self::$available_hooks['filters'])) {
+            self::$available_hooks['filters'][] = $fqcn;
+        }
+
+        $items = array_values((array) $filter->payload());
+
+        $matched = self::findEventListeners($fqcn, self::$filterRegistry);
+        usort($matched, fn ($a, $b) => ($a['priority'] ?? 10) <=> ($b['priority'] ?? 10));
+
+        foreach ($matched as $listener) {
+            try {
+                $result = self::resolveClassHookCallable($listener['listener'])($items, $filter);
+            } catch (\Throwable $e) {
+                Log::error($e);
+
+                continue;
+            }
+
+            if (! is_array($result)) {
+                Log::warning('Filter '.$fqcn.': a listener returned '.get_debug_type($result).' instead of a list; it was skipped.');
+
+                continue;
+            }
+
+            foreach ($result as $item) {
+                if (! in_array($item, $items, true)) {
+                    $items[] = $item;
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
      * Resolves a listener registration (closure, callable, "Class", "Class@method",
      * [Class::class, 'method']) into a callable for class-based hooks. Class listeners
      * are instantiated through the container so constructor DI works; the method

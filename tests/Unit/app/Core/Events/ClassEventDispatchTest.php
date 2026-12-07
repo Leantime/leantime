@@ -317,6 +317,33 @@ class ClassEventDispatchTest extends TestCase
     }
 
     /**
+     * A list filter (collect): each listener adds to the list on its own. One that throws or
+     * returns something else is skipped and the ones after it still run, and none can remove
+     * what the caller or an earlier listener put in. That is what the MCP tool list and plugin
+     * summary sections need, so they don't each walk the listeners themselves.
+     */
+    public function test_collect_lets_each_listener_add_and_skips_failing_ones(): void
+    {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things) => [...$things, 'from-a'], 1);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function () {
+            throw new \RuntimeException('broken plugin');
+        }, 2);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => 'not a list', 3);
+        // Leaves out what came before: only its addition counts.
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => ['from-d', 'from-a'], 4);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array $things, FixtureThingsFilter $filter) {
+            return [...$things, 'user-'.$filter->userId];
+        }, 5);
+
+        $this->assertSame(['original', 'from-a', 'from-d', 'user-5'], FixtureThingsFilter::collect(things: ['original'], userId: 5));
+    }
+
+    public function test_collect_without_listeners_returns_the_list(): void
+    {
+        $this->assertSame(['original'], FixtureThingsFilter::collect(things: ['original'], userId: 5));
+    }
+
+    /**
      * BACKWARDS COMPATIBILITY: a filter listener on the historical string name receives
      * today's ($payload, $availableParams) signature — params include the filter's
      * public properties plus current_route/currentEvent — and its return value threads
