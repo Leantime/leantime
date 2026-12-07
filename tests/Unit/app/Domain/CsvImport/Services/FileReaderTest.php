@@ -213,6 +213,17 @@ a,b,c,d
         $this->assertSame(',', $this->reader()->read($this->file($multiline))->delimiter, 'separators in a quoted cell over several lines do not count');
     }
 
+    public function test_a_quote_inside_an_unquoted_cell_does_not_hide_the_separators(): void
+    {
+        // Inch marks: a quote in the middle of a cell is a character, not the start of a quoted cell.
+        $pair = "Screen 1\" model,first description\nOther 1,27\" monitor;desk;chair\n";
+        $table = $this->reader()->read($this->file("Title,Description\n".str_repeat($pair, 5)));
+
+        $this->assertSame(',', $table->delimiter);
+        $this->assertSame(['Title', 'Description'], $table->headers);
+        $this->assertSame('27" monitor;desk;chair', $table->rows[1]['Description']);
+    }
+
     public function test_encodings_are_converted_to_utf8(): void
     {
         $windows = $this->reader()->read($this->file("Title,Owner\nCaf\xE9 menu,Ren\xE9e\n"));
@@ -507,6 +518,103 @@ a,b,c,d
         $this->assertRefused($cells, 'notification.import_file_too_large', $this->reader(maxCells: 4));
     }
 
+    public function test_one_long_text_in_many_cells_counts_once_per_cell(): void
+    {
+        // Every cell points at the same 5,000-character text: 5 KB in the file, 5 KB per cell in the table.
+        $workbook = function (int $rows): string {
+            $path = $this->xlsx(['Sheet1' => [['Title'], [str_repeat('x', 5000)]]]);
+            $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row>';
+            for ($r = 2; $r <= $rows + 1; $r++) {
+                $xml .= '<row r="'.$r.'"><c r="A'.$r.'" t="s"><v>1</v></c></row>';
+            }
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $zip->addFromString('xl/worksheets/sheet1.xml', $xml.'</sheetData></worksheet>');
+            $zip->close();
+
+            return $path;
+        };
+
+        $this->assertCount(10, $this->reader(maxUnpackedBytes: 100000)->read($workbook(10))->rows);
+        $this->assertRefused($workbook(40), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 100000));
+    }
+
+    public function test_one_long_heading_over_many_rows_counts_once_per_row(): void
+    {
+        // Every stored row repeats the headings: a 6,000-character heading over 100 rows is a
+        // 6 KB file but about 600 KB as stored.
+        $file = fn (int $rows) => $this->file(str_repeat('h', 6000)."\n".str_repeat("x\n", $rows));
+
+        $this->assertCount(20, $this->reader(maxUnpackedBytes: 200000)->read($file(20))->rows);
+        $this->assertRefused($file(100), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 200000));
+
+        // Stored as JSON, a control character takes six bytes: 30 rows of 2,000 of them are
+        // 60 KB in the file but about 360 KB as stored.
+        $escaped = $this->file("Title\n".str_repeat('"'.str_repeat("\x01", 2000)."\"\n", 30));
+        $this->assertRefused($escaped, 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 200000));
+    }
+
+    public function test_dates_in_the_first_cell_style_read_as_dates_and_plain_numbers_stay_as_written(): void
+    {
+        // Another program than Excel made the first cell style a date: cells without a style use it.
+        $dated = $this->workbookWithSecondColumn('<c r="B2"><v>46361</v></c><c r="C2" s="0"><v>46361</v></c>', '<xf numFmtId="14" applyNumberFormat="1"/>');
+        $row = $this->reader()->read($dated)->rows[0];
+        $this->assertSame('2026-12-05', $row['Due'], 'a cell without a style');
+        $this->assertSame('2026-12-05', $row['Start'], 'a cell with style 0');
+
+        // Excel's own style 0 is General: a long id stays as written, not rounded. So does one
+        // in a style that only changes the font (still General).
+        $general = $this->workbookWithSecondColumn('<c r="B2"><v>9007199254740993</v></c><c r="C2" s="1"><v>9007199254740993</v></c>', '<xf numFmtId="0"/><xf numFmtId="0" fontId="1" applyFont="1"/>');
+        $row = $this->reader()->read($general)->rows[0];
+        $this->assertSame('9007199254740993', $row['Due']);
+        $this->assertSame('9007199254740993', $row['Start'], 'a styled cell in General');
+    }
+
+    /**
+     * A workbook with headings Title, Due and Start, one row titled Launch whose Due and Start
+     * cells are given, and one cell style.
+     */
+    private function workbookWithSecondColumn(string $cells, string $firstStyle): string
+    {
+        $path = $this->xlsx(['Sheet1' => [['Title', 'Due', 'Start'], ['Launch']]]);
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1">'.$firstStyle.'</cellXfs></styleSheet>');
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            .'<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
+            .'<row r="2"><c r="A2" t="s"><v>3</v></c>'.$cells.'</row>'
+            .'</sheetData></worksheet>');
+        $zip->close();
+
+        return $path;
+    }
+
+    public function test_a_workbook_part_that_declares_entities_is_refused(): void
+    {
+        $laughs = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE sst [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>'
+            .'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>&b;</t></si></sst>';
+        $withSharedStrings = function (string $sharedStrings): string {
+            $path = $this->xlsx(['Sheet1' => [['Title'], ['Launch']]]);
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $zip->addFromString('xl/sharedStrings.xml', $sharedStrings);
+            $zip->close();
+
+            return $path;
+        };
+
+        $this->assertRefused($withSharedStrings($laughs), 'notification.import_file_unreadable');
+        // The same in UTF-16, with and without a byte order mark.
+        $this->assertRefused($withSharedStrings("\xFF\xFE".mb_convert_encoding(str_replace('UTF-8', 'UTF-16', $laughs), 'UTF-16LE', 'UTF-8')), 'notification.import_file_unreadable');
+        $this->assertRefused($withSharedStrings(mb_convert_encoding(str_replace('UTF-8', 'UTF-16', $laughs), 'UTF-16BE', 'UTF-8')), 'notification.import_file_unreadable');
+        // An encoding whose markup can't be checked byte by byte.
+        $this->assertRefused($withSharedStrings(str_replace('UTF-8', 'UTF-7', $laughs)), 'notification.import_file_unreadable');
+        $this->assertRefused($withSharedStrings(mb_convert_encoding($laughs, 'UTF-32BE', 'UTF-8')), 'notification.import_file_unreadable');
+
+        // A workbook as Excel writes it reads as before.
+        $this->assertSame('Launch', $this->reader()->read($withSharedStrings('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>Launch</t></si></sst>'))->rows[0]['Title']);
+    }
+
     public function test_pictures_and_other_files_in_a_workbook_do_not_count_toward_its_size(): void
     {
         $path = $this->xlsx(['Sheet1' => [['Title', 'Owner'], ['Launch', 'Ada']]]);
@@ -543,6 +651,18 @@ a,b,c,d
         } catch (ImportFileException $e) {
             $this->assertMatchesRegularExpression('/^notification\.import_file_(too_large|unreadable)/', $e->getMessage());
         }
+    }
+
+    public function test_a_refused_workbook_leaves_no_copy_in_temp(): void
+    {
+        $copies = fn () => glob(sys_get_temp_dir().'/lt-xlsx*') ?: [];
+        $before = $copies();
+
+        // Refused while copying: the first parts were already added to the copy.
+        $this->assertRefused($this->xlsx(['Sheet1' => [['Title'], [str_repeat('x', 5000)]]]), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 2000));
+        gc_collect_cycles();
+
+        $this->assertSame([], array_values(array_diff($copies(), $before)));
     }
 
     public function test_empty_files_and_files_without_rows(): void

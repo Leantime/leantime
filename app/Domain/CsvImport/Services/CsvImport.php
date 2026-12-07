@@ -51,6 +51,15 @@ class CsvImport extends Provider implements ProviderIntegration
     /** The import docs page. */
     public const DOCS_URL = 'https://docs.leantime.io/using-leantime/import-csv';
 
+    /** Most bytes the headings may take as stored: the integration's fields column is a TEXT. */
+    public const MAX_FIELDS_BYTES = 65535;
+
+    /**
+     * Form fields the matching page sends besides one per column (its hidden fields and a
+     * margin): PHP drops every field past max_input_vars without an error.
+     */
+    public const MATCHING_FORM_OTHER_FIELDS = 10;
+
     public function __construct(
         private Integrations $integrationService,
         private FileReader $fileReader,
@@ -243,6 +252,8 @@ class CsvImport extends Provider implements ProviderIntegration
     {
         $table = $this->fileReader->read($file->getRealPath());
         $table->fileName = $file->getClientOriginalName();
+        // Checked before anything changes, so a file with too many columns keeps the previous upload.
+        $fields = $this->encodeFields($table->headers);
 
         $previous = session(self::SESSION_FILE);
         if (ImportFiles::isId($previous)) {
@@ -253,7 +264,7 @@ class CsvImport extends Provider implements ProviderIntegration
         session([self::SESSION_FILE => $upload]);
 
         $integration = new Integration;
-        $integration->fields = $this->encodeFields($table->headers);
+        $integration->fields = $fields;
         // Which upload the record is for: see isCurrentUpload().
         $integration->meta = $upload;
 
@@ -292,8 +303,10 @@ class CsvImport extends Provider implements ProviderIntegration
             return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
                 $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
                 $table->fileName = $this->importFiles->table($id)?->fileName;
+                // Checked before the table is saved, so the table and the headings stay a pair.
+                $fields = $this->encodeFields($table->headers);
                 $this->importFiles->saveTable($id, $table);
-                $this->integrationService->patch($integrationId, ['fields' => $this->encodeFields($table->headers)]);
+                $this->integrationService->patch($integrationId, ['fields' => $fields]);
 
                 return $table;
             });
@@ -306,9 +319,30 @@ class CsvImport extends Provider implements ProviderIntegration
      * Headings as stored on the integration record: JSON, because headings may contain commas.
      *
      * @param  array<int, string>  $headers
+     *
+     * @throws ImportFileException When they don't fit the record, or the matching page would
+     *                             have more columns than the server accepts from one form.
      */
     private function encodeFields(array $headers): string
     {
-        return json_encode(array_values($headers), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $fields = json_encode(array_values($headers), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $maxColumns = self::maxMatchingColumns();
+        if (strlen($fields) > self::MAX_FIELDS_BYTES || ($maxColumns !== null && count($headers) > $maxColumns)) {
+            throw new ImportFileException(__('notification.import_file_too_many_columns'));
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Most columns the matching page can send back: one field per column, and PHP drops the
+     * fields past max_input_vars without an error, so later columns' matching would be lost.
+     * Null when the server sets no limit.
+     */
+    public static function maxMatchingColumns(): ?int
+    {
+        $limit = (int) ini_get('max_input_vars');
+
+        return $limit > 0 ? max(1, $limit - self::MATCHING_FORM_OTHER_FIELDS) : null;
     }
 }

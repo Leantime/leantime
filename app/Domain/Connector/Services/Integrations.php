@@ -3,7 +3,6 @@
 namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
@@ -229,11 +228,9 @@ class Integrations
      *
      * The review step stores a token with the rows and puts it in its Confirm form. The rows
      * are handed out only when the submitted token matches, so a Confirm from an older review
-     * (another tab reviewed something else since) imports nothing. The first request to claim
-     * the token gets the rows; any other (a double click, a reload, a parallel request) gets
-     * nothing, even when it read the stored rows before the first one removed them, because
-     * the claim is an atomic cache add. The claim leaves the session alone, so a review that
-     * another tab stored meanwhile can still be confirmed.
+     * (another tab reviewed something else since) imports nothing. Only one request gets the
+     * rows; any other (a double click, a reload, a parallel request) gets nothing (see
+     * ReviewedRows::claim()).
      *
      * @api
      *
@@ -245,23 +242,14 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function claimCachedImportPayload(string $token): array
     {
-        $nothing = ['values' => [], 'fields' => [], 'entity' => ''];
-        $payload = $this->getCachedImportPayload();
         $storedToken = $this->getCachedImportToken();
-
-        if ($storedToken === '' || ! hash_equals($storedToken, $token) || empty($payload['values']) || empty($payload['fields'])) {
-            return $nothing;
+        if ($storedToken === '' || ! hash_equals($storedToken, $token)) {
+            return ReviewedRows::NOTHING;
         }
 
-        if (! Cache::add('connector.importClaimed.'.$storedToken, true, now()->addDay())) {
-            return $nothing;
-        }
+        $payload = $this->reviewedRows->claim($storedToken);
 
-        // Only this review's file: clearing the session too would also clear a review another
-        // tab stored meanwhile (see ReviewedRows::discard()).
-        $this->reviewedRows->discard($storedToken);
-
-        return $payload;
+        return empty($payload['values']) || empty($payload['fields']) ? ReviewedRows::NOTHING : $payload;
     }
 
     /**
