@@ -24,7 +24,10 @@ class TextToHtml
         return function (?string $text): string {
             $text = (string) $text;
 
-            if (trim($text) === '' || preg_match('/<\/?[a-z][a-z0-9]*(\s[^>]*)?\/?>/i', $text) === 1) {
+            // Editor HTML has tags in the text itself. A tag inside a code span or block (an
+            // example like `<p>`) doesn't count: that text is still plain and gets escaped.
+            $outsideCode = (string) preg_replace('/```.*?```|`[^`\n]*`/s', '', $text);
+            if (trim($text) === '' || preg_match('/<\/?[a-z][a-z0-9]*(\s[^>]*)?\/?>/i', $outsideCode) === 1) {
                 return $text;
             }
 

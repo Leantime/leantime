@@ -271,10 +271,12 @@ class AssigneeTeamCheckTest extends TestCase
         $service->quickAddTicket(['headline' => 'From the meeting', 'projectId' => 7, 'description' => "Agenda:\n- budget\n- hiring"]);
         $service->quickAddTicket(['headline' => 'From the editor', 'projectId' => 7, 'description' => '<p>Already <b>HTML</b></p>']);
         $service->patchTicket(5, ['description' => "Line one\nLine two"]);
+        $service->patchTicket(5, ['DESCRIPTION' => "Upper\ncase"]);
 
         $this->assertSame('<p>Agenda:</p><ul><li>budget</li><li>hiring</li></ul>', preg_replace('/>\s+</', '><', $this->adds[0]['description']));
         $this->assertSame('<p>Already <b>HTML</b></p>', $this->adds[1]['description']);
         $this->assertSame('<p>Line one<br>Line two</p>', $this->patches[0]['description']);
+        $this->assertSame('<p>Upper<br>case</p>', $this->patches[1]['description']);
     }
 
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void

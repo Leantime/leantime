@@ -4199,14 +4199,15 @@ class Tickets extends BaseService
             $params['saveAndCloseTicket'],
         );
 
-        // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
-        if (isset($params['description']) && is_string($params['description'])) {
-            $params['description'] = Str::textToHtml($params['description']);
-        }
-
         // The repository matches field names case-insensitively. Use its canonical names from
         // here on, so every check below sees the fields exactly as they will be written.
         $params = $this->canonicalPatchFields($params);
+
+        // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+        // After canonicalPatchFields(), so "Description" or "DESCRIPTION" is converted too.
+        if (isset($params['description']) && is_string($params['description'])) {
+            $params['description'] = Str::textToHtml($params['description']);
+        }
 
         $ticket = $this->getTicket($id);
 

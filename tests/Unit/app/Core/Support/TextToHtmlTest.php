@@ -32,6 +32,11 @@ class TextToHtmlTest extends TestCase
         $this->assertStringNotContainsString('javascript:', $this->html('[click](javascript:alert(1))'));
     }
 
+    public function test_a_tag_inside_a_code_example_is_plain_text(): void
+    {
+        $this->assertSame('<p>Use <code>&lt;p&gt;</code> for the summary.<br>Next step</p>', $this->html("Use `<p>` for the summary.\nNext step"));
+    }
+
     public function test_html_and_empty_text_are_left_alone(): void
     {
         $html = "<p>Already <strong>HTML</strong></p>\n<ul><li>one</li></ul>";
