@@ -2341,4 +2341,37 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame(9, $captured->entity['id']);
         $this->assertSame(3, $captured->entity['clientId'], 'fields the edit left alone stay');
     }
+
+    /**
+     * addProject() (JSON-RPC, MCP, imports) puts a project with no client under the system
+     * client, the one the installer creates; a client that's given is kept.
+     */
+    public function test_add_project_without_a_client_uses_the_system_client(): void
+    {
+        $saved = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'addProject' => function (array $values) use (&$saved) {
+                $saved[] = $values['clientId'];
+
+                return 50;
+            },
+        ]);
+        $clientRepo = fn (bool $systemClientExists) => $this->make(ClientRepository::class, [
+            'getClient' => fn ($id) => $systemClientExists && (int) $id === ProjectService::SYSTEM_CLIENT_ID ? ['id' => 1, 'name' => 'Acme'] : false,
+        ]);
+        $permissions = $this->projectPermissions([], true);
+
+        $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo(true));
+        $service->setPermissionService($permissions);
+        $service->addProject(['name' => 'Bathroom refresh']);
+        $service->addProject(['name' => 'Wedding', 'clientId' => 0]);
+        $service->addProject(['name' => 'Website', 'clientId' => 7]);
+
+        // The system client was deleted: no client, as before.
+        $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo(false));
+        $service->setPermissionService($permissions);
+        $service->addProject(['name' => 'Garden']);
+
+        $this->assertSame([1, 1, 7, 0], $saved);
+    }
 }

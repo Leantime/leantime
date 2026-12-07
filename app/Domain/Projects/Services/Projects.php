@@ -1907,7 +1907,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  array  $values  The project data.
      *                         - name: string (required) The name of the project.
      *                         - details: string (optional) Additional details about the project.
-     *                         - clientId: int (required) The ID of the client associated with the project.
+     *                         - clientId: int (optional) The ID of the client associated with the project.
+     *                         Left out or 0, the project goes under the system client (see systemClientId()).
      *                         - hourBudget: int (optional) The hour budget for the project (defaults to 0).
      *                         - assignedUsers: string (optional) The list of assigned users (defaults to an empty string).
      *                         - dollarBudget: int (optional) The dollar budget for the project (defaults to 0).
@@ -1927,7 +1928,20 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::CREATE, null, true);
 
+        if (empty($values['clientId'])) {
+            $values['clientId'] = $this->systemClientId();
+        }
+
         return $this->createProject($values);
+    }
+
+    /**
+     * The client a project goes under when none is given: the one the installer creates with
+     * the company's name (id 1). Returns 0 (no client) if that client was deleted.
+     */
+    public function systemClientId(): int
+    {
+        return $this->clientRepo->getClient(self::SYSTEM_CLIENT_ID) !== false ? self::SYSTEM_CLIENT_ID : 0;
     }
 
     /**
@@ -2361,6 +2375,9 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /** Settings key recording the onboarding default project created for a user. */
+    /** The client the installer creates with the company's name. */
+    public const SYSTEM_CLIENT_ID = 1;
+
     public const ONBOARDING_PROJECT_SETTING = 'user.%d.onboardingProjectId';
 
     /** Fields the first-login onboarding steps may change on a project. */
