@@ -995,15 +995,16 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
-     * The users who may receive this project's pushes right now: an existing, active account
-     * with access to the project (assigned, or through the project's or role's visibility).
-     * The same test personal webhooks apply before posting.
+     * The users who can open this project right now: an existing, active account with access
+     * to the project (assigned, or through the project's or role's visibility). The test for
+     * a push's bypass recipients, for the people a batch summary mentions (BulkNotifications),
+     * and the one personal webhooks apply before posting.
      *
      * @param  array<int, int>  $userIds  Candidate user ids.
-     * @param  int  $projectId  The notification's project.
+     * @param  int  $projectId  The project.
      * @return array<int, int>
      */
-    private function withProjectAccess(array $userIds, int $projectId): array
+    public function withProjectAccess(array $userIds, int $projectId): array
     {
         // Roles that see every project pass isUserAssignedToProject() for any id, so the
         // project itself has to exist.
