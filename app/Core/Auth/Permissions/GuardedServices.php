@@ -143,6 +143,18 @@ final class GuardedServices
     }
 
     /**
+     * The service class a guarded subclass stands in for, or the class itself. Names derived
+     * from the class (event and filter names) use this, so they don't change inside a scope.
+     *
+     * @param  class-string  $class
+     * @return class-string
+     */
+    public static function originalClass(string $class): string
+    {
+        return str_starts_with($class, self::NAMESPACE.'\\') ? (get_parent_class($class) ?: $class) : $class;
+    }
+
+    /**
      * Has the container build guarded subclasses while a scope is open, for Leantime classes that
      * have #[RequiresPermission] methods and no binding of their own.
      */

@@ -192,16 +192,20 @@ class JsonrpcTest extends \Unit\TestCase
         $ran = false;
         $this->app->bind(
             \Leantime\Domain\Comments\Services\Comments::class,
-            fn () => new class($ran)
-            {
-                public function __construct(private bool &$ran) {}
-
-                public function pollComments(?int $projectId = null, ?int $moduleId = null): array
+            // A regular closure with $ran by reference: an arrow function would capture a copy, and
+            // the assertion below couldn't see the refused method run.
+            function () use (&$ran) {
+                return new class($ran)
                 {
-                    $this->ran = true;
+                    public function __construct(private bool &$ran) {}
 
-                    return [];
-                }
+                    public function pollComments(?int $projectId = null, ?int $moduleId = null): array
+                    {
+                        $this->ran = true;
+
+                        return [];
+                    }
+                };
             }
         );
 

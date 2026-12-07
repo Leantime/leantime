@@ -5,6 +5,7 @@ namespace Unit\app\Core\Auth\Permissions;
 use Leantime\Core\Auth\Permissions\GuardedServices;
 use Leantime\Core\Auth\Permissions\PermissionEnforcer;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Unit\TestCase;
 
@@ -156,6 +157,35 @@ class GuardedServicesTest extends TestCase
         $this->assertFileExists($file);
     }
 
+    public function test_events_keep_the_service_name_inside_a_scope(): void
+    {
+        // Event and filter names come from the class. Listeners registered for the service's
+        // own name must still match when it runs as a guarded subclass.
+        $context = GuardedServices::scope(fn () => app(GuardedTestService::class)->eventContext());
+
+        $this->assertSame('unit.app.core.auth.permissions.guardedtestservice.saved', $context);
+        $this->assertSame(GuardedTestService::class, GuardedServices::originalClass(get_class(GuardedServices::scope(fn () => app(GuardedTestService::class)))));
+    }
+
+    /**
+     * The container can't hand out a guarded subclass for a class that is already bound (a
+     * singleton, an instance, a factory), so its permission methods would run unchecked inside
+     * an MCP tool call. None is bound today; bind it to GuardedServices::guardedClass() or leave
+     * it unbound.
+     */
+    public function test_no_service_with_permission_methods_is_bound_in_the_container(): void
+    {
+        $bound = [];
+
+        foreach (array_keys(app()->getBindings()) as $abstract) {
+            if (str_starts_with($abstract, 'Leantime\\') && class_exists($abstract) && GuardedServices::guardedClass($abstract) !== null) {
+                $bound[] = $abstract;
+            }
+        }
+
+        $this->assertSame([], $bound);
+    }
+
     public function test_a_class_without_permission_methods_is_not_guarded(): void
     {
         $this->assertNull(GuardedServices::guardedClass(\stdClass::class));
@@ -188,6 +218,8 @@ class GuardedServicesTest extends TestCase
 
 class GuardedTestService
 {
+    use DispatchesEvents;
+
     /** @var list<string> */
     public static array $ran = [];
 
@@ -223,5 +255,10 @@ class GuardedTestService
     public function refuses(): void
     {
         throw new AuthorizationException;
+    }
+
+    public function eventContext(): string
+    {
+        return static::get_event_context('saved');
     }
 }
