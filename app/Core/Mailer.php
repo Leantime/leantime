@@ -389,6 +389,7 @@ class Mailer
             $this->dispatchMailerFilter('bodyTemplate', '<table role="presentation" width="100%" style="width:100%; background:#fefefe; padding:15px 8px; ">
                 <tr>
                     <td align="center" valign="top">
+                        <!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
                         <table role="presentation" width="100%" style="width:100%; max-width:600px; background-color:#ffffff; border:1px solid #ccc; border-radius:5px;">
                             <tr>
                                 <td style="padding:20px 10px; text-align:center;">
@@ -404,6 +405,7 @@ class Mailer
                                 </td>
                             </tr>
                         </table>
+                        <!--[if mso]></td></tr></table><![endif]-->
                     </td>
                 </tr>
                 <tr>
