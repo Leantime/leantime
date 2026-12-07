@@ -338,6 +338,18 @@ class ClassEventDispatchTest extends TestCase
         $this->assertSame(['original', 'from-a', 'from-d', 'user-5'], FixtureThingsFilter::collect(things: ['original'], userId: 5));
     }
 
+    public function test_collect_a_listener_taking_the_list_by_reference_cannot_damage_it(): void
+    {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array &$things) {
+            $things = [];
+
+            throw new \RuntimeException('broken plugin');
+        }, 1);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things) => [...$things, 'from-b'], 2);
+
+        $this->assertSame(['original', 'from-b'], FixtureThingsFilter::collect(things: ['original'], userId: 5));
+    }
+
     public function test_collect_without_listeners_returns_the_list(): void
     {
         $this->assertSame(['original'], FixtureThingsFilter::collect(things: ['original'], userId: 5));

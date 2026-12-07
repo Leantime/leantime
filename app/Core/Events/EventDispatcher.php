@@ -342,8 +342,12 @@ class EventDispatcher implements Dispatcher
         usort($matched, fn ($a, $b) => ($a['priority'] ?? 10) <=> ($b['priority'] ?? 10));
 
         foreach ($matched as $listener) {
+            // Each listener gets its own copy: one taking the list by reference can't clear or
+            // reorder what's been collected, even if it then throws.
+            $copy = $items;
+
             try {
-                $result = self::resolveClassHookCallable($listener['listener'])($items, $filter);
+                $result = self::resolveClassHookCallable($listener['listener'])($copy, $filter);
             } catch (\Throwable $e) {
                 Log::error($e);
 
