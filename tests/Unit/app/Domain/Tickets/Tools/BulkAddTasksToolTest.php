@@ -85,6 +85,6 @@ class BulkAddTasksToolTest extends TestCase
 
         $this->assertStringContainsString('Success: 0, Failed: 1', $text);
         $this->assertStringContainsString('Failed to create task', $text);
-        $this->assertStringNotContainsString('secret_column', $text, 'internal detail stays in the log');
+        $this->assertStringNotContainsString('secret_column', $text, 'internal detail stays out of the answer');
     }
 }

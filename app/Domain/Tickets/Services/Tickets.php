@@ -2277,7 +2277,8 @@ class Tickets extends BaseService
                     continue;
                 } catch (\Throwable $e) {
                     // Also a TypeError from a malformed entry: logged, and the other to-dos are still added.
-                    Log::error($e);
+                    // Only the class and code: a database error's message carries the to-do's text.
+                    Log::error('A to-do of a batch could not be added ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
                     $id = false;
                 }
 
