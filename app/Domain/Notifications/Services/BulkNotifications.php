@@ -245,6 +245,15 @@ class BulkNotifications
         $actor = strip_tags((string) session('userdata.name'));
         $projectName = strip_tags((string) $this->projectService->getProjectName($projectId));
 
+        // Only mentioned people who can open the project hear about the batch: the notice and
+        // the summary name the project and count its to-dos.
+        $mentioned = array_merge(...array_map(fn (array $item) => $item['mentioned'], array_values($projectItems)));
+        $canOpen = $mentioned === [] ? [] : $this->projectService->withProjectAccess($mentioned, $projectId);
+        foreach ($projectItems as $itemId => $item) {
+            $projectItems[$itemId]['mentioned'] = array_values(array_intersect($item['mentioned'], $canOpen));
+        }
+        $openItems = array_intersect_key($projectItems, $openItems);
+
         // A mention is personal: each person mentioned gets one notice for the batch, even when
         // every item that mentions them is done.
         $this->sendMentionNotices($projectId, $projectItems, $actor, $projectName);
