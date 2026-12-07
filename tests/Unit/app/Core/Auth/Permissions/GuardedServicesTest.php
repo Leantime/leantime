@@ -186,6 +186,27 @@ class GuardedServicesTest extends TestCase
         $this->assertSame([], $bound);
     }
 
+    public function test_the_cached_class_changes_when_the_source_changes_even_at_the_same_size_and_time(): void
+    {
+        $file = storage_path('framework/cache/guarded-source-test.php');
+        file_put_contents($file, "<?php\nclass GuardedSourceVersionFixture { #[\\Leantime\\Core\\Auth\\Permissions\\RequiresPermission('a.view')] public function a(): void {} }\n");
+        require_once $file;
+        $version = new \ReflectionMethod(GuardedServices::class, 'sourceVersion');
+        $reflection = new \ReflectionClass('GuardedSourceVersionFixture');
+
+        $before = $version->invoke(null, $reflection);
+        $mtime = filemtime($file);
+
+        // Same length, same modification time, different permission.
+        file_put_contents($file, "<?php\nclass GuardedSourceVersionFixture { #[\\Leantime\\Core\\Auth\\Permissions\\RequiresPermission('b.edit')] public function a(): void {} }\n");
+        touch($file, $mtime);
+        clearstatcache();
+
+        $this->assertNotSame($before, $version->invoke(null, $reflection));
+
+        unlink($file);
+    }
+
     public function test_a_class_without_permission_methods_is_not_guarded(): void
     {
         $this->assertNull(GuardedServices::guardedClass(\stdClass::class));

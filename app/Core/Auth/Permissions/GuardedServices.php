@@ -244,11 +244,20 @@ final class GuardedServices
      */
     private static function sourceVersion(\ReflectionClass $reflection): string
     {
-        $version = '';
-
+        // The files' contents, not their times or sizes: an edit that keeps both (same length,
+        // within a second) must still invalidate the wrapper. Traits count, since their methods
+        // (and attributes) become the class's.
+        $files = [];
         for ($class = $reflection; $class !== false; $class = $class->getParentClass()) {
-            $file = $class->getFileName();
-            $version .= $file === false ? '' : $file.':'.(string) @filemtime($file).':'.(string) @filesize($file).';';
+            $files[] = $class->getFileName();
+            foreach ($class->getTraits() as $trait) {
+                $files[] = $trait->getFileName();
+            }
+        }
+
+        $version = '';
+        foreach (array_unique(array_filter($files)) as $file) {
+            $version .= $file.':'.(string) @hash_file('xxh128', $file).';';
         }
 
         return $version;
