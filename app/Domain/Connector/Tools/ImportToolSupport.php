@@ -3,39 +3,30 @@
 namespace Leantime\Domain\Connector\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Leantime\Core\Auth\Permissions\PermissionService;
+use Laravel\Mcp\Response;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Language;
-use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ImportReview;
-use Leantime\Domain\Connector\Services\Integrations;
-use Leantime\Domain\Connector\Services\ReviewFixes;
 use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
 use Leantime\Domain\CsvImport\Services\FileReader;
-use Leantime\Domain\CsvImport\Services\Presets;
 
 /**
- * What the MCP import tools share: reading the file the assistant passes (CSV text or rows),
- * the matching and choices it sends, and the review the import page shows, as data.
+ * What the MCP import tools share: reading the file the assistant passes (CSV text or rows) into
+ * the arguments of ImportReview::reviewRows() and importRows(), and wording the review for it.
  *
- * The tools run the same review as the import page (ImportReview): the same recognition of
- * other tools' exports, value translations, problems, choices and memory of earlier imports.
+ * The review itself, the permission check, the suggested matches and the recognised tool's
+ * translations are the service's (ImportReview), the same for the tools and for JSON-RPC.
  */
 trait ImportToolSupport
 {
     /** Most characters of CSV text one call may pass. */
     private const MAX_CSV_LENGTH = 5_000_000;
 
-    /** Most rows one call may pass. */
-    private const MAX_ROWS = 5000;
-
     public function __construct(
         private ImportReview $importReview,
-        private Integrations $integrations,
-        private Presets $presets,
-        private ReviewFixes $reviewFixes,
         private FileReader $fileReader,
-        private PermissionService $permissionService,
         private Language $language,
     ) {}
 
@@ -73,124 +64,57 @@ trait ImportToolSupport
     }
 
     /**
-     * Reads the input and reviews it.
+     * The tool's arguments as the arguments of ImportReview::reviewRows() and importRows().
      *
      * @param  array<string, mixed>  $arguments  The tool's arguments.
-     * @return array<string, mixed>|string The review (see ImportReview::review()) plus "matches", or an error for the assistant.
+     * @return array<string, mixed>|string The named arguments, or an error for the assistant.
      */
-    private function reviewInput(array $arguments): array|string
-    {
-        if (! $this->permissionService->currentUserCan(ConnectorPermissions::MANAGE, forceGlobal: true)) {
-            return 'Only administrators and owners can import. Ask one of them to run the import.';
-        }
-
-        $entity = (string) ($arguments['entity'] ?? 'tickets');
-        if (! isset($this->integrations->getAvailableEntities()[$entity])) {
-            return 'Unknown entity "'.$entity.'". Use tickets, milestones, projects, users, ideas or goals.';
-        }
-
-        $values = $this->readRows($arguments);
-        if (is_string($values)) {
-            return $values;
-        }
-
-        $headings = array_values(array_diff(array_map('strval', array_keys((array) (reset($values) ?: []))), [Connector::ROW_KEY]));
-        $entityFields = $this->integrations->getEntityFields($entity);
-        $preset = $this->importReview->recognise($values, $entity);
-
-        // The suggestions the import page shows after "Match the columns for me", with the
-        // person's own matches over them ("" leaves a column out).
-        $matches = $this->presets->suggest($headings, $entityFields, $preset, $entity);
-        foreach (is_array($arguments['match'] ?? null) ? $arguments['match'] : [] as $heading => $field) {
-            $field = trim((string) $field);
-            if (! in_array((string) $heading, $headings, true)) {
-                return 'The file has no column "'.$heading.'". Its columns: '.implode(', ', $headings).'.';
-            }
-            if ($field !== '' && ! isset($entityFields[$field]) && $field !== Connector::KEEP_IN_DESCRIPTION) {
-                return 'Unknown field "'.$field.'" for column "'.$heading.'". Use a key of availableFields.';
-            }
-            unset($matches[(string) $heading]);
-            if ($field !== '') {
-                $matches[(string) $heading] = $field;
-            }
-        }
-        $fields = [];
-        foreach ($headings as $heading) {
-            if (isset($matches[$heading])) {
-                $fields[] = ['sourceField' => $heading, 'leantimeField' => $matches[$heading]];
-            }
-        }
-
-        // The recognised tool's value translations, with the person's choices over them (a choice
-        // with an empty "to" undoes a translation).
-        $fixes = $this->importReview->presetChoices($preset, $fields, $values);
-        foreach (is_array($arguments['choices'] ?? null) ? $arguments['choices'] : [] as $choice) {
-            if (! is_array($choice) || ! isset($choice['column']) || ! is_string($choice['column'])) {
-                continue;
-            }
-            $from = trim((string) ($choice['from'] ?? ''));
-            $key = ReviewFixes::fixKey($choice['column'], $from);
-            unset($fixes[$key]);
-            $to = trim((string) ($choice['to'] ?? ''));
-            if ($to !== '') {
-                $fixes[$key] = ['column' => $choice['column'], 'from' => $from, 'to' => $to];
-            }
-        }
-
-        $projectId = is_numeric($arguments['projectId'] ?? null) ? (int) $arguments['projectId'] : null;
-        $review = $this->importReview->review($values, $fields, $entity, $projectId, $fixes, (string) ($arguments['importedBefore'] ?? ''), [
-            'epics' => (string) ($arguments['epics'] ?? ''),
-            'newSprints' => (string) ($arguments['newSprints'] ?? ''),
-        ]);
-
-        return $review + ['matches' => $matches, 'headings' => $headings, 'entityFields' => $entityFields];
-    }
-
-    /**
-     * The rows from csv text or from rows, with each row's spreadsheet row number.
-     *
-     * @param  array<string, mixed>  $arguments
-     * @return array<int, array<string, mixed>>|string The rows, or an error for the assistant.
-     */
-    private function readRows(array $arguments): array|string
+    private function importArguments(array $arguments): array|string
     {
         $csv = $arguments['csv'] ?? null;
         if (is_string($csv) && trim($csv) !== '') {
             if (strlen($csv) > self::MAX_CSV_LENGTH) {
-                return 'The CSV text is too long for one call. Split it into parts of at most '.number_format(self::MAX_ROWS).' rows.';
+                return 'The CSV text is too long for one call. Split it into parts of at most '.number_format(ImportReview::MAX_ROWS).' rows.';
             }
 
             // Read like an uploaded file: separators, encodings, the heading row, repeated headings.
-            $path = tempnam(sys_get_temp_dir(), 'lt-import-');
-            if ($path === false) {
-                return 'The CSV text could not be read.';
-            }
             try {
-                file_put_contents($path, $csv);
-                $table = $this->fileReader->read($path);
+                $rows = array_values($this->fileReader->readText($csv)->rows);
             } catch (ImportFileException $e) {
                 return $e->getMessage();
-            } finally {
-                @unlink($path);
             }
-            $rows = $table->rows;
         } elseif (is_array($arguments['rows'] ?? null) && $arguments['rows'] !== []) {
-            $rows = [];
-            foreach (array_values($arguments['rows']) as $index => $row) {
-                if (! is_array($row)) {
-                    return 'Row '.($index + 1).' is not an object of column heading => value.';
-                }
-                $rows[] = array_map(fn ($value) => is_scalar($value) ? (string) $value : '', $row) + [Connector::ROW_KEY => (string) ($index + 2)];
-            }
+            $rows = $arguments['rows'];
         } else {
             return 'Pass the file as csv (CSV text) or as rows.';
         }
 
-        if (count($rows) > self::MAX_ROWS) {
-            return 'The file has '.number_format(count($rows)).' rows; one call takes at most '.number_format(self::MAX_ROWS).'. Import it in parts.';
-        }
+        return [
+            'rows' => $rows,
+            'entity' => (string) ($arguments['entity'] ?? 'tickets'),
+            'matches' => is_array($arguments['match'] ?? null) ? $arguments['match'] : [],
+            'choices' => is_array($arguments['choices'] ?? null) ? $arguments['choices'] : [],
+            'projectId' => is_numeric($arguments['projectId'] ?? null) ? (int) $arguments['projectId'] : null,
+            'importedBefore' => (string) ($arguments['importedBefore'] ?? ''),
+            'epics' => (string) ($arguments['epics'] ?? ''),
+            'newSprints' => (string) ($arguments['newSprints'] ?? ''),
+        ];
+    }
 
-        return array_values($rows);
+    /**
+     * Runs a tool's call to the import service, with a refusal worded for the assistant.
+     *
+     * @param  callable(): Response  $call
+     */
+    private function answer(callable $call): Response
+    {
+        try {
+            return $call();
+        } catch (AuthorizationException) {
+            return Response::error('Only administrators and owners can import. Ask one of them to run the import.');
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
     }
 
     /**
@@ -228,7 +152,7 @@ trait ImportToolSupport
      * The review as data for the assistant: what was recognised and matched, what was changed,
      * what needs a choice, and whether it can be imported.
      *
-     * @param  array<string, mixed>  $review  What reviewInput() returned.
+     * @param  array<string, mixed>  $review  What ImportReview::reviewRows() returned.
      * @return array<string, mixed>
      */
     private function previewData(array $review): array

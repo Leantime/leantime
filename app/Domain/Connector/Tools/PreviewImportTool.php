@@ -59,11 +59,11 @@ class PreviewImportTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $review = $this->reviewInput($request->all());
-        if (is_string($review)) {
-            return Response::error($review);
+        $arguments = $this->importArguments($request->all());
+        if (is_string($arguments)) {
+            return Response::error($arguments);
         }
 
-        return Response::json($this->previewData($review));
+        return $this->answer(fn () => Response::json($this->previewData($this->importReview->reviewRows(...$arguments))));
     }
 }

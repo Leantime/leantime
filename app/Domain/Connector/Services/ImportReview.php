@@ -2,8 +2,12 @@
 
 namespace Leantime\Domain\Connector\Services;
 
+use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\ImportResult;
+use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\CsvImport\Services\Presets;
 
 /**
@@ -21,8 +25,11 @@ use Leantime\Domain\CsvImport\Services\Presets;
  *   with the work that belongs to them inside; sub-tasks as subtasks of their to-do; and sprints
  *   by name, new ones created as the person chooses.
  */
-class ImportReview
+class ImportReview extends BaseService
 {
+    /** Most rows one review may take. */
+    public const MAX_ROWS = 5000;
+
     public function __construct(
         private Connector $connector,
         private Presets $presets,
@@ -319,6 +326,150 @@ class ImportReview
         unset($row);
 
         return $info;
+    }
+
+    /**
+     * Reviews rows for import the way the import page's check step does, and saves nothing: for
+     * the MCP import tools and JSON-RPC, which send everything in one call.
+     *
+     * The columns start with the matches the page suggests after "Match the columns for me", and
+     * the values with the recognised tool's translations (Jira's "Highest" is Critical). $matches
+     * and $choices change them. The import page itself calls review() with its form's matching.
+     *
+     * @api
+     *
+     * @param  array<int, mixed>  $rows  The rows, each keyed by column heading. A row's spreadsheet
+     *                                   row number is under Connector::ROW_KEY; rows without one are
+     *                                   numbered from 2, below a heading row.
+     * @param  string  $entity  What each row becomes: tickets, milestones, projects, users, ideas or goals.
+     * @param  array<string, mixed>  $matches  Column heading => Leantime field key, over the suggestions.
+     *                                         Connector::KEEP_IN_DESCRIPTION keeps the column at the end
+     *                                         of the description; "" leaves it out.
+     * @param  array<int, mixed>  $choices  Values to change for every row that has them: {column, from,
+     *                                      to}. from "" means empty cells; to ReviewFixes::EMPTY leaves
+     *                                      them empty; to "" undoes a translation.
+     * @param  int|null  $projectId  The project for rows that name none.
+     * @param  string  $importedBefore  For rows a former import of the same file made: "update" or "new".
+     * @param  string  $epics  What Jira epics become: "milestones" or "todos".
+     * @param  string  $newSprints  For sprint names the projects don't have: "create" or "leave".
+     * @return array<string, mixed> The review (see review()), plus the matches, headings and the
+     *                              entity's fields.
+     *
+     * @throws ValidationException When there are no rows or too many, or the entity, a column or a
+     *                             field is unknown.
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function reviewRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    {
+        // Checked here too: the MCP tools call this in-process, past the JSON-RPC check.
+        $this->authorize(ConnectorPermissions::MANAGE, forceGlobal: true);
+
+        if (! isset($this->integrations->getAvailableEntities()[$entity])) {
+            throw $this->invalid('entity', 'Unknown entity "'.$entity.'". Use tickets, milestones, projects, users, ideas or goals.');
+        }
+
+        $values = $this->numberedRows($rows);
+        $headings = $this->headings($values);
+        $entityFields = $this->integrations->getEntityFields($entity);
+        $preset = $this->recognise($values, $entity);
+
+        $suggested = $this->presets->suggest($headings, $entityFields, $preset, $entity);
+        foreach ($matches as $heading => $field) {
+            $field = trim((string) $field);
+            if (! in_array((string) $heading, $headings, true)) {
+                throw $this->invalid('matches', 'The file has no column "'.$heading.'". Its columns: '.implode(', ', $headings).'.');
+            }
+            if ($field !== '' && ! isset($entityFields[$field]) && $field !== Connector::KEEP_IN_DESCRIPTION) {
+                throw $this->invalid('matches', 'Unknown field "'.$field.'" for column "'.$heading.'". Use a key of the entity\'s fields.');
+            }
+            unset($suggested[(string) $heading]);
+            if ($field !== '') {
+                $suggested[(string) $heading] = $field;
+            }
+        }
+        $fields = [];
+        foreach ($headings as $heading) {
+            if (isset($suggested[$heading])) {
+                $fields[] = ['sourceField' => $heading, 'leantimeField' => $suggested[$heading]];
+            }
+        }
+
+        $fixes = $this->presetChoices($preset, $fields, $values);
+        foreach ($choices as $choice) {
+            if (! is_array($choice) || ! isset($choice['column']) || ! is_string($choice['column'])) {
+                continue;
+            }
+            $from = trim((string) ($choice['from'] ?? ''));
+            $key = ReviewFixes::fixKey($choice['column'], $from);
+            unset($fixes[$key]);
+            $to = trim((string) ($choice['to'] ?? ''));
+            if ($to !== '') {
+                $fixes[$key] = ['column' => $choice['column'], 'from' => $from, 'to' => $to];
+            }
+        }
+
+        return $this->review($values, $fields, $entity, $projectId, $fixes, $importedBefore, ['epics' => $epics, 'newSprints' => $newSprints])
+            + ['matches' => $suggested, 'headings' => $headings, 'entityFields' => $entityFields];
+    }
+
+    /**
+     * Reviews rows as reviewRows() does and imports them when nothing needs a fix or a choice.
+     * The project team gets one summary per project, not a notification per row.
+     *
+     * @api
+     *
+     * @param  array<int, mixed>  $rows  See reviewRows().
+     * @param  array<string, mixed>  $matches  See reviewRows().
+     * @param  array<int, mixed>  $choices  See reviewRows().
+     * @return array{result: ImportResult|null, review: array<string, mixed>} The outcome per row,
+     *                                                                        or null when nothing
+     *                                                                        was imported, and the review.
+     *
+     * @throws ValidationException See reviewRows().
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function importRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    {
+        $review = $this->reviewRows($rows, $entity, $matches, $choices, $projectId, $importedBefore, $epics, $newSprints);
+        $result = $this->import($review);
+
+        return ['result' => $result === false ? null : $result, 'review' => $review];
+    }
+
+    /**
+     * The rows with their cells as text and each with its spreadsheet row number.
+     *
+     * @param  array<int, mixed>  $rows
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws ValidationException When there are no rows or too many, or a row isn't keyed by heading.
+     */
+    private function numberedRows(array $rows): array
+    {
+        if ($rows === []) {
+            throw $this->invalid('rows', 'Pass the file as rows.');
+        }
+        if (count($rows) > self::MAX_ROWS) {
+            throw $this->invalid('rows', 'The file has '.number_format(count($rows)).' rows; one call takes at most '.number_format(self::MAX_ROWS).'. Import it in parts.');
+        }
+
+        $values = [];
+        foreach (array_values($rows) as $index => $row) {
+            if (! is_array($row)) {
+                throw $this->invalid('rows', 'Row '.($index + 1).' is not an object of column heading => value.');
+            }
+            $values[] = array_map(fn ($value) => is_scalar($value) ? (string) $value : '', $row) + [Connector::ROW_KEY => (string) ($index + 2)];
+        }
+
+        return $values;
+    }
+
+    /**
+     * A refusal of the caller's input, with the message for the caller.
+     */
+    private function invalid(string $field, string $message): ValidationException
+    {
+        return new ValidationException([$field => [$message]], $message);
     }
 
     /**

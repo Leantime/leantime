@@ -18,7 +18,8 @@ use Leantime\Domain\CsvImport\Services\TableBuilder;
 use Unit\TestCase;
 
 /**
- * The MCP import tools: they read the file the assistant passes and run the import page's review.
+ * The MCP import tools: they read the file the assistant passes and call ImportReview::reviewRows()
+ * and importRows(), which run the import page's review.
  */
 class ImportToolsTest extends TestCase
 {
@@ -40,7 +41,17 @@ class ImportToolsTest extends TestCase
         $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index]);
         $fields = ['headline' => ['name' => 'Title'], 'status' => ['name' => 'Status'], 'priority' => ['name' => 'Priority'], 'id' => ['name' => 'Id']];
 
+        $integrations = $this->make(Integrations::class, [
+            'getAvailableEntities' => fn () => ['tickets' => ['name' => 'To-Dos']],
+            'getEntityFields' => fn () => $fields,
+        ]);
+        $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]);
+
+        // The real reviewRows()/importRows() run; the review behind them is stubbed.
         $importReview = $this->make(ImportReview::class, [
+            'integrations' => $integrations,
+            'presets' => new Presets,
+            'permissions' => $permissions,
             'recognise' => fn () => (new Presets)->all()['jira'] ?? null,
             'presetChoices' => fn ($preset, $fields, $values) => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
             'review' => function (...$args) use ($review) {
@@ -64,14 +75,8 @@ class ImportToolsTest extends TestCase
                 return $result;
             },
         ]);
-        $integrations = $this->make(Integrations::class, [
-            'getAvailableEntities' => fn () => ['tickets' => ['name' => 'To-Dos']],
-            'getEntityFields' => fn () => $fields,
-        ]);
-        $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]);
-        $reviewFixes = $this->make(ReviewFixes::class, []);
         $reader = new FileReader(new TableBuilder($language), $language);
-        $args = [$importReview, $integrations, new Presets, $reviewFixes, $reader, $permissions, $language];
+        $args = [$importReview, $reader, $language];
 
         return [new PreviewImportTool(...$args), new ImportRowsTool(...$args)];
     }

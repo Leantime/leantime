@@ -683,4 +683,14 @@ a,b,c,d
     {
         $this->assertSame(['A', 'Z', 'AA', 'AZ', 'ZZ', 'AAA'], array_map([TableBuilder::class, 'columnLetter'], [0, 25, 26, 51, 701, 702]));
     }
+
+    public function test_csv_text_is_read_like_an_uploaded_file_and_leaves_no_copy(): void
+    {
+        $before = glob(sys_get_temp_dir().'/lt-import-*') ?: [];
+
+        $table = $this->reader()->readText("Summary;Status\nLogin;To Do\n");
+
+        $this->assertSame(['Summary', 'Status'], $table->headers, 'semicolons are read as in an upload');
+        $this->assertSame((glob(sys_get_temp_dir().'/lt-import-*') ?: []), $before, 'no copy is left in temp');
+    }
 }

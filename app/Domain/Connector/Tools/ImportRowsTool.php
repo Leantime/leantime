@@ -60,26 +60,28 @@ class ImportRowsTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $review = $this->reviewInput($request->all());
-        if (is_string($review)) {
-            return Response::error($review);
+        $arguments = $this->importArguments($request->all());
+        if (is_string($arguments)) {
+            return Response::error($arguments);
         }
 
-        $result = $this->importReview->import($review);
-        if ($result === false) {
-            return Response::json(['imported' => 0, 'notImported' => 'Something still needs a fix or a choice. Nothing was imported.'] + $this->previewData($review));
-        }
+        return $this->answer(function () use ($arguments): Response {
+            ['result' => $result, 'review' => $review] = $this->importReview->importRows(...$arguments);
+            if ($result === null) {
+                return Response::json(['imported' => 0, 'notImported' => 'Something still needs a fix or a choice. Nothing was imported.'] + $this->previewData($review));
+            }
 
-        return Response::json([
-            'imported' => $result->imported,
-            'updated' => $result->updated,
-            'milestones' => $result->milestones,
-            'milestonesUpdated' => $result->milestonesUpdated,
-            'sprintsCreated' => $result->sprints,
-            'failed' => $result->failures,
-            // What plugins did with the import, e.g. where the custom field values went.
-            'notes' => $result->notes,
-            'projects' => array_values($review['table']['projects'] ?? []),
-        ]);
+            return Response::json([
+                'imported' => $result->imported,
+                'updated' => $result->updated,
+                'milestones' => $result->milestones,
+                'milestonesUpdated' => $result->milestonesUpdated,
+                'sprintsCreated' => $result->sprints,
+                'failed' => $result->failures,
+                // What plugins did with the import, e.g. where the custom field values went.
+                'notes' => $result->notes,
+                'projects' => array_values($review['table']['projects'] ?? []),
+            ]);
+        });
     }
 }
