@@ -64,4 +64,23 @@ class BulkAddTicketsTest extends TestCase
         $this->assertSame(['userId' => 64, 'userName' => 'Marcel H', 'projectId' => 124, 'projectName' => 'Customer Service'], $results[1]['notOnTeam'], 'API callers learn who to add to which team');
         $this->assertSame(['headline' => 'Fine', 'status' => 'success', 'id' => 42], $results[2]);
     }
+
+    public function test_a_malformed_to_do_doesnt_stop_the_others(): void
+    {
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => fn ($params) => is_array($params['dateToFinish'] ?? null)
+                ? strip_tags($params['dateToFinish'])
+                : 42,
+        ]);
+
+        $results = $tickets->bulkAddTickets([
+            ['headline' => 'Bad date', 'projectId' => 9, 'dateToFinish' => []],
+            ['headline' => 'Fine', 'projectId' => 9],
+            'not a to-do',
+        ]);
+
+        $this->assertSame(['headline' => 'Bad date', 'status' => 'error', 'message' => 'Failed to create task'], $results[0]);
+        $this->assertSame(['headline' => 'Fine', 'status' => 'success', 'id' => 42], $results[1], 'the to-dos after it are still added');
+        $this->assertSame('error', $results[2]['status']);
+    }
 }

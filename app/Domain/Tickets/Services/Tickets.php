@@ -2274,7 +2274,8 @@ class Tickets extends BaseService
                         + ($e instanceof AssigneeCannotSeeProjectException ? ['notOnTeam' => $e->details()] : []);
 
                     continue;
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
+                    // Also a TypeError from a malformed entry: logged, and the other to-dos are still added.
                     Log::error($e);
                     $id = false;
                 }
