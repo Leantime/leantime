@@ -18,6 +18,9 @@ class UserLocales
     /** @var array<int, UserLocale> by user id, for this instance's lifetime */
     private array $byUser = [];
 
+    /** @var array<int, array{date: ?string, time: ?string}> by user id: the formats they chose */
+    private array $chosenFormats = [];
+
     /** @var array<string, array{date: string, time: string}> language → its ini formats */
     private static array $iniFormats = [];
 
@@ -55,6 +58,10 @@ class UserLocales
             (string) $this->config->language,
         ]);
         $formats = self::iniFormats($language);
+        $this->chosenFormats[$userId] = [
+            'date' => $setting('usersettings.'.$userId.'.date_format'),
+            'time' => $setting('usersettings.'.$userId.'.time_format'),
+        ];
 
         return $this->byUser[$userId] = new UserLocale(
             timezone: $this->timezone([$setting('usersettings.'.$userId.'.timezone'), (string) $this->config->defaultTimezone]),
@@ -62,6 +69,19 @@ class UserLocales
             dateFormat: $setting('usersettings.'.$userId.'.date_format') ?? $formats['date'],
             timeFormat: $setting('usersettings.'.$userId.'.time_format') ?? $formats['time'],
         );
+    }
+
+    /**
+     * The date and time formats the person chose themselves; null where they kept their language's
+     * default. The web session stores only these, so a language change also changes the default.
+     *
+     * @return array{date: ?string, time: ?string}
+     */
+    public function chosenFormats(int $userId): array
+    {
+        $this->forUser($userId);
+
+        return $this->chosenFormats[$userId];
     }
 
     /**

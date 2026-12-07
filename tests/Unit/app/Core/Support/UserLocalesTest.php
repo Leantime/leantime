@@ -84,6 +84,16 @@ class UserLocalesTest extends TestCase
         $this->assertSame('m/d/Y', $locale->dateFormat);
     }
 
+    public function test_chosen_formats_are_only_what_the_person_picked(): void
+    {
+        $locales = $this->locales(['usersettings.7.time_format' => 'g:i a']);
+
+        $this->assertSame(['date' => null, 'time' => 'g:i a'], $locales->chosenFormats(7));
+        $this->assertCount(1, $this->lookups, 'one read covers the locale and the chosen formats');
+        $locales->forUser(7);
+        $this->assertCount(1, $this->lookups);
+    }
+
     public function test_settings_are_read_once_per_person(): void
     {
         $locales = $this->locales([]);
