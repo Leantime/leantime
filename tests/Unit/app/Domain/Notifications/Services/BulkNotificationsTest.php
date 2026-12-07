@@ -28,6 +28,9 @@ class BulkNotificationsTest extends TestCase
     /** @var array<int, array<int, int>> Ticket ids of each stored-people lookup. */
     private array $peopleLookups = [];
 
+    /** @var array<int, array<int, int>> To-do => its assignee and creator as saved. */
+    private array $stored = [6 => [12, 13]];
+
     /** @var array<int, array<int, int>> Person => to-dos they already had a mention notice for. */
     private array $mentionedBefore = [];
 
@@ -48,10 +51,11 @@ class BulkNotificationsTest extends TestCase
                 'getProjectName' => fn ($id) => $projectName ?? 'Project '.$id,
             ]),
             $this->make(TicketRepository::class, [
-                // 3 new, 4 in progress, 0 done, -1 archived (DONE type).
+                // 3 new, 4 in progress, 5 "Don't report", 0 done, -1 archived (DONE type).
                 'getStateLabels' => fn ($projectId = null) => [
                     3 => ['statusType' => 'NEW'],
                     4 => ['statusType' => 'INPROGRESS'],
+                    5 => ['statusType' => 'NONE'],
                     0 => ['statusType' => 'DONE'],
                     -1 => ['statusType' => 'DONE'],
                 ],
@@ -61,12 +65,12 @@ class BulkNotificationsTest extends TestCase
                     ? $index.'|%1$s'
                     : $index.'|%1$s|%2$s|%3$s',
             ]),
-            // Stored people of to-dos updated without their assignee in the row.
+            // Assignee and creator of to-dos as saved.
             $this->make(ProjectRepository::class, [
                 'getTicketsPeopleIds' => function (array $ticketIds) {
                     $this->peopleLookups[] = $ticketIds;
 
-                    return array_intersect_key([6 => [12, 13]], array_flip($ticketIds));
+                    return array_intersect_key($this->stored, array_flip($ticketIds));
                 },
             ]),
             $this->make(NotificationService::class, [
@@ -104,6 +108,8 @@ class BulkNotificationsTest extends TestCase
     public function test_an_import_sends_one_summary_that_counts_only_open_items(): void
     {
         $bulk = $this->bulk();
+        // To-do 1 is saved assigned to 7, to-do 3 to 8; Ada (1) created both.
+        $this->stored = [1 => [7, 1], 3 => [8, 1]];
 
         $bulk->hold(function () {
             $this->assertTrue(BulkNotifications::record($this->saved(1, 3)));
@@ -236,6 +242,65 @@ class BulkNotificationsTest extends TestCase
         $this->assertSame([[8, 'email_notifications.bulk_added_mentioned_one|Ada|1|Project 9', 9]], $this->mentionNotices);
     }
 
+    public function test_items_in_a_dont_report_status_count_as_open(): void
+    {
+        $bulk = $this->bulk();
+
+        $bulk->hold(function () {
+            // "Don't report" is neither done nor archived.
+            BulkNotifications::record($this->saved(1, 5));
+            BulkNotifications::record($this->saved(2, 5));
+        });
+
+        $this->assertCount(1, $this->sent, 'a batch of them still gets a summary');
+        $this->assertSame('email_notifications.import_todos_subject|Ada|2|Project 9', $this->sent[0]->subject);
+        $this->assertStringNotContainsString('import_closed_note', $this->sent[0]->message, 'and none is described as finished');
+    }
+
+    public function test_the_summary_reaches_the_assignee_as_saved_not_an_earlier_one(): void
+    {
+        $bulk = $this->bulk();
+        // As saved after the batch: to-do 1 unassigned, to-do 2 assigned to Ada herself, to-do
+        // 3 reassigned to 9. Each was created by 13.
+        $this->stored = [1 => [13], 2 => [1, 13], 3 => [9, 13]];
+
+        $bulk->hold(function () {
+            // Assigned to 7 in project 9, then moved to project 10 and unassigned.
+            BulkNotifications::record($this->saved(1, 3, 'updated', 9, extra: ['editorId' => 7]));
+            BulkNotifications::recordAssignment($this->assigned(1, 7));
+            BulkNotifications::record($this->saved(1, 3, 'updated', 10, extra: ['editorId' => '']));
+            // Assigned to 7, then moved to project 10 and assigned to Ada, who is importing.
+            BulkNotifications::record($this->saved(2, 3, 'updated', 9, extra: ['editorId' => 7]));
+            BulkNotifications::recordAssignment($this->assigned(2, 7));
+            BulkNotifications::record($this->saved(2, 3, 'updated', 10, extra: ['editorId' => 1]));
+            BulkNotifications::recordAssignment(new TicketAssigned(ticketId: 2, projectId: 10, assigneeId: 1, previousAssigneeId: 7, assignedToSelf: true));
+            // Assigned to 8, then to 9, in the same project.
+            BulkNotifications::record($this->saved(3, 3, 'updated', 10, extra: ['editorId' => 8]));
+            BulkNotifications::recordAssignment($this->assigned(3, 8));
+            BulkNotifications::record($this->saved(3, 3, 'updated', 10, extra: ['editorId' => 9]));
+            BulkNotifications::recordAssignment($this->assigned(3, 9));
+        });
+
+        $this->assertCount(1, $this->sent);
+        $ids = $this->sent[0]->involvedUserIds;
+        sort($ids);
+        $this->assertSame([9, 13], $ids, 'neither 7 nor 8 is involved any more');
+    }
+
+    public function test_each_batch_carries_its_own_identity_and_no_item_id(): void
+    {
+        $bulk = $this->bulk();
+        $bulk->hold(fn () => BulkNotifications::record($this->saved(1, 3)));
+        $bulk->hold(fn () => BulkNotifications::record($this->saved(2, 3)));
+
+        $this->assertCount(2, $this->sent);
+        $this->assertSame($this->sent[0]->subject, $this->sent[1]->subject, 'the same wording');
+        $this->assertNull($this->sent[0]->entity['id']);
+        $this->assertNull($this->sent[1]->entity['id']);
+        $this->assertNotSame('', $this->sent[0]->entity['batchId']);
+        $this->assertNotSame($this->sent[0]->entity['batchId'], $this->sent[1]->entity['batchId'], 'so the second push is not taken for a repeat');
+    }
+
     public function test_an_import_of_only_done_or_archived_items_sends_nothing(): void
     {
         $bulk = $this->bulk();
@@ -339,12 +404,15 @@ class BulkNotificationsTest extends TestCase
     public function test_the_people_of_open_items_are_involved_and_collaborators_keep_their_bypass(): void
     {
         $bulk = $this->bulk();
+        $this->peopleLookups = [];
+        // As saved: to-do 1 assigned to 5 and created by Ada (1), to-do 6 assigned to 12 and
+        // created by 13, to-do 7 assigned to 14.
+        $this->stored = [1 => [5, 1], 6 => [12, 13], 7 => [14]];
 
         $bulk->hold(function () {
             // Added by Ada (1), assigned to 5, with collaborator 11.
             BulkNotifications::record($this->saved(1, 3, 'created', 9, 'task', ['editorId' => 5, 'userId' => 1, 'collaborators' => [11]]));
-            // Updated: updateTicket() sends the assignee but never the creator, so the stored
-            // people are looked up (to-do 6 was created by 13).
+            // Updated: updateTicket() sends the assignee but never the creator.
             BulkNotifications::record($this->saved(6, 4, 'updated', 9, 'task', ['editorId' => 12]));
             // Done: its people are not involved.
             BulkNotifications::record($this->saved(7, 0, 'created', 9, 'task', ['editorId' => 14, 'collaborators' => [15]]));
@@ -355,7 +423,7 @@ class BulkNotificationsTest extends TestCase
         sort($ids);
         $this->assertSame([5, 11, 12, 13], $ids, 'the author is not involved in their own import');
         $this->assertSame([11], $summary->entity['collaborators']);
-        $this->assertSame([[6]], $this->peopleLookups, 'only open items without known people are looked up');
+        $this->assertSame([[1, 6]], $this->peopleLookups, 'the open items\' people are read as saved, in one lookup');
     }
 
     public function test_stored_people_of_many_updated_items_are_read_in_one_lookup(): void

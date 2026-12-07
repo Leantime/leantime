@@ -8,8 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -67,62 +65,36 @@ class BulkAddTasksTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        // One summary per project for the batch ("Ada added 20 open to-dos to …"), not a
-        // notification per to-do. Only this call is held; nothing else changes.
-        return (new BulkNotifications)->hold(fn () => $this->addTasks($request), BulkNotifications::ADDED);
-    }
-
-    /**
-     * Adds the tasks of the request and says how it went.
-     */
-    private function addTasks(Request $request): Response
-    {
-        $arguments = $request->all();
-
-        $tasks = ($arguments['tasks'] ?? []);
-        $results = [];
-        $successCount = 0;
-        $failureCount = 0;
-
-        foreach ($tasks as $taskData) {
-            try {
-                $params = [
-                    'headline' => $taskData['headline'] ?? '',
-                    'description' => $taskData['description'] ?? '',
-                    'projectId' => $taskData['projectId'] ?? null,
-                    'editorId' => $taskData['editorId'] ?? null,
-                    'userId' => $taskData['userId'] ?? null,
-                    'dateToFinish' => $taskData['dateToFinish'] ?? null,
-                    'status' => $taskData['status'] ?? null,
-                    'sprint' => $taskData['sprint'] ?? null,
-                    'editFrom' => $taskData['editFrom'] ?? null,
-                    'editTo' => $taskData['editTo'] ?? null,
-                    'milestone' => $taskData['milestone'] ?? null,
-                    'type' => 'task',
-                ];
-
-                $params['origin'] = 'mcp';
-                $result = $this->ticketsService->quickAddTicket($params);
-
-                // quickAddTicket() reports a validation failure (e.g. missing headline) as an array.
-                if (is_array($result)) {
-                    $failureCount++;
-                    $results[] = ['headline' => $taskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => (string) ($result['message'] ?? $result['msg'] ?? 'Failed to create task')];
-                } elseif ($result) {
-                    $successCount++;
-                    $results[] = ['headline' => $taskData['headline'], 'status' => 'success', 'id' => $result];
-                } else {
-                    $failureCount++;
-                    $results[] = ['headline' => $taskData['headline'], 'status' => 'error', 'message' => 'Failed to create task'];
-                }
-            } catch (LeantimeExceptionInterface $e) {
-                $failureCount++;
-                $results[] = ['headline' => $taskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => ToolErrorMessage::for($e)];
-            } catch (\Exception $e) {
-                $failureCount++;
-                $results[] = ['headline' => $taskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => $e->getMessage()];
-            }
+        $tickets = [];
+        foreach ((array) ($request->all()['tasks'] ?? []) as $taskData) {
+            $taskData = is_array($taskData) ? $taskData : [];
+            $tickets[] = [
+                'headline' => $taskData['headline'] ?? '',
+                'description' => $taskData['description'] ?? '',
+                'projectId' => $taskData['projectId'] ?? null,
+                'editorId' => $taskData['editorId'] ?? null,
+                'userId' => $taskData['userId'] ?? null,
+                'dateToFinish' => $taskData['dateToFinish'] ?? null,
+                'status' => $taskData['status'] ?? null,
+                'sprint' => $taskData['sprint'] ?? null,
+                'editFrom' => $taskData['editFrom'] ?? null,
+                'editTo' => $taskData['editTo'] ?? null,
+                'milestone' => $taskData['milestone'] ?? null,
+                'type' => 'task',
+                'origin' => 'mcp',
+            ];
         }
+
+        // One summary per project for the batch, not a notification per to-do (see bulkAddTickets()).
+        $results = $this->ticketsService->bulkAddTickets($tickets);
+
+        $successCount = count(array_filter($results, fn (array $result) => $result['status'] === 'success'));
+        $results = array_map(fn (array $result) => $result['status'] === 'success' ? $result : [
+            'headline' => $result['headline'] !== '' ? $result['headline'] : 'Unknown',
+            'status' => 'error',
+            'message' => ToolErrorMessage::text($result['message'] !== '' ? $result['message'] : 'Failed to create task', $result['notOnTeam'] ?? null),
+        ], $results);
+        $failureCount = count($results) - $successCount;
 
         return Response::text(
             "Bulk task creation completed. Success: {$successCount}, Failed: {$failureCount}\n\n".
