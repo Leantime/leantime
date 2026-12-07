@@ -321,7 +321,8 @@ class Push
         // The item it's about is part of the fingerprint, so two different tasks that happen
         // to get the same wording both reach the phone. A comment names its host item in the
         // entity's module / moduleId (goal and board comments carry nothing else that tells
-        // two equally named items apart).
+        // two equally named items apart). A batch summary is about no single item, so it
+        // carries its batch instead: two equal-size imports are two pushes.
         $entity = $notification->entity ?? null;
         $entityField = static fn (string $key): string => (string) (is_array($entity) ? ($entity[$key] ?? '') : (is_object($entity) ? ($entity->{$key} ?? '') : ''));
         $fingerprint = sha1(implode("\n", [
@@ -331,6 +332,7 @@ class Push
             $data['projectId'] ?? '',
             $entityField('module'),
             $entityField('moduleId'),
+            $entityField('batchId'),
             $text['title'],
             $text['body'],
         ]));

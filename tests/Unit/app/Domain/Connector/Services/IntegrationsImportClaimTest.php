@@ -32,22 +32,41 @@ class IntegrationsImportClaimTest extends TestCase
     {
         $token = $this->storeReviewedRows();
         $file = storage_path('app/imports/reviewed-'.$token.'.json');
-        $stored = (string) file_get_contents($file);
 
         $first = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([['Title' => 'One']], $first['values']);
         $this->assertSame('tickets', $first['entity'], 'the import uses the entity that was reviewed');
         $this->assertFileDoesNotExist($file, 'the claim removes the stored rows');
+        $this->assertSame([], glob($file.'.claimed-*'), 'and leaves no claimed copy behind');
         $this->assertSame($token, session('serImportToken'), 'the claim leaves the session alone: a review another tab stored meanwhile must survive');
         $this->assertSame([], $this->service()->getCachedImportPayload()['values'], 'the token left in the session loads nothing');
 
-        // A parallel Confirm that read the file before the first request removed it still sees
-        // the same rows and token. The token was claimed: nothing.
-        file_put_contents($file, $stored);
-        session(['serImportToken' => $token]);
-        $second = $this->service()->claimCachedImportPayload($token);
-        $this->assertSame([], $second['values']);
-        @unlink($file);
+        $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values']);
+    }
+
+    public function test_a_confirm_that_read_the_rows_before_another_claimed_them_imports_nothing(): void
+    {
+        // Two Confirms arrive together. Both can read the stored rows before either claims
+        // them; the second one must not import what it read once the first has claimed them.
+        $token = $this->storeReviewedRows();
+        $rows = new class extends ReviewedRows
+        {
+            /** @var array{values: array, fields: array, entity: string} */
+            public array $readEarlier = [];
+
+            public function load(): array
+            {
+                return $this->readEarlier;
+            }
+        };
+        $rows->readEarlier = (new ReviewedRows)->load();
+        $service = new Integrations($this->make(IntegrationsRepo::class), $this->make(LeantimeEntities::class), $rows);
+
+        $this->assertSame([['Title' => 'One']], $service->claimCachedImportPayload($token)['values']);
+        // Whatever the first claim noted anywhere else (a cache, say) may be gone meanwhile.
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $this->assertSame([], $service->claimCachedImportPayload($token)['values']);
     }
 
     public function test_rows_without_a_token_are_not_imported(): void
@@ -76,8 +95,8 @@ class IntegrationsImportClaimTest extends TestCase
         $tokenB = (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Two']], 'tickets');
         file_put_contents($fileA, json_encode(['fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]]));
 
-        // A's request read its own token before B stored; the claim only removes A's file.
-        (new ReviewedRows)->discard($tokenA);
+        // A's request read its own token before B stored; the claim only takes A's file.
+        $this->assertSame([['Title' => 'One']], (new ReviewedRows)->claim($tokenA)['values']);
 
         $this->assertFileDoesNotExist($fileA);
         $this->assertSame($tokenB, session('serImportToken'));

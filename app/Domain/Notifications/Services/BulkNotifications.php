@@ -19,14 +19,16 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
  * its assignee: 1,000 imported rows in a 20-person project queue about 19,000 emails.
  *
  * While held, Projects::notifyProjectUsers() records to-do notifications here instead of
- * sending them, and NotifyAssignee records assignments. When the outermost hold() ends, each
- * project that got open to-dos or milestones gets one notification. Done and archived items
- * are counted in it but don't cause one: a file of finished work isn't news.
+ * sending them, and NotifyAssignee holds back "assigned to you". When the outermost hold()
+ * ends, each project that got open to-dos or milestones gets one notification. Items in a
+ * done status (Done, Archived) are counted in it but don't cause one: a file of finished work
+ * isn't news. Every other status counts as open, "Don't report" included.
  *
  * The summary goes through the normal project notification path, so everyone's preferences
  * apply (mute, categories, the email switch, the push switch). The assignees, creators and
  * collaborators of the open items count as involved in it, so it reaches people who follow
- * only their own work, on every channel they kept on. Collaborators keep the filter bypass a
+ * only their own work, on every channel they kept on. Assignee and creator are read as saved
+ * once the batch is done, so someone a later row unassigned isn't told. Collaborators keep the filter bypass a
  * per-row notification gives them.
  *
  * Only to-do (module 'tickets') notifications are held; others are sent as usual.
@@ -53,15 +55,18 @@ class BulkNotifications
     private static string $reason = self::IMPORTED;
 
     /**
+     * Tells this batch's summaries apart from an earlier batch's with the same wording, so the
+     * push for each gets through (Push::sendFromNotification() skips a repeat it just sent).
+     */
+    private static string $batchId = '';
+
+    /**
      * What was saved while held, per item. An item counts once, in the project it was last
      * saved into: two rows that move one item to different projects don't count it in both.
      *
-     * @var array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, mentioned: array<int, int>, peopleKnown: bool}>
+     * @var array<int, array{projectId: int, action: string, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>
      */
     private static array $items = [];
-
-    /** @var array<int, int> Item id => id of the person it was assigned to. */
-    private static array $assignments = [];
 
     /**
      * The services are only needed to send a summary, so they are resolved then: holding
@@ -91,6 +96,7 @@ class BulkNotifications
     {
         if (self::$depth === 0) {
             self::$reason = $reason === self::ADDED ? self::ADDED : self::IMPORTED;
+            self::$batchId = bin2hex(random_bytes(8));
         }
         self::$depth++;
 
@@ -136,7 +142,7 @@ class BulkNotifications
 
         $known = self::$items[$itemId] ?? null;
         // Moved to another project by a later row: what was known in the old project (status ids,
-        // people, mentions) says nothing here, and its people may not see this project.
+        // collaborators, mentions) says nothing here, and its people may not see this project.
         $sameProject = $known !== null && $known['projectId'] === $projectId;
         $knownStatus = $sameProject ? $known['status'] : null;
         $knownPeople = $sameProject ? $known : [];
@@ -148,36 +154,27 @@ class BulkNotifications
             // An update that leaves the status out keeps the last one known.
             'status' => array_key_exists('status', $entity) ? $entity['status'] : $knownStatus,
             'type' => strtolower((string) ($entity['type'] ?? $known['type'] ?? '')),
-            // Assignee and creator as saved. When either is missing (an update's entity has no
-            // creator, and may leave the assignee out), the stored ones are looked up when the
-            // summary is sent.
-            'people' => array_values(array_unique(array_merge($knownPeople['people'] ?? [], self::ids([$entity['editorId'] ?? null, $entity['userId'] ?? null]), $collaborators))),
+            // Assignee and creator aren't kept: a later row can change or clear them, so the
+            // summary reads them as saved.
             'collaborators' => array_values(array_unique(array_merge($knownPeople['collaborators'] ?? [], $collaborators))),
             // People mentioned in the description: the summary reaches them, and each gets one
             // "mentioned you" notice for the batch instead of one per item.
             'mentioned' => array_values(array_unique(array_merge($knownPeople['mentioned'] ?? [], ProjectService::mentionedUserIds($notification)))),
-            'peopleKnown' => ($knownPeople['peopleKnown'] ?? false) || (array_key_exists('editorId', $entity) && array_key_exists('userId', $entity)),
         ];
 
         return true;
     }
 
     /**
-     * Records an assignment instead of sending "assigned to you".
+     * Holds back "assigned to you" for an item saved in the batch. The summary reaches the
+     * person the item ends up assigned to, as saved, so nothing about the assignment is kept:
+     * a later row can still reassign or unassign it, or move it to another project.
      *
-     * @return bool True when it was recorded (don't send it), false when nothing is held.
+     * @return bool True when it is held (don't send it), false when nothing is held.
      */
     public static function recordAssignment(TicketAssigned $event): bool
     {
-        if (! self::isHolding()) {
-            return false;
-        }
-
-        if (! $event->assignedToSelf) {
-            self::$assignments[$event->ticketId] = $event->assigneeId;
-        }
-
-        return true;
+        return self::isHolding();
     }
 
     /**
@@ -186,9 +183,7 @@ class BulkNotifications
     private function sendSummaries(): void
     {
         $items = self::$items;
-        $assignments = self::$assignments;
         self::$items = [];
-        self::$assignments = [];
 
         if ($items === []) {
             return;
@@ -207,7 +202,7 @@ class BulkNotifications
 
         foreach ($byProject as $projectId => $projectItems) {
             try {
-                $this->sendSummary($projectId, $projectItems, $assignments);
+                $this->sendSummary($projectId, $projectItems);
             } catch (\Throwable $e) {
                 // The rows are saved; a failed summary must not turn the import into an error.
                 Log::warning('Import summary notification failed for project #'.$projectId.' ('.get_class($e).')');
@@ -216,17 +211,18 @@ class BulkNotifications
     }
 
     /**
-     * Sends the summary for one project, unless every item is done or archived.
+     * Sends the summary for one project, unless every item is in a done status.
      *
-     * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, people: array<int, int>, collaborators: array<int, int>, mentioned: array<int, int>, peopleKnown: bool}>  $projectItems
-     * @param  array<int, int>  $assignments  Item id => assignee id.
+     * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>  $projectItems
      */
-    private function sendSummary(int $projectId, array $projectItems, array $assignments): void
+    private function sendSummary(int $projectId, array $projectItems): void
     {
-        $openStatuses = [];
+        // Done means a DONE status type (Done, Archived). Everything else is open, as in the
+        // "not done" to-do filter: "Don't report" statuses too.
+        $doneStatuses = [];
         foreach ($this->ticketRepository->getStateLabels($projectId) as $statusId => $label) {
-            if (in_array($label['statusType'] ?? '', ['NEW', 'INPROGRESS'], true)) {
-                $openStatuses[] = (string) $statusId;
+            if (strtoupper((string) ($label['statusType'] ?? '')) === 'DONE') {
+                $doneStatuses[] = (string) $statusId;
             }
         }
 
@@ -240,7 +236,7 @@ class BulkNotifications
 
             // An unknown status (an update that didn't change it) counts as open, so nobody
             // misses an item they still have to work on.
-            $isOpen = $item['status'] === null || in_array((string) $item['status'], $openStatuses, true);
+            $isOpen = $item['status'] === null || ! in_array((string) $item['status'], $doneStatuses, true);
             $isOpen ? $openItems[$itemId] = $item : $closed++;
         }
 
@@ -258,17 +254,14 @@ class BulkNotifications
             return;
         }
 
-        // Stored people of the open items saved without both creator and assignee, in one go.
-        $unknown = array_keys(array_filter($openItems, fn (array $item) => ! $item['peopleKnown']));
-        $storedPeople = $unknown === [] ? [] : $this->projectRepository->getTicketsPeopleIds($unknown);
+        // Assignee and creator of the open items as saved, in one go: the rows may have changed
+        // them more than once, and an update's row has no creator.
+        $storedPeople = $this->projectRepository->getTicketsPeopleIds(array_keys($openItems));
 
         $involved = [];
         $collaborators = [];
         foreach ($openItems as $itemId => $item) {
-            array_push($involved, ...$item['people'], ...($storedPeople[$itemId] ?? []));
-            if (isset($assignments[$itemId])) {
-                $involved[] = $assignments[$itemId];
-            }
+            array_push($involved, ...($storedPeople[$itemId] ?? []), ...$item['collaborators']);
             array_push($collaborators, ...$item['collaborators']);
             // Mentioned people pass every filter, as a mention does on a single item.
             array_push($involved, ...$item['mentioned']);
@@ -302,6 +295,8 @@ class BulkNotifications
             // whose id is the project's (see Projects::notificationEntityId()).
             'id' => null,
             'projectId' => $projectId,
+            // This batch's summary, so its push isn't taken for an earlier batch's.
+            'batchId' => self::$batchId,
             // The per-row notifications let collaborators past the relevance and category filters.
             'collaborators' => array_values(array_unique($collaborators)),
         ];
