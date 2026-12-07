@@ -1,0 +1,67 @@
+<?php
+
+namespace Unit\app\Domain\Tickets\Services;
+
+use Leantime\Domain\Notifications\Services\BulkNotifications;
+use Leantime\Domain\Tickets\Exceptions\AssigneeCannotSeeProjectException;
+use Leantime\Domain\Tickets\Services\Tickets;
+use Unit\TestCase;
+
+/**
+ * Tickets::bulkAddTickets() adds several to-dos with one summary for the team, for every
+ * caller: the MCP tool, JSON-RPC and anything in-process.
+ */
+class BulkAddTicketsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    public function test_the_batch_is_held_so_the_team_gets_one_summary(): void
+    {
+        $held = [];
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function () use (&$held) {
+                $held[] = BulkNotifications::isHolding();
+
+                return 7;
+            },
+        ]);
+
+        $results = $tickets->bulkAddTickets([
+            ['headline' => 'One', 'projectId' => 9],
+            ['headline' => 'Two', 'projectId' => 9],
+        ]);
+
+        $this->assertSame([true, true], $held, 'each to-do is saved while notifications are held');
+        $this->assertFalse(BulkNotifications::isHolding(), 'and only during this call');
+        $this->assertSame([
+            ['headline' => 'One', 'status' => 'success', 'id' => 7],
+            ['headline' => 'Two', 'status' => 'success', 'id' => 7],
+        ], $results);
+    }
+
+    public function test_a_to_do_that_cant_be_added_is_reported_and_the_others_are_added(): void
+    {
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => fn ($params) => match ($params['headline']) {
+                '' => ['status' => 'error', 'message' => 'Headline Missing'],
+                'Blocked' => throw new AssigneeCannotSeeProjectException(
+                    field: 'editorId', userId: 64, userName: 'Marcel H', projectId: 124, projectName: 'Customer Service',
+                    message: "Marcel H can't see the Customer Service project.",
+                ),
+                default => 42,
+            },
+        ]);
+
+        $results = $tickets->bulkAddTickets([
+            ['headline' => '', 'projectId' => 124],
+            ['headline' => 'Blocked', 'projectId' => 124, 'editorId' => 64],
+            ['headline' => 'Fine', 'projectId' => 124],
+        ]);
+
+        $this->assertSame(['headline' => '', 'status' => 'error', 'message' => 'Headline Missing'], $results[0]);
+        $this->assertSame('error', $results[1]['status']);
+        $this->assertSame("Marcel H can't see the Customer Service project.", $results[1]['message']);
+        $this->assertSame(['userId' => 64, 'userName' => 'Marcel H', 'projectId' => 124, 'projectName' => 'Customer Service'], $results[1]['notOnTeam'], 'API callers learn who to add to which team');
+        $this->assertSame(['headline' => 'Fine', 'status' => 'success', 'id' => 42], $results[2]);
+    }
+}
