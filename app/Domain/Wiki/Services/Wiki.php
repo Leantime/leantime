@@ -324,6 +324,35 @@ class Wiki extends BaseService
     }
 
     /**
+     * Adds content to the end of an article, keeping what's there (a guest list, a packing list).
+     * The same checks as updateArticle(): edit rights in the article's real project, and another
+     * person's draft can't be changed. The change is recorded in the article's history.
+     *
+     * @param  int  $articleId  The article.
+     * @param  string  $content  HTML to add at the end.
+     * @return bool False when the article can't be found or seen, or the content is empty.
+     *
+     * @api
+     */
+    #[RequiresPermission(WikiPermissions::EDIT, entityScoped: true)]
+    public function appendToArticle(int $articleId, string $content): bool
+    {
+        if (trim($content) === '') {
+            return false;
+        }
+
+        $existing = $this->loadVisibleArticle($articleId);
+        if ($existing === null) {
+            return false;
+        }
+
+        $updated = clone $existing;
+        $updated->description = (string) ($existing->description ?? '').$content;
+
+        return $this->updateArticle($updated, $existing);
+    }
+
+    /**
      * Resolves the project an article belongs to and authorizes VIEW there, so callers can
      * check further permissions against the article's real project instead of the session one.
      *

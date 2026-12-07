@@ -477,6 +477,47 @@ class WikiServiceTest extends TestCase
         }
     }
 
+    /**
+     * appendToArticle() adds to the end and keeps what's there, with updateArticle()'s checks:
+     * another person's draft and an unknown id are refused, and empty content writes nothing.
+     */
+    public function test_append_to_article_adds_to_the_end_with_the_update_checks(): void
+    {
+        session(['userdata.id' => 7]);
+        $written = [];
+        $existing = $this->article(42, 'published', 3);
+        $existing->title = 'Guest list';
+        $existing->description = '<p>Ana</p>';
+        $repo = $this->make(WikiRepository::class, [
+            'getArticle' => fn (int $id) => $id === 42 ? $existing : false,
+            'getArticleProjectId' => fn (int $id) => $id === 42 ? 9 : null,
+            'updateArticle' => function (Article $article) use (&$written): bool {
+                $written[] = $article->description;
+
+                return true;
+            },
+        ]);
+        $history = 0;
+        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, [
+            'storeEvent' => function () use (&$history) {
+                $history++;
+            },
+        ]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        $this->assertTrue($service->appendToArticle(42, '<p>Ben</p>'));
+        $this->assertGreaterThan(0, $history, 'the change is recorded in the history');
+        $this->assertSame(['<p>Ana</p><p>Ben</p>'], $written);
+        $this->assertSame('<p>Ana</p>', $existing->description, 'the loaded article is not changed in place');
+
+        $this->assertFalse($service->appendToArticle(42, '  '));
+        $this->assertFalse($service->appendToArticle(99, '<p>Ben</p>'));
+
+        $existing->status = 'draft';
+        $this->assertFalse($service->appendToArticle(42, '<p>Ben</p>'));
+        $this->assertCount(1, $written);
+    }
+
     public function test_delete_article_refuses_another_users_draft(): void
     {
         session(['userdata.id' => 7]);
