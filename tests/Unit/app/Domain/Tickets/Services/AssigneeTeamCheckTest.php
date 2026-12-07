@@ -260,6 +260,38 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertSame([2, 1], $this->updates[0]['collaborators']);
     }
 
+    /**
+     * addSubtask() is the one way subtasks are created (form, dashboard, app via upsertSubtask(),
+     * JSON-RPC, MCP). The subtask goes in its parent's project, is assigned to the caller unless
+     * someone on the team is named, and starts in the project's NEW status.
+     */
+    public function test_add_subtask_uses_the_parent_and_checks_the_assignee(): void
+    {
+        $service = $this->buildService();
+
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Buy paint']));
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Tape the walls', 'editorId' => 2, 'storypoints' => 3]));
+
+        $this->assertSame([7, 7], array_column($this->adds, 'projectId'));
+        $this->assertSame([5, 5], array_column($this->adds, 'dependingTicketId'));
+        $this->assertSame(['subtask', 'subtask'], array_column($this->adds, 'type'));
+        $this->assertSame([1, 2], array_column($this->adds, 'editorId'));
+        $this->assertSame([3, 3], array_column($this->adds, 'status'));
+        $this->assertSame(3, $this->adds[1]['storypoints']);
+
+        try {
+            $service->addSubtask(5, ['headline' => 'Paint', 'editorId' => 64]);
+            $this->fail('Expected the assignment to be refused.');
+        } catch (AssigneeCannotSeeProjectException $e) {
+            $this->assertSame(64, $e->userId);
+        }
+        $this->assertCount(2, $this->adds);
+
+        // The form, dashboard and app keep getting true/false from upsertSubtask().
+        $this->assertTrue($service->upsertSubtask(['headline' => 'Second coat', 'subtaskId' => 'new'], 5));
+        $this->assertCount(3, $this->adds);
+    }
+
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void
     {
         $service = $this->buildService();
