@@ -100,10 +100,12 @@ class Subtasks extends HxComponent
         $id = $getVars['ticketId'];
         $parentId = $getVars['parentTicket'];
 
-        if ($this->ticketService->delete($id)) {
+        // delete() reports a refusal as ['msg' => key]: an array is not a success.
+        $result = $this->ticketService->delete($id);
+        if ($result === true) {
             $this->tpl->setNotification($this->language->__('notifications.subtask_deleted'), 'success');
         } else {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_delete_error'), 'error');
+            $this->tpl->setNotification($this->language->__(is_array($result) ? $result['msg'] : 'notifications.subtask_delete_error'), 'error');
         }
 
         $ticket = $this->ticketService->getTicket($parentId);

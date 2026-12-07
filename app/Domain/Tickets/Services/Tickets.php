@@ -5320,7 +5320,11 @@ class Tickets extends BaseService
 
     // Delete
     /**
-     * @return bool|string[]
+     * Deletes a to-do (a milestone goes through deleteMilestone()). Needs delete rights in its
+     * project. A to-do with logged time isn't deleted: its time entries would lose their to-do.
+     *
+     * @return bool|string[] True when deleted; otherwise false, or ['msg' => language key, 'type' => 'error']
+     *                       when it can't be found or has time logged.
      *
      * @throws BindingResolutionException
      *
@@ -5346,6 +5350,12 @@ class Tickets extends BaseService
 
         // Editor+ in the ticket's project AND access to it (was access-only, no role gate).
         $this->authorize(TicketsPermissions::DELETE, (int) $ticket->projectId);
+
+        // Logged time would lose its to-do. The delete screen checks this first (canDelete());
+        // here it holds for JSON-RPC, MCP and the subtask list too.
+        if ($this->timesheetsRepo->getTimesheetsByTicket($id)) {
+            return ['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'];
+        }
 
         // Collaborator relationship rows are cleaned up inside the repository's delticket().
         if ($this->ticketRepository->delticket($id)) {

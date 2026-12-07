@@ -55,6 +55,9 @@ class AssigneeTeamCheckTest extends TestCase
     /** @var array<int, array<string, mixed>> Every updateTicket() write that reached the repository. */
     private array $updates = [];
 
+    /** @var array<int, int> Tickets delticket() removed. */
+    private array $deleted = [];
+
     /** @var array<int, array<int, mixed>> The collaborator lists patch() wrote. */
     private array $collaboratorWrites = [];
 
@@ -260,6 +263,22 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertSame([2, 1], $this->updates[0]['collaborators']);
     }
 
+    /**
+     * A to-do with logged time isn't deleted, on every path (JSON-RPC, MCP, the subtask list),
+     * not only behind the delete screen's canDelete() check. It's reported, not thrown, as
+     * delete() reports its other refusals.
+     */
+    public function test_delete_refuses_a_to_do_with_logged_time(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['getTimesheetsByTicket' => fn () => [['id' => 3, 'hours' => 1.5]]]));
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->delete(5));
+        $this->assertSame([], $this->deleted);
+
+        $this->assertTrue($this->buildService()->delete(5));
+        $this->assertSame([5], $this->deleted);
+    }
+
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void
     {
         $service = $this->buildService();
@@ -325,7 +344,7 @@ class AssigneeTeamCheckTest extends TestCase
      *
      * @param  array<int, int>  $storedCollaborators
      */
-    private function buildService(int $storedAssignee = 1, array $storedCollaborators = []): TicketsService
+    private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], ?TimesheetRepository $timesheets = null): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
             'getTicket' => fn ($id) => $this->make(TicketModel::class, [
@@ -354,6 +373,11 @@ class AssigneeTeamCheckTest extends TestCase
                 return true;
             },
             'removeCollaborators' => fn () => true,
+            'delticket' => function ($id) {
+                $this->deleted[] = (int) $id;
+
+                return true;
+            },
             'addCollaborators' => function ($id, $collaborators) {
                 $this->collaboratorWrites[] = $collaborators;
 
@@ -368,7 +392,7 @@ class AssigneeTeamCheckTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $this->make(TimesheetRepository::class),
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['getTimesheetsByTicket' => fn () => []]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
