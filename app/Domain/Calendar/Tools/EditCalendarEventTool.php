@@ -38,7 +38,7 @@ class EditCalendarEventTool extends Tool
                 ->description('End date in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00).')
                 ->required(),
             'allDay' => $schema->boolean()
-                ->description('Whether this is an all-day event.'),
+                ->description('Whether this is an all-day event. Leave it out to keep the current setting.'),
         ];
     }
 
@@ -69,7 +69,8 @@ class EditCalendarEventTool extends Tool
             'description' => $arguments['eventTitle'],
             'dateFrom' => $arguments['dateFrom'],
             'dateTo' => $arguments['dateTo'],
-            'allDay' => $arguments['allDay'] ?? false,
+            // Left out: the event keeps its all-day setting.
+            'allDay' => $arguments['allDay'] ?? null,
         ]);
 
         if ($result) {

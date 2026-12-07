@@ -32,13 +32,13 @@ class BreakdownTaskTool extends Tool
                 ->description('ID of the task to break down.')
                 ->required(),
             'subtasks' => $schema->array()->items($schema->object())
-                ->description('Array of subtask definitions. Each should have title, description, and duration (in minutes).')
+                ->description('Array of subtask definitions, in the order they should be done. Each should have title, description, and duration (in minutes).')
                 ->required(),
             'startDate' => $schema->string()
-                ->description('Start date to begin scheduling from in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00).')
+                ->description('When to start scheduling, in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00). The time counts: nothing is scheduled before it.')
                 ->required(),
             'endDate' => $schema->string()
-                ->description('End date to finish scheduling by in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00).'),
+                ->description('Last day to schedule on, in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00). Defaults to 7 days after startDate.'),
         ];
     }
 
@@ -54,7 +54,7 @@ class BreakdownTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Breaks a task down into subtasks and schedules them.';
+        return 'Breaks a task down into subtasks and schedules them in the order given, each step after the one before, in free time during working hours (09:00 to 18:00) from startDate. Steps that do not fit in a day move to the next day.';
     }
 
     /**
@@ -95,7 +95,8 @@ class BreakdownTaskTool extends Tool
             $params['origin'] = 'mcp';
             $result = $this->ticketService->quickAddTicket($params);
 
-            if ($result) {
+            // quickAddTicket() reports a refused or invalid subtask as an array.
+            if (is_int($result) && $result > 0) {
                 $subtaskResults[] = [
                     'headline' => $subtaskDef['title'],
                     'status' => 'success',
@@ -107,203 +108,35 @@ class BreakdownTaskTool extends Tool
                 $subtaskResults[] = [
                     'headline' => $subtaskDef['title'],
                     'status' => 'error',
-                    'message' => 'Failed to create subtask',
+                    'message' => is_array($result) ? (string) ($result['message'] ?? 'Failed to create subtask') : 'Failed to create subtask',
                 ];
             }
         }
 
         $createResult = Str::toMarkdown($subtaskResults);
 
-        // Schedule subtasks if we have IDs and a date range
-        if (! empty($subtaskIds) && ! empty($startDate)) {
-            $currentDate = dtHelper()->parseUserDateTime($startDate);
-            $lastDate = $endDate ? dtHelper()->parseUserDateTime($endDate) : $currentDate->addDays(7);
-
-            $scheduledResults = [];
-
-            while ($currentDate <= $lastDate && ! empty($subtaskIds)) {
-                $workStart = $currentDate->setTime(9, 0);
-                $workEnd = $currentDate->setTime(18, 0);
-
-                $dayFrom = $currentDate->startOfDay();
-                $dayTo = $currentDate->endOfDay();
-                $existingEvents = $this->calendarService->getCalendar(session('userdata.id'), $dayFrom, $dayTo);
-                $existingTasks = $this->ticketService->getScheduledTasks($dayFrom, $dayTo, session('userdata.id'));
-
-                $availableSlots = $this->findAvailableTimeSlots($workStart, $workEnd, $existingEvents, $existingTasks);
-
-                $tasksToSchedule = [];
-                foreach ($subtaskIds as $id) {
-                    $tasksToSchedule[] = [
-                        'id' => $id,
-                        'duration' => $subtaskDurations[$id] ?? 30,
-                    ];
-                }
-
-                $scheduledTasks = $this->scheduleTasksInSlots($availableSlots, $tasksToSchedule);
-
-                foreach ($scheduledTasks as $scheduledTask) {
-                    $editFrom = is_object($scheduledTask['dateFrom']) ? $scheduledTask['dateFrom']->toIso8601String() : (string) $scheduledTask['dateFrom'];
-                    $editTo = is_object($scheduledTask['dateTo']) ? $scheduledTask['dateTo']->toIso8601String() : (string) $scheduledTask['dateTo'];
-
-                    $this->ticketService->patch($scheduledTask['id'], [
-                        'editFrom' => $editFrom,
-                        'editTo' => $editTo,
-                    ]);
-
-                    $index = array_search($scheduledTask['id'], $subtaskIds);
-                    if ($index !== false) {
-                        unset($subtaskIds[$index]);
-                        $subtaskIds = array_values($subtaskIds);
-                    }
-                }
-
-                if (! empty($scheduledTasks)) {
-                    $dateStr = $currentDate->format('Y-m-d');
-                    $scheduledResults[] = 'Scheduled '.count($scheduledTasks)." subtask(s) on {$dateStr}";
-                }
-
-                $currentDate = $currentDate->addDay();
-            }
-
-            $schedulingSummary = implode("\n", $scheduledResults);
-
-            return Response::text("Task breakdown and scheduling completed.\n\nSubtask Creation:\n{$createResult}\n\nScheduling:\n{$schedulingSummary}");
+        if ($subtaskIds === [] || empty($startDate)) {
+            return Response::text("Task breakdown initiated.\n\n{$createResult}");
         }
 
-        return Response::text("Task breakdown initiated.\n\n{$createResult}");
-    }
+        // The steps are a sequence: they're scheduled in the order given, each after the last.
+        $steps = array_map(fn (int $id) => ['id' => $id, 'duration' => $subtaskDurations[$id] ?? 30], $subtaskIds);
+        $plan = $this->calendarService->planInFreeTime($steps, $startDate, $endDate, keepOrder: true);
 
-    /**
-     * Find available time slots in a day.
-     */
-    private function findAvailableTimeSlots($workStart, $workEnd, array $existingEvents, array $existingTasks): array
-    {
-        $busyTimes = [];
-
-        foreach ($existingEvents as $event) {
-            $busyTimes[] = [
-                'start' => dtHelper()->parseDbDateTime($event['dateFrom']),
-                'end' => dtHelper()->parseDbDateTime($event['dateTo']),
-            ];
+        $scheduledResults = [];
+        foreach ($plan['scheduled'] as $step) {
+            $this->ticketService->patch($step['id'], ['editFrom' => $step['dateFrom'], 'editTo' => $step['dateTo']]);
+            $scheduledResults[] = "Subtask {$step['id']}: {$step['dateFrom']} to {$step['dateTo']}";
         }
 
-        if (isset($existingTasks['totalTasks'])) {
-            foreach ($existingTasks['totalTasks'] as $task) {
-                if (! empty($task['editFrom']) && ! empty($task['editTo'])) {
-                    $busyTimes[] = [
-                        'start' => dtHelper()->parseDbDateTime($task['editFrom']),
-                        'end' => dtHelper()->parseDbDateTime($task['editTo']),
-                    ];
-                }
-            }
+        if ($plan['unscheduled'] !== []) {
+            $scheduledResults[] = 'Not scheduled (no free time left in working hours before the end date): subtask(s) '
+                .implode(', ', array_column($plan['unscheduled'], 'id'))
+                .'. They were created; schedule them with bulkScheduleTasks or a later end date.';
         }
 
-        usort($busyTimes, function ($a, $b) {
-            return $a['start']->getTimestamp() - $b['start']->getTimestamp();
-        });
+        $schedulingSummary = implode("\n", $scheduledResults);
 
-        $mergedBusyTimes = [];
-        foreach ($busyTimes as $busy) {
-            if (empty($mergedBusyTimes)) {
-                $mergedBusyTimes[] = $busy;
-
-                continue;
-            }
-
-            $lastBusy = &$mergedBusyTimes[count($mergedBusyTimes) - 1];
-
-            if ($busy['start'] <= $lastBusy['end']) {
-                if ($busy['end'] > $lastBusy['end']) {
-                    $lastBusy['end'] = $busy['end'];
-                }
-            } else {
-                $mergedBusyTimes[] = $busy;
-            }
-        }
-
-        $availableSlots = [];
-        $currentTime = clone $workStart;
-
-        foreach ($mergedBusyTimes as $busy) {
-            if ($busy['end'] <= $workStart || $busy['start'] >= $workEnd) {
-                continue;
-            }
-
-            $busyStart = max($busy['start'], $workStart);
-            $busyEnd = min($busy['end'], $workEnd);
-
-            if ($currentTime < $busyStart) {
-                $availableSlots[] = [
-                    'start' => clone $currentTime,
-                    'end' => clone $busyStart,
-                ];
-            }
-
-            $currentTime = clone $busyEnd;
-        }
-
-        if ($currentTime < $workEnd) {
-            $availableSlots[] = [
-                'start' => clone $currentTime,
-                'end' => clone $workEnd,
-            ];
-        }
-
-        return $availableSlots;
-    }
-
-    /**
-     * Schedule tasks in available time slots.
-     */
-    private function scheduleTasksInSlots(array $availableSlots, array $tasks): array
-    {
-        usort($tasks, function ($a, $b) {
-            $priorityA = $a['priority'] ?? 3;
-            $priorityB = $b['priority'] ?? 3;
-
-            if ($priorityA !== $priorityB) {
-                return $priorityB - $priorityA;
-            }
-
-            $durationA = $a['duration'] ?? 30;
-            $durationB = $b['duration'] ?? 30;
-
-            return $durationB - $durationA;
-        });
-
-        $scheduledTasks = [];
-
-        foreach ($tasks as $task) {
-            $durationMinutes = $task['duration'] ?? 30;
-            $durationSeconds = $durationMinutes * 60;
-            $taskId = $task['id'];
-
-            foreach ($availableSlots as $key => $slot) {
-                $slotDuration = $slot['end']->getTimestamp() - $slot['start']->getTimestamp();
-
-                if ($slotDuration >= $durationSeconds) {
-                    $taskStart = clone $slot['start'];
-                    $taskEnd = clone $taskStart;
-                    $taskEnd = $taskEnd->modify("+{$durationMinutes} minutes");
-
-                    $scheduledTasks[] = [
-                        'id' => $taskId,
-                        'dateFrom' => $taskStart,
-                        'dateTo' => $taskEnd,
-                    ];
-
-                    $availableSlots[$key]['start'] = $taskEnd;
-
-                    if ($availableSlots[$key]['end']->getTimestamp() - $availableSlots[$key]['start']->getTimestamp() < 900) {
-                        unset($availableSlots[$key]);
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        return $scheduledTasks;
+        return Response::text("Task breakdown and scheduling completed.\n\nSubtask Creation:\n{$createResult}\n\nScheduling (in the order given):\n{$schedulingSummary}");
     }
 }

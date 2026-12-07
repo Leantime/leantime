@@ -1,0 +1,133 @@
+<?php
+
+namespace Unit\app\Domain\Calendar\Tools;
+
+use Laravel\Mcp\Request;
+use Leantime\Domain\Calendar\Services\Calendar;
+use Leantime\Domain\Calendar\Tools\BreakdownTaskTool;
+use Leantime\Domain\Calendar\Tools\BulkEditCalendarEventsTool;
+use Leantime\Domain\Calendar\Tools\EditCalendarEventTool;
+use Leantime\Domain\Calendar\Tools\ScheduleDayTool;
+use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
+use Leantime\Domain\Tickets\Services\Tickets;
+use Unit\TestCase;
+
+/**
+ * The calendar tools wrap the Calendar service: scheduling goes through planInFreeTime()
+ * (breakdownTask in order, scheduleDay by priority), and event edits keep what they don't send.
+ */
+class CalendarSchedulingToolsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    /** @var array<int, array<string, mixed>> */
+    private array $planned = [];
+
+    /** @var array<int, array<string, mixed>> */
+    private array $edits = [];
+
+    /** @var array<int, array<int, mixed>> */
+    private array $patches = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        session(['userdata.id' => 1]);
+        $this->planned = $this->edits = $this->patches = [];
+    }
+
+    public function test_breakdown_task_schedules_the_steps_in_order_and_names_the_ones_that_did_not_fit(): void
+    {
+        $nextId = 100;
+        $tickets = $this->make(Tickets::class, [
+            'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
+            'quickAddTicket' => function () use (&$nextId) {
+                return $nextId++;
+            },
+            'patch' => function ($id, array $values) {
+                $this->patches[] = [$id, $values['editFrom']];
+
+                return true;
+            },
+        ]);
+
+        $calendar = $this->calendar(fn (array $items) => [
+            'scheduled' => [
+                $items[0] + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T10:00:00-08:00'],
+                $items[1] + ['dateFrom' => '2026-12-12T10:00:00-08:00', 'dateTo' => '2026-12-12T11:30:00-08:00'],
+            ],
+            'unscheduled' => [$items[2]],
+        ]);
+
+        $text = (string) (new BreakdownTaskTool($calendar, $tickets))->handle(new Request([
+            'taskId' => 7,
+            'startDate' => '2026-12-12T09:00:00-08:00',
+            'subtasks' => [
+                ['title' => 'Buy paint, tape and rollers', 'duration' => 60],
+                ['title' => 'Tape and prep the walls', 'duration' => 90],
+                ['title' => 'First coat', 'duration' => 120],
+            ],
+        ]))->content();
+
+        $this->assertTrue($this->planned[0]['keepOrder']);
+        $this->assertSame([[100, 60], [101, 90], [102, 120]], array_map(fn ($i) => [$i['id'], $i['duration']], $this->planned[0]['items']));
+        $this->assertSame([[100, '2026-12-12T09:00:00-08:00'], [101, '2026-12-12T10:00:00-08:00']], $this->patches);
+        $this->assertStringContainsString('Not scheduled', $text);
+        $this->assertStringContainsString('102', $text);
+    }
+
+    public function test_schedule_day_plans_by_priority_within_the_day(): void
+    {
+        $calendar = $this->calendar(fn (array $items) => ['scheduled' => [], 'unscheduled' => $items], [
+            'addEvent' => fn () => 1,
+        ]);
+
+        $text = (string) (new ScheduleDayTool($calendar, $this->make(Tickets::class)))->handle(new Request([
+            'date' => '2026-12-12T00:00:00-08:00',
+            'events' => [['title' => 'Groceries', 'duration' => 45]],
+        ]))->content();
+
+        $this->assertFalse($this->planned[0]['keepOrder']);
+        $this->assertStringContainsString('No free time left for: Groceries', $text);
+    }
+
+    public function test_edit_event_keeps_the_all_day_setting_when_it_is_left_out(): void
+    {
+        $calendar = $this->calendar(null);
+
+        (new EditCalendarEventTool($calendar))->handle(new Request([
+            'id' => 5, 'eventTitle' => 'Dentist', 'dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T10:00:00-08:00',
+        ]));
+        (new EditCalendarEventTool($calendar))->handle(new Request([
+            'id' => 5, 'eventTitle' => 'Dentist', 'dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T10:00:00-08:00', 'allDay' => false,
+        ]));
+
+        $this->assertSame([null, false], array_column($this->edits, 'allDay'));
+    }
+
+    public function test_bulk_edit_sends_only_the_fields_given(): void
+    {
+        (new BulkEditCalendarEventsTool($this->calendar(null)))->handle(new Request([
+            'updates' => [['id' => 5, 'eventTitle' => 'Dentist (moved)']],
+        ]));
+
+        $this->assertSame(['id' => 5, 'description' => 'Dentist (moved)', 'allDay' => null], $this->edits[0]);
+    }
+
+    private function calendar(?\Closure $plan, array $more = []): Calendar
+    {
+        return $this->make(Calendar::class, $more + [
+            'planInFreeTime' => function (array $items, $from, $until = null, bool $keepOrder = false) use ($plan) {
+                $this->planned[] = ['items' => $items, 'keepOrder' => $keepOrder];
+
+                return $plan($items);
+            },
+            'editEvent' => function (array $values) {
+                $this->edits[] = $values;
+
+                return true;
+            },
+        ]);
+    }
+}
