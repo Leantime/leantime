@@ -37,6 +37,9 @@ class BulkNotificationsTest extends TestCase
     /** @var array<int, array<int, int>> Person => to-dos the last notice recorded. */
     private array $recordedFor = [];
 
+    /** @var array<int, int> People who can't open the projects. */
+    private array $outsiders = [];
+
     private function bulk(string $actor = 'Ada', ?string $projectName = null): BulkNotifications
     {
         $this->sent = [];
@@ -49,6 +52,7 @@ class BulkNotificationsTest extends TestCase
                     $this->sent[] = $notification;
                 },
                 'getProjectName' => fn ($id) => $projectName ?? 'Project '.$id,
+                'withProjectAccess' => fn (array $userIds, int $projectId) => array_values(array_diff(array_unique($userIds), $this->outsiders)),
             ]),
             $this->make(TicketRepository::class, [
                 // 3 new, 4 in progress, 5 "Don't report", 0 done, -1 archived (DONE type).
@@ -188,6 +192,25 @@ class BulkNotificationsTest extends TestCase
             [8, 'email_notifications.import_mentioned|Ada|3|Project 9', 9],
             [9, 'email_notifications.import_mentioned_one|Ada|1|Project 9', 9],
         ], $this->mentionNotices, 'one notice per person, counting every to-do that mentions them');
+    }
+
+    public function test_people_mentioned_who_cant_open_the_project_hear_nothing_about_it(): void
+    {
+        $bulk = $this->bulk();
+        // Person 10 isn't on this private project's team.
+        $this->outsiders = [10];
+        $mention = fn (int $userId) => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
+
+        $bulk->hold(function () use ($mention) {
+            BulkNotifications::record($this->saved(1, 3, extra: ['description' => $mention(8).$mention(10)]));
+        });
+
+        $summary = $this->sent[0];
+        $this->assertNotContains(10, $summary->entity['collaborators'], 'the summary names the project: not for them');
+        $this->assertNotContains(10, $summary->involvedUserIds);
+        $this->assertContains(8, $summary->entity['collaborators']);
+        $this->assertSame([[8, 'email_notifications.import_mentioned_one|Ada|1|Project 9', 9]], $this->mentionNotices, 'and no mention notice');
+        $this->outsiders = [];
     }
 
     public function test_a_mention_counts_only_in_the_project_the_item_ends_in(): void
