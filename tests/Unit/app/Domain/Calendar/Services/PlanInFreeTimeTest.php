@@ -38,9 +38,13 @@ class PlanInFreeTimeTest extends TestCase
         session(['userdata.id' => 1, 'usersettings.timezone' => 'America/Los_Angeles']);
         app()->forgetInstance(DateTimeHelper::class);
 
+        // The calendar shows the person's to-dos with a time box (editFrom/editTo).
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => fn () => [],
-            'getScheduledTasks' => fn () => ['totalTasks' => $this->scheduledTasks, 'doneTasks' => []],
+            'getOpenUserTicketsThisWeekAndLater' => fn () => ['thisWeek' => ['tickets' => $this->scheduledTasks]],
+            'getStatusLabels' => fn () => [],
+            'getScheduledTasks' => function () {
+                throw new \LogicException('Scheduled to-dos come from the calendar; they are not fetched twice.');
+            },
         ]));
     }
 
@@ -82,7 +86,10 @@ class PlanInFreeTimeTest extends TestCase
     public function test_busy_time_is_skipped_without_changing_the_order(): void
     {
         $this->events = [['id' => 9, 'userId' => 1, 'dateFrom' => '2026-12-12 18:00:00', 'dateTo' => '2026-12-12 19:00:00', 'allDay' => 'false', 'description' => 'Call']]; // 10:00-11:00
-        $this->scheduledTasks = [['editFrom' => '2026-12-12 21:00:00', 'editTo' => '2026-12-12 21:30:00']]; // 13:00-13:30
+        $this->scheduledTasks = [[
+            'id' => 21, 'headline' => 'Pick up paint', 'description' => '', 'projectId' => 3, 'status' => 3, 'dateToFinish' => '',
+            'editFrom' => '2026-12-12 21:00:00', 'editTo' => '2026-12-12 21:30:00', // 13:00-13:30
+        ]];
 
         $plan = $this->service()->planInFreeTime($this->steps([30, 90, 30, 60]), self::DAY.'T09:00:00-08:00', keepOrder: true);
 

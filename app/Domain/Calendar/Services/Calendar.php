@@ -863,7 +863,7 @@ class Calendar extends BaseService
      * day with every step after it. Without it the items are independent (a day plan): higher
      * priority first, then longer first, each in the first free slot it fits.
      *
-     * Busy time is the user's calendar (events, scheduled to-dos) in that window.
+     * Busy time is the user's calendar in that window: their events and their to-dos' time boxes.
      *
      * @param  array<int, array<string, mixed>>  $items  Each with 'duration' in minutes (default 30) and, without
      *                                                   $keepOrder, an optional 'priority' (higher first, default 3).
@@ -982,7 +982,7 @@ class Calendar extends BaseService
 
     /**
      * The authenticated user's free time between $start and $end (same day): the gaps between
-     * their calendar entries and scheduled to-dos, sorted.
+     * the entries on their calendar (events and to-do time boxes), sorted.
      *
      * @return array<int, array{start: CarbonImmutable, end: CarbonImmutable}>
      */
@@ -992,18 +992,13 @@ class Calendar extends BaseService
         $dayTo = $start->endOfDay();
         $busy = [];
 
+        // The person's calendar: their events and their to-dos' time boxes (getCalendar() includes
+        // both), so scheduled to-dos aren't fetched a second time.
         foreach ($this->getMyCalendar($dayFrom, $dayTo) as $entry) {
             try {
                 $busy[] = ['start' => dtHelper()->parseDbDateTime($entry['dateFrom'] ?? ''), 'end' => dtHelper()->parseDbDateTime($entry['dateTo'] ?? '')];
             } catch (\Exception) {
                 continue;
-            }
-        }
-
-        $tasks = app()->make(Tickets::class)->getScheduledTasks($dayFrom, $dayTo, $this->currentUserId());
-        foreach ($tasks['totalTasks'] ?? [] as $task) {
-            if (! empty($task['editFrom']) && ! empty($task['editTo'])) {
-                $busy[] = ['start' => dtHelper()->parseDbDateTime($task['editFrom']), 'end' => dtHelper()->parseDbDateTime($task['editTo'])];
             }
         }
 
