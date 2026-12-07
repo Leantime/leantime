@@ -289,7 +289,23 @@ class AssigneeTeamCheckTest extends TestCase
 
         // The form, dashboard and app keep getting true/false from upsertSubtask().
         $this->assertTrue($service->upsertSubtask(['headline' => 'Second coat', 'subtaskId' => 'new'], 5));
+        $this->assertFalse($service->upsertSubtask(['headline' => ' ', 'subtaskId' => 'new'], 5));
         $this->assertCount(3, $this->adds);
+    }
+
+    public function test_add_subtask_refuses_a_missing_headline_and_malformed_assignee_ids(): void
+    {
+        $service = $this->buildService();
+
+        foreach ([['editorId' => 1], ['headline' => ''], ['headline' => 'Paint', 'editorId' => 1.5], ['headline' => 'Paint', 'editorId' => true], ['headline' => 'Paint', 'editorId' => '01']] as $values) {
+            try {
+                $service->addSubtask(5, $values);
+                $this->fail('Expected '.json_encode($values).' to be refused.');
+            } catch (ValidationException) {
+            }
+        }
+
+        $this->assertSame([], $this->adds);
     }
 
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void

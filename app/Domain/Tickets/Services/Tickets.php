@@ -4873,6 +4873,11 @@ class Tickets extends BaseService
 
         $subtaskId = $values['subtaskId'] ?? 'new';
         if ($subtaskId === 'new' || $subtaskId === '') {
+            // The form shows its "couldn't save" message instead of creating a nameless subtask.
+            if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
+                return false;
+            }
+
             return $this->addSubtask($parentTicketId, $values) !== false;
         }
 
@@ -4963,6 +4968,7 @@ class Tickets extends BaseService
      *
      * @throws AuthorizationException When the caller may not create in the parent's project.
      * @throws AssigneeCannotSeeProjectException When editorId isn't on the project team.
+     * @throws ValidationException When the headline is missing or editorId isn't a user id.
      *
      * @api
      */
@@ -4977,12 +4983,19 @@ class Tickets extends BaseService
         $parentProjectId = (int) $parentTicket->projectId;
         $this->authorize(TicketsPermissions::CREATE, $parentProjectId);
 
+        if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
+            $message = 'A subtask needs a headline.';
+
+            throw new ValidationException(['headline' => [$message]], $message);
+        }
+
         $row = $this->subtaskRow($values, $parentTicket, isNew: true);
 
-        $editorId = $values['editorId'] ?? null;
-        if ($editorId !== null && $editorId !== '' && (int) $editorId !== (int) session('userdata.id')) {
+        // Malformed ids (1.5, true, "01") are refused, as in quick add, before the team check.
+        $editorId = $this->userIdOrFail('editorId', $values['editorId'] ?? null);
+        if ($editorId > 0 && $editorId !== (int) session('userdata.id')) {
             $this->assertAssigneesCanSeeProject($parentProjectId, $editorId, []);
-            $row['editorId'] = (int) $editorId;
+            $row['editorId'] = $editorId;
         }
 
         $row['status'] ??= $this->defaultNewStatus($parentProjectId);
