@@ -55,7 +55,7 @@ class BulkAddTasksTool extends Tool
     {
         return [
             'tasks' => $schema->array()->items($schema->object())
-                ->description('Array of task objects. Each must contain headline and projectId.')
+                ->description('Array of task objects. Each must contain headline and projectId, and can set description, editorId, dateToFinish, status, sprint, editFrom, editTo, milestone, priority (1 Critical to 5 Lowest) and tags (separated by commas).')
                 ->required(),
         ];
     }
@@ -86,6 +86,8 @@ class BulkAddTasksTool extends Tool
                     'editFrom' => $taskData['editFrom'] ?? null,
                     'editTo' => $taskData['editTo'] ?? null,
                     'milestone' => $taskData['milestone'] ?? null,
+                    'priority' => $taskData['priority'] ?? null,
+                    'tags' => $taskData['tags'] ?? null,
                     'type' => 'task',
                 ];
 

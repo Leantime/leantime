@@ -260,6 +260,24 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertSame([2, 1], $this->updates[0]['collaborators']);
     }
 
+    /**
+     * Quick add (JSON-RPC, MCP addTask/bulkAddTasks) used to drop the tags it was given.
+     */
+    public function test_quick_add_saves_priority_and_tags(): void
+    {
+        $service = $this->buildService();
+
+        $service->quickAddTicket(['headline' => 'Book the venue', 'projectId' => 7, 'priority' => 2, 'tags' => ' party, <b>venue</b>,,']);
+        $service->quickAddTicket(['headline' => 'Pay rent', 'projectId' => 7, 'tags' => ['bills', ' monthly ']]);
+        $service->quickAddTicket(['headline' => 'No extras', 'projectId' => 7]);
+
+        $this->assertSame(2, $this->adds[0]['priority']);
+        $this->assertSame('party,venue', $this->adds[0]['tags']);
+        $this->assertSame('bills,monthly', $this->adds[1]['tags']);
+        $this->assertSame('', $this->adds[2]['priority']);
+        $this->assertSame('', $this->adds[2]['tags']);
+    }
+
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void
     {
         $service = $this->buildService();

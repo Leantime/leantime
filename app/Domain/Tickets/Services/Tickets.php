@@ -2143,6 +2143,22 @@ class Tickets extends BaseService
     }
 
     /**
+     * Tags as the comma-separated string the ticket stores: a list or a comma string,
+     * trimmed, without markup or empty entries.
+     *
+     * @param  string|array<int, string>|null  $tags
+     */
+    private function tagList(string|array|null $tags): string
+    {
+        $tags = is_array($tags) ? $tags : explode(',', (string) $tags);
+
+        return implode(',', array_values(array_filter(
+            array_map(fn ($tag) => trim(strip_tags((string) $tag)), $tags),
+            fn (string $tag) => $tag !== ''
+        )));
+    }
+
+    /**
      * Adds a new ticket quickly based on the provided parameters.
      *
      * @param  array  $params  An associative array of ticket details which may include:
@@ -2157,6 +2173,8 @@ class Tickets extends BaseService
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
      *                         - milestone (int)          : The ID of the associated milestone.
+     *                         - priority (int)           : 1 (Critical) to 5 (Lowest).
+     *                         - tags (string|array)      : Tags, as a comma-separated string or a list.
      * @return array|bool Returns an array with ticket details if successful or false on failure.
      *                    If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
@@ -2193,7 +2211,7 @@ class Tickets extends BaseService
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
-            'tags' => '',
+            'tags' => $this->tagList($params['tags'] ?? null),
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
             'milestoneid' => isset($params['milestone']) ? (int) $params['milestone'] : '',

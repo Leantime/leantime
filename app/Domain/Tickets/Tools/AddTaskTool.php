@@ -76,6 +76,10 @@ class AddTaskTool extends Tool
                 ->description('Scheduled end date in ISO8601 format.'),
             'milestone' => $schema->integer()
                 ->description('Milestone ID.'),
+            'priority' => $schema->integer()
+                ->description('Priority: 1 Critical, 2 High, 3 Medium, 4 Low, 5 Lowest.'),
+            'tags' => $schema->string()
+                ->description('Tags, separated by commas. Example: "groceries,party".'),
         ];
     }
 
@@ -98,6 +102,8 @@ class AddTaskTool extends Tool
             'editFrom' => ($arguments['editFrom'] ?? null),
             'editTo' => ($arguments['editTo'] ?? null),
             'milestone' => ($arguments['milestone'] ?? null),
+            'priority' => ($arguments['priority'] ?? null),
+            'tags' => ($arguments['tags'] ?? null),
             'type' => 'task',
         ];
 
