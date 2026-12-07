@@ -56,11 +56,17 @@ class GetClientsTool extends Tool
             return Response::text('There are no clients yet.');
         }
 
-        return Response::text(Str::toMarkdown(array_map(fn (array $client) => [
-            'id' => (int) $client['id'],
-            'name' => Str::sanitizeForLLM((string) ($client['name'] ?? '')),
-            'website' => Str::sanitizeForLLM((string) ($client['internet'] ?? '')),
-            'projects' => (int) ($client['numberOfProjects'] ?? 0),
-        ], $clients)));
+        // One labelled record per client (as getAllProjects does), so the id is clearly the id.
+        $response = "## Clients\n";
+        foreach ($clients as $client) {
+            $response .= Str::toMarkdown([
+                'id' => (int) $client['id'],
+                'name' => Str::sanitizeForLLM((string) ($client['name'] ?? '')),
+                'website' => Str::sanitizeForLLM((string) ($client['internet'] ?? '')),
+                'projects' => (int) ($client['numberOfProjects'] ?? 0),
+            ])."\n\n";
+        }
+
+        return Response::text($response);
     }
 }

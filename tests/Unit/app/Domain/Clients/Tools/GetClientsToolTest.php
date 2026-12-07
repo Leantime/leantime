@@ -26,9 +26,10 @@ class GetClientsToolTest extends TestCase
 
         $text = (string) (new GetClientsTool($clients))->handle(new Request([]))->content();
 
-        $this->assertStringContainsString('Acme', $text);
-        $this->assertStringContainsString('Riverside Bakery', $text);
-        $this->assertMatchesRegularExpression('/\b7\b/', $text);
+        // Each client is a labelled record: the id can't be mistaken for the project count.
+        $this->assertMatchesRegularExpression('/id\W+1\b.*?name\W+Acme.*?projects\W+4\b/si', $text);
+        $this->assertMatchesRegularExpression('/id\W+7\b.*?name\W+Riverside Bakery.*?projects\W+0\b/si', $text);
+        $this->assertStringNotContainsString('**1:**', $text);
     }
 
     public function test_says_so_when_there_are_no_clients(): void
