@@ -129,7 +129,9 @@ class ComingUpPanelTest extends TestCase
         $assigned = $this->openPanel(['summaryTime' => '07:30']);
 
         $this->assertSame('notifications.comingUp', $assigned['__response']->getContent());
-        $this->assertTrue(view()->exists('notifications::comingUp'), 'the panel names a view that exists');
+        // notifications.comingUp is app/Domain/Notifications/Templates/comingUp.blade.php. Checked on
+        // disk: resolving it through view() reads the enabled plugins from the database.
+        $this->assertFileExists(APP_ROOT.'/app/Domain/Notifications/Templates/comingUp.blade.php', 'the panel names a view that exists');
         $this->assertSame(0, $assigned['__limit'], 'all of it, not the top 5');
         $this->assertTrue($assigned['summaryOn']);
         $this->assertSame('07:30', $assigned['summaryTime'], '24-hour format');
