@@ -110,6 +110,7 @@ class Install
         30535,
         30536,
         30537,
+        30538,
     ];
 
     /**
@@ -3789,6 +3790,47 @@ class Install
             Log::error('Migration 30537: '.$e->getMessage());
 
             return ['Migration 30537 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30538 — an index on zp_tickethistory (userId, changeType, dateModified).
+     *
+     * The closed to-dos rule ({@see \Leantime\Domain\Tickets\Services\Tickets::closedTicketsBetween()})
+     * looks up the to-dos whose status a person changed in a period. The existing history indexes
+     * start with ticketId, so without this one that lookup scans the history table, once per
+     * person for every weekly summary. Fresh installs get it from
+     * {@see \Leantime\Domain\Install\Services\SchemaBuilder}.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30538(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+            $indexName = 'idx_tickethistory_userId_changeType_dateModified';
+
+            if (! $schema->hasTable('zp_tickethistory')) {
+                Log::info('Migration 30538 skipped: zp_tickethistory table missing (partial install?)');
+
+                return true;
+            }
+
+            // Checked by columns: index names come back lower-cased on some drivers.
+            $columns = ['userId', 'changeType', 'dateModified'];
+            if (! $schema->hasIndex('zp_tickethistory', $columns)) {
+                $schema->table('zp_tickethistory', function (Blueprint $table) use ($columns, $indexName): void {
+                    $table->index($columns, $indexName);
+                });
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30538: '.$e->getMessage());
+
+            return ['Migration 30538 failed: '.$e->getMessage()];
         }
 
         return true;

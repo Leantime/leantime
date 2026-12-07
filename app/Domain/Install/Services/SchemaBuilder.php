@@ -460,6 +460,8 @@ class SchemaBuilder
             $table->dateTime('dateModified')->nullable();
 
             $table->index(['ticketId'], 'idx_tickethistory_ticketId');
+            // "Which to-dos did this person change the status of, and when" (the closed to-dos rule).
+            $table->index(['userId', 'changeType', 'dateModified'], 'idx_tickethistory_userId_changeType_dateModified');
         });
     }
 
