@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Calendar\Services;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Core\Support\OutboundHttpClient;
@@ -38,13 +39,9 @@ class PlanInFreeTimeTest extends TestCase
         session(['userdata.id' => 1, 'usersettings.timezone' => 'America/Los_Angeles']);
         app()->forgetInstance(DateTimeHelper::class);
 
-        // The calendar shows the person's to-dos with a time box (editFrom/editTo).
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => fn () => ['thisWeek' => ['tickets' => $this->scheduledTasks]],
-            'getStatusLabels' => fn () => [],
-            'getScheduledTasks' => function () {
-                throw new \LogicException('Scheduled to-dos come from the calendar; they are not fetched twice.');
-            },
+            'getOpenUserTicketsThisWeekAndLater' => fn () => [],
+            'getScheduledTasks' => fn () => ['totalTasks' => $this->scheduledTasks, 'doneTasks' => []],
         ]));
     }
 
@@ -86,10 +83,7 @@ class PlanInFreeTimeTest extends TestCase
     public function test_busy_time_is_skipped_without_changing_the_order(): void
     {
         $this->events = [['id' => 9, 'userId' => 1, 'dateFrom' => '2026-12-12 18:00:00', 'dateTo' => '2026-12-12 19:00:00', 'allDay' => 'false', 'description' => 'Call']]; // 10:00-11:00
-        $this->scheduledTasks = [[
-            'id' => 21, 'headline' => 'Pick up paint', 'description' => '', 'projectId' => 3, 'status' => 3, 'dateToFinish' => '',
-            'editFrom' => '2026-12-12 21:00:00', 'editTo' => '2026-12-12 21:30:00', // 13:00-13:30
-        ]];
+        $this->scheduledTasks = [['editFrom' => '2026-12-12 21:00:00', 'editTo' => '2026-12-12 21:30:00']]; // 13:00-13:30
 
         $plan = $this->service()->planInFreeTime($this->steps([30, 90, 30, 60]), self::DAY.'T09:00:00-08:00', keepOrder: true);
 
@@ -134,6 +128,30 @@ class PlanInFreeTimeTest extends TestCase
             [2, '10:00', '12:00'],
             [1, '12:00', '12:30'],
         ], $this->times($plan['scheduled']));
+    }
+
+    public function test_durations_must_be_at_least_a_minute(): void
+    {
+        foreach ([-60, 0, 'an hour'] as $duration) {
+            try {
+                $this->service()->planInFreeTime([['id' => 1, 'duration' => 30], ['id' => 2, 'duration' => $duration]], self::DAY.'T09:00:00-08:00', keepOrder: true);
+                $this->fail('Expected duration '.var_export($duration, true).' to be refused.');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('item 2', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_the_planned_times_replace_any_the_item_came_with(): void
+    {
+        $plan = $this->service()->planInFreeTime(
+            [['id' => 1, 'duration' => 60, 'dateFrom' => '2026-12-01T06:00:00-08:00', 'dateTo' => '2026-12-01T07:00:00-08:00']],
+            self::DAY.'T09:00:00-08:00',
+            keepOrder: true
+        );
+
+        $this->assertSame([[1, '09:00', '10:00']], $this->times($plan['scheduled']));
+        $this->assertStringStartsWith(self::DAY, $plan['scheduled'][0]['dateFrom']);
     }
 
     /**

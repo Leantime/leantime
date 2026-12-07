@@ -11,6 +11,7 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Core\Exceptions\NotFoundException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\OutboundHttpClient;
 use Leantime\Domain\Calendar\Events\CalendarConnected;
@@ -290,6 +291,11 @@ class Calendar extends BaseService
                 if (! array_key_exists($field, $values) || $values[$field] === null) {
                     $values[$field] = $row[$field] ?? '';
                 }
+            }
+
+            // A partial update can move the start past the stored end (or the end before the start).
+            if ($values['dateFrom'] !== '' && $values['dateTo'] !== '' && strcmp((string) $values['dateTo'], (string) $values['dateFrom']) < 0) {
+                return false;
             }
 
             if ($values['description'] !== '') {
@@ -863,7 +869,7 @@ class Calendar extends BaseService
      * day with every step after it. Without it the items are independent (a day plan): higher
      * priority first, then longer first, each in the first free slot it fits.
      *
-     * Busy time is the user's calendar in that window: their events and their to-dos' time boxes.
+     * Busy time is the user's calendar (events, scheduled to-dos) in that window.
      *
      * @param  array<int, array<string, mixed>>  $items  Each with 'duration' in minutes (default 30) and, without
      *                                                   $keepOrder, an optional 'priority' (higher first, default 3).
@@ -891,6 +897,16 @@ class Calendar extends BaseService
         $until = is_string($until) && $until !== '' ? dtHelper()->parseUserDateTime($until) : ($until instanceof CarbonImmutable ? $until : $from->addDays(7));
 
         $pending = array_values($items);
+
+        // A zero, negative or non-numeric duration would move a slot or the cursor backwards.
+        $invalid = array_keys(array_filter($pending, fn ($item) => ! is_array($item)
+            || (array_key_exists('duration', $item) && (! is_numeric($item['duration']) || (int) $item['duration'] <= 0))));
+        if ($invalid !== []) {
+            $message = 'Each item needs a duration of at least 1 minute (item '.implode(', ', array_map(fn (int $i) => $i + 1, $invalid)).').';
+
+            throw new ValidationException(['duration' => [$message]], $message);
+        }
+
         if (! $keepOrder) {
             // Stable sort: equal items keep their given order.
             usort($pending, fn (array $a, array $b) => [(int) ($b['priority'] ?? 3), (int) ($b['duration'] ?? 30)] <=> [(int) ($a['priority'] ?? 3), (int) ($a['duration'] ?? 30)]);
@@ -933,7 +949,8 @@ class Calendar extends BaseService
                     }
 
                     $cursor = $placed->addMinutes($minutes);
-                    $scheduled[] = array_shift($pending) + ['dateFrom' => $placed->toIso8601String(), 'dateTo' => $cursor->toIso8601String()];
+                    // The planned times win over any dateFrom/dateTo the item came with.
+                    $scheduled[] = ['dateFrom' => $placed->toIso8601String(), 'dateTo' => $cursor->toIso8601String()] + array_shift($pending);
                 }
 
                 continue;
@@ -947,7 +964,7 @@ class Calendar extends BaseService
                 foreach ($slots as $key => $slot) {
                     if ($slot['end']->getTimestamp() - $slot['start']->getTimestamp() >= $minutes * 60) {
                         $end = $slot['start']->addMinutes($minutes);
-                        $scheduled[] = $item + ['dateFrom' => $slot['start']->toIso8601String(), 'dateTo' => $end->toIso8601String()];
+                        $scheduled[] = ['dateFrom' => $slot['start']->toIso8601String(), 'dateTo' => $end->toIso8601String()] + $item;
                         $slots[$key]['start'] = $end;
 
                         // Leftovers under 15 minutes aren't worth offering.
@@ -982,7 +999,7 @@ class Calendar extends BaseService
 
     /**
      * The authenticated user's free time between $start and $end (same day): the gaps between
-     * the entries on their calendar (events and to-do time boxes), sorted.
+     * their calendar entries and scheduled to-dos, sorted.
      *
      * @return array<int, array{start: CarbonImmutable, end: CarbonImmutable}>
      */
@@ -992,13 +1009,20 @@ class Calendar extends BaseService
         $dayTo = $start->endOfDay();
         $busy = [];
 
-        // The person's calendar: their events and their to-dos' time boxes (getCalendar() includes
-        // both), so scheduled to-dos aren't fetched a second time.
         foreach ($this->getMyCalendar($dayFrom, $dayTo) as $entry) {
             try {
                 $busy[] = ['start' => dtHelper()->parseDbDateTime($entry['dateFrom'] ?? ''), 'end' => dtHelper()->parseDbDateTime($entry['dateTo'] ?? '')];
             } catch (\Exception) {
                 continue;
+            }
+        }
+
+        // Scheduled to-dos are read on their own too: the calendar feed leaves out a time box that
+        // crosses midnight or whose to-do is due outside this day. Overlaps merge below.
+        $tasks = app()->make(Tickets::class)->getScheduledTasks($dayFrom, $dayTo, $this->currentUserId());
+        foreach ($tasks['totalTasks'] ?? [] as $task) {
+            if (! empty($task['editFrom']) && ! empty($task['editTo'])) {
+                $busy[] = ['start' => dtHelper()->parseDbDateTime($task['editFrom']), 'end' => dtHelper()->parseDbDateTime($task['editTo'])];
             }
         }
 

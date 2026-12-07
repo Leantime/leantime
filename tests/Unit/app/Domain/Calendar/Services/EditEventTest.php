@@ -61,11 +61,18 @@ class EditEventTest extends TestCase
 
     public function test_fields_left_out_keep_their_stored_value(): void
     {
-        $this->service()->editEvent(['id' => 5, 'allDay' => null, 'dateFrom' => '2026-12-14 09:00:00']);
+        $this->service()->editEvent(['id' => 5, 'allDay' => null, 'dateFrom' => '2026-12-12 17:30:00']);
 
         $this->assertSame('Dentist', $this->saved[0]['description']);
-        $this->assertSame('2026-12-14 09:00:00', $this->saved[0]['dateFrom']);
+        $this->assertSame('2026-12-12 17:30:00', $this->saved[0]['dateFrom']);
         $this->assertSame('2026-12-12 18:00:00', $this->saved[0]['dateTo'], 'a stored date is kept as stored, not converted again');
+    }
+
+    public function test_an_end_before_the_start_is_refused(): void
+    {
+        // Stored: 17:00-18:00. Moving only the start past the stored end would reverse it.
+        $this->assertFalse($this->service()->editEvent(['id' => 5, 'allDay' => null, 'dateFrom' => '2026-12-12 19:00:00']));
+        $this->assertSame([], $this->saved);
     }
 
     private function service(): Calendar
