@@ -144,13 +144,8 @@ class NotificationsServiceTest extends TestCase
                 // Some installs store the status in upper case.
                 8 => ['id' => 8, 'status' => 'A', 'username' => 'eve@example.com'],
                 9 => ['id' => 9, 'status' => 'i', 'username' => 'gone@example.com'],
-                10 => ['id' => 10, 'status' => 'a', 'username' => 'outside@example.com'],
                 default => false,
             },
-        ]);
-        // Person 10 can't open project 9.
-        $projects = $this->make(\Leantime\Domain\Projects\Repositories\Projects::class, [
-            'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $userId !== 10,
         ]);
         app()->instance(\Leantime\Core\Mailer::class, $this->make(\Leantime\Core\Mailer::class, [
             'setContext' => fn () => null,
@@ -162,13 +157,12 @@ class NotificationsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service = new Notifications($repository, $users, $this->make(LanguageCore::class, ['__' => fn ($key) => $key]), $projects);
+        $service = new Notifications($repository, $users, $this->make(LanguageCore::class, ['__' => fn ($key) => $key]));
 
         $service->notifyBatchMention(8, 'Ada mentioned you in 3 imported to-dos in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [21, 22, 23]);
         $service->notifyBatchMention(9, 'Ada mentioned you in 1 imported to-do in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [24]);
-        $service->notifyBatchMention(10, 'Ada mentioned you in 1 imported to-do in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [25]);
 
-        $this->assertCount(4, $added, 'only active people who can open the project: the notice and a record per to-do');
+        $this->assertCount(4, $added, 'only active people: the notice and a record per to-do');
         $this->assertSame([8, 'mention', 'tickets', null, '0'], [$added[0]['userId'], $added[0]['type'], $added[0]['module'], $added[0]['moduleId'], $added[0]['read']]);
         $this->assertSame('Ada mentioned you in 3 imported to-dos in Website.', $added[0]['message']);
         $records = array_slice($added, 1);

@@ -12,7 +12,6 @@ use Leantime\Core\Support\NameSanitizer;
 use Leantime\Domain\Notifications\Events\PushDeviceRegistered;
 use Leantime\Domain\Notifications\Events\UserMentioned;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationRepository;
-use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reminders\Services\ReminderNotifier;
 use Leantime\Domain\Reminders\Services\ReminderSettings;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -29,15 +28,15 @@ class Notifications
     private LanguageCore $language;
 
     /**
-     * @param  ProjectRepository|null  $projectRepository  Who can open a project (batch mentions); resolved when needed.
+     * __construct - get database connection
+     *
      *
      * @api
      */
     public function __construct(
         NotificationRepository $notificationsRepo,
         UserRepository $userRepository,
-        LanguageCore $language,
-        private ?ProjectRepository $projectRepository = null,
+        LanguageCore $language
     ) {
         $this->notificationsRepo = $notificationsRepo;
         $this->userRepository = $userRepository;
@@ -396,7 +395,7 @@ class Notifications
     /**
      * Tells one person they were mentioned in several to-dos at once (an import, or a batch an
      * assistant added): one inbox notification, one email and the mention event, instead of
-     * one per to-do. Only active people who can open the project are told. The message says how many ("Ada mentioned you in 3 imported to-dos in
+     * one per to-do. The message says how many ("Ada mentioned you in 3 imported to-dos in
      * Website Redesign") and the link opens the project.
      *
      * @param  int  $userId  The mentioned person.
@@ -412,13 +411,6 @@ class Notifications
         $user = $this->userRepository->getUser($userId);
         // Only active people, like the summary's own recipients.
         if (! is_array($user) || strtolower((string) ($user['status'] ?? '')) !== 'a') {
-            return;
-        }
-
-        // Only people who can open the project: the notice names it and how many to-dos it got,
-        // and its records would say they were told about to-dos they can't see.
-        $this->projectRepository ??= app()->make(ProjectRepository::class);
-        if (! $this->projectRepository->isUserAssignedToProject($userId, $projectId)) {
             return;
         }
 
