@@ -3655,9 +3655,9 @@ class Tickets extends BaseService
      *
      * @param  int|null  $requestorId  Whose project access applies; null for the signed-in user's.
      */
-    private function doneTickets(?int $userId, ?int $project, ?int $requestorId = null): array
+    private function doneTickets(?int $userId, ?int $project, ?int $requestorId = null, ?array $ticketIds = null): array
     {
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, requestorId: $requestorId);
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, requestorId: $requestorId, ticketIds: $ticketIds);
 
         $ticketArray = [];
         if (is_array($tickets)) {
@@ -3724,9 +3724,10 @@ class Tickets extends BaseService
      * ticket completed more than once in the range is included once, keyed to
      * its latest completion (events are newest-first).
      *
-     * "The user's" tasks: a task assigned to the user counts whoever closed it; a task the user
-     * only collaborates on counts only when the user closed it. Without this, every collaborator
-     * task a teammate finished showed up in the user's own "done" count.
+     * "The user's" tasks: a task assigned to the user counts whoever closed it; any other task
+     * (one they collaborate on, someone else's, or unassigned) counts when the user closed it.
+     * So a teammate finishing a shared task doesn't land in the user's own "done" count, and an
+     * unassigned task the user finished does.
      *
      * Dates are days in the user's timezone; they are converted to the UTC span they cover
      * before matching history timestamps.
@@ -3777,8 +3778,8 @@ class Tickets extends BaseService
      * The person's to-dos closed between two UTC times, newest first, each with `dateClosed` (its
      * latest completion in the range) and `closedBy` (the user id who closed it). The rule behind
      * {@see getMyClosedTicketsForRange()}: the to-do is DONE now and was moved to that status in
-     * the range; a to-do assigned to the person counts whoever closed it, one they only
-     * collaborate on counts when they closed it.
+     * the range; a to-do assigned to the person counts whoever closed it, any other one (shared,
+     * someone else's or unassigned) counts when they closed it.
      *
      * Not exposed over JSON-RPC (no @api): it takes any user id and doesn't check permissions.
      * Callers without a session (the weekly summary) pass $withTheirAccess, so the person's own
@@ -3788,22 +3789,28 @@ class Tickets extends BaseService
      */
     public function closedTicketsBetween(int $userId, CarbonImmutable $fromUtc, CarbonImmutable $toUtc, bool $withTheirAccess = false): array
     {
-        // Candidates: the user's currently-DONE tickets (statusType resolved).
-        $doneTickets = $this->doneTickets($userId, null, $withTheirAccess ? $userId : null);
-        if (empty($doneTickets)) {
+        $from = $fromUtc->utc()->format('Y-m-d H:i:s');
+        $to = $toUtc->utc()->format('Y-m-d H:i:s');
+        $requestorId = $withTheirAccess ? $userId : null;
+
+        // Candidates, currently DONE (statusType resolved) and in projects the requestor can see:
+        // the user's own and shared tickets, plus any ticket whose status the user changed in the
+        // range (an unassigned one they finished, say).
+        $byId = [];
+        foreach ($this->doneTickets($userId, null, $requestorId) as $ticket) {
+            $byId[$ticket['id']] = $ticket;
+        }
+        $changedByUser = array_values(array_diff($this->ticketRepository->getTicketIdsWithStatusChangesByUser($userId, $from, $to), array_keys($byId)));
+        if ($changedByUser !== []) {
+            foreach ($this->doneTickets(null, null, $requestorId, $changedByUser) as $ticket) {
+                $byId[$ticket['id']] = $ticket;
+            }
+        }
+        if ($byId === []) {
             return [];
         }
 
-        $byId = [];
-        foreach ($doneTickets as $ticket) {
-            $byId[$ticket['id']] = $ticket;
-        }
-
-        $events = $this->ticketRepository->getStatusChangeEvents(
-            array_keys($byId),
-            $fromUtc->utc()->format('Y-m-d H:i:s'),
-            $toUtc->utc()->format('Y-m-d H:i:s')
-        );
+        $events = $this->ticketRepository->getStatusChangeEvents(array_keys($byId), $from, $to);
 
         $closed = [];
         foreach ($events as $event) {
@@ -3813,8 +3820,8 @@ class Tickets extends BaseService
                 continue;
             }
 
-            // Candidates include tasks the user only collaborates on. Those count when the user
-            // closed them; a task assigned to the user counts whoever closed it.
+            // A task assigned to the user counts whoever closed it; any other task counts when
+            // the user closed it.
             $closedByUser = (int) $event['userId'] === $userId;
             $assignedToUser = (int) ($ticket['editorId'] ?? 0) === $userId;
             if (! $closedByUser && ! $assignedToUser) {

@@ -1206,6 +1206,7 @@ class TicketsServiceTest extends TestCase
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
                 3 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [],
             'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo) {
                 $capturedFrom = $from;
                 $capturedTo = $to;
@@ -1234,8 +1235,8 @@ class TicketsServiceTest extends TestCase
     }
 
     /**
-     * getMyClosedTicketsForRange: a task the user only collaborates on counts only when the user
-     * closed it; a task assigned to the user counts whoever closed it.
+     * getMyClosedTicketsForRange: a task assigned to the user counts whoever closed it; any other
+     * task (shared or unassigned) counts only when the user closed it.
      */
     public function test_closed_tickets_range_skips_collaborator_tasks_closed_by_someone_else(): void
     {
@@ -1253,6 +1254,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [],
             'getStatusChangeEvents' => fn (...$args) => [
                 ['ticketId' => 10, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 12:00:00'],
                 ['ticketId' => 20, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 11:00:00'],
@@ -1267,6 +1269,46 @@ class TicketsServiceTest extends TestCase
     }
 
     /**
+     * getMyClosedTicketsForRange: an unassigned task the user closed counts, even though it isn't
+     * theirs or shared with them. It is loaded by id through the same access-scoped query.
+     */
+    public function test_closed_tickets_range_counts_an_unassigned_task_the_user_closed(): void
+    {
+        $this->useUserTimezone('UTC');
+
+        $queries = [];
+        $ticketRepository = $this->make(TicketRepository::class, [
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries) {
+                $queries[] = [$userId, $ticketIds];
+
+                return $ticketIds === null
+                    ? [['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1]]
+                    : [
+                        // Unassigned, closed by the user.
+                        ['id' => 40, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => ''],
+                        // Someone else's, the user changed it but a teammate closed it.
+                        ['id' => 50, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 7],
+                    ];
+            },
+            'getStateLabels' => fn (...$args) => [
+                0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
+            ],
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [30, 40, 50],
+            'getStatusChangeEvents' => fn (...$args) => [
+                ['ticketId' => 50, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 12:00:00'],
+                ['ticketId' => 40, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 11:00:00'],
+                ['ticketId' => 30, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 10:00:00'],
+            ],
+        ]);
+
+        $service = $this->buildServiceWithTicketRepository($ticketRepository);
+        $result = $service->getMyClosedTicketsForRange(1, '2026-07-10', '2026-07-10');
+
+        $this->assertSame([40, 30], array_column($result, 'id'));
+        $this->assertSame([[1, null], [null, [40, 50]]], $queries, 'the extra ids are loaded through the access-scoped query, without the ones already found');
+    }
+
+    /**
      * closedTicketsBetween: the scheduler's entry point (no session). With $withTheirAccess the
      * person's own project access applies, the UTC times are used as given, and each row says
      * who closed it.
@@ -1276,7 +1318,7 @@ class TicketsServiceTest extends TestCase
         $queries = [];
         $ranges = [];
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null) use (&$queries) {
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries) {
                 $queries[] = [$userId, $requestorId];
 
                 return [['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 4]];
@@ -1284,6 +1326,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [],
             'getStatusChangeEvents' => function ($ids, $from, $to) use (&$ranges) {
                 $ranges[] = [$from, $to];
 
@@ -1322,6 +1365,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [],
             'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo) {
                 $capturedFrom = $from;
                 $capturedTo = $to;
@@ -1354,6 +1398,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [],
             'getStatusChangeEvents' => function () use (&$queried) {
                 $queried = true;
 
@@ -1405,6 +1450,11 @@ class TicketsServiceTest extends TestCase
 
                 return []; // no done tickets — the asserted-on value is the userId
             },
+            'getTicketIdsWithStatusChangesByUser' => function (int $userId) use (&$historyUserId) {
+                $historyUserId = $userId;
+
+                return [];
+            },
             'getStateLabels' => fn (...$args) => [],
         ]);
 
@@ -1416,6 +1466,7 @@ class TicketsServiceTest extends TestCase
         $service->getMyClosedTicketsForRange(999, '2026-07-01', '2026-07-10');
 
         $this->assertSame(1, $capturedUserId, 'a non-admin must not read another user\'s closures — userId is forced to the session user');
+        $this->assertSame(1, $historyUserId, 'the history lookup uses the forced user too');
     }
 
     /**
@@ -1433,6 +1484,7 @@ class TicketsServiceTest extends TestCase
 
                 return [];
             },
+            'getTicketIdsWithStatusChangesByUser' => fn (...$args) => [],
             'getStateLabels' => fn (...$args) => [],
         ]);
 

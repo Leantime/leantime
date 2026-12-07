@@ -970,9 +970,14 @@ class Tickets
      * @param  int|null  $requestorId  Whose project access applies. Null: the signed-in user's. Pass
      *                                 a user id when there is no session (the scheduler); their own
      *                                 client is used for client-shared projects.
+     * @param  array<int, int>|null  $ticketIds  Only these tickets (instead of narrowing by person).
      */
-    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null): array|false
+    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null): array|false
     {
+        if ($ticketIds === []) {
+            return [];
+        }
+
         $clientFromRequestor = $requestorId !== null;
         $requestorId ??= session()->exists('userdata') ? session('userdata.id') : -1;
         $clientId = session('userdata.clientId') ?? '-1';
@@ -1042,6 +1047,10 @@ class Tickets
                             ->where('zp_entity_relationship.entityB', $userId);
                     });
             });
+        }
+
+        if ($ticketIds !== null) {
+            $query->whereIn('zp_tickets.id', array_map('intval', $ticketIds));
         }
 
         if (count($types) > 0) {
@@ -2445,6 +2454,25 @@ class Tickets
         }
 
         return $events;
+    }
+
+    /**
+     * Distinct ticket ids whose status the given user changed within [from, to] (inclusive, UTC
+     * 'Y-m-d H:i:s'). Access-agnostic on its own: callers load the tickets through an
+     * access-scoped query before returning anything.
+     *
+     * @return array<int, int>
+     */
+    public function getTicketIdsWithStatusChangesByUser(int $userId, string $fromDate, string $toDate): array
+    {
+        return $this->connection->table('zp_tickethistory')
+            ->where('changeType', 'status')
+            ->where('userId', $userId)
+            ->whereBetween('dateModified', [$fromDate, $toDate])
+            ->distinct()
+            ->pluck('ticketId')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
     }
 
     /**
