@@ -2210,7 +2210,8 @@ class Tickets extends BaseService
         $values = [
             'headline' => $params['headline'],
             'type' => $params['type'] ?? 'task',
-            'description' => $params['description'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+            'description' => Str::textToHtml($params['description'] ?? ''),
             'projectId' => $projectId,
             'editorId' => $params['editorId'] ?? session('userdata.id'),
             'userId' => session('userdata.id') ?? $params['userId'] ?? null,
@@ -4197,6 +4198,11 @@ class Tickets extends BaseService
             $params['saveTicket'],
             $params['saveAndCloseTicket'],
         );
+
+        // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+        if (isset($params['description']) && is_string($params['description'])) {
+            $params['description'] = Str::textToHtml($params['description']);
+        }
 
         // The repository matches field names case-insensitively. Use its canonical names from
         // here on, so every check below sees the fields exactly as they will be written.

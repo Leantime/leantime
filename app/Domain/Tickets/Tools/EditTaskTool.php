@@ -8,7 +8,6 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -78,10 +77,6 @@ class EditTaskTool extends Tool
 
         if (! is_array($params)) {
             return Response::error('The params parameter is not a valid object. Provide key-value pairs.');
-        }
-
-        if (isset($params['description']) && is_string($params['description'])) {
-            $params['description'] = PlainTextHtml::fromText($params['description']);
         }
 
         // patchTicket() reports a missing/inaccessible task, a denied edit, an invalid status or

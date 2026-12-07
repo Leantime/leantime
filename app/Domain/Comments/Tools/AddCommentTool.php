@@ -8,7 +8,6 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Comments\Services\Comments;
 
 /**
@@ -71,7 +70,7 @@ class AddCommentTool extends Tool
         }
 
         $values = [
-            'text' => PlainTextHtml::fromText((string) $arguments['text']),
+            'text' => (string) $arguments['text'],
             'father' => 0,
             'status' => ($arguments['status'] ?? ''),
         ];

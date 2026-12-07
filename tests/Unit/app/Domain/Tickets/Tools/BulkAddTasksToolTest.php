@@ -82,7 +82,7 @@ class BulkAddTasksToolTest extends TestCase
         $this->assertCount(2, $created);
     }
 
-    public function test_creation_forwards_collaborators_and_keeps_line_breaks(): void
+    public function test_creation_forwards_collaborators_and_the_description_as_given(): void
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
@@ -100,7 +100,8 @@ class BulkAddTasksToolTest extends TestCase
         $this->assertCount(2, $created);
         foreach ($created as $params) {
             $this->assertSame([5, 6], $params['collaborators']);
-            $this->assertSame('<p>Agenda:</p><ul><li>budget</li><li>hiring</li></ul>', $params['description']);
+            // Line breaks are kept by quickAddTicket() itself, for JSON-RPC callers too.
+            $this->assertSame("Agenda:\n- budget\n- hiring", $params['description']);
         }
     }
 

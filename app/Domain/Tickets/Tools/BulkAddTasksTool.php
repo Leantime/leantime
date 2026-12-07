@@ -9,7 +9,6 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -77,7 +76,7 @@ class BulkAddTasksTool extends Tool
             try {
                 $params = [
                     'headline' => $taskData['headline'] ?? '',
-                    'description' => PlainTextHtml::fromText((string) ($taskData['description'] ?? '')),
+                    'description' => (string) ($taskData['description'] ?? ''),
                     'tags' => $taskData['tags'] ?? '',
                     'collaborators' => $taskData['collaborators'] ?? [],
                     'priority' => $taskData['priority'] ?? null,

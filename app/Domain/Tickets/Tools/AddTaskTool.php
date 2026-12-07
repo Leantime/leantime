@@ -8,7 +8,6 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Core\Support\PlainTextHtml;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -97,7 +96,7 @@ class AddTaskTool extends Tool
 
         $params = [
             'headline' => $arguments['headline'],
-            'description' => PlainTextHtml::fromText((string) ($arguments['description'] ?? '')),
+            'description' => (string) ($arguments['description'] ?? ''),
             'tags' => ($arguments['tags'] ?? ''),
             'collaborators' => ($arguments['collaborators'] ?? []),
             'priority' => ($arguments['priority'] ?? null),
