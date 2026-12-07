@@ -871,9 +871,9 @@ class Calendar extends BaseService
      *
      * Busy time is the user's calendar (events, scheduled to-dos) in that window.
      *
-     * @param  array<int, array<string, mixed>>  $items  Each with 'duration' in minutes (default 30) and, without
-     *                                                   $keepOrder, an optional 'priority' (higher first, default 3).
-     *                                                   Other keys are passed through.
+     * @param  array<int, mixed>  $items  Arrays, each with 'duration' in minutes (default 30) and, without
+     *                                    $keepOrder, an optional 'priority' (higher first, default 3).
+     *                                    Other keys are passed through.
      * @param  CarbonImmutable|string  $from  Earliest start, user timezone ISO 8601. Its time counts: 14:00 starts at 14:00.
      * @param  CarbonImmutable|string|null  $until  Last day to use. Defaults to 7 days after $from.
      * @param  bool  $keepOrder  Keep the items in the given order (see above).
