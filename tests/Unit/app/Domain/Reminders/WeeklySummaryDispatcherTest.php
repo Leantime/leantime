@@ -167,7 +167,9 @@ class WeeklySummaryDispatcherTest extends TestCase
         $this->userSettings[7]['summaryTime'] = '08:02';
 
         $this->job('2026-11-23 08:00:00');
-        $this->addSummaryRow(8, '2026-11-23 08:03:00', 'weekly_summary'); // a weekly row without Today, written late
+        // Another weekly row without Today for the same person, written late (after the morning
+        // summary became due): it still doesn't count as the morning summary.
+        $this->addSummaryRow(7, '2026-11-23 08:03:00', 'weekly_summary');
         $this->job('2026-11-23 08:05:00');
 
         $this->assertSame([['weekly', 7, false], ['morning', 7]], $this->sentTo(7));
