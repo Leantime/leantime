@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Calendar\Tools;
 
 use Laravel\Mcp\Request;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Calendar\Tools\BreakdownTaskTool;
 use Leantime\Domain\Calendar\Tools\BulkEditCalendarEventsTool;
@@ -71,10 +72,35 @@ class CalendarSchedulingToolsTest extends TestCase
         ]))->content();
 
         $this->assertTrue($this->planned[0]['keepOrder']);
-        $this->assertSame([[100, 60], [101, 90], [102, 120]], array_map(fn ($i) => [$i['id'], $i['duration']], $this->planned[0]['items']));
+        $this->assertSame([[0, 60], [1, 90], [2, 120]], array_map(fn ($i) => [$i['step'], $i['duration']], $this->planned[0]['items']));
         $this->assertSame([[100, '2026-12-12T09:00:00-08:00'], [101, '2026-12-12T10:00:00-08:00']], $this->patches);
         $this->assertStringContainsString('Not scheduled', $text);
         $this->assertStringContainsString('102', $text);
+    }
+
+    public function test_breakdown_task_is_refused_before_any_subtask_is_created(): void
+    {
+        // Planning reads the person's calendar. Someone who may not see it is refused there,
+        // before a subtask exists, so a retry can't create the subtasks twice.
+        $created = 0;
+        $tickets = $this->make(Tickets::class, [
+            'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
+            'quickAddTicket' => function () use (&$created) {
+                return 100 + $created++;
+            },
+        ]);
+        $calendar = $this->calendar(fn () => throw new AuthorizationException);
+
+        try {
+            (new BreakdownTaskTool($calendar, $tickets))->handle(new Request([
+                'taskId' => 7,
+                'startDate' => '2026-12-12T09:00:00-08:00',
+                'subtasks' => [['title' => 'Buy paint', 'duration' => 60]],
+            ]));
+            $this->fail('Expected the calendar check to refuse.');
+        } catch (AuthorizationException) {
+            $this->assertSame(0, $created);
+        }
     }
 
     public function test_schedule_day_plans_by_priority_within_the_day(): void

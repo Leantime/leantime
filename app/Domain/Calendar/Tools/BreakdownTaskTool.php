@@ -65,8 +65,8 @@ class BreakdownTaskTool extends Tool
         $arguments = $request->all();
 
         $taskId = (int) ($arguments['taskId'] ?? 0);
-        $subtasks = ($arguments['subtasks'] ?? []);
-        $startDate = $arguments['startDate'];
+        $subtasks = array_values($arguments['subtasks'] ?? []);
+        $startDate = $arguments['startDate'] ?? '';
         $endDate = ($arguments['endDate'] ?? null);
 
         $task = $this->ticketService->getTicket($taskId);
@@ -75,13 +75,20 @@ class BreakdownTaskTool extends Tool
             return Response::error("Task with ID {$taskId} not found.");
         }
 
-        // Create subtasks
+        // Plan first: it reads the person's calendar, so someone who may not see it is refused
+        // here, before any subtask exists (a retry would otherwise create them twice). The steps
+        // are a sequence: they're scheduled in the order given, each after the last.
+        $plan = ['scheduled' => [], 'unscheduled' => []];
+        if (! empty($startDate) && $subtasks !== []) {
+            $steps = array_map(fn (array $subtask, int $step) => ['step' => $step, 'duration' => (int) ($subtask['duration'] ?? 30)], $subtasks, array_keys($subtasks));
+            $plan = $this->calendarService->planInFreeTime($steps, $startDate, $endDate, keepOrder: true);
+        }
+
         $subtaskResults = [];
         $subtaskIds = [];
-        $subtaskDurations = [];
 
-        foreach ($subtasks as $subtaskDef) {
-            $params = [
+        foreach ($subtasks as $step => $subtaskDef) {
+            $result = $this->ticketService->quickAddTicket([
                 'headline' => $subtaskDef['title'],
                 'description' => $subtaskDef['description'] ?? '',
                 'projectId' => $task->projectId,
@@ -90,20 +97,13 @@ class BreakdownTaskTool extends Tool
                 'type' => 'subtask',
                 'dependingTicketId' => $taskId,
                 'status' => 3,
-            ];
-
-            $params['origin'] = 'mcp';
-            $result = $this->ticketService->quickAddTicket($params);
+                'origin' => 'mcp',
+            ]);
 
             // quickAddTicket() reports a refused or invalid subtask as an array.
             if (is_int($result) && $result > 0) {
-                $subtaskResults[] = [
-                    'headline' => $subtaskDef['title'],
-                    'status' => 'success',
-                    'id' => $result,
-                ];
-                $subtaskIds[] = $result;
-                $subtaskDurations[$result] = $subtaskDef['duration'] ?? 30;
+                $subtaskResults[] = ['headline' => $subtaskDef['title'], 'status' => 'success', 'id' => $result];
+                $subtaskIds[$step] = $result;
             } else {
                 $subtaskResults[] = [
                     'headline' => $subtaskDef['title'],
@@ -119,19 +119,21 @@ class BreakdownTaskTool extends Tool
             return Response::text("Task breakdown initiated.\n\n{$createResult}");
         }
 
-        // The steps are a sequence: they're scheduled in the order given, each after the last.
-        $steps = array_map(fn (int $id) => ['id' => $id, 'duration' => $subtaskDurations[$id] ?? 30], $subtaskIds);
-        $plan = $this->calendarService->planInFreeTime($steps, $startDate, $endDate, keepOrder: true);
-
         $scheduledResults = [];
-        foreach ($plan['scheduled'] as $step) {
-            $this->ticketService->patch($step['id'], ['editFrom' => $step['dateFrom'], 'editTo' => $step['dateTo']]);
-            $scheduledResults[] = "Subtask {$step['id']}: {$step['dateFrom']} to {$step['dateTo']}";
+        foreach ($plan['scheduled'] as $planned) {
+            $id = $subtaskIds[$planned['step']] ?? null;
+            if ($id === null) {
+                continue;
+            }
+
+            $this->ticketService->patch($id, ['editFrom' => $planned['dateFrom'], 'editTo' => $planned['dateTo']]);
+            $scheduledResults[] = "Subtask {$id}: {$planned['dateFrom']} to {$planned['dateTo']}";
         }
 
-        if ($plan['unscheduled'] !== []) {
+        $notScheduled = array_values(array_filter(array_map(fn (array $planned) => $subtaskIds[$planned['step']] ?? null, $plan['unscheduled'])));
+        if ($notScheduled !== []) {
             $scheduledResults[] = 'Not scheduled (no free time left in working hours before the end date): subtask(s) '
-                .implode(', ', array_column($plan['unscheduled'], 'id'))
+                .implode(', ', $notScheduled)
                 .'. They were created; schedule them with bulkScheduleTasks or a later end date.';
         }
 
