@@ -26,10 +26,6 @@
     color: var(--primary-color);
 }
 
-.lt-import-file > summary:hover .lt-import-file-change {
-    text-decoration: underline;
-}
-
 .lt-import-file-form {
     margin-top: 12px;
 }
