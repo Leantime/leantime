@@ -457,7 +457,8 @@ body .maincontent .priority-text-5 a:link {
     /* Positioned so its shadow paints over the neighbouring columns; no z-index, which would make a
        stacking context that traps a dragged card under later swimlanes. */
     position: relative;
-    background: linear-gradient(180deg, hsla(var(--accent1-hsl), .08) 0%, var(--secondary-background) 110px);
+    /* --accent1 follows the person's colour scheme; --accent1-hsl stays the default blue. */
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent1) 8%, var(--secondary-background)) 0%, var(--secondary-background) 110px);
     box-shadow: var(--large-shadow);
 }
 
