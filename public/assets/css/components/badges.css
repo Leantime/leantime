@@ -92,8 +92,9 @@ a.lt-badge--solid:focus-visible {
 }
 
 /* colorClass dots borrow a status's label-* colour; the old global .label-* pill padding and margin
-   (text-styles.css) must not stretch them into ovals. */
-.lt-status-dot[class*="label-"] {
+   (text-styles.css) must not stretch them into ovals. Priority dots borrow priority-bg-N (kanban.css). */
+.lt-status-dot[class*="label-"],
+.lt-status-dot[class*="priority-bg-"] {
     margin: 0;
     padding: 0;
     border-radius: 50%;
