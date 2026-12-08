@@ -72,6 +72,11 @@
             if (value === null) {
                 value = board.dataset.ltBoardFocus || null;
             }
+            if (value === null) {
+                // Nothing chosen and no default: leave a column the page rendered focused
+                // (the header's `focused`) as it is.
+                return;
+            }
             apply(board, value === 'none' ? null : value);
         });
     }
@@ -154,6 +159,10 @@
     document.addEventListener('keydown', function (e) {
         if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('lt-column-focus')) {
             e.preventDefault();
+            // A held key repeats: one press, one toggle.
+            if (e.repeat) {
+                return;
+            }
             toggle(e.target);
         }
     });
