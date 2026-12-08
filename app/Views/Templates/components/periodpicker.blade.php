@@ -252,21 +252,61 @@
                     return new Date(+parts[0], +parts[1] - 1, +parts[2]);
                 }
 
+                // jQuery UI's inline calendar draws its month arrows as links without an href, so
+                // they can't be reached with Tab. After every redraw they become buttons for the
+                // keyboard; `refocus` puts focus back on the arrow that was used.
+                function decorateMonthArrows(cal, refocus) {
+                    cal.querySelectorAll('.ui-datepicker-prev, .ui-datepicker-next').forEach(function (arrow) {
+                        var disabled = arrow.classList.contains('ui-state-disabled');
+                        arrow.setAttribute('role', 'button');
+                        arrow.setAttribute('tabindex', disabled ? '-1' : '0');
+                        arrow.setAttribute('aria-label', arrow.getAttribute('title') || '');
+                        if (disabled) { arrow.setAttribute('aria-disabled', 'true'); }
+                    });
+                    if (refocus) {
+                        var again = cal.querySelector(refocus);
+                        if (again) { again.focus(); }
+                    }
+                }
+
                 function initCalendar(root) {
                     var cal = root.querySelector('.lt-periodpicker-cal');
                     if (!cal || cal.dataset.ready || !window.jQuery || !jQuery.fn.datepicker) { return; }
                     cal.dataset.ready = '1';
-                    jQuery(cal).datepicker({
+                    var base = window.leantime && leantime.dateController && leantime.dateController.getBaseDatePickerConfig
+                        ? leantime.dateController.getBaseDatePickerConfig()
+                        : {};
+                    delete base.beforeShow;
+                    delete base.onSelect;
+                    jQuery(cal).datepicker(jQuery.extend(base, {
                         defaultDate: parseDay(cal.dataset.selected),
                         minDate: parseDay(cal.dataset.min),
                         maxDate: parseDay(cal.dataset.max),
+                        // Periods here are ISO weeks, so the calendar starts on Monday whatever the language.
                         firstDay: 1,
+                        onChangeMonthYear: function () {
+                            setTimeout(function () { decorateMonthArrows(cal, cal.dataset.refocus || null); cal.dataset.refocus = ''; }, 0);
+                        },
                         onSelect: function () {
                             var picked = jQuery(cal).datepicker('getDate');
                             if (picked && cal.dataset.url) {
                                 window.location.href = cal.dataset.url.replace('{date}', isoDay(picked));
                             }
                         }
+                    }));
+                    decorateMonthArrows(cal, null);
+
+                    // A month arrow redraws the calendar before its click reaches the document,
+                    // so the clicked link is gone by then and the outside-click check would close
+                    // the menu. Clicks inside the calendar stay inside it.
+                    cal.addEventListener('click', function (e) { e.stopPropagation(); });
+                    cal.addEventListener('keydown', function (e) {
+                        var arrow = e.target.closest && e.target.closest('.ui-datepicker-prev, .ui-datepicker-next');
+                        if (!arrow || (e.key !== 'Enter' && e.key !== ' ')) { return; }
+                        e.preventDefault();
+                        if (arrow.classList.contains('ui-state-disabled')) { return; }
+                        cal.dataset.refocus = arrow.classList.contains('ui-datepicker-prev') ? '.ui-datepicker-prev' : '.ui-datepicker-next';
+                        jQuery(arrow).trigger('click');
                     });
                 }
 
