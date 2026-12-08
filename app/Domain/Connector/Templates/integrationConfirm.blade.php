@@ -70,6 +70,7 @@
                     <x-global::forms.button tag="a" :link="$provider->stepUrl('connect')" contentRole="secondary">{{ __('buttons.import_another_file') }}</x-global::forms.button>
                 </x-slot:actions>
             </x-global::elements.empty-state>
+            @include('connector::partials.importSkipped')
         @else
             {{-- Some rows came in (warning) or none did (danger); each failed row with its sheet row number. --}}
             <x-global::feedback.alert
@@ -86,6 +87,7 @@
                     <p>{{ $note }}</p>
                 @endforeach
             </x-global::feedback.alert>
+            @include('connector::partials.importSkipped')
 
             <div class="lt-form-actions">
                 <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/show" contentRole="tertiary">{{ __('links.back_to_integrations') }}</x-global::forms.button>

@@ -32,6 +32,14 @@ class ImportResult
     public array $notes = [];
 
     /**
+     * To-dos imported without values the person skipped on the check step ("Skip for now"), for
+     * the Done page and the summary notification. fields: the Leantime fields that were skipped.
+     *
+     * @var array<int, array{id: int, headline: string, projectId: int, fields: array<int, string>}>
+     */
+    public array $skipped = [];
+
+    /**
      * Records a row that was saved.
      *
      * @param  bool  $update  Whether the row updated an existing item rather than adding one.
@@ -55,6 +63,19 @@ class ImportResult
         if ($update) {
             $this->milestonesUpdated++;
         }
+    }
+
+    /**
+     * Records a to-do imported without values the person skipped ("Skip for now").
+     *
+     * @param  int  $id  The to-do's id.
+     * @param  string  $headline  Its title.
+     * @param  int  $projectId  Its project.
+     * @param  array<int, string>  $fields  The Leantime fields skipped (editorId, status, storypoints, priority, type).
+     */
+    public function addSkipped(int $id, string $headline, int $projectId, array $fields): void
+    {
+        $this->skipped[] = ['id' => $id, 'headline' => $headline, 'projectId' => $projectId, 'fields' => array_values($fields)];
     }
 
     /**

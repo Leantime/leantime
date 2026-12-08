@@ -68,6 +68,9 @@ class BulkNotifications
      */
     private static array $items = [];
 
+    /** @var array<int, int> Per project: to-dos imported without a value the person skipped ("Skip for now"). */
+    private static array $unfinished = [];
+
     /**
      * The services are only needed to send a summary, so they are resolved then: holding
      * notifications around an import that sends none needs no project, ticket or language
@@ -117,6 +120,17 @@ class BulkNotifications
     public static function isHolding(): bool
     {
         return self::$depth > 0;
+    }
+
+    /**
+     * Counts a to-do imported without a value the person skipped on the check step, so the
+     * project's summary says how many still need finishing.
+     */
+    public static function recordUnfinished(int $projectId): void
+    {
+        if (self::isHolding() && $projectId > 0) {
+            self::$unfinished[$projectId] = (self::$unfinished[$projectId] ?? 0) + 1;
+        }
     }
 
     /**
@@ -184,6 +198,8 @@ class BulkNotifications
     {
         $items = self::$items;
         self::$items = [];
+        $unfinished = self::$unfinished;
+        self::$unfinished = [];
 
         if ($items === []) {
             return;
@@ -202,7 +218,7 @@ class BulkNotifications
 
         foreach ($byProject as $projectId => $projectItems) {
             try {
-                $this->sendSummary($projectId, $projectItems);
+                $this->sendSummary($projectId, $projectItems, $unfinished[$projectId] ?? 0);
             } catch (\Throwable $e) {
                 // The rows are saved; a failed summary must not turn the import into an error.
                 Log::warning('Import summary notification failed for project #'.$projectId.' ('.get_class($e).')');
@@ -214,8 +230,9 @@ class BulkNotifications
      * Sends the summary for one project, unless every item is in a done status.
      *
      * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>  $projectItems
+     * @param  int  $unfinished  Of them, the to-dos imported without a value the person skipped.
      */
-    private function sendSummary(int $projectId, array $projectItems): void
+    private function sendSummary(int $projectId, array $projectItems, int $unfinished = 0): void
     {
         // Done means a DONE status type (Done, Archived). Everything else is open, as in the
         // "not done" to-do filter: "Don't report" statuses too.
@@ -286,6 +303,9 @@ class BulkNotifications
         $message = sprintf($this->language->__($prefix.$kind.'_message'), $actor, $open, $projectName);
         if ($closed > 0) {
             $message .= ' '.sprintf($this->language->__($closed === 1 ? 'email_notifications.import_closed_note_one' : 'email_notifications.import_closed_note'), $closed);
+        }
+        if ($unfinished > 0) {
+            $message .= ' '.sprintf($this->language->__($unfinished === 1 ? 'email_notifications.import_unfinished_note_one' : 'email_notifications.import_unfinished_note'), $unfinished);
         }
 
         $notification = new Notification;

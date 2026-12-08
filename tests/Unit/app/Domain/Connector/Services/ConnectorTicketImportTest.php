@@ -1913,4 +1913,26 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('type', $calls[0][1]);
         $this->assertSame('task', $calls[1][1]['type']);
     }
+
+    public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Owner', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'State', 'leantimeField' => 'status'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => '', 'status' => null];
+
+        $result = $this->connector($calls)->importValues($fields, [
+            $base + ['Title' => 'Receipts', 'Owner' => '', 'State' => 'kind:new', Connector::SKIPPED => 'Owner'.Connector::SKIPPED_SEPARATOR.'State'],
+            $base + ['Title' => 'Payment', 'Owner' => 'ben@example.com', 'State' => 'Done'],
+        ], 'tickets');
+
+        $this->assertCount(1, $result->skipped, 'only the row with a skipped value');
+        $this->assertSame('Receipts', $result->skipped[0]['headline']);
+        $this->assertSame(9, $result->skipped[0]['projectId']);
+        $this->assertSame(['editorId', 'status'], $result->skipped[0]['fields']);
+        $this->assertGreaterThan(0, $result->skipped[0]['id']);
+    }
 }

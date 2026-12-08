@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Connector\Services;
 use Leantime\Domain\Connector\Exceptions\ImportStepException;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportPreview;
 use Leantime\Domain\Connector\Services\ImportReview;
 use Leantime\Domain\Connector\Services\ImportSteps;
 use Leantime\Domain\Connector\Services\Integrations;
@@ -26,7 +27,7 @@ class ImportStepsTest extends TestCase
      * @param  array<string, mixed>  $integrations  Methods of the Integrations stub.
      * @param  array<string, mixed>  $projects  Methods of the Projects stub.
      */
-    private function steps(array $integrations = [], array $projects = []): ImportSteps
+    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []]): ImportSteps
     {
         return new ImportSteps(
             $this->make(Integrations::class, $integrations + [
@@ -47,13 +48,14 @@ class ImportStepsTest extends TestCase
                 'flags' => [],
                 'problems' => ['general' => [], 'fixable' => []],
                 'table' => [],
-                'fixChoices' => [],
+                'fixChoices' => $fixChoices,
                 'importedBefore' => [],
                 'importedBeforeMilestones' => [],
                 'beforeChoice' => '',
-                'structure' => [],
+                'structure' => ['epics' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'newSprints' => []],
                 'undecided' => false,
             ]]),
+            $this->make(ImportPreview::class, ['build' => ['todos' => [], 'todoCount' => 0, 'subtaskCount' => 0, 'milestones' => [], 'sprints' => []]]),
         );
     }
 
@@ -152,7 +154,9 @@ class ImportStepsTest extends TestCase
             $this->integration()
         );
 
-        $this->assertSame(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline'], $page['matchParams']);
+        // With Leantime's own answers for epics, new sprints and rows imported before, which "Ready" says and Customize changes.
+        $this->assertSame(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline', 'importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update'], $page['matchParams']);
+        $this->assertSame('ready', $page['checkView']);
         $this->assertSame('token', $page['importToken']);
     }
 
@@ -172,6 +176,48 @@ class ImportStepsTest extends TestCase
 
         $this->assertSame('notification.import_nothing_to_import', $e->notificationKey);
         $this->assertSame('connect', $e->restartStep);
+    }
+
+    public function test_questions_come_one_kind_at_a_time_in_order_and_optional_fills_wait_for_customize(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $choice = fn (string $kind, string $from, bool $optional = false) => ['key' => md5($kind.$from), 'kind' => $kind, 'from' => $from, 'optional' => $optional, 'skip' => null];
+
+        $page = $this->steps(fixChoices: ['open' => [
+            $choice('effort', '4'),
+            $choice('person', '', true),
+            $choice('status', 'Waiting'),
+            $choice('person', 'Zed Nobody'),
+        ], 'applied' => []])->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertSame('question', $page['checkView']);
+        $this->assertSame(['person', 'status', 'effort'], array_keys($page['questions']), 'people first, then statuses, then effort');
+        $this->assertSame(['Zed Nobody'], array_column($page['questions']['person'], 'from'), 'filling empty cells is not a question');
+        $this->assertNull($page['preview'], 'no preview while questions are open');
+    }
+
+    public function test_back_asks_the_question_before_again(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $key = str_repeat('a', 32);
+
+        $page = $this->steps()->checkStep([
+            'importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner',
+            'asked' => ['person' => $key, 'status' => str_repeat('b', 32), 'bogus' => 'x'],
+            'fixes' => [$key => ['column' => 'Owner', 'from' => 'Zed', 'to' => 'ben@example.com']],
+            'backTo' => 'status',
+        ], $this->provider(), $this->integration());
+
+        $this->assertSame(['person' => [$key]], $page['asked'], 'the status answers are asked again; an unknown kind is dropped');
+    }
+
+    public function test_customize_stays_open_even_with_nothing_to_ask(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $page = $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'checkView' => 'customize'], $this->provider(), $this->integration());
+
+        $this->assertSame('customize', $page['checkView']);
     }
 }
 

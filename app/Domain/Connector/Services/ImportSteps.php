@@ -34,7 +34,14 @@ class ImportSteps
         private ReviewFixes $reviewFixes,
         private Presets $presets,
         private ImportReview $importReview,
+        private ImportPreview $importPreview,
     ) {}
+
+    /** The order the check step asks its questions in, by kind of value. */
+    private const QUESTION_ORDER = ['project', 'person', 'status', 'type', 'priority', 'effort'];
+
+    /** The views of the check step besides its questions. */
+    private const CHECK_VIEWS = ['ready', 'customize'];
 
     /**
      * What the matching step shows: the file's columns with an example value each, the
@@ -142,15 +149,68 @@ class ImportSteps
             $params['fixes'] = $this->importReview->presetChoices($this->presets->all()[(string) $params['presetId']] ?? null, $fields, $values);
         }
 
+        // Leantime decides the clear cases and says so on "Ready", where the person can change
+        // them: epics become milestones, new sprints are created, rows imported before are updated.
+        foreach (['importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update'] as $name => $default) {
+            if (! in_array((string) ($params[$name] ?? ''), ['milestones', 'todos', 'create', 'leave', 'update', 'new'], true)) {
+                $params[$name] = $default;
+            }
+        }
+
+        // Back on a question: the answers given on the one before it are asked again.
+        $asked = $this->askedQuestions($params);
+        $back = (string) ($params['backTo'] ?? '');
+        if ($back !== '' && isset($asked[$back])) {
+            foreach ($asked[$back] as $key) {
+                unset($params['fixes'][$key], $params['choose'][$key]);
+            }
+            $asked = array_slice($asked, 0, (int) array_search($back, array_keys($asked), true), true);
+        }
+
         // Choices from the check step change every row with the same value; the file stays as it is.
         $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''), [
             'epics' => (string) ($params['importEpics'] ?? ''),
             'newSprints' => (string) ($params['newSprints'] ?? ''),
         ], keepForImport: true);
 
+        // The questions: values Leantime can't import without an answer, one kind per screen.
+        // Filling empty cells is optional and offered under Customize.
+        $questions = [];
+        foreach ($review['fixChoices']['open'] as $choice) {
+            if (empty($choice['optional'])) {
+                $questions[$choice['kind']][] = $choice;
+            }
+        }
+        uksort($questions, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
+        // A kind answered now joins the asked ones, so "Question 2 of 3" keeps counting.
+        foreach ($review['fixChoices']['applied'] as $fix) {
+            $kind = (string) ($fix['kind'] ?? '');
+            if (isset($params['choose'][$fix['key']]) && $kind !== '' && empty($fix['optional']) && ! isset($questions[$kind])) {
+                $asked[$kind] = array_values(array_unique(array_merge($asked[$kind] ?? [], [$fix['key']])));
+            }
+        }
+        // Jira's Epic and Sub-task types are what the structure turns into milestones and
+        // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
+        $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
+        foreach ($review['fixChoices']['applied'] as &$fix) {
+            $fix['structural'] = ($fix['kind'] ?? '') === 'type' && in_array(mb_strtolower(trim((string) $fix['from'])), $structural, true);
+        }
+        unset($fix);
+        $view = in_array($params['checkView'] ?? '', self::CHECK_VIEWS, true) ? (string) $params['checkView'] : 'ready';
+        if ($questions !== [] && $view !== 'customize') {
+            $view = 'question';
+        }
+
         return [
             'entity' => $entity,
             'entityName' => $this->entityName($entity),
+            'checkView' => $view,
+            'questions' => $questions,
+            'asked' => $asked,
+            'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
+            'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints']],
+            // Customize changes the choices already made: each kind's values.
+            'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
             'flags' => $review['flags'],
             'generalProblems' => $review['problems']['general'],
             'review' => $review['table'],
@@ -209,6 +269,54 @@ class ImportSteps
             'importedEntity' => (string) $payload['entity'],
             'importedProjects' => $this->projectsOf($payload['values']),
         ];
+    }
+
+    /**
+     * The questions answered so far, in the order they were asked: kind => the keys of the
+     * choices made on it (asked[kind] in the form, the keys separated by commas).
+     *
+     * @param  array<string, mixed>  $params  The posted form.
+     * @return array<string, array<int, string>>
+     */
+    private function askedQuestions(array $params): array
+    {
+        $asked = [];
+        foreach ((array) ($params['asked'] ?? []) as $kind => $keys) {
+            if (is_string($kind) && in_array($kind, self::QUESTION_ORDER, true) && is_string($keys)) {
+                $asked[$kind] = array_values(array_filter(explode(',', $keys), fn (string $key) => preg_match('/^[0-9a-f]{32}$/', $key) === 1));
+            }
+        }
+
+        return $asked;
+    }
+
+    /**
+     * The values each kind of choice offers, for the kinds of the choices made.
+     *
+     * @param  array<int, array<string, mixed>>  $applied  The choices made.
+     * @return array<string, array<string, string>>
+     */
+    private function fixOptions(array $applied): array
+    {
+        $options = [];
+        foreach ($applied as $fix) {
+            $kind = (string) ($fix['kind'] ?? '');
+            if ($kind !== '' && $kind !== 'date' && ! isset($options[$kind])) {
+                $options[$kind] = $this->reviewFixes->optionsFor($kind);
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * Where a kind of question comes in the order the check step asks them.
+     */
+    private function questionRank(string $kind): int
+    {
+        $rank = array_search($kind, self::QUESTION_ORDER, true);
+
+        return $rank === false ? count(self::QUESTION_ORDER) : (int) $rank;
     }
 
     /**

@@ -32,6 +32,19 @@ class ReviewFixes
         Connector::UNKNOWN_STATUS => 'status',
     ];
 
+    /**
+     * What "Skip for now" saves for each kind of choice: the row is imported without the value
+     * (a person's to-do stays unassigned, a status becomes the project's New status, a type
+     * becomes Task) and listed on the Done page. A project can't be skipped: a row needs one.
+     */
+    private const SKIP_VALUES = [
+        'person' => self::EMPTY,
+        'status' => 'kind:new',
+        'effort' => self::EMPTY,
+        'priority' => self::EMPTY,
+        'type' => 'task',
+    ];
+
     /** Entities whose empty Assigned To and Due Date cells can be filled in for all rows. */
     private const FILLABLE_ENTITIES = ['tickets', 'milestones'];
 
@@ -51,7 +64,7 @@ class ReviewFixes
      * file value. A choice left at "Choose…" changes nothing, so the made choice stays.
      *
      * @param  array<string, mixed>  $params  The posted form: fixes[hash][column|from|to], choose[hash][column|from|to], undoFix.
-     * @return array<string, array{column: string, from: string, to: string}> Keyed by fixKey().
+     * @return array<string, array{column: string, from: string, to: string, skipped?: bool}> Keyed by fixKey().
      */
     public function fromRequest(array $params): array
     {
@@ -66,7 +79,8 @@ class ReviewFixes
                     continue;
                 }
                 $from = trim((string) ($fix['from'] ?? ''));
-                $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to];
+                $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to]
+                    + (! empty($fix['skipped']) ? ['skipped' => true] : []);
             }
         }
 
@@ -84,7 +98,7 @@ class ReviewFixes
      * row that updates a to-do (an empty cell there keeps the current assignee).
      *
      * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
-     * @param  array<string, array{column: string, from: string, to: string}>  $fixes
+     * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $fixes
      * @return array<int|string, array<string, mixed>>
      */
     public function apply(array $values, array $fixes): array
@@ -98,6 +112,12 @@ class ReviewFixes
                 }
                 if (array_key_exists($fix['column'], $inFile) && trim((string) $inFile[$fix['column']]) === $fix['from']) {
                     $row[$fix['column']] = $fix['to'];
+                    // "Skip for now": the import lists the to-do on the Done page to finish.
+                    if (! empty($fix['skipped'])) {
+                        $marked = array_filter(explode(Connector::SKIPPED_SEPARATOR, (string) ($row[Connector::SKIPPED] ?? '')));
+                        $marked[] = $fix['column'];
+                        $row[Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, array_unique($marked));
+                    }
                 }
             }
         }
@@ -115,9 +135,9 @@ class ReviewFixes
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $rawValues  The rows as in the file.
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
-     * @param  array<string, array{column: string, from: string, to: string}>  $applied  Choices already made.
+     * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, chosen: ?string}>, applied: array<int, array{key: string, column: string, from: string, to: string, label: string, toLabel: string, replaced: bool}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -162,7 +182,8 @@ class ReviewFixes
                 $key = self::fixKey($column, '');
                 $empty = count(array_filter($rawValues, fn (array $row) => trim((string) ($row[$column] ?? '')) === ''));
                 if ($empty > 0 && ! isset($open[$key]) && ! isset($applied[$key])) {
-                    $open[$key] = $this->choice($key, $column, '', $kind, $empty, $leantimeFields[$field]['name'] ?? $column);
+                    // Filling empty cells is optional: the rows import without it (Customize offers it).
+                    $open[$key] = ['optional' => true] + $this->choice($key, $column, '', $kind, $empty, $leantimeFields[$field]['name'] ?? $column);
                 }
             }
         }
@@ -180,14 +201,20 @@ class ReviewFixes
                 'dateToFinish' => 'date',
                 default => '',
             };
-            $toLabel = $fix['to'] === self::EMPTY
-                ? $this->language->__('label.import_fix_unassigned')
-                : ($this->options($kind)[$fix['to']] ?? $fix['to']);
+            $toLabel = match (true) {
+                ! empty($fix['skipped']) => $this->language->__('label.import_fix_skipped'),
+                $fix['to'] === self::EMPTY => $this->language->__('label.import_fix_unassigned'),
+                default => $this->options($kind)[$fix['to']] ?? $fix['to'],
+            };
             $appliedList[] = $fix + [
+                'skipped' => false,
+                'kind' => $kind,
+                'optional' => $fix['from'] === '',
                 'key' => $key,
                 // Being chosen again above, because what was chosen has a problem.
                 'replaced' => isset($open[$key]),
                 'label' => $this->label($fix['from'], $leantimeFields[$field]['name'] ?? $fix['column']),
+                'fieldName' => (string) ($leantimeFields[$field]['name'] ?? $fix['column']),
                 'toLabel' => $toLabel,
             ];
             if (isset($open[$key])) {
@@ -209,24 +236,22 @@ class ReviewFixes
     /**
      * One choice to offer.
      *
-     * @return array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, chosen: ?string}
+     * @return array{key: string, column: string, from: string, label: string, fieldName: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string}
      */
     private function choice(string $key, string $column, string $from, string $kind, int $rows, string $fieldName): array
     {
-        $options = $kind === 'date' ? [] : $this->options($kind);
-        if ($kind === 'person' && $from !== '') {
-            // Leaving the rows unassigned is a choice too (empty cells already are).
-            $options = [self::EMPTY => $this->language->__('label.import_fix_unassigned')] + $options;
-        }
-
         return [
             'key' => $key,
             'column' => $column,
             'from' => $from,
             'label' => $this->label($from, $fieldName),
+            'fieldName' => $fieldName,
             'rows' => $rows,
             'kind' => $kind,
-            'options' => $options,
+            'options' => $kind === 'date' ? [] : $this->options($kind),
+            // What "Skip for now" saves; null when the value can't be skipped (a project).
+            'skip' => $from !== '' ? (self::SKIP_VALUES[$kind] ?? null) : null,
+            'optional' => false,
             // What was chosen before, when this choice replaces it.
             'chosen' => null,
         ];
@@ -240,6 +265,17 @@ class ReviewFixes
         return $from === ''
             ? sprintf($this->language->__('label.import_fix_empty'), $fieldName)
             : sprintf($this->language->__('label.import_fix_value'), $from, $fieldName);
+    }
+
+    /**
+     * The values a kind of choice offers (person, project, priority, effort, type, status), as
+     * saved in the cell => as shown: for changing a choice already made.
+     *
+     * @return array<string, string>
+     */
+    public function optionsFor(string $kind): array
+    {
+        return $this->options($kind);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Connector\Services;
 
 use Leantime\Core\Language;
+use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ReviewFixes;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -136,10 +137,17 @@ class ReviewFixesTest extends TestCase
 
         $this->assertSame(['"Zed Nobody" in Assigned To', '"Urgent" in Priority', 'Empty Assigned To', 'Empty Due Date'], array_keys($open));
         $this->assertSame(2, $open['"Zed Nobody" in Assigned To']['rows']);
-        $this->assertSame([ReviewFixes::EMPTY => 'label.import_fix_unassigned', 'ben@example.com' => 'Ben Ortiz'], $open['"Zed Nobody" in Assigned To']['options']);
+        // No "Leave unassigned" option: Skip for now does that, and lists the to-dos to finish.
+        $this->assertSame(['ben@example.com' => 'Ben Ortiz'], $open['"Zed Nobody" in Assigned To']['options']);
+        $this->assertSame(ReviewFixes::EMPTY, $open['"Zed Nobody" in Assigned To']['skip']);
+        $this->assertFalse($open['"Zed Nobody" in Assigned To']['optional']);
         $this->assertSame(['1' => 'Critical', '2' => 'High'], $open['"Urgent" in Priority']['options']);
         $this->assertSame(['ben@example.com' => 'Ben Ortiz'], $open['Empty Assigned To']['options'], 'empty cells are already unassigned');
         $this->assertSame(['date', 2], [$open['Empty Due Date']['kind'], $open['Empty Due Date']['rows']]);
+        // Filling empty cells is optional (Customize offers it), and has nothing to skip.
+        $this->assertTrue($open['Empty Due Date']['optional']);
+        $this->assertTrue($open['Empty Assigned To']['optional']);
+        $this->assertNull($open['Empty Assigned To']['skip']);
 
         // A choice already made is listed with what it changed to, and not offered again.
         $applied = ['k' => ['column' => 'Due', 'from' => '', 'to' => '12/24/2026']];
@@ -157,5 +165,62 @@ class ReviewFixesTest extends TestCase
 
         $this->assertSame('"4" in Effort', $choices['open'][0]['label']);
         $this->assertSame(['1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L'], $choices['open'][0]['options']);
+    }
+
+    public function test_skip_for_now_saves_the_skip_value_and_marks_the_rows(): void
+    {
+        $fixes = $this->fixes();
+        $chosen = $fixes->fromRequest(['choose' => [
+            'a' => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => ReviewFixes::EMPTY, 'skipped' => '1'],
+            'b' => ['column' => 'Status', 'from' => 'Waiting', 'to' => 'kind:new', 'skipped' => '1'],
+            'c' => ['column' => 'Priority', 'from' => 'Urgent', 'to' => '2'],
+        ]]);
+
+        $this->assertTrue($chosen[ReviewFixes::fixKey('Owner', 'Zed Nobody')]['skipped']);
+        $this->assertArrayNotHasKey('skipped', $chosen[ReviewFixes::fixKey('Priority', 'Urgent')]);
+
+        $rows = $fixes->apply([
+            ['Owner' => 'Zed Nobody', 'Status' => 'Waiting', 'Priority' => 'Urgent'],
+            ['Owner' => 'Ada', 'Status' => 'Waiting', 'Priority' => 'Low'],
+            ['Owner' => 'Ada', 'Status' => 'Done', 'Priority' => 'Urgent'],
+        ], $chosen);
+
+        $this->assertSame(['Owner', 'Status'], explode(Connector::SKIPPED_SEPARATOR, $rows[0][Connector::SKIPPED]));
+        $this->assertSame('Status', $rows[1][Connector::SKIPPED]);
+        $this->assertArrayNotHasKey(Connector::SKIPPED, $rows[2], 'a chosen value is no skip');
+        $this->assertSame([ReviewFixes::EMPTY, 'kind:new', '2'], [$rows[0]['Owner'], $rows[0]['Status'], $rows[0]['Priority']]);
+    }
+
+    public function test_each_kind_skips_to_its_own_value_and_a_project_cannot_be_skipped(): void
+    {
+        $fields = [
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Points', 'leantimeField' => 'storypoints'],
+        ];
+        $fixable = [
+            'Status' => [Connector::UNKNOWN_STATUS => ['Waiting' => [2]]],
+            'Type' => ['notification.import_row_invalid_type' => ['Epic' => [2]]],
+            'Project' => ['notification.import_row_unknown_project' => ['Website v2' => [2]]],
+            'Points' => ['notification.import_row_invalid_effort' => ['4' => [2]]],
+        ];
+        $choices = $this->fixes()->choices('tickets', $fields, [['Status' => 'Waiting', 'Type' => 'Epic', 'Project' => 'Website v2', 'Points' => '4']], $fixable, [], []);
+        $skip = array_column($choices['open'], 'skip', 'kind');
+
+        $this->assertSame(['status' => 'kind:new', 'type' => 'task', 'project' => null, 'effort' => ReviewFixes::EMPTY], $skip);
+    }
+
+    public function test_a_skipped_choice_reads_skipped_for_now(): void
+    {
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        $key = ReviewFixes::fixKey('Owner', 'Zed Nobody');
+        $applied = [$key => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => ReviewFixes::EMPTY, 'skipped' => true]];
+
+        $choices = $this->fixes()->choices('tickets', $fields, [['Owner' => 'Zed Nobody']], [], $applied, ['editorId' => ['name' => 'Assigned To']]);
+
+        $this->assertSame(['label.import_fix_skipped', true, 'person', 'Assigned To'], [
+            $choices['applied'][0]['toLabel'], $choices['applied'][0]['skipped'], $choices['applied'][0]['kind'], $choices['applied'][0]['fieldName'],
+        ]);
     }
 }

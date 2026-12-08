@@ -65,7 +65,7 @@ class BulkNotificationsTest extends TestCase
                 ],
             ]),
             $this->make(Language::class, [
-                '__' => fn (string $index, string $default = '') => str_starts_with($index, 'email_notifications.import_closed_note')
+                '__' => fn (string $index, string $default = '') => str_starts_with($index, 'email_notifications.import_closed_note') || str_starts_with($index, 'email_notifications.import_unfinished_note')
                     ? $index.'|%1$s'
                     : $index.'|%1$s|%2$s|%3$s',
             ]),
@@ -460,5 +460,25 @@ class BulkNotificationsTest extends TestCase
         $this->assertCount(1, $this->sent);
         $this->assertCount(1, $this->peopleLookups, 'one lookup for the project, not one per item');
         $this->assertCount(500, $this->peopleLookups[0]);
+    }
+
+    public function test_the_summary_says_how_many_to_dos_still_need_a_skipped_value(): void
+    {
+        $bulk = $this->bulk();
+        $this->stored = [];
+
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 3));
+            BulkNotifications::record($this->saved(2, 3));
+            BulkNotifications::recordUnfinished(9);
+            BulkNotifications::recordUnfinished(9);
+        });
+
+        $this->assertStringContainsString('email_notifications.import_unfinished_note|2', $this->sent[0]->message);
+
+        // Not holding: nothing is counted, and the next summary doesn't inherit it.
+        BulkNotifications::recordUnfinished(9);
+        $this->bulk()->hold(fn () => BulkNotifications::record($this->saved(3, 3)));
+        $this->assertStringNotContainsString('import_unfinished_note', $this->sent[0]->message);
     }
 }

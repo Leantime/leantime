@@ -83,8 +83,18 @@ class Connector
     /** A sprint name the row's project doesn't have yet: the sprint is created when the person chooses so. */
     public const NEW_SPRINT = '__newSprint';
 
+    /**
+     * The columns whose value the person skipped on the check step for this row ("Skip for
+     * now"), separated by SKIPPED_SEPARATOR: the to-do is imported without those values and
+     * listed on the Done page to finish.
+     */
+    public const SKIPPED = '__skipped';
+
+    /** Separates the columns in a row's SKIPPED value (a column heading can hold commas). */
+    public const SKIPPED_SEPARATOR = "\x1f";
+
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::SKIPPED];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -438,6 +448,7 @@ class Connector
         $this->reviewedValues = [];
         $this->setDefaultProject($defaultProjectId);
         $this->rememberSheetRows($values);
+        $values = $this->withSkippedCellsEmpty($fields, $values);
 
         $flags = match ($entity) {
             'tickets' => $this->parseTickets($fields, $values),
@@ -1311,6 +1322,22 @@ class Connector
 
             // Where it came from, so importing the same file again can update it.
             $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+
+            // Skipped on the check step: listed on the Done page to finish, by the fields left out.
+            $skipped = [];
+            foreach (array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? ''))) as $column) {
+                foreach ($fields as $match) {
+                    if ($match['sourceField'] === $column) {
+                        $skipped[] = $match['leantimeField'];
+                    }
+                }
+            }
+            $skipped = array_values(array_unique($skipped));
+            if ($skipped !== [] && $ticketId > 0) {
+                $skippedProject = (int) ($ticket['projectId'] ?? $row['projectId'] ?? 0);
+                $result->addSkipped($ticketId, (string) ($ticket['headline'] ?? ''), $skippedProject, $skipped);
+                BulkNotifications::recordUnfinished($skippedProject);
+            }
             if ($ticketId > 0) {
                 $item = $this->importedItem($ticketId, ! isset($ticket['id']), $source, $finalMappings, $row);
                 if ($kind === 'milestone') {
@@ -2345,6 +2372,36 @@ class Connector
         }
 
         return $message;
+    }
+
+    /**
+     * A skipped value ("Skip for now" on the check step, ReviewFixes::EMPTY) leaves the cell
+     * empty. Only the assignee keeps the marker: an empty assignee cell on a row that updates
+     * a to-do keeps its assignee, the marker clears it.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows.
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withSkippedCellsEmpty(array $fields, array $values): array
+    {
+        $columns = [];
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] !== 'editorId') {
+                $columns[] = $match['sourceField'];
+            }
+        }
+
+        foreach ($values as &$row) {
+            foreach ($columns as $column) {
+                if (($row[$column] ?? null) === ReviewFixes::EMPTY) {
+                    $row[$column] = '';
+                }
+            }
+        }
+        unset($row);
+
+        return $values;
     }
 
     /**

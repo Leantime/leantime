@@ -1,0 +1,137 @@
+{{--
+    "Ready to import": what Leantime set up from the file, one short line per topic. Each line
+    opens on how it will look in Leantime, built from the file's own rows. Customize changes it.
+--}}
+@php
+    $preview = $preview ?? null;
+    $structure = $structure ?? [];
+    $isReimport = ($importedBefore ?? []) !== [] && ($beforeChoice ?? '') === 'update';
+    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped'])));
+    $matchedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => empty($fix['skipped']) && empty($fix['optional']) && empty($fix['structural'])));
+    $more = fn (int $shown, int $all) => $all > $shown ? sprintf(__('text.import_ready_more'), number_format($all - $shown)) : '';
+    $epics = (int) ($structure['epics'] ?? 0);
+    $epicsAsMilestones = ($epicsAndSprints['epics'] ?? '') === 'milestones';
+    $newSprints = $structure['newSprints'] ?? [];
+    $createSprints = ($epicsAndSprints['newSprints'] ?? '') === 'create';
+@endphp
+
+<x-global::elements.section-header as="h3" :description="__($isReimport ? 'text.import_ready_reimport' : 'text.import_ready')">{{ $readyTitle }}</x-global::elements.section-header>
+
+<x-global::elements.card class="lt-import-ready">
+    @if ($isReimport)
+        <x-global::elements.accordion icon="fa-solid fa-clock-rotate-left" :title="sprintf(__(count($importedBefore) === 1 ? 'label.import_ready_before_one' : 'label.import_ready_before'), number_format(count($importedBefore)))">
+            <p class="lt-import-hint">{{ __('text.import_ready_before') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
+    @if ($epics > 0 && $preview !== null)
+        @if ($epicsAsMilestones)
+            @php
+                $milestones = $preview['milestones'];
+                $milestoneTitle = count($milestones) === 1
+                    ? sprintf(__('label.import_ready_milestone_one'), $milestones[0]['title'])
+                    : sprintf(__('label.import_ready_milestones'), number_format(count($milestones)));
+            @endphp
+            <x-global::elements.accordion icon="fa-solid fa-flag" :title="$milestoneTitle">
+                <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
+                @foreach (array_slice($milestones, 0, 3) as $milestone)
+                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="0">
+                        @if ($milestone['todos'] !== [])
+                            <ul class="lt-list">
+                                @foreach ($milestone['todos'] as $todo)
+                                    @include('connector::partials.checkTodo', ['todo' => $todo])
+                                @endforeach
+                            </ul>
+                            @if ($more(count($milestone['todos']), $milestone['todoCount']) !== '')
+                                <p class="lt-import-hint">{{ $more(count($milestone['todos']), $milestone['todoCount']) }}</p>
+                            @endif
+                        @endif
+                    </x-tickets::milestone-card>
+                @endforeach
+                <p class="lt-import-hint">{{ __('text.import_ready_milestone_note') }}</p>
+            </x-global::elements.accordion>
+        @else
+            <x-global::elements.accordion icon="fa-solid fa-flag" :title="sprintf(__($epics === 1 ? 'label.import_ready_epics_todos_one' : 'label.import_ready_epics_todos'), number_format($epics))">
+                <p class="lt-import-hint">{{ __('text.import_ready_epics_todos') }}</p>
+            </x-global::elements.accordion>
+        @endif
+    @endif
+
+    @if ($newSprints !== [] && $preview !== null)
+        @if ($createSprints)
+            <x-global::elements.accordion icon="fa-solid fa-person-running" :title="count($newSprints) === 1 ? sprintf(__('label.import_ready_sprint_one'), $newSprints[0]['name']) : sprintf(__('label.import_ready_sprints'), number_format(count($newSprints)))">
+                <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
+                <ul class="lt-list">
+                    @foreach ($preview['sprints'] as $sprint)
+                        <x-global::elements.list-item icon="fa-solid fa-person-running" :title="$sprint['name']">
+                            {{ implode(' · ', array_filter([
+                                $sprint['start'] !== '' ? sprintf(__('text.import_ready_sprint_dates'), format($sprint['start'])->date(), format($sprint['end'])->date()) : '',
+                                implode(', ', $sprint['todos']).$more(count($sprint['todos']), $sprint['todoCount']),
+                            ])) }}
+                        </x-global::elements.list-item>
+                    @endforeach
+                </ul>
+                <p class="lt-import-hint">{{ __('text.import_ready_sprints_note') }}</p>
+            </x-global::elements.accordion>
+        @else
+            <x-global::elements.accordion icon="fa-solid fa-person-running" :title="__('label.import_ready_sprints_leave')">
+                <p class="lt-import-hint">{{ __('text.import_sprints_chosen_leave') }}</p>
+            </x-global::elements.accordion>
+        @endif
+    @endif
+
+    @if ($preview !== null && $preview['todoCount'] > 0)
+        <x-global::elements.accordion icon="fa-solid fa-list-check" :title="sprintf(__($preview['todoCount'] === 1 ? 'label.import_ready_todos_one' : 'label.import_ready_todos'), number_format($preview['todoCount']))">
+            <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
+            <ul class="lt-list">
+                @foreach ($preview['todos'] as $todo)
+                    @include('connector::partials.checkTodo', ['todo' => $todo])
+                @endforeach
+            </ul>
+            @if ($more(count($preview['todos']), $preview['todoCount']) !== '')
+                <p class="lt-import-hint">{{ $more(count($preview['todos']), $preview['todoCount']) }}</p>
+            @endif
+        </x-global::elements.accordion>
+    @endif
+
+    @if ($matchedFixes !== [])
+        <x-global::elements.accordion icon="fa-solid fa-right-left" :title="__('label.import_ready_matched')">
+            <p class="lt-import-hint">{{ __('text.import_ready_matched') }}</p>
+            <ul class="lt-list">
+                @foreach ($matchedFixes as $fix)
+                    <x-global::elements.list-item :icon="$kindIcons[$fix['kind']] ?? 'fa-solid fa-right-left'" :title="sprintf(__('label.import_ready_becomes'), $fix['from'], $fix['toLabel'])" />
+                @endforeach
+            </ul>
+        </x-global::elements.accordion>
+    @endif
+
+    @if ($skippedFixes !== [])
+        <x-global::elements.accordion icon="fa-solid fa-forward" :title="sprintf(__(count($skippedFixes) === 1 ? 'label.import_ready_skipped_one' : 'label.import_ready_skipped'), number_format(count($skippedFixes)))">
+            <ul class="lt-list">
+                @foreach ($skippedFixes as $fix)
+                    <x-global::elements.list-item :icon="$kindIcons[$fix['kind']] ?? 'fa-solid fa-forward'" :title="$fix['from']">
+                        {{ __('text.import_skip_result_'.$fix['kind']) }}
+                    </x-global::elements.list-item>
+                @endforeach
+            </ul>
+            <p class="lt-import-hint">{{ __('text.import_ready_skipped') }}</p>
+        </x-global::elements.accordion>
+    @endif
+</x-global::elements.card>
+
+<div class="lt-form-actions">
+    <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+    <span class="lt-import-actions-end">
+        <x-global::forms.button inputType="submit" contentRole="secondary" form="import-customize">{{ __('buttons.import_customize') }}</x-global::forms.button>
+        <form method="post" action="{{ $provider->stepUrl('import', $integrationId) }}" class="lt-import-inline-form">
+            {{-- Ties Import to this review: an Import from an older review imports nothing. --}}
+            <input type="hidden" name="importToken" value="{{ $importToken ?? '' }}" />
+            <x-global::forms.button inputType="submit" contentRole="primary">{{ $importLabel }}</x-global::forms.button>
+        </form>
+    </span>
+</div>
+
+<form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-customize" hidden>
+    @include('connector::partials.checkState')
+    <input type="hidden" name="checkView" value="customize" />
+</form>
