@@ -27,7 +27,7 @@ use Leantime\Core\Exceptions\AuthorizationException;
 final class GuardedServices
 {
     /** Part of every generated class name: bump it when the generated code changes. */
-    private const GENERATOR_VERSION = 1;
+    private const GENERATOR_VERSION = 2;
 
     private const NAMESPACE = 'Leantime\\Core\\Auth\\Permissions\\Guarded';
 
@@ -88,11 +88,14 @@ final class GuardedServices
                 return $instance->$method(...$arguments);
             }
 
-            // Checked against the class the caller asked for, which declares the permission.
+            // Checked against the class the caller asked for, which declares the permission. The
+            // argument names come from that same class, so a bound implementation that renames a
+            // parameter can't make the check miss its project (e.g. $id instead of $projectId).
             $class = is_string($service) ? $service : $instance::class;
+            $declaring = method_exists($class, $method) ? $class : $instance;
             $names = array_map(
                 fn (\ReflectionParameter $parameter): string => $parameter->getName(),
-                (new \ReflectionMethod($instance, $method))->getParameters()
+                (new \ReflectionMethod($declaring, $method))->getParameters()
             );
             $params = array_combine(array_slice($names, 0, count($arguments)), array_slice($arguments, 0, count($names))) ?: [];
 
@@ -399,11 +402,15 @@ final class GuardedServices
     private static function type(string $class, ?\ReflectionType $type): string
     {
         if ($type instanceof \ReflectionUnionType) {
-            return implode('|', array_map(fn ($part) => self::type($class, $part), $type->getTypes()));
+            // An intersection inside a union is parenthesized (A&B)|null; on its own it isn't.
+            return implode('|', array_map(
+                fn ($part) => $part instanceof \ReflectionIntersectionType ? '('.self::type($class, $part).')' : self::type($class, $part),
+                $type->getTypes()
+            ));
         }
 
         if ($type instanceof \ReflectionIntersectionType) {
-            return '('.implode('&', array_map(fn ($part) => self::type($class, $part), $type->getTypes())).')';
+            return implode('&', array_map(fn ($part) => self::type($class, $part), $type->getTypes()));
         }
 
         if (! $type instanceof \ReflectionNamedType) {

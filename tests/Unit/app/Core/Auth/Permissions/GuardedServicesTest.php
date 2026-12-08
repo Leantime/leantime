@@ -160,6 +160,26 @@ class GuardedServicesTest extends TestCase
         $this->assertSame([[GuardedTestService::class, 'getThing', ['projectId' => 9, 'withDetails' => true]]], $this->checked);
     }
 
+    public function test_call_names_arguments_after_the_class_asked_for(): void
+    {
+        // A bound implementation calls the parameter $id; the permission is declared on
+        // $projectId by the class asked for, so that's the name the check gets.
+        app()->instance(GuardedTestService::class, new RenamingTestService);
+
+        GuardedServices::call(GuardedTestService::class, 'getThing', [9]);
+
+        $this->assertSame([[GuardedTestService::class, 'getThing', ['projectId' => 9]]], $this->checked);
+    }
+
+    public function test_intersection_types_are_generated_as_php_accepts_them(): void
+    {
+        // Standalone A&B without parentheses; inside a union, (A&B)|null.
+        $guarded = GuardedServices::guardedClass(IntersectionTestService::class);
+
+        $this->assertNotNull($guarded);
+        $this->assertTrue(is_subclass_of($guarded, IntersectionTestService::class));
+    }
+
     public function test_the_guarded_class_is_cached_as_a_file(): void
     {
         $guarded = GuardedServices::guardedClass(GuardedTestService::class);
@@ -302,5 +322,22 @@ class SelfCheckingTestService
     public function upload(): void
     {
         throw new AuthorizationException;
+    }
+}
+
+class RenamingTestService extends GuardedTestService
+{
+    public function getThing(int $id, bool $withDetails = true): string
+    {
+        return 'thing';
+    }
+}
+
+class IntersectionTestService
+{
+    #[RequiresPermission('things.view')]
+    public function both(\Countable&\Traversable $items, (\Countable&\Traversable)|null $more = null): int
+    {
+        return count($items);
     }
 }
