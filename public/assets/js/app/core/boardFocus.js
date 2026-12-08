@@ -6,7 +6,9 @@
  *
  * Remembered per browser tab and board (sessionStorage "lt-board-focus:{board id}"). A board can
  * name a column to focus on first load with data-lt-board-focus="{key}"; "none" saved by the user
- * keeps it cleared. Applied on load and after every htmx swap, so a board that redraws keeps it.
+ * keeps it cleared. Applied on load, after every htmx swap (the whole board, or a single header or
+ * column body inside it) and after a dialog's soft reload of the page (lt:ui:page.refreshed), so a
+ * board that redraws keeps it.
  */
 (function () {
     'use strict';
@@ -51,11 +53,17 @@
 
     function restore(scope) {
         var boards = [];
-        if (scope.matches && scope.matches('[data-lt-board]')) {
-            boards.push(scope);
+        // A swap of the board, of something that contains boards, or of a part inside a board.
+        var around = scope.closest ? scope.closest('[data-lt-board]') : null;
+        if (around) {
+            boards.push(around);
         }
         if (scope.querySelectorAll) {
-            scope.querySelectorAll('[data-lt-board]').forEach(function (board) { boards.push(board); });
+            scope.querySelectorAll('[data-lt-board]').forEach(function (board) {
+                if (boards.indexOf(board) === -1) {
+                    boards.push(board);
+                }
+            });
         }
         boards.forEach(function (board) {
             var value = saved(board);
@@ -94,4 +102,6 @@
 
     document.addEventListener('DOMContentLoaded', function () { restore(document); });
     document.addEventListener('htmx:afterSettle', function (e) { restore(e.target); });
+    // A dialog saved and the page content was refreshed in place (core/modals.js softReload).
+    document.addEventListener('lt:ui:page.refreshed', function () { restore(document); });
 })();

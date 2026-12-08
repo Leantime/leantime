@@ -446,6 +446,12 @@ body .maincontent .priority-text-5 a:link {
     outline-offset: 2px;
 }
 
+/* The focused column's header: a faint accent ring round the raised card, so it's clear which
+   header goes with the lifted column. Its status colour and rule stay. */
+.board-column-header.lt-column-focused {
+    box-shadow: var(--large-shadow), 0 0 0 2px hsla(var(--accent1-hsl), .35);
+}
+
 [data-lt-column].lt-column-focused:not(.board-column-header) {
     position: relative;
     z-index: 2;
