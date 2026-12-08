@@ -322,7 +322,8 @@ class Files extends BaseService
                 return $tooLarge;
             }
 
-            Log::warning('Attaching a file from a link failed: '.$e->getMessage());
+            // Not the message: transport errors include the URL, and a signed link's token with it.
+            Log::warning('Attaching a file from a link failed', ['exception' => $e::class, 'code' => $e->getCode()]);
 
             return 'The file couldn\'t be downloaded from that link.';
         }
@@ -372,11 +373,15 @@ class Files extends BaseService
         }
 
         $tmp = tempnam(sys_get_temp_dir(), 'lt-attach-');
-        if ($tmp === false || file_put_contents($tmp, $bytes) === false) {
+        if ($tmp === false) {
             return false;
         }
 
         try {
+            if (file_put_contents($tmp, $bytes) === false) {
+                return false;
+            }
+
             $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'application/octet-stream';
             $file = new UploadedFile($tmp, basename(str_replace('\\', '/', $fileName)), $mime, UPLOAD_ERR_OK, true);
             $normalized = self::normalizeModule($module);
