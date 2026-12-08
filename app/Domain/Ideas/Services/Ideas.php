@@ -369,6 +369,13 @@ class Ideas extends BaseService
         // A board belongs directly to $projectId; authorize CREATE there before writing.
         $this->authorize(IdeasPermissions::CREATE, $projectId);
 
+        // Admins pass the check for any id, so make sure the project exists: no orphan boards.
+        if ($this->projectService->getProject($projectId) === false) {
+            $message = 'There is no project with that ID.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
+
         $values = [
             'title' => $title,
             'author' => $authorId,

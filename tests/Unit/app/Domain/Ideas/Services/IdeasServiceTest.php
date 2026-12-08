@@ -224,6 +224,15 @@ class IdeasServiceTest extends TestCase
         $this->assertTrue($this->makeService(ideasRepo: $repo)->patchIdeaItem(5, ['box' => 'implemented']));
     }
 
+    public function test_a_board_needs_a_project_that_exists(): void
+    {
+        $repo = $this->make(IdeasRepository::class, ['addCanvas' => fn () => throw new \LogicException('must not write')]);
+        $projects = $this->make(ProjectService::class, ['getProject' => fn () => false]);
+
+        $this->expectException(ValidationException::class);
+        $this->makeService(ideasRepo: $repo, projects: $projects)->createBoard('Party inspiration', 999, self::SESSION_USER);
+    }
+
     /**
      * The stage is the board column ("box"). An unknown one would put the idea in no column, so
      * create and patch refuse it, for JSON-RPC and the MCP tools alike.

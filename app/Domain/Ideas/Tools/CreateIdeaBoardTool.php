@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Ideas\Services\Ideas;
 
 /**
@@ -59,7 +60,11 @@ class CreateIdeaBoardTool extends Tool
             return Response::error('The board needs a title.');
         }
 
-        $boardId = $this->ideasService->createBoard($title, (int) $request->get('projectId'), (int) session('userdata.id'));
+        try {
+            $boardId = $this->ideasService->createBoard($title, (int) $request->get('projectId'), (int) session('userdata.id'));
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if ($boardId <= 0) {
             return Response::error('The board could not be created.');
