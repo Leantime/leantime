@@ -501,9 +501,10 @@ class WikiServiceTest extends TestCase
             'updateArticle' => fn () => $this->fail('the whole row must not be rewritten'),
         ]);
         $history = [];
+        session(['currentProject' => 0]);
         $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, [
-            'storeEvent' => function (string $action) use (&$history) {
-                $history[] = $action;
+            'storeEvent' => function (string $action, $values, $entity, $entityId, $userId, $projectId) use (&$history) {
+                $history[] = [$action, $projectId];
             },
         ]));
         $service->setPermissionService($this->allowingPermissions());
@@ -511,6 +512,7 @@ class WikiServiceTest extends TestCase
         $this->assertTrue($service->appendToArticle(42, '<p>Ben</p>'));
         $this->assertSame([[42, '<p>Ben</p>']], $appended);
         $this->assertNotSame([], $history, 'the change is recorded in the history');
+        $this->assertSame([9], array_values(array_unique(array_column($history, 1))), 'under the doc\'s own project, not the session\'s');
         $this->assertSame('<p>Ana</p>', $existing->description, 'the loaded article is not changed in place');
 
         $this->assertFalse($service->appendToArticle(42, '  '));
@@ -553,12 +555,17 @@ class WikiServiceTest extends TestCase
         $otherNotebook = clone $sameNotebook;
         $otherNotebook->canvasId = 4;
         $otherNotebook->title = 'Lost';
-        try {
-            $service->createArticle($otherNotebook);
-            $this->fail('Expected the parent to be refused.');
-        } catch (ValidationException) {
-            $this->assertSame(['Menu'], $created);
+        $negative = clone $sameNotebook;
+        $negative->parent = -1;
+        $negative->title = 'Nowhere';
+        foreach ([$otherNotebook, $negative] as $article) {
+            try {
+                $service->createArticle($article);
+                $this->fail('Expected the parent of '.$article->title.' to be refused.');
+            } catch (ValidationException) {
+            }
         }
+        $this->assertSame(['Menu'], $created);
     }
 
     public function test_delete_article_refuses_another_users_draft(): void

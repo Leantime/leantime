@@ -126,15 +126,14 @@ class Wiki extends Blueprints
         $description = $this->dbHelper->wrapColumn('description');
         $quoted = $this->dbConnection->getPdo()->quote($content);
 
-        $this->dbConnection->table('zp_canvas_items')
+        // False when no article row was changed (e.g. it was deleted meanwhile).
+        return $this->dbConnection->table('zp_canvas_items')
             ->where('id', $id)
             ->where('box', 'article')
             ->update([
                 'description' => $this->dbConnection->raw('CONCAT('.$this->dbHelper->ifNull($description, "''").', '.$quoted.')'),
                 'modified' => dtHelper()->dbNow()->formatDateTimeForDb(),
-            ]);
-
-        return true;
+            ]) > 0;
     }
 
     /**

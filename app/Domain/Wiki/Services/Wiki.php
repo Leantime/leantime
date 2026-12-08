@@ -267,7 +267,7 @@ class Wiki extends BaseService
 
         // A parent has to be a doc the user can see in the same notebook: the docs tree only
         // follows parents within a notebook, so a foreign parent would hide the new doc.
-        if ((int) ($article->parent ?? 0) > 0) {
+        if ((int) ($article->parent ?? 0) !== 0) {
             $parent = $this->loadVisibleArticle((int) $article->parent);
             if ($parent === null || (int) $parent->canvasId !== (int) $article->canvasId) {
                 $message = 'The parent doc has to be in the same notebook.';
@@ -587,8 +587,9 @@ class Wiki extends BaseService
     private function recordArticleChanges(Article $existing, Article $updated): void
     {
         $userId = (int) session('userdata.id');
-        $projectId = (int) session('currentProject');
         $articleId = (int) $updated->id;
+        // The article's own project: a JSON-RPC or MCP edit has no (or another) current project.
+        $projectId = $this->wikiRepository->getArticleProjectId($articleId) ?? (int) session('currentProject');
 
         if ($updated->title !== $existing->title) {
             $this->auditRepo->storeEvent(
