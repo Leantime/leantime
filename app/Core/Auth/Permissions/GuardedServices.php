@@ -27,7 +27,7 @@ use Leantime\Core\Exceptions\AuthorizationException;
 final class GuardedServices
 {
     /** Part of every generated class name: bump it when the generated code changes. */
-    private const GENERATOR_VERSION = 2;
+    private const GENERATOR_VERSION = 3;
 
     private const NAMESPACE = 'Leantime\\Core\\Auth\\Permissions\\Guarded';
 
@@ -257,9 +257,7 @@ final class GuardedServices
         $files = [];
         for ($class = $reflection; $class !== false; $class = $class->getParentClass()) {
             $files[] = $class->getFileName();
-            foreach ($class->getTraits() as $trait) {
-                $files[] = $trait->getFileName();
-            }
+            $files = [...$files, ...self::traitFiles($class)];
         }
 
         $version = '';
@@ -268,6 +266,22 @@ final class GuardedServices
         }
 
         return $version;
+    }
+
+    /**
+     * The files of the traits a class or trait uses, including traits those traits use.
+     *
+     * @return array<int, string|false>
+     */
+    private static function traitFiles(\ReflectionClass $class): array
+    {
+        $files = [];
+        foreach ($class->getTraits() as $trait) {
+            $files[] = $trait->getFileName();
+            $files = [...$files, ...self::traitFiles($trait)];
+        }
+
+        return $files;
     }
 
     private static function cacheDirectory(): string

@@ -240,6 +240,30 @@ class GuardedServicesTest extends TestCase
         unlink($file);
     }
 
+    public function test_the_cached_class_follows_traits_used_by_traits(): void
+    {
+        // A service uses trait A, which uses trait B: an edit to B must change the key too.
+        $dir = storage_path('framework/cache/guarded-trait-test');
+        @mkdir($dir, 0777, true);
+        file_put_contents($dir.'/b.php', "<?php\ntrait GuardedNestedTraitB { public function b(): void {} }\n");
+        file_put_contents($dir.'/a.php', "<?php\ntrait GuardedNestedTraitA { use GuardedNestedTraitB; }\n");
+        file_put_contents($dir.'/s.php', "<?php\nclass GuardedNestedTraitService { use GuardedNestedTraitA; }\n");
+        require_once $dir.'/b.php';
+        require_once $dir.'/a.php';
+        require_once $dir.'/s.php';
+        $version = new \ReflectionMethod(GuardedServices::class, 'sourceVersion');
+        $reflection = new \ReflectionClass('GuardedNestedTraitService');
+
+        $before = $version->invoke(null, $reflection);
+        file_put_contents($dir.'/b.php', "<?php\ntrait GuardedNestedTraitB { public function c(): void {} }\n");
+        clearstatcache();
+
+        $this->assertNotSame($before, $version->invoke(null, $reflection));
+
+        array_map('unlink', glob($dir.'/*.php'));
+        rmdir($dir);
+    }
+
     public function test_a_class_without_permission_methods_is_not_guarded(): void
     {
         $this->assertNull(GuardedServices::guardedClass(\stdClass::class));
