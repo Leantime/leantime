@@ -553,7 +553,10 @@ dl.lt-details--inline {
    tighter rows; the chevron, count and actions stay as they are. */
 .lt-accordion--sm .lt-accordion-summary {
     min-height: 28px;
-    padding: 2px 0;
+    /* Top and bottom only: the sides stay the base summary's, so the room kept for an actions
+       slot (.lt-accordion-summary--actions padding-right) isn't reset. */
+    padding-top: 2px;
+    padding-bottom: 2px;
     font-size: var(--base-font-size);
     font-weight: 600;
 }
