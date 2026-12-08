@@ -4,7 +4,7 @@
  * - aria-expanded on every trigger that declares it follows its menu.
  * - [data-lt-dropdown-float] menus are positioned against the window, so a dialog or a
  *   scrolling box can't clip them. They open below the trigger, or above when there is more
- *   room there, right-aligned to it, follow it when the page or a box around it scrolls, and
+ *   room there (room above starts below the fixed top bar), right-aligned to it, follow it when the page or a box around it scrolls, and
  *   close once it is out of sight (or the window is resized).
  * - Escape on a dropdown trigger closes its open menu; on a closed one it closes the dialog the
  *   trigger is in (Bootstrap 2 would open the menu instead).
@@ -90,6 +90,15 @@ leantime.menus = (function () {
         return null;
     };
 
+    // The app's top bar (.header) is fixed over the top of the window: room above a trigger starts
+    // below it, or a menu opening upward slides under the bar. 0 where there is no fixed bar.
+    var topBarBottom = function () {
+        var bar = Array.prototype.find.call(document.querySelectorAll('.header'), function (el) {
+            return getComputedStyle(el).position === 'fixed';
+        });
+        return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+    };
+
     var place = function (wrapper) {
         var toggle = toggleOf(wrapper);
         var menu = menuOf(wrapper);
@@ -109,7 +118,8 @@ leantime.menus = (function () {
         var width = menu.offsetWidth;
         var height = menu.offsetHeight;
         var below = window.innerHeight - anchor.bottom - gap - edge;
-        var above = anchor.top - gap - edge;
+        var top0 = topBarBottom();
+        var above = anchor.top - gap - edge - top0;
         var openUp = height > below && above > below;
         var room = openUp ? above : below;
         if (height > room) {

@@ -208,7 +208,10 @@ ol.lt-list {
     font-size: var(--base-font-size);
     font-weight: var(--font-weight-semibold);
     line-height: 20px;
-    overflow-wrap: anywhere;
+    /* break-word, not anywhere: words wrap whole and only a word too long for the row is split.
+       `anywhere` also lowers the min-content width, so in narrow columns (the Weekly Planner's days)
+       titles split mid-word ("photogr-apher") even where the word would fit on the next line. */
+    overflow-wrap: break-word;
 }
 
 .lt-list-item-meta {
