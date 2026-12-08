@@ -441,6 +441,11 @@ body .maincontent .priority-text-5 a:link {
     cursor: pointer;
 }
 
+/* The whole header takes the click (core/boardFocus.js), so it shows the pointer too. */
+.board-column-header:has(> .lt-column-focus) {
+    cursor: pointer;
+}
+
 .board-column-header .lt-column-focus:focus-visible {
     outline: 2px solid var(--accent1);
     outline-offset: 2px;

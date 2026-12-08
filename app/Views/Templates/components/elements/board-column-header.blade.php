@@ -15,7 +15,8 @@
       align        string    'start' (default) or 'center' (Blueprint section and label rows).
       column       string    The column's key on its board (a status id, a day). With `focusable`,
                              the column can be highlighted (see below).
-      focusable    bool      Column focus: clicking the title (or Enter / Space on it) highlights
+      focusable    bool      Column focus: clicking the header (anywhere but its menu), or Enter /
+                             Space on the title, highlights
                              the column, its header and every body marked `data-lt-column="{key}"`
                              on the same board (`data-lt-board="{id}"` on a wrapper), swimlanes
                              included; clicking it again clears it. Remembered per browser tab and

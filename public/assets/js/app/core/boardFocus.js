@@ -1,6 +1,6 @@
 /**
- * Column focus on boards (elements.board-column-header with `focusable`): clicking a column's
- * title, or Enter / Space on it, highlights that column on its board: the header and every
+ * Column focus on boards (elements.board-column-header with `focusable`): clicking anywhere on a
+ * column's header (not its menu or a link in it), or Enter / Space on its title, highlights that column on its board: the header and every
  * element marked data-lt-column="{key}" inside the same [data-lt-board] (on the To-Do kanban that
  * is the column in every swimlane). Clicking the focused column's title again clears it.
  *
@@ -86,8 +86,20 @@
         save(board, next);
     }
 
+    // The whole header is the click target (the title alone is too small to hit), except the
+    // controls in it: the column menu, links, buttons and fields keep their own click.
     document.addEventListener('click', function (e) {
-        var target = e.target.closest && e.target.closest('.lt-column-focus');
+        if (!e.target.closest) {
+            return;
+        }
+        var target = e.target.closest('.lt-column-focus');
+        if (!target) {
+            var header = e.target.closest('.board-column-header');
+            if (!header || e.target.closest('a, button, input, select, textarea, .dropdown, .dropdown-menu, [role="menu"]')) {
+                return;
+            }
+            target = header.querySelector(':scope > .lt-column-focus');
+        }
         if (target) {
             toggle(target);
         }
