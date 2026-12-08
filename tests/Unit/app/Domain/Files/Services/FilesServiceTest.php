@@ -454,6 +454,25 @@ class FilesServiceTest extends TestCase
         return $this->makeService($repo, $fileManager, $perms ?? $this->allowingPermissions());
     }
 
+    public function test_upload_only_accepts_an_http_upload(): void
+    {
+        // A path that didn't arrive as an HTTP upload is refused, in debug mode too.
+        config(['app.debug' => true]);
+        $stored = [];
+        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored) {
+            $stored[] = $file->isValid();
+
+            return false;
+        }]);
+        $tmp = tempnam(sys_get_temp_dir(), 'lt-test-');
+        file_put_contents($tmp, 'not an upload');
+
+        $this->makeService(null, $fileManager)->upload(['file' => ['tmp_name' => $tmp, 'name' => 'a.txt', 'type' => 'text/plain', 'error' => UPLOAD_ERR_OK, 'size' => 13]], 'project', 5);
+
+        $this->assertSame([false], $stored);
+        unlink($tmp);
+    }
+
     public function test_attach_file_content_stores_the_decoded_file_against_the_target(): void
     {
         $stored = [];

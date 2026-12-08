@@ -235,13 +235,14 @@ class Files extends BaseService
         }
 
         try {
-            // Create a UploadedFile instance
+            // upload() only takes a file that arrived as an HTTP upload, whatever the environment.
+            // Files Leantime has in hand (sent as content, downloaded) go through attachBytes().
             $symfonyFile = new UploadedFile(
                 $file['file']['tmp_name'],
                 $file['file']['name'],
                 $file['file']['type'],
                 $file['file']['error'],
-                (bool) config('app.debug')
+                false
             );
         } catch (\Exception $e) {
             return 'Error uploading file: '.$e->getMessage();
