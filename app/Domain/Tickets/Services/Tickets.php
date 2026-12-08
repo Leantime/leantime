@@ -4957,8 +4957,8 @@ class Tickets extends BaseService
      *
      * The parent is reloaded by id and the subtask goes in the parent's project, sprint and
      * milestone; tickets.create is checked against that project. It's assigned to the person
-     * adding it unless editorId names someone on the project team. Status defaults to the
-     * project's NEW status.
+     * adding it unless editorId names someone on the project team (0: nobody). Status defaults to
+     * the project's NEW status.
      *
      * @param  int  $parentTicketId  The parent to-do.
      * @param  array<string, mixed>  $values  headline (required), description, status, editorId, dateToFinish,
@@ -4991,10 +4991,14 @@ class Tickets extends BaseService
 
         $row = $this->subtaskRow($values, $parentTicket, isNew: true);
 
-        // Malformed ids (1.5, true, "01") are refused, as in quick add, before the team check.
-        $editorId = $this->userIdOrFail('editorId', $values['editorId'] ?? null);
-        if ($editorId > 0 && $editorId !== (int) session('userdata.id')) {
-            $this->assertAssigneesCanSeeProject($parentProjectId, $editorId, []);
+        // Left out, the subtask is the caller's. Given, it's checked as in quick add: malformed ids
+        // (1.5, true, "01") are refused, 0 means nobody, anyone else must be on the team.
+        $rawEditorId = $values['editorId'] ?? null;
+        if ($rawEditorId !== null && $rawEditorId !== '') {
+            $editorId = $this->userIdOrFail('editorId', $rawEditorId);
+            if ($editorId > 0 && $editorId !== (int) session('userdata.id')) {
+                $this->assertAssigneesCanSeeProject($parentProjectId, $editorId, []);
+            }
             $row['editorId'] = $editorId;
         }
 

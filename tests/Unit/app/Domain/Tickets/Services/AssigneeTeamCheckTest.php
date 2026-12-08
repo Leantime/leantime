@@ -271,12 +271,13 @@ class AssigneeTeamCheckTest extends TestCase
 
         $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Buy paint']));
         $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Tape the walls', 'editorId' => 2, 'storypoints' => 3]));
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Someone, later', 'editorId' => 0]));
 
-        $this->assertSame([7, 7], array_column($this->adds, 'projectId'));
-        $this->assertSame([5, 5], array_column($this->adds, 'dependingTicketId'));
-        $this->assertSame(['subtask', 'subtask'], array_column($this->adds, 'type'));
-        $this->assertSame([1, 2], array_column($this->adds, 'editorId'));
-        $this->assertSame([3, 3], array_column($this->adds, 'status'));
+        $this->assertSame([7, 7, 7], array_column($this->adds, 'projectId'));
+        $this->assertSame([5, 5, 5], array_column($this->adds, 'dependingTicketId'));
+        $this->assertSame(['subtask', 'subtask', 'subtask'], array_column($this->adds, 'type'));
+        $this->assertSame([1, 2, 0], array_column($this->adds, 'editorId'), 'left out: the caller; 0: nobody');
+        $this->assertSame([3, 3, 3], array_column($this->adds, 'status'));
         $this->assertSame(3, $this->adds[1]['storypoints']);
 
         try {
@@ -285,12 +286,12 @@ class AssigneeTeamCheckTest extends TestCase
         } catch (AssigneeCannotSeeProjectException $e) {
             $this->assertSame(64, $e->userId);
         }
-        $this->assertCount(2, $this->adds);
+        $this->assertCount(3, $this->adds);
 
         // The form, dashboard and app keep getting true/false from upsertSubtask().
         $this->assertTrue($service->upsertSubtask(['headline' => 'Second coat', 'subtaskId' => 'new'], 5));
         $this->assertFalse($service->upsertSubtask(['headline' => ' ', 'subtaskId' => 'new'], 5));
-        $this->assertCount(3, $this->adds);
+        $this->assertCount(4, $this->adds);
     }
 
     public function test_add_subtask_refuses_a_missing_headline_and_malformed_assignee_ids(): void
