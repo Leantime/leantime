@@ -97,12 +97,14 @@ class Calendar extends RepositoryCore
             ->where('userId', $userId)
             ->whereNotNull('dateFrom');
 
+        // Events that overlap the window, not only those inside it: an event from 23:00 yesterday
+        // to 10:00 today, or one spanning the whole month, is on the calendar for that window too.
         if (! empty($dateFrom)) {
-            $query->where('dateFrom', '>=', $dateFrom->formatDateTimeForDb());
+            $query->where('dateTo', '>=', $dateFrom->formatDateTimeForDb());
         }
 
         if (! empty($dateTo)) {
-            $query->where('dateTo', '<=', $dateTo->formatDateTimeForDb());
+            $query->where('dateFrom', '<=', $dateTo->formatDateTimeForDb());
         }
 
         $results = $query->orderBy('dateFrom')->get();
