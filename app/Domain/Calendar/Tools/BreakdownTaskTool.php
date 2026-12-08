@@ -80,7 +80,8 @@ class BreakdownTaskTool extends Tool
         // are a sequence: they're scheduled in the order given, each after the last.
         $plan = ['scheduled' => [], 'unscheduled' => []];
         if (! empty($startDate) && $subtasks !== []) {
-            $steps = array_map(fn (array $subtask, int $step) => ['step' => $step, 'duration' => (int) ($subtask['duration'] ?? 30)], $subtasks, array_keys($subtasks));
+            // Durations as given: planInFreeTime() refuses a malformed one before anything is created.
+            $steps = array_map(fn (array $subtask, int $step) => ['step' => $step, 'duration' => $subtask['duration'] ?? 30], $subtasks, array_keys($subtasks));
             $plan = $this->calendarService->planInFreeTime($steps, $startDate, $endDate, keepOrder: true);
         }
 
@@ -117,6 +118,12 @@ class BreakdownTaskTool extends Tool
 
         if ($subtaskIds === [] || empty($startDate)) {
             return Response::text("Task breakdown initiated.\n\n{$createResult}");
+        }
+
+        // A step that couldn't be created mustn't keep its time: plan the created ones again.
+        if (count($subtaskIds) < count($subtasks)) {
+            $created = array_values(array_filter($steps, fn (array $step) => isset($subtaskIds[$step['step']])));
+            $plan = $this->calendarService->planInFreeTime($created, $startDate, $endDate, keepOrder: true);
         }
 
         $scheduledResults = [];

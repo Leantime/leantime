@@ -103,6 +103,28 @@ class CalendarSchedulingToolsTest extends TestCase
         }
     }
 
+    public function test_breakdown_task_plans_again_without_a_step_that_could_not_be_created(): void
+    {
+        $nextId = 100;
+        $tickets = $this->make(Tickets::class, [
+            'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
+            // The first step has no title, so quick add refuses it.
+            'quickAddTicket' => fn ($params) => $params['headline'] === '' ? ['status' => 'error', 'message' => 'Headline Missing'] : $nextId++,
+            'patch' => fn () => true,
+        ]);
+        $calendar = $this->calendar(fn (array $items) => ['scheduled' => array_map(fn ($i) => $i + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T09:30:00-08:00'], $items), 'unscheduled' => []]);
+
+        (new BreakdownTaskTool($calendar, $tickets))->handle(new Request([
+            'taskId' => 7,
+            'startDate' => '2026-12-12T09:00:00-08:00',
+            'subtasks' => [['title' => '', 'duration' => '540'], ['title' => 'Paint', 'duration' => 30]],
+        ]));
+
+        $this->assertCount(2, $this->planned);
+        $this->assertSame([['step' => 0, 'duration' => '540'], ['step' => 1, 'duration' => 30]], $this->planned[0]['items'], 'durations are passed as given');
+        $this->assertSame([['step' => 1, 'duration' => 30]], $this->planned[1]['items'], 'the plan is redone with the created step only');
+    }
+
     public function test_schedule_day_plans_by_priority_within_the_day(): void
     {
         $calendar = $this->calendar(fn (array $items) => ['scheduled' => [], 'unscheduled' => $items], [
