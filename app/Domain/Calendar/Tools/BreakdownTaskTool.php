@@ -79,6 +79,7 @@ class BreakdownTaskTool extends Tool
         // here, before any subtask exists (a retry would otherwise create them twice). The steps
         // are a sequence: they're scheduled in the order given, each after the last.
         $plan = ['scheduled' => [], 'unscheduled' => []];
+        $steps = [];
         if (! empty($startDate) && $subtasks !== []) {
             // Durations as given: planInFreeTime() refuses a malformed one before anything is created.
             $steps = array_map(fn (array $subtask, int $step) => ['step' => $step, 'duration' => $subtask['duration'] ?? 30], $subtasks, array_keys($subtasks));
