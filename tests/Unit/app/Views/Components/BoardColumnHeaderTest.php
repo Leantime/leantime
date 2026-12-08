@@ -65,4 +65,28 @@ class BoardColumnHeaderTest extends TestCase
         $this->assertStringNotContainsString('class="count"', $html);
         $this->assertStringNotContainsString('title-border-', $html);
     }
+
+    public function test_a_focusable_column_wraps_its_title_in_a_toggle_and_names_its_key(): void
+    {
+        $html = $this->render('<x-global::elements.board-column-header statusClass="label-info" column="3" focusable>New</x-global::elements.board-column-header>');
+
+        $this->assertStringContainsString('data-lt-column="3"', $html);
+        $this->assertMatchesRegularExpression('/<span class="lt-column-focus" role="button" tabindex="0" aria-pressed="false"[^>]*>New<\/span>/', $html);
+        $this->assertStringNotContainsString('lt-column-focused', $html);
+
+        $focused = $this->render('<x-global::elements.board-column-header column="2026-12-07" focusable focused>Mon</x-global::elements.board-column-header>');
+        $this->assertStringContainsString('lt-column-focused', $focused);
+        $this->assertStringContainsString('aria-pressed="true"', $focused);
+    }
+
+    public function test_focus_needs_both_a_column_key_and_focusable(): void
+    {
+        $withoutKey = $this->render('<x-global::elements.board-column-header focusable>New</x-global::elements.board-column-header>');
+        $withoutFlag = $this->render('<x-global::elements.board-column-header column="3">New</x-global::elements.board-column-header>');
+
+        foreach ([$withoutKey, $withoutFlag] as $html) {
+            $this->assertStringNotContainsString('lt-column-focus', $html);
+            $this->assertStringNotContainsString('data-lt-column', $html);
+        }
+    }
 }

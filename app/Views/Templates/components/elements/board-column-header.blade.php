@@ -13,6 +13,15 @@
       statusClass  string    The column's status colour class (`label-info`, `label-purple` …): the
                              tint, a coloured bottom rule, and the count in that colour.
       align        string    'start' (default) or 'center' (Blueprint section and label rows).
+      column       string    The column's key on its board (a status id, a day). With `focusable`,
+                             the column can be highlighted (see below).
+      focusable    bool      Column focus: clicking the title (or Enter / Space on it) highlights
+                             the column, its header and every body marked `data-lt-column="{key}"`
+                             on the same board (`data-lt-board="{id}"` on a wrapper), swimlanes
+                             included; clicking it again clears it. Remembered per browser tab and
+                             board (core/boardFocus.js). A board can set a column focused on first
+                             load with `data-lt-board-focus="{key}"` (the Weekly Planner: today).
+      focused      bool      Render this column focused (no flash before the script runs).
 
     Slots:
       default  The title. Markup is allowed (translations with markup, `&nbsp;` for an empty bar).
@@ -25,7 +34,14 @@
     'count' => null,
     'statusClass' => null,
     'align' => 'start',
+    'column' => null,
+    'focusable' => false,
+    'focused' => false,
 ])
+
+@php
+    $isFocusable = $focusable && $column !== null && $column !== '';
+@endphp
 
 <h4 {{ $attributes->class([
     'widgettitle',
@@ -33,7 +49,8 @@
     'board-column-header',
     'center' => $align === 'center',
     'title-border-'.$statusClass => (bool) $statusClass,
-]) }}>
+    'lt-column-focused' => $isFocusable && $focused,
+])->merge($isFocusable ? ['data-lt-column' => $column] : []) }}>
     @isset($actions)
         {{ $actions }}
     @endisset
@@ -43,5 +60,9 @@
     @if ($icon)
         <i class="{{ $icon }}" aria-hidden="true"></i>
     @endif
-    {{ $slot }}
+    @if ($isFocusable)
+        <span class="lt-column-focus" role="button" tabindex="0" aria-pressed="{{ $focused ? 'true' : 'false' }}" title="{{ __('label.highlight_column') }}">{{ $slot }}</span>
+    @else
+        {{ $slot }}
+    @endif
 </h4>

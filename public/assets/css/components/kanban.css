@@ -433,6 +433,26 @@ body .maincontent .priority-text-5 a:link {
     box-shadow: var(--large-shadow);
 }
 
+/* Column focus (elements.board-column-header `focusable`, core/boardFocus.js): the title is the
+   toggle; the focused column's bodies (every swimlane) are lifted and tinted from the top, as the
+   Logic Model stages show their current focus. Widths never change, so nothing moves under a drag. */
+.board-column-header .lt-column-focus {
+    border-radius: var(--box-radius-small);
+    cursor: pointer;
+}
+
+.board-column-header .lt-column-focus:focus-visible {
+    outline: 2px solid var(--accent1);
+    outline-offset: 2px;
+}
+
+[data-lt-column].lt-column-focused:not(.board-column-header) {
+    position: relative;
+    z-index: 2;
+    background: linear-gradient(180deg, hsla(var(--accent1-hsl), .08) 0%, var(--secondary-background) 110px);
+    box-shadow: var(--large-shadow);
+}
+
 .widgettitle span {
     vertical-align: top;
     display: inline-block;
