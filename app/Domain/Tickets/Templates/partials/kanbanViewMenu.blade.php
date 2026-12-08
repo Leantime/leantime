@@ -18,10 +18,10 @@
             <span class="badge badge-primary">1</span>
         @endif
     </x-slot:trigger>
-    {{-- Quick clicks wait a moment and a newer save replaces one still running: every save sends the
-         whole form, so the last one carries all the changes, and an earlier save's board refresh
-         can't land before it and drop them. --}}
-    <form hx-post="{{ BASE_URL }}/hx/tickets/kanbanView/save" hx-trigger="change delay:400ms" hx-sync="this:replace" hx-swap="none">
+    {{-- Quick clicks wait a moment, and a new change cancels a save still running (data-lt-autosave,
+         core/snippets.js): every save sends the whole form, so the last one carries all the changes,
+         and an earlier save's board refresh can't land before it and drop them. --}}
+    <form hx-post="{{ BASE_URL }}/hx/tickets/kanbanView/save" hx-trigger="change delay:400ms" hx-sync="this:replace" hx-swap="none" data-lt-autosave>
         {{-- The board's own project: the session project can change in another tab. --}}
         <input type="hidden" name="projectId" value="{{ (int) ($kanbanViewProjectId ?? 0) }}" />
         <div class="tw-font-bold tw-mb-1">{{ __('label.kanban_card_fields') }}</div>
