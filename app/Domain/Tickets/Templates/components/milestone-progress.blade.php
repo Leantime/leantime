@@ -17,7 +17,7 @@
 @php
     $percentLabel = sprintf(__('text.percent_complete'), format($percentDone)->decimal());
     $hex = is_string($color) ? ltrim($color, '#') : '';
-    $barColor = preg_match('/^[0-9a-fA-F]{3,8}$/', $hex) ? '#'.$hex : null;
+    $barColor = preg_match('/^(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $hex) ? '#'.$hex : null;
 @endphp
 
 @if (! $noText)

@@ -76,6 +76,12 @@ class MilestoneCardTest extends TestCase
         $html = $this->render('<x-tickets::milestone-progress :percentDone="10" color="red;}body{x:y" />');
 
         $this->assertStringNotContainsString('red;', $html);
+
+        // Only real CSS hex lengths (3, 4, 6 or 8 digits).
+        foreach (['12345', '1234567'] as $bad) {
+            $this->assertStringNotContainsString('#'.$bad, $this->render('<x-tickets::milestone-progress :percentDone="10" :color="$c" />', ['c' => $bad]));
+        }
+        $this->assertStringContainsString('#1b75bbcc', $this->render('<x-tickets::milestone-progress :percentDone="10" color="#1b75bbcc" />'));
     }
 
     public function test_the_partial_still_renders_its_progress_fragment_on_its_own(): void
