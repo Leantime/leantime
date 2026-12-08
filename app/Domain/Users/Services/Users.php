@@ -1786,7 +1786,9 @@ class Users extends BaseService
         $projects = $values['projects'] ?? null;
         if (is_array($projects) && $projects !== [] && array_values($projects) !== ['0']) {
             foreach ($projects as $projectId) {
-                if (! is_numeric($projectId) || (int) $projectId <= 0 || $this->projectService->getProject((int) $projectId) === false) {
+                // Whole numbers only: (int) '12.9' would quietly become project 12.
+                $isWholeNumber = is_int($projectId) || (is_string($projectId) && ctype_digit($projectId));
+                if (! $isWholeNumber || (int) $projectId <= 0 || $this->projectService->getProject((int) $projectId) === false) {
                     return 'invite_project_not_found';
                 }
             }

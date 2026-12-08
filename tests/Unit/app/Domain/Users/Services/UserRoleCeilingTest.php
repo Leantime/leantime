@@ -261,8 +261,8 @@ class UserRoleCeilingTest extends TestCase
             },
         ];
 
-        // A project that doesn't exist (or can't be seen), 0, or junk: nobody is invited.
-        foreach ([[999], [0], ['abc']] as $projects) {
+        // A project that doesn't exist (or can't be seen), 0, junk, or a fraction of a real id: nobody is invited.
+        foreach ([[999], [0], ['abc'], [12.9], ['12.9'], ['12e0']] as $projects) {
             $service = $this->makeService($repoMethods);
             $this->setProjects($service, fn (int $id) => $id === 12 ? ['id' => 12] : false);
             $this->assertSame('invite_project_not_found', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => $projects]));
