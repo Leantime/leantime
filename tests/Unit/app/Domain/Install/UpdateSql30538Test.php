@@ -22,9 +22,9 @@ class UpdateSql30538Test extends TestCase
         return $install;
     }
 
-    private function createHistoryTable(SqliteStandInForInstalledDatabase $connection): void
+    private function createHistoryTable(SqliteStandInForInstalledDatabase $connection, string $prefix = ''): void
     {
-        $connection->statement('CREATE TABLE zp_tickethistory (id INTEGER PRIMARY KEY, "userId" INTEGER, "ticketId" INTEGER, "changeType" VARCHAR(255), "changeValue" VARCHAR(150), "dateModified" DATETIME)');
+        $connection->statement('CREATE TABLE '.$prefix.'zp_tickethistory (id INTEGER PRIMARY KEY, "userId" INTEGER, "ticketId" INTEGER, "changeType" VARCHAR(255), "changeValue" VARCHAR(150), "dateModified" DATETIME)');
     }
 
     public function test_the_index_is_added_with_its_columns_in_order(): void
@@ -45,6 +45,57 @@ class UpdateSql30538Test extends TestCase
 
         $this->assertTrue($this->installer($connection)->update_sql_30538());
         $this->assertTrue($this->installer($connection)->update_sql_30538());
+    }
+
+    /**
+     * changeType is varchar(255) in utf8mb4: 1020 bytes of key, more than an InnoDB COMPACT or
+     * REDUNDANT table (767) or MyISAM (1000) allows. Such a table is rebuilt as InnoDB DYNAMIC
+     * first, as update_sql_30527 does for zp_queue.
+     *
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function tablesTooNarrowForTheIndex(): array
+    {
+        return [
+            'MySQL, InnoDB COMPACT' => ['mysql', 'InnoDB', 'Compact'],
+            'MariaDB, InnoDB REDUNDANT' => ['mariadb', 'InnoDB', 'Redundant'],
+            'MySQL, MyISAM' => ['mysql', 'MyISAM', 'Dynamic'],
+        ];
+    }
+
+    /**
+     * @dataProvider tablesTooNarrowForTheIndex
+     */
+    public function test_an_old_format_history_table_moves_to_innodb_dynamic_before_the_index(string $driver, string $engine, string $rowFormat): void
+    {
+        $connection = new SqliteStandInForInstalledDatabase($driver, 'lt_');
+        $this->createHistoryTable($connection, 'lt_');
+        $connection->queueTableStatus = ['table_engine' => $engine, 'table_row_format' => $rowFormat];
+        $connection->statementsRun = [];
+
+        $this->assertTrue($this->installer($connection)->update_sql_30538());
+
+        $this->assertSame(['leantime', 'lt_zp_tickethistory'], $connection->informationSchemaReads[0]['bindings'] ?? null, 'Schema and prefixed table name are bound');
+        $this->assertSame(
+            ['alter table "lt_zp_tickethistory" engine = InnoDB, row_format = dynamic', 'create index "'.self::INDEX.'" on "lt_zp_tickethistory" ("userId", "changeType", "dateModified")'],
+            $connection->statementsRun,
+            'The table moves to DYNAMIC first, then the index is built on it'
+        );
+    }
+
+    public function test_a_dynamic_innodb_history_table_is_indexed_without_a_rebuild(): void
+    {
+        $connection = new SqliteStandInForInstalledDatabase('mysql', 'lt_');
+        $this->createHistoryTable($connection, 'lt_');
+        $connection->queueTableStatus = ['table_engine' => 'InnoDB', 'table_row_format' => 'Dynamic'];
+        $connection->statementsRun = [];
+
+        $this->assertTrue($this->installer($connection)->update_sql_30538());
+
+        $this->assertSame(
+            ['create index "'.self::INDEX.'" on "lt_zp_tickethistory" ("userId", "changeType", "dateModified")'],
+            $connection->statementsRun
+        );
     }
 
     public function test_skipped_without_the_history_table(): void

@@ -3822,11 +3822,31 @@ class Install
 
             // Checked by columns: index names come back lower-cased on some drivers.
             $columns = ['userId', 'changeType', 'dateModified'];
-            if (! $schema->hasIndex('zp_tickethistory', $columns)) {
-                $schema->table('zp_tickethistory', function (Blueprint $table) use ($columns, $indexName): void {
-                    $table->index($columns, $indexName);
-                });
+            if ($schema->hasIndex('zp_tickethistory', $columns)) {
+                return true;
             }
+
+            // changeType (varchar(255), utf8mb4) needs 1020 bytes of key: too long for MyISAM (1000
+            // per key) and for InnoDB's COMPACT and REDUNDANT row formats (767 per column), which
+            // an old table keeps across server upgrades. As in update_sql_30527, rebuild such a
+            // table as InnoDB DYNAMIC (3072 bytes) first; the rebuild keeps every row. Other drivers
+            // and InnoDB tables already in DYNAMIC or COMPRESSED are left as they are.
+            if (in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+                $historyTableStatus = $connection->selectOne(
+                    'select engine as table_engine, row_format as table_row_format from information_schema.tables where table_schema = ? and table_name = ?',
+                    [$connection->getDatabaseName(), $connection->getTablePrefix().'zp_tickethistory']
+                );
+
+                if ($historyTableStatus !== null
+                    && (strcasecmp((string) $historyTableStatus->table_engine, 'InnoDB') !== 0
+                        || in_array(strtolower((string) $historyTableStatus->table_row_format), ['compact', 'redundant'], true))) {
+                    $connection->statement('alter table '.$connection->getQueryGrammar()->wrapTable('zp_tickethistory').' engine = InnoDB, row_format = dynamic');
+                }
+            }
+
+            $schema->table('zp_tickethistory', function (Blueprint $table) use ($columns, $indexName): void {
+                $table->index($columns, $indexName);
+            });
         } catch (\Exception $e) {
             Log::error('Migration 30538: '.$e->getMessage());
 
