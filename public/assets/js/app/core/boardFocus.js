@@ -73,9 +73,13 @@
                 value = board.dataset.ltBoardFocus || null;
             }
             if (value === null) {
-                // Nothing chosen and no default: leave a column the page rendered focused
-                // (the header's `focused`) as it is.
-                return;
+                // Nothing chosen and no default: a column the page rendered focused (the header's
+                // `focused`) is the default, so its bodies light up too. Nothing rendered: no focus.
+                var rendered = board.querySelector('.board-column-header.lt-column-focused[data-lt-column]');
+                if (rendered === null) {
+                    return;
+                }
+                value = rendered.dataset.ltColumn;
             }
             apply(board, value === 'none' ? null : value);
         });
