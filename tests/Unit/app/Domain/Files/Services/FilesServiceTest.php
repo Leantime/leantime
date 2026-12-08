@@ -430,6 +430,85 @@ class FilesServiceTest extends TestCase
         $service->upload(['file' => []], 'ticket', 999);
     }
 
+    // ---- attach (content or link; MCP and JSON-RPC) -----------------------
+
+    /**
+     * A service whose storage records what it was handed: the file (to check it was treated as
+     * a server-made file, not a browser upload) and the row written against the target.
+     *
+     * @param  array<int, array<string, mixed>>  $stored
+     */
+    private function attachingService(array &$stored, ?PermissionService $perms = null): Files
+    {
+        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored) {
+            $stored[] = ['name' => $file->getClientOriginalName(), 'mime' => $file->getMimeType(), 'valid' => $file->isValid(), 'content' => file_get_contents($file->getPathname())];
+
+            return ['encName' => 'abc', 'realName' => $file->getClientOriginalName(), 'extension' => $file->getClientOriginalExtension(), 'fileName' => 'abc.txt', 'newPath' => 'abc.txt', 'path' => 'abc.txt', 'moduleId' => '', 'module' => '', 'userId' => 1, 'fileId' => '', 'uploadTime' => 0];
+        }]);
+        $repo = $this->make(FileRepository::class, ['addFile' => function (array $file, string $module) use (&$stored) {
+            $stored[] = ['module' => $module, 'moduleId' => $file['moduleId']];
+
+            return '77';
+        }]);
+
+        return $this->makeService($repo, $fileManager, $perms ?? $this->allowingPermissions());
+    }
+
+    public function test_attach_file_content_stores_the_decoded_file_against_the_target(): void
+    {
+        $stored = [];
+        $result = $this->attachingService($stored)->attachFileContent('project', 5, 'quote.txt', base64_encode('Tiling: 1200'));
+
+        $this->assertSame('77', $result['fileId']);
+        $this->assertSame(['name' => 'quote.txt', 'mime' => 'text/plain', 'valid' => true, 'content' => 'Tiling: 1200'], $stored[0]);
+        $this->assertSame(['module' => 'project', 'moduleId' => 5], $stored[1]);
+    }
+
+    public function test_attach_file_content_is_refused_without_upload_rights_and_for_bad_content(): void
+    {
+        $stored = [];
+        $this->assertSame('The file content is empty or not valid base64.', $this->attachingService($stored)->attachFileContent('project', 5, 'x.txt', '%%%'));
+
+        $this->expectException(AuthorizationException::class);
+        $this->attachingService($stored, $this->denyingPermissions())->attachFileContent('project', 5, 'x.txt', base64_encode('hi'));
+    }
+
+    public function test_attach_from_url_checks_rights_before_downloading(): void
+    {
+        app()->instance(\Leantime\Core\Support\OutboundHttpClient::class, $this->make(\Leantime\Core\Support\OutboundHttpClient::class, [
+            'get' => fn () => $this->fail('nothing may be downloaded without upload rights'),
+        ]));
+        $stored = [];
+
+        $this->expectException(AuthorizationException::class);
+        $this->attachingService($stored, $this->denyingPermissions())->attachFileFromUrl('project', 5, 'https://example.test/quote.pdf');
+    }
+
+    public function test_attach_from_url_downloads_through_the_safe_client(): void
+    {
+        $requested = [];
+        app()->instance(\Leantime\Core\Support\OutboundHttpClient::class, $this->make(\Leantime\Core\Support\OutboundHttpClient::class, [
+            'get' => function (string $url) use (&$requested) {
+                $requested[] = $url;
+                if (str_contains($url, '169.254.169.254')) {
+                    throw new \InvalidArgumentException('Outbound request refused: URL failed SSRF safety check');
+                }
+
+                return new \GuzzleHttp\Psr7\Response(str_contains($url, 'missing') ? 404 : 200, [], 'Receipt total 42');
+            },
+        ]));
+        $stored = [];
+        $service = $this->attachingService($stored);
+
+        $this->assertSame('77', $service->attachFileFromUrl('project', 5, 'https://example.test/files/receipt.txt?x=1')['fileId']);
+        $this->assertSame('receipt.txt', $stored[0]['name']);
+        $this->assertSame('Receipt total 42', $stored[0]['content']);
+
+        $this->assertStringContainsString('public http or https address', $service->attachFileFromUrl('project', 5, 'http://169.254.169.254/latest/meta-data'));
+        $this->assertStringContainsString('HTTP 404', $service->attachFileFromUrl('project', 5, 'https://example.test/missing.pdf'));
+        $this->assertCount(2, $stored, 'refused and failed downloads store nothing');
+    }
+
     public function test_user_can_upload_to_module_denies_project_scoped_with_unresolvable_project(): void
     {
         $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn () => null]);
