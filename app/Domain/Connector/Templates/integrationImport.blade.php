@@ -16,8 +16,9 @@
     $importedBefore = $importedBefore ?? [];
     $beforeChoice = $beforeChoice ?? '';
     $structure = ($structure ?? []) + ['epics' => 0, 'epicChoice' => '', 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'newSprints' => [], 'sprintChoice' => ''];
-    // Problems no question can answer (a column missing, a date Leantime can't read): fix the file.
-    $needsFix = $flags !== [] && $questions === [];
+    // Problems no question can answer (no project for the rows, a column missing): fix those first,
+    // so nobody answers questions and then finds out the file can't be imported as it is.
+    $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== []);
 
     // One icon per topic, on the questions, "Ready" and Customize.
     $kindIcons = [
@@ -55,9 +56,7 @@
 
         {!! $tpl->displayNotification() !!}
 
-        @if ($checkView === 'question')
-            @include('connector::partials.checkQuestion')
-        @elseif ($needsFix)
+        @if ($needsFix)
             {{-- Problems only a changed file can fix: what they are, the rows they're in, and how to go on. --}}
             <x-global::elements.section-header as="h3">{{ __('headlines.integration_review') }}</x-global::elements.section-header>
             <x-global::feedback.alert tone="danger" :title="$review['problemRows'] > 0
@@ -77,6 +76,8 @@
                 <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.import_back_to_matching') }}</x-global::forms.button>
                 <x-global::forms.button tag="a" :link="$provider->stepUrl('connect')" contentRole="secondary">{{ __('buttons.import_upload_fixed') }}</x-global::forms.button>
             </div>
+        @elseif ($checkView === 'question')
+            @include('connector::partials.checkQuestion')
         @elseif ($checkView === 'customize')
             @include('connector::partials.checkCustomize')
         @elseif (($preview ?? null) !== null && in_array($entity ?? '', ['tickets'], true))
