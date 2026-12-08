@@ -8,7 +8,7 @@ use Leantime\Domain\Files\Tools\AttachFileTool;
 use Unit\TestCase;
 
 /**
- * attachFile maps to-do/project/doc onto the Files modules and wraps attachFileContent() or
+ * attachFile maps to-do/project onto the Files modules and wraps attachFileContent() or
  * attachFileFromUrl(); size, types, rights and safe downloading are the service's.
  */
 class AttachFileToolTest extends TestCase
@@ -23,11 +23,11 @@ class AttachFileToolTest extends TestCase
         $tool = new AttachFileTool($this->files());
 
         $fromContent = $tool->handle(new Request(['attachTo' => 'task', 'id' => 41, 'fileName' => 'quote.pdf', 'content' => 'JVBERi0=']));
-        $fromLink = $tool->handle(new Request(['attachTo' => 'doc', 'id' => 7, 'url' => 'https://example.test/receipt.jpg']));
+        $fromLink = $tool->handle(new Request(['attachTo' => 'project', 'id' => 7, 'url' => 'https://example.test/receipt.jpg']));
 
         $this->assertSame([
             ['attachFileContent', ['ticket', 41, 'quote.pdf', 'JVBERi0=']],
-            ['attachFileFromUrl', ['wiki', 7, 'https://example.test/receipt.jpg', null]],
+            ['attachFileFromUrl', ['project', 7, 'https://example.test/receipt.jpg', null]],
         ], $this->calls);
         $this->assertStringContainsString('File ID: 77', (string) $fromContent->content());
         $this->assertFalse($fromLink->isError());
@@ -38,6 +38,7 @@ class AttachFileToolTest extends TestCase
         $tool = new AttachFileTool($this->files());
 
         $this->assertTrue($tool->handle(new Request(['attachTo' => 'idea', 'id' => 1, 'url' => 'https://example.test/a.png']))->isError());
+        $this->assertTrue($tool->handle(new Request(['attachTo' => 'doc', 'id' => 1, 'url' => 'https://example.test/a.png']))->isError());
         $this->assertTrue($tool->handle(new Request(['attachTo' => 'task', 'id' => 1]))->isError());
         $this->assertTrue($tool->handle(new Request(['attachTo' => 'task', 'id' => 1, 'content' => 'aGk=']))->isError());
         $this->assertSame([], $this->calls);

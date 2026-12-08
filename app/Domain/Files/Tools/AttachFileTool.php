@@ -10,14 +10,15 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Leantime\Domain\Files\Services\Files;
 
 /**
- * Attaches a file (a photo, a quote, a receipt) to a to-do, a project or a doc, from its contents
- * or from a link. Wraps Files::attachFileContent() / attachFileFromUrl().
+ * Attaches a file (a photo, a quote, a receipt) to a to-do or a project, from its contents or from
+ * a link. Wraps Files::attachFileContent() / attachFileFromUrl(). Docs aren't offered: a file
+ * uploaded for a doc is stored on the doc's project and the doc itself stays unchanged.
  */
 #[IsDestructive(false)]
 class AttachFileTool extends Tool
 {
     /** What the tool calls a target => the Files module. */
-    private const TARGETS = ['task' => 'ticket', 'project' => 'project', 'doc' => 'wiki'];
+    private const TARGETS = ['task' => 'ticket', 'project' => 'project'];
 
     public function __construct(
         private Files $filesService,
@@ -30,10 +31,10 @@ class AttachFileTool extends Tool
     {
         return [
             'attachTo' => $schema->string()
-                ->description('What to attach it to: task (a to-do), project or doc.')
+                ->description('What to attach it to: task (a to-do) or project.')
                 ->required(),
             'id' => $schema->integer()
-                ->description('The to-do, project or doc ID.')
+                ->description('The to-do or project ID.')
                 ->required(),
             'fileName' => $schema->string()
                 ->description('The file name to show, with its extension, e.g. "quote.pdf". Needed with content; with a url it defaults to the link\'s file name.'),
@@ -56,7 +57,7 @@ class AttachFileTool extends Tool
 
     public function description(): string
     {
-        return 'Attaches a file, such as a photo, a quote or a receipt, to a to-do, a project or a doc. '
+        return 'Attaches a file, such as a photo, a quote or a receipt, to a to-do or a project. '
             .'Send the file itself (content, base64) or a public link (url). The site\'s upload size limit and blocked file types apply.';
     }
 
@@ -67,7 +68,7 @@ class AttachFileTool extends Tool
     {
         $module = self::TARGETS[strtolower((string) $request->get('attachTo'))] ?? null;
         if ($module === null) {
-            return Response::error('attachTo must be task, project or doc.');
+            return Response::error('attachTo must be task or project.');
         }
 
         $id = (int) $request->get('id');

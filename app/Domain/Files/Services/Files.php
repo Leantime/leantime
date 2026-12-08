@@ -10,6 +10,7 @@ use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Files\Exceptions\FileValidationException;
 use Leantime\Core\Files\FileManager;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Core\Support\BoundedSink;
 use Leantime\Core\Support\OutboundHttpClient;
 use Leantime\Domain\Clients\Permissions\ClientsPermissions;
 use Leantime\Domain\Files\Events\FileUploaded;
@@ -301,30 +302,40 @@ class Files extends BaseService
         $this->assertCanAttach($module, $moduleId);
 
         $maxSize = FileManager::getMaximumFileUploadSize();
+        $tooLarge = 'The file is too large (the limit is '.format($maxSize)->formatBytes().').';
+
+        // The download stops as soon as it passes the upload limit (BoundedSink), and each
+        // response (after a redirect) starts the file over. HTTP errors come back as responses.
+        $sink = new BoundedSink($maxSize);
 
         try {
-            $response = app(OutboundHttpClient::class)->get($url, ['timeout' => 30, 'stream' => true]);
+            $response = app(OutboundHttpClient::class)->get($url, [
+                'timeout' => 30,
+                'http_errors' => false,
+                'sink' => $sink,
+                'on_headers' => fn () => $sink->reset(),
+            ]);
         } catch (\InvalidArgumentException) {
             return 'That link can\'t be used: it has to be a public http or https address.';
         } catch (\Throwable $e) {
+            if ($sink->exceeded()) {
+                return $tooLarge;
+            }
+
             Log::warning('Attaching a file from a link failed: '.$e->getMessage());
 
             return 'The file couldn\'t be downloaded from that link.';
+        }
+
+        if ($sink->exceeded()) {
+            return $tooLarge;
         }
 
         if ($response->getStatusCode() !== 200) {
             return 'The file couldn\'t be downloaded from that link (HTTP '.$response->getStatusCode().').';
         }
 
-        // Read at most one byte past the limit, so a huge file is refused without being read.
-        $body = $response->getBody();
-        $bytes = '';
-        while (! $body->eof() && strlen($bytes) <= $maxSize) {
-            $bytes .= $body->read(min(1024 * 1024, $maxSize + 1 - strlen($bytes)));
-        }
-        if (strlen($bytes) > $maxSize) {
-            return 'The file is too large (the limit is '.format($maxSize)->formatBytes().').';
-        }
+        $bytes = $sink->contents();
         if ($bytes === '') {
             return 'The link returned an empty file.';
         }
@@ -341,7 +352,8 @@ class Files extends BaseService
      */
     private function assertCanAttach(string $module, int $moduleId): void
     {
-        if (! $this->userCanUploadToModule($module, $moduleId)) {
+        // An explicit target: no falling back to the session's project for an id of 0.
+        if ($moduleId <= 0 || ! $this->userCanUploadToModule($module, $moduleId)) {
             throw new AuthorizationException;
         }
     }

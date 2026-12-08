@@ -507,13 +507,21 @@ class FilesServiceTest extends TestCase
     {
         $requested = [];
         app()->instance(\Leantime\Core\Support\OutboundHttpClient::class, $this->make(\Leantime\Core\Support\OutboundHttpClient::class, [
-            'get' => function (string $url) use (&$requested) {
+            'get' => function (string $url, array $options) use (&$requested) {
                 $requested[] = $url;
                 if (str_contains($url, '169.254.169.254')) {
                     throw new \InvalidArgumentException('Outbound request refused: URL failed SSRF safety check');
                 }
 
-                return new \GuzzleHttp\Psr7\Response(str_contains($url, 'missing') ? 404 : 200, [], 'Receipt total 42');
+                // As Guzzle does: HTTP errors come back as responses, the body goes to the sink,
+                // and a redirect's body is dropped when the next response's headers arrive.
+                $this->assertFalse($options['http_errors']);
+                $options['sink']->write('<html>moved</html>');
+                ($options['on_headers'])();
+                $status = str_contains($url, 'missing') ? 404 : 200;
+                $options['sink']->write($status === 200 ? 'Receipt total 42' : 'Not found');
+
+                return new \GuzzleHttp\Psr7\Response($status);
             },
         ]));
         $stored = [];
@@ -526,6 +534,14 @@ class FilesServiceTest extends TestCase
         $this->assertStringContainsString('public http or https address', $service->attachFileFromUrl('project', 5, 'http://169.254.169.254/latest/meta-data'));
         $this->assertStringContainsString('HTTP 404', $service->attachFileFromUrl('project', 5, 'https://example.test/missing.pdf'));
         $this->assertCount(2, $stored, 'refused and failed downloads store nothing');
+    }
+
+    public function test_attach_needs_an_explicit_target(): void
+    {
+        $stored = [];
+
+        $this->expectException(AuthorizationException::class);
+        $this->attachingService($stored)->attachFileContent('wiki', 0, 'a.txt', base64_encode('hi'));
     }
 
     public function test_user_can_upload_to_module_denies_project_scoped_with_unresolvable_project(): void
