@@ -126,6 +126,10 @@
         if (!e.target.closest) {
             return;
         }
+        // A link, button or field (in the title too) keeps its own click.
+        if (e.target.closest('a, button, input, select, textarea, .dropdown, .dropdown-menu, [role="menu"]')) {
+            return;
+        }
         var target = e.target.closest('.lt-column-focus');
         if (!target) {
             var header = e.target.closest('.board-column-header');
@@ -136,9 +140,6 @@
                 if (body && !moved(e) && !e.target.closest(CONTROLS) && columnIsFocusable(body)) {
                     focusFrom(body);
                 }
-                return;
-            }
-            if (e.target.closest('a, button, input, select, textarea, .dropdown, .dropdown-menu, [role="menu"]')) {
                 return;
             }
             target = header.querySelector(':scope > .lt-column-focus');
