@@ -248,6 +248,63 @@ class UserRoleCeilingTest extends TestCase
         $this->assertCount(1, $stored);
     }
 
+    public function test_invite_user_checks_the_projects_before_anyone_is_created(): void
+    {
+        $this->actAs('admin', clientId: 3);
+        $created = 0;
+        $repoMethods = [
+            'usernameExist' => fn () => false,
+            'addUser' => function () use (&$created) {
+                $created++;
+
+                return '504';
+            },
+        ];
+
+        // A project that doesn't exist (or can't be seen), 0, or junk: nobody is invited.
+        foreach ([[999], [0], ['abc']] as $projects) {
+            $service = $this->makeService($repoMethods);
+            $this->setProjects($service, fn (int $id) => $id === 12 ? ['id' => 12] : false);
+            $this->assertSame('invite_project_not_found', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => $projects]));
+        }
+        $this->assertSame(0, $created);
+
+        // The screen's "no project" choice is still fine.
+        $service = $this->makeService($repoMethods);
+        $this->setProjects($service, fn () => false);
+        $this->assertSame('success', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => ['0']]));
+    }
+
+    public function test_assigning_projects_on_invite_needs_projects_edit(): void
+    {
+        $this->actAs('manager', clientId: 3);
+        $service = $this->makeService([
+            'usernameExist' => fn () => false,
+            'addUser' => fn () => $this->fail('no account may be created'),
+        ], grantedKeys: [UsersPermissions::CREATE]);
+        $service->setPermissionService($this->make(PermissionService::class, [
+            'currentUserCan' => fn (string $key) => $key === UsersPermissions::CREATE,
+            'authorize' => function (string $key) {
+                if ($key !== UsersPermissions::CREATE) {
+                    throw new AuthorizationException;
+                }
+            },
+        ]));
+        $this->setProjects($service, fn (int $id) => ['id' => $id]);
+
+        $this->expectException(AuthorizationException::class);
+        $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => [12]]);
+    }
+
+    private function setProjects(UserService $service, \Closure $getProject): void
+    {
+        (new \ReflectionProperty(UserService::class, 'projectService'))->setValue($service, $this->make(ProjectService::class, [
+            'getProject' => $getProject,
+            'editUserProjectRelations' => fn () => true,
+            'deleteAllUserProjectRelations' => fn () => true,
+        ]));
+    }
+
     public function test_admin_cannot_edit_an_owner_account(): void
     {
         $this->actAs('admin');

@@ -27,6 +27,7 @@ use Leantime\Domain\Ldap\Services\Ldap as LdapService;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushPreferences;
 use Leantime\Domain\Notifications\Services\Webhooks;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
@@ -1763,7 +1764,8 @@ class Users extends BaseService
      *
      * @param  array<string, mixed>  $values  user (email, required), firstname, lastname, role, phone, jobTitle,
      *                                        jobLevel, department, client, projects (ids).
-     * @return string The status code inviteNewUser() describes ('success', 'enter_email', 'user_exists', ...).
+     * @return string The status code inviteNewUser() describes ('success', 'enter_email', 'user_exists', ...),
+     *                or 'invite_project_not_found' when a project to add them to doesn't exist or can't be seen.
      *
      * @api
      */
@@ -1778,7 +1780,35 @@ class Users extends BaseService
             $values['role'] = $roleKey;
         }
 
+        // Project assignments: every project must exist and be visible, and assigning needs
+        // projects.edit, checked before the account exists or an email goes out. The invite
+        // screen's "no project" choice (exactly the string '0') stays a no-op; a number 0 is refused.
+        $projects = $values['projects'] ?? null;
+        if (is_array($projects) && $projects !== [] && array_values($projects) !== ['0']) {
+            foreach ($projects as $projectId) {
+                if (! is_numeric($projectId) || (int) $projectId <= 0 || $this->projectService->getProject((int) $projectId) === false) {
+                    return 'invite_project_not_found';
+                }
+            }
+
+            $this->authorize(ProjectsPermissions::EDIT, null, true);
+            $values['projects'] = array_map('intval', array_values($projects));
+        }
+
         return $this->inviteNewUser($values, session('userdata.clientId'), $this->invitesStayInOwnClient());
+    }
+
+    /**
+     * How many active (non-API) users there are: the count paid plugins' licences go by. For the
+     * notice shown before an invite, so it needs users.create only. getNumberOfUsers() needs
+     * users.view, which managers who may invite don't have.
+     *
+     * @api
+     */
+    #[RequiresPermission(UsersPermissions::CREATE, global: true)]
+    public function activeUserCountForInvite(): int
+    {
+        return $this->getNumberOfUsers(activeOnly: true, includeApi: false);
     }
 
     /**

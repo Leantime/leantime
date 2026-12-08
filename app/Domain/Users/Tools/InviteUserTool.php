@@ -73,7 +73,7 @@ class InviteUserTool extends Tool
         $who = $name !== '' ? "{$name} ({$email})" : $email;
 
         if ($request->get('confirm') !== true) {
-            $activeUsers = $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false);
+            $activeUsers = $this->usersService->activeUserCountForInvite();
 
             return Response::text(
                 "Not invited yet. Tell the person this first:\n"

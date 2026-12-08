@@ -50,7 +50,7 @@ class InviteUserToolTest extends TestCase
     private function tool(string $result): InviteUserTool
     {
         $users = $this->make(Users::class, [
-            'getNumberOfUsers' => fn () => 13,
+            'activeUserCountForInvite' => fn () => 13,
             'inviteUser' => function (array $values) use ($result) {
                 $this->invited[] = $values;
 
