@@ -1,4 +1,4 @@
-{{-- Board settings on the kanban nav bar, behind the settings gear (fa-cog, the same as Calendar
+{{-- Board settings in the page header, behind the settings gear (fa-cog, the same as Calendar
      settings and the Weekly Planner's): per-user choice of which optional fields the cards show
      (#1859) and how cards are sorted within a column (#1536). These set up the board, so they're
      settings, not a view or a filter. Saved via HTMX; the board reloads because cards render
@@ -11,8 +11,8 @@
 @endphp
 
 {{-- keep-open: clicks inside the menu must not close it after every checkbox. --}}
-<x-global::actions.dropdown variant="filter" menu-as="div" menu-class="tw-p-3" menu-style="min-width:220px;" keep-open class="kanbanViewMenu" style="vertical-align: bottom; margin-bottom:20px;">
-    <x-slot:trigger class="btn-link" data-tippy-content="{{ __('label.board_settings') }}" aria-label="{{ __('label.board_settings') }}">
+<x-global::actions.dropdown variant="header-menu" menu-as="div" menu-class="pull-right tw-p-3" menu-style="min-width:220px;" keep-open class="kanbanViewMenu">
+    <x-slot:trigger data-tippy-content="{{ __('label.board_settings') }}" aria-label="{{ __('label.board_settings') }}">
         <span class="fa fa-cog" aria-hidden="true"></span>
         @if ($kanbanSort !== \Leantime\Domain\Tickets\Services\KanbanViewSettings::DEFAULT_SORT)
             <span class="badge badge-primary">1</span>
