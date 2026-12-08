@@ -90,7 +90,7 @@ class NewUser extends Controller
                 }
             }
 
-            $result = $this->userService->inviteNewUser($_POST, session('userdata.clientId'), $staysInOwnClient);
+            $result = $this->userService->inviteUser($_POST);
 
             if ($result === 'enter_email') {
                 $this->tpl->setNotification($this->language->__('notification.enter_email'), 'error');

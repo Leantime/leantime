@@ -1757,6 +1757,31 @@ class Users extends BaseService
     }
 
     /**
+     * Invites a new person: the invite screen and the MCP tool both come here. Whether the invite
+     * stays in the inviting person's own client, and which client that is, come from the session
+     * (as on the screen), never from the input. The role can be a role key or a name ("editor").
+     *
+     * @param  array<string, mixed>  $values  user (email, required), firstname, lastname, role, phone, jobTitle,
+     *                                        jobLevel, department, client, projects (ids).
+     * @return string The status code inviteNewUser() describes ('success', 'enter_email', 'user_exists', ...).
+     *
+     * @api
+     */
+    #[RequiresPermission(UsersPermissions::CREATE, global: true)]
+    public function inviteUser(array $values): string
+    {
+        if (isset($values['role']) && is_string($values['role']) && ! ctype_digit($values['role']) && $values['role'] !== '') {
+            $roleKey = Roles::getRoleKey(strtolower($values['role']));
+            if ($roleKey === false) {
+                return 'role_not_allowed';
+            }
+            $values['role'] = $roleKey;
+        }
+
+        return $this->inviteNewUser($values, session('userdata.clientId'), $this->invitesStayInOwnClient());
+    }
+
+    /**
      * Connects/binds to LDAP and returns the directory members for the import
      * dialog. Returns false when the bind fails.
      *
