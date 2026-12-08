@@ -49,14 +49,13 @@ class ImportCheckCest
         $I->waitForText('Who is “Zed Nobody” in Leantime?', 60);
         $I->seeInSource('Question 1 of');
         $I->see('No one in Leantime has this name.');
-        $I->click('button[form="import-skip"]');
+        $this->clickAndWaitForNextPage($I, 'button[form="import-skip"]');
 
         // Then the statuses the project doesn't have (how many depends on its statuses): answer each.
         for ($screen = 0; $screen < 3 && count($I->grabMultiple('#import-question')) > 0; $screen++) {
             $I->seeInSource('Waiting on legal');
             $I->executeJS("document.querySelectorAll('#import-question select').forEach(s => { s.value = [...s.options].find(o => o.value).value; });");
-            $I->click('#import-question .lt-form-actions .btn-primary');
-            $I->wait(1);
+            $this->clickAndWaitForNextPage($I, '#import-question .lt-form-actions .btn-primary');
         }
 
         // Ready: a line opens on how it will look.
@@ -73,5 +72,16 @@ class ImportCheckCest
 
         $I->seeInDatabase('zp_tickets', ['headline' => 'Import check: Payment form']);
         $I->seeInDatabase('zp_tickets', ['headline' => 'Import check: Receipts by email']);
+    }
+
+    /**
+     * Clicks a button that posts the page, then waits for the next page to finish loading, so
+     * the next step doesn't read the page that is going away.
+     */
+    private function clickAndWaitForNextPage(AcceptanceTester $I, string $button): void
+    {
+        $I->executeJS("document.body.dataset.ltLeaving = '1';");
+        $I->click($button);
+        $I->waitForJS("return document.readyState === 'complete' && document.body !== null && document.body.dataset.ltLeaving === undefined;", 60);
     }
 }
