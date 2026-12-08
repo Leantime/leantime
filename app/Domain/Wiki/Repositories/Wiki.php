@@ -117,6 +117,27 @@ class Wiki extends Blueprints
     }
 
     /**
+     * Adds $content to the end of an article's description in one UPDATE (CONCAT works on
+     * MySQL/MariaDB, PostgreSQL and SQL Server), so appends running at the same time both land and
+     * no other column is touched. Scoped to article rows like updateArticle().
+     */
+    public function appendToArticleDescription(int $id, string $content): bool
+    {
+        $description = $this->dbHelper->wrapColumn('description');
+        $quoted = $this->dbConnection->getPdo()->quote($content);
+
+        $this->dbConnection->table('zp_canvas_items')
+            ->where('id', $id)
+            ->where('box', 'article')
+            ->update([
+                'description' => $this->dbConnection->raw('CONCAT('.$this->dbHelper->ifNull($description, "''").', '.$quoted.')'),
+                'modified' => dtHelper()->dbNow()->formatDateTimeForDb(),
+            ]);
+
+        return true;
+    }
+
+    /**
      * Resolve an article's owning project by its id alone (articles inherit their wiki's project
      * via canvasId -> zp_canvas.projectId). Used by the service to authorize edit/delete/activity
      * against the article's REAL project without trusting a caller-supplied projectId.

@@ -68,6 +68,18 @@ class DocToolsTest extends TestCase
         $this->assertStringContainsString('ID: 41', $text);
     }
 
+    public function test_create_doc_refuses_a_notebook_from_another_project(): void
+    {
+        $wiki = $this->make(Wiki::class, [
+            'getWiki' => fn () => $this->notebookIn(3, projectId: 12),
+            'createArticle' => fn () => $this->fail('nothing may be created in another project'),
+        ]);
+
+        $response = (new CreateDocTool($wiki))->handle(new Request(['projectId' => 9, 'notebookId' => 3, 'title' => 'Guest list']));
+
+        $this->assertTrue($response->isError());
+    }
+
     public function test_append_passes_the_content_to_the_service(): void
     {
         $calls = [];
@@ -87,6 +99,14 @@ class DocToolsTest extends TestCase
         $notebook = new WikiModel;
         $notebook->id = $id;
         $notebook->title = $title;
+
+        return $notebook;
+    }
+
+    private function notebookIn(int $id, int $projectId): WikiModel
+    {
+        $notebook = $this->notebook($id, 'Notebook');
+        $notebook->projectId = $projectId;
 
         return $notebook;
     }

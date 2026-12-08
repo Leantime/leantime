@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Services\Wiki;
 
@@ -68,11 +69,15 @@ class CreateDocTool extends Tool
             return Response::error('The doc needs a title.');
         }
 
+        $projectId = (int) $request->get('projectId');
         $notebookId = (int) ($request->get('notebookId') ?? 0);
         if ($notebookId <= 0) {
             // As the docs screen does: the project's first notebook (created if there is none).
-            $notebooks = $this->wikiService->getAllProjectWikis((int) $request->get('projectId')) ?: [];
+            $notebooks = $this->wikiService->getAllProjectWikis($projectId) ?: [];
             $notebookId = (int) ($notebooks[0]->id ?? 0);
+        } elseif ((int) ($this->wikiService->getWiki($notebookId)->projectId ?? 0) !== $projectId) {
+            // The doc goes to the notebook's project: it has to be the project asked for.
+            return Response::error('That notebook isn\'t in this project. Pick one from getDocs.');
         }
 
         $doc = app()->make(Article::class);
@@ -85,7 +90,11 @@ class CreateDocTool extends Tool
         $doc->data = 'far fa-file-alt';
         $doc->tags = '';
 
-        $id = $this->wikiService->createArticle($doc);
+        try {
+            $id = $this->wikiService->createArticle($doc);
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if (! $id) {
             return Response::error('There is no notebook with that ID in this project, or you can\'t add docs to it.');
