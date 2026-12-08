@@ -459,6 +459,12 @@ body .maincontent .priority-text-5 a:link {
     box-shadow: var(--large-shadow);
 }
 
+/* A column that is one element, with its header inside it (the Weekly Planner's days), lifts as one
+   card: the header inside it takes no ring of its own, or it reads as a second, separate piece. */
+[data-lt-column].lt-column-focused .board-column-header.lt-column-focused {
+    box-shadow: none;
+}
+
 .widgettitle span {
     vertical-align: top;
     display: inline-block;
