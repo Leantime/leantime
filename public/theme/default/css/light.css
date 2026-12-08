@@ -44,7 +44,7 @@
     --secondary-color: var(--accent2);
 
     --main-bg: var(--primary-background);
-    --left-panel-bg: transparent;
+    --left-panel-bg: var(--accent1);
     --content-bg: var(--secondary-background);
 
     --glass-blur: blur( 8px );
