@@ -68,7 +68,7 @@ class BulkNotifications
      */
     private static array $items = [];
 
-    /** @var array<int, int> Per project: to-dos imported without a value the person skipped ("Skip for now"). */
+    /** @var array<int, int> To-dos imported without a value the person skipped ("Skip for now"): item id => project id. */
     private static array $unfinished = [];
 
     /**
@@ -123,13 +123,19 @@ class BulkNotifications
     }
 
     /**
-     * Counts a to-do imported without a value the person skipped on the check step, so the
-     * project's summary says how many still need finishing.
+     * Notes a to-do imported without a value the person skipped on the check step, so its
+     * project's summary says how many still need finishing. Each item counts once, in the
+     * project its last row saved it into; project 0 (a later row gave the value) clears it.
      */
-    public static function recordUnfinished(int $projectId): void
+    public static function recordUnfinished(int $itemId, int $projectId): void
     {
-        if (self::isHolding() && $projectId > 0) {
-            self::$unfinished[$projectId] = (self::$unfinished[$projectId] ?? 0) + 1;
+        if (! self::isHolding() || $itemId <= 0) {
+            return;
+        }
+        if ($projectId > 0) {
+            self::$unfinished[$itemId] = $projectId;
+        } else {
+            unset(self::$unfinished[$itemId]);
         }
     }
 
@@ -198,7 +204,7 @@ class BulkNotifications
     {
         $items = self::$items;
         self::$items = [];
-        $unfinished = self::$unfinished;
+        $unfinished = array_count_values(self::$unfinished);
         self::$unfinished = [];
 
         if ($items === []) {

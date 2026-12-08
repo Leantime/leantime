@@ -470,14 +470,19 @@ class BulkNotificationsTest extends TestCase
         $bulk->hold(function () {
             BulkNotifications::record($this->saved(1, 3));
             BulkNotifications::record($this->saved(2, 3));
-            BulkNotifications::recordUnfinished(9);
-            BulkNotifications::recordUnfinished(9);
+            BulkNotifications::record($this->saved(3, 3));
+            BulkNotifications::recordUnfinished(1, 9);
+            BulkNotifications::recordUnfinished(2, 9);
+            // The same to-do again counts once; a later row that gave the value clears it.
+            BulkNotifications::recordUnfinished(1, 9);
+            BulkNotifications::recordUnfinished(3, 9);
+            BulkNotifications::recordUnfinished(3, 0);
         });
 
         $this->assertStringContainsString('email_notifications.import_unfinished_note|2', $this->sent[0]->message);
 
         // Not holding: nothing is counted, and the next summary doesn't inherit it.
-        BulkNotifications::recordUnfinished(9);
+        BulkNotifications::recordUnfinished(4, 9);
         $this->bulk()->hold(fn () => BulkNotifications::record($this->saved(3, 3)));
         $this->assertStringNotContainsString('import_unfinished_note', $this->sent[0]->message);
     }

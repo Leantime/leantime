@@ -88,11 +88,15 @@
                     <x-slot:trailing>
                         <input type="hidden" name="choose[{{ $fill['key'] }}][column]" value="{{ $fill['column'] }}" />
                         <input type="hidden" name="choose[{{ $fill['key'] }}][from]" value="" />
-                        @if ($fill['kind'] === 'date')
+                        @if (isset($fill['toLabel']))
+                            {{-- Filled before: says with what, and Clear leaves the cells empty again. --}}
+                            <span>{{ $fill['toLabel'] }}</span>
+                            <x-global::forms.button inputType="submit" contentRole="tertiary" name="undoFix" value="{{ $fill['key'] }}">{{ __('buttons.import_fill_clear') }}</x-global::forms.button>
+                        @elseif ($fill['kind'] === 'date')
                             <x-global::forms.date-picker name="choose[{{ $fill['key'] }}][to]" id="fill-{{ $fill['key'] }}" aria-label="{{ $fill['label'] }}" />
                         @else
                             <x-global::forms.select name="choose[{{ $fill['key'] }}][to]" aria-label="{{ $fill['label'] }}">
-                                <option value="">{{ isset($fill['toLabel']) ? $fill['toLabel'] : __('label.import_fill_leave_empty') }}</option>
+                                <option value="">{{ __('label.import_fill_leave_empty') }}</option>
                                 @foreach (($fill['options'] ?? $fixOptions[$fill['kind']] ?? []) as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
                                 @endforeach

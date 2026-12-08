@@ -137,7 +137,7 @@ class ReviewFixes
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
      * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -166,7 +166,8 @@ class ReviewFixes
                     foreach (array_unique($rows) as $rowNumber) {
                         $from = isset($rawByRow[$rowNumber]) ? trim((string) ($rawByRow[$rowNumber][$column] ?? '')) : (string) $value;
                         $key = self::fixKey($column, $from);
-                        $open[$key] ??= $this->choice($key, $column, $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
+                        // Why it needs an answer (no one has the name, not on the team, …).
+                        $open[$key] ??= ['problem' => $problem] + $this->choice($key, $column, $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
                         $open[$key]['rows']++;
                     }
                 }

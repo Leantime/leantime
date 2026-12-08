@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Connector\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -18,7 +19,12 @@ class ImportPreview
     /** @var array<int, array<int|string, mixed>> Status labels by project id. */
     private array $statusLabels = [];
 
-    public function __construct(private Tickets $ticketService) {}
+    public function __construct(
+        private Tickets $ticketService,
+        private ReviewTable $reviewTable,
+        private Connector $connector,
+        private Language $language,
+    ) {}
 
     /**
      * The previews of one review.
@@ -36,7 +42,6 @@ class ImportPreview
             $columnOf[(string) $column['field']] ??= ['source' => (string) $column['source'], 'position' => $position];
         }
         $headlineColumn = $columnOf['headline']['source'] ?? null;
-        $dueColumn = $columnOf['dateToFinish']['source'] ?? null;
         // The file's own key column (Jira's Issue key): milestones and parents are named by it.
         $keyColumn = null;
         foreach ((array) ($review['parseFields'] ?? []) as $match) {
@@ -81,8 +86,8 @@ class ImportPreview
                 $milestones[] = [
                     'key' => $keyColumn !== null ? trim((string) ($raw[$keyColumn] ?? '')) : '',
                     'title' => $row['title'],
-                    // As the review read it: a tool's own date format (Jira's 18/Dec/26) is already read there.
-                    'due' => $dueColumn !== null ? $this->date(trim((string) ($row['reviewed'][$dueColumn] ?? ''))) : null,
+                    // The due date the import will save: its own, else its to-dos' latest (see Connector).
+                    'due' => $this->connector->milestoneDueDate((array) ($review['parseFields'] ?? []), $reviewed, $row['reviewed']),
                 ];
 
                 continue;
@@ -99,9 +104,10 @@ class ImportPreview
             if ($keyOf($raw) !== '') {
                 $milestoneTodos[$keyOf($raw)][] = $todo;
             }
+            // Sprint names belong to a project: "Sprint 1" in two projects is two sprints.
             $sprint = (string) ($row['reviewed'][Connector::NEW_SPRINT] ?? '');
             if ($sprint !== '') {
-                $sprintTodos[mb_strtolower($sprint)][] = $row['title'];
+                $sprintTodos[(int) ($row['reviewed']['projectId'] ?? 0).':'.mb_strtolower($sprint)][] = $row['title'];
             }
         }
 
@@ -114,7 +120,7 @@ class ImportPreview
 
         $sprints = [];
         foreach ((array) ($review['structure']['newSprints'] ?? []) as $sprint) {
-            $titles = $sprintTodos[mb_strtolower((string) $sprint['name'])] ?? [];
+            $titles = $sprintTodos[(int) ($sprint['projectId'] ?? 0).':'.mb_strtolower((string) $sprint['name'])] ?? [];
             $sprints[] = [
                 'name' => (string) $sprint['name'],
                 'project' => (string) ($sprint['project'] ?? ''),
@@ -160,7 +166,7 @@ class ImportPreview
             'title' => $row['title'],
             'status' => $status,
             'statusClass' => is_array($label) ? (string) ($label['class'] ?? '') : null,
-            'person' => $cell($row['number'], 'editorId'),
+            'person' => $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
             'effort' => $effort,
             'subtask' => $isSubtask,
             'parent' => $isSubtask ? (string) ($titleByKey[(string) ($row['raw'][Connector::PARENT_KEY] ?? '')] ?? '') : '',
@@ -168,18 +174,19 @@ class ImportPreview
     }
 
     /**
-     * A date from the file in the database's format, or null when it can't be read.
+     * Who a to-do goes to, from the reviewed row (the check table only holds the first rows).
+     *
+     * @param  array<string, mixed>  $reviewed  The row as the review read it.
+     * @param  string  $shown  What the check table shows for it, when the row is in it.
      */
-    private function date(string $value): ?string
+    private function person(array $reviewed, string $shown): string
     {
-        if ($value === '') {
-            return null;
+        $editorId = $reviewed['editorId'] ?? '';
+        if (is_numeric($editorId) && (int) $editorId > 0) {
+            return $this->reviewTable->personName((int) $editorId);
         }
-        try {
-            return (new ImportDates)->parse($value)->formatDateTimeForDb();
-        } catch (\Exception) {
-            return null;
-        }
+
+        return $shown !== '' ? $shown : $this->language->__('text.import_value_unassigned');
     }
 
     /**

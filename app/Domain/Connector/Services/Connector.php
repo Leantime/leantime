@@ -1323,21 +1323,7 @@ class Connector
             // Where it came from, so importing the same file again can update it.
             $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
 
-            // Skipped on the check step: listed on the Done page to finish, by the fields left out.
-            $skipped = [];
-            foreach (array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? ''))) as $column) {
-                foreach ($fields as $match) {
-                    if ($match['sourceField'] === $column) {
-                        $skipped[] = $match['leantimeField'];
-                    }
-                }
-            }
-            $skipped = array_values(array_unique($skipped));
-            if ($skipped !== [] && $ticketId > 0) {
-                $skippedProject = (int) ($ticket['projectId'] ?? $row['projectId'] ?? 0);
-                $result->addSkipped($ticketId, (string) ($ticket['headline'] ?? ''), $skippedProject, $skipped);
-                BulkNotifications::recordUnfinished($skippedProject);
-            }
+            $this->recordSkipped($result, $fields, $row, $ticket, $ticketId);
             if ($ticketId > 0) {
                 $item = $this->importedItem($ticketId, ! isset($ticket['id']), $source, $finalMappings, $row);
                 if ($kind === 'milestone') {
@@ -1449,6 +1435,34 @@ class Connector
      */
     private function milestoneDates(array $fields, array $rows, array $row): array
     {
+        [$start, $end] = $this->milestoneDateRange($fields, $rows, $row);
+
+        return [$start->formatDateForUser(), $end->formatDateForUser()];
+    }
+
+    /**
+     * The due date an epic's milestone will get (see milestoneDates()), for the check step's
+     * preview, in the database's format. Not exposed over JSON-RPC.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  The review's fields, with the file's key column.
+     * @param  array<int|string, array<string, mixed>>  $rows  The reviewed rows.
+     * @param  array<string, mixed>  $row  The milestone's reviewed row.
+     */
+    public function milestoneDueDate(array $fields, array $rows, array $row): string
+    {
+        return $this->milestoneDateRange($fields, array_values($rows), $row)[1]->formatDateTimeForDb();
+    }
+
+    /**
+     * A milestone's start and end, see milestoneDates().
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
+     * @param  array<string, mixed>  $row  The milestone's row.
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function milestoneDateRange(array $fields, array $rows, array $row): array
+    {
         $read = function (array $source, array $columns): ?CarbonImmutable {
             foreach (array_filter($columns) as $column) {
                 $cell = trim((string) ($source[$column] ?? ''));
@@ -1484,7 +1498,7 @@ class Connector
         $start ??= $end ?? dtHelper()->userNow();
         $end = $end !== null && $end->gte($start) ? $end : $start;
 
-        return [$start->formatDateForUser(), $end->formatDateForUser()];
+        return [$start, $end];
     }
 
     /**
@@ -1740,6 +1754,7 @@ class Connector
             $milestoneId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
             if (! is_array($saved) && $saved !== false && $milestoneId > 0) {
                 $items[] = $this->importedItem($milestoneId, ! isset($ticket['id']), null, $finalMappings, $row);
+                $this->recordSkipped($result, $this->fieldsOf($finalMappings), $row, $ticket, $milestoneId);
             }
         }
 
@@ -1957,6 +1972,37 @@ class Connector
         }
 
         $result->addImported($update);
+    }
+
+    /**
+     * Records what the person skipped on the check step for a saved row ("Skip for now"), for
+     * the Done page's "To finish" and the summary notification. An item counts once, with the
+     * fields its last row skipped: a later row that gives the value clears it.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<string, mixed>  $row  The row as reviewed.
+     * @param  array<string, mixed>  $ticket  What was saved.
+     * @param  int  $itemId  The saved to-do's or milestone's id.
+     */
+    private function recordSkipped(ImportResult $result, array $fields, array $row, array $ticket, int $itemId): void
+    {
+        if ($itemId <= 0) {
+            return;
+        }
+
+        $skipped = [];
+        foreach (array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? ''))) as $column) {
+            foreach ($fields as $match) {
+                if ($match['sourceField'] === $column) {
+                    $skipped[] = $match['leantimeField'];
+                }
+            }
+        }
+        $skipped = array_values(array_unique($skipped));
+        $projectId = (int) ($ticket['projectId'] ?? $row['projectId'] ?? 0);
+
+        $result->setSkipped($itemId, (string) ($ticket['headline'] ?? ''), $projectId, $skipped);
+        BulkNotifications::recordUnfinished($itemId, $skipped !== [] ? $projectId : 0);
     }
 
     /**

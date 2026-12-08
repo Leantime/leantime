@@ -12,9 +12,25 @@
     $previous = array_key_last($asked);
     $canSkip = collect($choices)->every(fn ($choice) => $choice['skip'] !== null);
     $rowsWord = in_array($entity ?? '', ['tickets', 'milestones'], true) ? 'todos' : 'rows';
-    $title = $one
-        ? sprintf(__('headlines.import_question_'.$kind.'_one'), $choices[0]['from'])
-        : __('headlines.import_question_'.$kind);
+    $title = match (true) {
+        $one && $choices[0]['from'] === '' => __('headlines.import_question_'.$kind.'_empty'),
+        $one => sprintf(__('headlines.import_question_'.$kind.'_one'), $choices[0]['from']),
+        default => __('headlines.import_question_'.$kind),
+    };
+    // Why a value needs an answer, from the problem the review found.
+    $reasons = [
+        'notification.import_row_unknown_person' => 'text.import_reason_unknown_person',
+        'notification.import_row_unknown_email' => 'text.import_reason_unknown_email',
+        'notification.import_row_person_ambiguous' => 'text.import_reason_person_ambiguous',
+        'notification.import_row_assignee_not_on_team' => 'text.import_reason_assignee_not_on_team',
+        'notification.import_row_unknown_project' => 'text.import_reason_unknown_project',
+        'notification.import_row_project_empty' => 'text.import_reason_project_empty',
+        'notification.import_row_invalid_priority' => 'text.import_reason_invalid_priority',
+        'notification.import_row_invalid_type' => 'text.import_reason_invalid_type',
+        'notification.import_row_invalid_effort' => 'text.import_reason_invalid_effort',
+        \Leantime\Domain\Connector\Services\Connector::UNKNOWN_STATUS => 'text.import_reason_status_unknown',
+    ];
+    $reason = fn (array $choice): string => isset($reasons[$choice['problem'] ?? '']) ? __($reasons[$choice['problem']]) : '';
     $description = __('text.import_question_'.$kind.($one ? '_one' : ''));
 @endphp
 
@@ -26,8 +42,11 @@
     <x-global::elements.card>
         <ul class="lt-list">
             @foreach ($choices as $choice)
-                <x-global::elements.list-item :icon="$kindIcons[$kind] ?? 'fa-solid fa-circle-question'" :title="$choice['from']">
-                    {{ sprintf(__('text.import_question_'.$rowsWord.($choice['rows'] === 1 ? '_one' : '')), number_format($choice['rows'])) }}
+                <x-global::elements.list-item :icon="$kindIcons[$kind] ?? 'fa-solid fa-circle-question'" :title="$choice['from'] !== '' ? $choice['from'] : $choice['label']">
+                    {{ implode(' · ', array_filter([
+                        sprintf(__('text.import_question_'.$rowsWord.($choice['rows'] === 1 ? '_one' : '')), number_format($choice['rows'])),
+                        $choice['chosen'] !== null ? sprintf(__('text.import_question_rejected'), $choice['chosen'], $reason($choice)) : $reason($choice),
+                    ])) }}
                     <x-slot:trailing>
                         <input type="hidden" name="choose[{{ $choice['key'] }}][column]" value="{{ $choice['column'] }}" />
                         <input type="hidden" name="choose[{{ $choice['key'] }}][from]" value="{{ $choice['from'] }}" />

@@ -420,9 +420,9 @@ class ReviewTable
     }
 
     /**
-     * A person's full name.
+     * A person's full name (the import preview names people with it too).
      */
-    private function personName(int $userId): string
+    public function personName(int $userId): string
     {
         if ($this->names === null) {
             $this->names = [];

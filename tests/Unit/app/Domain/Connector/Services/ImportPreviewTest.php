@@ -2,8 +2,10 @@
 
 namespace Unit\app\Domain\Connector\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ImportPreview;
+use Leantime\Domain\Connector\Services\ReviewTable;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Unit\TestCase;
 
@@ -17,10 +19,16 @@ class ImportPreviewTest extends TestCase
 
     private function preview(): ImportPreview
     {
-        return new ImportPreview($this->make(Tickets::class, [
-            'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info'], 0 => ['name' => 'Done', 'class' => 'label-success']],
-            'getEffortLabels' => fn () => ['1' => 'XS', '3' => 'M'],
-        ]));
+        return new ImportPreview(
+            $this->make(Tickets::class, [
+                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info'], 0 => ['name' => 'Done', 'class' => 'label-success']],
+                'getEffortLabels' => fn () => ['1' => 'XS', '3' => 'M'],
+            ]),
+            $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
+            // The importer's own milestone dates: its due date, else its to-dos' latest.
+            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00']),
+            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        );
     }
 
     /**
@@ -59,7 +67,7 @@ class ImportPreviewTest extends TestCase
                     ['row' => 4, 'cells' => [['value' => 'Card validation'], ['value' => 'Chloe Nguyen'], ['value' => ''], ['value' => '']]],
                 ],
             ],
-            'structure' => ['newSprints' => [['name' => 'Sprint 2', 'project' => 'Website', 'start' => '2026-11-21 00:00:00', 'end' => '2026-12-10 00:00:00', 'rows' => 1]]],
+            'structure' => ['newSprints' => [['name' => 'Sprint 2', 'projectId' => 9, 'project' => 'Website', 'start' => '2026-11-21 00:00:00', 'end' => '2026-12-10 00:00:00', 'rows' => 1]]],
         ];
     }
 
@@ -70,7 +78,7 @@ class ImportPreviewTest extends TestCase
         $this->assertSame(3, $preview['todoCount'], 'the epic is a milestone, not a to-do');
         $this->assertSame(1, $preview['subtaskCount']);
         $this->assertSame('Checkout', $preview['milestones'][0]['title']);
-        $this->assertNotNull($preview['milestones'][0]['due'], 'the due date as the review read it');
+        $this->assertSame('2026-12-18 00:00:00', $preview['milestones'][0]['due'], 'the due date the import will save');
         $this->assertSame(['Payment form'], array_column($preview['milestones'][0]['todos'], 'title'));
         $this->assertSame(1, $preview['milestones'][0]['todoCount']);
 
@@ -100,5 +108,30 @@ class ImportPreviewTest extends TestCase
 
         $this->assertCount(ImportPreview::SHOWN, $preview['todos']);
         $this->assertSame(23, $preview['todoCount']);
+    }
+
+    public function test_people_come_from_every_reviewed_row_not_only_the_shown_ones(): void
+    {
+        $review = $this->review();
+        // Beyond the check table's first rows: no shown cell, but the review resolved the person.
+        $review['values'][] = ['Key' => 'WEB-9', 'Summary' => 'Late row', 'Due' => '', 'Points' => '', Connector::ROW_KEY => 99, Connector::MILESTONE_KEY => 'WEB-1'];
+        $review['reviewedValues'][] = end($review['values']) + ['projectId' => 9, 'status' => 3, 'editorId' => 7];
+
+        $preview = $this->preview()->build($review);
+
+        $this->assertSame('Sam Rivera', $preview['milestones'][0]['todos'][1]['person']);
+    }
+
+    public function test_sprints_with_the_same_name_in_two_projects_stay_apart(): void
+    {
+        $review = $this->review();
+        $review['values'][] = ['Key' => 'APP-1', 'Summary' => 'Other project', 'Due' => '', 'Points' => '', Connector::ROW_KEY => 6];
+        $review['reviewedValues'][] = end($review['values']) + ['projectId' => 12, 'status' => 3, Connector::NEW_SPRINT => 'Sprint 2'];
+        $review['structure']['newSprints'][0]['projectId'] = 9;
+        $review['structure']['newSprints'][] = ['name' => 'Sprint 2', 'projectId' => 12, 'project' => 'App', 'start' => '', 'end' => '', 'rows' => 1];
+
+        $preview = $this->preview()->build($review);
+
+        $this->assertSame([['Privacy page'], ['Other project']], array_column($preview['sprints'], 'todos'));
     }
 }

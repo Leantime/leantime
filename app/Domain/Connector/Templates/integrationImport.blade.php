@@ -87,11 +87,21 @@
             @include('connector::partials.checkTable')
             <div class="lt-form-actions">
                 <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
-                <form method="post" action="{{ $provider->stepUrl('import', $integrationId) }}" class="lt-import-inline-form">
-                    <input type="hidden" name="importToken" value="{{ $importToken ?? '' }}" />
-                    <x-global::forms.button inputType="submit" contentRole="primary">{{ $importLabel }}</x-global::forms.button>
-                </form>
+                <span class="lt-import-actions-end">
+                    {{-- Filling empty cells and changing earlier answers happen under Customize. --}}
+                    @if (($fixChoices['open'] ?? []) !== [] || ($fixChoices['applied'] ?? []) !== [])
+                        <x-global::forms.button inputType="submit" contentRole="secondary" form="import-customize">{{ __('buttons.import_customize') }}</x-global::forms.button>
+                    @endif
+                    <form method="post" action="{{ $provider->stepUrl('import', $integrationId) }}" class="lt-import-inline-form">
+                        <input type="hidden" name="importToken" value="{{ $importToken ?? '' }}" />
+                        <x-global::forms.button inputType="submit" contentRole="primary">{{ $importLabel }}</x-global::forms.button>
+                    </form>
+                </span>
             </div>
+            <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-customize" hidden>
+                @include('connector::partials.checkState')
+                <input type="hidden" name="checkView" value="customize" />
+            </form>
         @endif
     </x-global::layout.content-box>
 </div>

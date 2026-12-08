@@ -66,16 +66,26 @@ class ImportResult
     }
 
     /**
-     * Records a to-do imported without values the person skipped ("Skip for now").
+     * What a saved to-do or milestone still lacks because the person skipped it ("Skip for
+     * now"). One entry per item, from its last saved row: no fields clears it (a later row of
+     * the same file gave the value).
      *
-     * @param  int  $id  The to-do's id.
+     * @param  int  $id  The to-do's or milestone's id.
      * @param  string  $headline  Its title.
      * @param  int  $projectId  Its project.
      * @param  array<int, string>  $fields  The Leantime fields skipped (editorId, status, storypoints, priority, type).
      */
-    public function addSkipped(int $id, string $headline, int $projectId, array $fields): void
+    public function setSkipped(int $id, string $headline, int $projectId, array $fields): void
     {
-        $this->skipped[] = ['id' => $id, 'headline' => $headline, 'projectId' => $projectId, 'fields' => array_values($fields)];
+        foreach ($this->skipped as $position => $item) {
+            if ($item['id'] === $id) {
+                unset($this->skipped[$position]);
+            }
+        }
+        if ($fields !== []) {
+            $this->skipped[] = ['id' => $id, 'headline' => $headline, 'projectId' => $projectId, 'fields' => array_values($fields)];
+        }
+        $this->skipped = array_values($this->skipped);
     }
 
     /**

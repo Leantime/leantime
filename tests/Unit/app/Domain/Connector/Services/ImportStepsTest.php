@@ -23,6 +23,9 @@ class ImportStepsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
+    /** @var array<string, mixed> What the check step handed ReviewFixes::fromRequest(). */
+    private array $fixRequest = [];
+
     /**
      * @param  array<string, mixed>  $integrations  Methods of the Integrations stub.
      * @param  array<string, mixed>  $projects  Methods of the Projects stub.
@@ -42,7 +45,11 @@ class ImportStepsTest extends TestCase
                 'getFieldMappings' => [],
             ]),
             $this->make(Projects::class, $projects + ['getAllProjects' => []]),
-            $this->make(ReviewFixes::class, ['fromRequest' => []]),
+            $this->make(ReviewFixes::class, ['fromRequest' => function (array $params) {
+                $this->fixRequest = $params;
+
+                return [];
+            }]),
             $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
             $this->make(ImportReview::class, ['review' => [
                 'flags' => [],
@@ -205,10 +212,12 @@ class ImportStepsTest extends TestCase
             'importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner',
             'asked' => ['person' => $key, 'status' => str_repeat('b', 32), 'bogus' => 'x'],
             'fixes' => [$key => ['column' => 'Owner', 'from' => 'Zed', 'to' => 'ben@example.com']],
+            'choose' => [str_repeat('c', 32) => ['column' => 'Points', 'from' => '4', 'to' => '5']],
             'backTo' => 'status',
         ], $this->provider(), $this->integration());
 
         $this->assertSame(['person' => [$key]], $page['asked'], 'the status answers are asked again; an unknown kind is dropped');
+        $this->assertArrayNotHasKey('choose', $this->fixRequest, 'what was picked on the screen Back left isn\'t saved');
     }
 
     public function test_customize_stays_open_even_with_nothing_to_ask(): void

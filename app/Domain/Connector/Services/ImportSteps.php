@@ -161,8 +161,10 @@ class ImportSteps
         $asked = $this->askedQuestions($params);
         $back = (string) ($params['backTo'] ?? '');
         if ($back !== '' && isset($asked[$back])) {
+            // What was picked on the screen Back was pressed on isn't kept either.
+            unset($params['choose']);
             foreach ($asked[$back] as $key) {
-                unset($params['fixes'][$key], $params['choose'][$key]);
+                unset($params['fixes'][$key]);
             }
             $asked = array_slice($asked, 0, (int) array_search($back, array_keys($asked), true), true);
         }

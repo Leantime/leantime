@@ -1923,8 +1923,11 @@ class ConnectorTicketImportTest extends TestCase
             ['sourceField' => 'State', 'leantimeField' => 'status'],
         ];
         $base = ['projectId' => 9, 'editorId' => '', 'status' => null];
+        $nextId = 40;
 
-        $result = $this->connector($calls)->importValues($fields, [
+        $result = $this->connector($calls, ['addTicket' => function ($values) use (&$nextId) {
+            return ++$nextId;
+        }])->importValues($fields, [
             $base + ['Title' => 'Receipts', 'Owner' => '', 'State' => 'kind:new', Connector::SKIPPED => 'Owner'.Connector::SKIPPED_SEPARATOR.'State'],
             $base + ['Title' => 'Payment', 'Owner' => 'ben@example.com', 'State' => 'Done'],
         ], 'tickets');
@@ -1934,5 +1937,17 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(9, $result->skipped[0]['projectId']);
         $this->assertSame(['editorId', 'status'], $result->skipped[0]['fields']);
         $this->assertGreaterThan(0, $result->skipped[0]['id']);
+    }
+
+    public function test_a_skipped_milestone_is_listed_too(): void
+    {
+        $calls = [];
+        $result = $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']],
+            [['Title' => 'Launch', 'Owner' => '', 'projectId' => 9, 'editorId' => '', Connector::SKIPPED => 'Owner']],
+            'milestones'
+        );
+
+        $this->assertSame([['Launch', ['editorId']]], array_map(fn ($item) => [$item['headline'], $item['fields']], $result->skipped));
     }
 }
