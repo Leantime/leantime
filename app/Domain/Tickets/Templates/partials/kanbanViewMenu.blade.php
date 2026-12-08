@@ -1,7 +1,9 @@
-{{-- Board view menu on the kanban nav bar: per-user choice of which optional fields the cards
-     show (#1859) and how cards are sorted within a column (#1536). Saved via HTMX; the board
-     reloads because cards render server-side.
-     Lives outside the #ticketSearch form so it never leaks into the filter query string. --}}
+{{-- Board settings on the kanban nav bar, behind the settings gear (fa-cog, the same as Calendar
+     settings and the Weekly Planner's): per-user choice of which optional fields the cards show
+     (#1859) and how cards are sorted within a column (#1536). These set up the board, so they're
+     settings, not a view or a filter. Saved via HTMX; the board reloads because cards render
+     server-side. Lives outside the #ticketSearch form so it never leaks into the filter query
+     string. --}}
 @php
     $kanbanFields = $kanbanView['fields'] ?? [];
     $kanbanSort = $kanbanView['sort'] ?? \Leantime\Domain\Tickets\Services\KanbanViewSettings::DEFAULT_SORT;
@@ -10,8 +12,8 @@
 
 {{-- keep-open: clicks inside the menu must not close it after every checkbox. --}}
 <x-global::actions.dropdown variant="filter" menu-as="div" menu-class="tw-p-3" menu-style="min-width:220px;" keep-open class="kanbanViewMenu" style="vertical-align: bottom; margin-bottom:20px;">
-    <x-slot:trigger class="btn-link" data-tippy-content="{{ __('label.kanban_view_menu') }}">
-        <span class="fa-solid fa-sliders"></span> {{ __('label.kanban_view_menu') }}
+    <x-slot:trigger class="btn-link" data-tippy-content="{{ __('label.board_settings') }}" aria-label="{{ __('label.board_settings') }}">
+        <span class="fa fa-cog" aria-hidden="true"></span>
         @if ($kanbanSort !== \Leantime\Domain\Tickets\Services\KanbanViewSettings::DEFAULT_SORT)
             <span class="badge badge-primary">1</span>
         @endif
