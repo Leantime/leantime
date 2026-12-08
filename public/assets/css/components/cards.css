@@ -549,6 +549,24 @@ dl.lt-details--inline {
     min-height: 40px;
 }
 
+/* size="sm": a group inside a narrow panel or sidebar, not a page section. Base size, semibold,
+   tighter rows; the chevron, count and actions stay as they are. */
+.lt-accordion--sm .lt-accordion-summary {
+    min-height: 28px;
+    padding: 2px 0;
+    font-size: var(--base-font-size);
+    font-weight: 600;
+}
+
+.lt-accordion--sm .lt-accordion-summary--actions {
+    /* The measured height is the whole row; min-height excludes the 2px + 2px padding. */
+    min-height: calc(var(--lt-accordion-actions-h, 32px) - 4px);
+}
+
+.lt-accordion--sm .lt-accordion-body {
+    padding: 4px 0 8px;
+}
+
 .lt-accordion--on-page .lt-accordion-summary {
     color: var(--lt-accordion-title-color, var(--main-titles-color));
 }

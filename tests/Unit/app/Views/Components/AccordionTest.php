@@ -66,6 +66,19 @@ class AccordionTest extends TestCase
         $this->assertStringNotContainsString('example.com', $html);
     }
 
+    public function test_the_small_size_adds_its_class_and_the_default_does_not(): void
+    {
+        $small = $this->render('<x-global::elements.accordion title="Quick wins" size="sm" :count="2">Rows</x-global::elements.accordion>');
+        $this->assertMatchesRegularExpression('/class="[^"]*\blt-accordion\b[^"]*\blt-accordion--sm\b/', $small);
+        $this->assertStringContainsString('Quick wins', $small);
+
+        $default = $this->render('<x-global::elements.accordion title="Section">Body</x-global::elements.accordion>');
+        $this->assertStringNotContainsString('lt-accordion--sm', $default);
+
+        $unknown = $this->render('<x-global::elements.accordion title="Section" size="xl">Body</x-global::elements.accordion>');
+        $this->assertStringNotContainsString('lt-accordion--', $unknown, 'an unknown size is the default');
+    }
+
     public function test_the_subtitle_renders_escaped_under_the_title(): void
     {
         $html = $this->render('<x-global::elements.accordion title="Launch" :subtitle="$subtitle">Body</x-global::elements.accordion>', [
