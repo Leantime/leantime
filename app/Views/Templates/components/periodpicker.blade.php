@@ -67,7 +67,9 @@
 
 @if ($variant !== 'dropdown')
     @php
-        $toDate = fn ($value) => $value instanceof \Carbon\CarbonInterface ? \Carbon\CarbonImmutable::instance($value) : \Carbon\CarbonImmutable::parse((string) $value);
+        // Month names in the user's language: a date parsed here has no locale of its own.
+        $userLocale = rescue(fn () => dtHelper()->userNow()->locale(), app()->getLocale(), false);
+        $toDate = fn ($value) => ($value instanceof \Carbon\CarbonInterface ? \Carbon\CarbonImmutable::instance($value) : \Carbon\CarbonImmutable::parse((string) $value))->locale($userLocale);
         $fromDate = $toDate($from);
         $toDateValue = $toDate($to);
         // "Dec 7 – 13", "Nov 30 – Dec 6", "Dec 28, 2026 – Jan 3, 2027".
@@ -234,6 +236,13 @@
 
                 document.addEventListener('keydown', function (e) {
                     if (e.key !== 'Escape') { return; }
+                    // Focus inside an open menu (the calendar, the custom range) goes back to the
+                    // button that opened it, so keyboard users aren't left on the page's body.
+                    var openRoot = e.target.closest && e.target.closest('[data-lt-periodpicker]');
+                    var opener = openRoot && openRoot.querySelector('.lt-periodpicker-btn');
+                    if (opener && e.target !== opener && openRoot.querySelector('.lt-periodpicker-menu:not([hidden])')) {
+                        opener.focus();
+                    }
                     // Reset aria-expanded too, or screen readers keep announcing the
                     // trigger as expanded after the menu is gone.
                     closeAll();

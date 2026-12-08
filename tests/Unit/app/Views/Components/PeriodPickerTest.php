@@ -94,6 +94,21 @@ class PeriodPickerTest extends TestCase
         $this->assertStringNotContainsString('lt-periodpicker-step', $html);
     }
 
+    public function test_month_names_follow_the_users_language(): void
+    {
+        // The user's language comes from the date helper (their language setting).
+        $helper = $this->createMock(\Leantime\Core\Support\DateTimeHelper::class);
+        $helper->method('userNow')->willReturn(\Carbon\CarbonImmutable::now()->locale('de_DE'));
+        app()->instance(\Leantime\Core\Support\DateTimeHelper::class, $helper);
+        try {
+            $html = $this->render('<x-global::periodpicker variant="stepper" from="2026-12-28" to="2027-01-03" />');
+        } finally {
+            app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+        }
+
+        $this->assertStringContainsString('Dez 28, 2026 – Jan 3, 2027', $html);
+    }
+
     public function test_the_arrows_are_named_for_their_unit(): void
     {
         $html = $this->render('<x-global::periodpicker variant="stepper" unit="month" from="2026-12-01" to="2026-12-31" prevUrl="/m?m=-1" nextUrl="/m?m=1" />');
