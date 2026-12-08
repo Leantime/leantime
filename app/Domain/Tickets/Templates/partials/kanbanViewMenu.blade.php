@@ -1,8 +1,8 @@
 {{-- Board settings in the page header, behind the settings gear (fa-cog, the same as Calendar
      settings and the Weekly Planner's): per-user choice of which optional fields the cards show
      (#1859) and how cards are sorted within a column (#1536). These set up the board, so they're
-     settings, not a view or a filter. Saved via HTMX; the board reloads because cards render
-     server-side. Lives outside the #ticketSearch form so it never leaks into the filter query
+     settings, not a view or a filter. Each click saves at once (no Save button, Gloria): the board
+     reloads because cards render server-side, which also closes the panel. Lives outside the #ticketSearch form so it never leaks into the filter query
      string. --}}
 @php
     $kanbanFields = $kanbanView['fields'] ?? [];
@@ -10,7 +10,7 @@
     $kanbanSortOptions = array_keys(\Leantime\Domain\Tickets\Services\KanbanViewSettings::SORT_OPTIONS);
 @endphp
 
-{{-- keep-open: clicks inside the menu must not close it after every checkbox. --}}
+{{-- keep-open: a click inside the menu doesn't close it before its change has saved. --}}
 <x-global::actions.dropdown variant="header-menu" menu-as="div" menu-class="pull-right tw-p-3" menu-style="min-width:220px;" keep-open class="kanbanViewMenu">
     <x-slot:trigger data-tippy-content="{{ __('label.board_settings') }}" aria-label="{{ __('label.board_settings') }}">
         <span class="fa fa-cog" aria-hidden="true"></span>
@@ -18,7 +18,7 @@
             <span class="badge badge-primary">1</span>
         @endif
     </x-slot:trigger>
-    <form hx-post="{{ BASE_URL }}/hx/tickets/kanbanView/save" hx-swap="none">
+    <form hx-post="{{ BASE_URL }}/hx/tickets/kanbanView/save" hx-trigger="change" hx-swap="none">
         {{-- The board's own project: the session project can change in another tab. --}}
         <input type="hidden" name="projectId" value="{{ (int) ($kanbanViewProjectId ?? 0) }}" />
         <div class="tw-font-bold tw-mb-1">{{ __('label.kanban_card_fields') }}</div>
@@ -40,9 +40,5 @@
                 <x-global::forms.label for="kanbanSort-{{ $sortOption }}">{{ __('label.kanban_sort_'.$sortOption) }}</x-global::forms.label>
             </span>
         @endforeach
-
-        <div class="tw-mt-2 tw-text-right">
-            <button type="submit" class="btn btn-primary">{{ __('buttons.save') }}</button>
-        </div>
     </form>
 </x-global::actions.dropdown>
