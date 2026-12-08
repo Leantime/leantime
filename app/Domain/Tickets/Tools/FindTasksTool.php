@@ -43,7 +43,7 @@ class FindTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
+        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone; a due date set as a plain calendar day has no time or offset (example: 2026-11-30) and is due that day, so don\'t convert it. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
     }
 
     /**
