@@ -205,3 +205,74 @@
     color: var(--main-action-color);
     filter: brightness(1.08);
 }
+
+/* ── Stepper: ‹ Dec 7 – 13 › ─────────────────────────────────────────────
+   Steps one period back or forward. The arrows are quiet round icon buttons;
+   a missing link is a limit, shown as a disabled arrow. The dates are plain
+   text, or (with a calendarUrl) a bare button that opens the calendar. */
+.lt-periodpicker--stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    vertical-align: middle;
+}
+
+.lt-periodpicker-step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: var(--primary-font-color);
+    font-size: var(--font-size-s);
+    text-decoration: none;
+}
+
+a.lt-periodpicker-step:hover {
+    background: var(--col-hover-bg);
+    color: var(--interactive-icon-color);
+    text-decoration: none;
+}
+
+a.lt-periodpicker-step:focus-visible {
+    outline: 2px solid var(--accent1);
+    outline-offset: 2px;
+}
+
+.lt-periodpicker-step.is-disabled {
+    color: color-mix(in srgb, var(--primary-font-color) 25%, transparent);
+    cursor: default;
+}
+
+.lt-periodpicker-label,
+.lt-periodpicker-btn.lt-periodpicker-btn--bare {
+    padding: 4px 8px;
+    color: var(--primary-font-color);
+    font-size: var(--base-font-size);
+    white-space: nowrap;
+}
+
+.lt-periodpicker-btn.lt-periodpicker-btn--bare {
+    border: 0;
+    border-radius: var(--box-radius-small);
+    background: transparent;
+    box-shadow: none;
+}
+
+.lt-periodpicker-btn.lt-periodpicker-btn--bare:hover {
+    background: var(--col-hover-bg);
+    color: var(--primary-font-color);
+}
+
+/* ── Calendar: the menu holds an inline datepicker ─────────────────────── */
+.lt-periodpicker-cal {
+    width: auto;
+    padding: 6px;
+}
+
+.lt-periodpicker-cal .ui-datepicker {
+    width: 16rem;
+    border: 0;
+    box-shadow: none;
+}
