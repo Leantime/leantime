@@ -61,6 +61,10 @@ final class GuardedServices
 
         try {
             return $work();
+        } catch (AuthorizationException $e) {
+            // A service without #[RequiresPermission] methods isn't guarded, but may still refuse
+            // in its own code (Files::upload()): its refusal gets the entry point's exception too.
+            throw $denied instanceof \Closure ? $denied($e) : $e;
         } finally {
             array_pop(self::$scopes);
             self::$depth = $depth;

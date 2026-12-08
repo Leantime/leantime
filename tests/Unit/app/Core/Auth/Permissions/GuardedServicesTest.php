@@ -123,6 +123,19 @@ class GuardedServicesTest extends TestCase
         );
     }
 
+    public function test_a_refusal_from_an_unguarded_service_is_mapped_too(): void
+    {
+        // No #[RequiresPermission] methods, so no guarded subclass; it refuses in its own code.
+        $this->assertNull(GuardedServices::guardedClass(SelfCheckingTestService::class));
+
+        $this->expectException(\DomainException::class);
+
+        GuardedServices::scope(
+            fn () => app(SelfCheckingTestService::class)->upload(),
+            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+        );
+    }
+
     public function test_call_checks_a_service_the_container_already_holds(): void
     {
         // A singleton or test double isn't a guarded subclass: it's checked against the class asked for.
@@ -281,5 +294,13 @@ class GuardedTestService
     public function eventContext(): string
     {
         return static::get_event_context('saved');
+    }
+}
+
+class SelfCheckingTestService
+{
+    public function upload(): void
+    {
+        throw new AuthorizationException;
     }
 }
