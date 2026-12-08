@@ -273,6 +273,48 @@ class Blueprints extends Repository
     }
 
     /**
+     * Change one column of a canvas item inside a transaction that locks the row, so the value
+     * $change starts from is still the stored one when the new value is written.
+     *
+     * @param  int  $id  Canvas item id
+     * @param  string  $field  A column from the patchable allowlist
+     * @param  callable(?string): string  $change  Gets the stored value, returns the new one
+     * @return bool|null True when a new value was written, false when $change returned the
+     *                   stored value, null when the item doesn't exist
+     *
+     * @throws \InvalidArgumentException When $field isn't in the patchable allowlist.
+     */
+    public function changeCanvasItemField(int $id, string $field, callable $change): ?bool
+    {
+        if (! in_array($field, self::PATCHABLE_COLUMNS, true)) {
+            throw new \InvalidArgumentException("Canvas item field '$field' can't be changed.");
+        }
+
+        return $this->connection->transaction(function () use ($id, $field, $change): ?bool {
+            $row = $this->connection->table('zp_canvas_items')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first([$field]);
+
+            if ($row === null) {
+                return null;
+            }
+
+            $current = $row->{$field};
+            $new = $change($current === null ? null : (string) $current);
+            if ($new === $current) {
+                return false;
+            }
+
+            $this->connection->table('zp_canvas_items')
+                ->where('id', $id)
+                ->update([$field => $new]);
+
+            return true;
+        });
+    }
+
+    /**
      * @param  int  $id  Canvas board ID
      * @param  string  $commentModule  Comment module name (e.g., "swotcanvasitem")
      * @return false|array<int, array<string, mixed>>
