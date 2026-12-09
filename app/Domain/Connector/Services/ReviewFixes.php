@@ -2,7 +2,9 @@
 
 namespace Leantime\Domain\Connector\Services;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Users\Services\Users;
@@ -56,6 +58,7 @@ class ReviewFixes
         private Projects $projectService,
         private Tickets $ticketService,
         private Language $language,
+        private ?PermissionService $permissions = null,
     ) {}
 
     /**
@@ -137,7 +140,7 @@ class ReviewFixes
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
      * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool, options?: array<string, string>}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -168,6 +171,10 @@ class ReviewFixes
                         $key = self::fixKey($column, $from);
                         // Why it needs an answer (no one has the name, not on the team, …).
                         $open[$key] ??= ['problem' => $problem] + $this->choice($key, $column, $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
+                        // A project Leantime doesn't have can be created, first in the list.
+                        if ($problem === 'notification.import_row_unknown_project' && $from !== '' && ! isset($open[$key]['options'][Connector::NEW_PROJECT.$from]) && $this->canCreateProjects()) {
+                            $open[$key]['options'] = [Connector::NEW_PROJECT.$from => $this->createLabel($from)] + $open[$key]['options'];
+                        }
                         $open[$key]['rows']++;
                     }
                 }
@@ -205,6 +212,7 @@ class ReviewFixes
             $toLabel = match (true) {
                 ! empty($fix['skipped']) => $this->language->__('label.import_fix_skipped'),
                 $fix['to'] === self::EMPTY => $this->language->__('label.import_fix_unassigned'),
+                str_starts_with($fix['to'], Connector::NEW_PROJECT) => $this->createLabel(substr($fix['to'], strlen(Connector::NEW_PROJECT))),
                 default => $this->options($kind)[$fix['to']] ?? $fix['to'],
             };
             $appliedList[] = $fix + [
@@ -218,6 +226,10 @@ class ReviewFixes
                 'fieldName' => (string) ($leantimeFields[$field]['name'] ?? $fix['column']),
                 'toLabel' => $toLabel,
             ];
+            // A project the file names can still be created instead of the one chosen.
+            if ($kind === 'project' && $fix['from'] !== '' && $this->canCreateProjects()) {
+                $appliedList[array_key_last($appliedList)]['options'] = [Connector::NEW_PROJECT.$fix['from'] => $this->createLabel($fix['from'])] + $this->options('project');
+            }
             if (isset($open[$key])) {
                 $open[$key]['chosen'] = $toLabel;
             }
@@ -256,6 +268,24 @@ class ReviewFixes
             // What was chosen before, when this choice replaces it.
             'chosen' => null,
         ];
+    }
+
+    /**
+     * The option that creates a project Leantime doesn't have: "Create “Website v2”".
+     */
+    private function createLabel(string $name): string
+    {
+        return sprintf($this->language->__('label.import_project_create'), $name);
+    }
+
+    /**
+     * Whether the person importing may create projects: only they are offered "Create".
+     */
+    private function canCreateProjects(): bool
+    {
+        $this->permissions ??= app()->make(PermissionService::class);
+
+        return $this->permissions->currentUserCan(ProjectsPermissions::CREATE, null, true);
     }
 
     /**

@@ -23,6 +23,7 @@ class ImportPreviewTest extends TestCase
             $this->make(Tickets::class, [
                 'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info'], 0 => ['name' => 'Done', 'class' => 'label-success']],
                 'getEffortLabels' => fn () => ['1' => 'XS', '3' => 'M'],
+                'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'class' => 'label-info']],
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
@@ -133,5 +134,23 @@ class ImportPreviewTest extends TestCase
         $preview = $this->preview()->build($review);
 
         $this->assertSame([['Privacy page'], ['Other project']], array_column($preview['sprints'], 'todos'));
+    }
+
+    public function test_a_project_the_import_creates_lists_its_to_dos_and_team(): void
+    {
+        session(['userdata.id' => 1]);
+        $review = $this->review();
+        foreach ([1, 2] as $index) {
+            $review['reviewedValues'][$index]['projectId'] = -1;
+            $review['reviewedValues'][$index][Connector::NEW_PROJECT_NAME] = 'Website v2';
+        }
+        $review['reviewedValues'][1]['editorId'] = 7;
+        // The person importing is assigned too: they're on the team once, as "You".
+        $review['reviewedValues'][2]['editorId'] = 1;
+
+        $preview = $this->preview()->build($review);
+
+        $this->assertSame([['name' => 'Website v2', 'todoCount' => 2, 'team' => ['label.import_ready_you', 'Sam Rivera']]], $preview['projects']);
+        $this->assertSame(['New', 'label-info'], [$preview['todos'][0]['status'], $preview['todos'][0]['statusClass']], 'its statuses are the default ones');
     }
 }

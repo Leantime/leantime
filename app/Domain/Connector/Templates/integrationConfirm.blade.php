@@ -25,7 +25,9 @@
     if ($imported === 0 && $milestones > 0) {
         [$kind, $imported, $updated, $milestones] = ['milestones', $milestones, $importResult->milestonesUpdated, 0];
     }
+    $newProjects = count($importResult?->projects ?? []);
     $also = array_filter([
+        $newProjects > 0 ? sprintf(__($newProjects === 1 ? 'text.import_done_also_projects_one' : 'text.import_done_also_projects'), $newProjects) : null,
         $milestones > 0 ? sprintf(__($milestones === 1 ? 'text.import_done_also_milestones_one' : 'text.import_done_also_milestones'), $milestones) : null,
         $sprints > 0 ? sprintf(__($sprints === 1 ? 'text.import_done_also_sprints_one' : 'text.import_done_also_sprints'), $sprints) : null,
     ]);

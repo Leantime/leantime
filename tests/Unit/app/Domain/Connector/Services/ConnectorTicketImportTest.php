@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\ImportResult;
@@ -377,6 +378,120 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([], $this->addedSprints);
         $this->assertArrayNotHasKey('sprint', $calls[0][1], 'the name "Sprint 9" is never saved as a sprint id');
         $this->assertSame(0, $result->sprints);
+    }
+
+    /**
+     * A connector for a file whose rows name a project Leantime doesn't have, "Website v2",
+     * which the person chose to create; addProject() calls are recorded.
+     *
+     * @param  array<int, array<string, mixed>>  $addedProjects
+     */
+    private function newProjectConnector(array &$calls, array &$addedProjects, bool $canCreate = true, int|false $newId = 40): Connector
+    {
+        app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn () => $canCreate]));
+        $this->texts = ['notification.import_project_not_created' => 'not created|%s'];
+        $this->sprints([]);
+
+        return $this->connector(
+            $calls,
+            [
+                'getStatusLabels' => fn () => [],
+                'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            ],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                // Nobody is on a team yet: a new project's team is made from its rows.
+                'isUserAssignedToProject' => fn () => false,
+                'addProject' => function (array $values) use (&$addedProjects, $newId) {
+                    $addedProjects[] = $values;
+
+                    return $newId;
+                },
+            ],
+            ['getUserByEmail' => fn ($email) => $email === 'ben@example.com' ? ['id' => 2] : false],
+        );
+    }
+
+    /** @return array<int, array{sourceField: string, leantimeField: string}> */
+    private function newProjectFields(): array
+    {
+        return [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+            ['sourceField' => 'Sprint', 'leantimeField' => 'sprint'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+    }
+
+    /** @return array<int, array<string, string>> The rows after the person chose "Create “Website v2”". */
+    private function newProjectRows(): array
+    {
+        return [
+            ['Title' => 'A', 'Project' => Connector::NEW_PROJECT.'Website v2', 'Assignee' => 'ben@example.com', 'Status' => 'Done', 'Sprint' => 'Sprint 1', 'Due' => '2026-12-10'],
+            ['Title' => 'B', 'Project' => Connector::NEW_PROJECT.'website v2', 'Assignee' => '', 'Status' => 'New', 'Sprint' => '', 'Due' => ''],
+            ['Title' => 'C', 'Project' => 'Website', 'Assignee' => '', 'Status' => '', 'Sprint' => '', 'Due' => ''],
+        ];
+    }
+
+    public function test_a_project_the_person_chose_to_create_is_created_once_with_its_team_and_its_rows_go_into_it(): void
+    {
+        $calls = [];
+        $addedProjects = [];
+        $connector = $this->newProjectConnector($calls, $addedProjects);
+        $connector->withChoices(['newSprints' => 'create']);
+
+        // The review reads the new project like one that exists: its team, statuses and sprints.
+        $this->assertSame([], $connector->parseValues($this->newProjectFields(), $this->newProjectRows(), 'tickets'), 'Ben isn\'t flagged as off the team');
+        $this->assertSame([['name' => 'Website v2', 'rows' => 2]], $connector->newProjects(), 'one project, whatever the case of its name');
+        $reviewed = $connector->reviewedValues();
+        $this->assertSame([-1, -1, 9], array_column($reviewed, 'projectId'));
+        $this->assertSame(0, $reviewed[0]['status'], 'a new project has Leantime\'s default statuses');
+        $this->assertSame('Website v2', $connector->newSprints()[0]['project']);
+
+        $result = $connector->importValues($this->newProjectFields(), $reviewed, 'tickets');
+
+        $this->assertSame([[
+            'name' => 'Website v2',
+            'clientId' => 0,
+            'assignedUsers' => [['id' => 2, 'projectRole' => '']],
+            'psettings' => 'restricted',
+        ]], $addedProjects, 'created once, visible to its team: the importer (added by Leantime) and Ben');
+        $this->assertSame([40, 40, 9], array_map(fn ($call) => $call[1]['projectId'] ?? null, $calls));
+        $this->assertSame(40, $this->addedSprints[0]['projectId'], 'its sprint is created in it');
+        $this->assertSame([40 => 'Website v2'], $result->projects);
+        $this->assertSame([], $result->failures);
+
+        // Ben imports the file himself: Leantime puts him on the team as its creator, once.
+        session(['userdata.id' => 2]);
+        $addedProjects = [];
+        $connector = $this->newProjectConnector($calls, $addedProjects);
+        $connector->withChoices(['newSprints' => 'leave']);
+        $connector->parseValues($this->newProjectFields(), $this->newProjectRows(), 'tickets');
+        $connector->importValues($this->newProjectFields(), $connector->reviewedValues(), 'tickets');
+        $this->assertSame([], $addedProjects[0]['assignedUsers']);
+    }
+
+    public function test_a_project_that_cannot_be_created_is_flagged_or_its_rows_fail(): void
+    {
+        // Not allowed to create projects: the name is a project Leantime doesn't have.
+        $calls = [];
+        $addedProjects = [];
+        $connector = $this->newProjectConnector($calls, $addedProjects, false);
+        $flags = $connector->parseValues($this->newProjectFields(), $this->newProjectRows(), 'tickets');
+        $this->assertStringContainsString('notification.import_row_unknown_project|2|Website v2', implode("\n", $flags));
+
+        // Allowed, but the save fails: its rows aren't imported, the others are.
+        $connector = $this->newProjectConnector($calls, $addedProjects, true, false);
+        $connector->withChoices(['newSprints' => 'leave']);
+        $this->assertSame([], $connector->parseValues($this->newProjectFields(), $this->newProjectRows(), 'tickets'));
+        $result = $connector->importValues($this->newProjectFields(), $connector->reviewedValues(), 'tickets');
+
+        $this->assertSame([9], array_map(fn ($call) => $call[1]['projectId'] ?? null, $calls));
+        $this->assertSame([['row' => 2, 'message' => 'not created|Website v2'], ['row' => 3, 'message' => 'not created|Website v2']], $result->failures);
+        $this->assertSame([], $result->projects);
     }
 
     public function test_mapped_type_is_used_and_defaults_to_task(): void

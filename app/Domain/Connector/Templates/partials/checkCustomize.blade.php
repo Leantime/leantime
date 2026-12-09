@@ -73,7 +73,7 @@
                         <input type="hidden" name="choose[{{ $fix['key'] }}][from]" value="{{ $fix['from'] }}" />
                         <x-global::forms.select name="choose[{{ $fix['key'] }}][to]" aria-label="{{ sprintf(__('label.import_question_becomes'), $fix['from']) }}">
                             <option value="">{{ $fix['toLabel'] }}</option>
-                            @foreach (($fixOptions[$fix['kind']] ?? []) as $value => $label)
+                            @foreach (($fix['options'] ?? $fixOptions[$fix['kind']] ?? []) as $value => $label)
                                 @continue((string) $value === (string) $fix['to'] && empty($fix['skipped']))
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach

@@ -133,6 +133,16 @@ class Tickets extends BaseService
     }
 
     /**
+     * The statuses a new project starts with: the default set, in the person's language.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getDefaultStatusLabels(): array
+    {
+        return $this->ticketRepository->getDefaultStateLabels();
+    }
+
+    /**
      * getAllStatusLabelsByUserId - Gets all the status labels a specific user might encounter and groups them by project.
      * Used to get all the status dropdowns for user home dashboards
      *

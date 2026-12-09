@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Connector\Services;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ReviewFixes;
@@ -17,7 +18,10 @@ class ReviewFixesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function fixes(): ReviewFixes
+    /**
+     * @param  bool  $canCreateProjects  Whether the person importing may create projects.
+     */
+    private function fixes(bool $canCreateProjects = false): ReviewFixes
     {
         return new ReviewFixes(
             $this->make(Users::class, ['getAll' => fn () => [
@@ -32,8 +36,10 @@ class ReviewFixesTest extends TestCase
             $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
                 'label.import_fix_value' => '"%1$s" in %2$s',
                 'label.import_fix_empty' => 'Empty %s',
+                'label.import_project_create' => 'Create "%s"',
                 default => $key,
             }]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn () => $canCreateProjects]),
         );
     }
 
@@ -209,6 +215,33 @@ class ReviewFixesTest extends TestCase
         $skip = array_column($choices['open'], 'skip', 'kind');
 
         $this->assertSame(['status' => 'kind:new', 'type' => 'task', 'project' => null, 'effort' => ReviewFixes::EMPTY], $skip);
+    }
+
+    public function test_a_project_leantime_does_not_have_can_be_created_by_people_who_may_create_projects(): void
+    {
+        $fields = [['sourceField' => 'Project', 'leantimeField' => 'projectName']];
+        $fixable = ['Project' => ['notification.import_row_unknown_project' => ['Website v2' => [2, 3]]]];
+        $rows = [['Project' => 'Website v2'], ['Project' => 'Website v2']];
+
+        $allowed = $this->fixes(true)->choices('tickets', $fields, $rows, $fixable, [], []);
+        $this->assertSame(
+            [Connector::NEW_PROJECT.'Website v2' => 'Create "Website v2"', 'Website' => 'Website'],
+            $allowed['open'][0]['options'],
+            'Create comes first, before the projects Leantime has'
+        );
+
+        $notAllowed = $this->fixes(false)->choices('tickets', $fields, $rows, $fixable, [], []);
+        $this->assertSame(['Website' => 'Website'], $notAllowed['open'][0]['options'], 'only people who may create projects are offered it');
+
+        // Chosen: it reads as the creation, and Customize can switch between Create and a project.
+        $key = ReviewFixes::fixKey('Project', 'Website v2');
+        $applied = [$key => ['column' => 'Project', 'from' => 'Website v2', 'to' => Connector::NEW_PROJECT.'Website v2']];
+        $chosen = $this->fixes(true)->choices('tickets', $fields, $rows, [], $applied, ['projectName' => ['name' => 'Project']]);
+        $this->assertSame('Create "Website v2"', $chosen['applied'][0]['toLabel']);
+        $this->assertSame([Connector::NEW_PROJECT.'Website v2', 'Website'], array_keys($chosen['applied'][0]['options']));
+
+        // The rows get the marker, and the review creates the project from it.
+        $this->assertSame([Connector::NEW_PROJECT.'Website v2', Connector::NEW_PROJECT.'Website v2'], array_column($this->fixes(true)->apply($rows, $applied), 'Project'));
     }
 
     public function test_a_skipped_choice_reads_skipped_for_now(): void

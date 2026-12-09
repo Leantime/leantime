@@ -25,6 +25,9 @@ class ImportResult
     /** Sprints the import created for sprint names the projects didn't have yet. */
     public int $sprints = 0;
 
+    /** @var array<int, string> Projects the import created (the person chose "Create" on the check step): id => name. */
+    public array $projects = [];
+
     /** @var array<int, array{row: int, message: string}> Rows that were not saved. */
     public array $failures = [];
 

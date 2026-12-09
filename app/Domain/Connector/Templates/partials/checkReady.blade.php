@@ -13,6 +13,7 @@
     $epicsAsMilestones = ($epicsAndSprints['epics'] ?? '') === 'milestones';
     $newSprints = $structure['newSprints'] ?? [];
     $createSprints = ($epicsAndSprints['newSprints'] ?? '') === 'create';
+    $newProjects = $preview['projects'] ?? [];
 @endphp
 
 <x-global::elements.section-header as="h3" :description="__($isReimport ? 'text.import_ready_reimport' : 'text.import_ready')">{{ $readyTitle }}</x-global::elements.section-header>
@@ -21,6 +22,23 @@
     @if ($isReimport)
         <x-global::elements.accordion icon="fa-solid fa-clock-rotate-left" :title="sprintf(__(count($importedBefore) === 1 ? 'label.import_ready_before_one' : 'label.import_ready_before'), number_format(count($importedBefore)))">
             <p class="lt-import-hint">{{ __('text.import_ready_before') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
+    @if ($newProjects !== [])
+        <x-global::elements.accordion icon="fa-solid fa-briefcase" :title="count($newProjects) === 1 ? sprintf(__('label.import_ready_project_new_one'), $newProjects[0]['name']) : sprintf(__('label.import_ready_projects_new'), number_format(count($newProjects)))">
+            <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
+            <ul class="lt-list">
+                @foreach ($newProjects as $newProject)
+                    <x-global::elements.list-item icon="fa-solid fa-briefcase" :title="$newProject['name']">
+                        {{ implode(' · ', [
+                            sprintf(__($newProject['todoCount'] === 1 ? 'text.import_question_todos_one' : 'text.import_question_todos'), number_format($newProject['todoCount'])),
+                            sprintf(__('text.import_ready_project_team'), implode(', ', $newProject['team'])),
+                        ]) }}
+                    </x-global::elements.list-item>
+                @endforeach
+            </ul>
+            <p class="lt-import-hint">{{ __('text.import_ready_projects_new') }}</p>
         </x-global::elements.accordion>
     @endif
 

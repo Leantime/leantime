@@ -7,7 +7,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * What the check step's "Ready to import" lines show when opened ("In Leantime it will look like
- * this"): the milestones with their to-dos, the sprints the import creates, and the first to-dos
+ * this"): the projects and sprints the import creates, the milestones with their to-dos, and the first to-dos
  * as Leantime will list them. Built from a review (ImportReview::review()), so it shows the
  * file's own rows with the person's choices applied.
  */
@@ -30,7 +30,7 @@ class ImportPreview
      * The previews of one review.
      *
      * @param  array<string, mixed>  $review  From ImportReview::review().
-     * @return array{todos: array<int, array<string, mixed>>, todoCount: int, subtaskCount: int, milestones: array<int, array<string, mixed>>, sprints: array<int, array<string, mixed>>}
+     * @return array{todos: array<int, array<string, mixed>>, todoCount: int, subtaskCount: int, milestones: array<int, array<string, mixed>>, sprints: array<int, array<string, mixed>>, projects: array<int, array{name: string, todoCount: int, team: array<int, string>}>}
      */
     public function build(array $review): array
     {
@@ -79,9 +79,20 @@ class ImportPreview
         $milestones = [];
         $milestoneTodos = [];
         $sprintTodos = [];
+        // Projects the import creates (a stand-in id below 0): their to-dos and team.
+        $newProjects = [];
         foreach ($rowsByIndex as $row) {
             $raw = $row['raw'];
             $kind = (string) ($raw[Connector::ROW_KIND] ?? '');
+            $standIn = (int) ($row['reviewed']['projectId'] ?? 0);
+            if ($standIn < 0) {
+                $newProjects[$standIn] ??= ['name' => (string) ($row['reviewed'][Connector::NEW_PROJECT_NAME] ?? ''), 'todoCount' => 0, 'team' => []];
+                $newProjects[$standIn]['todoCount'] += $kind === 'milestone' ? 0 : 1;
+                $editorId = $row['reviewed']['editorId'] ?? '';
+                if (is_numeric($editorId) && (int) $editorId > 0) {
+                    $newProjects[$standIn]['team'][(int) $editorId] = $this->reviewTable->personName((int) $editorId);
+                }
+            }
             if ($kind === 'milestone') {
                 $milestones[] = [
                     'key' => $keyColumn !== null ? trim((string) ($raw[$keyColumn] ?? '')) : '',
@@ -131,12 +142,20 @@ class ImportPreview
             ];
         }
 
+        // The person importing is on each new project's team, first.
+        $projects = [];
+        foreach ($newProjects as $project) {
+            $team = array_values(array_diff_key($project['team'], [(int) session('userdata.id') => true]));
+            $projects[] = ['name' => $project['name'], 'todoCount' => $project['todoCount'], 'team' => [$this->language->__('label.import_ready_you'), ...$team]];
+        }
+
         return [
             'todos' => $todos,
             'todoCount' => $todoCount,
             'subtaskCount' => $subtaskCount,
             'milestones' => $milestones,
             'sprints' => $sprints,
+            'projects' => $projects,
         ];
     }
 
@@ -158,7 +177,7 @@ class ImportPreview
         $reviewed = $row['reviewed'];
         $projectId = (int) ($reviewed['projectId'] ?? 0);
         $statusId = $reviewed['status'] ?? null;
-        $label = $projectId > 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
+        $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
         $status = is_array($label) ? (string) ($label['name'] ?? '') : $cell($row['number'], 'status');
         $isSubtask = ($row['raw'][Connector::ROW_KIND] ?? '') === 'subtask';
 
@@ -196,6 +215,7 @@ class ImportPreview
      */
     private function statusLabels(int $projectId): array
     {
-        return $this->statusLabels[$projectId] ??= (array) $this->ticketService->getStatusLabels($projectId);
+        // A project the import creates (a stand-in id below 0) starts with the default statuses.
+        return $this->statusLabels[$projectId] ??= (array) ($projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId));
     }
 }

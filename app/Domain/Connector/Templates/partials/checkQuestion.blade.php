@@ -31,7 +31,9 @@
         \Leantime\Domain\Connector\Services\Connector::UNKNOWN_STATUS => 'text.import_reason_status_unknown',
     ];
     $reason = fn (array $choice): string => isset($reasons[$choice['problem'] ?? '']) ? __($reasons[$choice['problem']]) : '';
-    $description = __('text.import_question_'.$kind.($one ? '_one' : ''));
+    // "…, or create it as a new project" when the person may create the projects the file names.
+    $canCreate = $kind === 'project' && collect($choices)->contains(fn ($choice) => isset($choice['options'][\Leantime\Domain\Connector\Services\Connector::NEW_PROJECT.$choice['from']]));
+    $description = __('text.import_question_'.$kind.($one ? '_one' : '').($canCreate ? '_create' : ''));
 @endphp
 
 <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-question">

@@ -269,7 +269,8 @@ class ImportSteps
         return [
             'importResult' => $result,
             'importedEntity' => (string) $payload['entity'],
-            'importedProjects' => $this->projectsOf($payload['values']),
+            // The projects the rows went into, the ones the import created included.
+            'importedProjects' => $this->projectsOf($payload['values']) + $result->projects,
         ];
     }
 

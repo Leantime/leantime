@@ -4,6 +4,7 @@ namespace Leantime\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
@@ -15,6 +16,7 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Notifications\Services\BulkNotifications;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Sprints\Services\Sprints;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -84,6 +86,17 @@ class Connector
     public const NEW_SPRINT = '__newSprint';
 
     /**
+     * Starts a project cell the person chose to create on the check step ("Create “Website v2”"),
+     * followed by the name. Until the import creates the project, its rows carry a stand-in
+     * project id below 0 (one per name), so statuses, sprints and previews work as for a project
+     * that exists. A new project gets Leantime's defaults for statuses and visibility.
+     */
+    public const NEW_PROJECT = '__newProject:';
+
+    /** The name of the project the import creates for the row (see NEW_PROJECT). */
+    public const NEW_PROJECT_NAME = '__newProjectName';
+
+    /**
      * The columns whose value the person skipped on the check step for this row ("Skip for
      * now"), separated by SKIPPED_SEPARATOR: the to-do is imported without those values and
      * listed on the Done page to finish.
@@ -94,7 +107,7 @@ class Connector
     public const SKIPPED_SEPARATOR = "\x1f";
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::SKIPPED];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -183,6 +196,17 @@ class Connector
         }
 
         return $list;
+    }
+
+    /**
+     * The projects the reviewed rows go into that the import creates (the person chose "Create"
+     * for a project name Leantime doesn't have), with how many rows go into each.
+     *
+     * @return array<int, array{name: string, rows: int}>
+     */
+    public function newProjects(): array
+    {
+        return array_values($this->newProjects);
     }
 
     /**
@@ -371,6 +395,14 @@ class Connector
 
     /** @var array<int, string> Project names by id, for messages. */
     private array $projectNames = [];
+
+    /**
+     * Projects the reviewed rows go into that the import creates: stand-in id (below 0) =>
+     * name and how many rows go into it.
+     *
+     * @var array<int, array{name: string, rows: int}>
+     */
+    private array $newProjects = [];
 
     /** @var array<string, array<int, int>>|null Ids of active people by lower-case full name. */
     private ?array $peopleByName = null;
@@ -759,12 +791,13 @@ class Connector
                 $cell = trim((string) ($row[$column] ?? ''));
                 $name = $cell !== '' ? $cell : $name;
             }
+            // A project the import creates (below 0) has no sprints yet: all of its sprints are new.
             $projectId = (int) ($row['projectId'] ?? 0);
-            if ($name === '' || $projectId <= 0) {
+            if ($name === '' || $projectId === 0) {
                 continue;
             }
 
-            $sprintId = $this->sprintIdByName($projectId, $name);
+            $sprintId = $projectId > 0 ? $this->sprintIdByName($projectId, $name) : null;
             if ($sprintId !== null) {
                 $row[self::SPRINT_ID] = $sprintId;
 
@@ -853,7 +886,7 @@ class Connector
         foreach ($rows as $row) {
             $name = (string) ($row[self::NEW_SPRINT] ?? $this->lastSprintName($fields, $row));
             $projectId = (int) ($row['projectId'] ?? 0);
-            if ($name === '' || $projectId <= 0) {
+            if ($name === '' || $projectId === 0) {
                 continue;
             }
             $key = mb_strtolower($name);
@@ -1185,7 +1218,8 @@ class Connector
         $milestoneItems = [];
         $fields = $this->fieldsOf($finalMappings);
 
-        // Sprints the person chose to create, before the rows that go into them.
+        // Projects the person chose to create, then sprints, before the rows that go into them.
+        $finalValues = $this->createNewProjects($finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
         // Milestones first, then to-dos, then subtasks: each can then name the one it belongs to.
@@ -1713,6 +1747,7 @@ class Connector
     {
         $result = new ImportResult;
         $items = [];
+        $finalValues = $this->createNewProjects($finalValues, $result);
 
         foreach ($finalValues as $index => $row) {
             $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
@@ -2199,11 +2234,12 @@ class Connector
      */
     private function statusIdFor(string $value, ?int $projectId): ?int
     {
-        if ($value === '' || $projectId === null || $projectId <= 0) {
+        if ($value === '' || $projectId === null || $projectId === 0) {
             return null;
         }
 
-        $labels = $this->statusLabelsByProject[$projectId] ??= $this->ticketService->getStatusLabels($projectId);
+        // A project the import creates (below 0) gets Leantime's default statuses.
+        $labels = $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
 
         if (str_starts_with($value, 'kind:')) {
             // The usual status of that kind (New, In Progress, Done), else the first of that kind.
@@ -2332,6 +2368,7 @@ class Connector
     {
         $this->defaultProjectId = null;
         $this->projectNames = [];
+        $this->newProjects = [];
 
         if ($projectId === null || $projectId <= 0) {
             return;
@@ -2648,7 +2685,7 @@ class Connector
         foreach ($values as $index => &$row) {
             // The cell is read first: the column itself may be called projectId.
             $name = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
-            unset($row['projectId']);
+            unset($row['projectId'], $row[self::NEW_PROJECT_NAME]);
 
             if ($name === '') {
                 if ($this->isUpdateRow($row, $idColumn)) {
@@ -2661,6 +2698,23 @@ class Connector
                     $flags[] = $this->cellFlag($column, 'notification.import_row_project_empty', $this->rowNumber($index));
                 } else {
                     $needsProject = true;
+                }
+
+                continue;
+            }
+
+            // "Create “Website v2”": a stand-in id until the import creates it (see NEW_PROJECT).
+            if (str_starts_with($name, self::NEW_PROJECT)) {
+                $newName = trim(substr($name, strlen(self::NEW_PROJECT)));
+                $existing = $newName !== '' ? $this->projectService->getProjectIdByName($allProjects, $newName) : false;
+                if ($existing) {
+                    $row['projectId'] = (int) $existing;
+                    $this->projectNames[(int) $existing] = $newName;
+                } elseif ($newName !== '' && $this->canCreateProjects()) {
+                    $row['projectId'] = $this->newProjectId($newName);
+                    $row[self::NEW_PROJECT_NAME] = $this->newProjects[$row['projectId']]['name'];
+                } else {
+                    $flags[] = $this->cellFlag($column, 'notification.import_row_unknown_project', $this->rowNumber($index), $newName);
                 }
 
                 continue;
@@ -2683,6 +2737,105 @@ class Connector
         }
 
         return $flags;
+    }
+
+    /**
+     * The stand-in id (below 0) of a project the import creates, the same for every row that
+     * names it, ignoring case. Counts its rows.
+     *
+     * @param  string  $name  The new project's name.
+     */
+    private function newProjectId(string $name): int
+    {
+        foreach ($this->newProjects as $id => $project) {
+            if (mb_strtolower($project['name']) === mb_strtolower($name)) {
+                $this->newProjects[$id]['rows']++;
+
+                return $id;
+            }
+        }
+
+        $id = -(count($this->newProjects) + 1);
+        $this->newProjects[$id] = ['name' => $name, 'rows' => 1];
+        $this->projectNames[$id] = $name;
+
+        return $id;
+    }
+
+    /**
+     * Whether the person importing may create projects (the import only creates them for people
+     * who could create them by hand).
+     */
+    private function canCreateProjects(): bool
+    {
+        return app()->make(PermissionService::class)->currentUserCan(ProjectsPermissions::CREATE, null, true);
+    }
+
+    /**
+     * Creates the projects the person chose to create on the check step, once per name, and
+     * puts their rows into them. Each gets Leantime's defaults for a new project, visible only to
+     * its team: the person importing and the people its rows are assigned to. Rows whose project
+     * can't be created are not imported and are listed as failed.
+     *
+     * @param  array<int, array<string, mixed>>  $values  Rows from the parse step.
+     * @param  ImportResult  $result  Gets the new projects and the rows that failed.
+     * @return array<int, array<string, mixed>> The rows to import, with their new project's id.
+     */
+    private function createNewProjects(array $values, ImportResult $result): array
+    {
+        $names = [];
+        $teams = [];
+        // Leantime adds whoever creates a project to its team; they aren't added twice.
+        $importer = (int) session('userdata.id');
+        foreach ($values as $row) {
+            $standIn = (int) ($row['projectId'] ?? 0);
+            if ($standIn >= 0) {
+                continue;
+            }
+            $names[$standIn] ??= trim((string) ($row[self::NEW_PROJECT_NAME] ?? ''));
+            $editorId = (int) ($row['editorId'] ?? 0);
+            if ($editorId > 0 && $editorId !== $importer) {
+                $teams[$standIn][$editorId] = ['id' => $editorId, 'projectRole' => ''];
+            }
+        }
+        if ($names === []) {
+            return $values;
+        }
+
+        $ids = [];
+        foreach ($names as $standIn => $name) {
+            try {
+                $id = $name !== '' ? $this->projectService->addProject([
+                    'name' => $name,
+                    'clientId' => 0,
+                    'assignedUsers' => array_values($teams[$standIn] ?? []),
+                    'psettings' => 'restricted',
+                ]) : false;
+            } catch (\Exception $e) {
+                Log::error($e);
+                $id = false;
+            }
+            if ($id !== false && $id > 0) {
+                $ids[$standIn] = (int) $id;
+                $result->projects[(int) $id] = $name;
+            }
+        }
+
+        $kept = [];
+        foreach ($values as $index => $row) {
+            $standIn = (int) ($row['projectId'] ?? 0);
+            if ($standIn < 0) {
+                if (! isset($ids[$standIn])) {
+                    $result->addFailure($this->rowNumber($index), sprintf($this->language->__('notification.import_project_not_created'), $names[$standIn] ?? ''));
+
+                    continue;
+                }
+                $row['projectId'] = $ids[$standIn];
+            }
+            $kept[$index] = $row;
+        }
+
+        return $kept;
     }
 
     /**

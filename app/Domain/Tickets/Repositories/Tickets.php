@@ -168,10 +168,8 @@ class Tickets
                 }
             }
         } else {
-            // If the values are not coming from the db, we need to translate the label strings
-            foreach ($statusList as &$status) {
-                $status['name'] = $this->language->__($status['name']);
-            }
+            // If the values are not coming from the db, the project has the default set.
+            $statusList = $this->getDefaultStateLabels();
         }
 
         // Sort by order number
@@ -185,6 +183,25 @@ class Tickets
         Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
 
         return $statusList;
+    }
+
+    /**
+     * The statuses a project has until someone changes them: the default set, named in the
+     * person's language and in their order.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getDefaultStateLabels(): array
+    {
+        $statusList = $this->statusListSeed;
+        foreach ($statusList as &$status) {
+            $status['name'] = $this->language->__($status['name']);
+        }
+        unset($status);
+
+        uasort($statusList, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+
+        return self::withSafeLabelClasses($statusList);
     }
 
     /**

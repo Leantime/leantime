@@ -206,6 +206,9 @@ class ReviewTable
 
             case 'projectName':
                 $projectId = (int) ($reviewed['projectId'] ?? 0);
+                if ($projectId < 0) {
+                    return ['value' => (string) ($reviewed[Connector::NEW_PROJECT_NAME] ?? $inFile), 'note' => $this->language->__('text.import_note_project_new')] + $cell;
+                }
                 if ($projectId <= 0) {
                     return $inFile === '' && $isUpdate
                         ? ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + $cell
@@ -229,7 +232,7 @@ class ReviewTable
                 }
                 $projectId = (int) ($reviewed['projectId'] ?? 0);
                 $statusId = $reviewed['status'] ?? null;
-                if ($statusId !== null && $projectId > 0) {
+                if ($statusId !== null && $projectId !== 0) {
                     $label = (string) ($this->statusLabels($projectId)[$statusId]['name'] ?? $inFile);
 
                     return ['value' => $this->language->__($label), 'note' => $this->inFileNote($inFile, $this->language->__($label))] + $cell;
@@ -364,7 +367,7 @@ class ReviewTable
         }
 
         return match ($column['field']) {
-            'status' => ['value' => $projectId > 0 ? $this->startingStatus($projectId) : ''] + $cell,
+            'status' => ['value' => $projectId !== 0 ? $this->startingStatus($projectId) : ''] + $cell,
             'type' => ['value' => ucfirst('task')] + $cell,
             default => $cell,
         };
@@ -454,6 +457,7 @@ class ReviewTable
      */
     private function statusLabels(int $projectId): array
     {
-        return $this->statusLabels[$projectId] ??= $this->ticketService->getStatusLabels($projectId);
+        // A project the import creates (a stand-in id below 0) starts with the default statuses.
+        return $this->statusLabels[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
     }
 }
