@@ -36,7 +36,8 @@ class ImportResult
 
     /**
      * To-dos imported without values the person skipped on the check step ("Skip for now"), for
-     * the Done page and the summary notification. fields: the Leantime fields that were skipped.
+     * the Done page and the summary notification, keyed by id in the order they were last saved.
+     * fields: the Leantime fields that were skipped.
      *
      * @var array<int, array{id: int, headline: string, projectId: int, fields: array<int, string>}>
      */
@@ -80,15 +81,11 @@ class ImportResult
      */
     public function setSkipped(int $id, string $headline, int $projectId, array $fields): void
     {
-        foreach ($this->skipped as $position => $item) {
-            if ($item['id'] === $id) {
-                unset($this->skipped[$position]);
-            }
-        }
+        // Removed first, so a later row moves the item to the end (last saved, last listed).
+        unset($this->skipped[$id]);
         if ($fields !== []) {
-            $this->skipped[] = ['id' => $id, 'headline' => $headline, 'projectId' => $projectId, 'fields' => array_values($fields)];
+            $this->skipped[$id] = ['id' => $id, 'headline' => $headline, 'projectId' => $projectId, 'fields' => array_values($fields)];
         }
-        $this->skipped = array_values($this->skipped);
     }
 
     /**

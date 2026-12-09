@@ -2713,6 +2713,14 @@ class Connector
                 } elseif ($newName !== '' && $this->canCreateProjects()) {
                     $row['projectId'] = $this->newProjectId($newName);
                     $row[self::NEW_PROJECT_NAME] = $this->newProjects[$row['projectId']]['name'];
+                    // An update row without a person keeps its assignee, who joins the new
+                    // project's team with the others (else they couldn't open their to-do).
+                    if (! array_key_exists('editorId', $row) && $this->isUpdateRow($row, $idColumn)) {
+                        $stored = $this->ticketService->getTicket((int) $row[$idColumn]);
+                        if ($stored && (int) ($stored->editorId ?? 0) > 0) {
+                            $row['editorId'] = (int) $stored->editorId;
+                        }
+                    }
                 } else {
                     $flags[] = $this->cellFlag($column, 'notification.import_row_unknown_project', $this->rowNumber($index), $newName);
                 }

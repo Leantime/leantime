@@ -256,4 +256,27 @@ class ReviewFixesTest extends TestCase
             $choices['applied'][0]['toLabel'], $choices['applied'][0]['skipped'], $choices['applied'][0]['kind'], $choices['applied'][0]['fieldName'],
         ]);
     }
+
+    public function test_a_cell_no_question_answers_means_the_file_is_fixed_first(): void
+    {
+        $fields = [
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        // "Zed Nobody" in row 2 gets a question.
+        $fixable = ['Assignee' => ['notification.import_row_unknown_person' => ['Zed Nobody' => [2]]]];
+        $cells = [2 => ['Assignee' => ['No one is called Zed Nobody']]];
+        $this->assertFalse($this->fixes()->hasUnanswerableCells($fields, $cells, $fixable));
+
+        // Row 3's due date isn't a date: no question fixes that.
+        $cells[3] = ['Due' => ['Not a date']];
+        $this->assertTrue($this->fixes()->hasUnanswerableCells($fields, $cells, $fixable));
+
+        // An idea's author isn't asked about (only the assignee is).
+        $this->assertTrue($this->fixes()->hasUnanswerableCells(
+            [['sourceField' => 'Assignee', 'leantimeField' => 'author']],
+            [2 => ['Assignee' => ['No one is called Zed Nobody']]],
+            $fixable,
+        ));
+    }
 }

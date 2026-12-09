@@ -53,7 +53,7 @@ class ImportStepsTest extends TestCase
             $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
             $this->make(ImportReview::class, ['review' => [
                 'flags' => [],
-                'problems' => ['general' => [], 'fixable' => []],
+                'problems' => ['general' => [], 'cells' => [], 'fixable' => []],
                 'table' => [],
                 'fixChoices' => $fixChoices,
                 'importedBefore' => [],

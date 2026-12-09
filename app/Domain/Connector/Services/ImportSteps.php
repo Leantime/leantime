@@ -215,6 +215,8 @@ class ImportSteps
             'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
             'flags' => $review['flags'],
             'generalProblems' => $review['problems']['general'],
+            // A cell no question answers (a due date that isn't a date): the file is fixed first.
+            'cellsNeedFix' => $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']),
             'review' => $review['table'],
             'fixChoices' => $review['fixChoices'],
             // The matching is sent again with the choices, so the check runs on the same columns.

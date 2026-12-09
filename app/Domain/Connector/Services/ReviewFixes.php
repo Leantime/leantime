@@ -130,6 +130,58 @@ class ReviewFixes
     }
 
     /**
+     * Whether a cell has a problem no question answers (a due date that isn't a date, a number
+     * too big): the file has to be fixed, so that comes before the questions.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int, array<string, array<int, string>>>  $cells  Messages per row and column, from Connector::reviewProblems().
+     * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
+     */
+    public function hasUnanswerableCells(array $fields, array $cells, array $fixable): bool
+    {
+        $fieldOf = array_column($fields, 'leantimeField', 'sourceField');
+        $answerable = [];
+        foreach ($fixable as $column => $byProblem) {
+            foreach ($byProblem as $problem => $byValue) {
+                if ($this->kindOf((string) $problem, (string) $column, $fieldOf) === null) {
+                    continue;
+                }
+                foreach ($byValue as $rows) {
+                    // One message per flag, like the cell's messages.
+                    foreach ($rows as $rowNumber) {
+                        $answerable[$rowNumber][$column] = ($answerable[$rowNumber][$column] ?? 0) + 1;
+                    }
+                }
+            }
+        }
+
+        foreach ($cells as $rowNumber => $byColumn) {
+            foreach ($byColumn as $column => $messages) {
+                if (count($messages) > ($answerable[$rowNumber][$column] ?? 0)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The kind of question a problem gets (person, project, status, …), or null when none does.
+     * A person question only for the assignee column (an idea's author is fixed in the file).
+     *
+     * @param  string  $problem  The problem's language key.
+     * @param  string  $column  The file's column.
+     * @param  array<string, string>  $fieldOf  Column => Leantime field.
+     */
+    private function kindOf(string $problem, string $column, array $fieldOf): ?string
+    {
+        $kind = self::KIND_OF_PROBLEM[$problem] ?? null;
+
+        return $kind === 'person' && ($fieldOf[$column] ?? '') !== 'editorId' ? null : $kind;
+    }
+
+    /**
      * The choices to offer: one per fixable problem value, and for to-dos and milestones one for
      * the empty cells of Assigned To and Due Date. Choices already made are listed separately;
      * one whose result has a problem is offered again (and marked replaced).
@@ -158,9 +210,8 @@ class ReviewFixes
 
         foreach ($fixable as $column => $byProblem) {
             foreach ($byProblem as $problem => $byValue) {
-                $kind = self::KIND_OF_PROBLEM[$problem] ?? null;
-                // A person choice only for the assignee column (an idea's author is fixed in the file).
-                if ($kind === null || ($kind === 'person' && ($fieldOf[$column] ?? '') !== 'editorId')) {
+                $kind = $this->kindOf((string) $problem, (string) $column, $fieldOf);
+                if ($kind === null) {
                     continue;
                 }
                 foreach ($byValue as $value => $rows) {

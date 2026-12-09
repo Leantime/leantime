@@ -17,7 +17,7 @@ class ImportResultTest extends TestCase
         $result->setSkipped(6, 'Payment', 9, ['status']);
         $result->setSkipped(5, 'Receipts', 10, ['editorId', 'storypoints']);
 
-        $this->assertSame([[6, 9, ['status']], [5, 10, ['editorId', 'storypoints']]], array_map(fn ($item) => [$item['id'], $item['projectId'], $item['fields']], $result->skipped));
+        $this->assertSame([6 => [6, 9, ['status']], 5 => [5, 10, ['editorId', 'storypoints']]], array_map(fn ($item) => [$item['id'], $item['projectId'], $item['fields']], $result->skipped));
     }
 
     public function test_a_later_row_that_gives_the_value_clears_it(): void

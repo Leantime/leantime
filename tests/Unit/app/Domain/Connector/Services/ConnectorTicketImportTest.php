@@ -386,7 +386,7 @@ class ConnectorTicketImportTest extends TestCase
      *
      * @param  array<int, array<string, mixed>>  $addedProjects
      */
-    private function newProjectConnector(array &$calls, array &$addedProjects, bool $canCreate = true, int|false $newId = 40): Connector
+    private function newProjectConnector(array &$calls, array &$addedProjects, bool $canCreate = true, int|false $newId = 40, array $ticketOverrides = []): Connector
     {
         app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn () => $canCreate]));
         $this->texts = ['notification.import_project_not_created' => 'not created|%s'];
@@ -397,6 +397,7 @@ class ConnectorTicketImportTest extends TestCase
             [
                 'getStatusLabels' => fn () => [],
                 'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+                ...$ticketOverrides,
             ],
             [
                 'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
@@ -472,6 +473,31 @@ class ConnectorTicketImportTest extends TestCase
         $connector->parseValues($this->newProjectFields(), $this->newProjectRows(), 'tickets');
         $connector->importValues($this->newProjectFields(), $connector->reviewedValues(), 'tickets');
         $this->assertSame([], $addedProjects[0]['assignedUsers']);
+    }
+
+    public function test_an_update_row_moved_into_a_new_project_keeps_its_assignee_on_the_team(): void
+    {
+        $calls = [];
+        $addedProjects = [];
+        $connector = $this->newProjectConnector($calls, $addedProjects, true, 40, [
+            'getTicket' => function ($id) {
+                $ticket = $this->ticket((int) $id, 'task');
+                $ticket->editorId = 5;
+
+                return $ticket;
+            },
+        ]);
+        $connector->withChoices(['newSprints' => 'leave']);
+        $fields = [...$this->newProjectFields(), ['sourceField' => 'ID', 'leantimeField' => 'id']];
+        // To-do 77 has no person in the file, so it keeps Sam (5), who is assigned to it.
+        $rows = [['ID' => '77', 'Title' => 'A', 'Project' => Connector::NEW_PROJECT.'Website v2', 'Assignee' => '', 'Status' => '', 'Sprint' => '', 'Due' => '']];
+
+        $this->assertSame([], $connector->parseValues($fields, $rows, 'tickets'));
+        $reviewed = $connector->reviewedValues();
+        $this->assertSame(5, $reviewed[0]['editorId'], 'the preview shows Sam on the team');
+        $connector->importValues($fields, $reviewed, 'tickets');
+
+        $this->assertSame([['id' => 5, 'projectRole' => '']], $addedProjects[0]['assignedUsers'], 'Sam can still open the to-do');
     }
 
     public function test_a_project_that_cannot_be_created_is_flagged_or_its_rows_fail(): void
@@ -2048,10 +2074,10 @@ class ConnectorTicketImportTest extends TestCase
         ], 'tickets');
 
         $this->assertCount(1, $result->skipped, 'only the row with a skipped value');
-        $this->assertSame('Receipts', $result->skipped[0]['headline']);
-        $this->assertSame(9, $result->skipped[0]['projectId']);
-        $this->assertSame(['editorId', 'status'], $result->skipped[0]['fields']);
-        $this->assertGreaterThan(0, $result->skipped[0]['id']);
+        $this->assertSame('Receipts', array_values($result->skipped)[0]['headline']);
+        $this->assertSame(9, array_values($result->skipped)[0]['projectId']);
+        $this->assertSame(['editorId', 'status'], array_values($result->skipped)[0]['fields']);
+        $this->assertGreaterThan(0, array_values($result->skipped)[0]['id']);
     }
 
     public function test_a_skipped_milestone_is_listed_too(): void
@@ -2063,6 +2089,6 @@ class ConnectorTicketImportTest extends TestCase
             'milestones'
         );
 
-        $this->assertSame([['Launch', ['editorId']]], array_map(fn ($item) => [$item['headline'], $item['fields']], $result->skipped));
+        $this->assertSame([['Launch', ['editorId']]], array_map(fn ($item) => [$item['headline'], $item['fields']], array_values($result->skipped)));
     }
 }

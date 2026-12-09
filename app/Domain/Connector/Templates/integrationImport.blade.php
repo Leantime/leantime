@@ -16,9 +16,9 @@
     $importedBefore = $importedBefore ?? [];
     $beforeChoice = $beforeChoice ?? '';
     $structure = ($structure ?? []) + ['epics' => 0, 'epicChoice' => '', 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'newSprints' => [], 'sprintChoice' => ''];
-    // Problems no question can answer (no project for the rows, a column missing): fix those first,
-    // so nobody answers questions and then finds out the file can't be imported as it is.
-    $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== []);
+    // Problems no question can answer (a column missing, a due date that isn't a date): fix those
+    // first, so nobody answers questions and then finds out the file can't be imported as it is.
+    $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== [] || ($cellsNeedFix ?? false));
 
     // One icon per topic, on the questions, "Ready" and Customize.
     $kindIcons = [
