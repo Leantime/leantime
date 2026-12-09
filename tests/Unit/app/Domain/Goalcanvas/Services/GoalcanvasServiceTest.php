@@ -1066,15 +1066,24 @@ class GoalcanvasServiceTest extends TestCase
             'id' => $id, 'projectId' => 5, 'setting' => 'linkonly',
             'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-12-09 10:00:00',
         ];
+        $linkedValue = 4;
+        $kpiQueries = [];
         $repo = $this->make(GoalcanvaRepository::class, [
             'getAllAccountGoals' => fn () => [
                 $goal(1, ['startValue' => 0, 'currentValue' => 25, 'endValue' => 100]),
                 $goal(2, ['startValue' => 100, 'currentValue' => 70, 'endValue' => 40]),
                 $goal(3, ['startValue' => 0, 'currentValue' => 0, 'endValue' => 10, 'setting' => 'linkAndReport']),
                 $goal(4, ['startValue' => 5, 'currentValue' => 5, 'endValue' => 5]),
+                $goal(5, ['startValue' => 0, 'currentValue' => 0, 'endValue' => 20, 'setting' => 'linkAndReport']),
             ],
-            'getCanvasItemProjectId' => fn () => 5,
-            'getCanvasItemsByKPI' => fn () => [['id' => 30, 'projectId' => 5, 'setting' => 'linkonly', 'currentValue' => 4]],
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$linkedValue, &$kpiQueries) {
+                $kpiQueries[] = $ids;
+
+                return [
+                    ['id' => 30, 'kpi' => 3, 'projectId' => 5, 'setting' => 'linkonly', 'currentValue' => $linkedValue],
+                    ['id' => 50, 'kpi' => 5, 'projectId' => 5, 'setting' => 'linkonly', 'currentValue' => 10],
+                ];
+            },
         ]);
 
         $goals = $this->service($repo)->pollGoals(5);
@@ -1083,8 +1092,17 @@ class GoalcanvasServiceTest extends TestCase
         $this->assertEqualsWithDelta(40, $goals[2]['goalProgress'], 0.01, 'link and report uses the linked goals');
         $this->assertSame(4, $goals[2]['currentValue'], 'as on the board, the current value is the linked goals\' sum');
         $this->assertSame(0, $goals[3]['goalProgress'], 'no range to measure');
+        $this->assertEqualsWithDelta(50, $goals[4]['goalProgress'], 0.01);
+        $this->assertSame([[3, 5]], $kpiQueries, 'linked goals of every reporting goal come from one query');
 
         $updated = $this->service($repo)->pollForUpdatedGoals(5);
         $this->assertEqualsWithDelta(25, $updated[0]['goalProgress'], 0.01);
+        $this->assertSame('1-2026-12-09 10:00:00', $updated[0]['id'], 'other goals keep their usual revision');
+
+        // A linked goal's value changes; the reporting goal itself is untouched.
+        $before = $updated[2]['id'];
+        $linkedValue = 6;
+        $after = $this->service($repo)->pollForUpdatedGoals(5)[2]['id'];
+        $this->assertNotSame($before, $after, 'a watcher sees the rolled-up change');
     }
 }
