@@ -4138,6 +4138,97 @@ class Tickets extends BaseService
     }
 
     /**
+     * Add and remove tags on a to-do without sending its whole tag list. The list is read and
+     * written under a row lock, so a tag someone adds at the same moment isn't lost. Matching is
+     * case-insensitive: adding a tag the to-do already has (in any case) changes nothing, and
+     * removing "urgent" also removes "Urgent". A tag in both lists ends up removed.
+     *
+     * @param  int  $id  To-do id.
+     * @param  mixed  $add  Tags to add: a comma-separated string or a list of strings.
+     * @param  mixed  $remove  Tags to remove: a comma-separated string or a list of strings.
+     * @return array<int, string> The to-do's tags after the change.
+     *
+     * @throws NotFoundException When the to-do doesn't exist.
+     * @throws ValidationException When neither list has a tag, or a list isn't text.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::EDIT, entityScoped: true)]
+    public function changeTags(int $id, mixed $add = [], mixed $remove = []): array
+    {
+        $ticket = $this->getTicket($id);
+        if (! $ticket) {
+            throw new NotFoundException("Could not find to-do #{$id}, or you do not have access to it.");
+        }
+
+        $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
+
+        $toAdd = self::tagNames($add, 'add');
+        $toRemove = self::tagNames($remove, 'remove');
+        if ($toAdd === [] && $toRemove === []) {
+            $message = 'Give at least one tag to add or remove.';
+
+            throw new ValidationException(['tags' => [$message]], $message);
+        }
+
+        $removeKeys = array_map('mb_strtolower', $toRemove);
+        $result = [];
+
+        $changed = $this->ticketRepository->changeTicketTags($id, function (string $stored) use ($toAdd, $removeKeys, &$result): string {
+            $tags = [];
+            foreach (array_merge(self::tagNames($stored, 'tags'), $toAdd) as $tag) {
+                $key = mb_strtolower($tag);
+                if (! in_array($key, $removeKeys, true) && ! isset($tags[$key])) {
+                    $tags[$key] = $tag;
+                }
+            }
+
+            $result = array_values($tags);
+            $new = implode(',', $result);
+
+            // Unchanged apart from spacing: keep what's stored.
+            return $new === implode(',', self::tagNames($stored, 'tags')) ? $stored : $new;
+        });
+
+        if ($changed === null) {
+            throw new NotFoundException("Could not find to-do #{$id}, or you do not have access to it.");
+        }
+
+        if ($changed) {
+            // A new emitting site: no historical string name to rebuild, so no legacyHook.
+            TicketUpdated::dispatch(ticketId: $id);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Tag names from a comma-separated string or a list of strings: trimmed, empty ones dropped.
+     *
+     * @param  mixed  $tags  The tags as given.
+     * @param  string  $field  The argument name, for the error message.
+     * @return array<int, string>
+     *
+     * @throws ValidationException When $tags is neither a string nor a list of strings.
+     */
+    private static function tagNames(mixed $tags, string $field): array
+    {
+        if ($tags === null || $tags === '') {
+            return [];
+        }
+
+        if (is_string($tags)) {
+            $tags = explode(',', $tags);
+        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
+            $message = "{$field} must be a comma-separated string or a list of tags.";
+
+            throw new ValidationException([$field => [$message]], $message);
+        }
+
+        return array_values(array_filter(array_map('trim', $tags), fn (string $tag): bool => $tag !== ''));
+    }
+
+    /**
      * Patch individual fields of a ticket.
      *
      * Self-authorizing: besides the @api wrappers (patchTicket, markTicketDone, ...) this is

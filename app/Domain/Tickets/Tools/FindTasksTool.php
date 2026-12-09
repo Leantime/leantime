@@ -148,9 +148,12 @@ class FindTasksTool extends Tool
             $response .= "## {$projectName} (Project ID: {$projectId})\n";
             $response .= '**Found '.count($tickets)." tasks**\n\n";
 
+            // One label read per project, so each status shows by name.
+            $statusLabels = $this->ticketsService->getStatusLabels((int) $projectId);
+
             foreach ($tickets as $ticket) {
                 $ticketModel = new TicketModel($ticket);
-                $formatter = new TicketFormatter($ticketModel);
+                $formatter = new TicketFormatter($ticketModel, statusLabels: $statusLabels);
                 $response .= $formatter->format()."\n\n";
             }
 

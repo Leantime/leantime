@@ -123,7 +123,7 @@ class CommentsServiceTest extends TestCase
 
             $result = $this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hello'], $module, 140);
 
-            $this->assertTrue($result, "$module comment must be written");
+            $this->assertSame(501, $result, "$module comment must be written, and its id returned");
             $this->assertSame([$module, 140], $written);
         }
     }
@@ -149,8 +149,8 @@ class CommentsServiceTest extends TestCase
         $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
         $service = $this->makeService($this->noopReactions(), $repo, null, $projects);
 
-        $this->assertTrue($service->addComment(['text' => 'hi'], 'ticket', 1, ['id' => 1, 'type' => 'task']));
-        $this->assertTrue($service->addComment(['text' => 'hi'], 'ticket', 1, 'a string'));
+        $this->assertSame(502, $service->addComment(['text' => 'hi'], 'ticket', 1, ['id' => 1, 'type' => 'task']));
+        $this->assertSame(502, $service->addComment(['text' => 'hi'], 'ticket', 1, 'a string'));
     }
 
     /**
@@ -590,7 +590,7 @@ class CommentsServiceTest extends TestCase
         ]);
         $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
 
-        $this->assertTrue($this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hi'], 'tickets', 1));
+        $this->assertSame(503, $this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hi'], 'tickets', 1));
         $this->assertSame('ticket', $writtenModule);
     }
 
@@ -702,7 +702,7 @@ class CommentsServiceTest extends TestCase
         ]);
         $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
 
-        $this->assertTrue($this->makeService($this->noopReactions(), $repo, null, $projects)
+        $this->assertSame(504, $this->makeService($this->noopReactions(), $repo, null, $projects)
             ->addCommentToLoadedEntity(['text' => 'hi'], 'client', 3, ['id' => 3, 'name' => 'ACME']));
         $this->assertSame(['client', 3], $written);
     }
@@ -846,5 +846,52 @@ class CommentsServiceTest extends TestCase
         $this->assertFalse($service->deleteComment(99));
         $this->assertFalse($service->toggleCommentReaction(self::SESSION_USER, 99, 'thumbsup'));
         $this->assertSame(['reactions' => [], 'userReactions' => []], $service->getCommentReactions(99, self::SESSION_USER));
+    }
+
+    /**
+     * A reply goes into the thread of the comment it answers. Threads are one level deep, as in the
+     * web app, so answering a reply attaches to that reply's thread. The comment answered has to be
+     * on the same to-do: a reply can't land in another to-do's thread.
+     */
+    public function test_a_reply_goes_into_the_thread_of_a_comment_on_the_same_to_do(): void
+    {
+        $ticket = new \Leantime\Domain\Tickets\Models\Tickets(['id' => 1, 'projectId' => 9, 'type' => 'task', 'headline' => 'H']);
+        $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
+            'getTicket' => fn () => $ticket,
+        ]));
+
+        $parents = [];
+        $repo = $this->make(CommentRepository::class, [
+            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (int $id) => match ($id) {
+                40 => ['id' => 40, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 0],
+                41 => ['id' => 41, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 40],
+                50 => ['id' => 50, 'module' => 'ticket', 'moduleId' => 2, 'commentParent' => 0],
+                60 => ['id' => 60, 'module' => 'idea', 'moduleId' => 1, 'commentParent' => 0],
+                default => false,
+            },
+            'addComment' => function ($mapper) use (&$parents) {
+                $parents[] = $mapper['commentParent'];
+
+                return '700';
+            },
+        ]);
+        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
+        $service = $this->makeService($this->noopReactions(), $repo, null, $projects);
+
+        $this->assertSame(700, $service->addComment(['text' => 'answer', 'parentId' => 40], 'ticket', 1));
+        $this->assertSame(700, $service->addComment(['text' => 'answer to a reply', 'father' => 41], 'ticket', 1));
+        $this->assertSame(700, $service->addComment(['text' => 'new thread', 'father' => '0'], 'ticket', 1));
+        $this->assertSame([40, 40, 0], $parents, 'answering reply #41 joins the thread of #40');
+
+        foreach ([50, 60, 999, 'abc'] as $wrongParent) {
+            try {
+                $service->addComment(['text' => 'misplaced', 'parentId' => $wrongParent], 'ticket', 1);
+                $this->fail("Expected parent {$wrongParent} to be refused.");
+            } catch (\Leantime\Core\Exceptions\ValidationException $e) {
+                $this->assertStringContainsString("isn't a comment on this ticket", $e->getMessage());
+            }
+        }
+        $this->assertCount(3, $parents, 'nothing is written for a misplaced reply');
     }
 }

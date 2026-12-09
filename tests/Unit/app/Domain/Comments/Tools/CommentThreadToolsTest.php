@@ -1,0 +1,92 @@
+<?php
+
+namespace Unit\app\Domain\Comments\Tools;
+
+use Laravel\Mcp\Request;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Comments\Services\Comments;
+use Leantime\Domain\Comments\Tools\AddCommentTool;
+use Leantime\Domain\Comments\Tools\GetCommentsTool;
+use Unit\TestCase;
+
+/**
+ * An assistant reads a whole discussion, replies included, and can answer in a thread. The
+ * service decides where a reply may go; the tools only map arguments and format the result.
+ */
+class CommentThreadToolsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    private function comment(int $id, int $parent, string $text, string $date): array
+    {
+        return [
+            'id' => $id, 'commentParent' => $parent, 'text' => $text, 'date' => $date,
+            'userId' => 1, 'firstname' => 'Ana', 'lastname' => 'B', 'status' => '',
+        ];
+    }
+
+    public function test_get_comments_lists_each_reply_under_the_comment_it_answers(): void
+    {
+        $asked = null;
+        $comments = $this->make(Comments::class, [
+            'getComments' => function ($module, $entityId, $order, $parent) use (&$asked) {
+                $asked = $parent;
+
+                return [
+                    $this->comment(12, 10, 'Second answer', '2026-12-09 11:00:00'),
+                    $this->comment(11, 10, 'First answer', '2026-12-09 10:30:00'),
+                    $this->comment(10, 0, 'Can we ship Friday?', '2026-12-09 10:00:00'),
+                    $this->comment(9, 0, 'Kickoff notes', '2026-12-08 09:00:00'),
+                ];
+            },
+        ]);
+
+        $text = (string) (new GetCommentsTool($comments))
+            ->handle(new Request(['module' => 'ticket', 'entityId' => 5]))->content();
+
+        $this->assertSame(-1, $asked, 'replies are read in the same call');
+        $this->assertStringContainsString('### Replies to comment #10', $text);
+        $this->assertLessThan(strpos($text, 'Second answer'), strpos($text, 'First answer'), 'replies run oldest first');
+        $this->assertLessThan(strpos($text, 'Kickoff notes'), strpos($text, 'Second answer'), 'replies sit under their comment');
+        $this->assertStringNotContainsString('Replies to comment #9', $text);
+    }
+
+    public function test_add_comment_replies_in_a_thread_and_returns_the_new_id(): void
+    {
+        $sent = null;
+        $comments = $this->make(Comments::class, [
+            'addComment' => function ($values) use (&$sent) {
+                $sent = $values;
+
+                return 321;
+            },
+        ]);
+
+        $result = (new AddCommentTool($comments))
+            ->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'text' => 'Yes, Friday works.', 'parentId' => 10]));
+
+        $this->assertFalse($result->isError());
+        $this->assertSame(10, $sent['father']);
+        $this->assertSame('Comment #321 is a reply in the thread of comment #10 on ticket #5.', (string) $result->content());
+
+        $result = (new AddCommentTool($comments))
+            ->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'text' => 'New topic']));
+        $this->assertSame(0, $sent['father']);
+        $this->assertSame('Comment #321 is added to ticket #5.', (string) $result->content());
+    }
+
+    public function test_a_reply_the_service_refuses_is_a_tool_error(): void
+    {
+        $comments = $this->make(Comments::class, [
+            'addComment' => function () {
+                throw new ValidationException(['father' => ['x']], "Comment #50 isn't a comment on this ticket, so the reply can't be added to its thread.");
+            },
+        ]);
+
+        $result = (new AddCommentTool($comments))
+            ->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'text' => 'Hi', 'parentId' => 50]));
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString("isn't a comment on this ticket", (string) $result->content());
+    }
+}

@@ -2099,6 +2099,42 @@ class Tickets
     }
 
     /**
+     * Change a to-do's tags inside a transaction that locks its row, so the list $change starts
+     * from is still the stored one when the new list is written. A tag someone adds at the same
+     * moment isn't lost.
+     *
+     * @param  int  $id  To-do id
+     * @param  callable(string): string  $change  Gets the stored tags (comma-separated), returns the new ones
+     * @return bool|null True when new tags were written, false when $change returned the stored
+     *                   tags, null when the to-do doesn't exist
+     */
+    public function changeTicketTags(int $id, callable $change): ?bool
+    {
+        return $this->connection->transaction(function () use ($id, $change): ?bool {
+            $row = $this->connection->table('zp_tickets')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first(['tags']);
+
+            if ($row === null) {
+                return null;
+            }
+
+            $current = (string) ($row->tags ?? '');
+            $new = $change($current);
+            if ($new === $current) {
+                return false;
+            }
+
+            $this->connection->table('zp_tickets')
+                ->where('id', $id)
+                ->update(['tags' => $new, 'modified' => dtHelper()->userNow()->formatDateTimeForDb()]);
+
+            return true;
+        });
+    }
+
+    /**
      * Patch specific fields on a ticket.
      *
      * Only fields present in PATCHABLE_COLUMNS are included in the update.

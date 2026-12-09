@@ -69,7 +69,7 @@ class GetTaskTool extends Tool
         $ticket = $this->ticketsService->getTicket($id);
 
         if ($ticket) {
-            $formatter = new TicketFormatter($ticket);
+            $formatter = new TicketFormatter($ticket, statusLabels: $this->ticketsService->getStatusLabels((int) $ticket->projectId));
 
             return Response::text($formatter->format());
         }
