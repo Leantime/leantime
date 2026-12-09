@@ -2143,6 +2143,30 @@ class Tickets extends BaseService
     }
 
     /**
+     * Planned hours as given by a caller, fractions kept: 0.25 is 15 minutes. The column is a
+     * float; the old (int) cast stored 0.5 as 0. Empty means "not set".
+     *
+     * @param  mixed  $value  A number or numeric string, or null/'' for not set.
+     * @return float|string The hours, or '' when not set.
+     *
+     * @throws ValidationException When the value isn't a number of hours of 0 or more.
+     */
+    private function planHoursFromInput(mixed $value): float|string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        if (! is_numeric($value) || (float) $value < 0) {
+            $message = 'planHours must be a number of hours, 0 or more (for example 0.5 for 30 minutes).';
+
+            throw new ValidationException(['planHours' => [$message]], $message);
+        }
+
+        return (float) $value;
+    }
+
+    /**
      * Adds a new ticket quickly based on the provided parameters.
      *
      * @param  array  $params  An associative array of ticket details which may include:
@@ -2157,6 +2181,7 @@ class Tickets extends BaseService
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
      *                         - milestone (int)          : The ID of the associated milestone.
+     *                         - planHours (float)        : Planned hours; fractions are kept (0.5 = 30 minutes).
      * @return array|bool Returns an array with ticket details if successful or false on failure.
      *                    If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
@@ -2189,7 +2214,7 @@ class Tickets extends BaseService
             'status' => $status,
             'storypoints' => isset($params['storypoints']) ? (int) $params['storypoints'] : '',
             'hourRemaining' => '',
-            'planHours' => isset($params['planHours']) ? (int) $params['planHours'] : '',
+            'planHours' => $this->planHoursFromInput($params['planHours'] ?? null),
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
