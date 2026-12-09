@@ -1057,4 +1057,34 @@ class GoalcanvasServiceTest extends TestCase
         // Only the project-6 goals count: 10 (linkonly) + 3 (rolled-up grandchild in project 6).
         $this->assertEqualsWithDelta(13.0, $service->getChildGoalsForReporting(1), 0.01);
     }
+
+    public function test_goal_lists_carry_the_progress_the_board_shows(): void
+    {
+        // getAllGoals (MCP) and JSON-RPC callers read pollGoals: progress must match the board,
+        // including a goal that counts down and one that reports its linked goals' values.
+        $goal = fn (int $id, array $values) => $values + [
+            'id' => $id, 'projectId' => 5, 'setting' => 'linkonly',
+            'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-12-09 10:00:00',
+        ];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllAccountGoals' => fn () => [
+                $goal(1, ['startValue' => 0, 'currentValue' => 25, 'endValue' => 100]),
+                $goal(2, ['startValue' => 100, 'currentValue' => 70, 'endValue' => 40]),
+                $goal(3, ['startValue' => 0, 'currentValue' => 0, 'endValue' => 10, 'setting' => 'linkAndReport']),
+                $goal(4, ['startValue' => 5, 'currentValue' => 5, 'endValue' => 5]),
+            ],
+            'getCanvasItemProjectId' => fn () => 5,
+            'getCanvasItemsByKPI' => fn () => [['id' => 30, 'projectId' => 5, 'setting' => 'linkonly', 'currentValue' => 4]],
+        ]);
+
+        $goals = $this->service($repo)->pollGoals(5);
+        $this->assertEqualsWithDelta(25, $goals[0]['goalProgress'], 0.01);
+        $this->assertEqualsWithDelta(50, $goals[1]['goalProgress'], 0.01, 'a goal that counts down');
+        $this->assertEqualsWithDelta(40, $goals[2]['goalProgress'], 0.01, 'link and report uses the linked goals');
+        $this->assertSame(4, $goals[2]['currentValue'], 'as on the board, the current value is the linked goals\' sum');
+        $this->assertSame(0, $goals[3]['goalProgress'], 'no range to measure');
+
+        $updated = $this->service($repo)->pollForUpdatedGoals(5);
+        $this->assertEqualsWithDelta(25, $updated[0]['goalProgress'], 0.01);
+    }
 }

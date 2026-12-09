@@ -40,7 +40,7 @@ class FindMilestonesTool extends Tool
      */
     public function description(): string
     {
-        return 'Gets all milestones from the database given search criteria array. All dates are returned in the format YYYY-MM-DD hh:mm:ss in the UTC timezone';
+        return 'Gets the milestones of a project, each with its ID, dates, colour and progress. Use the ID to link a milestone to a goal (linkGoalToMilestone) or a to-do. All dates are returned in the format YYYY-MM-DD hh:mm:ss in the UTC timezone.';
     }
 
     /**
@@ -77,11 +77,12 @@ class FindMilestonesTool extends Tool
 
         foreach ($milestones as $milestone) {
             $progress = $this->ticketsService->getMilestoneProgress($milestone->id);
+            $results .= 'ID: '.$milestone->id."\n";
             $results .= 'Title: '.$milestone->headline."\n";
             $results .= 'Start Date: '.$milestone->editFrom."\n";
             $results .= 'End Date: '.$milestone->editTo."\n";
             $results .= 'Color: '.$milestone->tags."\n";
-            $results .= 'Progress: '.$progress."% completed\n";
+            $results .= 'Progress: '.$progress."% completed\n\n";
         }
 
         return Response::text($results);

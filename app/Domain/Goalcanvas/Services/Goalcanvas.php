@@ -98,29 +98,40 @@ class Goalcanvas extends BaseService
             );
             foreach ($goals as &$goal) {
                 $goal['milestones'] = $this->filterAccessibleMilestones($milestonesByGoal[(int) $goal['id']] ?? []);
-                $progressValue = 0;
-                $goal['goalProgress'] = 0;
-                $total = $goal['endValue'] - $goal['startValue'];
-                // Skip if start and end are the same (no range to measure).
-                if ($total == 0) {
-                    continue;
-                }
-
-                if ($goal['setting'] == 'linkAndReport') {
-                    // GetAll Child elements
-                    $currentValueSum = $this->getChildGoalsForReporting($goal['id']);
-
-                    $goal['currentValue'] = $currentValueSum;
-                    $progressValue = $currentValueSum - $goal['startValue'];
-                } else {
-                    $progressValue = $goal['currentValue'] - $goal['startValue'];
-                }
-
-                $goal['goalProgress'] = max(0, min(100, round($progressValue / $total, 2) * 100));
+                $goal = $this->withGoalProgress($goal);
             }
         }
 
         return $goals;
+    }
+
+    /**
+     * Add a goal's progress towards its target as `goalProgress` (0-100), the number the goal
+     * board shows. Progress comes from the goal's numbers: how far the current value has moved
+     * from the start value towards the target, which also works for a goal that counts down.
+     * A goal set to "link and report" takes its current value from the goals linked to it, and
+     * `currentValue` is replaced with that sum, as on the board. A goal whose start and target
+     * are the same has no range to measure and shows 0.
+     *
+     * @param  array<string, mixed>  $goal  A goal row with startValue, currentValue, endValue and setting.
+     * @return array<string, mixed> The same row with `goalProgress` set.
+     */
+    private function withGoalProgress(array $goal): array
+    {
+        $goal['goalProgress'] = 0;
+        $total = (float) ($goal['endValue'] ?? 0) - (float) ($goal['startValue'] ?? 0);
+        if ($total == 0) {
+            return $goal;
+        }
+
+        if (($goal['setting'] ?? '') === 'linkAndReport') {
+            $goal['currentValue'] = $this->getChildGoalsForReporting($goal['id']);
+        }
+
+        $progressValue = (float) ($goal['currentValue'] ?? 0) - (float) ($goal['startValue'] ?? 0);
+        $goal['goalProgress'] = max(0, min(100, round($progressValue / $total, 2) * 100));
+
+        return $goal;
     }
 
     /**
@@ -1007,7 +1018,8 @@ class Goalcanvas extends BaseService
     /**
      * Poll all goals the user can access (optionally scoped to a project/board). The repository
      * query already filters to the user's accessible projects; the dispatch gate adds the
-     * capability check.
+     * capability check. Each goal carries its progress as `goalProgress` (0-100), the number
+     * the goal board shows.
      *
      * @return array
      *
@@ -1019,13 +1031,16 @@ class Goalcanvas extends BaseService
         $goals = $this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []);
 
         foreach ($goals as $key => $goal) {
-            $goals[$key] = $this->prepareDatesForApiResponse($goal);
+            $goals[$key] = $this->prepareDatesForApiResponse($this->withGoalProgress($goal));
         }
 
         return $goals;
     }
 
     /**
+     * Poll goals for changes: like pollGoals(), with each id suffixed by its modified time so a
+     * watcher can tell changed goals apart. Each goal carries its progress as `goalProgress`.
+     *
      * @return array
      *
      * @api
@@ -1036,7 +1051,7 @@ class Goalcanvas extends BaseService
         $goals = $this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []);
 
         foreach ($goals as $key => $goal) {
-            $goals[$key] = $this->prepareDatesForApiResponse($goal);
+            $goals[$key] = $this->prepareDatesForApiResponse($this->withGoalProgress($goal));
             $goals[$key]['id'] = $goal['id'].'-'.$goal['modified'];
         }
 
