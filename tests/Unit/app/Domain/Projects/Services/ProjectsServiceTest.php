@@ -2376,4 +2376,41 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame('', $saved[1]['parent']);
         $this->assertSame(50000, $saved[1]['dollarBudget']);
     }
+
+    /**
+     * The same edit through the real repository: fields stored as NULL (a new project's state,
+     * no client, no budget) stay NULL when an edit leaves them out.
+     */
+    public function test_edit_project_keeps_stored_nulls_in_the_database(): void
+    {
+        session(['userdata.id' => 1]);
+        $connection = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_projects (id INTEGER PRIMARY KEY, name TEXT, clientId INTEGER NULL, details TEXT NULL, state INTEGER NULL, hourBudget INTEGER NULL, dollarBudget INTEGER NULL, psettings TEXT NULL, avatar TEXT NULL, cover TEXT NULL, type TEXT NULL, parent INTEGER NULL, modified TEXT NULL, start TEXT NULL, "end" TEXT NULL)');
+        $connection->statement('CREATE TABLE zp_clients (id INTEGER PRIMARY KEY, name TEXT)');
+        $connection->statement('CREATE TABLE zp_reactions (id INTEGER PRIMARY KEY, module TEXT, moduleId INTEGER, reaction TEXT, userId INTEGER)');
+        $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY)');
+        $connection->table('zp_projects')->insert([
+            'id' => 9, 'name' => 'Grant A', 'clientId' => null, 'details' => 'Two years', 'state' => null, 'hourBudget' => null,
+            'dollarBudget' => null, 'psettings' => 'restricted', 'type' => 'project', 'parent' => 12, 'start' => null, 'end' => null,
+        ]);
+        $repo = new ProjectRepository(
+            $this->make(\Leantime\Core\Configuration\Environment::class),
+            $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn () => $connection]),
+            $this->make(Avatarcreator::class),
+            $this->make(\Leantime\Core\Db\DatabaseHelper::class, ['wrapColumn' => fn (string $column) => '"'.$column.'"']),
+        );
+        $service = $this->makeService(projectRepo: $repo);
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $service->editProject(['dollarBudget' => 25000], 9);
+
+        $row = (array) $connection->table('zp_projects')->where('id', 9)->first();
+        $this->assertSame(25000, (int) $row['dollarBudget']);
+        $this->assertSame('Grant A', $row['name']);
+        $this->assertSame('restricted', $row['psettings']);
+        $this->assertSame(12, (int) $row['parent']);
+        foreach (['clientId', 'state', 'hourBudget', 'start', 'end'] as $null) {
+            $this->assertNull($row[$null], "{$null} stays NULL");
+        }
+    }
 }
