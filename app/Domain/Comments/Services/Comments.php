@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Comments\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
@@ -408,8 +409,9 @@ class Comments extends BaseService
             'module' => (string) $row['module'],
             'entityId' => (int) $row['moduleId'],
             'entityHeadline' => (string) ($row['entityHeadline'] ?? ''),
+            // To-dos open as a dialog over the app, so their link is the app's hash deep link.
             'link' => $row['module'] === 'ticket'
-                ? BASE_URL.'/tickets/showTicket/'.(int) $row['moduleId']
+                ? BASE_URL.'/#/tickets/showTicket/'.(int) $row['moduleId']
                 : BASE_URL.'/projects/showProject/'.(int) $row['moduleId'],
             'text' => self::recordText((string) $row['text']),
         ], $rows);
@@ -444,6 +446,13 @@ class Comments extends BaseService
         }
 
         try {
+            // A date without a time covers the whole day in the person's timezone; a given time is kept.
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value)) === 1) {
+                $day = CarbonImmutable::createFromFormat('!Y-m-d', trim($value), dtHelper()->userNow()->getTimezone());
+
+                return ($field === 'until' ? $day->endOfDay() : $day->startOfDay())->setTimezone('UTC')->format('Y-m-d H:i:s');
+            }
+
             return dtHelper()->parseUserDateTime($value)->formatDateTimeForDb();
         } catch (\Throwable) {
             $message = "{$field} must be a date, for example 2026-12-01.";

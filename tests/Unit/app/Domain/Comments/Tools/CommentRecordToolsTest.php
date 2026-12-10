@@ -59,6 +59,18 @@ class CommentRecordToolsTest extends TestCase
         $this->assertStringContainsString('Give the question', (string) $result->content());
     }
 
+    public function test_a_failed_save_is_an_error_not_a_success(): void
+    {
+        $comments = $this->make(Comments::class, ['logDecision' => fn () => false, 'logWorkSummary' => fn () => false]);
+
+        $decision = (new LogDecisionTool($comments))->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'question' => 'Q', 'options' => ['A'], 'chosen' => 'A']));
+        $summary = (new LogWorkSummaryTool($comments))->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'summary' => 'Done']));
+
+        $this->assertTrue($decision->isError());
+        $this->assertTrue($summary->isError());
+        $this->assertStringContainsString('could not be saved', (string) $summary->content());
+    }
+
     public function test_the_decision_log_reads_as_entries(): void
     {
         $comments = $this->make(Comments::class, [

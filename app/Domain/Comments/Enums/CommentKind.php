@@ -2,6 +2,8 @@
 
 namespace Leantime\Domain\Comments\Enums;
 
+use Illuminate\Database\Query\Builder;
+
 /**
  * Comments that record something: a decision made in a chat, or a summary of finished work.
  * Stored in the comment's status column (project status updates use the same column for their
@@ -43,6 +45,20 @@ enum CommentKind: string
             self::Decision => 'fa fa-scale-balanced',
             self::Summary => 'fa fa-check',
         };
+    }
+
+    /**
+     * Leave decision and summary comments out of a query on project status updates. A project's
+     * comments are its status updates (the latest one's colour is the project's status), and
+     * these kinds share the status column. Comments without a status (NULL) stay in.
+     *
+     * @param  Builder  $query  The query (or a nested where) to narrow.
+     * @param  string  $column  The comment status column as the query names it, e.g. "zp_comment.status".
+     */
+    public static function excludeFrom(Builder $query, string $column): void
+    {
+        // A plain NOT IN would also drop updates without a status (NULL).
+        $query->where(fn (Builder $q) => $q->whereNull($column)->orWhereNotIn($column, self::values()));
     }
 
     /**

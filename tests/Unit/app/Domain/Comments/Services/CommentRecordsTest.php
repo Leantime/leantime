@@ -144,10 +144,57 @@ class CommentRecordsTest extends TestCase
 
         $this->assertSame([9, ['decision'], null, null, 200], $asked, 'only decisions, limit capped');
         $this->assertSame("Question: Which host?\nOptions:\n- Fly.io\n- Render\nPicked: Render", $log[0]['text']);
-        $this->assertSame('http://localhost/tickets/showTicket/1', $log[0]['link']);
+        $this->assertSame('http://localhost/#/tickets/showTicket/1', $log[0]['link'], 'to-dos open as a dialog over the app');
         $this->assertSame('Gloria F', $log[0]['author']);
         $this->assertSame('http://localhost/projects/showProject/9', $log[1]['link']);
         $this->assertSame('Ship & tell', $log[1]['text']);
+    }
+
+    public function test_date_only_bounds_cover_whole_days(): void
+    {
+        $asked = null;
+        $repo = $this->make(CommentRepository::class, [
+            'getRecordComments' => function (int $projectId, array $kinds, ?string $from, ?string $until) use (&$asked) {
+                $asked = [$from, $until];
+
+                return [];
+            },
+        ]);
+
+        $this->service(null, $repo)->getDecisionLog(9, '2026-12-01', '2026-12-01');
+
+        [$from, $until] = $asked;
+        $this->assertSame(86399, strtotime($until) - strtotime($from), 'from the start to the end of that day');
+        $midnight = \Carbon\CarbonImmutable::parse($from, 'UTC')->setTimezone(dtHelper()->userNow()->getTimezone());
+        $this->assertSame('2026-12-01 00:00:00', $midnight->format('Y-m-d H:i:s'), 'the day starts at midnight in the person\'s timezone');
+
+        $this->service(null, $repo)->getDecisionLog(9, '2026-12-01 14:30');
+        $this->assertNotSame($from, $asked[0], 'a given time is kept');
+
+        $this->expectException(ValidationException::class);
+        $this->service(null, $repo)->getDecisionLog(9, 'not a date');
+    }
+
+    public function test_report_status_updates_leave_out_records(): void
+    {
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT, profileId TEXT)');
+        $connection->statement('CREATE TABLE zp_comment (id INTEGER PRIMARY KEY, module TEXT, moduleId INTEGER, text TEXT, date TEXT, userId INTEGER, commentParent INTEGER, status TEXT)');
+        $connection->table('zp_user')->insert(['id' => 5, 'firstname' => 'Gloria', 'lastname' => 'F']);
+        $connection->table('zp_comment')->insert([
+            ['id' => 1, 'module' => 'project', 'moduleId' => 9, 'text' => 'On track', 'date' => '2026-12-01 10:00:00', 'userId' => 5, 'commentParent' => 0, 'status' => 'green'],
+            ['id' => 2, 'module' => 'project', 'moduleId' => 9, 'text' => 'Decided', 'date' => '2026-12-05 10:00:00', 'userId' => 5, 'commentParent' => 0, 'status' => 'decision'],
+            ['id' => 3, 'module' => 'project', 'moduleId' => 9, 'text' => 'Done', 'date' => '2026-12-06 10:00:00', 'userId' => 5, 'commentParent' => 0, 'status' => 'summary'],
+        ]);
+        $engine = new \Leantime\Domain\Reports\Repositories\ReportEngine(
+            $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
+            $this->make(\Leantime\Core\Db\DatabaseHelper::class),
+        );
+
+        $latest = $engine->getLatestStatusUpdateForProjects([9]);
+
+        $this->assertSame('green', $latest[9]->status, 'the latest real update sets the status pill');
+        $this->assertSame('On track', $latest[9]->text);
     }
 
     public function test_the_decision_log_is_refused_without_access(): void

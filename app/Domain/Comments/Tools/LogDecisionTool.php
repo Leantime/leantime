@@ -88,7 +88,7 @@ class LogDecisionTool extends Tool
         $options = $request->get('options', []);
 
         try {
-            $this->commentsService->logDecision(
+            $recorded = $this->commentsService->logDecision(
                 $module,
                 $entityId,
                 (string) $request->get('question', ''),
@@ -98,6 +98,10 @@ class LogDecisionTool extends Tool
             );
         } catch (LeantimeExceptionInterface $e) {
             return Response::error($e->getClientMessage());
+        }
+
+        if (! $recorded) {
+            return Response::error('The decision could not be saved. Nothing was recorded; try again.');
         }
 
         return Response::text("Decision recorded on {$module} #{$entityId}.");

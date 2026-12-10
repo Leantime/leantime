@@ -378,12 +378,9 @@ class Comments
      */
     private static function skipRecordsInProjectUpdates(Builder $query, string $module): void
     {
-        if ($module !== 'project') {
-            return;
+        if ($module === 'project') {
+            CommentKind::excludeFrom($query, 'comment.status');
         }
-
-        // A plain NOT IN would also drop updates without a status (NULL).
-        $query->where(fn (Builder $q) => $q->whereNull('comment.status')->orWhereNotIn('comment.status', CommentKind::values()));
     }
 
     /**

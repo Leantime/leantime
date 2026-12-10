@@ -81,7 +81,7 @@ class LogWorkSummaryTool extends Tool
         $minutes = $request->get('minutes');
 
         try {
-            $this->commentsService->logWorkSummary(
+            $recorded = $this->commentsService->logWorkSummary(
                 $module,
                 $entityId,
                 (string) $request->get('summary', ''),
@@ -89,6 +89,10 @@ class LogWorkSummaryTool extends Tool
             );
         } catch (LeantimeExceptionInterface $e) {
             return Response::error($e->getClientMessage());
+        }
+
+        if (! $recorded) {
+            return Response::error('The summary could not be saved. Nothing was recorded; try again.');
         }
 
         return Response::text("Summary recorded on {$module} #{$entityId}.");
