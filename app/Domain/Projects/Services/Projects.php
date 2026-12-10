@@ -1935,27 +1935,32 @@ class Projects extends BaseService implements ChecksProjectAccess
         if (empty($values['clientId'])) {
             $values['clientId'] = $this->systemClientId();
         } else {
-            $this->refuseUnknownClient($values['clientId']);
+            $values['clientId'] = $this->knownClientId($values['clientId']);
         }
 
         return $this->createProject($values);
     }
 
     /**
-     * Refuses a client id no client has. A guessed or mistyped id would otherwise save a project
-     * that shows no client and, set to "everyone in the client", is seen by everyone without one.
+     * The client id as a number, when a client has it. A guessed or mistyped id would otherwise
+     * save a project that shows no client and, set to "everyone in the client", is seen by
+     * everyone without one. Only a whole number (or a string of digits) counts as an id, so the
+     * value checked is the value saved: "1oops" or [99] are refused, not read as 1 or 99.
      *
      * @param  mixed  $clientId  The id given for the project's client.
+     * @return int The client's id.
      *
-     * @throws ValidationException When no client has this id.
+     * @throws ValidationException When the value isn't an id or no client has it.
      */
-    private function refuseUnknownClient(mixed $clientId): void
+    private function knownClientId(mixed $clientId): int
     {
-        if ($this->clientRepo->getClient((int) $clientId) !== false) {
-            return;
+        $isId = is_int($clientId) || (is_string($clientId) && ctype_digit($clientId));
+        if ($isId && $this->clientRepo->getClient((int) $clientId) !== false) {
+            return (int) $clientId;
         }
 
-        $message = sprintf($this->language->__('notification.client_id_not_found'), (string) $clientId);
+        $shown = is_scalar($clientId) ? (string) $clientId : (string) json_encode($clientId);
+        $message = sprintf($this->language->__('notification.client_id_not_found'), $shown);
 
         throw new ValidationException(['clientId' => [$message]], $message);
     }
@@ -3116,7 +3121,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $values = $this->rejectCyclicParent((int) $id, $values);
         // 0 stays allowed: projects saved without a client before keep saving.
         if (! empty($values['clientId'])) {
-            $this->refuseUnknownClient($values['clientId']);
+            $values['clientId'] = $this->knownClientId($values['clientId']);
         }
 
         $previousProject = $this->projectRepository->getProject((int) $id);

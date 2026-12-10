@@ -2405,7 +2405,15 @@ class ProjectsServiceTest extends TestCase
         $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo);
         $service->setPermissionService($this->projectPermissions([], true));
 
-        foreach ([fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => 99]), fn () => $service->editProject(['clientId' => 99], 9)] as $save) {
+        $refused = [
+            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => 99]),
+            fn () => $service->editProject(['clientId' => 99], 9),
+            // Not ids: read as 1 or 7 they would pass the check and save the raw value.
+            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => '1oops']),
+            fn () => $service->editProject(['clientId' => [7]], 9),
+            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => '7.0']),
+        ];
+        foreach ($refused as $save) {
             try {
                 $save();
                 $this->fail('a client id no client has is refused');
@@ -2416,7 +2424,7 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame(0, $saved, 'nothing is saved');
 
         $service->addProject(['name' => 'Website', 'clientId' => 7]);
-        $service->editProject(['clientId' => 7], 9);
+        $service->editProject(['clientId' => '7'], 9);
         $service->editProject(['clientId' => 0, 'name' => 'Old project'], 9);
         $this->assertSame(3, $saved);
     }
