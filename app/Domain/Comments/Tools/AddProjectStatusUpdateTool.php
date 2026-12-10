@@ -7,13 +7,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Add a project status update with a red/yellow/green indicator.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class AddProjectStatusUpdateTool extends Tool
 {
     public function __construct(

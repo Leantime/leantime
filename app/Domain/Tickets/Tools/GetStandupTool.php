@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Standup;
@@ -15,7 +17,9 @@ use Leantime\Domain\Tickets\Services\Standup;
  * A project's standup or weekly summary in one call: done, open work by status, coming up,
  * overdue, milestones, project updates and time logged.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetStandupTool extends Tool
 {
     public function __construct(

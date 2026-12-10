@@ -6,7 +6,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
@@ -15,7 +18,10 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
 /**
  * Removes one user from one project's team (and leaves their other projects alone).
  */
+#[IsReadOnly(false)]
+#[IsDestructive(true)]
 #[IsIdempotent]
+#[IsOpenWorld(false)]
 class RemoveUserFromProjectTool extends Tool
 {
     public function __construct(
