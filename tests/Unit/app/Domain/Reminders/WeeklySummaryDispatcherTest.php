@@ -42,6 +42,9 @@ class WeeklySummaryDispatcherTest extends TestCase
     /** Another run records this user's morning summary while the weekly one is being built. */
     private ?int $morningRecordedMeanwhile = null;
 
+    /** Building Today takes until this time (UTC), as a slow build would. */
+    private ?string $buildEndsAt = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -54,6 +57,7 @@ class WeeklySummaryDispatcherTest extends TestCase
         $this->emptyDay = [];
         $this->workspaceEnabled = true;
         $this->morningRecordedMeanwhile = null;
+        $this->buildEndsAt = null;
         config(['queue.default' => 'sync']);
 
         $settings = ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'weekly' => true, 'weeklyDay' => 1, 'weeklyTime' => '08:00', 'weeklyLookBack' => true];
@@ -86,6 +90,10 @@ class WeeklySummaryDispatcherTest extends TestCase
                 if ($this->morningRecordedMeanwhile === $userId) {
                     $this->morningRecordedMeanwhile = null;
                     $this->addSummaryRow($userId, $now->format('Y-m-d H:i:s'));
+                }
+                if ($this->buildEndsAt !== null) {
+                    CarbonImmutable::setTestNow(CarbonImmutable::parse($this->buildEndsAt, 'UTC'));
+                    Carbon::setTestNow(CarbonImmutable::parse($this->buildEndsAt, 'UTC'));
                 }
 
                 return ['isEmpty' => isset($this->emptyDay[$userId]), 'items' => [['id' => 1]]];
@@ -185,6 +193,20 @@ class WeeklySummaryDispatcherTest extends TestCase
         $this->assertSame([['weekly', 7, false]], $this->sentTo(7), 'the week goes out without Today, and no second morning summary');
         $this->assertSame([['morning_summary', 0], ['weekly_summary', 0]],
             $this->db->table('zp_notifications')->where('userId', 7)->orderBy('id')->get()->map(fn ($r) => [$r->type, (int) $r->moduleId])->all());
+    }
+
+    public function test_today_is_dropped_when_the_morning_window_closes_while_building(): void
+    {
+        // Morning summary at 05:00, due until 08:00. The 08:00 run builds Today in time, but the
+        // build takes until 08:01: the week goes out without the expired Today.
+        $this->userSettings[7]['summaryTime'] = '05:00';
+        $this->buildEndsAt = '2026-11-23 08:01:00';
+
+        $this->job('2026-11-23 08:00:00');
+
+        $this->assertSame([['weekly', 7, false]], $this->sentTo(7));
+        $this->assertSame([['weekly_summary', 0]],
+            $this->db->table('zp_notifications')->where('userId', 7)->orderBy('id')->get()->map(fn ($r) => [$r->type, (int) $r->moduleId])->all(), 'the row says Today was not in it');
     }
 
     public function test_it_goes_out_once_a_week_even_when_the_day_changes(): void

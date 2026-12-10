@@ -141,8 +141,9 @@ class WeeklySummaryDispatcher implements ScheduledSummary
             return null;
         }
 
-        // For record(): since when a morning summary would make Today a repeat.
-        return $week['today'] !== null ? $week + ['morningSinceUtc' => $morningSince] : $week;
+        // For record(): since when a morning summary would make Today a repeat, and the settings
+        // to check at the send time that Today is still due.
+        return $week['today'] !== null ? $week + ['morningSinceUtc' => $morningSince, 'morningSettings' => $mine] : $week;
     }
 
     public function activeUser(int $userId): ?array
@@ -152,17 +153,25 @@ class WeeklySummaryDispatcher implements ScheduledSummary
 
     /**
      * Writes the weekly row, under the person's send lock (shared with the morning kind). Today is
-     * checked again here: when another run recorded this morning's summary while this one was
-     * being built, Today is dropped, so it never goes out twice. The row records whether Today
-     * went out with it ({@see ReminderRepository::WEEKLY_WITH_TODAY}).
+     * checked again here, at the send time, and dropped when the morning summary is no longer due
+     * (building took the send past its window: a catch-up built at 08:59 for a 06:00 summary
+     * records after 09:00) or when another run recorded it while this one was being built. So
+     * Today never goes out late or twice. The row records whether Today went out with it
+     * ({@see ReminderRepository::WEEKLY_WITH_TODAY}).
      */
     public function record(array $user, array $summary, CarbonImmutable $sendNowUtc): void
     {
         $userId = (int) $user['id'];
         $since = $summary['morningSinceUtc'] ?? null;
-        unset($summary['morningSinceUtc']);
+        $morningSettings = $summary['morningSettings'] ?? null;
+        unset($summary['morningSinceUtc'], $summary['morningSettings']);
 
-        if ($summary['today'] !== null && is_string($since) && isset($this->reminders->summariesSentSince([$userId => $since])[$userId])) {
+        if ($summary['today'] !== null && (
+            ! is_string($since)
+            || ! is_array($morningSettings)
+            || ReminderDispatcher::dueSince($morningSettings, $sendNowUtc) !== $since
+            || isset($this->reminders->summariesSentSince([$userId => $since])[$userId])
+        )) {
             $summary = self::withoutToday($summary);
         }
 
