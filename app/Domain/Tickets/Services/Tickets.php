@@ -58,6 +58,11 @@ class Tickets extends BaseService
     use DispatchesEvents;
 
     /**
+     * How many open to-dos getNextWork() looks at before ordering them.
+     */
+    private const NEXT_WORK_SCAN_LIMIT = 500;
+
+    /**
      * Request-scoped memo for getAllStatusLabelsByUserId(), keyed by "userId|currentProject".
      *
      * @var array<string, array>
@@ -613,6 +618,139 @@ class Tickets extends BaseService
             'activeTotal' => $activeTickets['total'],
             'activeTruncated' => $activeTickets['total'] > count($active),
         ];
+    }
+
+    /**
+     * What to work on next: open to-dos in a fixed order, built only from what Leantime already
+     * holds. To-dos in a milestone that is in progress come first, then to-dos that are
+     * themselves in progress, then the rest; within each, by priority (Critical first), effort
+     * (smallest first) and due date (soonest first). Done to-dos and to-dos whose Work Start date
+     * is still ahead are left out. To-dos in the default "Blocked" status go last.
+     *
+     * Results stay limited to projects the caller can access (the search behind it scopes them).
+     *
+     * @param  int|null  $projectId  Limit to one project; null for every project the caller can access.
+     * @param  string|null  $tag  Only to-dos with this tag (one tag, or several comma-separated: any of them),
+     *                            matched as a whole tag, ignoring case. An agent's tag is its queue.
+     * @param  int|null  $userId  Only to-dos assigned to this user; 0 for the caller.
+     * @param  int  $limit  How many to return (1-50, default 10).
+     * @return array{items: array<int, array<string, mixed>>, total: int}
+     *
+     * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not view the project.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::VIEW, projectIdParam: 'projectId')]
+    public function getNextWork(?int $projectId = null, ?string $tag = null, ?int $userId = null, int $limit = 10): array
+    {
+        $projectId = $projectId !== null && $projectId > 0 ? $projectId : null;
+        if ($projectId !== null) {
+            // MCP tools call services directly, so authorize in-body as well.
+            $this->authorize(TicketsPermissions::VIEW, $projectId);
+        }
+
+        $limit = max(1, min(50, $limit));
+        $scope = $projectId !== null ? ['currentProject' => $projectId] : [];
+
+        // Which milestones are in progress, whoever they are assigned to.
+        $milestonesInProgress = [];
+        foreach ($this->getAll($scope + ['type' => 'milestone', 'statusType' => 'INPROGRESS'], self::NEXT_WORK_SCAN_LIMIT) ?: [] as $milestone) {
+            $milestonesInProgress[(int) $milestone['id']] = true;
+        }
+
+        $criteria = $scope + ['statusType' => 'NOT_DONE', 'excludeType' => 'milestone'];
+        if ($userId !== null) {
+            $criteria['users'] = (string) ($userId === 0 ? session('userdata.id') : $userId);
+        }
+
+        $wantedTags = array_map('mb_strtolower', self::nextWorkTags($tag));
+        $now = dtHelper()->dbNow();
+        $labels = [];
+        $work = [];
+
+        foreach ($this->getAll($criteria, self::NEXT_WORK_SCAN_LIMIT) ?: [] as $row) {
+            $rowProjectId = (int) $row['projectId'];
+            $labels[$rowProjectId] ??= $this->ticketRepository->getStateLabels($rowProjectId);
+            $label = $labels[$rowProjectId][(int) $row['status']] ?? [];
+            $statusType = strtoupper((string) ($label['statusType'] ?? 'NEW'));
+
+            $start = (string) ($row['editFrom'] ?? '');
+            if ($statusType === 'DONE' || (dtHelper()->isValidDateString($start) && dtHelper()->parseDbDateTime($start)->greaterThan($now))) {
+                continue;
+            }
+
+            if ($wantedTags !== [] && array_intersect($wantedTags, array_map('mb_strtolower', self::nextWorkTags($row['tags'] ?? ''))) === []) {
+                continue;
+            }
+
+            $milestoneId = (int) ($row['milestoneid'] ?? 0);
+            $due = (string) ($row['dateToFinish'] ?? '');
+            $item = [
+                'id' => (int) $row['id'],
+                'headline' => (string) $row['headline'],
+                'projectId' => $rowProjectId,
+                'projectName' => (string) ($row['projectName'] ?? ''),
+                'status' => $this->language->__((string) ($label['name'] ?? '')),
+                'statusType' => $statusType,
+                'blocked' => ($label['name'] ?? '') === 'status.blocked',
+                'milestone' => $milestoneId > 0 ? [
+                    'id' => $milestoneId,
+                    'headline' => (string) ($row['milestoneHeadline'] ?? ''),
+                    'inProgress' => isset($milestonesInProgress[$milestoneId]),
+                ] : null,
+                'priority' => (int) ($row['priority'] ?? 0) > 0 ? (int) $row['priority'] : null,
+                'effort' => (float) ($row['storypoints'] ?? 0) > 0 ? (float) $row['storypoints'] : null,
+                'dueDate' => dtHelper()->isValidDateString($due) ? $due : null,
+                'tags' => self::nextWorkTags($row['tags'] ?? ''),
+            ];
+            $item['reason'] = match (true) {
+                $item['blocked'] => 'Blocked',
+                $item['milestone'] !== null && $item['milestone']['inProgress'] => 'In a milestone that is in progress',
+                $statusType === 'INPROGRESS' => 'In progress',
+                default => 'Not started',
+            };
+            $work[] = $item;
+        }
+
+        usort($work, fn (array $a, array $b): int => self::nextWorkRank($a) <=> self::nextWorkRank($b));
+
+        return ['items' => array_slice($work, 0, $limit), 'total' => count($work)];
+    }
+
+    /**
+     * The sort key of one getNextWork() item: blocked last, then to-dos in a milestone that is in
+     * progress, then to-dos in progress, then priority, effort, due date and id.
+     *
+     * @param  array<string, mixed>  $item  A getNextWork() item.
+     * @return array<int, int|float>
+     */
+    private static function nextWorkRank(array $item): array
+    {
+        $inActiveMilestone = $item['milestone'] !== null && $item['milestone']['inProgress'];
+
+        return [
+            $item['blocked'] ? 1 : 0,
+            $inActiveMilestone ? 0 : 1,
+            $item['statusType'] === 'INPROGRESS' ? 0 : 1,
+            $item['priority'] ?? 6,
+            $item['effort'] ?? PHP_INT_MAX,
+            $item['dueDate'] !== null ? strtotime($item['dueDate']) : PHP_INT_MAX,
+            $item['id'],
+        ];
+    }
+
+    /**
+     * Tag names from a comma-separated string: trimmed, empty ones dropped.
+     *
+     * @return array<int, string>
+     */
+    private static function nextWorkTags(mixed $tags): array
+    {
+        if (! is_string($tags) || trim($tags) === '') {
+            return [];
+        }
+
+        return array_values(array_filter(array_map('trim', explode(',', $tags)), fn (string $tag): bool => $tag !== ''));
     }
 
     /**

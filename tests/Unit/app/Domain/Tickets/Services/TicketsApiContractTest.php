@@ -502,6 +502,54 @@ class TicketsApiContractTest extends TestCase
         $this->assertTrue($summary['activeTruncated']);
     }
 
+    /**
+     * getNextWork orders open to-dos from data that already exists: in-progress milestones first,
+     * then in-progress to-dos, then priority, effort and due date. Done to-dos, to-dos that start
+     * later and (with a tag) to-dos without it are left out; blocked ones go last.
+     */
+    public function test_next_work_follows_the_focus_order(): void
+    {
+        $row = fn (int $id, array $fields = []): array => $fields + [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => 9, 'projectName' => 'Site', 'status' => 3,
+            'type' => 'task', 'milestoneid' => 0, 'milestoneHeadline' => null, 'priority' => '', 'storypoints' => '',
+            'dateToFinish' => null, 'editFrom' => null, 'tags' => 'claude-docs',
+        ];
+        $searches = [];
+        $service = $this->service([
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$searches, $row) {
+                $searches[] = $searchCriteria;
+
+                return ($searchCriteria['type'] ?? '') === 'milestone'
+                    ? [$row(50, ['type' => 'milestone', 'status' => 4])]
+                    : [
+                        $row(1, ['priority' => '1']),
+                        $row(2, ['status' => 4]),
+                        $row(3, ['milestoneid' => 50, 'milestoneHeadline' => 'Launch', 'priority' => '3']),
+                        $row(4, ['status' => 1, 'priority' => '1']),
+                        $row(5, ['editFrom' => '2099-01-01 09:00:00']),
+                        $row(6, ['status' => 0]),
+                        $row(7, ['tags' => 'claude-mcp']),
+                        $row(8, ['priority' => '1', 'storypoints' => '2']),
+                        $row(9, ['priority' => '1', 'storypoints' => '2', 'dateToFinish' => '2026-12-20 00:00:00']),
+                    ];
+            },
+            'getStateLabels' => fn () => $this->seedLabels() + [1 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
+        ]);
+
+        $next = $service->getNextWork(projectId: 9, tag: 'Claude-Docs', limit: 5);
+
+        $this->assertSame([3, 2, 9, 8, 1], array_column($next['items'], 'id'));
+        $this->assertSame(6, $next['total'], 'done, later and other-tag to-dos are left out; the blocked one is counted');
+        $this->assertSame('In a milestone that is in progress', $next['items'][0]['reason']);
+        $this->assertSame(['id' => 50, 'headline' => 'Launch', 'inProgress' => true], $next['items'][0]['milestone']);
+        $this->assertSame(9, $searches[1]['currentProject']);
+        $this->assertSame('milestone', $searches[1]['excludeType']);
+
+        $all = $service->getNextWork(projectId: 9, tag: 'claude-docs', limit: 10);
+        $this->assertSame(4, end($all['items'])['id'], 'blocked comes last');
+        $this->assertTrue(end($all['items'])['blocked']);
+    }
+
     public function test_status_summary_authorizes_an_explicit_project(): void
     {
         $denying = $this->make(PermissionService::class, [
