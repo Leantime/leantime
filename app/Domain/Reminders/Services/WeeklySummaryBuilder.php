@@ -344,7 +344,7 @@ class WeeklySummaryBuilder extends SummaryBuilder
         try {
             $raw = WeeklySummarySectionsFilter::dispatch(sections: [], userId: $userId, weekStart: $weekStart, weekEnd: $weekEnd, timezone: $timezone);
         } catch (\Throwable $e) {
-            Log::warning('Weekly summary: a plugin section failed for user '.$userId.': '.$e->getMessage());
+            Log::error('Weekly summary: a plugin section failed for user '.$userId.': '.$e->getMessage(), ['exception' => $e]);
 
             return [];
         }

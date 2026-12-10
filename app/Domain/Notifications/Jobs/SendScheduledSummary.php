@@ -54,7 +54,7 @@ class SendScheduledSummary implements ShouldBeUnique, ShouldQueue
     {
         // The class name comes from the queue table: only a summary kind is ever built from it.
         if (! is_a($this->kind, ScheduledSummary::class, true)) {
-            Log::warning('Scheduled summary job for an unknown kind: '.$this->kind);
+            Log::error('Scheduled summary job for an unknown kind: '.$this->kind);
 
             return;
         }

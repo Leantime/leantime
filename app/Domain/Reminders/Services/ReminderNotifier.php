@@ -103,7 +103,7 @@ class ReminderNotifier
                     $this->summaryEmail($summary, $url, (string) ($user['firstname'] ?? ''), $this->timeForPerson($userId, $summaryTime))
                 );
             } catch (\Throwable $e) {
-                Log::warning('Morning summary email failed for user '.$userId.': '.$e->getMessage());
+                Log::error('Morning summary email failed for user '.$userId.': '.$e->getMessage(), ['exception' => $e]);
             }
         }
 
@@ -119,7 +119,7 @@ class ReminderNotifier
                     'category' => Push::CATEGORY_NONE,
                 ]);
             } catch (\Throwable $e) {
-                Log::warning('Morning summary push failed for user '.$userId.': '.$e->getMessage());
+                Log::error('Morning summary push failed for user '.$userId.': '.$e->getMessage(), ['exception' => $e]);
             }
         }
     }
@@ -176,7 +176,7 @@ class ReminderNotifier
                     $this->weeklyEmail($week, $url, (string) ($user['firstname'] ?? ''), $this->dayName($weeklyDay, false), $this->timeForPerson($userId, $weeklyTime))
                 );
             } catch (\Throwable $e) {
-                Log::warning('Weekly summary email failed for user '.$userId.': '.$e->getMessage());
+                Log::error('Weekly summary email failed for user '.$userId.': '.$e->getMessage(), ['exception' => $e]);
             }
         }
 
@@ -193,7 +193,7 @@ class ReminderNotifier
                     'category' => Push::CATEGORY_NONE,
                 ]);
             } catch (\Throwable $e) {
-                Log::warning('Weekly summary push failed for user '.$userId.': '.$e->getMessage());
+                Log::error('Weekly summary push failed for user '.$userId.': '.$e->getMessage(), ['exception' => $e]);
             }
         }
     }

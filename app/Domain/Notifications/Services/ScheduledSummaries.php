@@ -90,8 +90,11 @@ class ScheduledSummaries
      * stale), and no inbox row yet. Then it builds the summary. Building can take a while, so the
      * clock is read again: a summary whose period or window ended meanwhile is dropped. Under the
      * person's lock, the inbox is checked once more and the row written; email and push follow.
-     * A failure is logged and nothing more is sent; the person stays due, so the next scheduled
-     * run queues them again.
+     *
+     * Failures are logged as errors. One before the inbox row is written leaves the person due,
+     * so the next scheduled run queues them again. Once the row exists the summary counts as
+     * sent: it is in their inbox, and an email or push that fails after that is logged and not
+     * retried, because a retry would arrive late (a morning summary in the afternoon) or twice.
      *
      * @param  string  $periodStartUtc  The period the job was queued for.
      * @param  CarbonImmutable|null  $nowUtc  The send time (tests); the real clock when null.
@@ -148,7 +151,7 @@ class ScheduledSummaries
 
             return true;
         } catch (\Throwable $e) {
-            Log::warning($kind->label().' failed for user '.$userId.': '.$e->getMessage());
+            Log::error($kind->label().' failed for user '.$userId.': '.$e->getMessage(), ['exception' => $e]);
 
             return false;
         }
