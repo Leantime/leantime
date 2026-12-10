@@ -55,6 +55,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Tickets extends BaseService
 {
+    /** Length of the tags column (all tags, comma-separated). */
+    private const TAGS_MAX_LENGTH = 255;
+
     use DispatchesEvents;
 
     /**
@@ -4149,7 +4152,8 @@ class Tickets extends BaseService
      * @return array<int, string> The to-do's tags after the change.
      *
      * @throws NotFoundException When the to-do doesn't exist.
-     * @throws ValidationException When neither list has a tag, or a list isn't text.
+     * @throws ValidationException When neither list has a tag, a list isn't text, a tag contains a
+     *                             comma, or the tags would be longer than the column holds.
      *
      * @api
      */
@@ -4185,6 +4189,14 @@ class Tickets extends BaseService
 
             $result = array_values($tags);
             $new = implode(',', $result);
+
+            // The tags column holds 255 characters. Refuse a longer list instead of letting the
+            // database cut it short (MySQL) or fail (PostgreSQL); nothing is written.
+            if (mb_strlen($new) > self::TAGS_MAX_LENGTH) {
+                $message = 'The tags would be longer than '.self::TAGS_MAX_LENGTH.' characters in all. Remove a tag first, or use shorter ones.';
+
+                throw new ValidationException(['add' => [$message]], $message);
+            }
 
             // Unchanged apart from spacing: keep what's stored.
             return $new === implode(',', self::tagNames($stored, 'tags')) ? $stored : $new;

@@ -158,6 +158,21 @@ class TicketTagsTest extends TestCase
         $this->assertSame(0, $this->tagWrites);
     }
 
+    public function test_a_tag_list_longer_than_the_column_is_refused_and_not_written(): void
+    {
+        $service = $this->buildService();
+        $this->storedTags = str_repeat('a', 250);
+
+        try {
+            $service->changeTags(5, add: 'tenletters');
+            $this->fail('Expected the change to be refused.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('255 characters', $e->getMessage());
+        }
+        $this->assertSame(str_repeat('a', 250), $this->storedTags);
+        $this->assertSame(0, $this->tagWrites);
+    }
+
     public function test_tags_of_a_to_do_that_does_not_exist_are_not_changed(): void
     {
         $this->expectException(NotFoundException::class);
