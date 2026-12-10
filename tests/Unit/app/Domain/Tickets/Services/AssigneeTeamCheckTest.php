@@ -279,6 +279,14 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertSame([5], $this->deleted);
     }
 
+    public function test_delete_milestone_on_a_to_do_keeps_the_logged_time_check(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->deleteMilestone(5));
+        $this->assertSame([], $this->deleted);
+    }
+
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void
     {
         $service = $this->buildService();

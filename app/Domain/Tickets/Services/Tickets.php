@@ -5391,7 +5391,11 @@ class Tickets extends BaseService
     }
 
     /**
-     * @return bool|string[]
+     * Delete a milestone, its goal links included. An id that isn't a milestone is deleted
+     * through delete(), with that method's checks.
+     *
+     * @param  int|string  $id  Milestone id.
+     * @return bool|string[] True when deleted, or a notification array when refused.
      *
      * @throws BindingResolutionException
      *
@@ -5405,6 +5409,12 @@ class Tickets extends BaseService
 
         if (! $ticket) {
             return ['msg' => 'notifications.milestone_delete_error', 'type' => 'error'];
+        }
+
+        // Not a milestone: delete it as the to-do it is, so its checks (logged time) and its
+        // events hold here too. delete() routes milestones back here the same way.
+        if (($ticket->type ?? '') !== 'milestone') {
+            return $this->delete($id);
         }
 
         // Editor+ in the milestone's project AND access to it (was access-only, no role gate).
