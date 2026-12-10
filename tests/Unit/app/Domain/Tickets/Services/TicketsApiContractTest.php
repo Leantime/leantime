@@ -550,6 +550,45 @@ class TicketsApiContractTest extends TestCase
         $this->assertTrue(end($all['items'])['blocked']);
     }
 
+    /**
+     * Review follow-ups: every candidate is read (no cap), the assignee filter means the assignee,
+     * a translated default "Blocked" still goes last, and within a focused milestone priority
+     * decides, not whether a to-do is already in progress.
+     */
+    public function test_next_work_groups_assignee_and_translated_blocked(): void
+    {
+        $row = fn (int $id, array $fields = []): array => $fields + [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => 9, 'projectName' => 'Site', 'status' => 3, 'type' => 'task',
+            'milestoneid' => 50, 'milestoneHeadline' => 'Launch', 'priority' => '', 'storypoints' => '', 'dateToFinish' => null,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $limits = [];
+        $service = $this->service([
+            'getAllBySearchCriteria' => function ($searchCriteria, $sort = 'standard', $limit = null) use (&$limits, $row) {
+                $limits[] = $limit;
+
+                return ($searchCriteria['type'] ?? '') === 'milestone'
+                    ? [$row(50, ['type' => 'milestone', 'status' => 4])]
+                    : [
+                        $row(1, ['status' => 4, 'priority' => '5']),
+                        $row(2, ['priority' => '1']),
+                        $row(3, ['status' => 1, 'priority' => '1']),
+                        $row(4, ['priority' => '1', 'editorId' => '8']),
+                    ];
+            },
+            // Default labels come back translated, like the repository does for default statuses.
+            'getStateLabels' => fn () => $this->seedLabels() + [1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
+        ]);
+        $translated = new \ReflectionProperty($service, 'language');
+        $translated->setValue($service, $this->make(LanguageCore::class, ['__' => fn ($key) => $key === 'status.blocked' ? 'Blocked' : $key]));
+
+        $next = $service->getNextWork(projectId: 9, userId: 7);
+
+        $this->assertSame([null, null], $limits, 'no cap before filtering and ordering');
+        $this->assertSame([2, 1, 3], array_column($next['items'], 'id'), 'Critical new before Lowest in progress in the same milestone; blocked last; #4 is assigned to someone else');
+        $this->assertTrue($next['items'][2]['blocked']);
+    }
+
     public function test_status_summary_authorizes_an_explicit_project(): void
     {
         $denying = $this->make(PermissionService::class, [

@@ -58,11 +58,6 @@ class Tickets extends BaseService
     use DispatchesEvents;
 
     /**
-     * How many open to-dos getNextWork() looks at before ordering them.
-     */
-    private const NEXT_WORK_SCAN_LIMIT = 500;
-
-    /**
      * Request-scoped memo for getAllStatusLabelsByUserId(), keyed by "userId|currentProject".
      *
      * @var array<string, array>
@@ -628,11 +623,12 @@ class Tickets extends BaseService
      * is still ahead are left out. To-dos in the default "Blocked" status go last.
      *
      * Results stay limited to projects the caller can access (the search behind it scopes them).
+     * Every open to-do in scope is read before filtering and ordering, so the total is exact.
      *
      * @param  int|null  $projectId  Limit to one project; null for every project the caller can access.
      * @param  string|null  $tag  Only to-dos with this tag (one tag, or several comma-separated: any of them),
      *                            matched as a whole tag, ignoring case. An agent's tag is its queue.
-     * @param  int|null  $userId  Only to-dos assigned to this user; 0 for the caller.
+     * @param  int|null  $userId  Only to-dos assigned to this user (the assignee, not collaborators); 0 for the caller.
      * @param  int  $limit  How many to return (1-50, default 10).
      * @return array{items: array<int, array<string, mixed>>, total: int}
      *
@@ -652,9 +648,10 @@ class Tickets extends BaseService
         $limit = max(1, min(50, $limit));
         $scope = $projectId !== null ? ['currentProject' => $projectId] : [];
 
-        // Which milestones are in progress, whoever they are assigned to.
+        // Which milestones are in progress, whoever they are assigned to. Every candidate is read
+        // before filtering and ordering, so nothing older drops out and the total is exact.
         $milestonesInProgress = [];
-        foreach ($this->getAll($scope + ['type' => 'milestone', 'statusType' => 'INPROGRESS'], self::NEXT_WORK_SCAN_LIMIT) ?: [] as $milestone) {
+        foreach ($this->getAll($scope + ['type' => 'milestone', 'statusType' => 'INPROGRESS']) ?: [] as $milestone) {
             $milestonesInProgress[(int) $milestone['id']] = true;
         }
 
@@ -668,7 +665,14 @@ class Tickets extends BaseService
         $labels = [];
         $work = [];
 
-        foreach ($this->getAll($criteria, self::NEXT_WORK_SCAN_LIMIT) ?: [] as $row) {
+        $blockedNames = ['status.blocked', $this->language->__('status.blocked')];
+
+        foreach ($this->getAll($criteria) ?: [] as $row) {
+            // The users filter also matches collaborators; this filter means the assignee.
+            if ($userId !== null && (string) ($row['editorId'] ?? '') !== $criteria['users']) {
+                continue;
+            }
+
             $rowProjectId = (int) $row['projectId'];
             $labels[$rowProjectId] ??= $this->ticketRepository->getStateLabels($rowProjectId);
             $label = $labels[$rowProjectId][(int) $row['status']] ?? [];
@@ -692,7 +696,8 @@ class Tickets extends BaseService
                 'projectName' => (string) ($row['projectName'] ?? ''),
                 'status' => $this->language->__((string) ($label['name'] ?? '')),
                 'statusType' => $statusType,
-                'blocked' => ($label['name'] ?? '') === 'status.blocked',
+                // Default status labels come back translated ("Blocked"); custom ones keep their name.
+                'blocked' => in_array($label['name'] ?? '', $blockedNames, true),
                 'milestone' => $milestoneId > 0 ? [
                     'id' => $milestoneId,
                     'headline' => (string) ($row['milestoneHeadline'] ?? ''),
@@ -718,20 +723,23 @@ class Tickets extends BaseService
     }
 
     /**
-     * The sort key of one getNextWork() item: blocked last, then to-dos in a milestone that is in
-     * progress, then to-dos in progress, then priority, effort, due date and id.
+     * The sort key of one getNextWork() item: its group (in a milestone that is in progress, in
+     * progress, the rest, blocked), then priority, effort, due date and id within the group.
      *
      * @param  array<string, mixed>  $item  A getNextWork() item.
      * @return array<int, int|float>
      */
     private static function nextWorkRank(array $item): array
     {
-        $inActiveMilestone = $item['milestone'] !== null && $item['milestone']['inProgress'];
+        $group = match (true) {
+            $item['blocked'] => 3,
+            $item['milestone'] !== null && $item['milestone']['inProgress'] => 0,
+            $item['statusType'] === 'INPROGRESS' => 1,
+            default => 2,
+        };
 
         return [
-            $item['blocked'] ? 1 : 0,
-            $inActiveMilestone ? 0 : 1,
-            $item['statusType'] === 'INPROGRESS' ? 0 : 1,
+            $group,
             $item['priority'] ?? 6,
             $item['effort'] ?? PHP_INT_MAX,
             $item['dueDate'] !== null ? strtotime($item['dueDate']) : PHP_INT_MAX,
