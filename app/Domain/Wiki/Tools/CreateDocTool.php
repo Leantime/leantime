@@ -7,6 +7,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Services\Wiki;
@@ -14,7 +16,9 @@ use Leantime\Domain\Wiki\Services\Wiki;
 /**
  * Creates a doc in a project's notebook. Wraps Wiki::createArticle().
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class CreateDocTool extends Tool
 {
     public function __construct(

@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Wiki\Services\Wiki;
 
@@ -14,7 +16,9 @@ use Leantime\Domain\Wiki\Services\Wiki;
  * Lists a project's docs: each notebook with its docs. Wraps Wiki::getAllProjectWikis() and
  * Wiki::getAllWikiHeadlines().
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetDocsTool extends Tool
 {
     public function __construct(
