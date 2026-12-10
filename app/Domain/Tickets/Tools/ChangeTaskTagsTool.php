@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -87,7 +88,8 @@ class ChangeTaskTagsTool extends Tool
                 continue;
             }
 
-            $lines[] = "- #{$id}: ".($tags === [] ? 'no tags' : implode(', ', $tags));
+            // Tags are text people typed, so they're cleaned like every other value shown to the model.
+            $lines[] = "- #{$id}: ".($tags === [] ? 'no tags' : Str::sanitizeForLLM(implode(', ', $tags)));
         }
 
         $text = "Tags after the change:\n".implode("\n", $lines);

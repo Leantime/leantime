@@ -482,7 +482,21 @@ class Comments extends BaseService
             throw new ValidationException(['father' => [$message]], $message);
         }
 
-        return (int) $parent['commentParent'] > 0 ? (int) $parent['commentParent'] : $parentId;
+        $rootId = (int) $parent['commentParent'];
+        if ($rootId <= 0) {
+            return $parentId;
+        }
+
+        // Older writes accepted any parent id, so check the thread's first comment too: it must be a
+        // top-level comment on the same entity, or the reply would show up in another entity's thread.
+        $root = $this->commentRepository->getComment($rootId);
+        if (! $root || (int) $root['commentParent'] > 0 || (string) $root['module'] !== $module || (int) $root['moduleId'] !== $entityId) {
+            $message = "Comment #{$parentId} belongs to a thread that isn't on this {$module}, so the reply can't be added to it. Add a new comment instead.";
+
+            throw new ValidationException(['father' => [$message]], $message);
+        }
+
+        return $rootId;
     }
 
     /**

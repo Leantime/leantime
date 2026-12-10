@@ -4174,7 +4174,7 @@ class Tickets extends BaseService
         $removeKeys = array_map('mb_strtolower', $toRemove);
         $result = [];
 
-        $changed = $this->ticketRepository->changeTicketTags($id, function (string $stored) use ($toAdd, $removeKeys, &$result): string {
+        $changed = $this->ticketRepository->changeTicketTags($id, (int) $ticket->projectId, function (string $stored) use ($toAdd, $removeKeys, &$result): string {
             $tags = [];
             foreach (array_merge(self::tagNames($stored, 'tags'), $toAdd) as $tag) {
                 $key = mb_strtolower($tag);
@@ -4221,6 +4221,13 @@ class Tickets extends BaseService
             $tags = explode(',', $tags);
         } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
             $message = "{$field} must be a comma-separated string or a list of tags.";
+
+            throw new ValidationException([$field => [$message]], $message);
+        }
+
+        // Tags are stored comma-separated, so a tag can't contain a comma.
+        if (array_filter($tags, fn (string $tag): bool => str_contains($tag, ',')) !== []) {
+            $message = "A tag in {$field} contains a comma. Send each tag as its own list item, without commas.";
 
             throw new ValidationException([$field => [$message]], $message);
         }

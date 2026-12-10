@@ -77,7 +77,8 @@ class AddCommentTool extends Tool
 
         $values = [
             'text' => $arguments['text'],
-            'father' => (int) ($arguments['parentId'] ?? 0),
+            // Passed as given, so the service can refuse a parent id that isn't a number.
+            'father' => $arguments['parentId'] ?? 0,
             'status' => ($arguments['status'] ?? ''),
         ];
 

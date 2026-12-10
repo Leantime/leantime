@@ -2104,15 +2104,18 @@ class Tickets
      * moment isn't lost.
      *
      * @param  int  $id  To-do id
+     * @param  int  $projectId  The project the caller was authorized for; a to-do moved out of it
+     *                          in the meantime counts as not found
      * @param  callable(string): string  $change  Gets the stored tags (comma-separated), returns the new ones
      * @return bool|null True when new tags were written, false when $change returned the stored
-     *                   tags, null when the to-do doesn't exist
+     *                   tags, null when the to-do doesn't exist (in that project)
      */
-    public function changeTicketTags(int $id, callable $change): ?bool
+    public function changeTicketTags(int $id, int $projectId, callable $change): ?bool
     {
-        return $this->connection->transaction(function () use ($id, $change): ?bool {
+        return $this->connection->transaction(function () use ($id, $projectId, $change): ?bool {
             $row = $this->connection->table('zp_tickets')
                 ->where('id', $id)
+                ->where('projectId', $projectId)
                 ->lockForUpdate()
                 ->first(['tags']);
 

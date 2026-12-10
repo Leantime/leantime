@@ -51,6 +51,23 @@ class CommentThreadToolsTest extends TestCase
         $this->assertStringNotContainsString('Replies to comment #9', $text);
     }
 
+    public function test_replies_to_a_deleted_comment_also_run_oldest_first(): void
+    {
+        $comments = $this->make(Comments::class, [
+            'getComments' => fn () => [
+                $this->comment(22, 20, 'Later reply', '2026-12-09 12:00:00'),
+                $this->comment(21, 20, 'Earlier reply', '2026-12-09 11:00:00'),
+                $this->comment(9, 0, 'Kickoff notes', '2026-12-08 09:00:00'),
+            ],
+        ]);
+
+        $text = (string) (new GetCommentsTool($comments))
+            ->handle(new Request(['module' => 'ticket', 'entityId' => 5]))->content();
+
+        $this->assertStringContainsString('### Replies to deleted comment #20', $text);
+        $this->assertLessThan(strpos($text, 'Later reply'), strpos($text, 'Earlier reply'));
+    }
+
     public function test_add_comment_replies_in_a_thread_and_returns_the_new_id(): void
     {
         $sent = null;
@@ -73,6 +90,10 @@ class CommentThreadToolsTest extends TestCase
             ->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'text' => 'New topic']));
         $this->assertSame(0, $sent['father']);
         $this->assertSame('Comment #321 is added to ticket #5.', (string) $result->content());
+
+        (new AddCommentTool($comments))
+            ->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'text' => 'Hi', 'parentId' => 'abc']));
+        $this->assertSame('abc', $sent['father'], 'the service, not the tool, decides an id that is not a number');
     }
 
     public function test_a_reply_the_service_refuses_is_a_tool_error(): void

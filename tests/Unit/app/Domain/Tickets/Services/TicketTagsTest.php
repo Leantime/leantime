@@ -147,7 +147,7 @@ class TicketTagsTest extends TestCase
     {
         $service = $this->buildService();
 
-        foreach ([[[], []], ['  ,', null], [[1, 2], []], [['ok'], 42]] as [$add, $remove]) {
+        foreach ([[[], []], ['  ,', null], [[1, 2], []], [['ok'], 42], [['alpha,beta'], []], [[], ['a,b']]] as [$add, $remove]) {
             try {
                 $service->changeTags(5, $add, $remove);
                 $this->fail('Expected the change to be refused.');
@@ -178,7 +178,9 @@ class TicketTagsTest extends TestCase
     private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], bool $ticketExists = true): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
-            'changeTicketTags' => function ($id, callable $change) {
+            'changeTicketTags' => function ($id, $projectId, callable $change) {
+                // The lock is taken on the to-do in the project the caller was authorized for.
+                $this->assertSame(7, $projectId);
                 $new = $change($this->storedTags);
                 if ($new === $this->storedTags) {
                     return false;

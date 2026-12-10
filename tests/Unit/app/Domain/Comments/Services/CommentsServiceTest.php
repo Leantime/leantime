@@ -868,6 +868,9 @@ class CommentsServiceTest extends TestCase
                 41 => ['id' => 41, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 40],
                 50 => ['id' => 50, 'module' => 'ticket', 'moduleId' => 2, 'commentParent' => 0],
                 60 => ['id' => 60, 'module' => 'idea', 'moduleId' => 1, 'commentParent' => 0],
+                // Older rows whose thread starts elsewhere: on another to-do, or under another reply.
+                42 => ['id' => 42, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 50],
+                43 => ['id' => 43, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 41],
                 default => false,
             },
             'addComment' => function ($mapper) use (&$parents) {
@@ -890,6 +893,14 @@ class CommentsServiceTest extends TestCase
                 $this->fail("Expected parent {$wrongParent} to be refused.");
             } catch (\Leantime\Core\Exceptions\ValidationException $e) {
                 $this->assertStringContainsString("isn't a comment on this ticket", $e->getMessage());
+            }
+        }
+        foreach ([42, 43] as $legacyReply) {
+            try {
+                $service->addComment(['text' => 'misplaced', 'father' => $legacyReply], 'ticket', 1);
+                $this->fail("Expected reply {$legacyReply} to be refused: its thread isn't a top-level comment on this to-do.");
+            } catch (\Leantime\Core\Exceptions\ValidationException $e) {
+                $this->assertStringContainsString("belongs to a thread that isn't on this ticket", $e->getMessage());
             }
         }
         $this->assertCount(3, $parents, 'nothing is written for a misplaced reply');

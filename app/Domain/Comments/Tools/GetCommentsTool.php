@@ -98,7 +98,7 @@ class GetCommentsTool extends Tool
 
             $answers = $replies[(int) $comment['id']] ?? [];
             unset($replies[(int) $comment['id']]);
-            usort($answers, fn (array $a, array $b): int => strcmp((string) $a['date'], (string) $b['date']) ?: ((int) $a['id'] <=> (int) $b['id']));
+            usort($answers, self::oldestFirst(...));
             if ($answers !== []) {
                 $response .= '### Replies to comment #'.$comment['id']."\n";
                 foreach ($answers as $reply) {
@@ -110,12 +110,24 @@ class GetCommentsTool extends Tool
         // Replies whose first comment was deleted still belong to the discussion.
         foreach ($replies as $parentId => $orphans) {
             $response .= "### Replies to deleted comment #{$parentId}\n";
+            usort($orphans, self::oldestFirst(...));
             foreach ($orphans as $reply) {
                 $response .= Str::toMarkdown($this->commentFields($reply))."\n";
             }
         }
 
         return Response::text($response);
+    }
+
+    /**
+     * Sorts replies oldest first, by date and then id.
+     *
+     * @param  array<string, mixed>  $a  A comment row.
+     * @param  array<string, mixed>  $b  A comment row.
+     */
+    private static function oldestFirst(array $a, array $b): int
+    {
+        return strcmp((string) $a['date'], (string) $b['date']) ?: ((int) $a['id'] <=> (int) $b['id']);
     }
 
     /**
