@@ -5,7 +5,7 @@
 
     Props:
       tone   string  'default' | 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'muted'.
-      label  string  Optional accessible name when the dot stands alone (also its tooltip).
+      label  string  Optional accessible name when the dot stands alone (also its tooltip, Leantime's styled one).
       colorClass string  A to-do status colour class from the project's status labels ('label-info',
                        'label-purple', …), so the dot matches the status pill. Used instead of `tone`.
       priority   int|string  A to-do priority, 1 (Critical) to 5 (Lowest): the dot takes core's priority
@@ -38,4 +38,4 @@
 @endphp
 
 <span {{ $attributes->class(['lt-status-dot', $colorClass ?? 'lt-badge--' . $tone]) }}
-    @if ($label) role="img" aria-label="{{ $label }}" title="{{ $label }}" @else aria-hidden="true" @endif></span>
+    @if ($label) role="img" aria-label="{{ $label }}" data-tippy-content="{{ $label }}" @else aria-hidden="true" @endif></span>
