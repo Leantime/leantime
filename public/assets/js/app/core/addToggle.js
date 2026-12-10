@@ -11,6 +11,10 @@
  *   panel   [data-lt-add-panel]#id, `hidden` while closed.
  *   focus   the panel's [data-lt-add-focus], else its first text field.
  *
+ * Hover scopes: a reveal="hover" toggle shows while you point at its [data-lt-add-scope] area. Areas
+ * with the same non-empty value count as one (a kanban column's header and its body are separate
+ * elements): pointing at any of them marks all of them .lt-add-scope--hover.
+ *
  * Keyboard: the toggles are links with role="button", so Space activates them too (Enter already
  * does); Escape in an open panel closes and clears it.
  *
@@ -83,6 +87,36 @@ leantime.addToggle = (function () {
     function close(panel, options) {
         set(panel, false, options);
     }
+
+    var hovered = [];
+
+    function scopesOf(element) {
+        var scope = element && element.closest ? element.closest('[data-lt-add-scope]') : null;
+        if (!scope) {
+            return [];
+        }
+        var key = scope.getAttribute('data-lt-add-scope');
+        return key ? Array.prototype.slice.call(document.querySelectorAll('[data-lt-add-scope="' + CSS.escape(key) + '"]')) : [scope];
+    }
+
+    function setHovered(scopes) {
+        if (scopes.length === hovered.length && scopes.every(function (s, i) { return s === hovered[i]; })) {
+            return;
+        }
+        hovered.forEach(function (s) { s.classList.remove('lt-add-scope--hover'); });
+        scopes.forEach(function (s) { s.classList.add('lt-add-scope--hover'); });
+        hovered = scopes;
+    }
+
+    document.addEventListener('mouseover', function (e) {
+        setHovered(scopesOf(e.target));
+    });
+
+    document.addEventListener('mouseout', function (e) {
+        if (!e.relatedTarget) {
+            setHovered([]);
+        }
+    });
 
     // Pressing an open icon toggle keeps focus in its panel (Safari doesn't focus links on
     // click), so the click closes the panel instead of a click-outside closing it first.

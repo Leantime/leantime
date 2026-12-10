@@ -24,7 +24,7 @@ $hasError = $isActive && !empty($reopenState['error']);
     </div>
 @endif
 
-<x-global::actions.add-panel :id="$panelId" :open="$isActive" class="quickaddContainer tw-mb-s" data-status="{{ $statusId }}" data-swimlane="{{ $swimlaneKey ?? '' }}">
+<x-global::actions.add-panel :id="$panelId" :open="$isActive" class="quickaddContainer" data-status="{{ $statusId }}" data-swimlane="{{ $swimlaneKey ?? '' }}">
     <form method="post"
           class="quickAddForm"
           id="quickadd-form-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"

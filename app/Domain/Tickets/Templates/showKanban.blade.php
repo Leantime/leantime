@@ -40,7 +40,7 @@
 
     @include('tickets::submodules.ticketBoardTabs')
 
-    <x-global::layout.content-box class="kanban-board-wrapper" :data-lt-add-scope="$headerAdds ? true : null">
+    <x-global::layout.content-box class="kanban-board-wrapper">
 
         {{-- Board actions (New / Filter / Group By) moved into the nav bar
              (ticketBoardTabs) so there's no separate toolbar row here. --}}
@@ -75,7 +75,9 @@
             z-index: 9;
             ">
         @foreach ($allKanbanColumns as $key => $statusRow)
-            <div class="column">
+            {{-- Ungrouped: the header and the column below it are one hover scope, so pointing at a
+                 column shows that column's "+" only. --}}
+            <div class="column" @if ($headerAdds) data-lt-add-scope="status-{{ $key }}" @endif>
                 <x-global::elements.board-column-header :count="0" :statusClass="$statusRow['class']">
                     @if ($canEditColumns || $headerAdds)
                         <x-slot:actions>
@@ -164,7 +166,7 @@
                             @endphp
 
                             @foreach ($allKanbanColumns as $key => $statusRow)
-                            <div class="column" @if ($isGroupByActive) data-lt-add-scope @endif>
+                            <div class="column" data-lt-add-scope="{{ $isGroupByActive ? '' : 'status-'.$key }}">
                                 <div class="contentInner status_{{ $key }} {{ isset($emptyColumns[$key]) ? 'empty-column' : '' }}"
                                      data-empty-text="{{ isset($emptyColumns[$key]) ? 'Empty' : '' }}"
                                      aria-label="{{ isset($emptyColumns[$key]) ? __('label.empty_column') : sprintf(__('label.column_items'), $statusRow['name']) }}"

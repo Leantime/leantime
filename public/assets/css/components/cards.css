@@ -611,6 +611,8 @@ dl.lt-details--inline {
 
 .lt-add-panel {
     animation: lt-add-panel-in 0.2s ease;
+    /* The same gap as between cards, so an open form sits apart from the first item. */
+    margin-bottom: 10px;
 }
 
 @keyframes lt-add-panel-in {
@@ -624,8 +626,9 @@ dl.lt-details--inline {
     }
 }
 
-/* reveal="hover": shown while you point at the nearest [data-lt-add-scope] (a column, a day, a
-   board), while it has focus or its panel is open. Always shown on touch screens. */
+/* reveal="hover": shown while you point at its [data-lt-add-scope] area (a column, a day; areas
+   sharing a value count as one, marked .lt-add-scope--hover by core/addToggle.js), while it has
+   focus or its panel is open. Always shown on touch screens. */
 @media (hover: hover) {
     .lt-add-toggle--reveal {
         opacity: 0;
@@ -633,6 +636,7 @@ dl.lt-details--inline {
     }
 
     [data-lt-add-scope]:hover .lt-add-toggle--reveal,
+    .lt-add-scope--hover .lt-add-toggle--reveal,
     .lt-add-toggle--reveal:focus-visible,
     .lt-add-toggle--reveal[aria-expanded="true"] {
         opacity: 1;
@@ -641,6 +645,12 @@ dl.lt-details--inline {
 
 /* The icon "+" is as quiet as the ⋮ beside it: no button chrome, a faint tint when you point at
    it, accent while its panel is open. */
+body .btn.lt-add-toggle--icon,
+body .btn.lt-add-toggle--icon:hover,
+body .btn.lt-add-toggle--icon:focus {
+    text-decoration: none;
+}
+
 body .btn.lt-add-toggle--icon {
     background: transparent;
     border-color: transparent;
@@ -656,9 +666,12 @@ body .btn.lt-add-toggle--icon[aria-expanded="true"] {
 }
 
 /* In a board column's title bar, floated right with the column's ⋮ (which comes first, so it
-   stays rightmost). */
+   stays rightmost), centred on the title's line: the 24px button overhangs the 17px line by the
+   same amount above and below, without making the bar taller. */
 .board-column-header .lt-add-toggle {
     float: right;
+    margin-top: -4px;
+    margin-bottom: -4px;
 }
 
 /* Grouped To-Do kanban: the "+" of a swimlane's column, at its top right. */

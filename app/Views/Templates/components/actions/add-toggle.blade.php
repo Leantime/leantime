@@ -3,7 +3,7 @@
     'href' => null,         // opens a dialog or page instead of a panel (e.g. "#/ideas/ideaDialog")
     'label' => null,        // what it adds; default "Add To-Do"
     'variant' => 'inline',  // inline: "+ Add To-Do" text link | icon: a small "+" (label as tooltip)
-    'reveal' => 'always',   // always | hover: shows while you point at the nearest [data-lt-add-scope]
+    'reveal' => 'always',   // always | hover: shows while you point at its [data-lt-add-scope] area
     'expanded' => false,    // its panel is open on load (a form re-shown after a failed save)
 ])
 
@@ -24,8 +24,11 @@
       With href, either variant is a link to a dialog or page instead (no panel).
 
     reveal="hover": the control shows while you point at the nearest ancestor with
-    data-lt-add-scope (a column, a day, a board), has focus or its panel is open; on touch
-    screens it's always there. Put data-lt-add-scope on the area that should reveal it.
+    data-lt-add-scope (a column, a day), has focus or its panel is open; on touch screens it's
+    always there. Put data-lt-add-scope on the area that should reveal it. Areas that share a
+    value are one area: data-lt-add-scope="status-3" on a column's header and on the column
+    below it (when they're separate elements, as on the kanban) shows the header's "+" while you
+    point at either.
 
     Behaviour (core/addToggle.js): click toggles the panel and focuses its first field (or
     [data-lt-add-focus]); Escape in the panel closes and clears it; a click outside closes it
