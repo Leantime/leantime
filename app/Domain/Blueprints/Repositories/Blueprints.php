@@ -300,8 +300,10 @@ class Blueprints extends Repository
                 return null;
             }
 
-            $current = $row->{$field};
-            $new = $change($current === null ? null : (string) $current);
+            // Compare with the same value $change was given: numeric columns can come back as
+            // integers, and an unchanged value must not be written again.
+            $current = $row->{$field} === null ? null : (string) $row->{$field};
+            $new = $change($current);
             if ($new === $current) {
                 return false;
             }

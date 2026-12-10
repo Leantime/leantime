@@ -672,6 +672,29 @@ class BlueprintsServiceTest extends TestCase
         $this->assertFalse($service->changeCanvasItemField(6, 'data', fn (?string $data) => '[]', 'whiteboardscanvas'), 'An item deleted meanwhile is reported, not silently created');
     }
 
+    public function test_change_canvas_item_field_writes_nothing_when_a_number_column_is_unchanged(): void
+    {
+        // SQLite, like some MySQL drivers, returns integer columns as ints; $change gets strings.
+        $connection = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL)');
+        $connection->table('zp_canvas_items')->insert([['id' => 5, 'sortindex' => 7], ['id' => 6, 'sortindex' => null]]);
+        $db = $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn () => $connection]);
+        $repo = new BlueprintsRepository($db, $this->make(\Leantime\Domain\Tickets\Repositories\Tickets::class), $this->make(\Leantime\Core\Db\DatabaseHelper::class));
+
+        $seen = [];
+        $keep = function (?string $value) use (&$seen): ?string {
+            $seen[] = $value;
+
+            return $value;
+        };
+
+        $this->assertFalse($repo->changeCanvasItemField(5, 'sortindex', $keep), 'an unchanged number is not written again');
+        $this->assertFalse($repo->changeCanvasItemField(6, 'sortindex', $keep), 'NULL stays NULL');
+        $this->assertSame(['7', null], $seen);
+        $this->assertTrue($repo->changeCanvasItemField(5, 'sortindex', fn (?string $value) => '8'));
+        $this->assertSame(8, (int) $connection->table('zp_canvas_items')->where('id', 5)->value('sortindex'));
+    }
+
     public function test_change_canvas_item_field_refuses_columns_outside_the_allowlist(): void
     {
         $repo = $this->make(BlueprintsRepository::class);
