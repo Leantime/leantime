@@ -7,13 +7,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Language;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Deletes a to-do for good. Wraps Tickets::delete(), which refuses a to-do with logged time.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(true)]
+#[IsOpenWorld(false)]
 class DeleteTaskTool extends Tool
 {
     public function __construct(
