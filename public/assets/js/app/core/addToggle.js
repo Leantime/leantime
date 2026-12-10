@@ -11,6 +11,9 @@
  *   panel   [data-lt-add-panel]#id, `hidden` while closed.
  *   focus   the panel's [data-lt-add-focus], else its first text field.
  *
+ * Keyboard: the toggles are links with role="button", so Space activates them too (Enter already
+ * does); Escape in an open panel closes and clears it.
+ *
  * Events (bubble from the panel): lt:add:opened, lt:add:closed — detail { panel, toggle }.
  */
 leantime.addToggle = (function () {
@@ -33,7 +36,8 @@ leantime.addToggle = (function () {
      * @param {HTMLElement} panel
      * @param {boolean} open
      * @param {{returnFocus?: boolean, clear?: boolean}} [options] returnFocus: back to the toggle
-     *        on close; clear: reset the panel's forms on close.
+     *        on close; clear: empty the panel's text fields on close (not form.reset(), which
+     *        would bring back a value the server rendered, e.g. a headline whose save failed).
      */
     function set(panel, open, options) {
         options = options || {};
@@ -59,7 +63,7 @@ leantime.addToggle = (function () {
             }
         } else {
             if (options.clear) {
-                panel.querySelectorAll('form').forEach(function (form) { form.reset(); });
+                panel.querySelectorAll(TEXT_FIELDS).forEach(function (field) { field.value = ''; });
             }
             if (options.returnFocus && toggle) {
                 toggle.focus();
@@ -91,25 +95,33 @@ leantime.addToggle = (function () {
 
     document.addEventListener('click', function (e) {
         var toggle = e.target.closest && e.target.closest('[data-lt-add-toggle]');
-        if (toggle) {
-            e.preventDefault();
-            var panel = document.getElementById(toggle.getAttribute('aria-controls'));
-            if (panel) {
-                set(panel, panel.hidden, { returnFocus: true });
-            }
-            return;
-        }
+        var ownPanel = toggle ? document.getElementById(toggle.getAttribute('aria-controls')) : null;
 
-        // A click outside an open panel closes it when nothing was typed. (What happens to typed
-        // text is the page's call: the kanban saves it.)
+        // A click outside an open panel (including on another panel's toggle) closes it when
+        // nothing was typed. (What happens to typed text is the page's call: the kanban saves it.)
         document.querySelectorAll('[data-lt-add-panel]:not([hidden])').forEach(function (panel) {
-            if (!panel.contains(e.target) && !hasText(panel)) {
+            if (panel !== ownPanel && !panel.contains(e.target) && !hasText(panel)) {
                 close(panel);
             }
         });
+
+        if (toggle) {
+            e.preventDefault();
+            if (ownPanel) {
+                set(ownPanel, ownPanel.hidden, { returnFocus: true });
+            }
+        }
     });
 
     document.addEventListener('keydown', function (e) {
+        if (e.key === ' ' || e.key === 'Spacebar') {
+            var toggle = e.target.closest && e.target.closest('[data-lt-add-toggle]');
+            if (toggle) {
+                e.preventDefault();
+                toggle.click();
+            }
+            return;
+        }
         if (e.key !== 'Escape') {
             return;
         }

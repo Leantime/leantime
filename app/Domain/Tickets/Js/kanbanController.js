@@ -45,6 +45,13 @@ leantime.kanbanController = (function () {
      * core/addToggle.js.)
      */
     var initClickOutsideSave = function() {
+        // A cancelled form drops the error of a failed save, so it doesn't show on the next open.
+        document.addEventListener('lt:add:closed', function(e) {
+            var panel = e.detail.panel;
+            panel.querySelectorAll('.error-message').forEach(function(message) { message.remove(); });
+            panel.querySelectorAll('.quickAddInput.error').forEach(function(input) { input.classList.remove('error'); });
+        });
+
         document.addEventListener('click', function(e) {
             document.querySelectorAll('[data-lt-add-panel]:not([hidden]) [data-quickadd-form]').forEach(function(form) {
                 var panel = form.closest('[data-lt-add-panel]');

@@ -603,7 +603,9 @@ dl.lt-details--inline {
 /* actions.add-toggle + actions.add-panel (core/addToggle.js) — the "add one here" control of a
    list or board column, and the form it opens at the top of the list. A closed panel takes no
    room, so a list starts right under its header. */
-[data-lt-add-panel][hidden] {
+[data-lt-add-panel][hidden],
+[data-lt-add-toggle][hidden] {
+    /* Beats display rules on the toggle's own classes (.quickAddLink is display: block). */
     display: none;
 }
 
