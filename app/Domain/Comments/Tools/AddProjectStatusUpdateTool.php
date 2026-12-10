@@ -17,7 +17,7 @@ use Leantime\Domain\Projects\Services\Projects;
  */
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class AddProjectStatusUpdateTool extends Tool
 {
     public function __construct(

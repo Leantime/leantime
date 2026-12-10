@@ -18,7 +18,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
  */
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class BreakdownTaskTool extends Tool
 {
     public function __construct(

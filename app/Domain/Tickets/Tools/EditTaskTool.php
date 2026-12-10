@@ -19,7 +19,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
 #[IsIdempotent]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class EditTaskTool extends Tool
 {
     public function __construct(
