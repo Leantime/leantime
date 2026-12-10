@@ -24,17 +24,15 @@ leantime.kanbanController = (function () {
             // Enter: Save and close
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                form.dataset.submitting = 'true';
                 stayOpenInput.value = '0';
-                form.submit();
+                form.requestSubmit();
             }
 
             // Shift+Enter: Save and stay open
             if (e.key === 'Enter' && e.shiftKey) {
                 e.preventDefault();
-                form.dataset.submitting = 'true';
                 stayOpenInput.value = '1';
-                form.submit();
+                form.requestSubmit();
             }
 
         });
@@ -45,9 +43,18 @@ leantime.kanbanController = (function () {
      * core/addToggle.js.)
      */
     var initClickOutsideSave = function() {
+        // requestSubmit() and the Save button go through the browser's checks (the program board's
+        // required project); a form only counts as submitting once it really submits.
+        document.addEventListener('submit', function(e) {
+            if (e.target.matches && e.target.matches('[data-quickadd-form]')) {
+                e.target.dataset.submitting = 'true';
+            }
+        });
+
         // A cancelled form drops the error of a failed save, so it doesn't show on the next open.
         document.addEventListener('lt:add:closed', function(e) {
             var panel = e.detail.panel;
+            panel.querySelectorAll('[data-quickadd-form]').forEach(function(form) { form.dataset.submitting = 'false'; });
             panel.querySelectorAll('.error-message').forEach(function(message) { message.remove(); });
             panel.querySelectorAll('.quickAddInput.error').forEach(function(input) { input.classList.remove('error'); });
         });
@@ -64,8 +71,7 @@ leantime.kanbanController = (function () {
                 }
 
                 form.querySelector('[data-stay-open-input]').value = '0';
-                form.dataset.submitting = 'true';
-                form.submit();
+                form.requestSubmit();
             });
         });
     };
