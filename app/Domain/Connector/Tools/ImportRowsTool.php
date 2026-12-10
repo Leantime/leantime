@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
  */
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class ImportRowsTool extends Tool
 {
     use ImportToolSupport;
