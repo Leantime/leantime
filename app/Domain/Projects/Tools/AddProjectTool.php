@@ -7,6 +7,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -31,7 +32,7 @@ class AddProjectTool extends Tool
                 ->description('Name of the project.')
                 ->required(),
             'clientId' => $schema->integer()
-                ->description('ID of the client for this project. Leave it out to use the organization\'s own (system) client.'),
+                ->description('ID of an existing client for this project. Never guess it: an ID no client has is refused. Leave it out to use the organization\'s own (system) client.'),
             'details' => $schema->string()
                 ->description('Project description.'),
             'start' => $schema->string()
@@ -85,7 +86,12 @@ class AddProjectTool extends Tool
             $values['parent'] = $parent;
         }
 
-        $projectId = $this->projectService->addProject($values);
+        // A client id no client has is refused with a message the assistant can act on.
+        try {
+            $projectId = $this->projectService->addProject($values);
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if ($projectId) {
             return Response::text("Project created successfully with ID: $projectId");

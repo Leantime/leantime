@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Projects\Tools;
 
 use Laravel\Mcp\Request;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\AddProjectTool;
@@ -35,5 +36,20 @@ class AddProjectToolTest extends TestCase
         $this->assertFalse($response->isError());
         $this->assertSame(0, $sent[0]['clientId']);
         $this->assertStringContainsString('ask the person whether the project is for a client', $tool->description());
+    }
+
+    public function test_a_client_id_no_client_has_comes_back_as_the_services_message(): void
+    {
+        $tool = new AddProjectTool(
+            $this->make(Projects::class, ['addProject' => function () {
+                throw new ValidationException(['clientId' => ['There is no client with ID 99.']], 'There is no client with ID 99.');
+            }]),
+            $this->make(Modulemanager::class),
+        );
+
+        $response = $tool->handle(new Request(['name' => 'Enmotiv', 'clientId' => 99]));
+
+        $this->assertTrue($response->isError());
+        $this->assertStringContainsString('There is no client with ID 99.', (string) $response->content());
     }
 }

@@ -14,6 +14,7 @@ use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Events\EventDispatcher as EventCore;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
@@ -1909,6 +1910,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - details: string (optional) Additional details about the project.
      *                         - clientId: int (optional) The ID of the client associated with the project.
      *                         Left out or 0, the project goes under the system client (see systemClientId()).
+     *                         An id no client has is refused.
      *                         - hourBudget: int (optional) The hour budget for the project (defaults to 0).
      *                         - assignedUsers: string (optional) The list of assigned users (defaults to an empty string).
      *                         - dollarBudget: int (optional) The dollar budget for the project (defaults to 0).
@@ -1920,6 +1922,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - end: string|null The end date of the project in user format or null.
      * @return int|false The ID of the added project, or false if the project could not be added.
      *
+     * @throws ValidationException When clientId names no client.
+     *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::CREATE, global: true)]
@@ -1930,9 +1934,30 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         if (empty($values['clientId'])) {
             $values['clientId'] = $this->systemClientId();
+        } else {
+            $this->refuseUnknownClient($values['clientId']);
         }
 
         return $this->createProject($values);
+    }
+
+    /**
+     * Refuses a client id no client has. A guessed or mistyped id would otherwise save a project
+     * that shows no client and, set to "everyone in the client", is seen by everyone without one.
+     *
+     * @param  mixed  $clientId  The id given for the project's client.
+     *
+     * @throws ValidationException When no client has this id.
+     */
+    private function refuseUnknownClient(mixed $clientId): void
+    {
+        if ($this->clientRepo->getClient((int) $clientId) !== false) {
+            return;
+        }
+
+        $message = sprintf($this->language->__('notification.client_id_not_found'), (string) $clientId);
+
+        throw new ValidationException(['clientId' => [$message]], $message);
     }
 
     /**
@@ -2374,10 +2399,10 @@ class Projects extends BaseService implements ChecksProjectAccess
         return $patched;
     }
 
-    /** Settings key recording the onboarding default project created for a user. */
     /** The client the installer creates with the company's name. */
     public const SYSTEM_CLIENT_ID = 1;
 
+    /** Settings key recording the onboarding default project created for a user. */
     public const ONBOARDING_PROJECT_SETTING = 'user.%d.onboardingProjectId';
 
     /** Fields the first-login onboarding steps may change on a project. */
@@ -3078,6 +3103,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  int  $id  The ID of the project to be edited.
      * @return void
      *
+     * @throws ValidationException When clientId names no client.
+     *
      *  @api
      */
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
@@ -3087,6 +3114,10 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $values = $this->rejectCyclicParent((int) $id, $values);
+        // 0 stays allowed: projects saved without a client before keep saving.
+        if (! empty($values['clientId'])) {
+            $this->refuseUnknownClient($values['clientId']);
+        }
 
         $previousProject = $this->projectRepository->getProject((int) $id);
 

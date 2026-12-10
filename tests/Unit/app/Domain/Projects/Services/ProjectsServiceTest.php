@@ -9,6 +9,7 @@ use Leantime\Core\Auth\Permissions\DefaultRolePermissions;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Core\Support\CarbonMacros;
@@ -2357,7 +2358,12 @@ class ProjectsServiceTest extends TestCase
             },
         ]);
         $clientRepo = fn (bool $systemClientExists) => $this->make(ClientRepository::class, [
-            'getClient' => fn ($id) => $systemClientExists && (int) $id === ProjectService::SYSTEM_CLIENT_ID ? ['id' => 1, 'name' => 'Acme'] : false,
+            // Client 7 exists; the system client unless it was deleted.
+            'getClient' => fn ($id) => match ((int) $id) {
+                7 => ['id' => 7, 'name' => 'Northwind'],
+                ProjectService::SYSTEM_CLIENT_ID => $systemClientExists ? ['id' => 1, 'name' => 'Acme'] : false,
+                default => false,
+            },
         ]);
         $permissions = $this->projectPermissions([], true);
 
@@ -2373,5 +2379,45 @@ class ProjectsServiceTest extends TestCase
         $service->addProject(['name' => 'Garden']);
 
         $this->assertSame([1, 1, 7, 0], $saved);
+    }
+
+    /**
+     * A client id no client has (a guess, a typo) is refused when adding or editing a project,
+     * instead of saving a project with no client. Editing keeps allowing 0 for older projects.
+     */
+    public function test_a_client_id_no_client_has_is_refused(): void
+    {
+        $saved = 0;
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'addProject' => function () use (&$saved) {
+                $saved++;
+
+                return 50;
+            },
+            'editProject' => function () use (&$saved) {
+                $saved++;
+            },
+            'getProject' => fn () => ['id' => 9, 'type' => 'project', 'state' => 0],
+        ]);
+        $clientRepo = $this->make(ClientRepository::class, [
+            'getClient' => fn ($id) => in_array((int) $id, [1, 7], true) ? ['id' => (int) $id, 'name' => 'Acme'] : false,
+        ]);
+        $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo);
+        $service->setPermissionService($this->projectPermissions([], true));
+
+        foreach ([fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => 99]), fn () => $service->editProject(['clientId' => 99], 9)] as $save) {
+            try {
+                $save();
+                $this->fail('a client id no client has is refused');
+            } catch (ValidationException $e) {
+                $this->assertSame(['clientId' => ['notification.client_id_not_found']], $e->getErrorData());
+            }
+        }
+        $this->assertSame(0, $saved, 'nothing is saved');
+
+        $service->addProject(['name' => 'Website', 'clientId' => 7]);
+        $service->editProject(['clientId' => 7], 9);
+        $service->editProject(['clientId' => 0, 'name' => 'Old project'], 9);
+        $this->assertSame(3, $saved);
     }
 }
