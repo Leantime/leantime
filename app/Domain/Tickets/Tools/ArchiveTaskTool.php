@@ -20,7 +20,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
 #[IsIdempotent]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class ArchiveTaskTool extends Tool
 {
     /** The Archived status every project has (it can't be removed). */
