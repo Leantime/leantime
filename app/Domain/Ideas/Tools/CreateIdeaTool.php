@@ -17,7 +17,7 @@ use Leantime\Domain\Ideas\Services\Ideas;
  */
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class CreateIdeaTool extends Tool
 {
     public function __construct(
