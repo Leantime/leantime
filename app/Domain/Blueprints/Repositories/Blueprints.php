@@ -279,8 +279,8 @@ class Blueprints extends Repository
      * @param  int  $id  Canvas item id
      * @param  string  $field  A column from the patchable allowlist
      * @param  callable(?string): string  $change  Gets the stored value, returns the new one
-     * @return bool|null True when a new value was written, false when $change returned the
-     *                   stored value, null when the item doesn't exist
+     * @return bool|null True when a new value was written (and modified moved to now), false when
+     *                   $change returned the stored value, null when the item doesn't exist
      *
      * @throws \InvalidArgumentException When $field isn't in the patchable allowlist.
      */
@@ -308,9 +308,10 @@ class Blueprints extends Repository
                 return false;
             }
 
+            // modified isn't updated by the database, and the boards overview orders by it.
             $this->connection->table('zp_canvas_items')
                 ->where('id', $id)
-                ->update([$field => $new]);
+                ->update([$field => $new, 'modified' => dtHelper()->dbNow()->formatDateTimeForDb()]);
 
             return true;
         });

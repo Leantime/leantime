@@ -676,8 +676,8 @@ class BlueprintsServiceTest extends TestCase
     {
         // SQLite, like some MySQL drivers, returns integer columns as ints; $change gets strings.
         $connection = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
-        $connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL)');
-        $connection->table('zp_canvas_items')->insert([['id' => 5, 'sortindex' => 7], ['id' => 6, 'sortindex' => null]]);
+        $connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL, modified TEXT NULL)');
+        $connection->table('zp_canvas_items')->insert([['id' => 5, 'sortindex' => 7, 'modified' => '2026-01-01 00:00:00'], ['id' => 6, 'sortindex' => null, 'modified' => '2026-01-01 00:00:00']]);
         $db = $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn () => $connection]);
         $repo = new BlueprintsRepository($db, $this->make(\Leantime\Domain\Tickets\Repositories\Tickets::class), $this->make(\Leantime\Core\Db\DatabaseHelper::class));
 
@@ -691,8 +691,10 @@ class BlueprintsServiceTest extends TestCase
         $this->assertFalse($repo->changeCanvasItemField(5, 'sortindex', $keep), 'an unchanged number is not written again');
         $this->assertFalse($repo->changeCanvasItemField(6, 'sortindex', $keep), 'NULL stays NULL');
         $this->assertSame(['7', null], $seen);
+        $this->assertSame('2026-01-01 00:00:00', $connection->table('zp_canvas_items')->where('id', 5)->value('modified'), 'an unchanged value leaves modified alone');
         $this->assertTrue($repo->changeCanvasItemField(5, 'sortindex', fn (?string $value) => '8'));
         $this->assertSame(8, (int) $connection->table('zp_canvas_items')->where('id', 5)->value('sortindex'));
+        $this->assertNotSame('2026-01-01 00:00:00', $connection->table('zp_canvas_items')->where('id', 5)->value('modified'), 'a change moves modified to now');
     }
 
     public function test_change_canvas_item_field_refuses_columns_outside_the_allowlist(): void
