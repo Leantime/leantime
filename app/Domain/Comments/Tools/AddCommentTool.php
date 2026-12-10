@@ -17,7 +17,7 @@ use Leantime\Domain\Comments\Services\Comments;
  */
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class AddCommentTool extends Tool
 {
     public function __construct(
