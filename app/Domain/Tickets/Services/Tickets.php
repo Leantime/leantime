@@ -3793,18 +3793,18 @@ class Tickets extends BaseService
         $to = $toUtc->utc()->format('Y-m-d H:i:s');
         $requestorId = $withTheirAccess ? $userId : null;
 
-        // Candidates, currently DONE (statusType resolved) and in projects the requestor can see:
-        // the user's own and shared tickets, plus any ticket whose status the user changed in the
-        // range (an unassigned one they finished, say).
-        $byId = [];
-        foreach ($this->doneTickets($userId, null, $requestorId) as $ticket) {
-            $byId[$ticket['id']] = $ticket;
+        // Candidates come from history, not from the person's whole backlog: only tickets whose
+        // status changed in the range and that are assigned to them or that they changed (the
+        // only ones the rule below can count). They are loaded through the access-scoped query,
+        // which keeps the ones currently DONE in projects the requestor can see.
+        $candidateIds = $this->ticketRepository->getTicketIdsWithStatusChangesFor($userId, $from, $to);
+        if ($candidateIds === []) {
+            return [];
         }
-        $changedByUser = array_values(array_diff($this->ticketRepository->getTicketIdsWithStatusChangesByUser($userId, $from, $to), array_keys($byId)));
-        if ($changedByUser !== []) {
-            foreach ($this->doneTickets(null, null, $requestorId, $changedByUser) as $ticket) {
-                $byId[$ticket['id']] = $ticket;
-            }
+
+        $byId = [];
+        foreach ($this->doneTickets(null, null, $requestorId, $candidateIds) as $ticket) {
+            $byId[$ticket['id']] = $ticket;
         }
         if ($byId === []) {
             return [];

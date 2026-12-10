@@ -2457,19 +2457,32 @@ class Tickets
     }
 
     /**
-     * Distinct ticket ids whose status the given user changed within [from, to] (inclusive, UTC
-     * 'Y-m-d H:i:s'). Access-agnostic on its own: callers load the tickets through an
-     * access-scoped query before returning anything.
+     * Distinct ids of the tickets whose status changed within [from, to] (inclusive, UTC
+     * 'Y-m-d H:i:s') and that could count as the user's work: the user made the change, or the
+     * ticket is assigned to them. Starts from history, so it costs the same for someone with a
+     * long backlog and returns nothing for an empty week. Access-agnostic on its own: callers load
+     * the tickets through an access-scoped query before returning anything.
      *
      * @return array<int, int>
      */
-    public function getTicketIdsWithStatusChangesByUser(int $userId, string $fromDate, string $toDate): array
+    public function getTicketIdsWithStatusChangesFor(int $userId, string $fromDate, string $toDate): array
     {
-        return $this->connection->table('zp_tickethistory')
+        // Uses idx_tickethistory_userId_changeType_dateModified.
+        $changedByUser = $this->connection->table('zp_tickethistory')
+            ->select('ticketId')
             ->where('changeType', 'status')
             ->where('userId', $userId)
-            ->whereBetween('dateModified', [$fromDate, $toDate])
-            ->distinct()
+            ->whereBetween('dateModified', [$fromDate, $toDate]);
+
+        // editorId is a varchar: compare it to a string, or MySQL skips idx_tickets_editorId.
+        $assignedToUser = $this->connection->table('zp_tickethistory')
+            ->select('zp_tickethistory.ticketId')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_tickethistory.ticketId')
+            ->where('zp_tickets.editorId', (string) $userId)
+            ->where('zp_tickethistory.changeType', 'status')
+            ->whereBetween('zp_tickethistory.dateModified', [$fromDate, $toDate]);
+
+        return $changedByUser->union($assignedToUser)
             ->pluck('ticketId')
             ->map(fn ($id): int => (int) $id)
             ->all();
