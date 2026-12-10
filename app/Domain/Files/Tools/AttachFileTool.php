@@ -7,6 +7,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Files\Services\Files;
 
 /**
@@ -14,7 +16,9 @@ use Leantime\Domain\Files\Services\Files;
  * a link. Wraps Files::attachFileContent() / attachFileFromUrl(). Docs aren't offered: a file
  * uploaded for a doc is stored on the doc's project and the doc itself stays unchanged.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(true)]
 class AttachFileTool extends Tool
 {
     /** What the tool calls a target => the Files module. */
