@@ -19,6 +19,13 @@
     // Card order inside a column (#1536). Anything but "manual" means dragging only changes status.
     $cardSort = \Leantime\Domain\Tickets\Services\KanbanViewSettings::normalizeSort($kanbanView['sort'] ?? null);
     $isManualSort = \Leantime\Domain\Tickets\Services\KanbanViewSettings::isManualSort($cardSort);
+    // "+ Add To-Do": on an ungrouped board a "+" in each column's header (shown while you point at
+    // the board) opens the form at the top of the column; on a grouped board each swimlane's
+    // column has its own "+", since the header row is shared by every swimlane.
+    $isGroupByActive = ! empty($searchCriteria['groupBy']) && $searchCriteria['groupBy'] !== 'all';
+    $ungroupedSwimlaneKey = isset($allTicketGroups['all']) ? ($allTicketGroups['all']['value'] ?? $allTicketGroups['all']['id'] ?? null) : null;
+    $headerAdds = ! $isGroupByActive && isset($allTicketGroups['all']);
+    $canEditColumns = ! $programBoard && app(\Illuminate\Contracts\Auth\Access\Gate::class)->any(['projectsettings.labels.manage', 'projects.edit']);
 @endphp
 
 {!! $tpl->displayNotification() !!}
@@ -33,7 +40,7 @@
 
     @include('tickets::submodules.ticketBoardTabs')
 
-    <x-global::layout.content-box class="kanban-board-wrapper">
+    <x-global::layout.content-box class="kanban-board-wrapper" :data-lt-add-scope="$headerAdds ? true : null">
 
         {{-- Board actions (New / Filter / Group By) moved into the nav bar
              (ticketBoardTabs) so there's no separate toolbar row here. --}}
@@ -58,7 +65,6 @@
         @endif
 
         @php
-            $isGroupByActive = ! empty($searchCriteria['groupBy']) && $searchCriteria['groupBy'] !== 'all';
             $columnHeaderClass = $isGroupByActive ? 'groupby-active' : '';
         @endphp
         <div class="kanban-column-headers {{ $columnHeaderClass }}" style="
@@ -71,9 +77,10 @@
         @foreach ($allKanbanColumns as $key => $statusRow)
             <div class="column">
                 <x-global::elements.board-column-header :count="0" :statusClass="$statusRow['class']">
-                    @if (! $programBoard)
-                    @canany(['projectsettings.labels.manage', 'projects.edit'])
+                    @if ($canEditColumns || $headerAdds)
                         <x-slot:actions>
+                            {{-- Both float right, so the ⋮ (first) ends up rightmost and the "+" left of it. --}}
+                            @if ($canEditColumns)
                             <x-global::actions.dropdown trigger-class="editHeadline" style="float:right;">
                                 @can('projectsettings.labels.manage')
                                 <li><a href="#/setting/editBoxLabel?module=ticketlabels&label={{ $key }}" class="editLabelModal">{!! __('headlines.edit_label') !!}</a>
@@ -84,8 +91,12 @@
                                 @endcan
 
                             </x-global::actions.dropdown>
+                            @endif
+                            @if ($headerAdds)
+                                <x-global::actions.add-toggle :for="'quickadd-'.$key.'-'.($ungroupedSwimlaneKey ?? 'default')" variant="icon" reveal="hover"
+                                                              :expanded="! empty($reopenState) && $reopenState['status'] == $key && ($reopenState['swimlane'] ?? null) == $ungroupedSwimlaneKey" />
+                            @endif
                         </x-slot:actions>
-                    @endcanany
                     @endif
                     {{ $statusRow['name'] }}
                 </x-global::elements.board-column-header>
@@ -153,7 +164,7 @@
                             @endphp
 
                             @foreach ($allKanbanColumns as $key => $statusRow)
-                            <div class="column">
+                            <div class="column" @if ($isGroupByActive) data-lt-add-scope @endif>
                                 <div class="contentInner status_{{ $key }} {{ isset($emptyColumns[$key]) ? 'empty-column' : '' }}"
                                      data-empty-text="{{ isset($emptyColumns[$key]) ? 'Empty' : '' }}"
                                      aria-label="{{ isset($emptyColumns[$key]) ? __('label.empty_column') : sprintf(__('label.column_items'), $statusRow['name']) }}"
@@ -162,7 +173,7 @@
                                     @include('tickets::partials.quickadd-form', [
                                         'statusId' => $key,
                                         'swimlaneKey' => $group['value'] ?? $group['id'] ?? null,
-                                        'isEmpty' => isset($emptyColumns[$key]),
+                                        'withToggle' => $isGroupByActive,
                                         'currentGroupBy' => $searchCriteria['groupBy'] ?? null,
                                         'programBoard' => $programBoard,
                                         'availableProjects' => $availableProjects ?? null,

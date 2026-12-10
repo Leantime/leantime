@@ -1,0 +1,128 @@
+/**
+ * Add toggles: the "add one here" control (<x-global::actions.add-toggle>) and the panel it opens
+ * (<x-global::actions.add-panel>), on boards and lists.
+ *
+ * Delegated handlers on document, so toggles rendered later by htmx or a modal work without an
+ * init call.
+ *
+ * Markup contract (written by the components, read here):
+ *   toggle  [data-lt-add-toggle][aria-controls=panel id][aria-expanded]
+ *           .lt-add-toggle--inline hides itself while its panel is open; --icon stays, pressed.
+ *   panel   [data-lt-add-panel]#id, `hidden` while closed.
+ *   focus   the panel's [data-lt-add-focus], else its first text field.
+ *
+ * Events (bubble from the panel): lt:add:opened, lt:add:closed — detail { panel, toggle }.
+ */
+leantime.addToggle = (function () {
+
+    var TEXT_FIELDS = 'input[type="text"], input:not([type]), textarea';
+
+    function toggleFor(panel) {
+        return document.querySelector('[data-lt-add-toggle][aria-controls="' + CSS.escape(panel.id) + '"]');
+    }
+
+    function hasText(panel) {
+        return Array.prototype.some.call(panel.querySelectorAll(TEXT_FIELDS), function (field) {
+            return field.value.trim() !== '';
+        });
+    }
+
+    /**
+     * Opens or closes a panel.
+     *
+     * @param {HTMLElement} panel
+     * @param {boolean} open
+     * @param {{returnFocus?: boolean, clear?: boolean}} [options] returnFocus: back to the toggle
+     *        on close; clear: reset the panel's forms on close.
+     */
+    function set(panel, open, options) {
+        options = options || {};
+        var toggle = toggleFor(panel);
+
+        panel.hidden = !open;
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (toggle.classList.contains('lt-add-toggle--inline')) {
+                toggle.hidden = open;
+            }
+        }
+
+        if (open) {
+            // A folded <details> (an accordion) around the panel would keep it out of sight.
+            var details = panel.closest('details');
+            if (details && !details.open) {
+                details.open = true;
+            }
+            var field = panel.querySelector('[data-lt-add-focus]') || panel.querySelector(TEXT_FIELDS);
+            if (field) {
+                field.focus();
+            }
+        } else {
+            if (options.clear) {
+                panel.querySelectorAll('form').forEach(function (form) { form.reset(); });
+            }
+            if (options.returnFocus && toggle) {
+                toggle.focus();
+            }
+        }
+
+        panel.dispatchEvent(new CustomEvent(open ? 'lt:add:opened' : 'lt:add:closed', {
+            bubbles: true,
+            detail: { panel: panel, toggle: toggle }
+        }));
+    }
+
+    function open(panel) {
+        set(panel, true);
+    }
+
+    function close(panel, options) {
+        set(panel, false, options);
+    }
+
+    // Pressing an open icon toggle keeps focus in its panel (Safari doesn't focus links on
+    // click), so the click closes the panel instead of a click-outside closing it first.
+    document.addEventListener('mousedown', function (e) {
+        var toggle = e.target.closest && e.target.closest('[data-lt-add-toggle]');
+        if (toggle && toggle.getAttribute('aria-expanded') === 'true') {
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        var toggle = e.target.closest && e.target.closest('[data-lt-add-toggle]');
+        if (toggle) {
+            e.preventDefault();
+            var panel = document.getElementById(toggle.getAttribute('aria-controls'));
+            if (panel) {
+                set(panel, panel.hidden, { returnFocus: true });
+            }
+            return;
+        }
+
+        // A click outside an open panel closes it when nothing was typed. (What happens to typed
+        // text is the page's call: the kanban saves it.)
+        document.querySelectorAll('[data-lt-add-panel]:not([hidden])').forEach(function (panel) {
+            if (!panel.contains(e.target) && !hasText(panel)) {
+                close(panel);
+            }
+        });
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') {
+            return;
+        }
+        var panel = e.target.closest && e.target.closest('[data-lt-add-panel]');
+        if (panel && !panel.hidden) {
+            e.preventDefault();
+            close(panel, { returnFocus: true, clear: true });
+        }
+    });
+
+    return {
+        open: open,
+        close: close,
+        hasText: hasText
+    };
+})();

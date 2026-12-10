@@ -599,3 +599,69 @@ dl.lt-details--inline {
         padding-right: 0 !important;
     }
 }
+
+/* actions.add-toggle + actions.add-panel (core/addToggle.js) — the "add one here" control of a
+   list or board column, and the form it opens at the top of the list. A closed panel takes no
+   room, so a list starts right under its header. */
+[data-lt-add-panel][hidden] {
+    display: none;
+}
+
+.lt-add-panel {
+    animation: lt-add-panel-in 0.2s ease;
+}
+
+@keyframes lt-add-panel-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-add-panel {
+        animation: none;
+    }
+}
+
+/* reveal="hover": shown while you point at the nearest [data-lt-add-scope] (a column, a day, a
+   board), while it has focus or its panel is open. Always shown on touch screens. */
+@media (hover: hover) {
+    .lt-add-toggle--reveal {
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+
+    [data-lt-add-scope]:hover .lt-add-toggle--reveal,
+    .lt-add-toggle--reveal:focus-visible,
+    .lt-add-toggle--reveal[aria-expanded="true"] {
+        opacity: 1;
+    }
+}
+
+/* The icon "+" is as quiet as the ⋮ beside it: no button chrome, a faint tint when you point at
+   it, accent while its panel is open. */
+body .btn.lt-add-toggle--icon {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--primary-font-color);
+}
+
+body .btn.lt-add-toggle--icon:hover,
+body .btn.lt-add-toggle--icon:focus-visible,
+body .btn.lt-add-toggle--icon[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
+    color: var(--accent1);
+}
+
+/* In a board column's title bar, floated right with the column's ⋮ (which comes first, so it
+   stays rightmost). */
+.board-column-header .lt-add-toggle {
+    float: right;
+}
+
+/* Grouped To-Do kanban: the "+" of a swimlane's column, at its top right. */
+.quickaddToggleRow {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+}

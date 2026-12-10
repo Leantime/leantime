@@ -1,12 +1,15 @@
 @php
 /**
- * Quick-add form partial for Kanban columns
+ * The "add a to-do" form at the top of a kanban column (an actions.add-panel), and on a grouped
+ * board the "+" that opens it (an actions.add-toggle). On an ungrouped board the "+" sits in the
+ * column's header instead (showKanban), so this renders the form only.
  *
- * @var int $statusId - Status column ID
- * @var string|null $swimlaneKey - Swimlane identifier
- * @var bool $isEmpty - Whether column is empty
- * @var array|null $reopenState - Session flash data
+ * @var int|string  $statusId     Status column ID
+ * @var string|null $swimlaneKey  Swimlane identifier
+ * @var bool        $withToggle   Render the "+" above the form (grouped boards)
+ * @var array|null  $reopenState  Session flash data: re-show the form after a failed or "add another" save
  */
+$panelId = 'quickadd-'.$statusId.'-'.($swimlaneKey ?? 'default');
 $isActive = !empty($reopenState)
     && $reopenState['status'] == $statusId
     && ($reopenState['swimlane'] ?? null) == ($swimlaneKey ?? null);
@@ -15,22 +18,17 @@ $savedHeadline = $isActive ? ($reopenState['headline'] ?? '') : '';
 $hasError = $isActive && !empty($reopenState['error']);
 @endphp
 
-<div class="quickaddContainer tw-mb-s {{ $isEmpty ? 'quickaddContainer--empty' : '' }}" data-status="{{ $statusId }}" data-swimlane="{{ $swimlaneKey ?? '' }}">
-    <a href="javascript:void(0);"
-       class="quickAddLink {{ $isEmpty ? 'empty-state' : 'inline-add' }}"
-       onclick="leantime.kanbanController.toggleQuickAdd(this)"
-       aria-expanded="{{ $isActive ? 'true' : 'false' }}"
-       aria-controls="quickadd-form-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
-       style="{{ $isActive ? 'display:none;' : '' }}">
-        <i class="fa-solid fa-plus"></i>
-        <span>{{ __('links.add_todo_no_icon') }}</span>
-    </a>
+@if ($withToggle ?? false)
+    <div class="quickaddToggleRow">
+        <x-global::actions.add-toggle :for="$panelId" variant="icon" reveal="hover" :expanded="$isActive" />
+    </div>
+@endif
 
+<x-global::actions.add-panel :id="$panelId" :open="$isActive" class="quickaddContainer tw-mb-s" data-status="{{ $statusId }}" data-swimlane="{{ $swimlaneKey ?? '' }}">
     <form method="post"
-          class="quickAddForm {{ $isActive ? 'active' : '' }}"
+          class="quickAddForm"
           id="quickadd-form-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
           data-quickadd-form
-          style="{{ $isActive ? '' : 'display:none;' }}"
           data-submitting="false">
         <input type="hidden" name="quickadd" value="1" />
         <input type="hidden" name="status" value="{{ $statusId }}" />
@@ -61,7 +59,8 @@ $hasError = $isActive && !empty($reopenState['error']);
                    placeholder="{{ __('label.quickAddPlaceholder', 'What are you working on? ↵') }}"
                    value="{{ htmlspecialchars($savedHeadline) }}"
                    {{ $isActive ? 'autofocus' : '' }}
-                   data-quickadd-input />
+                   data-quickadd-input
+                   data-lt-add-focus />
 
             @if ($hasError)
                 <div class="error-message" role="alert">{{ $reopenState['error'] }}</div>
@@ -75,7 +74,7 @@ $hasError = $isActive && !empty($reopenState['error']);
         <div class="formButtonContainer">
             <x-global::forms.button inputType="submit" contentRole="primary" onclick="this.closest('form').dataset.submitting = 'true'; this.closest('form').querySelector('[data-stay-open-input]').value = '0';">{{ __('buttons.save', 'Save') }}</x-global::forms.button>
             <x-global::forms.button inputType="button" contentRole="secondary"
-                    onclick="leantime.kanbanController.toggleQuickAdd(this.closest('.quickaddContainer').querySelector('.quickAddLink'))">
+                    onclick="leantime.addToggle.close(this.closest('[data-lt-add-panel]'), { returnFocus: true, clear: true })">
                 {{ __('buttons.cancel', 'Cancel') }}
             </x-global::forms.button>
             <i class="fa fa-circle-question"
@@ -84,4 +83,4 @@ $hasError = $isActive && !empty($reopenState['error']);
                aria-label="{{ __('label.keyboardShortcutsHelp', 'Keyboard shortcuts help') }}"></i>
         </div>
     </form>
-</div>
+</x-global::actions.add-panel>
