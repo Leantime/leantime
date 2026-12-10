@@ -16,11 +16,6 @@ use Leantime\Domain\Projects\Services\Projects;
 #[IsIdempotent]
 class EditProjectTool extends Tool
 {
-    /**
-     * The fields editProject() saves, so a partial edit keeps the stored ones.
-     */
-    private const STORED_FIELDS = ['name', 'details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'];
-
     public function __construct(
         private Projects $projectService,
         private Modulemanager $moduleManager,
@@ -86,16 +81,11 @@ class EditProjectTool extends Tool
             return Response::error('Project not found.');
         }
 
-        // editProject() saves every field at once, and a field left out is saved empty. Start
-        // from the project as stored so only the fields given here change: a rename must not
-        // clear the client, budgets, dates, access setting or parent program.
-        $values = array_intersect_key($currentProject, array_flip(self::STORED_FIELDS));
-        $changed = false;
-
+        // Only the fields given: editProject() keeps the stored value of every field not sent.
+        $values = [];
         foreach (['name', 'details', 'clientId', 'start', 'end', 'hourBudget', 'dollarBudget', 'state'] as $field) {
             if (($arguments[$field] ?? null) !== null) {
                 $values[$field] = $arguments[$field];
-                $changed = true;
             }
         }
 
@@ -103,11 +93,10 @@ class EditProjectTool extends Tool
         $parent = ($arguments['parent'] ?? null);
         if ($parent !== null && $this->moduleManager->isModuleAvailable('pgmPro')) {
             $values['parent'] = $parent;
-            $changed = true;
         }
 
         // If no values were provided, return early
-        if (! $changed) {
+        if ($values === []) {
             return Response::text('No changes provided for the project.');
         }
 

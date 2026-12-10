@@ -10,9 +10,8 @@ use Leantime\Domain\Projects\Tools\EditProjectTool;
 use Unit\TestCase;
 
 /**
- * addProject and editProject take the money budget, and editProject changes only the fields it
- * is given: Projects::editProject() saves every field at once, so the tool starts from the stored
- * project.
+ * addProject and editProject take the money budget, and editProject sends only the fields it is
+ * given (Projects::editProject() keeps the stored value of every other field).
  */
 class ProjectBudgetToolsTest extends TestCase
 {
@@ -29,7 +28,7 @@ class ProjectBudgetToolsTest extends TestCase
         return $this->make(Modulemanager::class, ['isModuleAvailable' => fn () => true]);
     }
 
-    public function test_edit_changes_only_the_fields_given(): void
+    public function test_edit_sends_only_the_fields_given(): void
     {
         $saved = null;
         $projects = $this->make(Projects::class, [
@@ -42,13 +41,8 @@ class ProjectBudgetToolsTest extends TestCase
         $result = (new EditProjectTool($projects, $this->modules()))->handle(new Request(['id' => 9, 'dollarBudget' => 65000]));
 
         $this->assertFalse($result->isError());
-        [$values, $id] = $saved;
-        $this->assertSame(9, $id);
-        $this->assertSame(65000, $values['dollarBudget']);
-        foreach (['name', 'details', 'clientId', 'state', 'hourBudget', 'psettings', 'type', 'parent', 'start', 'end'] as $kept) {
-            $this->assertSame(self::STORED[$kept], $values[$kept], "{$kept} is kept");
-        }
-        $this->assertArrayNotHasKey('avatar', $values, 'only the fields editProject saves are sent');
+        // Projects::editProject() fills in the rest from the stored project (ProjectsServiceTest).
+        $this->assertSame([['dollarBudget' => 65000], 9], $saved);
     }
 
     public function test_edit_without_changes_saves_nothing(): void

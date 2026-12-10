@@ -2341,4 +2341,39 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame(9, $captured->entity['id']);
         $this->assertSame(3, $captured->entity['clientId'], 'fields the edit left alone stay');
     }
+
+    /**
+     * editProject() saves every field at once. A field that isn't sent keeps its stored value
+     * (MCP, JSON-RPC and import edits send only what changes); a field sent empty is saved empty
+     * (the web form sends every field and can clear one).
+     */
+    public function test_edit_project_keeps_the_fields_it_is_not_given(): void
+    {
+        $stored = [
+            'id' => 9, 'name' => 'Grant A', 'details' => 'Two years', 'clientId' => 3, 'state' => 0, 'hourBudget' => 400,
+            'dollarBudget' => 50000, 'psettings' => 'restricted', 'avatar' => 'a.png', 'type' => 'program', 'parent' => 12,
+            'start' => '2026-01-01 00:00:00', 'end' => '2027-12-31 00:00:00',
+        ];
+        $saved = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn () => $stored,
+            'editProject' => function ($values) use (&$saved) {
+                $saved[] = $values;
+            },
+        ]);
+        $service = $this->makeService(projectRepo: $projectRepo);
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $service->editProject(['name' => 'Grant A (renewed)'], 9);
+        $service->editProject(['name' => 'Grant A', 'details' => '', 'parent' => ''], 9);
+
+        $this->assertSame('Grant A (renewed)', $saved[0]['name']);
+        foreach (['details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'] as $kept) {
+            $this->assertSame($stored[$kept], $saved[0][$kept], "{$kept} is kept");
+        }
+        $this->assertArrayNotHasKey('avatar', $saved[0], 'only the fields editProject saves are filled in');
+        $this->assertSame('', $saved[1]['details'], 'a field sent empty is cleared');
+        $this->assertSame('', $saved[1]['parent']);
+        $this->assertSame(50000, $saved[1]['dollarBudget']);
+    }
 }
