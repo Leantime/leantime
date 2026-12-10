@@ -7,12 +7,16 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 /**
  * Imports a file the person has checked with previewImport, through the same review as the
  * import page: nothing is saved while anything needs a fix or a choice.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(true)]
+#[IsOpenWorld(false)]
 class ImportRowsTool extends Tool
 {
     use ImportToolSupport;
