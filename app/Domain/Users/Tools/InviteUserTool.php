@@ -7,6 +7,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Language;
 use Leantime\Domain\Users\Services\Users;
 
@@ -15,7 +17,9 @@ use Leantime\Domain\Users\Services\Users;
  * The first call only explains what inviting means (another user counts against paid plugins'
  * per-user licences); the invite goes out when the call is repeated with confirm: true.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(true)]
 class InviteUserTool extends Tool
 {
     public function __construct(
