@@ -87,7 +87,11 @@ class WeeklySummaryDispatcher implements ScheduledSummary
             return null;
         }
 
-        return $localNow->startOfDay()->subDays($localNow->dayOfWeekIso - 1)->setTimezone('UTC')->format('Y-m-d H:i:s');
+        // Go to Monday first, then to the start of that day. The other order breaks where daylight
+        // saving starts at midnight (Santiago, Beirut, Havana): that day has no 00:00, startOfDay()
+        // lands on 01:00 and subDays() carries 01:00 back to Monday, so the week would start an hour
+        // late and miss a summary sent early on Monday.
+        return $localNow->subDays($localNow->dayOfWeekIso - 1)->startOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
     }
 
     /** Sends nothing when reminders are off for the workspace. The morning kind records the heartbeat. */

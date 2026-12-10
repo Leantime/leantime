@@ -265,4 +265,19 @@ class WeeklySummaryDispatcherTest extends TestCase
         $this->assertNull(WeeklySummaryDispatcher::dueSince($mine, CarbonImmutable::parse('2026-11-26 22:50:00', 'UTC')));
         $this->assertNull(WeeklySummaryDispatcher::dueSince(['weekly' => false] + $mine, CarbonImmutable::parse('2026-11-26 22:55:00', 'UTC')));
     }
+
+    /**
+     * Santiago starts daylight saving at midnight on Sunday 2026-09-06, so that day has no 00:00.
+     * The week still starts at Monday 00:00 (-04, 04:00 UTC), on every day of it, so a summary
+     * sent early on Monday counts when the weekly day moves to Sunday.
+     */
+    public function test_due_since_is_the_same_monday_when_daylight_saving_starts_at_midnight(): void
+    {
+        $sunday = ['weekly' => true, 'weeklyDay' => 7, 'weeklyTime' => '09:00', 'timezone' => 'America/Santiago'];
+        $monday = ['weeklyDay' => 1, 'weeklyTime' => '00:30'] + $sunday;
+
+        // Sunday 09:00 -03 is 12:00 UTC; Monday 00:30 -04 is 04:30 UTC.
+        $this->assertSame('2026-08-31 04:00:00', WeeklySummaryDispatcher::dueSince($sunday, CarbonImmutable::parse('2026-09-06 12:00:00', 'UTC')));
+        $this->assertSame('2026-08-31 04:00:00', WeeklySummaryDispatcher::dueSince($monday, CarbonImmutable::parse('2026-08-31 04:30:00', 'UTC')));
+    }
 }
