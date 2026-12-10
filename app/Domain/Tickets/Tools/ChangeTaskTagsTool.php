@@ -6,7 +6,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -14,7 +17,10 @@ use Leantime\Domain\Tickets\Services\Tickets;
  * Add or remove single tags on one or more to-dos, keeping their other tags.
  * Wraps Tickets::changeTags() once per to-do.
  */
+#[IsReadOnly(false)]
+#[IsDestructive(true)]
 #[IsIdempotent]
+#[IsOpenWorld(false)]
 class ChangeTaskTagsTool extends Tool
 {
     public function __construct(
