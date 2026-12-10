@@ -5353,7 +5353,7 @@ class Tickets extends BaseService
 
         // Logged time would lose its to-do. The delete screen checks this first (canDelete());
         // here it holds for JSON-RPC, MCP and the subtask list too.
-        if ($this->timesheetsRepo->getTimesheetsByTicket($id)) {
+        if ($this->timesheetsRepo->hasTimeOnTicket((int) $id)) {
             return ['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'];
         }
 
@@ -5380,7 +5380,7 @@ class Tickets extends BaseService
             throw new \Exception('Task does not exist');
         }
 
-        $hasLoggedHours = $this->timesheetsRepo->getTimesheetsByTicket($id);
+        $hasLoggedHours = $this->timesheetsRepo->hasTimeOnTicket((int) $id);
 
         if ($hasLoggedHours) {
             throw new \Exception('Task has timesheets attached, delete all timesheets first or consider archiving the task');

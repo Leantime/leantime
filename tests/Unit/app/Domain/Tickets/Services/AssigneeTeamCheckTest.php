@@ -270,7 +270,7 @@ class AssigneeTeamCheckTest extends TestCase
      */
     public function test_delete_refuses_a_to_do_with_logged_time(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['getTimesheetsByTicket' => fn () => [['id' => 3, 'hours' => 1.5]]]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
 
         $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->delete(5));
         $this->assertSame([], $this->deleted);
@@ -392,7 +392,7 @@ class AssigneeTeamCheckTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['getTimesheetsByTicket' => fn () => []]),
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
