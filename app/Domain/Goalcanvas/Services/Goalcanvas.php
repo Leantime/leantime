@@ -75,6 +75,25 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Keep only goals in projects where the caller may view goals. The repository already limits
+     * rows to projects the caller can open; this adds the role check per project, which the
+     * dispatch gate can't make when no project is given. Each project is checked once.
+     *
+     * @param  array<int|string, array<string, mixed>>  $rows  Goal rows carrying a `projectId`.
+     * @return array<int, array<string, mixed>> The kept rows, as a list.
+     */
+    private function withViewableProjects(array $rows): array
+    {
+        $canView = [];
+
+        return array_values(array_filter($rows, function (array $row) use (&$canView): bool {
+            $projectId = (int) ($row['projectId'] ?? 0);
+
+            return $canView[$projectId] ??= ($projectId > 0 && $this->can(GoalcanvasPermissions::VIEW, $projectId));
+        }));
+    }
+
+    /**
      * List the goals on a board (by board id), authorized for VIEW against the board's project.
      * Returns [] for a missing/foreign/unauthorized board (neutral — no oracle).
      *
@@ -115,9 +134,9 @@ class Goalcanvas extends BaseService
      * `currentValue` is replaced with that sum, as on the board. A goal whose start and target
      * are the same has no range to measure and shows 0.
      *
-     * The linked goals of every "link and report" goal are read in one query. Callers have
-     * already authorized VIEW on these goals' projects, the same check
-     * getChildGoalsForReporting() makes for one parent.
+     * The linked goals of every "link and report" goal are read in one query. Callers must have
+     * authorized VIEW on these goals' projects first (the board checks its project; the polls
+     * use withViewableProjects()), the same check getChildGoalsForReporting() makes for one parent.
      *
      * @param  array<int|string, array<string, mixed>>  $goals  Goal rows with id, startValue, currentValue, endValue and setting.
      * @return array<int|string, array<string, mixed>> The same rows, keys kept, with `goalProgress` set.
@@ -1065,8 +1084,8 @@ class Goalcanvas extends BaseService
 
     /**
      * Poll all goals the user can access (optionally scoped to a project/board). The repository
-     * query already filters to the user's accessible projects; the dispatch gate adds the
-     * capability check. Each goal carries its progress as `goalProgress` (0-100), the number
+     * query filters to the user's accessible projects, and goals are kept only where the user
+     * may view goals (checked per project). Each goal carries its progress as `goalProgress` (0-100), the number
      * the goal board shows.
      *
      * @return array
@@ -1076,7 +1095,7 @@ class Goalcanvas extends BaseService
     #[RequiresPermission(GoalcanvasPermissions::VIEW, projectIdParam: 'projectId')]
     public function pollGoals(?int $projectId = null, ?int $board = null)
     {
-        $goals = $this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []);
+        $goals = $this->withViewableProjects($this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []));
 
         $goals = $this->withGoalsProgress($goals);
         foreach ($goals as $key => $goal) {
@@ -1099,7 +1118,7 @@ class Goalcanvas extends BaseService
     #[RequiresPermission(GoalcanvasPermissions::VIEW, projectIdParam: 'projectId')]
     public function pollForUpdatedGoals(?int $projectId = null, ?int $board = null): array|false
     {
-        $goals = $this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []);
+        $goals = $this->withViewableProjects($this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []));
 
         $goals = $this->withGoalsProgress($goals);
         foreach ($goals as $key => $goal) {

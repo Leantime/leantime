@@ -1013,6 +1013,36 @@ class GoalcanvasServiceTest extends TestCase
         $this->assertSame([], $service->getParentKPIs(5));
     }
 
+    public function test_goal_polls_keep_only_projects_where_the_caller_may_view_goals(): void
+    {
+        $linkedRead = [];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllAccountGoals' => fn () => [
+                ['id' => 1, 'projectId' => 7, 'setting' => 'linkAndReport', 'startValue' => 0, 'endValue' => 10, 'currentValue' => 0, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
+                ['id' => 2, 'projectId' => 8, 'setting' => 'linkAndReport', 'startValue' => 0, 'endValue' => 10, 'currentValue' => 0, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
+            ],
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$linkedRead) {
+                $linkedRead = array_merge($linkedRead, $ids);
+
+                return [];
+            },
+        ]);
+        $checked = [];
+        $perms = $this->make(PermissionService::class, [
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+                $checked[] = $projectId;
+
+                return $projectId === 7;
+            },
+        ]);
+        $service = $this->service($repo, $perms, $this->projectsWithAccess([7, 8]));
+
+        $this->assertSame([1], array_column($service->pollGoals(), 'id'));
+        $this->assertSame(['1-2026-10-17 10:00:00-0'], array_column($service->pollForUpdatedGoals(), 'id'));
+        $this->assertSame([1, 1], $linkedRead, 'linked goals are read only for goals the caller may view');
+        $this->assertSame([7, 8, 7, 8], $checked, 'each project is checked once per poll');
+    }
+
     public function test_linked_goals_skip_projects_with_goals_switched_off(): void
     {
         $child = fn (int $id, int $projectId, string $childId = '', int $childProjectId = 0): array => [
