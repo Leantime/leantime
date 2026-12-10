@@ -16,6 +16,11 @@ use Leantime\Domain\Projects\Services\Projects;
 #[IsIdempotent]
 class EditProjectTool extends Tool
 {
+    /**
+     * The fields editProject() saves, so a partial edit keeps the stored ones.
+     */
+    private const STORED_FIELDS = ['name', 'details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'];
+
     public function __construct(
         private Projects $projectService,
         private Modulemanager $moduleManager,
@@ -42,6 +47,8 @@ class EditProjectTool extends Tool
                 ->description('End date in ISO8601 format.'),
             'hourBudget' => $schema->integer()
                 ->description('Hour budget for the project.'),
+            'dollarBudget' => $schema->integer()
+                ->description('Money budget for the project, as a whole number (the app calls it Budget Cost).'),
             'state' => $schema->integer()
                 ->description('Project state (0=open, 1=closed).'),
             'parent' => $schema->integer()
@@ -79,52 +86,28 @@ class EditProjectTool extends Tool
             return Response::error('Project not found.');
         }
 
-        $values = [];
+        // editProject() saves every field at once, and a field left out is saved empty. Start
+        // from the project as stored so only the fields given here change: a rename must not
+        // clear the client, budgets, dates, access setting or parent program.
+        $values = array_intersect_key($currentProject, array_flip(self::STORED_FIELDS));
+        $changed = false;
 
-        // Only include parameters that were actually provided
-        $name = ($arguments['name'] ?? null);
-        if ($name !== null) {
-            $values['name'] = $name;
-        }
-
-        $details = ($arguments['details'] ?? null);
-        if ($details !== null) {
-            $values['details'] = $details;
-        }
-
-        $clientId = ($arguments['clientId'] ?? null);
-        if ($clientId !== null) {
-            $values['clientId'] = $clientId;
-        }
-
-        $start = ($arguments['start'] ?? null);
-        if ($start !== null) {
-            $values['start'] = $start;
-        }
-
-        $end = ($arguments['end'] ?? null);
-        if ($end !== null) {
-            $values['end'] = $end;
-        }
-
-        $hourBudget = ($arguments['hourBudget'] ?? null);
-        if ($hourBudget !== null) {
-            $values['hourBudget'] = $hourBudget;
-        }
-
-        $state = ($arguments['state'] ?? null);
-        if ($state !== null) {
-            $values['state'] = $state;
+        foreach (['name', 'details', 'clientId', 'start', 'end', 'hourBudget', 'dollarBudget', 'state'] as $field) {
+            if (($arguments[$field] ?? null) !== null) {
+                $values[$field] = $arguments[$field];
+                $changed = true;
+            }
         }
 
         // Check if PgmPro plugin is active and parent is specified
         $parent = ($arguments['parent'] ?? null);
         if ($parent !== null && $this->moduleManager->isModuleAvailable('pgmPro')) {
             $values['parent'] = $parent;
+            $changed = true;
         }
 
         // If no values were provided, return early
-        if (empty($values)) {
+        if (! $changed) {
             return Response::text('No changes provided for the project.');
         }
 
