@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Clients\Services\Clients;
 
@@ -14,7 +16,9 @@ use Leantime\Domain\Clients\Services\Clients;
  * Lists the clients, so an assistant can find the ID of the client a project is for.
  * Wraps Clients::getAll(), which needs clients.view.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetClientsTool extends Tool
 {
     public function __construct(
