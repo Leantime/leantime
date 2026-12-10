@@ -38,6 +38,29 @@ class UpdateSql30538Test extends TestCase
         $this->assertSame(['userId', 'changeType', 'dateModified'], $indexes[strtolower(self::INDEX)] ?? $indexes[self::INDEX] ?? null);
     }
 
+    /**
+     * A fresh install builds the table with SchemaBuilder, not the migrations, so it needs the same
+     * history indexes the upgrades add.
+     */
+    public function test_a_fresh_install_has_the_history_indexes(): void
+    {
+        $connection = new SqliteStandInForInstalledDatabase;
+        app()->instance('db.schema', $connection->getSchemaBuilder());
+        \Illuminate\Support\Facades\Schema::clearResolvedInstance('db.schema');
+
+        try {
+            $builder = (new \ReflectionClass(\Leantime\Domain\Install\Services\SchemaBuilder::class))->newInstanceWithoutConstructor();
+            (new \ReflectionMethod($builder, 'createTicketHistoryTable'))->invoke($builder);
+        } finally {
+            app()->forgetInstance('db.schema');
+            \Illuminate\Support\Facades\Schema::clearResolvedInstance('db.schema');
+        }
+
+        $indexes = array_change_key_case(array_column($connection->getSchemaBuilder()->getIndexes('zp_tickethistory'), 'columns', 'name'));
+        $this->assertSame(['userId', 'changeType', 'dateModified'], $indexes[strtolower(self::INDEX)] ?? null);
+        $this->assertSame(['ticketId', 'dateModified'], $indexes['idx_tickethistory_ticketid_datemodified'] ?? null);
+    }
+
     public function test_running_it_again_changes_nothing(): void
     {
         $connection = new SqliteStandInForInstalledDatabase;
