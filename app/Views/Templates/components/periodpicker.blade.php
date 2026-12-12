@@ -67,6 +67,14 @@
 
 @if ($variant !== 'dropdown')
     @php
+        // from and to are required here: an empty value would parse as "now" and show the wrong
+        // period without a word. The calendar variant is nothing without somewhere to go.
+        if (blank($from) || blank($to)) {
+            throw new \InvalidArgumentException('periodpicker: the '.$variant.' variant needs `from` and `to`.');
+        }
+        if ($variant === 'calendar' && blank($calendarUrl)) {
+            throw new \InvalidArgumentException('periodpicker: the calendar variant needs `calendarUrl`.');
+        }
         // Month names in the user's language: a date parsed here has no locale of its own.
         $userLocale = rescue(fn () => dtHelper()->userNow()->locale(), app()->getLocale(), false);
         $toDate = fn ($value) => ($value instanceof \Carbon\CarbonInterface ? \Carbon\CarbonImmutable::instance($value) : \Carbon\CarbonImmutable::parse((string) $value))->locale($userLocale);
@@ -82,9 +90,11 @@
         }
         $unit = in_array($unit, ['week', 'month', 'quarter'], true) ? $unit : 'week';
         $hasCalendar = $calendarUrl !== null && $calendarUrl !== '';
-        $pickerId = 'ltPeriodPicker'.substr(md5($variant.$fromDate->toDateString().($calendarUrl ?? '')), 0, 8);
+        // A passed id wins (two identical pickers on one page); otherwise one from everything that
+        // makes this picker what it is.
+        $pickerId = $attributes->get('id') ?: 'ltPeriodPicker'.substr(md5(implode('|', [$variant, $unit, $fromDate->toDateString(), $toDateValue->toDateString(), $calendarUrl ?? '', $prevUrl ?? '', $nextUrl ?? ''])), 0, 8);
     @endphp
-    <div {{ $attributes->class(['lt-periodpicker', 'lt-periodpicker--'.$variant]) }} id="{{ $pickerId }}" data-lt-periodpicker>
+    <div {{ $attributes->except('id')->class(['lt-periodpicker', 'lt-periodpicker--'.$variant]) }} id="{{ $pickerId }}" data-lt-periodpicker>
         @if ($variant === 'stepper')
             @if ($prevUrl)
                 <a href="{{ $prevUrl }}" class="lt-periodpicker-step" aria-label="{{ __('label.period_prev_'.$unit) }}" data-tippy-content="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></a>

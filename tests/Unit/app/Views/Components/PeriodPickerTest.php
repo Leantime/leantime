@@ -113,6 +113,38 @@ class PeriodPickerTest extends TestCase
     {
         $html = $this->render('<x-global::periodpicker variant="stepper" unit="month" from="2026-12-01" to="2026-12-31" prevUrl="/m?m=-1" nextUrl="/m?m=1" />');
 
-        $this->assertStringContainsString('aria-label="label.period_prev_month"', str_replace('Previous month', 'label.period_prev_month', $html));
+        // The text, or its key where the test app has no translations loaded.
+        $this->assertMatchesRegularExpression('/aria-label="(Previous month|label\\.period_prev_month)"/', $html);
+        $this->assertMatchesRegularExpression('/aria-label="(Next month|label\\.period_next_month)"/', $html);
+    }
+
+    public function test_the_stepper_and_calendar_need_their_dates_and_the_calendar_its_url(): void
+    {
+        foreach ([
+            '<x-global::periodpicker variant="stepper" to="2026-12-13" />',
+            '<x-global::periodpicker variant="stepper" from="2026-12-07" />',
+            '<x-global::periodpicker variant="calendar" from="2026-12-07" to="2026-12-13" />',
+        ] as $template) {
+            try {
+                $this->render($template);
+                $this->fail('expected an error for '.$template);
+            } catch (\Throwable $e) {
+                $this->assertStringContainsString('periodpicker:', $e->getMessage().($e->getPrevious()?->getMessage() ?? ''), $template);
+            }
+        }
+    }
+
+    public function test_pickers_with_different_periods_get_different_ids_and_a_passed_id_wins(): void
+    {
+        $id = fn (string $html) => preg_match('/id="(ltPeriodPicker[0-9a-f]{8})"/', $html, $m) ? $m[1] : null;
+        $week = $id($this->render('<x-global::periodpicker variant="stepper" from="2026-12-07" to="2026-12-13" />'));
+        $longer = $id($this->render('<x-global::periodpicker variant="stepper" from="2026-12-07" to="2026-12-20" />'));
+
+        $this->assertNotNull($week);
+        $this->assertNotSame($week, $longer, 'same start, different end');
+
+        $html = $this->render('<x-global::periodpicker variant="stepper" id="plannerWeek" from="2026-12-07" to="2026-12-13" />');
+        $this->assertSame(1, substr_count($html, 'id="plannerWeek"'));
+        $this->assertStringNotContainsString('id="ltPeriodPicker', $html);
     }
 }
