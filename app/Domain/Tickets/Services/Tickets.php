@@ -1923,7 +1923,9 @@ class Tickets extends BaseService
             throw new EntryNotFoundException("Can't find milestone");
         }
 
-        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId, 'currentSprint' => '']);
+        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId]);
+        $prepareSearchParams['sprint'] = '';
+
         $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
 
         return self::progressOf($tickets ?: [], $this->getStatusLabels($milestone->projectId));
