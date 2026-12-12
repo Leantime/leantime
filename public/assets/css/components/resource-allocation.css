@@ -866,12 +866,15 @@
     -moz-appearance:textfield;
     appearance:textfield;
 }
+/* The line under a person's name (badge, hours, total, "elsewhere", "over capacity")
+   wraps inside the fixed name column instead of running under the bar next to it. */
 .ra-prow .prole {
     display:flex;
     align-items:center;
     gap:4px;
-    flex-wrap:nowrap;
-    white-space:nowrap;
+    row-gap:2px;
+    flex-wrap:wrap;
+    white-space:normal;
 }
 .ra-prow,.ra-brow,.ra-drow {
     position:relative;

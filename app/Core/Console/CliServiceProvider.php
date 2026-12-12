@@ -144,7 +144,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
         // 'QueueRestart' => QueueRestartCommand::class,
         // 'QueueRetry' => QueueRetryCommand::class,
         // 'QueueRetryBatch' => QueueRetryBatchCommand::class,
-        // 'QueueWork' => QueueWorkCommand::class,
+        'QueueWork' => QueueWorkCommand::class,
         // 'RouteCache' => RouteCacheCommand::class,
         // 'RouteClear' => RouteClearCommand::class,
         // 'RouteList' => RouteListCommand::class,
