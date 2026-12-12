@@ -16,6 +16,7 @@ use Leantime\Core\Events\DispatchesEvents as EventhelperCore;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 class Projects implements StoresProjectModules
@@ -106,6 +107,7 @@ class Projects implements StoresProjectModules
                 ->select('moduleId', 'status', 'date')
                 ->where('module', 'project')
                 ->whereIn('moduleId', $projectIds)
+                ->where(fn ($query) => CommentKind::excludeFrom($query, 'status'))
                 ->orderByDesc('date')
                 ->get();
 
@@ -180,6 +182,7 @@ class Projects implements StoresProjectModules
                 ->select('moduleId', 'status', 'date')
                 ->where('module', 'project')
                 ->whereIn('moduleId', $projectIds)
+                ->where(fn ($query) => CommentKind::excludeFrom($query, 'status'))
                 ->orderByDesc('date')
                 ->get();
 

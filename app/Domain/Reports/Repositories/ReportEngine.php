@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Comments\Enums\CommentKind;
 
 /**
  * Bulk, session-free queries backing the report engine.
@@ -176,6 +177,7 @@ class ReportEngine
             ->where('zp_comment.module', '=', 'project')
             ->whereIn('zp_comment.moduleId', $projectIds)
             ->whereBetween('zp_comment.date', [$fromDb, $toDb])
+            ->where(fn (Builder $q) => CommentKind::excludeFrom($q, 'zp_comment.status'))
             ->orderByDesc('zp_comment.date');
 
         $this->applyAccessPredicate($query, $userId, $clientId);
@@ -195,10 +197,13 @@ class ReportEngine
             return [];
         }
 
+        // Decisions and summaries on a project aren't status updates: leave them out before the
+        // MAX(date) and in the outer query, so the latest real update wins.
         $latest = $this->connection->table('zp_comment')
             ->selectRaw('moduleId, MAX(date) as maxDate')
             ->where('module', '=', 'project')
             ->whereIn('moduleId', $projectIds)
+            ->where(fn (Builder $q) => CommentKind::excludeFrom($q, 'status'))
             ->groupBy('moduleId');
 
         $rows = $this->connection->table('zp_comment')
@@ -216,6 +221,7 @@ class ReportEngine
             })
             ->leftJoin('zp_user', 'zp_comment.userId', '=', 'zp_user.id')
             ->where('zp_comment.module', '=', 'project')
+            ->where(fn (Builder $q) => CommentKind::excludeFrom($q, 'zp_comment.status'))
             ->get()
             ->all();
 
