@@ -399,6 +399,12 @@ class ProjectsServiceTest extends TestCase
             $this->assertNull($row['moduleId']);
         }
 
+        // The same as an object entity.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = (object) ['id' => null, 'projectId' => 5];
+        });
+        $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+
         // Without an id at all, the project's id is still used, as before.
         $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
             $notification->entity = ['projectId' => 5];
