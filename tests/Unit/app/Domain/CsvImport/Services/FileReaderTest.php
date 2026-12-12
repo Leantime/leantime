@@ -592,6 +592,19 @@ a,b,c,d
         $this->assertSame('9007199254740993', $row['Start'], 'a styled cell in General');
     }
 
+    public function test_unstyled_decimals_keep_excels_digits_and_early_dates_match_the_calendar(): void
+    {
+        $plain = $this->workbookWithSecondColumn('<c r="B2"><v>123456789.123456</v></c><c r="C2"><v>0.30000000000000004</v></c>', '<xf numFmtId="0"/>');
+        $row = $this->reader()->read($plain)->rows[0];
+        $this->assertSame('123456789.123456', $row['Due'], '15 significant digits, as Excel shows, without a style too');
+        $this->assertSame('0.3', $row['Start']);
+
+        // Excel counts a 29 February 1900 that never was: its day 1 is 1900-01-01, day 59 is
+        // 28 February, and day 61 is 1 March.
+        $early = $this->xlsx(['Sheet1' => [['Title', 'Due'], ['A', ['date' => 1]], ['B', ['date' => 59]], ['C', ['date' => 61]]]]);
+        $this->assertSame(['1900-01-01', '1900-02-28', '1900-03-01'], array_column($this->reader()->read($early)->rows, 'Due'));
+    }
+
     public function test_a_first_cell_style_of_zeros_keeps_the_leading_zeros(): void
     {
         // Another program than Excel gave the first cell style the format 000000.

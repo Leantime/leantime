@@ -397,6 +397,12 @@ class FileReader
             return $this->formattedNumber($xlsx, (float) $raw, $format);
         }
 
+        // A number without a format of its own: whole numbers as written, others to Excel's 15
+        // digits (the library would turn 123456789.123456 into a float of 14).
+        if (($type === '' || $type === 'n') && is_numeric($raw)) {
+            return preg_match('/^-?\d+$/', $raw) === 1 ? $raw : self::numberText((float) $raw);
+        }
+
         $value = $xlsx->value($cell);
         if (is_bool($value)) {
             return $value ? 'TRUE' : 'FALSE';
@@ -434,6 +440,12 @@ class FileReader
                 return $time === 0 ? '' : sprintf('%02d:%02d:%02d', intdiv($time, 3600), intdiv($time % 3600, 60), $time % 60);
             }
 
+            // Excel counts a 29 February 1900 that never was (day 60), so its days before
+            // 1 March 1900 are one behind the calendar; day 60 itself shows as 1 March.
+            if (! $xlsx->date1904 && $days <= 60) {
+                $days++;
+            }
+
             $text = gmdate('Y-m-d H:i:s', $xlsx->unixstamp($days) + $time);
 
             // A format without a time shows a date: midnight is no time of its own.
@@ -451,6 +463,15 @@ class FileReader
             return $kind === 'duration' && $number < 0 ? '-'.$text : $text;
         }
 
+        return self::numberText($number);
+    }
+
+    /**
+     * A number as text: a whole number without decimals, any other to Excel's 15 significant
+     * digits, written out.
+     */
+    private static function numberText(float $number): string
+    {
         if ($number == floor($number) && abs($number) < PHP_INT_MAX) {
             return (string) (int) $number;
         }
