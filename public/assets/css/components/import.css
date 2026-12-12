@@ -108,6 +108,21 @@
     margin: 0;
 }
 
+/* Phones, "Ready": Back and Customize share a line, the Import button takes the full width under them. */
+@media (max-width: 575px) {
+    .lt-form-actions:has(.lt-import-inline-form) > .lt-import-actions-end {
+        display: contents;
+    }
+
+    .lt-import-actions-end > .lt-import-inline-form {
+        flex-basis: 100%;
+    }
+
+    .lt-import-actions-end > .lt-import-inline-form button {
+        width: 100%;
+    }
+}
+
 /* Check step, "Ready": one line per topic, a hairline between them, the preview inside. */
 .lt-import-ready .lt-accordion + .lt-accordion {
     border-top: 1px solid var(--main-border-color);

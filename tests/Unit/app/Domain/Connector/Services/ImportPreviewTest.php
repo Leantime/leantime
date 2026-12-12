@@ -27,7 +27,7 @@ class ImportPreviewTest extends TestCase
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
-            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00']),
+            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => []]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );
     }
@@ -97,18 +97,23 @@ class ImportPreviewTest extends TestCase
                 'getEffortLabels' => fn () => [],
                 // A parent an earlier import made: #50 in project 9.
                 'getTicket' => function ($id) {
-                    if ((int) $id !== 50) {
+                    // #50, a story an earlier import made, in project 9.
+                    $stored = [50 => ['Old story', 9]][(int) $id] ?? null;
+                    if ($stored === null) {
                         return false;
                     }
                     $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
-                    $ticket->headline = 'Old story';
-                    $ticket->projectId = 9;
+                    [$ticket->headline, $ticket->projectId] = $stored;
 
                     return $ticket;
                 },
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => (string) $id]),
-            $this->make(Connector::class, ['milestoneDueDate' => fn () => '']),
+            $this->make(Connector::class, [
+                'milestoneDueDate' => fn () => '',
+                // #60, an epic's milestone an earlier import made, in project 10: one batch lookup.
+                'projectsOfItems' => fn (array $ids) => array_intersect_key([60 => 10], array_flip(array_map('intval', $ids))),
+            ]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );
         $values = [
@@ -117,11 +122,14 @@ class ImportPreviewTest extends TestCase
             ['Key' => 'WEB-2', 'Summary' => 'Elsewhere', Connector::ROW_KEY => 3, Connector::MILESTONE_KEY => 'WEB-1'],
             // A sub-task of a to-do an earlier import made, and no status: the project's NEW one.
             ['Key' => 'WEB-3', 'Summary' => 'Fix', Connector::ROW_KEY => 4, Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
+            // In an epic an earlier import made, whose milestone is in project 10: left out too.
+            ['Key' => 'WEB-4', 'Summary' => 'Receipts', Connector::ROW_KEY => 5, Connector::MILESTONE_ID => '60'],
         ];
         $reviewed = $values;
         $reviewed[0] += ['projectId' => 9];
         $reviewed[1] += ['projectId' => 10, 'status' => 3];
         $reviewed[2] += ['projectId' => 9];
+        $reviewed[3] += ['projectId' => 9, 'status' => 3];
 
         $built = $preview->build([
             'values' => $values,
@@ -133,6 +141,7 @@ class ImportPreviewTest extends TestCase
 
         $this->assertSame([], $built['milestones'][0]['todos'], 'the to-do in project 10 isn\'t shown in a project 9 milestone');
         $this->assertSame(0, $built['milestones'][0]['todoCount']);
+        $this->assertSame(2, $built['linksLeftOut'], 'Ready warns about the links the import leaves out, also to an epic an earlier import made');
         $fix = $built['todos'][1];
         $this->assertSame(['Old story', 'New', 'label-info'], [$fix['parent'], $fix['status'], $fix['statusClass']], 'the earlier parent by name; the starting status with its colour');
         $this->assertNotSame('', $built['sprints'][0]['startLabel']);

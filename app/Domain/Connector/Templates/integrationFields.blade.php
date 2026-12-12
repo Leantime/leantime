@@ -142,14 +142,21 @@
                 <tbody>
                 @foreach ($providerFields as $heading)
                     @continue(in_array($heading, $emptyColumns, true))
+                    @php
+                        // Key and structure columns (Jira's Issue key, Issue id, Parent) are used for
+                        // links and re-imports whether or not they're matched to a field, so their
+                        // empty choice says that instead of "Don't import".
+                        $baseHeading = mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading));
+                        $keptForLinks = in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true) || in_array($baseHeading, $structureColumns ?? [], true);
+                    @endphp
                     <tr>
                         <td>
                             <strong>{{ $heading }}</strong>
                             @if (in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true))
                                 <span class="lt-cell-note">{{ __('text.import_column_key') }}</span>
-                            @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $structureColumns ?? [], true))
+                            @elseif (in_array($baseHeading, $structureColumns ?? [], true))
                                 <span class="lt-cell-note">{{ __('text.import_column_structure') }}</span>
-                            @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $leftovers, true))
+                            @elseif (in_array($baseHeading, $leftovers, true))
                                 <span class="lt-cell-note">{{ __('text.import_column_leftover') }}</span>
                             @endif
                         </td>
@@ -163,7 +170,7 @@
                         <td>
                             {{-- "Don't import" comes first, so a column that matches no field stays out of the import. --}}
                             <x-global::forms.select name="field_{{ md5($heading) }}" width="md" :aria-label="$heading" data-import-column>
-                                <option value="">{{ __('label.dont_map') }}</option>
+                                <option value="">{{ __($keptForLinks ? 'label.import_kept_for_links' : 'label.dont_map') }}</option>
                                 @foreach ($leantimeFields as $key => $field)
                                     <option value="{{ $heading }}|{{ $key }}" @if (($matchedField[$heading] ?? null) === $key) selected @endif>{{ $field['name'] }}</option>
                                 @endforeach

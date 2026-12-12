@@ -83,8 +83,17 @@
             @endforeach
 
             @foreach ($fills as $fill)
-                <x-global::elements.list-item :icon="$kindIcons[$fill['kind']] ?? 'fa-solid fa-pen'" :title="$fill['label']">
-                    {{ sprintf(__(($fill['rows'] ?? 0) === 1 ? 'text.import_question_todos_one' : 'text.import_question_todos'), number_format($fill['rows'] ?? 0)) }}
+                {{-- "Due Date for the 2 to-dos without one", and what leaving it empty does. --}}
+                {{-- A fill made before carries no count: "Due Date for the to-dos without one". --}}
+                @php($fillTitle = match (true) {
+                    ! isset($fill['rows']) => sprintf(__('label.import_fill_title_any'), $fill['fieldName'] ?? ''),
+                    $fill['rows'] === 1 => sprintf(__('label.import_fill_title_one'), $fill['fieldName'] ?? ''),
+                    default => sprintf(__('label.import_fill_title'), $fill['fieldName'] ?? '', number_format($fill['rows'])),
+                })
+                <x-global::elements.list-item :icon="$kindIcons[$fill['kind']] ?? 'fa-solid fa-pen'" :title="$fillTitle">
+                    @if (! isset($fill['toLabel']))
+                        {{ __($fill['kind'] === 'date' ? 'text.import_fill_hint_date' : ($fill['kind'] === 'person' ? 'text.import_fill_hint_person' : 'text.import_fill_hint')) }}
+                    @endif
                     <x-slot:trailing>
                         <input type="hidden" name="choose[{{ $fill['key'] }}][column]" value="{{ $fill['column'] }}" />
                         <input type="hidden" name="choose[{{ $fill['key'] }}][from]" value="" />

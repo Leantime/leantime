@@ -18,6 +18,13 @@
 
 <x-global::elements.section-header as="h3" :description="__($isReimport ? 'text.import_ready_reimport' : 'text.import_ready')">{{ $readyTitle }}</x-global::elements.section-header>
 
+@if (($preview['linksLeftOut'] ?? 0) > 0)
+    {{-- Milestones and parents never cross projects: say so before the import, not only after. --}}
+    <x-global::feedback.alert tone="warning">
+        {{ sprintf(__($preview['linksLeftOut'] === 1 ? 'text.import_ready_links_left_out_one' : 'text.import_ready_links_left_out'), number_format($preview['linksLeftOut'])) }}
+    </x-global::feedback.alert>
+@endif
+
 <x-global::elements.card class="lt-import-ready">
     @if ($isReimport)
         <x-global::elements.accordion icon="fa-solid fa-clock-rotate-left" :title="sprintf(__(count($importedBefore) === 1 ? 'label.import_ready_before_one' : 'label.import_ready_before'), number_format(count($importedBefore)))">
