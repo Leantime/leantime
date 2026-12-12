@@ -41,6 +41,7 @@ use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -1914,7 +1915,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - name: string (required) The name of the project.
      *                         - details: string (optional) Additional details about the project.
      *                         - clientId: int (optional) The ID of the client associated with the project.
-     *                         Left out or 0, the project goes under the system client (see systemClientId()).
+     *                         Left out or 0, the project goes under the organization's default client
+     *                         (Company settings), or no client when none is set or it was deleted.
      *                         An id no client has is refused.
      *                         - hourBudget: int (optional) The hour budget for the project (defaults to 0).
      *                         - assignedUsers: string (optional) The list of assigned users (defaults to an empty string).
@@ -1938,7 +1940,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::CREATE, null, true);
 
         if (empty($values['clientId'])) {
-            $values['clientId'] = $this->systemClientId();
+            $values['clientId'] = $this->defaultClientId();
         } else {
             $values['clientId'] = $this->knownClientId($values['clientId']);
         }
@@ -1964,19 +1966,23 @@ class Projects extends BaseService implements ChecksProjectAccess
             return (int) $clientId;
         }
 
-        $shown = is_scalar($clientId) ? (string) $clientId : (string) json_encode($clientId);
+        $shown = is_scalar($clientId) ? (string) $clientId : (json_encode($clientId) ?: '(not an id)');
         $message = sprintf($this->language->__('notification.client_id_not_found'), $shown);
 
         throw new ValidationException(['clientId' => [$message]], $message);
     }
 
     /**
-     * The client a project goes under when none is given: the one the installer creates with
-     * the company's name (id 1). Returns 0 (no client) if that client was deleted.
+     * The client a project goes under when none is given: the default client set in Company
+     * settings, while that client exists. Otherwise 0, no client.
+     *
+     * @return int The client id, or 0 for none.
      */
-    public function systemClientId(): int
+    private function defaultClientId(): int
     {
-        return $this->clientRepo->getClient(self::SYSTEM_CLIENT_ID) !== false ? self::SYSTEM_CLIENT_ID : 0;
+        $clientId = app()->make(SettingService::class)->getDefaultClientId();
+
+        return $clientId > 0 && $this->clientRepo->getClient($clientId) !== false ? $clientId : 0;
     }
 
     /**
@@ -2408,9 +2414,6 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         return $patched;
     }
-
-    /** The client the installer creates with the company's name. */
-    public const SYSTEM_CLIENT_ID = 1;
 
     /** Settings key recording the onboarding default project created for a user. */
     public const ONBOARDING_PROJECT_SETTING = 'user.%d.onboardingProjectId';

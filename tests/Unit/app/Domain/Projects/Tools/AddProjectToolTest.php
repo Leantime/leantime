@@ -34,8 +34,12 @@ class AddProjectToolTest extends TestCase
         $response = $tool->handle(new Request(['name' => 'Bathroom refresh']));
 
         $this->assertFalse($response->isError());
-        $this->assertSame(0, $sent[0]['clientId']);
+        $this->assertNull($sent[0]['clientId'], 'left out: the service uses the default client');
         $this->assertStringContainsString('ask the person whether the project is for a client', $tool->description());
+        $this->assertStringContainsString('default client', $tool->description());
+
+        $tool->handle(new Request(['name' => 'Website', 'clientId' => '7']));
+        $this->assertSame('7', $sent[1]['clientId'], 'passed as given, for the service to check');
     }
 
     public function test_a_client_id_no_client_has_comes_back_as_the_services_message(): void

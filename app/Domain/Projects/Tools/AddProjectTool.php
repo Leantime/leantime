@@ -36,7 +36,7 @@ class AddProjectTool extends Tool
                 ->description('Name of the project.')
                 ->required(),
             'clientId' => $schema->integer()
-                ->description('ID of an existing client for this project. Never guess it: an ID no client has is refused. Leave it out to use the organization\'s own (system) client.'),
+                ->description('ID of an existing client for this project. Never guess it: an ID no client has is refused. Leave it out to use the organization\'s default client (set in Company settings; no client if none is set).'),
             'details' => $schema->string()
                 ->description('Project description.'),
             'start' => $schema->string()
@@ -66,7 +66,7 @@ class AddProjectTool extends Tool
     {
         return 'Creates a new project with the specified details.'.
             ' Before creating it, ask the person whether the project is for a client. If it is, pass that client\'s ID.'.
-            ' If not, leave clientId out: the project goes under the organization\'s own (system) client.';
+            ' If not, leave clientId out: the project goes under the organization\'s default client, or no client if none is set.';
     }
 
     /**
@@ -79,8 +79,8 @@ class AddProjectTool extends Tool
         $values = [
             'name' => $arguments['name'],
             'details' => ($arguments['details'] ?? ''),
-            // 0 = none given: addProject() uses the system client.
-            'clientId' => (int) ($arguments['clientId'] ?? 0),
+            // Passed as given so the service can check it; left out, addProject() uses the default client.
+            'clientId' => $arguments['clientId'] ?? null,
             'hourBudget' => ($arguments['hourBudget'] ?? null),
             'dollarBudget' => ($arguments['dollarBudget'] ?? null),
             'start' => ($arguments['start'] ?? null),

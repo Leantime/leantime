@@ -30,6 +30,7 @@ use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Queue\Workers\Workers;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -2358,10 +2359,11 @@ class ProjectsServiceTest extends TestCase
     }
 
     /**
-     * addProject() (JSON-RPC, MCP, imports) puts a project with no client under the system
-     * client, the one the installer creates; a client that's given is kept.
+     * addProject() (JSON-RPC, MCP, imports) puts a project with no client under the default client
+     * from Company settings, while that client exists; otherwise the project has no client (0). A
+     * client that's given is kept.
      */
-    public function test_add_project_without_a_client_uses_the_system_client(): void
+    public function test_add_project_without_a_client_uses_the_default_client_setting(): void
     {
         $saved = [];
         $projectRepo = $this->make(ProjectRepository::class, [
@@ -2371,28 +2373,24 @@ class ProjectsServiceTest extends TestCase
                 return 50;
             },
         ]);
-        $clientRepo = fn (bool $systemClientExists) => $this->make(ClientRepository::class, [
-            // Client 7 exists; the system client unless it was deleted.
-            'getClient' => fn ($id) => match ((int) $id) {
-                7 => ['id' => 7, 'name' => 'Northwind'],
-                ProjectService::SYSTEM_CLIENT_ID => $systemClientExists ? ['id' => 1, 'name' => 'Acme'] : false,
-                default => false,
-            },
+        // Clients 3 and 7 exist; 4 was deleted after it was set as the default.
+        $clientRepo = $this->make(ClientRepository::class, [
+            'getClient' => fn ($id) => in_array((int) $id, [3, 7], true) ? ['id' => (int) $id, 'name' => 'Acme'] : false,
         ]);
-        $permissions = $this->projectPermissions([], true);
+        $add = function (int $default, array $values) use ($projectRepo, $clientRepo): void {
+            app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn () => $default]));
+            $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo);
+            $service->setPermissionService($this->projectPermissions([], true));
+            $service->addProject($values);
+        };
 
-        $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo(true));
-        $service->setPermissionService($permissions);
-        $service->addProject(['name' => 'Bathroom refresh']);
-        $service->addProject(['name' => 'Wedding', 'clientId' => 0]);
-        $service->addProject(['name' => 'Website', 'clientId' => 7]);
+        $add(3, ['name' => 'Bathroom refresh']);
+        $add(3, ['name' => 'Wedding', 'clientId' => 0]);
+        $add(3, ['name' => 'Website', 'clientId' => 7]);
+        $add(0, ['name' => 'Garden']);
+        $add(4, ['name' => 'Garage']);
 
-        // The system client was deleted: no client, as before.
-        $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo(false));
-        $service->setPermissionService($permissions);
-        $service->addProject(['name' => 'Garden']);
-
-        $this->assertSame([1, 1, 7, 0], $saved);
+        $this->assertSame([3, 3, 7, 0, 0], $saved, 'default; default; given; none set; default deleted');
     }
 
     /**
