@@ -87,7 +87,8 @@ class AddStatusTool extends Tool
                 $name,
                 (string) $request->get('statusType', 'NEW'),
                 (string) $request->get('colour', 'grey'),
-                (bool) $request->get('showOnBoard', true),
+                // "false" or 0 means false; anything that isn't a yes or no keeps the default (on the board).
+                filter_var($request->get('showOnBoard', true), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true,
             );
         } catch (LeantimeExceptionInterface $e) {
             return Response::error($e->getClientMessage());

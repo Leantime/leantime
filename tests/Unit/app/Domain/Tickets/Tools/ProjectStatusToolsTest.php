@@ -62,9 +62,51 @@ class ProjectStatusToolsTest extends TestCase
 
         $result = (new RenameStatusTool($settings))->handle(new Request(['projectId' => 12, 'statusId' => 2, 'name' => 'Submitted']));
 
-        $this->assertSame(['ticketlabels', 2, 'Submitted', 12], $called);
+        $this->assertSame(['ticketlabels', '2', 'Submitted', 12], $called, 'passed as given, for the service to read as a whole number');
         $this->assertFalse($result->isError());
         $this->assertStringContainsString('"Submitted"', (string) $result->content());
+    }
+
+    /**
+     * "not-a-status" and 2.5 reach the service as given, so they're refused there instead of
+     * being cast to status 0 (Done) or 2.
+     */
+    public function test_rename_status_does_not_cast_the_status_id(): void
+    {
+        $sent = [];
+        $settings = $this->make(Setting::class, ['saveProjectLabel' => function ($module, $labelKey) use (&$sent) {
+            $sent[] = $labelKey;
+
+            return true;
+        }]);
+        $tool = new RenameStatusTool($settings);
+
+        foreach (['not-a-status', 2.5, '2.5', true] as $statusId) {
+            $tool->handle(new Request(['projectId' => 12, 'statusId' => $statusId, 'name' => 'Submitted']));
+        }
+
+        $this->assertSame(['not-a-status', '2.5', '2.5', ''], $sent);
+    }
+
+    /**
+     * showOnBoard is read as a boolean: "false" and 0 mean off; a value that isn't yes or no keeps
+     * the default.
+     */
+    public function test_add_status_reads_show_on_board_as_a_boolean(): void
+    {
+        $shown = [];
+        $tickets = $this->make(Tickets::class, ['addStatusLabel' => function ($projectId, $name, $type, $colour, $showOnBoard) use (&$shown) {
+            $shown[] = $showOnBoard;
+
+            return 7;
+        }]);
+        $tool = new AddStatusTool($tickets);
+
+        foreach (['false', 0, 'true', 1, 'maybe'] as $value) {
+            $tool->handle(new Request(['projectId' => 12, 'name' => 'Awarded', 'showOnBoard' => $value]));
+        }
+
+        $this->assertSame([false, false, true, true, true], $shown);
     }
 
     public function test_rename_status_reports_a_refusal(): void

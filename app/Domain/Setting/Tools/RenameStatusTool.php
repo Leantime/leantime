@@ -74,7 +74,10 @@ class RenameStatusTool extends Tool
     public function handle(Request $request): Response
     {
         $projectId = (int) $request->get('projectId', 0);
-        $statusId = (int) $request->get('statusId', 0);
+        // Passed as given (as text), so the service refuses "not-a-status" or 2.5 instead of
+        // renaming status 0 or 2.
+        $raw = $request->get('statusId');
+        $statusId = is_scalar($raw) && ! is_bool($raw) ? trim((string) $raw) : '';
         $name = (string) $request->get('name', '');
 
         try {

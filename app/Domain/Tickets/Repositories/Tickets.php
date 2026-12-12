@@ -15,6 +15,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\EntityRelationshipEnum;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Events\TicketStatusUpdated;
 use Leantime\Domain\Users\Services\Users;
 
@@ -113,7 +114,7 @@ class Tickets
      *
      * @return void
      */
-    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper, private SettingRepository $settingsRepo)
     {
         $this->db = $db;
         $this->connection = $db->getConnection();
@@ -197,22 +198,21 @@ class Tickets
     /**
      * Stores a project's statuses, the list getStateLabels() reads, and drops the cached copy.
      * The one place they are written: adding a status, renaming one and the settings form all
-     * come here, inside withStatusLabelsLock().
+     * come here, inside withStatusLabelsLock(). It writes through the settings repository, so the
+     * settings cache that other readers use (duplicateProject() copies statuses from it) holds the
+     * new list too, not an older one for up to an hour.
      *
      * @param  int  $projectId  The project.
      * @param  array<int, array<string, mixed>>  $labels  The whole list, keyed by status id.
-     * @return bool Whether the database reported a write.
+     * @return bool Whether the settings repository stored it.
      */
     public function saveStateLabels(int $projectId, array $labels): bool
     {
-        $saved = $this->connection->table('zp_settings')->updateOrInsert(
-            ['key' => 'projectsettings.'.$projectId.'.ticketlabels'],
-            ['value' => serialize($labels)]
-        );
+        $saved = $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
 
         Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
 
-        return (bool) $saved;
+        return $saved;
     }
 
     /**

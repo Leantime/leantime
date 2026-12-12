@@ -16,6 +16,7 @@ use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Tickets\Events\StatusLabelsUpdated;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -233,7 +234,8 @@ class Setting extends BaseService
      * (tags removed); every place that shows a label escapes it.
      *
      * @param  string  $module  The label module (ticketlabels|idealabels).
-     * @param  int  $labelKey  The label key within the module's label set.
+     * @param  int|string  $labelKey  The label key: a whole-number status id for ticketlabels ("2" works,
+     *                                "2.5" is refused), the canvas key for idealabels.
      * @param  string  $newLabel  The new label name, 1 to 100 characters.
      * @param  int  $projectId  The project the labels belong to.
      * @return bool True when a label was renamed; false for an unknown module or idea label.
@@ -291,6 +293,9 @@ class Setting extends BaseService
                 $currentStateLabels[$statusId]['name'] = $newLabel;
 
                 $this->ticketsRepo->saveStateLabels($projectId, $currentStateLabels);
+
+                // Same event as adding a status, for listeners that keep status lists.
+                StatusLabelsUpdated::dispatch(projectId: $projectId);
 
                 return true;
             });
