@@ -871,7 +871,7 @@ class Connector
         $this->rememberSheetRows($values);
 
         // One summary per project instead of a notification per row (see BulkNotifications).
-        return (new BulkNotifications)->hold(fn () => match ($entity) {
+        return app()->make(BulkNotifications::class)->hold(fn () => match ($entity) {
             'tickets' => $this->importTickets($finalMappings, $values),
             'projects' => $this->importProjects($finalMappings, $values),
             'users' => $this->importUsers($finalMappings, $values),

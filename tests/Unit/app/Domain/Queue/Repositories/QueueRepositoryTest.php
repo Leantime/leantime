@@ -287,7 +287,7 @@ class QueueRepositoryTest extends TestCase
         $queueRepo->queueMessageToUsers([3], 'Body', 'Ada added you to 3 imported to-dos in '.str_repeat('Ü', 300), 5);
 
         $subject = (string) $this->connection->table('zp_queue')->where('channel', Workers::EMAILS->value)->value('subject');
-        $this->assertSame(255, mb_strlen($subject));
+        $this->assertSame(255, mb_strlen($subject, 'UTF-8'));
         $this->assertStringEndsWith('…', $subject);
 
         // Two long subjects that differ only after the cut are still two emails.
