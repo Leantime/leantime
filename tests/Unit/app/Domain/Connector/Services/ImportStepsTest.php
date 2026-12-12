@@ -265,6 +265,28 @@ class ImportStepsTest extends TestCase
         $this->assertSame([], $page['asked'], 'no question was asked about it');
     }
 
+    public function test_a_question_that_opens_again_is_asked_in_its_place_with_its_answers_kept(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $project = md5('projectWebsite');
+        $amy = md5('personAmy');
+        $zed = md5('personZed');
+        $waiting = md5('statusWaiting');
+
+        // A project changed under Customize: Zed's person can't open it, so People opens again.
+        $page = $this->steps(fixChoices: [
+            'open' => [['key' => $zed, 'kind' => 'person', 'from' => 'Zed', 'optional' => false, 'skip' => null]],
+            'applied' => [['key' => $amy, 'kind' => 'person', 'from' => 'Amy', 'optional' => false]],
+        ])->checkStep([
+            'importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner',
+            'asked' => ['project' => $project, 'person' => $amy.','.$zed, 'status' => $waiting],
+        ], $this->provider(), $this->integration());
+
+        $this->assertSame(['project' => [$project], 'status' => [$waiting]], $page['asked'], 'People no longer counts as answered');
+        $this->assertSame(['person' => [$amy, $zed]], $page['answering'], 'its answers wait, and Back from the next question asks them all again');
+        $this->assertSame([2, 'project'], [$page['questionNumber'], $page['previousQuestion']], 'Question 2 of 3, and Back goes to the project question');
+    }
+
     public function test_customize_stays_open_even_with_nothing_to_ask(): void
     {
         session(['currentImportEntity' => 'tickets']);

@@ -206,6 +206,19 @@ class ImportSteps
                 unset($answering[$kind]);
             }
         }
+        // A question answered before can open again, say when a project changed under Customize
+        // and the person chosen can't open it: it's asked again, keeping its answers that still
+        // hold, and no longer counts as answered.
+        foreach (array_keys($questions) as $kind) {
+            if (isset($asked[$kind])) {
+                $answering[$kind] = array_values(array_unique(array_merge($asked[$kind], $answering[$kind] ?? [])));
+                unset($asked[$kind]);
+            }
+        }
+        // In question order, so the numbering and Back follow the order the questions come in.
+        uksort($asked, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
+        $current = array_key_first($questions);
+        $before = $current === null ? [] : array_keys(array_filter($asked, fn ($keys, $kind) => $this->questionRank((string) $kind) < $this->questionRank((string) $current), ARRAY_FILTER_USE_BOTH));
         // Jira's Epic and Sub-task types are what the structure turns into milestones and
         // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
         $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
@@ -225,6 +238,9 @@ class ImportSteps
             'questions' => $questions,
             'asked' => $asked,
             'answering' => $answering,
+            // The question shown: its number, and the answered one Back asks again (null: none).
+            'questionNumber' => count($before) + 1,
+            'previousQuestion' => $before === [] ? null : end($before),
             'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
             'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints']],
             // Customize changes the choices already made: each kind's values.

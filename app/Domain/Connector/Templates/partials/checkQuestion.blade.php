@@ -7,9 +7,9 @@
     $kind = (string) array_key_first($questions);
     $choices = $questions[$kind];
     $one = count($choices) === 1;
-    $number = count($asked) + 1;
+    $number = $questionNumber ?? count($asked) + 1;
     $total = count($asked) + count($questions);
-    $previous = array_key_last($asked);
+    $previous = $previousQuestion ?? null;
     $canSkip = collect($choices)->every(fn ($choice) => $choice['skip'] !== null);
     $rowsWord = in_array($entity ?? '', ['tickets', 'milestones'], true) ? 'todos' : 'rows';
     $title = match (true) {
