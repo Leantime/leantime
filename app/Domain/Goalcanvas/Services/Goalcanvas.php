@@ -250,7 +250,7 @@ class Goalcanvas extends BaseService
         // goal A | goalChildA
         // goal A | goalChildB
         // goal B
-        $goals = $this->goalRepository->getCanvasItemsByKPI($parentId) ?: [];
+        $goals = $this->goalRepository->getCanvasItemsByKPI($parentId);
 
         // Linked goals can live in other projects: those with the Goals module off don't count
         // towards the roll-up, same as they are left out of getChildrenbyKPI().

@@ -768,9 +768,9 @@ class Goalcanvas extends Blueprints
      * getCanvasItemsByKPI - goal-specific KPI hierarchy query (not part of Blueprints).
      *
      * @param  int  $id  KPI (parent) canvas item identifier
-     * @return false|array<int, array<string, mixed>>
+     * @return array<int, array<string, mixed>> The linked goals; empty when there are none.
      */
-    public function getCanvasItemsByKPI($id): false|array
+    public function getCanvasItemsByKPI($id): array
     {
         return $this->getCanvasItemsByKPIs([(int) $id]);
     }
