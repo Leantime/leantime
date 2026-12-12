@@ -44,9 +44,9 @@ class SearchTool extends Tool
     public function description(): string
     {
         return 'Global search across to-dos, projects, docs (wiki), ideas, goals, blueprints, comments, files and people (and plugin types such as notes). '
-            .'Use this first when you do not know what kind of entity you are looking for, or to find anything by keyword. '
+            .'Finds anything by keyword, whatever kind of item it is. '
             .'Closed projects and archived to-dos are never returned. Results respect the current user\'s project access. '
-            .'Returns results grouped by type with ids you can pass to the type-specific tools (findTasks, getTask, getProject, …).';
+            .'Returns results grouped by type, each with its id.';
     }
 
     /**

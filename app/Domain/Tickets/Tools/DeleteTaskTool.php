@@ -37,7 +37,7 @@ class DeleteTaskTool extends Tool
                 ->required(),
             // Optional in the schema, so a call without it reaches handle() and gets the "ask first" answer.
             'confirm' => $schema->boolean()
-                ->description('Must be true to delete. Set it only after the person has confirmed they want this to-do deleted.'),
+                ->description('Whether the person has confirmed deleting this to-do. Without true, nothing is deleted.'),
         ];
     }
 
@@ -53,9 +53,8 @@ class DeleteTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Deletes a to-do for good; it can\'t be undone. Use it for a to-do created by mistake. '
-            .'Before calling, show the person which to-do it is and ask them to confirm, then pass confirm: true. '
-            .'For a to-do that is just no longer needed, use archiveTask instead. A to-do with logged time can\'t be deleted, only archived.';
+        return 'Deletes a to-do for good; it can\'t be undone. Nothing is deleted without confirm: true. '
+            .'A to-do with logged time can\'t be deleted. Archiving a to-do instead keeps it, with its time and comments, out of boards and lists.';
     }
 
     /**

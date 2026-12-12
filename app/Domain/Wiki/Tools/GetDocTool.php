@@ -34,7 +34,7 @@ class GetDocTool extends Tool
                 ->description('Project ID.')
                 ->required(),
             'id' => $schema->integer()
-                ->description('Doc ID (see getDocs).')
+                ->description('ID of the doc to read.')
                 ->required(),
         ];
     }

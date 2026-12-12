@@ -51,7 +51,7 @@ class CreateIdeaBoardTool extends Tool
 
     public function description(): string
     {
-        return 'Creates an idea board in a project and returns its id. Check getIdeaBoards first: the project may already have a fitting board.';
+        return 'Creates an idea board in a project and returns its id. A project can have several idea boards.';
     }
 
     /**
