@@ -62,7 +62,7 @@
         <i class="{{ $icon }}" aria-hidden="true"></i>
     @endif
     @if ($isFocusable)
-        <span class="lt-column-focus" role="button" tabindex="0" aria-pressed="{{ $focused ? 'true' : 'false' }}" title="{{ __('label.highlight_column') }}">{{ $slot }}</span>
+        <span class="lt-column-focus" role="button" tabindex="0" aria-pressed="{{ $focused ? 'true' : 'false' }}" title="{{ __('label.highlight_column') }}">{{ $slot }}<span class="sr-only">, {{ __('label.highlight_column') }}</span></span>
     @else
         {{ $slot }}
     @endif

@@ -71,7 +71,7 @@ class BoardColumnHeaderTest extends TestCase
         $html = $this->render('<x-global::elements.board-column-header statusClass="label-info" column="3" focusable>New</x-global::elements.board-column-header>');
 
         $this->assertStringContainsString('data-lt-column="3"', $html);
-        $this->assertMatchesRegularExpression('/<span class="lt-column-focus" role="button" tabindex="0" aria-pressed="false"[^>]*>New<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<span class="lt-column-focus" role="button" tabindex="0" aria-pressed="false"[^>]*>New<span class="sr-only">, [^<]+<\/span><\/span>/', $html, 'the toggle says what it does to screen readers, not only in its title');
         $this->assertStringNotContainsString('lt-column-focused', $html);
 
         $focused = $this->render('<x-global::elements.board-column-header column="2026-12-07" focusable focused>Mon</x-global::elements.board-column-header>');
