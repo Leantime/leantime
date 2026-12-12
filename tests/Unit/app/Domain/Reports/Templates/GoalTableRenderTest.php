@@ -23,22 +23,12 @@ class GoalTableRenderTest extends TestCase
 
     public function test_metric_cell_uses_units_for_number_and_percent_and_preserves_other_types(): void
     {
-        $html = view('reports::partials.goalTable', [
-            'goals' => [
-                $this->goal('Number goal', 'number', 58.0, 100.0),
-                $this->goal('Percent goal', 'percent', 41.0, 60.0),
-                $this->goal('Currency goal', 'currency', 25.5, 100.0),
-            ],
-            'showProjects' => false,
-            'emptyText' => 'No goals',
-            'tpl' => new class
-            {
-                public function escape(?string $content): string
-                {
-                    return htmlspecialchars((string) $content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                }
-            },
-        ])->render();
+        $html = $this->renderGoals([
+            $this->goal('Number goal', 'number', 58.0, 100.0),
+            $this->goal('Percent goal', 'percent', 41.0, 60.0),
+            $this->goal('Currency goal', 'currency', 25.5, 100.0),
+            $this->goal('Escaped type goal', 'custom<script>alert(1)</script>', 1.0, 2.0),
+        ]);
 
         $numberRow = $this->rowHtml($html, 'Number goal');
         $this->assertStringContainsString('<strong>58</strong>', $numberRow);
@@ -55,6 +45,46 @@ class GoalTableRenderTest extends TestCase
         $currencyRow = $this->rowHtml($html, 'Currency goal');
         $this->assertStringContainsString('<strong>25.5</strong>', $currencyRow);
         $this->assertStringContainsString('of 100 currency', $currencyRow);
+
+        $escapedTypeRow = $this->rowHtml($html, 'Escaped type goal');
+        $this->assertStringNotContainsString('<script>', $escapedTypeRow);
+    }
+
+    /**
+     * @dataProvider emptyMetricTypeProvider
+     */
+    public function test_empty_metric_type_does_not_emit_trailing_space(?string $metricType): void
+    {
+        $html = $this->renderGoals([
+            $this->goal('Legacy type goal', $metricType, 7.0, 10.0),
+        ]);
+
+        $legacyTypeRow = $this->rowHtml($html, 'Legacy type goal');
+        $this->assertStringContainsString('<span class="tw-opacity-60">of 10</span>', $legacyTypeRow);
+    }
+
+    public static function emptyMetricTypeProvider(): array
+    {
+        return [
+            'empty string' => [''],
+            'null' => [null],
+        ];
+    }
+
+    private function renderGoals(array $goals): string
+    {
+        return view('reports::partials.goalTable', [
+            'goals' => $goals,
+            'showProjects' => false,
+            'emptyText' => 'No goals',
+            'tpl' => new class
+            {
+                public function escape(?string $content): string
+                {
+                    return htmlspecialchars((string) $content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                }
+            },
+        ])->render();
     }
 
     private function rowHtml(string $html, string $title): string
@@ -69,7 +99,7 @@ class GoalTableRenderTest extends TestCase
         $this->fail('Goal row not rendered: '.$title);
     }
 
-    private function goal(string $title, string $metricType, float $currentValue, float $endValue): object
+    private function goal(string $title, ?string $metricType, float $currentValue, float $endValue): object
     {
         return (object) [
             'title' => $title,
