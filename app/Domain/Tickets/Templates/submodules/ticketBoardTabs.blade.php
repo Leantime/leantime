@@ -30,9 +30,6 @@
             @dispatchEvent('filters.afterLefthandSectionOpen')
             @include('tickets::submodules.ticketNewBtn')
             @include('tickets::submodules.ticketFilter')
-            @isset($kanbanView)
-                @include('tickets::partials.kanbanViewMenu')
-            @endisset
             @dispatchEvent('filters.beforeLefthandSectionClose')
             @if ($tableButtons ?? false)
                 {{-- The table is this page's content, so its Export / Columns live in the bar too

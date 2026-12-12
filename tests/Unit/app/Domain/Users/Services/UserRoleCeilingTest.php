@@ -223,6 +223,88 @@ class UserRoleCeilingTest extends TestCase
         $this->assertSame('role_not_allowed', $service->inviteNewUser(['user' => 'boss@example.com', 'role' => '50'], null, true));
     }
 
+    /**
+     * inviteUser() is what the invite screen and the MCP tool call: the own-client rule and client
+     * come from the session, never from the input, and a role can be given by name.
+     */
+    public function test_invite_user_takes_role_names_and_the_client_from_the_session(): void
+    {
+        $stored = [];
+        $this->actAs('manager', clientId: 3);
+        $service = $this->makeService([
+            'usernameExist' => fn () => false,
+            'addUser' => function (array $values) use (&$stored) {
+                $stored[] = [$values['role'], $values['clientId']];
+
+                return '503';
+            },
+        ]);
+
+        $this->assertSame('success', $service->inviteUser(['user' => 'dev@example.com', 'role' => 'Editor', 'client' => 99]));
+        $this->assertSame([[20, 3]], $stored, 'role name mapped to its key; a manager invites into their own client');
+
+        $this->assertSame('role_not_allowed', $service->inviteUser(['user' => 'boss@example.com', 'role' => 'owner']));
+        $this->assertSame('role_not_allowed', $service->inviteUser(['user' => 'who@example.com', 'role' => 'wizard']));
+        $this->assertCount(1, $stored);
+    }
+
+    public function test_invite_user_checks_the_projects_before_anyone_is_created(): void
+    {
+        $this->actAs('admin', clientId: 3);
+        $created = 0;
+        $repoMethods = [
+            'usernameExist' => fn () => false,
+            'addUser' => function () use (&$created) {
+                $created++;
+
+                return '504';
+            },
+        ];
+
+        // A project that doesn't exist (or can't be seen), 0, junk, or a fraction of a real id: nobody is invited.
+        foreach ([[999], [0], ['abc'], [12.9], ['12.9'], ['12e0']] as $projects) {
+            $service = $this->makeService($repoMethods);
+            $this->setProjects($service, fn (int $id) => $id === 12 ? ['id' => 12] : false);
+            $this->assertSame('invite_project_not_found', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => $projects]));
+        }
+        $this->assertSame(0, $created);
+
+        // The screen's "no project" choice is still fine.
+        $service = $this->makeService($repoMethods);
+        $this->setProjects($service, fn () => false);
+        $this->assertSame('success', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => ['0']]));
+    }
+
+    public function test_assigning_projects_on_invite_needs_projects_edit(): void
+    {
+        $this->actAs('manager', clientId: 3);
+        $service = $this->makeService([
+            'usernameExist' => fn () => false,
+            'addUser' => fn () => $this->fail('no account may be created'),
+        ], grantedKeys: [UsersPermissions::CREATE]);
+        $service->setPermissionService($this->make(PermissionService::class, [
+            'currentUserCan' => fn (string $key) => $key === UsersPermissions::CREATE,
+            'authorize' => function (string $key) {
+                if ($key !== UsersPermissions::CREATE) {
+                    throw new AuthorizationException;
+                }
+            },
+        ]));
+        $this->setProjects($service, fn (int $id) => ['id' => $id]);
+
+        $this->expectException(AuthorizationException::class);
+        $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => [12]]);
+    }
+
+    private function setProjects(UserService $service, \Closure $getProject): void
+    {
+        (new \ReflectionProperty(UserService::class, 'projectService'))->setValue($service, $this->make(ProjectService::class, [
+            'getProject' => $getProject,
+            'editUserProjectRelations' => fn () => true,
+            'deleteAllUserProjectRelations' => fn () => true,
+        ]));
+    }
+
     public function test_admin_cannot_edit_an_owner_account(): void
     {
         $this->actAs('admin');
