@@ -268,7 +268,9 @@ class ReviewFixes
                 // The email address finds the person again when the rows are reviewed.
                 foreach ((array) $this->userService->getAll(true) as $user) {
                     if (! empty($user['username'])) {
-                        $options[(string) $user['username']] = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
+                        $name = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
+                        // Without a name, the email address, so no option is blank.
+                        $options[(string) $user['username']] = $name !== '' ? $name : (string) $user['username'];
                     }
                 }
                 asort($options, SORT_NATURAL | SORT_FLAG_CASE);

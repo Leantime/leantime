@@ -21,6 +21,8 @@ class ReviewFixesTest extends TestCase
         return new ReviewFixes(
             $this->make(Users::class, ['getAll' => fn () => [
                 ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'username' => 'ben@example.com'],
+                // No name: shown by email address, not as a blank option.
+                ['id' => 3, 'firstname' => '', 'lastname' => '', 'username' => 'ops@example.com'],
             ]]),
             $this->make(Projects::class, ['getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']]]),
             $this->make(Tickets::class, [
@@ -135,9 +137,9 @@ class ReviewFixesTest extends TestCase
 
         $this->assertSame(['"Zed Nobody" in Assigned To', '"Urgent" in Priority', 'Empty Assigned To', 'Empty Due Date'], array_keys($open));
         $this->assertSame(2, $open['"Zed Nobody" in Assigned To']['rows']);
-        $this->assertSame([ReviewFixes::EMPTY => 'label.import_fix_unassigned', 'ben@example.com' => 'Ben Ortiz'], $open['"Zed Nobody" in Assigned To']['options']);
+        $this->assertSame([ReviewFixes::EMPTY => 'label.import_fix_unassigned', 'ben@example.com' => 'Ben Ortiz', 'ops@example.com' => 'ops@example.com'], $open['"Zed Nobody" in Assigned To']['options']);
         $this->assertSame(['1' => 'Critical', '2' => 'High'], $open['"Urgent" in Priority']['options']);
-        $this->assertSame(['ben@example.com' => 'Ben Ortiz'], $open['Empty Assigned To']['options'], 'empty cells are already unassigned');
+        $this->assertSame(['ben@example.com' => 'Ben Ortiz', 'ops@example.com' => 'ops@example.com'], $open['Empty Assigned To']['options'], 'empty cells are already unassigned');
         $this->assertSame(['date', 2], [$open['Empty Due Date']['kind'], $open['Empty Due Date']['rows']]);
 
         // A choice already made is listed with what it changed to, and not offered again.
