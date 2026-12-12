@@ -2,6 +2,8 @@
 
 namespace Leantime\Core\Events;
 
+use Leantime\Core\Auth\Permissions\GuardedServices;
+
 trait DispatchesEvents
 {
     /**
@@ -72,7 +74,9 @@ trait DispatchesEvents
      */
     protected static function set_class_context(): string
     {
-        return str_replace('\\', '.', strtolower(static::class));
+        // A service called through JSON-RPC or MCP is a guarded subclass (GuardedServices): its
+        // events keep the service's own name, so existing listeners still match.
+        return str_replace('\\', '.', strtolower(GuardedServices::originalClass(static::class)));
     }
 
     /**
