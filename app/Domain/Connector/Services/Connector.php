@@ -1779,9 +1779,8 @@ class Connector
             }
 
             if ($field === self::KEEP_IN_DESCRIPTION) {
-                if (trim((string) $cell) !== '') {
-                    $values[self::KEEP_IN_DESCRIPTION][] = [(string) $finalMappings[$i], trim((string) $cell)];
-                }
+                // Empty ones too: a re-import must still know the line it added for that column.
+                $values[self::KEEP_IN_DESCRIPTION][] = [(string) $finalMappings[$i], trim((string) $cell)];
 
                 continue;
             }
@@ -1918,9 +1917,13 @@ class Connector
         foreach ($kept as [$column, $value]) {
             // Jira names its custom fields "Custom field (Team)": the line says "Team".
             $name = preg_replace('/^custom field \((.+)\)$/i', '$1', trim((string) $column)) ?? (string) $column;
-            $lines .= '<p><strong>'.e($name).':</strong> '.e((string) $value).'</p>';
             $names[] = preg_quote(e($name), '/');
+            // An empty cell adds no line, but its old line is still replaced below.
+            if ((string) $value !== '') {
+                $lines .= '<p><strong>'.e($name).':</strong> '.e((string) $value).'</p>';
+            }
         }
+        $block = $lines === '' ? '' : $heading.$lines;
 
         if (array_key_exists('description', $ticket)) {
             $description = (string) $ticket['description'];
@@ -1933,12 +1936,12 @@ class Connector
         // A re-import replaces the block it added before: the heading and the lines right under
         // it that name these columns. Anything else, before or after it, is the person's own
         // text (or a line they changed) and stays.
-        $block = '/'.preg_quote($heading, '/').'(?:\s*<p><strong>(?:'.implode('|', $names).'):<\/strong>[^<]*<\/p>)*/u';
-        if (preg_match($block, $description, $previous, PREG_OFFSET_CAPTURE) === 1) {
+        $pattern = '/'.preg_quote($heading, '/').'(?:\s*<p><strong>(?:'.implode('|', $names).'):<\/strong>[^<]*<\/p>)*/u';
+        if (preg_match($pattern, $description, $previous, PREG_OFFSET_CAPTURE) === 1) {
             $at = (int) $previous[0][1];
-            $ticket['description'] = substr($description, 0, $at).$heading.$lines.substr($description, $at + strlen($previous[0][0]));
-        } else {
-            $ticket['description'] = rtrim($description).$heading.$lines;
+            $ticket['description'] = substr($description, 0, $at).$block.substr($description, $at + strlen($previous[0][0]));
+        } elseif ($block !== '') {
+            $ticket['description'] = rtrim($description).$block;
         }
 
         return $ticket;

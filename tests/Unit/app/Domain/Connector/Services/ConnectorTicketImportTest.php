@@ -1621,6 +1621,35 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p><p>Added after the import</p><p><strong>Decision:</strong> keep</p>', $calls[1][1]['description']);
     }
 
+    public function test_a_kept_column_left_empty_on_a_re_import_drops_its_old_line(): void
+    {
+        $this->texts = ['text.import_kept_heading' => 'From the import file'];
+        $old = '<p><strong>From the import file</strong></p><p><strong>Team:</strong> Old</p><p><strong>Sprint:</strong> Sprint 3</p>';
+        $stored = [12 => $this->ticket(12, 'task'), 13 => $this->ticket(13, 'task')];
+        $stored[12]->description = '<p>Mine</p>'.$old.'<p>Also mine</p>';
+        $stored[13]->description = $old;
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $stored[(int) $id] ?? false], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+        ]);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Team', 'leantimeField' => Connector::KEEP_IN_DESCRIPTION],
+            ['sourceField' => 'Sprint', 'leantimeField' => Connector::KEEP_IN_DESCRIPTION],
+        ];
+        $this->assertSame([], $connector->parseValues($fields, [
+            ['ID' => '12', 'Summary' => 'A', 'Project' => 'Website', 'Team' => '', 'Sprint' => 'Sprint 4'],
+            ['ID' => '13', 'Summary' => 'B', 'Project' => 'Website', 'Team' => '', 'Sprint' => ''],
+        ], 'tickets'));
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
+
+        $this->assertSame('<p>Mine</p><p><strong>From the import file</strong></p><p><strong>Sprint:</strong> Sprint 4</p><p>Also mine</p>', $calls[0][1]['description'], 'the empty Team drops its old line; Sprint is replaced, not added twice');
+        $this->assertSame('', $calls[1][1]['description'], 'nothing left to keep: the block goes');
+    }
+
     public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void
     {
         session(['userdata.id' => 5]);
