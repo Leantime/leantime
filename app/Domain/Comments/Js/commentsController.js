@@ -35,6 +35,29 @@ leantime.commentsController = (function () {
 
     };
 
+    var initReactions = function (root) {
+
+        if (!window.htmx) {
+            return;
+        }
+
+        var scope = root || document;
+
+        var processReaction = function (element) {
+            // htmx changes attributes while a load request is in flight, so process() alone is not idempotent here.
+            if (!element['htmx-internal-data']) {
+                htmx.process(element);
+            }
+        };
+
+        if (scope.matches && scope.matches('.comment-reactions[hx-get]')) {
+            processReaction(scope);
+        }
+
+        scope.querySelectorAll('.comment-reactions[hx-get]').forEach(processReaction);
+
+    };
+
     var toggleCommentBoxes = function (id) {
 
 
@@ -68,6 +91,7 @@ leantime.commentsController = (function () {
     // Make public what you want to have public, everything else is private
     return {
         enableCommenterForms:enableCommenterForms,
+        initReactions:initReactions,
         toggleCommentBoxes:toggleCommentBoxes
     };
 
