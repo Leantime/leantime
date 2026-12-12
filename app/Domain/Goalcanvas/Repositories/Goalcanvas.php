@@ -768,10 +768,26 @@ class Goalcanvas extends Blueprints
      * getCanvasItemsByKPI - goal-specific KPI hierarchy query (not part of Blueprints).
      *
      * @param  int  $id  KPI (parent) canvas item identifier
-     * @return false|array<int, array<string, mixed>>
+     * @return array<int, array<string, mixed>> The linked goals; empty when there are none.
      */
-    public function getCanvasItemsByKPI($id): false|array
+    public function getCanvasItemsByKPI($id): array
     {
+        return $this->getCanvasItemsByKPIs([(int) $id]);
+    }
+
+    /**
+     * The goals linked to each of several parent goals, each with the goals linked to it in
+     * turn, in one query. Each row's `kpi` is the id of the parent goal it belongs to.
+     *
+     * @param  array<int, int>  $ids  Parent goal ids
+     * @return array<int, array<string, mixed>>
+     */
+    public function getCanvasItemsByKPIs(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
         $results = $this->connection->table('zp_canvas_items')
             ->select([
                 'zp_canvas_items.id',
@@ -809,7 +825,7 @@ class Goalcanvas extends Blueprints
             ->leftJoin('zp_canvas as childrenLvl1Board', 'childrenLvl1.canvasId', '=', 'childrenLvl1Board.id')
             ->leftJoin('zp_projects as childrenLvl1Project', 'childrenLvl1Board.projectId', '=', 'childrenLvl1Project.id')
             ->where('zp_canvas_items.box', 'goal')
-            ->where('zp_canvas_items.kpi', $id)
+            ->whereIn('zp_canvas_items.kpi', $ids)
             ->get();
 
         return array_map(fn ($item) => (array) $item, $results->toArray());

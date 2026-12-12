@@ -1013,6 +1013,36 @@ class GoalcanvasServiceTest extends TestCase
         $this->assertSame([], $service->getParentKPIs(5));
     }
 
+    public function test_goal_polls_keep_only_projects_where_the_caller_may_view_goals(): void
+    {
+        $linkedRead = [];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllAccountGoals' => fn () => [
+                ['id' => 1, 'projectId' => 7, 'setting' => 'linkAndReport', 'startValue' => 0, 'endValue' => 10, 'currentValue' => 0, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
+                ['id' => 2, 'projectId' => 8, 'setting' => 'linkAndReport', 'startValue' => 0, 'endValue' => 10, 'currentValue' => 0, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
+            ],
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$linkedRead) {
+                $linkedRead = array_merge($linkedRead, $ids);
+
+                return [];
+            },
+        ]);
+        $checked = [];
+        $perms = $this->make(PermissionService::class, [
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+                $checked[] = $projectId;
+
+                return $projectId === 7;
+            },
+        ]);
+        $service = $this->service($repo, $perms, $this->projectsWithAccess([7, 8]));
+
+        $this->assertSame([1], array_column($service->pollGoals(), 'id'));
+        $this->assertSame(['1-2026-10-17 10:00:00-0'], array_column($service->pollForUpdatedGoals(), 'id'));
+        $this->assertSame([1, 1], $linkedRead, 'linked goals are read only for goals the caller may view');
+        $this->assertSame([7, 8, 7, 8], $checked, 'each project is checked once per poll');
+    }
+
     public function test_linked_goals_skip_projects_with_goals_switched_off(): void
     {
         $child = fn (int $id, int $projectId, string $childId = '', int $childProjectId = 0): array => [
@@ -1056,5 +1086,53 @@ class GoalcanvasServiceTest extends TestCase
 
         // Only the project-6 goals count: 10 (linkonly) + 3 (rolled-up grandchild in project 6).
         $this->assertEqualsWithDelta(13.0, $service->getChildGoalsForReporting(1), 0.01);
+    }
+
+    public function test_goal_lists_carry_the_progress_the_board_shows(): void
+    {
+        // getAllGoals (MCP) and JSON-RPC callers read pollGoals: progress must match the board,
+        // including a goal that counts down and one that reports its linked goals' values.
+        $goal = fn (int $id, array $values) => $values + [
+            'id' => $id, 'projectId' => 5, 'setting' => 'linkonly',
+            'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-12-09 10:00:00',
+        ];
+        $linkedValue = 4;
+        $kpiQueries = [];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllAccountGoals' => fn () => [
+                $goal(1, ['startValue' => 0, 'currentValue' => 25, 'endValue' => 100]),
+                $goal(2, ['startValue' => 100, 'currentValue' => 70, 'endValue' => 40]),
+                $goal(3, ['startValue' => 0, 'currentValue' => 0, 'endValue' => 10, 'setting' => 'linkAndReport']),
+                $goal(4, ['startValue' => 5, 'currentValue' => 5, 'endValue' => 5]),
+                $goal(5, ['startValue' => 0, 'currentValue' => 0, 'endValue' => 20, 'setting' => 'linkAndReport']),
+            ],
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$linkedValue, &$kpiQueries) {
+                $kpiQueries[] = $ids;
+
+                return [
+                    ['id' => 30, 'kpi' => 3, 'projectId' => 5, 'setting' => 'linkonly', 'currentValue' => $linkedValue],
+                    ['id' => 50, 'kpi' => 5, 'projectId' => 5, 'setting' => 'linkonly', 'currentValue' => 10],
+                ];
+            },
+        ]);
+
+        $goals = $this->service($repo)->pollGoals(5);
+        $this->assertEqualsWithDelta(25, $goals[0]['goalProgress'], 0.01);
+        $this->assertEqualsWithDelta(50, $goals[1]['goalProgress'], 0.01, 'a goal that counts down');
+        $this->assertEqualsWithDelta(40, $goals[2]['goalProgress'], 0.01, 'link and report uses the linked goals');
+        $this->assertSame(4, $goals[2]['currentValue'], 'as on the board, the current value is the linked goals\' sum');
+        $this->assertSame(0, $goals[3]['goalProgress'], 'no range to measure');
+        $this->assertEqualsWithDelta(50, $goals[4]['goalProgress'], 0.01);
+        $this->assertSame([[3, 5]], $kpiQueries, 'linked goals of every reporting goal come from one query');
+
+        $updated = $this->service($repo)->pollForUpdatedGoals(5);
+        $this->assertEqualsWithDelta(25, $updated[0]['goalProgress'], 0.01);
+        $this->assertSame('1-2026-12-09 10:00:00', $updated[0]['id'], 'other goals keep their usual revision');
+
+        // A linked goal's value changes; the reporting goal itself is untouched.
+        $before = $updated[2]['id'];
+        $linkedValue = 6;
+        $after = $this->service($repo)->pollForUpdatedGoals(5)[2]['id'];
+        $this->assertNotSame($before, $after, 'a watcher sees the rolled-up change');
     }
 }
