@@ -127,4 +127,41 @@ class TicketHistory
 
         return $names;
     }
+
+    /**
+     * Status changes of a project's to-dos within a time range, newest first.
+     *
+     * Every status change writes a history row (changeType 'status', changeValue = the new status
+     * key). Milestones are left out. Access-agnostic: callers must authorize the project first.
+     *
+     * @param  int  $projectId  The project
+     * @param  string  $from  Inclusive lower bound, 'Y-m-d H:i:s' in UTC
+     * @param  string  $to  Inclusive upper bound, 'Y-m-d H:i:s' in UTC
+     * @return array<int, array{ticketId: int, changeValue: string, dateModified: string, userId: int}>
+     */
+    public function getStatusChangesInProject(int $projectId, string $from, string $to): array
+    {
+        $rows = $this->db->table('zp_tickethistory')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_tickethistory.ticketId')
+            ->select(
+                'zp_tickethistory.ticketId',
+                'zp_tickethistory.changeValue',
+                'zp_tickethistory.dateModified',
+                'zp_tickethistory.userId'
+            )
+            ->where('zp_tickets.projectId', $projectId)
+            ->where('zp_tickets.type', '<>', 'milestone')
+            ->where('zp_tickethistory.changeType', 'status')
+            ->whereBetween('zp_tickethistory.dateModified', [$from, $to])
+            ->orderBy('zp_tickethistory.dateModified', 'desc')
+            ->orderBy('zp_tickethistory.id', 'desc')
+            ->get();
+
+        return array_map(fn ($row) => [
+            'ticketId' => (int) $row->ticketId,
+            'changeValue' => (string) $row->changeValue,
+            'dateModified' => (string) $row->dateModified,
+            'userId' => (int) $row->userId,
+        ], $rows->all());
+    }
 }

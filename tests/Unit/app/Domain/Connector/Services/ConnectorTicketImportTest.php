@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Services\Connector;
-use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\CsvImport\Models\ImportTable;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Projects\Services\Projects;
@@ -33,6 +33,8 @@ class ConnectorTicketImportTest extends TestCase
         $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found'];
         $twoArguments = ['notification.import_mapped_twice'];
         // notification.import_reserved_column and the rest take three.
+
+        $twoArguments = ['notification.import_mapped_twice'];
 
         return $this->make(Language::class, [
             '__' => fn (string $index, string $default = '') => match (true) {
@@ -252,8 +254,8 @@ class ConnectorTicketImportTest extends TestCase
         $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
         // Row 2 is fine, row 3 was blank (the file reader skipped it), row 4 fails.
         $values = [
-            0 => ['Title' => 'Fine', 'projectId' => 9, 'editorId' => 1],
-            2 => ['Title' => '', 'projectId' => 9, 'editorId' => 1],
+            ['Title' => 'Fine', 'projectId' => 9, 'editorId' => 1, ImportTable::ROW_KEY => '2'],
+            ['Title' => '', 'projectId' => 9, 'editorId' => 1, ImportTable::ROW_KEY => '4'],
         ];
 
         $result = $connector->importValues($fields, $values, 'tickets');
@@ -557,7 +559,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_a_flagged_review_leaves_nothing_to_import(): void
     {
         // An earlier clean review of another file left rows waiting.
-        session([Integrations::REVIEW_KEY => serialize(['token' => 'earlier', 'values' => [['Title' => 'Old']], 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'entity' => 'tickets'])]);
+        session(['serValues' => serialize([['Title' => 'Old']]), 'serFields' => serialize([['sourceField' => 'Title', 'leantimeField' => 'headline']]), 'serImportToken' => 'earlier']);
 
         $calls = [];
         $flags = $this->connector($calls)->parseValues(
@@ -567,7 +569,8 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertNotEmpty($flags);
-        $this->assertNull(session(Integrations::REVIEW_KEY), 'rows the review rejected are not stored for the import step');
+        $this->assertNull(session('serValues'), 'rows the review rejected are not stored for the import step');
+        $this->assertNull(session('serImportToken'));
     }
 
     public function test_an_id_that_matches_nothing_is_reported_instead_of_counted(): void
@@ -773,10 +776,69 @@ class ConnectorTicketImportTest extends TestCase
         );
 
         $this->assertSame([], $flags);
-        $review = unserialize(session(Integrations::REVIEW_KEY));
-        $this->assertSame('tickets', $review['entity']);
-        $this->assertNotEmpty($review['token']);
-        $this->assertSame([['Title' => 'One', 'Project' => 'Website']], array_map(fn ($row) => array_intersect_key($row, ['Title' => 1, 'Project' => 1]), $review['values']), 'the token is stored with its own rows, in one session value');
+        $this->assertSame('tickets', (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['entity'], 'the entity is stored with the rows');
+        $this->assertNotEmpty(session('serImportToken'));
+    }
+
+    public function test_several_columns_mapped_to_tags_are_combined(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Labels', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Labels (3)', 'leantimeField' => 'tags'],
+        ];
+        $values = [['Summary' => 'Fix login', 'Labels' => 'auth', 'Labels (2)' => '', 'Labels (3)' => 'urgent', 'projectId' => 9, 'editorId' => 1]];
+
+        $this->connector($calls)->importValues($fields, $values, 'tickets');
+
+        $this->assertSame('auth,urgent', $calls[0][1]['tags']);
+    }
+
+    public function test_a_field_that_takes_one_value_mapped_from_two_columns_is_flagged(): void
+    {
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => []],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name) => 9,
+                'isUserAssignedToProject' => fn () => true,
+            ],
+        );
+
+        $flags = $connector->parseValues([
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Issue key', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Labels', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+        ], [['Summary' => 'One', 'Issue key' => 'WEB-1', 'Labels' => 'a', 'Labels (2)' => 'b', 'Project' => 'Website']], 'tickets');
+
+        $this->assertSame(['notification.import_mapped_twice|Title|Summary, Issue key'], $flags, 'Tags may come from several columns; Title may not');
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is kept for import');
+    }
+
+    public function test_messages_use_the_row_number_of_the_spreadsheet(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'addTicket' => fn ($values) => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
+        ]);
+
+        // Headings on row 4 and an empty row 6 that was skipped: the records are rows 5 and 7.
+        $result = $connector->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline']],
+            [
+                ['Title' => 'Fine', Connector::ROW_KEY => '5', 'projectId' => 9, 'editorId' => 1],
+                ['Title' => '', Connector::ROW_KEY => '7', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets'
+        );
+
+        $this->assertSame(7, $result->failures[0]['row']);
     }
 
     public function test_an_update_without_an_assignee_column_keeps_its_assignee(): void
@@ -821,7 +883,7 @@ class ConnectorTicketImportTest extends TestCase
                 ['ID' => '', 'Title' => 'New', 'Project' => 'Website', 'editorId' => '99'] + $dates,
             ], $entity);
             $this->assertSame([], $flags, $entity);
-            $connector->importValues($fields, unserialize(session(Integrations::REVIEW_KEY))['values'], $entity);
+            $connector->importValues($fields, (new \Leantime\Domain\Connector\Services\ReviewedRows)->load()['values'], $entity);
 
             $update = $calls[0][1];
             $this->assertSame('update', $calls[0][0]);
@@ -853,7 +915,7 @@ class ConnectorTicketImportTest extends TestCase
         ], [['Title' => 'One', 'Project' => 'Website', 'Kind' => 'Story', 'Type' => 'Anything']], 'tickets');
 
         $this->assertSame(['notification.import_mapped_twice|Type|Kind, Type'], $flags);
-        $this->assertNull(session(Integrations::REVIEW_KEY), 'nothing is stored for import');
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
     }
 
     public function test_a_column_named_like_a_resolved_key_can_only_feed_its_own_field(): void
@@ -878,7 +940,7 @@ class ConnectorTicketImportTest extends TestCase
         ], [['ID' => '12', 'Title' => 'One', 'Project' => 'Website', 'editorId' => '99']], 'tickets');
 
         $this->assertSame(['notification.import_reserved_column|editorId|Assigned To|Description'], $flags);
-        $this->assertNull(session(Integrations::REVIEW_KEY), 'nothing is stored for import');
+        $this->assertSame('', (new \Leantime\Domain\Connector\Services\ReviewedRows)->token(), 'nothing is stored for import');
 
         // The same column mapped to the field it is named for is fine.
         $flags = $connector->parseValues([
