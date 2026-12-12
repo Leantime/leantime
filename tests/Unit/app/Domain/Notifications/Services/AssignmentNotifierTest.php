@@ -181,7 +181,7 @@ class AssignmentNotifierTest extends TestCase
         $this->assertSame('Sam added you to 3 imported to-dos in Website.', $this->inbox[0]['message']);
         $this->assertStringEndsWith('/projects/changeCurrentProject/5', $this->inbox[0]['url']);
         $this->assertSame([[2], 'Sam added you to 3 imported to-dos in Website.'], [$this->emails[0]['recipients'], $this->emails[0]['subject']]);
-        $this->assertSame(['Website', 'Sam added you to 3 imported to-dos in Website.', Push::TIER_DIRECT], [$this->pushes[0]['title'], $this->pushes[0]['body'], $this->pushes[0]['data']['tier']]);
+        $this->assertSame(['Website', 'Sam added you to 3 imported to-dos in Website.', Push::TIER_DIRECT, Push::CATEGORY_NONE], [$this->pushes[0]['title'], $this->pushes[0]['body'], $this->pushes[0]['data']['tier'], $this->pushes[0]['data']['category']], 'about several to-dos: no task buttons');
 
         // A batch an assistant added, of one to-do.
         $this->inbox = [];

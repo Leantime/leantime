@@ -572,7 +572,9 @@ class Projects extends BaseService implements ChecksProjectAccess
         // the inbox to tell an already-read email from a new one, so a queued row must never be
         // visible before the unread inbox row of the same event. (The listener runs in-process.)
         $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId, $emailSummary);
+        // A batch summary carries its batch: two equal imports in one second are two emails.
+        $batchId = is_array($notification->entity) ? ($notification->entity['batchId'] ?? null) : null;
+        $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId, $emailSummary, is_string($batchId) && $batchId !== '' ? $batchId : null);
 
         // Personal webhooks go last, filtered like email (relevance, category, mentions,
         // collaborators) but from their own candidates: see personalWebhookCandidates(). This

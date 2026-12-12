@@ -425,7 +425,7 @@ class BulkNotifications
         $actor = strip_tags((string) session('userdata.name'));
         foreach ($byPerson as $userId => $itemIds) {
             try {
-                $this->assignmentNotifier->notifyBatch($userId, $projectId, $itemIds, $actor, $projectName, self::$reason !== self::ADDED);
+                $this->assignmentNotifier->notifyBatch($userId, $projectId, $itemIds, $actor, $projectName, self::$reason !== self::ADDED, self::$batchId);
             } catch (\Throwable $e) {
                 Log::warning('Import assignment notice failed for user #'.$userId.' ('.get_class($e).')');
             }

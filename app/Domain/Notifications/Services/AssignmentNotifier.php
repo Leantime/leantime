@@ -176,8 +176,9 @@ class AssignmentNotifier
      * @param  string  $actorName  Who imported or added them, without markup.
      * @param  string  $projectName  The project's name, without markup.
      * @param  bool  $imported  True for an import, false for a batch an assistant added.
+     * @param  string  $batchId  The batch, so two equal batches in one second are two emails.
      */
-    public function notifyBatch(int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true): void
+    public function notifyBatch(int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true, string $batchId = ''): void
     {
         $count = count(array_unique($ticketIds));
         $actorId = (int) session('userdata.id');
@@ -224,7 +225,9 @@ class AssignmentNotifier
                 $message,
                 $projectId,
                 'tickets',
-                null
+                null,
+                null,
+                $batchId !== '' ? 'assigned:'.$batchId : null
             );
         }
 
@@ -239,7 +242,8 @@ class AssignmentNotifier
                 'type' => self::TYPE,
                 'url' => $url,
                 'tier' => Push::TIER_DIRECT,
-                'category' => Push::CATEGORY_TASK,
+                // About several to-dos: no task buttons, which would have no single target.
+                'category' => Push::CATEGORY_NONE,
             ]);
         } catch (\Throwable $e) {
             Log::warning('Batch assignment push failed: '.$e->getMessage());
