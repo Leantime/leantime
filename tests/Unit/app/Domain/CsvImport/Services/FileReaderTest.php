@@ -416,6 +416,27 @@ a,b,c,d
         $this->assertSame('2026-12-01', $rows[0]['Year'], 'a year-only format is a date too');
     }
 
+    public function test_numbers_keep_the_leading_zeros_and_digits_excel_shows(): void
+    {
+        // Written as Excel stores them: the raw value in <v>, the look in the format.
+        $path = $this->xlsx(['Sheet1' => [
+            ['Title', 'Id', 'Phone', 'Zip', 'Amount', 'Plain'],
+            ['One', ['number' => '123', 'format' => '000000'], ['number' => '1701234567', 'format' => '00000000000'], ['number' => '1234', 'format' => '00000-0000'], ['number' => '123456789.123456', 'format' => '0.000000'], ['number' => '42', 'format' => '0']],
+            ['Two', ['number' => '-7', 'format' => '[Red]0000'], ['number' => '1234567', 'format' => '000'], '', ['number' => '12.199999999999999', 'format' => '0.0'], ''],
+        ]]);
+
+        $rows = $this->reader()->read($path)->rows;
+
+        $this->assertSame('000123', $rows[0]['Id'], 'an id kept as a number with zeros in front reads as Excel shows it');
+        $this->assertSame('01701234567', $rows[0]['Phone']);
+        $this->assertSame('-0007', $rows[1]['Id'], 'a colour is no part of the zeros');
+        $this->assertSame('1234567', $rows[1]['Phone'], 'a number longer than its zeros keeps all its digits');
+        $this->assertSame('1234', $rows[0]['Zip'], 'a format with more than zeros keeps the number as it is');
+        $this->assertSame('42', $rows[0]['Plain']);
+        $this->assertSame('123456789.123456', $rows[0]['Amount'], '15 significant digits, as Excel shows, not PHP\'s 14');
+        $this->assertSame('12.2', $rows[1]['Amount'], 'the float noise past 15 digits is not shown');
+    }
+
     /**
      * @return array<string, array{0: string, 1: string, 2: bool}>
      */

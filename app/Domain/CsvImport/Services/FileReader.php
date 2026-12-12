@@ -383,7 +383,7 @@ class FileReader
             // A whole number shown as a number keeps its digits: through a float, an id past
             // 2^53 (9007199254740993) would change.
             if (self::numberKind($format)[0] === 'number' && preg_match('/^-?\d+$/', $raw) === 1) {
-                return $raw;
+                return self::zeroPadded($raw, $format);
             }
 
             return $this->formattedNumber($xlsx, (float) $raw, $format);
@@ -443,7 +443,25 @@ class FileReader
             return $kind === 'duration' && $number < 0 ? '-'.$text : $text;
         }
 
-        return $number == floor($number) && abs($number) < PHP_INT_MAX ? (string) (int) $number : (string) $number;
+        // Excel shows up to 15 significant digits; PHP's own float text stops at 14.
+        return $number == floor($number) && abs($number) < PHP_INT_MAX ? (string) (int) $number : sprintf('%.15G', $number);
+    }
+
+    /**
+     * A whole number with the leading zeros its format shows: 123 in a "000000" cell (an id, a
+     * postcode or a phone number kept as a number) is 000123, as Excel shows it. Other formats,
+     * such as "00000-0000", keep the number as it is.
+     */
+    private static function zeroPadded(string $raw, string $format): string
+    {
+        $pattern = explode(';', (string) preg_replace('/"[^"]*"|\\\\.|[_*].|\[[^\]]*\]/', '', $format))[0];
+        if (preg_match('/^0+$/', $pattern) !== 1) {
+            return $raw;
+        }
+
+        $negative = str_starts_with($raw, '-');
+
+        return ($negative ? '-' : '').str_pad(ltrim($raw, '-'), strlen($pattern), '0', STR_PAD_LEFT);
     }
 
     /**
