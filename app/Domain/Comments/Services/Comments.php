@@ -309,7 +309,7 @@ class Comments extends BaseService
      * @param  array<int, mixed>  $options  The options, as text (each may say what it would mean). 1 to 10.
      * @param  string  $chosen  The option picked, in its words or the person's own.
      * @param  string  $reason  Why it was picked (optional).
-     * @return bool True when the decision was recorded.
+     * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws ValidationException When the module isn't ticket or project, or a field is empty.
      * @throws NotFoundException When the entity does not exist or is not accessible.
@@ -317,7 +317,7 @@ class Comments extends BaseService
      * @api
      */
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
-    public function logDecision(string $module, int $entityId, string $question, array $options, string $chosen, string $reason = ''): bool
+    public function logDecision(string $module, int $entityId, string $question, array $options, string $chosen, string $reason = ''): int|false
     {
         $module = $this->recordModule($module);
         $question = trim($question);
@@ -351,7 +351,7 @@ class Comments extends BaseService
      * @param  int  $entityId  The to-do, milestone or project id.
      * @param  string  $summary  What was done, where the result is.
      * @param  int|null  $minutes  How long the work took, in minutes (optional).
-     * @return bool True when the summary was recorded.
+     * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws ValidationException When the module isn't ticket or project, the summary is empty or the minutes are negative.
      * @throws NotFoundException When the entity does not exist or is not accessible.
@@ -359,7 +359,7 @@ class Comments extends BaseService
      * @api
      */
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
-    public function logWorkSummary(string $module, int $entityId, string $summary, ?int $minutes = null): bool
+    public function logWorkSummary(string $module, int $entityId, string $summary, ?int $minutes = null): int|false
     {
         $module = $this->recordModule($module);
         $summary = trim($summary);

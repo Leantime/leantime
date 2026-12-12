@@ -25,12 +25,12 @@ class CommentRecordToolsTest extends TestCase
             'logDecision' => function (...$args) use (&$calls) {
                 $calls[] = ['decision', ...$args];
 
-                return true;
+                return 321;
             },
             'logWorkSummary' => function (...$args) use (&$calls) {
                 $calls[] = ['summary', ...$args];
 
-                return true;
+                return 322;
             },
         ]);
 
@@ -43,8 +43,8 @@ class CommentRecordToolsTest extends TestCase
             ['decision', 'ticket', 5, 'Which host?', ['Fly', 'Render'], 'Render', 'Simpler'],
             ['summary', 'ticket', 5, 'Done', 40],
         ], $calls);
-        $this->assertSame('Decision recorded on ticket #5.', (string) $decision->content());
-        $this->assertSame('Summary recorded on ticket #5.', (string) $summary->content());
+        $this->assertSame('Decision recorded on ticket #5 as comment #321.', (string) $decision->content());
+        $this->assertSame('Summary recorded on ticket #5 as comment #322.', (string) $summary->content());
     }
 
     public function test_refusals_come_back_as_tool_errors(): void

@@ -47,4 +47,18 @@ class GetClientsToolTest extends TestCase
 
         $this->assertSame(ClientsPermissions::VIEW, $attribute->permission);
     }
+
+    /**
+     * A long client list is cut at MAX_CLIENTS and says how many there are, so the answer stays
+     * a readable size and the assistant knows it hasn't seen them all.
+     */
+    public function test_a_long_list_is_cut_and_says_so(): void
+    {
+        $clients = $this->make(Clients::class, ['getAll' => fn () => array_map(fn (int $i) => ['id' => $i, 'name' => "Client {$i}"], range(1, GetClientsTool::MAX_CLIENTS + 5))]);
+
+        $text = (string) (new GetClientsTool($clients))->handle(new Request([]))->content();
+
+        $this->assertSame(GetClientsTool::MAX_CLIENTS, preg_match_all('/\bClient \d+\b/', $text));
+        $this->assertStringContainsString('Showing the first '.GetClientsTool::MAX_CLIENTS.' of '.(GetClientsTool::MAX_CLIENTS + 5).' clients.', $text);
+    }
 }
