@@ -15,7 +15,7 @@
                 <input type="hidden" name="dateToFinish" id="dateToFinish" value="" />
                 <input type="hidden" name="status" value="3" />
                 <input type="hidden" name="sprint" value="{{ session('currentSprint') }}" />
-                <x-global::forms.button tag="a" link="javascript:void(0);" data-lt-add-close contentRole="tertiary">
+                <x-global::forms.button inputType="button" data-lt-add-close contentRole="tertiary">
                     {!! __('links.cancel') !!}
                 </x-global::forms.button>
             </form>

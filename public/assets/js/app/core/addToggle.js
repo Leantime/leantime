@@ -12,8 +12,9 @@
  *   focus   the panel's [data-lt-add-focus], else its first text field.
  *   opener  [data-lt-add-open=panel id]: something that only opens a panel, e.g. a menu item
  *           ("Add subtask" in a to-do's ⋮). Its click doesn't count as a click outside.
- *   close   [data-lt-add-close] inside a panel (its Cancel): closes and clears the panel, focus
- *           back on its toggle. No inline onclick needed.
+ *   close   [data-lt-add-close] inside a panel (its Cancel): closes and clears the panel, and
+ *           puts focus back on its toggle when it has one (a panel opened only by a
+ *           data-lt-add-open menu item has none). No inline onclick needed.
  *
  * Hover scopes: a reveal="hover" toggle shows while you point at its [data-lt-add-scope] area. Areas
  * with the same non-empty value count as one (a kanban column's header and its body are separate

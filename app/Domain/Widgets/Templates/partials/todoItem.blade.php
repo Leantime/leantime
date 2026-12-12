@@ -218,7 +218,7 @@
                 <div>
                     <input type="hidden" name="status" value="3"/>
                     <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.save') }}</x-global::forms.button>
-                    <x-global::forms.button tag="a" link="javascript:void(0);" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
+                    <x-global::forms.button inputType="button" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
                 </div>
             </div>
         </form>
@@ -274,7 +274,7 @@
                         <div>
                             <input type="hidden" name="status" value="3"/>
                             <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.save') }}</x-global::forms.button>
-                            <x-global::forms.button tag="a" link="javascript:void(0);" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
+                            <x-global::forms.button inputType="button" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
                         </div>
                     </div>
                 </form>
