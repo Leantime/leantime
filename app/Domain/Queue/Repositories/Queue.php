@@ -52,8 +52,8 @@ class Queue
         // would fail the insert and the email would be lost, so it's shortened instead. The
         // duplicate check hashes the full subject, so two long subjects stay two emails.
         $fullSubject = $subject;
-        if (mb_strlen($subject) > 255) {
-            $subject = mb_substr($subject, 0, 254).'…';
+        if (mb_strlen($subject, 'UTF-8') > 255) {
+            $subject = mb_substr($subject, 0, 254, 'UTF-8').'…';
         }
 
         foreach ($recipients as $recipient) {
