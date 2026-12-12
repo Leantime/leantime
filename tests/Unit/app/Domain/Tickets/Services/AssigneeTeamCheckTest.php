@@ -55,6 +55,9 @@ class AssigneeTeamCheckTest extends TestCase
     /** @var array<int, array<string, mixed>> Every updateTicket() write that reached the repository. */
     private array $updates = [];
 
+    /** @var array<int, int> Tickets delticket() removed. */
+    private array $deleted = [];
+
     /** @var array<int, array<int, mixed>> The collaborator lists patch() wrote. */
     private array $collaboratorWrites = [];
 
@@ -261,6 +264,48 @@ class AssigneeTeamCheckTest extends TestCase
     }
 
     /**
+     * A to-do with logged time isn't deleted, on every path (JSON-RPC, MCP, the subtask list),
+     * not only behind the delete screen's canDelete() check. It's reported, not thrown, as
+     * delete() reports its other refusals.
+     */
+    public function test_delete_refuses_a_to_do_with_logged_time(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->delete(5));
+        $this->assertSame([], $this->deleted);
+
+        $this->assertTrue($this->buildService()->delete(5));
+        $this->assertSame([5], $this->deleted);
+    }
+
+    public function test_delete_milestone_on_a_to_do_keeps_the_logged_time_check(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->deleteMilestone(5));
+        $this->assertSame([], $this->deleted);
+    }
+
+    /**
+     * The delete screen asks canDelete() before offering the button: the same decision as
+     * delete(), with the same reason to show.
+     */
+    public function test_the_delete_screen_uses_the_same_check_as_delete(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        try {
+            $withTime->canDelete(5);
+            $this->fail('Expected the delete screen to refuse a to-do with logged time.');
+        } catch (\Exception $e) {
+            $this->assertSame('notifications.ticket_delete_has_time', $e->getMessage());
+        }
+
+        $this->assertTrue($this->buildService()->canDelete(5));
+    }
+
+    /**
      * addSubtask() is the one way subtasks are created (form, dashboard, app via upsertSubtask(),
      * JSON-RPC, MCP). The subtask goes in its parent's project, is assigned to the caller unless
      * someone on the team is named, and starts in the project's NEW status.
@@ -397,7 +442,7 @@ class AssigneeTeamCheckTest extends TestCase
      *
      * @param  array<int, int>  $storedCollaborators
      */
-    private function buildService(int $storedAssignee = 1, array $storedCollaborators = []): TicketsService
+    private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], ?TimesheetRepository $timesheets = null): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
             'getTicket' => fn ($id) => $this->make(TicketModel::class, [
@@ -426,6 +471,11 @@ class AssigneeTeamCheckTest extends TestCase
                 return true;
             },
             'removeCollaborators' => fn () => true,
+            'delticket' => function ($id) {
+                $this->deleted[] = (int) $id;
+
+                return true;
+            },
             'addCollaborators' => function ($id, $collaborators) {
                 $this->collaboratorWrites[] = $collaborators;
 
@@ -440,7 +490,7 @@ class AssigneeTeamCheckTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $this->make(TimesheetRepository::class),
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),

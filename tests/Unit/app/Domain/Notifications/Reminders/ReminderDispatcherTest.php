@@ -2,16 +2,21 @@
 
 namespace Unit\app\Domain\Notifications\Reminders;
 
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\TrustedAppUrl;
+use Leantime\Domain\Notifications\Jobs\SendScheduledSummary;
 use Leantime\Domain\Notifications\Repositories\Reminders as ReminderRepository;
 use Leantime\Domain\Notifications\Services\ReminderDispatcher;
 use Leantime\Domain\Notifications\Services\ReminderNotifier;
 use Leantime\Domain\Notifications\Services\ReminderSettings;
+use Leantime\Domain\Notifications\Services\ScheduledSummaries;
 use Leantime\Domain\Notifications\Services\SummaryBuilder;
+use Leantime\Domain\Notifications\Services\WeeklySummaryDispatcher;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Unit\TestCase;
@@ -20,6 +25,9 @@ use Unit\TestCase;
  * The reminder job: a summary goes out at most once per local day, inside the window after the
  * person's time. The inbox row it writes first is the record that it went out. Empty days write
  * nothing, the workspace switch turns it all off. Runs the real inbox check on SQLite.
+ *
+ * The queue is synchronous here, so a run's queued summaries are sent before run() returns;
+ * the tests that use Queue::fake() send them later, as the queue would.
  */
 class ReminderDispatcherTest extends TestCase
 {
@@ -60,18 +68,25 @@ class ReminderDispatcherTest extends TestCase
         $this->workspaceEnabled = true;
         $this->heartbeat = null;
         $this->inboxFails = false;
-        \Illuminate\Support\Facades\Cache::forget(ReminderDispatcher::CURSOR_KEY);
+        config(['queue.default' => 'sync']);
         $settings = ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC'];
         $this->userSettings = [7 => $settings, 8 => ['summaryTime' => '09:30'] + $settings, 9 => $settings, 10 => $settings];
     }
 
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
     /**
+     * The dispatcher, also bound in the container: the queued job builds its kind from there.
+     *
      * @param  SummaryBuilder|null  $builder  A real builder; by default a stand-in that returns one item, or nothing for users in $this->empty.
      */
-    /**
-     * @param  \Closure|null  $seconds  Replaces the run clock (seconds), to test the run limit.
-     */
-    private function dispatcher(?SummaryBuilder $builder = null, ?ReminderRepository $repository = null, ?\Closure $seconds = null): ReminderDispatcher
+    private function dispatcher(?SummaryBuilder $builder = null, ?ReminderRepository $repository = null): ReminderDispatcher
     {
         $settings = $this->make(ReminderSettings::class, [
             'forUsers' => fn (array $ids) => array_intersect_key($this->userSettings, array_flip($ids)),
@@ -105,23 +120,26 @@ class ReminderDispatcherTest extends TestCase
             },
         ]);
 
-        $repository ??= $this->repository();
-        if ($seconds === null) {
-            return new ReminderDispatcher($repository, $settings, $builder, $notifier);
-        }
+        $dispatcher = new ReminderDispatcher($repository ?? $this->repository(), $settings, $builder, $notifier, new ScheduledSummaries);
+        app()->instance(ReminderDispatcher::class, $dispatcher);
 
-        return new class($repository, $settings, $builder, $notifier, $seconds) extends ReminderDispatcher
-        {
-            public function __construct($repository, $settings, $builder, $notifier, private \Closure $clock)
-            {
-                parent::__construct($repository, $settings, $builder, $notifier);
-            }
+        return $dispatcher;
+    }
 
-            protected function seconds(): float
-            {
-                return ($this->clock)();
-            }
-        };
+    /** Sets the clock to this UTC time (for the run and the jobs it queues) and returns it. */
+    private function clockAt(string $utc): CarbonImmutable
+    {
+        $now = CarbonImmutable::parse($utc, 'UTC');
+        CarbonImmutable::setTestNow($now);
+        Carbon::setTestNow($now);
+
+        return $now;
+    }
+
+    /** Runs the jobs Queue::fake() collected, as the queue would. */
+    private function workQueue(): void
+    {
+        Queue::pushed(SendScheduledSummary::class)->each(fn (SendScheduledSummary $job) => $job->handle(app(ScheduledSummaries::class)));
     }
 
     public function test_any_minute_works_and_times_after_the_last_run_go_out_with_it(): void
@@ -130,17 +148,17 @@ class ReminderDispatcherTest extends TestCase
         $this->userSettings[8]['summaryTime'] = '23:58';
         $dispatcher = $this->dispatcher();
 
-        $dispatcher->run($this->utc('2026-11-22 08:00:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 08:00:00'));
         $this->assertSame([], $this->sentTo(), '08:02 isn\'t due at 08:00');
-        $dispatcher->run($this->utc('2026-11-22 08:05:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 08:05:00'));
         $this->assertSame([7], $this->sentTo(), '08:02 goes out with the 08:05 run');
 
-        $dispatcher->run($this->utc('2026-11-22 23:50:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 23:50:00'));
         $this->assertSame([7], $this->sentTo());
-        $dispatcher->run($this->utc('2026-11-22 23:55:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 23:55:00'));
         $this->assertSame([7, 8], $this->sentTo(), '23:58 is due at the day\'s last run, 23:55');
 
-        $dispatcher->run($this->utc('2026-11-23 00:00:00'));
+        $dispatcher->run($this->clockAt('2026-11-23 00:00:00'));
         $this->assertSame([7, 8], $this->sentTo(), 'the midnight run starts the next day: nothing early');
         $this->assertSame('23:55', ReminderDispatcher::dueTime('23:59'));
         $this->assertSame('08:02', ReminderDispatcher::dueTime('08:02'));
@@ -149,24 +167,11 @@ class ReminderDispatcherTest extends TestCase
     public function test_a_failed_inbox_write_leaves_the_person_due_for_the_next_run(): void
     {
         $this->inboxFails = true;
-        $this->dispatcher()->run($this->utc('2026-11-22 08:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
         $this->assertSame([], $this->sentTo());
 
-        $this->dispatcher()->run($this->utc('2026-11-22 08:05:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:05:00'));
         $this->assertSame([7], $this->sentTo(), 'no inbox row, so still due');
-    }
-
-    public function test_a_person_another_run_is_sending_to_is_skipped(): void
-    {
-        $lock = \Illuminate\Support\Facades\Cache::lock('reminders:summary:7', 120);
-        $this->assertTrue($lock->get(), 'the other run holds the person\'s lock');
-
-        $this->dispatcher()->run($this->utc('2026-11-22 08:00:00'));
-        $this->assertSame([], $this->sentTo());
-
-        $lock->release();
-        $this->dispatcher()->run($this->utc('2026-11-22 08:05:00'));
-        $this->assertSame([7], $this->sentTo());
     }
 
     public function test_the_inbox_is_checked_again_right_before_sending(): void
@@ -193,75 +198,26 @@ class ReminderDispatcherTest extends TestCase
         (new \ReflectionProperty(ReminderRepository::class, 'db'))->setValue($repository, $this->db);
         $repository->beforeRecheck = fn () => $this->addSummaryRow(7, '2026-11-22 08:00:30');
 
-        $this->dispatcher(repository: $repository)->run($this->utc('2026-11-22 08:01:00'));
+        $this->dispatcher(repository: $repository)->run($this->clockAt('2026-11-22 08:01:00'));
 
         $this->assertSame([], $this->sentTo(), 'the recheck finds the other run\'s row');
         $this->assertSame(1, $this->db->table('zp_notifications')->where('userId', 7)->count(), 'only the other run\'s row');
     }
 
-    public function test_a_run_starts_no_new_person_after_its_time_limit(): void
-    {
-        $this->userSettings[8] = $this->userSettings[7];
-        $ticks = [0.0, 10.0, ReminderDispatcher::MAX_RUN_SECONDS + 1.0];
-        $clock = function () use (&$ticks) {
-            return count($ticks) > 1 ? array_shift($ticks) : $ticks[0];
-        };
-
-        $sent = $this->dispatcher(seconds: $clock)->run($this->utc('2026-11-22 08:00:00'));
-
-        $this->assertSame(1, $sent);
-        $this->assertSame([7], $this->sentTo(), 'user 8 waits for the next run');
-
-        $this->dispatcher()->run($this->utc('2026-11-22 08:05:00'));
-        $this->assertSame([7, 8], $this->sentTo());
-    }
-
-    public function test_the_next_run_continues_where_a_busy_run_stopped(): void
-    {
-        // User 7's summary is empty every time, so it is rebuilt on every run and never written.
-        $this->empty[7] = true;
-        $this->userSettings[8] = $this->userSettings[7];
-        $oneTick = fn (array $ticks) => function () use (&$ticks) {
-            return count($ticks) > 1 ? array_shift($ticks) : $ticks[0];
-        };
-
-        // Run 1 has time for user 7 only.
-        $this->dispatcher(seconds: $oneTick([0.0, 10.0, ReminderDispatcher::MAX_RUN_SECONDS + 1.0]))->run($this->utc('2026-11-22 08:00:00'));
-        $this->assertSame([], $this->sentTo());
-
-        // Run 2 again has time for one person: it starts after user 7, so user 8 is reached.
-        $this->dispatcher(seconds: $oneTick([0.0, 10.0, ReminderDispatcher::MAX_RUN_SECONDS + 1.0]))->run($this->utc('2026-11-22 08:05:00'));
-        $this->assertSame([8], $this->sentTo());
-
-        // A run that gets through everyone wraps around and clears the place it resumes from.
-        $this->dispatcher()->run($this->utc('2026-11-22 08:10:00'));
-        $this->assertSame(0, (int) \Illuminate\Support\Facades\Cache::get(ReminderDispatcher::CURSOR_KEY, 0));
-    }
-
     /**
      * @dataProvider staleSendProvider
      */
-    public function test_a_summary_that_became_stale_while_the_run_was_busy_is_skipped(string $summaryTime, string $runAt, string $sendAt): void
+    public function test_a_summary_that_waited_past_its_day_or_window_is_not_sent(string $summaryTime, string $runAt, string $sendAt): void
     {
+        Queue::fake();
         $this->userSettings[7]['summaryTime'] = $summaryTime;
         $this->userSettings[8]['summary'] = false;
-        $dispatcher = $this->dispatcher();
-        $later = new class($dispatcher, $this->utc($sendAt)) extends ReminderDispatcher
-        {
-            public function __construct(ReminderDispatcher $inner, private CarbonImmutable $sendAt)
-            {
-                // The stand-ins wired into the inner dispatcher.
-                $stub = fn (string $property) => (new \ReflectionProperty(ReminderDispatcher::class, $property))->getValue($inner);
-                parent::__construct($stub('reminders'), $stub('settings'), $stub('builder'), $stub('notifier'));
-            }
 
-            protected function currentTime(): CarbonImmutable
-            {
-                return $this->sendAt;
-            }
-        };
+        $this->dispatcher()->run($this->clockAt($runAt));
+        Queue::assertPushed(SendScheduledSummary::class, 1);
 
-        $later->run($this->utc($runAt));
+        $this->clockAt($sendAt);
+        $this->workQueue();
 
         $this->assertSame([], $this->sentTo());
         $this->assertSame(0, $this->db->table('zp_notifications')->where('userId', 7)->count());
@@ -275,11 +231,6 @@ class ReminderDispatcherTest extends TestCase
         ];
     }
 
-    private function utc(string $utc): CarbonImmutable
-    {
-        return CarbonImmutable::parse($utc, 'UTC');
-    }
-
     /** @return array<int, int> */
     private function sentTo(): array
     {
@@ -290,18 +241,18 @@ class ReminderDispatcherTest extends TestCase
     {
         $dispatcher = $this->dispatcher();
 
-        $dispatcher->run($this->utc('2026-11-22 07:55:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 07:55:00'));
         $this->assertSame([], $this->summariesSent, 'before 08:00 nobody gets one');
 
-        $dispatcher->run($this->utc('2026-11-22 08:00:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 08:00:00'));
         $this->assertSame([7], $this->sentTo(), 'user 8 is set to 09:30; deactivated and API users never');
 
-        $dispatcher->run($this->utc('2026-11-22 08:05:00'));
-        $dispatcher->run($this->utc('2026-11-22 09:35:00'));
-        $dispatcher->run($this->utc('2026-11-22 10:00:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 08:05:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 09:35:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 10:00:00'));
         $this->assertSame([7, 8], $this->sentTo(), 'the inbox row stops a second summary the same day');
 
-        $dispatcher->run($this->utc('2026-11-23 08:00:00'));
+        $dispatcher->run($this->clockAt('2026-11-23 08:00:00'));
         $this->assertSame([7, 8, 7], $this->sentTo(), 'the next day, again');
         $this->assertSame('2026-11-23 08:00:00', $this->heartbeat);
     }
@@ -321,15 +272,15 @@ class ReminderDispatcherTest extends TestCase
                 return [];
             }
         };
-        $this->dispatcher(repository: $forgetful)->run($this->utc('2026-11-22 08:00:00'));
-        $this->dispatcher(repository: $forgetful)->run($this->utc('2026-11-22 08:05:00'));
+        $this->dispatcher(repository: $forgetful)->run($this->clockAt('2026-11-22 08:00:00'));
+        $this->dispatcher(repository: $forgetful)->run($this->clockAt('2026-11-22 08:05:00'));
         $this->assertSame([7, 7], $this->sentTo());
 
         // With it, the row written by the first run is found.
         $this->summariesSent = [];
         $this->db->table('zp_notifications')->delete();
-        $this->dispatcher()->run($this->utc('2026-11-22 08:00:00'));
-        $this->dispatcher()->run($this->utc('2026-11-22 08:05:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:05:00'));
         $this->assertSame([7], $this->sentTo());
     }
 
@@ -339,7 +290,7 @@ class ReminderDispatcherTest extends TestCase
         $this->addSummaryRow(8, '2026-11-22 08:00:00');                  // someone else's
         $this->db->table('zp_notifications')->insert(['userId' => 7, 'type' => 'assigned', 'module' => 'tickets', 'datetime' => '2026-11-22 07:00:00']);
 
-        $this->dispatcher()->run($this->utc('2026-11-22 08:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
 
         $this->assertSame([7], $this->sentTo());
     }
@@ -351,24 +302,24 @@ class ReminderDispatcherTest extends TestCase
         // 04:00 UTC on the 22nd is 23:00 on the 21st in New York: yesterday there.
         $this->addSummaryRow(7, '2026-11-22 04:00:00');
 
-        $this->dispatcher()->run($this->utc('2026-11-22 08:00:00')); // 03:00 in New York
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00')); // 03:00 in New York
         $this->assertSame([], $this->summariesSent);
 
-        $this->dispatcher()->run($this->utc('2026-11-22 13:00:00')); // 08:00 in New York
+        $this->dispatcher()->run($this->clockAt('2026-11-22 13:00:00')); // 08:00 in New York
         $this->assertSame([7], $this->sentTo());
 
         // 05:30 UTC on the 23rd is 00:30 on the 23rd in New York: today there, so nothing more.
         $this->addSummaryRow(7, '2026-11-23 05:30:00');
-        $this->dispatcher()->run($this->utc('2026-11-23 13:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-23 13:00:00'));
         $this->assertSame([7], $this->sentTo());
     }
 
     public function test_after_the_window_nothing_goes_out_that_day(): void
     {
-        $this->dispatcher()->run($this->utc('2026-11-22 11:00:00'));  // 3h past 08:00: still inside
+        $this->dispatcher()->run($this->clockAt('2026-11-22 11:00:00'));  // 3h past 08:00: still inside
         $this->assertSame([7, 8], $this->sentTo());
 
-        $this->dispatcher()->run($this->utc('2026-11-23 11:05:00'));  // 3h05 past 08:00, 1h35 past 09:30
+        $this->dispatcher()->run($this->clockAt('2026-11-23 11:05:00'));  // 3h05 past 08:00, 1h35 past 09:30
         $this->assertSame([7, 8, 8], $this->sentTo());
     }
 
@@ -377,14 +328,14 @@ class ReminderDispatcherTest extends TestCase
         $this->empty = [7 => true];
         $this->userSettings[8]['summary'] = false;
 
-        $this->dispatcher()->run($this->utc('2026-11-22 08:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
         $this->assertSame([], $this->summariesSent);
         $this->assertSame(0, $this->db->table('zp_notifications')->count(), 'nothing written');
 
         // Something came due since: a later run inside the window sends the one summary.
         $this->empty = [];
-        $this->dispatcher()->run($this->utc('2026-11-22 09:00:00'));
-        $this->dispatcher()->run($this->utc('2026-11-22 09:05:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 09:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 09:05:00'));
         $this->assertSame([7], $this->sentTo());
         $this->assertSame(2, $this->builds, 'the third run finds the inbox row and builds nothing');
     }
@@ -392,12 +343,12 @@ class ReminderDispatcherTest extends TestCase
     public function test_summary_off_and_workspace_off(): void
     {
         $this->userSettings[7]['summary'] = false;
-        $this->dispatcher()->run($this->utc('2026-11-22 10:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-22 10:00:00'));
         $this->assertSame([8], $this->sentTo());
 
         $this->summariesSent = [];
         $this->workspaceEnabled = false;
-        $this->dispatcher()->run($this->utc('2026-11-23 10:00:00'));
+        $this->dispatcher()->run($this->clockAt('2026-11-23 10:00:00'));
         $this->assertSame([], $this->summariesSent);
         $this->assertSame('2026-11-23 10:00:00', $this->heartbeat, 'the heartbeat is recorded even when reminders are off');
     }
@@ -414,13 +365,68 @@ class ReminderDispatcherTest extends TestCase
             $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
         );
 
-        $this->dispatcher($builder)->run($this->utc('2026-11-22 08:00:00'));
+        $this->dispatcher($builder)->run($this->clockAt('2026-11-22 08:00:00'));
 
         // Done, then reset by the recurring plugin: same id, due a week later.
         $this->db->table('zp_tickets')->where('id', 1)->update(['dateToFinish' => '2026-11-29 17:00:00']);
-        $this->dispatcher($builder)->run($this->utc('2026-11-28 08:00:00'));
+        $this->dispatcher($builder)->run($this->clockAt('2026-11-28 08:00:00'));
 
         $this->assertSame([['user' => 7, 'items' => [1]], ['user' => 7, 'items' => [1]]], $this->summariesSent);
+    }
+
+    public function test_a_run_only_queues_and_the_queue_sends(): void
+    {
+        Queue::fake();
+
+        $this->assertSame(1, $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00')));
+
+        Queue::assertPushed(SendScheduledSummary::class, fn (SendScheduledSummary $job) => $job->kind === ReminderDispatcher::class
+            && $job->userId === 7
+            && $job->periodStartUtc === '2026-11-22 00:00:00');
+        $this->assertSame(0, $this->builds, 'nothing is built while queueing');
+        $this->assertSame([], $this->sentTo());
+
+        $this->clockAt('2026-11-22 08:01:00');
+        $this->workQueue();
+        $this->assertSame([7], $this->sentTo());
+        $this->assertSame(1, $this->db->table('zp_notifications')->where('userId', 7)->where('datetime', '2026-11-22 08:01:00')->count(), 'the row carries the send time');
+    }
+
+    public function test_a_summary_waiting_in_the_queue_is_queued_once(): void
+    {
+        Queue::fake();
+        $dispatcher = $this->dispatcher();
+
+        $dispatcher->run($this->clockAt('2026-11-22 08:00:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 08:05:00'));
+        $dispatcher->run($this->clockAt('2026-11-22 08:10:00'));
+
+        Queue::assertPushed(SendScheduledSummary::class, 1);
+    }
+
+    public function test_reminders_switched_off_for_the_workspace_while_it_waited_stop_it(): void
+    {
+        Queue::fake();
+        $this->userSettings[8]['summary'] = false;
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
+
+        $this->workspaceEnabled = false;
+        $this->workQueue();
+
+        $this->assertSame([], $this->sentTo());
+        $this->assertSame(0, $this->db->table('zp_notifications')->count());
+    }
+
+    public function test_a_summary_switched_off_while_it_waited_is_not_sent(): void
+    {
+        Queue::fake();
+        $this->userSettings[8]['summary'] = false;
+        $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00'));
+
+        $this->userSettings[7]['summary'] = false;
+        $this->workQueue();
+
+        $this->assertSame([], $this->sentTo());
     }
 
     /**
@@ -448,16 +454,24 @@ class ReminderDispatcherTest extends TestCase
         $this->assertSame(10, $event->expiresAt);
         $this->assertTrue($event->onOneServer);
 
-        $runs = 0;
+        // Each run queues the weekly summaries first, then the morning ones (see WeeklySummaryDispatcher).
+        $runs = [];
+        app()->instance(WeeklySummaryDispatcher::class, $this->make(WeeklySummaryDispatcher::class, [
+            'run' => function () use (&$runs) {
+                $runs[] = 'weekly';
+
+                return 0;
+            },
+        ]));
         app()->instance(ReminderDispatcher::class, $this->make(ReminderDispatcher::class, [
             'run' => function () use (&$runs) {
-                $runs++;
+                $runs[] = 'morning';
 
                 return 0;
             },
         ]));
         $event->run(app());
 
-        $this->assertSame(1, $runs);
+        $this->assertSame(['weekly', 'morning'], $runs);
     }
 }
