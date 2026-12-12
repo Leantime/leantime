@@ -41,6 +41,8 @@ class AddProjectTool extends Tool
                 ->description('End date in ISO 8601 format.'),
             'hourBudget' => $schema->integer()
                 ->description('Hour budget for the project.'),
+            'dollarBudget' => $schema->integer()
+                ->description('Money budget for the project, as a whole number (the app calls it Budget Cost).'),
             'parent' => $schema->integer()
                 ->description('ID of the parent program or plan (only works if PgmPro plugin is active).'),
         ];
@@ -73,6 +75,7 @@ class AddProjectTool extends Tool
             'details' => ($arguments['details'] ?? ''),
             'clientId' => (int) ($arguments['clientId'] ?? 0),
             'hourBudget' => ($arguments['hourBudget'] ?? null),
+            'dollarBudget' => ($arguments['dollarBudget'] ?? null),
             'start' => ($arguments['start'] ?? null),
             'end' => ($arguments['end'] ?? null),
         ];
