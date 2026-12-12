@@ -1478,7 +1478,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_jira_dates_are_read_and_statuses_resolve_by_kind_or_name(): void
     {
         $this->assertSame('2026-12-01 09:00:00', Connector::exportDate('01/Dec/26 9:00 AM'));
-        $this->assertSame('2026-12-01 00:00:00', Connector::exportDate('01/Dec/26'));
+        $this->assertSame('2026-12-01', Connector::exportDate('01/Dec/26'), 'a date without a time stays a date, so a Work End is the whole day');
         $this->assertNull(Connector::exportDate('end of next sprint'));
 
         $calls = [];

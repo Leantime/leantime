@@ -2140,8 +2140,9 @@ class Connector
     }
 
     /**
-     * A date in one of the export formats other tools use, as Y-m-d H:i:s in the user's timezone,
-     * or null when it is in none of them.
+     * A date in one of the export formats other tools use, as Y-m-d H:i:s in the user's timezone
+     * (Y-m-d when the value has no time, so a Work End stays a whole day), or null when it is in
+     * none of them.
      */
     public static function exportDate(string $value): ?string
     {
@@ -2154,7 +2155,8 @@ class Connector
             }
             $errors = CarbonImmutable::getLastErrors();
             if ($date instanceof CarbonImmutable && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))) {
-                return $date->format('Y-m-d H:i:s');
+                // A date without a time stays a date: "00:00:00" would read as midnight.
+                return $date->format(preg_match('/[gGhHi]/', $format) === 1 ? 'Y-m-d H:i:s' : 'Y-m-d');
             }
         }
 
