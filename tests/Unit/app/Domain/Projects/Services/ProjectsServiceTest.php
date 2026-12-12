@@ -225,9 +225,10 @@ class ProjectsServiceTest extends TestCase
 
         // Email rows and the webhook rows share the zp_queue table; the email queue is resolved from the container.
         $this->fakeQueueRepo = $this->make(QueueRepository::class, [
-            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null) use (&$seen) {
+            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null, $summary = null, $batchId = null) use (&$seen) {
                 $seen['emailRecipients'] = array_values($recipients);
                 $seen['emailEntity'] = ['module' => $module, 'moduleId' => $moduleId];
+                $seen['emailBatch'] = $batchId;
                 $seen['order'][] = 'email';
             },
             'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0) {
@@ -399,11 +400,12 @@ class ProjectsServiceTest extends TestCase
             $this->assertNull($row['moduleId']);
         }
 
-        // The same as an object entity.
+        // The same as an object entity, whose batch id reaches the email too.
         $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
-            $notification->entity = (object) ['id' => null, 'projectId' => 5];
+            $notification->entity = (object) ['id' => null, 'projectId' => 5, 'batchId' => 'b-7'];
         });
         $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+        $this->assertSame('b-7', $seen['emailBatch'], 'two batch emails in one second stay two');
 
         // Without an id at all, the project's id is still used, as before.
         $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
