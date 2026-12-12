@@ -125,10 +125,16 @@ leantime.menus = (function () {
         menu.style.overflowY = '';
 
         var bounds = contentBounds(edge);
-        // Never wider than the content area, so it can always stay right of the side menu.
+        // Never wider than the content area, so it can always stay right of the side menu. Where
+        // that area is too narrow for a menu (a phone, a side menu over most of the window), the
+        // menu may use the whole window instead of shrinking to nothing.
         var widthRoom = window.innerWidth - bounds.left - edge;
-        if (menu.offsetWidth > widthRoom) {
-            menu.style.maxWidth = Math.max(0, widthRoom) + 'px';
+        if (widthRoom < 160) {
+            bounds.left = edge;
+            widthRoom = window.innerWidth - 2 * edge;
+        }
+        if (widthRoom > 0 && menu.offsetWidth > widthRoom) {
+            menu.style.maxWidth = widthRoom + 'px';
         }
         var width = menu.offsetWidth;
         var height = menu.offsetHeight;
