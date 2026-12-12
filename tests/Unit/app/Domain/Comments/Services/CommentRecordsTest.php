@@ -133,7 +133,9 @@ class CommentRecordsTest extends TestCase
 
                 return [
                     ['id' => 7, 'module' => 'ticket', 'moduleId' => 1, 'date' => '2026-12-10 10:00:00', 'firstname' => 'Gloria', 'lastname' => 'F',
-                        'entityHeadline' => 'Pick a host', 'text' => '<p><strong>Question:</strong> Which host?</p><p><strong>Options:</strong></p><ul><li>Fly.io</li><li>Render</li></ul><p><strong>Picked:</strong> Render</p>'],
+                        'entityHeadline' => 'Pick a host', 'entityType' => 'task', 'text' => '<p><strong>Question:</strong> Which host?</p><p><strong>Options:</strong></p><ul><li>Fly.io</li><li>Render</li></ul><p><strong>Picked:</strong> Render</p>'],
+                    ['id' => 8, 'module' => 'ticket', 'moduleId' => 50, 'date' => '2026-12-10 09:00:00', 'firstname' => 'Gloria', 'lastname' => 'F',
+                        'entityHeadline' => 'Launch', 'entityType' => 'milestone', 'text' => '<p>Go</p>'],
                     ['id' => 6, 'module' => 'project', 'moduleId' => 9, 'date' => '2026-12-09 10:00:00', 'firstname' => 'Marcel', 'lastname' => '',
                         'entityHeadline' => null, 'text' => '<p>Ship &amp; tell</p>'],
                 ];
@@ -144,10 +146,11 @@ class CommentRecordsTest extends TestCase
 
         $this->assertSame([9, ['decision'], null, null, 200], $asked, 'only decisions, limit capped');
         $this->assertSame("Question: Which host?\nOptions:\n- Fly.io\n- Render\nPicked: Render", $log[0]['text']);
-        $this->assertSame('http://localhost/#/tickets/showTicket/1', $log[0]['link'], 'to-dos open as a dialog over the app');
+        $this->assertSame(BASE_URL.'/#/tickets/showTicket/1', $log[0]['link'], 'to-dos open as a dialog over the app');
         $this->assertSame('Gloria F', $log[0]['author']);
-        $this->assertSame('http://localhost/projects/showProject/9', $log[1]['link']);
-        $this->assertSame('Ship & tell', $log[1]['text']);
+        $this->assertSame(BASE_URL.'/#/tickets/editMilestone/50', $log[1]['link'], 'milestones open the milestone dialog');
+        $this->assertSame(BASE_URL.'/projects/showProject/9', $log[2]['link']);
+        $this->assertSame('Ship & tell', $log[2]['text']);
     }
 
     public function test_date_only_bounds_cover_whole_days(): void
@@ -171,8 +174,14 @@ class CommentRecordsTest extends TestCase
         $this->service(null, $repo)->getDecisionLog(9, '2026-12-01 14:30');
         $this->assertNotSame($from, $asked[0], 'a given time is kept');
 
-        $this->expectException(ValidationException::class);
-        $this->service(null, $repo)->getDecisionLog(9, 'not a date');
+        foreach (['not a date', '2026-02-30'] as $impossible) {
+            try {
+                $this->service(null, $repo)->getDecisionLog(9, $impossible);
+                $this->fail("Expected {$impossible} to be refused, not read as another day");
+            } catch (ValidationException $e) {
+                $this->assertSame('from must be a date, for example 2026-12-01.', $e->getMessage());
+            }
+        }
     }
 
     public function test_report_status_updates_leave_out_records(): void
