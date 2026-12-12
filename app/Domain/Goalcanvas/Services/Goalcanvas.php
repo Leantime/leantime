@@ -75,6 +75,25 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Keep only goals in projects where the caller may view goals. The repository already limits
+     * rows to projects the caller can open; this adds the role check per project, which the
+     * dispatch gate can't make when no project is given. Each project is checked once.
+     *
+     * @param  array<int|string, array<string, mixed>>  $rows  Goal rows carrying a `projectId`.
+     * @return array<int, array<string, mixed>> The kept rows, as a list.
+     */
+    private function withViewableProjects(array $rows): array
+    {
+        $canView = [];
+
+        return array_values(array_filter($rows, function (array $row) use (&$canView): bool {
+            $projectId = (int) ($row['projectId'] ?? 0);
+
+            return $canView[$projectId] ??= ($projectId > 0 && $this->can(GoalcanvasPermissions::VIEW, $projectId));
+        }));
+    }
+
+    /**
      * List the goals on a board (by board id), authorized for VIEW against the board's project.
      * Returns [] for a missing/foreign/unauthorized board (neutral — no oracle).
      *
@@ -98,63 +117,91 @@ class Goalcanvas extends BaseService
             );
             foreach ($goals as &$goal) {
                 $goal['milestones'] = $this->filterAccessibleMilestones($milestonesByGoal[(int) $goal['id']] ?? []);
-                $progressValue = 0;
-                $goal['goalProgress'] = 0;
-                $total = $goal['endValue'] - $goal['startValue'];
-                // Skip if start and end are the same (no range to measure).
-                if ($total == 0) {
-                    continue;
-                }
-
-                if ($goal['setting'] == 'linkAndReport') {
-                    // GetAll Child elements
-                    $currentValueSum = $this->getChildGoalsForReporting($goal['id']);
-
-                    $goal['currentValue'] = $currentValueSum;
-                    $progressValue = $currentValueSum - $goal['startValue'];
-                } else {
-                    $progressValue = $goal['currentValue'] - $goal['startValue'];
-                }
-
-                $goal['goalProgress'] = max(0, min(100, round($progressValue / $total, 2) * 100));
             }
+            unset($goal);
+
+            $goals = $this->withGoalsProgress($goals);
         }
 
         return $goals;
     }
 
     /**
-     * Sum the linked children's current values for a parent goal, authorized for VIEW against
-     * the PARENT goal's project. The cross-project roll-up of linked children is the feature;
-     * the gate is on the parent the caller asked about. Linked goals in projects with the Goals
-     * module switched off are left out. Returns 0 for a missing/foreign/unauthorized parent.
+     * Add each goal's progress towards its target as `goalProgress` (0-100), the number the goal
+     * board shows. Progress comes from the goal's numbers: how far the current value has moved
+     * from the start value towards the target, which also works for a goal that counts down.
+     * A goal set to "link and report" takes its current value from the goals linked to it, and
+     * `currentValue` is replaced with that sum, as on the board. A goal whose start and target
+     * are the same has no range to measure and shows 0.
      *
-     * @return int|mixed
+     * The linked goals of every "link and report" goal are read in one query. Callers must have
+     * authorized VIEW on these goals' projects first (the board checks its project; the polls
+     * use withViewableProjects()), the same check getChildGoalsForReporting() makes for one parent.
      *
-     * @api
+     * @param  array<int|string, array<string, mixed>>  $goals  Goal rows with id, startValue, currentValue, endValue and setting.
+     * @return array<int|string, array<string, mixed>> The same rows, keys kept, with `goalProgress` set.
      */
-    #[RequiresPermission(GoalcanvasPermissions::VIEW, entityScoped: true)]
-    public function getChildGoalsForReporting($parentId): mixed
+    private function withGoalsProgress(array $goals): array
     {
-        $projectId = $this->goalRepository->getCanvasItemProjectId((int) $parentId, self::CANVAS_TYPE);
-        if ($projectId === null || ! $this->can(GoalcanvasPermissions::VIEW, $projectId)) {
-            return 0;
+        $reportingIds = [];
+        foreach ($goals as $goal) {
+            if (($goal['setting'] ?? '') === 'linkAndReport' && $this->goalRange($goal) != 0) {
+                $reportingIds[(int) $goal['id']] = (int) $goal['id'];
+            }
         }
 
-        // Goals come back as rows for levl1 and lvl2 being columns, so
-        // goal A | goalChildA
-        // goal A | goalChildB
-        // goal B
-        // Checks if first level is also link+report or just link
-        $goals = $this->goalRepository->getCanvasItemsByKPI($parentId);
+        $linkedByParent = [];
+        if ($reportingIds !== []) {
+            $rows = $this->goalRepository->getCanvasItemsByKPIs(array_values($reportingIds));
+            $this->projectModules->preload(array_merge(array_column($rows, 'projectId'), array_column($rows, 'childProjectId')));
+            foreach ($rows as $row) {
+                $linkedByParent[(int) $row['kpi']][] = $row;
+            }
+        }
 
-        // Linked goals can live in other projects: those with the Goals module off don't count
-        // towards the roll-up, same as they are left out of getChildrenbyKPI().
-        $this->projectModules->preload(array_merge(array_column($goals, 'projectId'), array_column($goals, 'childProjectId')));
+        foreach ($goals as $key => $goal) {
+            $goal['goalProgress'] = 0;
+            $total = $this->goalRange($goal);
+            if ($total == 0) {
+                $goals[$key] = $goal;
 
+                continue;
+            }
+
+            if (($goal['setting'] ?? '') === 'linkAndReport') {
+                $goal['currentValue'] = $this->sumLinkedGoalValues($linkedByParent[(int) $goal['id']] ?? []);
+            }
+
+            $progressValue = (float) ($goal['currentValue'] ?? 0) - (float) ($goal['startValue'] ?? 0);
+            $goal['goalProgress'] = max(0, min(100, round($progressValue / $total, 2) * 100));
+            $goals[$key] = $goal;
+        }
+
+        return $goals;
+    }
+
+    /**
+     * The distance from a goal's start value to its target (negative for a goal that counts down).
+     *
+     * @param  array<string, mixed>  $goal  A goal row with startValue and endValue.
+     */
+    private function goalRange(array $goal): float
+    {
+        return (float) ($goal['endValue'] ?? 0) - (float) ($goal['startValue'] ?? 0);
+    }
+
+    /**
+     * Sum the current values of the goals linked to one parent, from getCanvasItemsByKPI() rows.
+     * A linked goal that itself links and reports contributes its own linked goals' values.
+     * Goals in projects with the Goals module off are left out; the caller preloads the switches.
+     *
+     * @param  array<int, array<string, mixed>>  $rows  Rows for one parent goal.
+     */
+    private function sumLinkedGoalValues(array $rows): int|float
+    {
         $currentValueSum = 0;
         $countedChildIds = [];
-        foreach ($goals as $child) {
+        foreach ($rows as $child) {
             if (! $this->goalsEnabledIn((int) ($child['projectId'] ?? 0))) {
                 continue;
             }
@@ -179,6 +226,37 @@ class Goalcanvas extends BaseService
         }
 
         return $currentValueSum;
+    }
+
+    /**
+     * Sum the linked children's current values for a parent goal, authorized for VIEW against
+     * the PARENT goal's project. The cross-project roll-up of linked children is the feature;
+     * the gate is on the parent the caller asked about. Linked goals in projects with the Goals
+     * module switched off are left out. Returns 0 for a missing/foreign/unauthorized parent.
+     *
+     * @return int|mixed
+     *
+     * @api
+     */
+    #[RequiresPermission(GoalcanvasPermissions::VIEW, entityScoped: true)]
+    public function getChildGoalsForReporting($parentId): mixed
+    {
+        $projectId = $this->goalRepository->getCanvasItemProjectId((int) $parentId, self::CANVAS_TYPE);
+        if ($projectId === null || ! $this->can(GoalcanvasPermissions::VIEW, $projectId)) {
+            return 0;
+        }
+
+        // Goals come back as rows for levl1 and lvl2 being columns, so
+        // goal A | goalChildA
+        // goal A | goalChildB
+        // goal B
+        $goals = $this->goalRepository->getCanvasItemsByKPI($parentId);
+
+        // Linked goals can live in other projects: those with the Goals module off don't count
+        // towards the roll-up, same as they are left out of getChildrenbyKPI().
+        $this->projectModules->preload(array_merge(array_column($goals, 'projectId'), array_column($goals, 'childProjectId')));
+
+        return $this->sumLinkedGoalValues($goals);
     }
 
     /**
@@ -1006,8 +1084,9 @@ class Goalcanvas extends BaseService
 
     /**
      * Poll all goals the user can access (optionally scoped to a project/board). The repository
-     * query already filters to the user's accessible projects; the dispatch gate adds the
-     * capability check.
+     * query filters to the user's accessible projects, and goals are kept only where the user
+     * may view goals (checked per project). Each goal carries its progress as `goalProgress` (0-100), the number
+     * the goal board shows.
      *
      * @return array
      *
@@ -1016,8 +1095,9 @@ class Goalcanvas extends BaseService
     #[RequiresPermission(GoalcanvasPermissions::VIEW, projectIdParam: 'projectId')]
     public function pollGoals(?int $projectId = null, ?int $board = null)
     {
-        $goals = $this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []);
+        $goals = $this->withViewableProjects($this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []));
 
+        $goals = $this->withGoalsProgress($goals);
         foreach ($goals as $key => $goal) {
             $goals[$key] = $this->prepareDatesForApiResponse($goal);
         }
@@ -1026,6 +1106,11 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Poll goals for changes: like pollGoals(), with each id suffixed by its modified time so a
+     * watcher can tell changed goals apart. Each goal carries its progress as `goalProgress`.
+     * A "link and report" goal's value comes from its linked goals and can change while the
+     * goal itself doesn't, so its id also carries that value: a watcher sees the change.
+     *
      * @return array
      *
      * @api
@@ -1033,11 +1118,17 @@ class Goalcanvas extends BaseService
     #[RequiresPermission(GoalcanvasPermissions::VIEW, projectIdParam: 'projectId')]
     public function pollForUpdatedGoals(?int $projectId = null, ?int $board = null): array|false
     {
-        $goals = $this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []);
+        $goals = $this->withViewableProjects($this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []));
 
+        $goals = $this->withGoalsProgress($goals);
         foreach ($goals as $key => $goal) {
+            $revision = $goal['id'].'-'.$goal['modified'];
+            if (($goal['setting'] ?? '') === 'linkAndReport') {
+                $revision .= '-'.$goal['currentValue'];
+            }
+
             $goals[$key] = $this->prepareDatesForApiResponse($goal);
-            $goals[$key]['id'] = $goal['id'].'-'.$goal['modified'];
+            $goals[$key]['id'] = $revision;
         }
 
         return $goals;
