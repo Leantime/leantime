@@ -503,6 +503,31 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([['id' => 5, 'projectRole' => '']], $addedProjects[0]['assignedUsers'], 'Sam can still open the to-do');
     }
 
+    public function test_an_update_moved_into_a_new_project_with_its_person_skipped_keeps_its_assignee_on_the_team(): void
+    {
+        $calls = [];
+        $addedProjects = [];
+        $connector = $this->newProjectConnector($calls, $addedProjects, true, 40, [
+            'getTicket' => function ($id) {
+                $ticket = $this->ticket((int) $id, 'task');
+                $ticket->editorId = 5;
+
+                return $ticket;
+            },
+        ]);
+        $connector->withChoices(['newSprints' => 'leave']);
+        $fields = [...$this->newProjectFields(), ['sourceField' => 'ID', 'leantimeField' => 'id']];
+        // "Zed Nobody" was skipped on the check step: to-do 77 keeps Sam (5).
+        $rows = [['ID' => '77', 'Title' => 'A', 'Project' => Connector::NEW_PROJECT.'Website v2', 'Assignee' => ReviewFixes::EMPTY, 'Status' => '', 'Sprint' => '', 'Due' => '',
+            Connector::SKIPPED => 'Assignee', Connector::SKIPPED_FROM => ['Assignee' => 'Zed Nobody']]];
+
+        $this->assertSame([], $connector->parseValues($fields, $rows, 'tickets'));
+        $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
+
+        $this->assertSame([['id' => 5, 'projectRole' => '']], $addedProjects[0]['assignedUsers'], 'Sam joins the new project and can still open the to-do');
+        $this->assertArrayNotHasKey('editorId', $calls[0][1], 'and stays assigned');
+    }
+
     public function test_a_project_that_cannot_be_created_is_flagged_or_its_rows_fail(): void
     {
         // Not allowed to create projects: the name is a project Leantime doesn't have.

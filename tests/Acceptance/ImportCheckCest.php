@@ -68,7 +68,7 @@ class ImportCheckCest
         $I->click('.lt-import-inline-form button[type=submit]');
         $I->waitForText('To finish', 60);
         $I->see('Import check: Receipts by email', '.lt-list');
-        $I->see('Needs a person');
+        $I->see('Person to check');
 
         $I->seeInDatabase('zp_tickets', ['headline' => 'Import check: Payment form']);
         $I->seeInDatabase('zp_tickets', ['headline' => 'Import check: Receipts by email']);
