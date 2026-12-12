@@ -237,9 +237,28 @@ class ImportFilesTest extends TestCase
             $this->fail('refused');
         } catch (\RuntimeException $e) {
             $this->assertSame('Could not store the import file.', $e->getMessage(), 'the same message however storing fails');
+            $this->assertSame('Could not save the import table.', $e->getPrevious()?->getMessage(), 'with what went wrong attached');
+            $this->assertSame('Could not write the import file.', $e->getPrevious()?->getPrevious()?->getMessage(), 'down to the storage error');
         }
 
         $this->assertSame([], Storage::disk()->files('imports'), 'the upload written before the table is removed');
         @unlink($upload);
+    }
+
+    public function test_a_file_a_throwing_disk_reports_as_not_found_reads_as_missing_without_a_warning(): void
+    {
+        $root = $this->remoteRoots[] = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $adapter = new LocalFilesystemAdapter($root);
+        Storage::set((string) config('filesystems.default'), new class(new Filesystem($adapter), $adapter, ['root' => $root]) extends FilesystemAdapter
+        {
+            public function get($path)
+            {
+                throw new \Illuminate\Contracts\Filesystem\FileNotFoundException($path);
+            }
+        });
+        \Illuminate\Support\Facades\Log::spy();
+
+        $this->assertNull((new ImportFiles)->table('6f1c1f7e-3a3b-4f0e-9d36-6b1f0c2b8a11'));
+        \Illuminate\Support\Facades\Log::shouldNotHaveReceived('warning');
     }
 }

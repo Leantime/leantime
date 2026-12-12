@@ -41,6 +41,8 @@ class ImportFiles
     {
         $id = Uuid::uuid4()->toString();
 
+        // Cleared first, so the reason logged below is this call's and not an earlier warning's.
+        error_clear_last();
         $stream = @fopen($uploadedPath, 'rb');
         if ($stream === false) {
             // PHP's reason (permissions, missing file), without the temporary upload's path.
@@ -80,8 +82,8 @@ class ImportFiles
 
         try {
             $this->storage->write($this->tableKey($id), $json);
-        } catch (\RuntimeException) {
-            throw new \RuntimeException('Could not save the import table.');
+        } catch (\RuntimeException $e) {
+            throw new \RuntimeException('Could not save the import table.', 0, $e);
         }
     }
 

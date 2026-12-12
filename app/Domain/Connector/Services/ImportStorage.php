@@ -2,7 +2,7 @@
 
 namespace Leantime\Domain\Connector\Services;
 
-use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -22,11 +22,19 @@ class ImportStorage
     public const FOLDER = 'imports';
 
     /**
-     * The disk the files are kept on.
+     * The disk the files are kept on. Every disk Leantime configures (local, public, s3) is a
+     * FilesystemAdapter, which isLocal() and withLocalFile() rely on for getAdapter() and path().
+     *
+     * @throws \RuntimeException When the default disk is some other Filesystem implementation.
      */
-    public function disk(): Filesystem
+    public function disk(): FilesystemAdapter
     {
-        return Storage::disk((string) config('filesystems.default'));
+        $disk = Storage::disk((string) config('filesystems.default'));
+        if (! $disk instanceof FilesystemAdapter) {
+            throw new \RuntimeException('The file storage disk is not supported for imports.');
+        }
+
+        return $disk;
     }
 
     /**
@@ -39,9 +47,7 @@ class ImportStorage
      */
     public function isLocal(): bool
     {
-        $disk = $this->disk();
-
-        return $disk instanceof FilesystemAdapter && $disk->getAdapter() instanceof LocalFilesystemAdapter;
+        return $this->disk()->getAdapter() instanceof LocalFilesystemAdapter;
     }
 
     /**
@@ -87,10 +93,11 @@ class ImportStorage
     public function read(string $key): ?string
     {
         // One request: get() returns null for a missing file on a disk that doesn't throw
-        // (Leantime's), and throws UnableToReadFile on one that does.
+        // (Leantime's), and throws a not-found exception on one that does.
         try {
             $contents = $this->disk()->get($key);
-        } catch (UnableToReadFile) {
+        } catch (UnableToReadFile|FileNotFoundException) {
+            // Missing (cleaned up, or removed by another step): a normal case, not worth a log.
             return null;
         } catch (\Throwable $e) {
             Log::warning('Import file '.basename($key).' could not be read', ['exception' => $e]);
