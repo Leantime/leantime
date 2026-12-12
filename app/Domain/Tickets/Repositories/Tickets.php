@@ -1071,6 +1071,16 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
+    /**
+     * Retrieves to-dos whose scheduled work period overlaps the given UTC datetime range.
+     * Null, empty, zero and legacy pre-epoch dates are treated as unset. An unset end falls
+     * back to the start; rows without a usable start stay unscheduled.
+     *
+     * @param  CarbonImmutable  $dateFrom  The range start, expected in UTC.
+     * @param  CarbonImmutable  $dateTo  The range end, expected in UTC.
+     * @param  int|null  $userId  Optional user ID to filter the to-dos.
+     * @return array<int, array<string, mixed>>
+     */
     public function getScheduledTasks(CarbonImmutable $dateFrom, CarbonImmutable $dateTo, ?int $userId = null)
     {
         $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
@@ -1134,9 +1144,24 @@ class Tickets
             });
         }
 
-        $query->where(function ($q) use ($dateFrom, $dateTo) {
-            $q->whereBetween('zp_tickets.editFrom', [$dateFrom->formatDateTimeForDb(), $dateTo->formatDateTimeForDb()])
-                ->orWhereBetween('zp_tickets.editTo', [$dateFrom->formatDateTimeForDb(), $dateTo->formatDateTimeForDb()]);
+        $from = $dateFrom->formatDateTimeForDb();
+        $to = $dateTo->formatDateTimeForDb();
+        $unsetDateCutoff = '1970-01-01 00:00:00';
+
+        $query->where(function ($q) use ($from, $to, $unsetDateCutoff) {
+            $q->where('zp_tickets.editFrom', '>=', $unsetDateCutoff)
+                ->where('zp_tickets.editFrom', '<=', $to)
+                ->where(function ($q2) use ($from, $unsetDateCutoff) {
+                    $q2->where(function ($q3) use ($from, $unsetDateCutoff) {
+                        $q3->where('zp_tickets.editTo', '>=', $unsetDateCutoff)
+                            ->where('zp_tickets.editTo', '>=', $from);
+                    })->orWhere(function ($q3) use ($from, $unsetDateCutoff) {
+                        $q3->where(function ($q4) use ($unsetDateCutoff) {
+                            $q4->whereNull('zp_tickets.editTo')
+                                ->orWhere('zp_tickets.editTo', '<', $unsetDateCutoff);
+                        })->where('zp_tickets.editFrom', '>=', $from);
+                    });
+                });
         });
 
         $results = $query->get();
