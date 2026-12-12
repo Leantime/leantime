@@ -177,7 +177,7 @@ class ImportSteps
      * nothing, so they can't be imported twice.
      *
      * @param  string  $importToken  The token from the check step's Confirm form.
-     * @return array{importResult: ImportResult, importedEntity: string, importedProjects: array<int, string>}
+     * @return array{importResult: ImportResult, importedEntity: string, importedProjects: array<int, string>} importedProjects is project id => project name.
      *
      * @throws ImportStepException When there is nothing to import.
      */

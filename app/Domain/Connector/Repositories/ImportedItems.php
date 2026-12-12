@@ -34,23 +34,31 @@ class ImportedItems
         $this->db = $db->getConnection();
     }
 
+    /** Longest source name kept as it is in entityBType; longer ones are shortened to a hash. */
+    private const SOURCE_LENGTH = 20;
+
     /**
-     * The value stored in entityBType for a key: "jira:WEB-1"; a short hash of the key when
-     * source and key don't fit the column; a hash of both when even the source leaves no room
-     * for one. Never longer than the column, so stored and looked-up values always match.
+     * The value stored in entityBType for a key: "jira:WEB-1", or a short hash of the key when
+     * it doesn't fit the column. Always starts with sourcePrefix(), so all of a source's keys
+     * are found with one prefix, and never longer than the column.
      */
     public static function sourceType(string $source, string $key): string
     {
-        $type = $source.':'.$key;
-        if (strlen($type) <= self::TYPE_LENGTH) {
-            return $type;
-        }
+        $prefix = self::sourcePrefix($source);
+        $type = $prefix.$key;
 
-        $room = self::TYPE_LENGTH - strlen($source) - 2;
+        return strlen($type) <= self::TYPE_LENGTH
+            ? $type
+            : $prefix.'#'.substr(sha1($key), 0, self::TYPE_LENGTH - strlen($prefix) - 1);
+    }
 
-        return $room >= 8
-            ? $source.':#'.substr(sha1($key), 0, $room)
-            : '#'.substr(sha1($type), 0, self::TYPE_LENGTH - 1);
+    /**
+     * The start of every entityBType of a source: "jira:", or a hash of the source name (of
+     * fixed length) when the name is long.
+     */
+    public static function sourcePrefix(string $source): string
+    {
+        return (strlen($source) <= self::SOURCE_LENGTH ? $source : '#'.substr(sha1($source), 0, 12)).':';
     }
 
     /**
@@ -104,7 +112,7 @@ class ImportedItems
             ->where('relationship', EntityRelationshipEnum::ImportedFrom->value)
             ->where('entityAType', $entityType);
         if ($source !== null) {
-            $query->where('entityB', 0)->where('entityBType', 'like', $source.':%');
+            $query->where('entityB', 0)->where('entityBType', 'like', self::likePrefix($source));
         }
 
         $items = [];
@@ -119,6 +127,14 @@ class ImportedItems
         }
 
         return $items;
+    }
+
+    /**
+     * A LIKE pattern for all of a source's keys, with LIKE's wildcards in the prefix escaped.
+     */
+    private static function likePrefix(string $source): string
+    {
+        return addcslashes(self::sourcePrefix($source), '%_\\').'%';
     }
 
     /**
@@ -173,7 +189,7 @@ class ImportedItems
                 ->where('entityA', $itemId)
                 ->where('entityAType', $entityType)
                 ->where('entityB', 0)
-                ->where('entityBType', 'like', $source.':%')
+                ->where('entityBType', 'like', self::likePrefix($source))
                 ->where('relationship', EntityRelationshipEnum::ImportedFrom->value)
                 ->delete();
 

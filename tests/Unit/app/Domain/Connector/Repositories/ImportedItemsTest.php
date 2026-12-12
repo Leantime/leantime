@@ -19,10 +19,16 @@ class ImportedItemsTest extends TestCase
         $this->assertStringStartsWith('jira:#', $long);
         $this->assertNotSame($long, ImportedItems::sourceType('jira', str_repeat('B', 80)));
 
-        // A source name that leaves no room for a key: still within the column, still distinct.
+        // A long source name: still within the column, still distinct, and every key of the
+        // source starts with the same prefix, so remember() and all() find them all.
         $source = str_repeat('s', 60);
-        $this->assertLessThanOrEqual(45, strlen(ImportedItems::sourceType($source, 'WEB-1')));
+        foreach (['WEB-1', 'WEB-2', str_repeat('K', 80)] as $key) {
+            $type = ImportedItems::sourceType($source, $key);
+            $this->assertLessThanOrEqual(45, strlen($type));
+            $this->assertStringStartsWith(ImportedItems::sourcePrefix($source), $type);
+        }
         $this->assertNotSame(ImportedItems::sourceType($source, 'WEB-1'), ImportedItems::sourceType($source, 'WEB-2'));
+        $this->assertNotSame(ImportedItems::sourcePrefix($source), ImportedItems::sourcePrefix(str_repeat('t', 60)));
     }
 
     public function test_meta_fits_its_column_and_always_keeps_the_key(): void

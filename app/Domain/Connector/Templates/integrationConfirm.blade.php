@@ -64,7 +64,7 @@
                     <span class="lt-import-note">{{ $note }}</span>
                 @endforeach
                 <x-slot:actions>
-                    @if (count($importedProjects) === 1)
+                    @if (count($importedProjects) === 1 && (int) array_key_first($importedProjects) > 0)
                         <x-global::forms.button tag="a" link="{{ BASE_URL }}/projects/changeCurrentProject/{{ array_key_first($importedProjects) }}" contentRole="primary">{{ sprintf(__('buttons.import_open_project'), reset($importedProjects)) }}</x-global::forms.button>
                     @endif
                     <x-global::forms.button tag="a" :link="$provider->stepUrl('connect')" contentRole="secondary">{{ __('buttons.import_another_file') }}</x-global::forms.button>
