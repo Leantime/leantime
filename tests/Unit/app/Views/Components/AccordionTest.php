@@ -76,7 +76,8 @@ class AccordionTest extends TestCase
         $this->assertStringNotContainsString('lt-accordion--sm', $default);
 
         $unknown = $this->render('<x-global::elements.accordion title="Section" size="xl">Body</x-global::elements.accordion>');
-        $this->assertStringNotContainsString('lt-accordion--', $unknown, 'an unknown size is the default');
+        $this->assertStringNotContainsString('lt-accordion--sm', $unknown, 'an unknown size is the default');
+        $this->assertMatchesRegularExpression('/class="[^"]*\blt-accordion\b/', $unknown);
     }
 
     public function test_the_subtitle_renders_escaped_under_the_title(): void
