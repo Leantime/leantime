@@ -265,10 +265,12 @@
                     return date.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
                 }
 
+                // "2026-12-07" to a local date; anything else (a min or max in another format) is no limit.
                 function parseDay(value) {
-                    if (!value) { return null; }
-                    var parts = value.split('-');
-                    return new Date(+parts[0], +parts[1] - 1, +parts[2]);
+                    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+                    if (!m) { return null; }
+                    var day = new Date(+m[1], +m[2] - 1, +m[3]);
+                    return isNaN(day.getTime()) ? null : day;
                 }
 
                 // jQuery UI's inline calendar draws its month arrows as links without an href, so
