@@ -1220,6 +1220,20 @@ class Connector
         }
         ksort($order);
         $idsByKey = [];
+        // The project of each item a row can link to, so a to-do is only linked to a milestone,
+        // and a subtask to a parent, in its own project: in-file items as they're saved, items
+        // an earlier import made read for all of them at once.
+        $projectByKey = [];
+        $linkedIds = [];
+        foreach ($finalValues as $row) {
+            foreach ([self::MILESTONE_ID, self::PARENT_ID] as $linkKey) {
+                if (isset($row[$linkKey]) && (int) $row[$linkKey] > 0) {
+                    $linkedIds[] = (int) $row[$linkKey];
+                }
+            }
+        }
+        $projectOfId = $linkedIds === [] ? [] : $this->ticketRepository->getProjectIdsOfTickets($linkedIds);
+        $leftOut = 0;
 
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
             $row = $finalValues[$index];
@@ -1294,12 +1308,29 @@ class Connector
             } elseif (isset($row[self::NEW_SPRINT]) && isset($sprintIds[$this->projectOf($row)][mb_strtolower((string) $row[self::NEW_SPRINT])])) {
                 $ticket['sprint'] = $sprintIds[$this->projectOf($row)][mb_strtolower((string) $row[self::NEW_SPRINT])];
             }
-            $milestoneId = isset($row[self::MILESTONE_KEY]) ? ($idsByKey[(string) $row[self::MILESTONE_KEY]] ?? null) : ($row[self::MILESTONE_ID] ?? null);
+            // Linked only within the row's own project: milestones and parents never cross projects.
+            $rowProject = $this->projectOf($row);
+            $sameProject = function (?string $key, mixed $id) use ($projectByKey, $projectOfId, $rowProject): bool {
+                $linked = $key !== null ? ($projectByKey[$key] ?? 0) : ($projectOfId[(int) $id] ?? 0);
+
+                return $rowProject > 0 && $linked === $rowProject;
+            };
+            $milestoneKey = isset($row[self::MILESTONE_KEY]) ? (string) $row[self::MILESTONE_KEY] : null;
+            $milestoneId = $milestoneKey !== null ? ($idsByKey[$milestoneKey] ?? null) : ($row[self::MILESTONE_ID] ?? null);
             if ($milestoneId !== null) {
-                $ticket['milestoneid'] = (int) $milestoneId;
+                if ($sameProject($milestoneKey, $milestoneId)) {
+                    $ticket['milestoneid'] = (int) $milestoneId;
+                } else {
+                    $leftOut++;
+                }
             }
             if ($kind === 'subtask') {
-                $parentId = isset($row[self::PARENT_KEY]) ? ($idsByKey[(string) $row[self::PARENT_KEY]] ?? null) : ($row[self::PARENT_ID] ?? null);
+                $parentKey = isset($row[self::PARENT_KEY]) ? (string) $row[self::PARENT_KEY] : null;
+                $parentId = $parentKey !== null ? ($idsByKey[$parentKey] ?? null) : ($row[self::PARENT_ID] ?? null);
+                if ($parentId !== null && ! $sameProject($parentKey, $parentId)) {
+                    $leftOut++;
+                    $parentId = null;
+                }
                 if ($parentId !== null) {
                     $ticket['dependingTicketId'] = (int) $parentId;
                 } else {
@@ -1354,6 +1385,7 @@ class Connector
                 }
                 if ($source !== null) {
                     $idsByKey[$source[1]] = $ticketId;
+                    $projectByKey[$source[1]] = $this->projectOf($row);
                 }
             }
             if ($source !== null && $ticketId > 0) {
@@ -1368,6 +1400,10 @@ class Connector
 
         $this->announceImported('milestones', $milestoneItems, $result);
         $this->announceImported('tickets', $items, $result);
+
+        if ($leftOut > 0) {
+            $result->notes[] = sprintf($this->language->__($leftOut === 1 ? 'text.import_links_left_out_one' : 'text.import_links_left_out'), $leftOut);
+        }
 
         return $result;
     }

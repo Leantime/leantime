@@ -408,6 +408,40 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['11/02/2026', '12/10/2026'], [$milestone['editFrom'], $milestone['editTo']], 'from its earliest to-do\'s start to its latest due date, not one day');
     }
 
+    public function test_milestones_and_parents_in_another_project_are_not_linked(): void
+    {
+        $this->texts = ['text.import_links_left_out' => '%s left out'];
+        $calls = [];
+        $connector = $this->connector($calls, ['addTicket' => function ($values) use (&$calls) {
+            $calls[] = ['add', $values];
+
+            return 100 + count($calls);
+        }], ticketRepoOverrides: [
+            // The milestone an earlier import made (#60) is in project 10; parent #50 is in 9.
+            'getProjectIdsOfTickets' => fn (array $ids) => array_intersect_key([60 => 10, 50 => 9], array_flip(array_map('intval', $ids))),
+        ]);
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+        ];
+
+        $result = $connector->importValues($fields, [
+            // An epic in project 10, and a story in project 9 that names it.
+            ['projectId' => 10, 'editorId' => 1, 'Summary' => 'Checkout', 'Issue key' => 'WEB-1', Connector::ROW_KIND => 'milestone'],
+            ['projectId' => 9, 'editorId' => 1, 'Summary' => 'Page', 'Issue key' => 'WEB-2', Connector::MILESTONE_KEY => 'WEB-1'],
+            // A story naming a milestone an earlier import made, in project 10.
+            ['projectId' => 9, 'editorId' => 1, 'Summary' => 'Form', 'Issue key' => 'WEB-3', Connector::MILESTONE_ID => '60'],
+            // A sub-task whose earlier-imported parent is in its own project: linked.
+            ['projectId' => 9, 'editorId' => 1, 'Summary' => 'Fix', 'Issue key' => 'WEB-4', Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
+        ], 'tickets');
+
+        $byHeadline = array_column(array_column($calls, 1), null, 'headline');
+        $this->assertArrayNotHasKey('milestoneid', $byHeadline['Page'], 'not linked to a milestone in another project');
+        $this->assertArrayNotHasKey('milestoneid', $byHeadline['Form']);
+        $this->assertSame(50, $byHeadline['Fix']['dependingTicketId'] ?? null, 'a parent in its own project is linked');
+        $this->assertSame(['2 left out'], $result->notes);
+    }
+
     public function test_sprints_are_found_by_name_and_new_ones_created_when_the_person_chooses(): void
     {
         $this->texts = ['text.import_sprints_choose_one' => 'choose|%s'];
