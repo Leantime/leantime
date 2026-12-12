@@ -31,7 +31,7 @@ class GetIdeasTool extends Tool
     {
         return [
             'boardId' => $schema->integer()
-                ->description('Idea board ID (see getIdeaBoards).')
+                ->description('Idea board ID.')
                 ->required(),
         ];
     }
