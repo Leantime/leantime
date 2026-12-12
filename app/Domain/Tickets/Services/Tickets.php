@@ -5431,7 +5431,11 @@ class Tickets extends BaseService
 
     // Delete
     /**
-     * @return bool|string[]
+     * Deletes a to-do (a milestone goes through deleteMilestone()). Needs delete rights in its
+     * project. A to-do with logged time isn't deleted: its time entries would lose their to-do.
+     *
+     * @return bool|string[] True when deleted; otherwise false, or ['msg' => language key, 'type' => 'error']
+     *                       when it can't be found or has time logged.
      *
      * @throws BindingResolutionException
      *
@@ -5458,6 +5462,13 @@ class Tickets extends BaseService
         // Editor+ in the ticket's project AND access to it (was access-only, no role gate).
         $this->authorize(TicketsPermissions::DELETE, (int) $ticket->projectId);
 
+        // The same check as the delete screen (canDelete()), so it holds for JSON-RPC, MCP and
+        // the subtask list too.
+        $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
+        if ($refusal !== null) {
+            return ['msg' => $refusal, 'type' => 'error'];
+        }
+
         // Collaborator relationship rows are cleaned up inside the repository's delticket().
         if ($this->ticketRepository->delticket($id)) {
 
@@ -5472,27 +5483,58 @@ class Tickets extends BaseService
         return false;
     }
 
-    public function canDelete($id)
+    /**
+     * Whether the delete screen may offer to delete a to-do. Uses the same check as delete().
+     *
+     * @param  int|string  $id  To-do id.
+     * @return bool True when it can be deleted.
+     *
+     * @throws \Exception With the reason to show when it can't be found or can't be deleted.
+     */
+    public function canDelete($id): bool
     {
-
         $ticket = $this->getTicket($id);
 
         if (empty($ticket)) {
-            throw new \Exception('Task does not exist');
+            throw new \Exception($this->language->__('label.ticketNotFound'));
         }
 
-        $hasLoggedHours = $this->timesheetsRepo->getTimesheetsByTicket($id);
-
-        if ($hasLoggedHours) {
-            throw new \Exception('Task has timesheets attached, delete all timesheets first or consider archiving the task');
+        $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
+        if ($refusal !== null) {
+            throw new \Exception($this->language->__($refusal));
         }
 
         return true;
-
     }
 
     /**
-     * @return bool|string[]
+     * Why the caller can't delete a to-do, or null when they can: they need delete rights in its
+     * project, and a to-do with logged time stays (its time entries would lose their to-do). The
+     * one decision behind delete() and canDelete(), and for anything that deletes several to-dos.
+     *
+     * @param  int  $ticketId  To-do id.
+     * @param  int  $projectId  The to-do's project.
+     * @return string|null Language key of the reason, or null when it can be deleted.
+     */
+    private function deleteRefusal(int $ticketId, int $projectId): ?string
+    {
+        if (! $this->can(TicketsPermissions::DELETE, $projectId)) {
+            return 'notifications.ticket_delete_error';
+        }
+
+        if ($this->timesheetsRepo->hasTimeOnTicket($ticketId)) {
+            return 'notifications.ticket_delete_has_time';
+        }
+
+        return null;
+    }
+
+    /**
+     * Delete a milestone, its goal links included. An id that isn't a milestone is deleted
+     * through delete(), with that method's checks.
+     *
+     * @param  int|string  $id  Milestone id.
+     * @return bool|string[] True when deleted, or a notification array when refused.
      *
      * @throws BindingResolutionException
      *
@@ -5506,6 +5548,12 @@ class Tickets extends BaseService
 
         if (! $ticket) {
             return ['msg' => 'notifications.milestone_delete_error', 'type' => 'error'];
+        }
+
+        // Not a milestone: delete it as the to-do it is, so its checks (logged time) and its
+        // events hold here too. delete() routes milestones back here the same way.
+        if (($ticket->type ?? '') !== 'milestone') {
+            return $this->delete($id);
         }
 
         // Editor+ in the milestone's project AND access to it (was access-only, no role gate).

@@ -518,6 +518,16 @@ class Timesheets extends Repository
         return $returnValues;
     }
 
+    /**
+     * Whether any time is logged on a to-do, whatever the entry's date (including entries without one).
+     *
+     * @param  int  $ticketId  To-do id.
+     */
+    public function hasTimeOnTicket(int $ticketId): bool
+    {
+        return $this->db->table('zp_timesheets')->where('ticketId', $ticketId)->exists();
+    }
+
     public function getTimesheetsByTicket($id)
     {
         $wrappedWorkDate = $this->dbHelper->wrapColumn('workDate');
