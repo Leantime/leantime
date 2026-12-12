@@ -39,6 +39,10 @@
 @once
 <script>
     (function () {
+        // Uppy comes with the global scripts; without it the drop area stays a plain page.
+        if (typeof window.Uppy === 'undefined' || typeof window.Uppy.Uppy !== 'function') {
+            return;
+        }
         const uppy = new Uppy.Uppy({
             debug: false,
             autoProceed: true,

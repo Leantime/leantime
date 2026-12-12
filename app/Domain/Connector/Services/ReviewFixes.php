@@ -87,15 +87,28 @@ class ReviewFixes
      */
     public function apply(array $values, array $fixes): array
     {
+        // Column => file value => new value: one lookup per cell instead of a pass per choice.
+        $byColumn = [];
+        foreach ($fixes as $fix) {
+            // Leaving empty cells empty changes nothing.
+            if ($fix['from'] === '' && $fix['to'] === self::EMPTY) {
+                continue;
+            }
+            $byColumn[$fix['column']][$fix['from']] = $fix['to'];
+        }
+        if ($byColumn === []) {
+            return $values;
+        }
+
         foreach ($values as &$row) {
-            $inFile = $row;
-            foreach ($fixes as $fix) {
-                // Leaving empty cells empty changes nothing.
-                if ($fix['from'] === '' && $fix['to'] === self::EMPTY) {
+            foreach ($byColumn as $column => $toOf) {
+                if (! array_key_exists($column, $row)) {
                     continue;
                 }
-                if (array_key_exists($fix['column'], $inFile) && trim((string) $inFile[$fix['column']]) === $fix['from']) {
-                    $row[$fix['column']] = $fix['to'];
+                // The file's value: each cell is read once, so one choice can't overwrite another's.
+                $inFile = trim((string) $row[$column]);
+                if (array_key_exists($inFile, $toOf)) {
+                    $row[$column] = $toOf[$inFile];
                 }
             }
         }
