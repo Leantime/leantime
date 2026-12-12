@@ -12,8 +12,6 @@ use Leantime\Core\Support\NameSanitizer;
 use Leantime\Domain\Notifications\Events\PushDeviceRegistered;
 use Leantime\Domain\Notifications\Events\UserMentioned;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationRepository;
-use Leantime\Domain\Reminders\Services\ReminderNotifier;
-use Leantime\Domain\Reminders\Services\ReminderSettings;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**

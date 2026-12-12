@@ -33,10 +33,9 @@ class JsonrpcTest extends \Unit\TestCase
         $this->app['session'] = $this->createMock(\Illuminate\Session\SessionManager::class);
         $this->app->bootstrapWith([LoadConfig::class, SetRequestForConsole::class]);
 
-        // Jsonrpc::init() now type-hints PermissionEnforcer (resolved via app()->call in the
-        // base Controller constructor). Bind a no-op mock so the controller builds without
-        // pulling in the full permission engine (PermissionService -> Repository -> Db), which
-        // this minimal test container can't resolve. These tests don't exercise authorization.
+        // Service calls are checked by PermissionEnforcer (GuardedServices). Bind a no-op mock so
+        // they don't pull in the full permission engine (PermissionService -> Repository -> Db),
+        // which this minimal test container can't resolve. Most tests don't exercise authorization.
         $this->app->instance(PermissionEnforcer::class, $this->createMock(PermissionEnforcer::class));
 
         $this->template = $this->createMock(Template::class);
@@ -186,6 +185,50 @@ class JsonrpcTest extends \Unit\TestCase
 
         $this->assertSame(-32001, $body['error']['code']);
         $this->assertSame(7, $body['id']);
+    }
+
+    public function test_a_method_the_caller_may_not_use_is_refused_and_does_not_run(): void
+    {
+        $ran = false;
+        $this->app->bind(
+            \Leantime\Domain\Comments\Services\Comments::class,
+            // A regular closure with $ran by reference: an arrow function would capture a copy, and
+            // the assertion below couldn't see the refused method run.
+            function () use (&$ran) {
+                return new class($ran)
+                {
+                    public function __construct(private bool &$ran) {}
+
+                    public function pollComments(?int $projectId = null, ?int $moduleId = null): array
+                    {
+                        $this->ran = true;
+
+                        return [];
+                    }
+                };
+            }
+        );
+
+        $checked = [];
+        $enforcer = $this->createMock(PermissionEnforcer::class);
+        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params) use (&$checked) {
+            $checked[] = [$class, $method, $params];
+
+            throw new \Leantime\Core\Exceptions\AuthorizationException;
+        });
+        $this->app->instance(PermissionEnforcer::class, $enforcer);
+
+        $body = $this->bodyOf($this->controller->post([
+            'method' => 'leantime.rpc.Comments.pollComments',
+            'params' => ['projectId' => 3],
+            'id' => 8,
+            'jsonrpc' => '2.0',
+        ]));
+
+        $this->assertSame(-32001, $body['error']['code']);
+        $this->assertFalse($ran);
+        // Checked against the requested service method, with the arguments by name.
+        $this->assertSame([[\Leantime\Domain\Comments\Services\Comments::class, 'pollComments', ['projectId' => 3, 'moduleId' => null]]], $checked);
     }
 
     /**
