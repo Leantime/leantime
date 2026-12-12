@@ -624,20 +624,37 @@ every review thread is resolved. The rules Copilot reviews against are
 `.github/copilot-instructions.md` and `.github/instructions/*.instructions.md`. Read them before
 writing code in an area, not only before review.
 
-- **Decide before you build.** A new domain, a new table or column, a new setting, a changed `@api`
-  contract or a change to who may do what is a product decision. Ask Marcel first and write the
-  answer in the PR description. Review is not the place to discover these.
+**Before you build**
+- **Decide first.** A new domain, a new table or column, a new setting, a changed `@api` contract,
+  a change to who may do what, a new mechanism every caller has to adopt, or a new composer or npm
+  dependency is a product decision. Ask Marcel first and write the answer under "Decisions" in the
+  PR description. Review is not the place to discover these.
+- **Look for related work.** Search open PRs and PRs merged in the last 30 days that touch the same
+  files or feature (`gh pr list --state all --search "<feature words>"`), and say in the
+  description how this PR relates. Don't build a second version of something already in review.
+- **Use what exists.** Before writing a helper, component, CSS rule or JS module, search for one
+  (`COMPONENTS.md`, Carbon macros, `dtHelper()`, `#[RequiresPermission]`, the Setting service).
+
+**Shaping the PR**
 - **Size.** At most 500 changed lines of production code (not counting `tests/`, language files,
   `public/dist/`, lockfiles). Over 500, CI warns and the description says why. Over 1,000, CI
   fails unless Marcel adds the `size-exception` label. Split by what can land on its own.
-- **Stacks are linear.** A follow-up PR branches from the one before it and is based on it; no
-  sibling branches that contain each other's commits. After a squash merge, merge master into the
-  next branch.
-- **Schema.** Every `update_sql_*` change is mirrored in `Install::sqlPrep()` (fresh installs never
-  run updates), registered in `$dbUpdates`, with `AppSettings::$dbVersion` bumped. Check open PRs
-  for the next free migration number.
-- **Use what exists.** Before writing a helper, component, CSS rule or JS module, search for one
-  (`COMPONENTS.md`, Carbon macros, `dtHelper()`, `#[RequiresPermission]`, the Setting service).
+- **No PRs based on other PRs.** Copilot reviews only PRs whose base is `master`. A follow-up that
+  needs an unmerged PR branches from it but targets `master` as a **draft** (drafts get no review);
+  once the first PR merges, merge master into it and mark it ready. No sibling branches that
+  contain each other's commits.
+- **Schema.** Fresh installs never run `update_sql_*`: they build tables with `SchemaBuilder`
+  (`createAllTables()`) and seed with `insertInitialData()` and `PermissionSeeder`. Every schema or
+  seed change goes into both paths. Register the update in `$dbUpdates` and bump
+  `AppSettings::$dbVersion`. `Install::sqlPrep()` is dead code; don't edit it.
+- **Claim the migration number.** Put `Migration: NNNNN` in the PR description and check no open
+  PR holds it: `gh pr list --search "\"Migration: NNNNN\" in:body"`.
+- **Docs.** A change people see (a label, what a role may do, a `LEAN_*` variable, an install or
+  upgrade step, an `@api` method) names the docs.leantime.io page to update, or says "No docs
+  change".
+- **Plugins.** A plugins PR that needs this core PR names it and merges after it.
+
+**Review**
 - **Self-review before opening.** Run the `pr-self-review` agent with the branch, base and intent;
   fix what it finds, and write the one-line reason for anything you leave.
 - **Three Copilot rounds, no more.** Copilot reviews a PR when it opens or leaves draft; it does
@@ -646,13 +663,20 @@ writing code in an area, not only before review.
   `botLogins: ["copilot-pull-request-reviewer"]`; `gh pr edit --add-reviewer` does not work for
   Copilot). If round 2 is not clean, fix and request round 3. After round 3, fix only real defects
   this PR introduced, answer every thread, and hand the PR to Marcel; never request a fourth.
-  Don't request a review for a push that only answers threads or adds tests. A review whose body
-  says Copilot could not complete it (e.g. billing) is not a round.
-- **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`). A
-  Copilot finding that is wrong: reply with the reason and resolve it. Read the newest Copilot
-  review body too; it sometimes lists issues outside threads. Leave threads that need Marcel's
-  decision open and say so in the PR.
+  Don't request a review for a push that only answers threads or adds tests. A review that says
+  Copilot could not complete it (billing) or couldn't run its full review (timeout banner) is not
+  a round: request it again.
+- **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`).
+  - A finding the code or a passing test contradicts: reply with the evidence and resolve it.
+  - A judgment call you decline: reply with the reason, leave it open, and list it under
+    "Decisions" in the description for Marcel.
+  - Read the newest Copilot review body too; it sometimes lists issues outside threads.
 - **Description matches the diff.** Update it when the code changes.
+
+**Git, for Claude sessions**
+- Fetch and fast-forward before committing to a PR branch: Marcel may have merged master into it.
+  Never force-push over someone else's commits.
+- Worktrees of one checkout share `git stash`: don't stash in a shared worktree; use a WIP commit.
 
 ## Coding Guidelines
 

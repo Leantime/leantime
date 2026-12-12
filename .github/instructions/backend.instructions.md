@@ -14,6 +14,8 @@ applyTo: "app/**/*.php,bin/**,tests/**/*.php"
 - Repositories only read and write data. No permission checks, no session reads, no formatting.
 - Queue workers, listeners, commands and MCP tools are thin: parse input, call a service, report.
 - `register.php` registers listeners; it holds no logic beyond a closure that calls a service.
+- Cross-cutting behaviour (permissions, tracking, logging) runs once, where calls enter. A PR that
+  adds the same trait, attribute or boilerplate to many callers is a finding.
 
 ## Domains
 
@@ -32,14 +34,32 @@ applyTo: "app/**/*.php,bin/**,tests/**/*.php"
 - The same check or mapping written twice in one PR (controller and MCP tool, two services) is
   a finding: one method, two callers.
 
+## Data
+
+- A query inside a loop over records (N+1), in a service or a repository, where one query with
+  `whereIn` would do.
+- Read-modify-write on a row or setting runs under a row lock or as one atomic update; two
+  requests must not overwrite each other.
+- Never hard-code the id of a seeded row (client 1, user 1, a status or role): store the choice
+  in a setting or require it from the caller. Seeded rows can be deleted.
+- Files that must survive between requests go on the default disk, not local temp: Cloud runs
+  several servers.
+
 ## JSON-RPC, MCP and `@api`
 
-- Every public service method is callable over JSON-RPC. A new public method that reads or writes
-  another user's or project's data needs an authorization check against that entity's project.
-- `@api` methods take and return plain types or models; changing a parameter name or type
-  breaks API callers and MCP tools. Check `app/Domain/*/Tools/` for callers.
-- Numeric ids from requests: validate with `filter_var(..., FILTER_VALIDATE_INT)`; a bare
-  `(int)` cast turns `"abc"` into 0 and `2.5` into 2.
+- Every public service method is callable over JSON-RPC, and any JSON-RPC or MCP client is a
+  caller. A new public method that reads or writes another user's or project's data needs an
+  authorization check against that entity's project.
+- Numeric ids and amounts from requests: validate with `filter_var(..., FILTER_VALIDATE_INT)` (or
+  `FILTER_VALIDATE_FLOAT` with a range); a bare `(int)` cast turns `"abc"` into 0 and `"12.9"`
+  into 12, and `"1e309"` becomes INF.
+- The mobile app and the McpServer plugin read `@api` results and error codes directly. Removing or
+  renaming a field, switching a date between calendar date and UTC instant, or changing which
+  error a missing method (-32601) or bad parameter (-32602) returns is a contract change.
+- Moving or renaming a service, method or domain changes its JSON-RPC name
+  (`leantime.rpc.{Domain}.{Service}.{method}`), view names (`domain::view`) and `/hx/domain/…`
+  routes. Flag it unless the description lists each caller outside the repo (mobile app,
+  McpServer, links in emails and inbox items already sent) and how it is handled.
 
 ## PHP
 
@@ -53,4 +73,5 @@ applyTo: "app/**/*.php,bin/**,tests/**/*.php"
 ## Tests
 
 - Tests live under `tests/` mirroring `app/`, never inside a domain folder.
-- Unit tests have no database. A test that needs one is an acceptance test.
+- Unit tests use no MySQL or shared database; in-memory SQLite fixtures are fine (that is how
+  `update_sql_*` methods are tested).

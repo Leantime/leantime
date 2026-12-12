@@ -38,3 +38,10 @@ A new component or a new variant updates `COMPONENTS.md` in the same PR.
   inside a component attribute value (breaks the attribute).
 - Page-specific fragments outside `partials/`; reusable entity markup (ticket, project, user
   cards) written as a partial instead of a component.
+
+## Accessibility
+
+- Icon-only controls need an accessible name (`aria-label` or `sr-only` text).
+- Information shown only in `title` or a tooltip also needs visible or `sr-only` text.
+- An `<a>` or `<span>` with `role="button"` must handle Enter and Space; prefer `<button>`.
+- Colour alone never carries meaning: a status dot or colour has its name next to it.

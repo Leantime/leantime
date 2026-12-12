@@ -19,9 +19,14 @@ only for `git fetch`, `git diff`, `git show`, `git log` and `git grep`.
 4. Walk the "Always flag" list item by item and answer each as "checked, not present" or a finding.
 5. For every new function, helper or class, `git grep` for an existing one that does the same and
    name it if found. For every new template block, check `app/Views/Templates/components/COMPONENTS.md`.
-6. For any `update_sql_*` or `sqlPrep()` change, compare both: the fresh install and the update must
+6. For any schema or seed change, compare both install paths: `update_sql_*` against the fresh
+   install (`SchemaBuilder::create*Table()`, `insertInitialData()`, `PermissionSeeder`). They must
    end with the same schema and seed data; `$dbUpdates` and `AppSettings::$dbVersion` must match.
-7. Apply the "Do not report" list to yourself.
+   An edit to `Install::sqlPrep()` is a finding: it is never called. Check the migration number is
+   not claimed by an open PR: `gh pr list --search "\"Migration: NNNNN\" in:body"`.
+7. Related work: `gh pr list --state all --search "<feature words>"` for open PRs and PRs merged in
+   the last 30 days that touch the same files or feature. Name overlaps.
+8. Apply the "Do not report" list to yourself. Any JSON-RPC or MCP client is a caller.
 
 Return:
 - a table **# | Severity (1–7) | file:line | Failing case | Fix**, one row per root cause with the
