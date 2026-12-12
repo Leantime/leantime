@@ -93,7 +93,7 @@ class Provider
      */
     public function stepUrl(string $step, ?int $integrationId = null): string
     {
-        return BASE_URL.'/connector/integration/?provider='.$this->id.'&step='.$step
+        return BASE_URL.'/connector/integration?provider='.$this->id.'&step='.$step
             .($integrationId !== null ? '&integrationId='.$integrationId : '');
     }
 }

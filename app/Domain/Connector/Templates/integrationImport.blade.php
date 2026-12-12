@@ -10,6 +10,9 @@
     $integrationId = isset($integrationId) && is_numeric($integrationId) ? (int) $integrationId : null;
     $needsFix = $flags !== [];
     $counts = $review['counts'];
+    // One choice changes every row with the same value; set here, before the first use.
+    $fixChoices = $fixChoices ?? ['open' => [], 'applied' => []];
+    $matchParams = $matchParams ?? [];
 @endphp
 
 <x-global::layout.page-header icon="fa-solid fa-circle-nodes">
@@ -30,7 +33,7 @@
                 ? sprintf(__($review['problemRows'] === 1 ? 'text.import_check_row_needs_fix' : 'text.import_check_rows_need_fix'), $review['problemRows'], $review['total'])
                 : __('text.import_check_file_needs_fix')">
                 {{-- With choices below, they are the quickest way to fix the rows. --}}
-                {{ __(($fixChoices['open'] ?? []) !== [] ? 'text.integration_resolve_errors_choices' : 'text.integration_resolve_errors') }}
+                {{ __($fixChoices['open'] !== [] ? 'text.integration_resolve_errors_choices' : 'text.integration_resolve_errors') }}
                 @if ($generalProblems !== [])
                     <ul>
                         @foreach ($generalProblems as $problem)
@@ -76,10 +79,6 @@
         @endif
 
         {{-- One choice changes every row with the same value (a person, a priority, a project, an empty due date). --}}
-        @php
-            $fixChoices = $fixChoices ?? ['open' => [], 'applied' => []];
-            $matchParams = $matchParams ?? [];
-        @endphp
         @if ($fixChoices['open'] !== [] || $fixChoices['applied'] !== [])
             <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" class="lt-import-fixes">
                 @foreach ($matchParams as $name => $value)
