@@ -159,7 +159,7 @@
 
                                 <br />
                                 {{-- Morning summaries for the workspace; saves on its own. --}}
-                                <x-global::hx endpoint="reminders/workspaceReminders/get" trigger="load" wrapperId="workspaceRemindersMount" />
+                                <x-global::hx endpoint="notifications/workspaceReminders/get" trigger="load" wrapperId="workspaceRemindersMount" />
                             </div>
                             <div class="col-md-4">
 
