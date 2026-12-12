@@ -50,6 +50,24 @@ class GoalTableRenderTest extends TestCase
         $this->assertStringNotContainsString('<script>', $escapedTypeRow);
     }
 
+    public function test_currency_prefix_is_translated(): void
+    {
+        $language = app(\Leantime\Core\Language::class);
+        $language->setLanguage('de-DE');
+
+        try {
+            $html = $this->renderGoals([
+                $this->goal('Translated currency goal', 'currency', 25.5, 100.0),
+            ]);
+
+            $currencyRow = $this->rowHtml($html, 'Translated currency goal');
+            $this->assertStringContainsString('<strong>€25.5</strong>', $currencyRow);
+            $this->assertStringContainsString('of €100</span>', $currencyRow);
+        } finally {
+            $language->setLanguage('en-US');
+        }
+    }
+
     /**
      * @dataProvider emptyMetricTypeProvider
      */
