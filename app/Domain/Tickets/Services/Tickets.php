@@ -2162,7 +2162,8 @@ class Tickets extends BaseService
 
         // The column is a single-precision FLOAT: "1e39" (or "1e309", which PHP reads as INF) would
         // fail in the database. No plan needs more than 100,000 hours, so anything above is refused.
-        if (! is_numeric($value) || (float) $value < 0 || (float) $value > self::MAX_PLAN_HOURS) {
+        // is_finite() also rules out NAN, which a PHP caller can pass and which compares false both ways.
+        if (! is_numeric($value) || ! is_finite((float) $value) || (float) $value < 0 || (float) $value > self::MAX_PLAN_HOURS) {
             $message = 'planHours must be a number of hours from 0 to 100000 (for example 0.5 for 30 minutes).';
 
             throw new ValidationException(['planHours' => [$message]], $message);
