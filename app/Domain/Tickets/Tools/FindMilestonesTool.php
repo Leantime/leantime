@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -82,10 +83,11 @@ class FindMilestonesTool extends Tool
         foreach ($milestones as $milestone) {
             $progress = $this->ticketsService->getMilestoneProgress($milestone->id);
             $results .= 'ID: '.$milestone->id."\n";
-            $results .= 'Title: '.$milestone->headline."\n";
+            // Text people typed is cleaned before it reaches the assistant, as the other read tools do.
+            $results .= 'Title: '.Str::sanitizeForLLM((string) $milestone->headline)."\n";
             $results .= 'Start Date: '.$milestone->editFrom."\n";
             $results .= 'End Date: '.$milestone->editTo."\n";
-            $results .= 'Color: '.$milestone->tags."\n";
+            $results .= 'Color: '.Str::sanitizeForLLM((string) $milestone->tags)."\n";
             $results .= 'Progress: '.$progress."% completed\n\n";
         }
 

@@ -95,6 +95,6 @@ class LogWorkSummaryTool extends Tool
             return Response::error('The summary could not be saved. Nothing was recorded; try again.');
         }
 
-        return Response::text("Summary recorded on {$module} #{$entityId}.");
+        return Response::text("Summary recorded on {$module} #{$entityId} as comment #{$recorded}.");
     }
 }

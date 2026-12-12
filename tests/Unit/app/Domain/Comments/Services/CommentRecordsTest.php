@@ -75,7 +75,7 @@ class CommentRecordsTest extends TestCase
 
     public function test_a_decision_is_one_marked_comment_with_its_options(): void
     {
-        $this->assertTrue($this->service()->logDecision('ticket', 1, 'Which host?', ['Fly.io: cheaper', '<b>Render</b>: simpler', ' '], 'Render', 'Less to run'));
+        $this->assertSame(601, $this->service()->logDecision('ticket', 1, 'Which host?', ['Fly.io: cheaper', '<b>Render</b>: simpler', ' '], 'Render', 'Less to run'), 'the new comment\'s id');
 
         $this->assertCount(1, $this->stored);
         $comment = $this->stored[0];
@@ -114,8 +114,8 @@ class CommentRecordsTest extends TestCase
             $posted[] = $event;
         });
 
-        $this->assertTrue($this->service()->logWorkSummary('project', 9, "Moved the docs.\nLive at /docs.", 40));
-        $this->assertTrue($this->service()->logDecision('project', 9, 'Ship on Monday?', ['Yes', 'No'], 'Yes'));
+        $this->assertSame(601, $this->service()->logWorkSummary('project', 9, "Moved the docs.\nLive at /docs.", 40));
+        $this->assertSame(602, $this->service()->logDecision('project', 9, 'Ship on Monday?', ['Yes', 'No'], 'Yes'));
 
         $this->assertSame(['summary', 'decision'], array_column($this->stored, 'status'));
         $this->assertStringContainsString('Moved the docs.<br />', $this->stored[0]['text']);

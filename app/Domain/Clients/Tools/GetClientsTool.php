@@ -21,6 +21,9 @@ use Leantime\Domain\Clients\Services\Clients;
 #[IsOpenWorld(false)]
 class GetClientsTool extends Tool
 {
+    /** The most clients one answer lists. */
+    public const MAX_CLIENTS = 200;
+
     public function __construct(
         private Clients $clientService,
     ) {}
@@ -62,13 +65,18 @@ class GetClientsTool extends Tool
 
         // One labelled record per client (as getAllProjects does), so the id is clearly the id.
         $response = "## Clients\n";
-        foreach ($clients as $client) {
+        foreach (array_slice($clients, 0, self::MAX_CLIENTS) as $client) {
             $response .= Str::toMarkdown([
-                'id' => (int) $client['id'],
+                'id' => (int) ($client['id'] ?? 0),
                 'name' => Str::sanitizeForLLM((string) ($client['name'] ?? '')),
                 'website' => Str::sanitizeForLLM((string) ($client['internet'] ?? '')),
                 'projects' => (int) ($client['numberOfProjects'] ?? 0),
             ])."\n\n";
+        }
+
+        // A long list is cut, and says so.
+        if (count($clients) > self::MAX_CLIENTS) {
+            $response .= 'Showing the first '.self::MAX_CLIENTS.' of '.count($clients)." clients.\n";
         }
 
         return Response::text($response);
