@@ -131,9 +131,11 @@ class NotificationsServiceTest extends TestCase
     public function test_a_batch_mention_is_one_notice_for_active_people_about_no_single_to_do(): void
     {
         $added = [];
+        $calls = 0;
         $mailed = [];
         $repository = $this->make(NotificationRepository::class, [
-            'addNotifications' => function (array $notifications) use (&$added) {
+            'addNotifications' => function (array $notifications) use (&$added, &$calls) {
+                $calls++;
                 array_push($added, ...$notifications);
 
                 return true;
@@ -163,6 +165,7 @@ class NotificationsServiceTest extends TestCase
         $service->notifyBatchMention(9, 'Ada mentioned you in 1 imported to-do in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [24]);
 
         $this->assertCount(4, $added, 'only active people: the notice and a record per to-do');
+        $this->assertSame(1, $calls, 'the notice and its records are saved together, in one transaction');
         $this->assertSame([8, 'mention', 'tickets', null, '0'], [$added[0]['userId'], $added[0]['type'], $added[0]['module'], $added[0]['moduleId'], $added[0]['read']]);
         $this->assertSame('Ada mentioned you in 3 imported to-dos in Website.', $added[0]['message']);
         $records = array_slice($added, 1);
