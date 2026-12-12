@@ -281,7 +281,7 @@ class Setting extends BaseService
             // The named project's statuses, not the ones of the project open in the app (#4217),
             // read and written under the same lock as adding a status.
             return $this->ticketsRepo->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $newLabel): bool {
-                $currentStateLabels = $this->ticketsRepo->getStateLabels($projectId);
+                $currentStateLabels = $this->ticketsRepo->getStateLabels($projectId, fresh: true);
 
                 if (! isset($currentStateLabels[$statusId]) || ! is_array($currentStateLabels[$statusId])) {
                     $message = "This project has no status with ID {$statusId}. getStatusLabels lists its statuses.";

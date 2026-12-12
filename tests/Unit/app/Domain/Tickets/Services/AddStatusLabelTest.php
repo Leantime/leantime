@@ -56,8 +56,9 @@ class AddStatusLabelTest extends TestCase
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getStateLabels' => function ($projectId = null) {
+                'getStateLabels' => function ($projectId = null, bool $fresh = false) {
                     $this->assertTrue($this->insideLock, 'the statuses are read under the lock');
+                    $this->assertTrue($fresh, 'writers read the stored statuses, not the cache');
                     $this->readFor[] = $projectId;
 
                     return $this->labels();

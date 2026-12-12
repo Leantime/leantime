@@ -66,8 +66,9 @@ class SettingServiceTest extends TestCase
                 return true;
             }]),
             ticketsRepo: $this->make(TicketRepository::class, [
-                'getStateLabels' => function ($projectId = null) use ($log, $labels) {
+                'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels) {
                     $log['readFor'] = [...$log['readFor'], $projectId];
+                    $log['fresh'] = [...($log['fresh'] ?? []), $fresh];
 
                     return $labels;
                 },
@@ -95,6 +96,7 @@ class SettingServiceTest extends TestCase
 
         $this->assertSame([7], $log['readFor'], 'the named project, not the one open in the app (#4217)');
         $this->assertSame([7], $log['locked'], 'under that project\'s status lock');
+        $this->assertSame([true], $log['fresh'], 'read from storage, not the cache');
         $this->assertCount(1, $log['saved']);
         [$key, $value] = $log['saved'][0];
         $this->assertSame('projectsettings.7.ticketlabels', $key);

@@ -124,10 +124,15 @@ class Tickets
     /**
      * @api
      * Get Ticket Status List
+     *
+     * @param  int|null  $projectId  The project; the one open in the app when null.
+     * @param  bool  $fresh  Read the stored statuses, not the cache. Writers use this inside
+     *                       withStatusLabelsLock(): a reader outside the lock can put an older
+     *                       list back into the cache at any time.
      */
-    public function getStateLabels($projectId = null): array
+    public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
+        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
             return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
         }
 
@@ -192,7 +197,8 @@ class Tickets
     /**
      * Runs $work while holding the lock for one project's to-do statuses, so writers that change
      * them (adding, renaming, the project settings form) can't overwrite each other's changes.
-     * The cached statuses are cleared first, so $work reads what is stored.
+     * Inside $work, read with getStateLabels($projectId, fresh: true): the cache can hold an
+     * older list that a reader outside the lock put back.
      *
      * @template T
      *

@@ -238,7 +238,7 @@ class Tickets extends BaseService
                 // The form replaces the whole list. A page opened before a status was added or
                 // renamed elsewhere (addStatus, renameStatus, another tab) would undo that change.
                 if (! empty($params['labelsRevision'])
-                    && ! hash_equals(self::statusLabelsRevision($this->ticketRepository->getStateLabels($projectId)), (string) $params['labelsRevision'])) {
+                    && ! hash_equals(self::statusLabelsRevision($this->ticketRepository->getStateLabels($projectId, fresh: true)), (string) $params['labelsRevision'])) {
                     $message = $this->language->__('notification.statuses_changed_reload');
 
                     throw new ValidationException(['labelsRevision' => [$message]], $message);
@@ -335,7 +335,7 @@ class Tickets extends BaseService
         // Read, check and write under the project's status lock: two adds at once would
         // otherwise pick the same id and one would overwrite the other.
         return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $name, $statusType, $class, $showOnBoard): int {
-            $labels = $this->ticketRepository->getStateLabels($projectId);
+            $labels = $this->ticketRepository->getStateLabels($projectId, fresh: true);
 
             return $this->storeNewStatusLabel($projectId, $labels, $name, $statusType, $class, $showOnBoard);
         });
