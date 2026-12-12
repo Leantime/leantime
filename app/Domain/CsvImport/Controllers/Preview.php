@@ -6,8 +6,10 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
+use Leantime\Domain\Connector\Services\Integrations;
 use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
 use Leantime\Domain\CsvImport\Services\CsvImport as CsvImportService;
+use Leantime\Domain\Plugins\Services\Plugins;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -22,14 +24,23 @@ class Preview extends Controller
     /** Above this many rows the page says the import may take a while. */
     public const LARGE_FILE_ROWS = 1000;
 
+    /** The plugin that lets an AI assistant do a more complicated move. */
+    public const MCP_PLUGIN = 'McpServer';
+
     private CsvImportService $csvImport;
+
+    private Plugins $plugins;
+
+    private Integrations $integrations;
 
     /**
      * Initializes the controller dependencies.
      */
-    public function init(CsvImportService $csvImport): void
+    public function init(CsvImportService $csvImport, Plugins $plugins, Integrations $integrations): void
     {
         $this->csvImport = $csvImport;
+        $this->plugins = $plugins;
+        $this->integrations = $integrations;
     }
 
     /**
@@ -59,6 +70,11 @@ class Preview extends Controller
         $this->tpl->assign('preview', $table->preview(self::PREVIEW_ROWS));
         $this->tpl->assign('integrationId', $integrationId);
         $this->tpl->assign('largeFile', $table->rowCount() > self::LARGE_FILE_ROWS);
+        $this->tpl->assign('mcpServerEnabled', $this->plugins->isEnabled(self::MCP_PLUGIN));
+        // What each row is: asked here. Only a choice already made for this upload is shown as chosen.
+        $this->tpl->assign('leantimeEntities', $this->integrations->getAvailableEntities());
+        $integration = $this->integrations->get($integrationId);
+        $this->tpl->assign('chosenEntity', is_object($integration) ? (string) ($integration->entity ?? '') : '');
 
         return $this->tpl->display('csvImport.preview');
     }
@@ -102,6 +118,6 @@ class Preview extends Controller
     {
         $this->tpl->setNotification($this->language->__('notification.import_file_replaced'), 'error');
 
-        return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$this->csvImport->id);
+        return Frontcontroller::redirect($this->csvImport->stepUrl('connect'));
     }
 }
