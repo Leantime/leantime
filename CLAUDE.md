@@ -637,8 +637,9 @@ writing code in an area, not only before review.
 
 **Shaping the PR**
 - **Size.** At most 500 changed lines of production code (not counting `tests/`, language files,
-  `public/dist/`, lockfiles). Over 500, CI warns and the description says why. Over 1,000, CI
-  fails unless Marcel adds the `size-exception` label. Split by what can land on its own.
+  `public/dist/`, lockfiles). Over 500, the description says why. Over 1,000 needs Marcel's
+  `size-exception` label. Split by what can land on its own. (A CI check will enforce this; until
+  it lands, the `pr-self-review` agent counts.)
 - **No PRs based on other PRs.** Copilot reviews only PRs whose base is `master`. A follow-up that
   needs an unmerged PR branches from it but targets `master` as a **draft** (drafts get no review);
   once the first PR merges, merge master into it and mark it ready. No sibling branches that

@@ -14,7 +14,7 @@ only for `git fetch`, `git diff`, `git show`, `git log` and `git grep`.
    public method, read its callers (`git grep -n`), including `app/Domain/*/Tools/`, JS files and
    templates. A broken contract shows up at the call site the PR did not update.
 3. Size: count changed lines outside `tests/`, `app/Language/`, `public/dist/` and lockfiles.
-   Over 500: say so and name where the PR could be split. Over 1,000: CI fails without a
+   Over 500: say so and name where the PR could be split. Over 1,000: it needs Marcel's
    `size-exception` label.
 4. Walk the "Always flag" list item by item and answer each as "checked, not present" or a finding.
 5. For every new function, helper or class, `git grep` for an existing one that does the same and
