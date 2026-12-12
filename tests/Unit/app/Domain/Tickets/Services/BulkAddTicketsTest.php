@@ -60,6 +60,15 @@ class BulkAddTicketsTest extends TestCase
         $this->assertSame(0, $added, 'nothing is added');
     }
 
+    public function test_a_refusal_without_a_message_still_says_what_happened(): void
+    {
+        $tickets = $this->make(Tickets::class, ['quickAddTicket' => fn () => ['status' => 'error']]);
+
+        $results = $tickets->bulkAddTickets([['headline' => 'One', 'projectId' => 9]]);
+
+        $this->assertSame('Failed to create task', $results[0]['message']);
+    }
+
     public function test_a_to_do_that_cant_be_added_is_reported_and_the_others_are_added(): void
     {
         $tickets = $this->make(Tickets::class, [

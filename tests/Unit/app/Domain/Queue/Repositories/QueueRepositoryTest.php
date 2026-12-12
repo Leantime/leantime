@@ -289,6 +289,11 @@ class QueueRepositoryTest extends TestCase
         $subject = (string) $this->connection->table('zp_queue')->where('channel', Workers::EMAILS->value)->value('subject');
         $this->assertSame(255, mb_strlen($subject));
         $this->assertStringEndsWith('…', $subject);
+
+        // Two long subjects that differ only after the cut are still two emails.
+        $queueRepo->queueMessageToUsers([3], 'Body', str_repeat('A', 300).' one', 5);
+        $queueRepo->queueMessageToUsers([3], 'Body', str_repeat('A', 300).' two', 5);
+        $this->assertSame(3, $this->connection->table('zp_queue')->where('channel', Workers::EMAILS->value)->count());
     }
 
     public function test_two_equal_batch_emails_in_one_second_are_two_rows(): void

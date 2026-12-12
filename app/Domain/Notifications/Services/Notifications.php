@@ -415,7 +415,9 @@ class Notifications
         // The url is emailed: point it at the trusted app URL, not the request host.
         $url = app()->make(TrustedAppUrl::class)->rebase($url);
 
-        $this->addNotifications([[
+        // The notice and its records go in together (one transaction), so a notice is never
+        // saved without the records that keep a later import or edit from telling them again.
+        $rows = [[
             'userId' => $userId,
             'read' => '0',
             'type' => 'mention',
@@ -426,12 +428,11 @@ class Notifications
             'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
             'url' => $url,
             'authorId' => $authorId,
-        ]]);
+        ]];
 
         // One record per to-do, read and out of the inbox: what the ordinary mention check finds.
-        $records = [];
         foreach (array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)) as $itemId) {
-            $records[] = [
+            $rows[] = [
                 'userId' => $userId,
                 'read' => '1',
                 'type' => NotificationRepository::MENTION_RECORD,
@@ -444,9 +445,7 @@ class Notifications
                 'authorId' => $authorId,
             ];
         }
-        if ($records !== []) {
-            $this->addNotifications($records);
-        }
+        $this->addNotifications($rows);
 
         if (! empty($user['username'])) {
             $mailer = app()->make(MailerCore::class);

@@ -2330,7 +2330,7 @@ class Tickets extends BaseService
                 // Only a real id counts as added: a bare true would report to-do #1.
                 $results[] = is_int($id) && $id > 0
                     ? ['headline' => $headline, 'status' => 'success', 'id' => $id]
-                    : ['headline' => $headline, 'status' => 'error', 'message' => is_array($id) ? (string) ($id['message'] ?? $id['msg'] ?? '') : 'Failed to create task'];
+                    : ['headline' => $headline, 'status' => 'error', 'message' => (is_array($id) ? trim((string) ($id['message'] ?? $id['msg'] ?? '')) : '') ?: 'Failed to create task'];
             }
 
             return $results;
