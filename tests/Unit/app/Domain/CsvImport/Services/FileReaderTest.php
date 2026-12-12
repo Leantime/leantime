@@ -432,6 +432,11 @@ a,b,c,d
         $this->assertSame('-0007', $rows[1]['Id'], 'a colour is no part of the zeros');
         $this->assertSame('1234567', $rows[1]['Phone'], 'a number longer than its zeros keeps all its digits');
         $this->assertSame('1234', $rows[0]['Zip'], 'a format with more than zeros keeps the number as it is');
+
+        // Written as 123.0 or 1.23E2 by another program: still the whole number, padded.
+        $other = $this->xlsx(['Sheet1' => [['Title', 'Id', 'Code'], ['One', ['number' => '123.0', 'format' => '000000'], ['number' => '1.23E2', 'format' => '00000']]]]);
+        $row = $this->reader()->read($other)->rows[0];
+        $this->assertSame(['000123', '00123'], [$row['Id'], $row['Code']]);
         $this->assertSame('42', $rows[0]['Plain']);
         $this->assertSame('123456789.123456', $rows[0]['Amount'], '15 significant digits, as Excel shows, not PHP\'s 14');
         $this->assertSame('12.2', $rows[1]['Amount'], 'the float noise past 15 digits is not shown');

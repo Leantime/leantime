@@ -394,6 +394,12 @@ class FileReader
         $raw = trim((string) $cell->v);
         if (($type === '' || $type === 'n') && $format !== '' && is_numeric($raw)
             && ($style > 0 || self::numberKind($format)[0] !== 'number' || self::zeroPattern($format) > 0)) {
+            // A whole number written as 123.0 or 1.23E2 (by programs other than Excel) is that
+            // whole number, so a format of zeros pads it too. Within 15 digits, where a float is exact.
+            if (self::zeroPattern($format) > 0 && preg_match('/^-?\d+$/', $raw) !== 1
+                && (float) $raw == floor((float) $raw) && abs((float) $raw) < 1e15) {
+                $raw = (string) (int) (float) $raw;
+            }
             // A whole number shown as a number keeps its digits: through a float, an id past
             // 2^53 (9007199254740993) would change.
             if (self::numberKind($format)[0] === 'number' && preg_match('/^-?\d+$/', $raw) === 1) {
