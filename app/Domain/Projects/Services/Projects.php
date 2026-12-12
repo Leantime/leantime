@@ -576,7 +576,12 @@ class Projects extends BaseService implements ChecksProjectAccess
         // visible before the unread inbox row of the same event. (The listener runs in-process.)
         $queue = app()->make(QueueRepository::class);
         // A batch summary carries its batch: two equal imports in one second are two emails.
-        $batchId = is_array($notification->entity) ? ($notification->entity['batchId'] ?? null) : null;
+        // Array or object entity alike, as notificationEntityId() reads them.
+        $batchId = match (true) {
+            is_array($notification->entity) => $notification->entity['batchId'] ?? null,
+            is_object($notification->entity) => $notification->entity->batchId ?? null,
+            default => null,
+        };
         $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId, $emailSummary, is_string($batchId) && $batchId !== '' ? $batchId : null);
 
         // Personal webhooks go last, filtered like email (relevance, category, mentions,
