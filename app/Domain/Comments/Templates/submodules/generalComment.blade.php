@@ -88,6 +88,13 @@
                                     @endif
                             </div>
                             <span class="name">{!! sprintf(__('text.full_name'), $tpl->escape($row['firstname']), $tpl->escape($row['lastname'])) !!}</span>
+                            @php
+                                // Decision and summary comments carry a pill; project update colours don't match a kind.
+                                $commentKind = \Leantime\Domain\Comments\Enums\CommentKind::tryFrom((string) ($row['status'] ?? ''));
+                            @endphp
+                            @if ($commentKind !== null)
+                                <x-global::elements.badge :tone="$commentKind->tone()" :icon="$commentKind->icon()">{{ __($commentKind->labelKey()) }}</x-global::elements.badge>
+                            @endif
                             <div class="text tiptap-content" id="commentText-{{ $formHash }}-{{ $row['id'] }}">
                                 <div id="comment-text-to-hide-{{ $formHash }}-{{ $row['id'] }}">{!! $tpl->escapeMinimal($row['text']) !!}</div>
                             </div>

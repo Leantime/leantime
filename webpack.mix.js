@@ -74,6 +74,7 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./public/assets/js/app/core/chips.js",
         "./public/assets/js/app/core/addToggle.js",
         "./public/assets/js/app/core/contentBox.js",
+        "./public/assets/js/app/core/boardFocus.js",
         "./public/assets/js/app/core/sectionTabs.js",
 
         ...glob.sync("./app/Domain/**/*.js").map(f => `./${f}`)

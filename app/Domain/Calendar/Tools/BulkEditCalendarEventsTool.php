@@ -33,7 +33,7 @@ class BulkEditCalendarEventsTool extends Tool
     {
         return [
             'updates' => $schema->array()->items($schema->object())
-                ->description('Array of updates. Each element must have id and the fields to update.')
+                ->description('Array of updates. Each element must have id and the fields to update (eventTitle, dateFrom, dateTo, allDay). Fields left out keep their current value.')
                 ->required(),
         ];
     }
@@ -109,9 +109,11 @@ class BulkEditCalendarEventsTool extends Tool
                 'allDay' => $update['allDay'] ?? null,
             ];
 
+            // Fields left out keep their stored value; null allDay keeps the event's setting.
             $eventData = array_filter($eventData, function ($value) {
                 return $value !== null;
             });
+            $eventData['allDay'] = $update['allDay'] ?? null;
 
             if ($this->calendarService->editEvent($eventData)) {
                 $successCount++;

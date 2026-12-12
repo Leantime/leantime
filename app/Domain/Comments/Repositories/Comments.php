@@ -3,7 +3,9 @@
 namespace Leantime\Domain\Comments\Repositories;
 
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Domain\Comments\Enums\CommentKind;
 
 class Comments
 {
@@ -311,6 +313,60 @@ class Comments
         )->get();
 
         return array_map(fn ($item) => (array) $item, $results->toArray());
+    }
+
+    /**
+     * Decision and summary comments (CommentKind) in one project, newest first: those on the
+     * project itself and those on its to-dos and milestones.
+     *
+     * Access-agnostic: callers must authorize the project first.
+     *
+     * @param  int  $projectId  The project id
+     * @param  array<int, string>  $kinds  CommentKind values to include
+     * @param  string|null  $fromDb  Period start, UTC database format, inclusive
+     * @param  string|null  $untilDb  Period end, UTC database format, inclusive
+     * @param  int  $limit  Maximum rows
+     * @return array<int, array<string, mixed>> Comment rows with the author's name and, for to-do
+     *                                          comments, the to-do's headline and type
+     */
+    public function getRecordComments(int $projectId, array $kinds, ?string $fromDb, ?string $untilDb, int $limit): array
+    {
+        $results = $this->db->table('zp_comment as comment')
+            ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
+            ->leftJoin('zp_tickets as ticket', function ($join) {
+                $join->on('comment.moduleId', '=', 'ticket.id')
+                    ->where('comment.module', '=', 'ticket');
+            })
+            ->select(
+                'comment.id',
+                'comment.module',
+                'comment.moduleId',
+                'comment.text',
+                'comment.date',
+                'comment.userId',
+                'comment.status',
+                'user.firstname',
+                'user.lastname',
+                'ticket.headline AS entityHeadline',
+                'ticket.type AS entityType'
+            )
+            ->whereIn('comment.status', $kinds)
+            ->where('comment.commentParent', 0)
+            ->where(function (Builder $query) use ($projectId) {
+                $query->where(fn (Builder $q) => $q->where('comment.module', 'ticket')->where('ticket.projectId', $projectId))
+                    ->orWhere(fn (Builder $q) => $q->where('comment.module', 'project')->where('comment.moduleId', $projectId));
+            })
+            ->when($fromDb !== null, fn (Builder $query) => $query->where('comment.date', '>=', $fromDb))
+            ->when($untilDb !== null, fn (Builder $query) => $query->where('comment.date', '<=', $untilDb))
+            ->orderBy('comment.date', 'desc')
+            ->orderBy('comment.id', 'desc')
+            ->limit($limit)
+            ->get()
+            // Exact module match, as in getComments(): the collation may compare loosely.
+            ->filter(fn ($row) => in_array($row->module, ['ticket', 'project'], true))
+            ->values();
+
+        return array_map(fn ($row) => (array) $row, $results->toArray());
     }
 
     /**
