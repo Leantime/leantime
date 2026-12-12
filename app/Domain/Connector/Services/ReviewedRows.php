@@ -24,6 +24,13 @@ class ReviewedRows
     /** What is handed out when there are no rows. */
     public const NOTHING = ['values' => [], 'fields' => [], 'entity' => ''];
 
+    /**
+     * Seconds a claim holds its lock at most. A claim reads, decodes and deletes one JSON file,
+     * well under a second even from S3; the lock is released as soon as it is done. The limit
+     * only frees the rows when a process dies mid-claim, so a retry isn't locked out for long.
+     */
+    private const CLAIM_LOCK_SECONDS = 30;
+
     private ImportStorage $storage;
 
     public function __construct(?ImportStorage $storage = null)
@@ -50,9 +57,9 @@ class ReviewedRows
         // Written before the session names it, and the earlier rows removed only after: a token
         // never names a file that wasn't written (Confirm would then import nothing, silently).
         try {
-            $this->storage->write($this->path($token), $json);
+            $this->storage->write($this->key($token), $json);
         } catch (\RuntimeException) {
-            $this->storage->disk()->delete($this->path($token));
+            $this->storage->disk()->delete($this->key($token));
             $this->forget();
 
             throw new \RuntimeException('Could not store the reviewed import rows.');
@@ -62,7 +69,7 @@ class ReviewedRows
         session([self::SESSION_TOKEN => $token]);
 
         if ($previous !== '') {
-            $this->storage->disk()->delete($this->path($previous));
+            $this->storage->disk()->delete($this->key($previous));
         }
 
         return $token;
@@ -87,7 +94,7 @@ class ReviewedRows
     {
         $token = $this->token();
 
-        return $token === '' ? self::NOTHING : ($this->read($this->path($token)) ?? self::NOTHING);
+        return $token === '' ? self::NOTHING : ($this->read($this->key($token)) ?? self::NOTHING);
     }
 
     /**
@@ -97,7 +104,7 @@ class ReviewedRows
     {
         $token = $this->token();
         if ($token !== '') {
-            $this->storage->disk()->delete($this->path($token));
+            $this->storage->disk()->delete($this->key($token));
         }
 
         session()->forget([self::SESSION_TOKEN, 'serValues', 'serFields']);
@@ -125,24 +132,30 @@ class ReviewedRows
         }
 
         // Another claim of the same rows is running: it gets them, this one gets nothing.
-        $lock = Cache::lock('import-claim:'.$token, 30);
+        $lock = Cache::lock('import-claim:'.$token, self::CLAIM_LOCK_SECONDS);
         if (! $lock->get()) {
             return self::NOTHING;
         }
 
         try {
             $disk = $this->storage->disk();
-            $key = $this->path($token);
+            $stored = $this->key($token);
+            $key = $stored;
             if ($this->storage->isLocal()) {
-                $claimed = $key.'.claimed-'.bin2hex(random_bytes(8));
-                if (! $disk->exists($key) || ! $disk->move($key, $claimed)) {
+                $key = $stored.'.claimed-'.bin2hex(random_bytes(8));
+                if (! $disk->exists($stored) || ! $disk->move($stored, $key)) {
                     return self::NOTHING;
                 }
-                $key = $claimed;
             }
 
             $rows = $this->read($key);
             if ($rows === null) {
+                // Couldn't be read: a claimed copy goes back, so the rows aren't lost or orphaned
+                // and the next Confirm can try again.
+                if ($key !== $stored && ! $disk->move($key, $stored)) {
+                    $disk->delete($key);
+                }
+
                 return self::NOTHING;
             }
             $disk->delete($key);
@@ -181,7 +194,7 @@ class ReviewedRows
         ];
     }
 
-    private function path(string $token): string
+    private function key(string $token): string
     {
         return $this->storage->key('reviewed-'.$token.'.json');
     }

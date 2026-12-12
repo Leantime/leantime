@@ -181,4 +181,39 @@ class ImportFilesTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $files->withSource('../../config/.env', fn (string $path) => $path);
     }
+
+    public function test_the_cleanup_skips_a_file_the_storage_cannot_date_and_removes_the_rest(): void
+    {
+        $root = $this->remoteRoots[] = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $adapter = new LocalFilesystemAdapter($root);
+        Storage::set((string) config('filesystems.default'), new class(new Filesystem($adapter), $adapter, ['root' => $root]) extends FilesystemAdapter
+        {
+            public function lastModified($path)
+            {
+                if (str_ends_with($path, '.broken')) {
+                    throw new \RuntimeException('storage error');
+                }
+
+                return parent::lastModified($path);
+            }
+        });
+        Storage::disk()->put('imports/a.broken', 'x');
+        Storage::disk()->put('imports/old.json', 'x');
+        touch($root.'/imports/old.json', time() - 25 * 3600);
+
+        $this->assertSame(1, (new ImportFiles)->deleteExpired(), 'the old file is removed despite the broken one');
+        $this->assertSame(['imports/a.broken'], Storage::disk()->files('imports'));
+    }
+
+    public function test_an_upload_that_cannot_be_opened_is_refused_and_nothing_is_stored(): void
+    {
+        try {
+            (new ImportFiles)->store(sys_get_temp_dir().'/lt-missing-'.bin2hex(random_bytes(4)), $this->table());
+            $this->fail('refused');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Could not store the import file.', $e->getMessage());
+        }
+
+        $this->assertSame([], Storage::disk()->files('imports'));
+    }
 }

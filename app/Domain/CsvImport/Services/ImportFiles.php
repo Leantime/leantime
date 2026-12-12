@@ -43,6 +43,10 @@ class ImportFiles
 
         $stream = @fopen($uploadedPath, 'rb');
         if ($stream === false) {
+            // PHP's reason (permissions, missing file), without the temporary upload's path.
+            $reason = str_replace($uploadedPath, '[upload]', (string) (error_get_last()['message'] ?? 'unknown'));
+            Log::error('Import upload could not be opened: '.$reason);
+
             throw new \RuntimeException('Could not store the import file.');
         }
         try {

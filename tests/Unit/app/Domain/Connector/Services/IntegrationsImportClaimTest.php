@@ -10,6 +10,7 @@ use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
 use Leantime\Domain\Connector\Repositories\LeantimeEntities;
+use Leantime\Domain\Connector\Services\ImportStorage;
 use Leantime\Domain\Connector\Services\Integrations;
 use Leantime\Domain\Connector\Services\ReviewedRows;
 use Unit\TestCase;
@@ -194,5 +195,22 @@ class IntegrationsImportClaimTest extends TestCase
         }
 
         $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($token)['values']);
+    }
+
+    public function test_rows_a_claim_cannot_read_go_back_for_the_next_confirm(): void
+    {
+        $token = $this->storeReviewedRows();
+        $unreadable = new class extends ImportStorage
+        {
+            public function read(string $key): ?string
+            {
+                return null;
+            }
+        };
+
+        $this->assertSame([], (new ReviewedRows($unreadable))->claim($token)['values']);
+        $this->assertSame([$this->key($token)], Storage::disk()->files('imports'), 'the claimed copy is moved back, not left behind');
+
+        $this->assertSame([['Title' => 'One']], (new ReviewedRows)->claim($token)['values'], 'the next Confirm still gets them');
     }
 }

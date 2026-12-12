@@ -156,8 +156,13 @@ class ImportStorage
         $disk = $this->disk();
         $removed = 0;
         foreach ($disk->files(self::FOLDER) as $key) {
-            if ($disk->lastModified($key) < $before && $disk->delete($key)) {
-                $removed++;
+            // One file the storage can't date or remove doesn't stop the rest of the cleanup.
+            try {
+                if ($disk->lastModified($key) < $before && $disk->delete($key)) {
+                    $removed++;
+                }
+            } catch (\Throwable $e) {
+                Log::error('Import cleanup skipped '.basename($key), ['exception' => $e]);
             }
         }
 
