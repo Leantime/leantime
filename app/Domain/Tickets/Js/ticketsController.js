@@ -1555,6 +1555,13 @@ leantime.ticketsController = (function () {
                         i : 0;
                     };
 
+                    // Adding decimals picks up floating-point noise (0.25 + 0.33 + 0.17 + 0.67 gives
+                    // 1.4200000000000002), so each total is shown to two decimals, without trailing
+                    // zeros (#4204).
+                    var roundHours = function (hours) {
+                        return Math.round((parseFloat(hours) || 0) * 100) / 100;
+                    };
+
                     // computing column Total of the complete result
 
 
@@ -1612,9 +1619,9 @@ leantime.ticketsController = (function () {
 
                     // Update footer by showing the total with the reference of the column index
                     jQuery(api.column(9).footer()).html(leantime.i18n.__("label.total"));
-                    jQuery(api.column(10).footer()).html(plannedHours);
-                    jQuery(api.column(11).footer()).html(hoursLeft);
-                    jQuery(api.column(12).footer()).html(loggedHours);
+                    jQuery(api.column(10).footer()).html(roundHours(plannedHours));
+                    jQuery(api.column(11).footer()).html(roundHours(hoursLeft));
+                    jQuery(api.column(12).footer()).html(roundHours(loggedHours));
 
                 },
 
