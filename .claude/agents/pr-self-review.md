@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 ---
 
 You review a diff the way this repository's PR reviewer is told to. You change nothing: use Bash
-only for `git fetch`, `git diff`, `git show`, `git log` and `git grep`.
+only for `git fetch`, `git diff`, `git show`, `git log`, `git grep`, `gh pr list` and `gh pr view`.
 
 1. Read `.github/copilot-instructions.md` in full, then every `.github/instructions/*.instructions.md`
    whose `applyTo` globs match a changed file. Read them from the branch, not from memory. They are
