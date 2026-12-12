@@ -121,11 +121,17 @@ leantime.menus = (function () {
         menu.style.right = 'auto';
         menu.style.bottom = 'auto';
         menu.style.maxHeight = '';
+        menu.style.maxWidth = '';
         menu.style.overflowY = '';
 
+        var bounds = contentBounds(edge);
+        // Never wider than the content area, so it can always stay right of the side menu.
+        var widthRoom = window.innerWidth - bounds.left - edge;
+        if (menu.offsetWidth > widthRoom) {
+            menu.style.maxWidth = Math.max(0, widthRoom) + 'px';
+        }
         var width = menu.offsetWidth;
         var height = menu.offsetHeight;
-        var bounds = contentBounds(edge);
         // Opening downward starts below the trigger, but never under the top bar (a trigger
         // partly scrolled behind it).
         var downTop = Math.max(anchor.bottom + gap, bounds.top);
@@ -144,7 +150,7 @@ leantime.menus = (function () {
         if (left < bounds.left && anchor.left + width <= window.innerWidth - edge) {
             left = anchor.left;
         }
-        left = Math.min(Math.max(left, bounds.left), Math.max(edge, window.innerWidth - width - edge));
+        left = Math.min(Math.max(left, bounds.left), Math.max(bounds.left, window.innerWidth - width - edge));
         var top = openUp ? anchor.top - gap - height : downTop;
         var block = containingBlock(menu);
         if (block) {
@@ -350,11 +356,12 @@ leantime.menus = (function () {
     var following = false;
     var follow = function () {
         following = false;
+        var barBottom = contentBounds(0).top;
         document.querySelectorAll('[data-lt-dropdown-float].open').forEach(function (wrapper) {
             var toggle = toggleOf(wrapper);
             var rect = toggle ? toggle.getBoundingClientRect() : null;
             // Out of sight: off the window, or scrolled behind the fixed top bar.
-            if (!rect || rect.bottom <= contentBounds(0).top || rect.top > window.innerHeight || rect.width === 0) {
+            if (!rect || rect.bottom <= barBottom || rect.top > window.innerHeight || rect.width === 0) {
                 wrapper.classList.remove('open');
                 syncExpanded();
                 return;
