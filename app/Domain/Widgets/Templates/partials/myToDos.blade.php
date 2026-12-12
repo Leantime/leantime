@@ -160,10 +160,10 @@
                     </div>
                     <br/>
                     <h4>{{ __("text.no_tasks_assigned") }}</h4>
-                    <x-global::forms.button tag="a" link="javascript:void(0);" contentRole="link" class="add-task-button" style="margin-left:0px;" data-group="emptyGroup"><i class="fa-solid fa-circle-plus"></i> {{ __('links.add_task') }}</x-global::forms.button>
+                    <x-global::actions.add-toggle for="quickAddForm-emptyGroup" class="tw-inline-flex" />
 
-                    <div class="quickAddForm" id="quickAddForm-emptyGroup"
-                         style="display:none; margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
+                    <x-global::actions.add-panel id="quickAddForm-emptyGroup" class="quickAddForm"
+                         style="margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
                         <form method="post"
                               hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                               hx-target="#yourToDoContainer"
@@ -199,12 +199,11 @@
                                 <div>
                                     <x-global::forms.button tag="input" inputType="submit" :labelText="__('buttons.save')" name="create"
                                            contentRole="primary"/>
-                                    <x-global::forms.button tag="a" link="javascript:void(0);" class="cancel-add-task"
-                                       data-group="emptyGroup">{{ __('buttons.cancel') }}</x-global::forms.button>
+                                    <x-global::forms.button inputType="button" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
                                 </div>
                             </div>
                         </form>
-                    </div>
+                    </x-global::actions.add-panel>
 
 
                 </div>
@@ -225,15 +224,14 @@
                     }
                 @endphp
 
-                <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}">
+                {{-- data-lt-add-scope: pointing at the group shows its "+" (as on the kanban columns). --}}
+                <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
                     <x-slot:title>{!! __($ticketGroup["labelName"]) !!}</x-slot:title>
                     <x-slot:actions>
-                        <x-global::forms.button tag="a" link="javascript:void(0);" contentRole="link" class="add-task-button" style="padding:0px; padding-left:1px; width:31px; line-height:31px; height:31px; font-weight:bold; text-align: center; font-size:var(--font-size-l);" data-group="{{ $groupKey }}">
-                            <i class="fa-solid fa-circle-plus"></i></x-global::forms.button>
+                        <x-global::actions.add-toggle :for="'quickAddForm-'.$groupKey" variant="icon" reveal="hover" />
                     </x-slot:actions>
-                        <!-- Quick Add Form for this group -->
-                        <div class="quickAddForm" id="quickAddForm-{{ $groupKey }}"
-                             style="display:none; margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
+                        <x-global::actions.add-panel :id="'quickAddForm-'.$groupKey" class="quickAddForm"
+                             style="margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
                             <form method="post"
                                   hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                                   hx-target="#yourToDoContainer"
@@ -278,12 +276,11 @@
                                     <div>
                                         <x-global::forms.button tag="input" inputType="submit" :labelText="__('buttons.save')" name="create"
                                                contentRole="primary"/>
-                                        <x-global::forms.button tag="a" link="javascript:void(0);" class="cancel-add-task"
-                                           data-group="{{ $groupKey }}">{{ __('buttons.cancel') }}</x-global::forms.button>
+                                        <x-global::forms.button inputType="button" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
                                     </div>
                                 </div>
                             </form>
-                        </div>
+                        </x-global::actions.add-panel>
 
                         <div class="sortable-list" data-container-type="section" data-group-key="{{ $groupKey }}" style="padding-left:5px;">
                             @foreach ($ticketGroup['tickets'] as $row)
@@ -369,37 +366,20 @@
 
     <script>
 
-        // Quick Add Task functionality
+        // Inline title editing on each to-do (the add "+" and its forms are core/addToggle.js).
         jQuery(document).ready(function () {
-            initAddTaskBtns();
+            initTitleEditing();
         });
 
         // Register once (see note above — same re-swap handler-leak applies here).
-        if (!window.leantime._todoAddBtnsOnLoadRegistered) {
-            window.leantime._todoAddBtnsOnLoadRegistered = true;
+        if (!window.leantime._todoTitleEditingOnLoadRegistered) {
+            window.leantime._todoTitleEditingOnLoadRegistered = true;
             htmx.onLoad(function () {
-                initAddTaskBtns();
+                initTitleEditing();
             });
         }
 
-        function initAddTaskBtns() {
-            // Show the quick add form when the + button is clicked
-            jQuery('.add-task-button').on('click', function () {
-                var groupKey = jQuery(this).data('group');
-                // The form sits inside the group: open it if it is collapsed.
-                jQuery(this).closest('.lt-accordion').children('details').prop('open', true);
-                jQuery('#quickAddForm-' + groupKey).show();
-                jQuery('#quickAddForm-' + groupKey + ' .main-title-input').focus();
-            });
-
-            // Hide the quick add form when cancel is clicked
-            jQuery('.cancel-add-task').on('click', function () {
-                var groupKey = jQuery(this).data('group');
-                jQuery('#quickAddForm-' + groupKey).hide();
-                jQuery('#quickAddForm-' + groupKey + ' .main-title-input').val('');
-                jQuery('#quickAddForm-' + groupKey + ' .description-input').val('');
-            });
-
+        function initTitleEditing() {
             jQuery('.ticket-title').each(function(){
 
                 let currentTitle = jQuery(this);

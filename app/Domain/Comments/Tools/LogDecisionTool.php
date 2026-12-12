@@ -104,6 +104,6 @@ class LogDecisionTool extends Tool
             return Response::error('The decision could not be saved. Nothing was recorded; try again.');
         }
 
-        return Response::text("Decision recorded on {$module} #{$entityId}.");
+        return Response::text("Decision recorded on {$module} #{$entityId} as comment #{$recorded}.");
     }
 }

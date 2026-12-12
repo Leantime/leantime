@@ -6,8 +6,7 @@
         @dispatchEvent("beforeMoveTicket", ["ticket"=>$ticket])
         <li><a href="#/tickets/moveTicket/{{ $ticket["id"] }}" class=""><i class="fa-solid fa-arrow-right-arrow-left"></i> {{ __("links.move_todo") }}</a></li>
         @if($allowSubtaskCreation)
-        <li><a href="javascript:void(0);"
-              onclick="jQuery('#subtask-form-{{$ticket['id']}}').slideToggle();"
+        <li><a href="javascript:void(0);" data-lt-add-open="subtask-form-{{ $ticket['id'] }}"
               class="add-subtask-link">
               <i class="fa-solid fa-diagram-predecessor"></i>
               {{ __('label.addSubtask') }}

@@ -96,8 +96,8 @@
             // Re-initialize interactive elements
             leantime.ticketsController.initDueDateTimePickers();
 
-            // Re-initialize add task buttons
-            initAddTaskBtns();
+            // Re-initialize inline title editing
+            initTitleEditing();
         }
     });
 </script>
