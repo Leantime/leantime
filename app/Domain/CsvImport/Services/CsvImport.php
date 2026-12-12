@@ -310,19 +310,34 @@ class CsvImport extends Provider implements ProviderIntegration
     public function rereadUpload(int $integrationId, ?int $sheetIndex, ?int $headerRow): ImportTable
     {
         $id = session(self::SESSION_FILE);
-        if (! ImportFiles::isId($id) || ! is_file($this->importFiles->sourcePath($id))) {
+        if (! ImportFiles::isId($id) || ! $this->importFiles->hasSource($id)) {
             throw new ImportFileException(__('notification.import_file_gone'));
         }
         if (! $this->isCurrentUpload($integrationId)) {
             throw new ImportFileException(__('notification.import_file_replaced'));
         }
 
+        // Read and checked before the lock: an upload never changes once stored, so this needs no
+        // lock, and a large file downloaded from S3 and parsed doesn't keep another tab waiting.
+        // Only saving the table and its headings as a pair is locked.
         try {
-            return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
-                $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
-                $table->fileName = $this->importFiles->table($id)?->fileName;
-                // Checked before the table is saved, so the table and the headings stay a pair.
-                $fields = $this->encodeFields($table->headers);
+            $table = $this->importFiles->withSource($id, fn (string $path) => $this->fileReader->read($path, $sheetIndex, $headerRow));
+        } catch (ImportFileException $e) {
+            // The reader's own message (that sheet or row can't be used): not "file gone",
+            // which the next catch would make of it, since it is a RuntimeException too.
+            throw $e;
+        } catch (\RuntimeException $e) {
+            // Removed (the daily cleanup) or unreadable on the file storage since the check.
+            Log::warning('Import file '.$id.' could not be read again', ['exception' => $e]);
+
+            throw new ImportFileException(__('notification.import_file_gone'));
+        }
+        // The file's own name, as the upload stored it (the reader doesn't know it).
+        $table->fileName = $this->importFiles->table($id)?->fileName;
+        $fields = $this->encodeFields($table->headers);
+
+        try {
+            return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $table, $fields): ImportTable {
                 $previousTable = $this->importFiles->table($id);
                 try {
                     $this->importFiles->saveTable($id, $table);

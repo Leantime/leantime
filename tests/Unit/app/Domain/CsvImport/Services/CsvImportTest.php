@@ -326,12 +326,30 @@ class CsvImportTest extends TestCase
     {
         $patched = [];
         $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
-        $service = new class($this->recordingIntegrations($patched), new FileReader(new TableBuilder($language), $language), new ImportFiles) extends CsvImport
+        $reads = 0;
+        $reader = new class(new TableBuilder($language), $language) extends FileReader
+        {
+            /** @var \Closure|null */
+            public $onRead = null;
+
+            public function read(string $path, ?int $sheetIndex = null, ?int $headerRow = null): \Leantime\Domain\CsvImport\Models\ImportTable
+            {
+                if ($this->onRead !== null) {
+                    ($this->onRead)();
+                }
+
+                return parent::read($path, $sheetIndex, $headerRow);
+            }
+        };
+        $service = new class($this->recordingIntegrations($patched), $reader, new ImportFiles) extends CsvImport
         {
             protected const TABLE_LOCK_WAIT = 0;
         };
         $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
         $before = $service->tableVersion();
+        $reader->onRead = function () use (&$reads) {
+            $reads++;
+        };
 
         // Another tab is saving a change to this upload: the table and its headings are saved
         // together, so this change says so instead of mixing its table with the other's headings.
@@ -348,6 +366,7 @@ class CsvImportTest extends TestCase
 
         $this->assertSame([], $patched, 'the headings are unchanged');
         $this->assertSame($before, $service->tableVersion(), 'the table is unchanged');
+        $this->assertSame(1, $reads, 'the file was read without waiting: only the save waits');
 
         $service->rereadUpload($id, null, 2);
         $this->assertSame([[$id, ['fields' => '["Title","Owner"]']]], $patched, 'once the other change is saved, this one goes through');
