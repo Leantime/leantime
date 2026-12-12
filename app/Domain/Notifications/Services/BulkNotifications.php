@@ -146,7 +146,11 @@ class BulkNotifications
         }
 
         // The entity is an array or an object (a ticket model): its public values either way.
-        $entity = is_object($notification->entity) ? get_object_vars($notification->entity) : (array) $notification->entity;
+        $entity = match (true) {
+            is_object($notification->entity) && method_exists($notification->entity, 'toArray') => (array) $notification->entity->toArray(),
+            is_object($notification->entity) => get_object_vars($notification->entity),
+            default => (array) $notification->entity,
+        };
         $itemId = (int) ($entity['id'] ?? 0);
         $projectId = (int) $notification->projectId;
 
@@ -165,8 +169,6 @@ class BulkNotifications
         $collaborators = self::ids(is_array($entity['collaborators'] ?? null) ? $entity['collaborators'] : []);
         self::$items[$itemId] = [
             'projectId' => $projectId,
-            // An item added and then changed in the same import counts as added.
-            'action' => $known['action'] ?? (string) $notification->action,
             // An update that leaves the status out keeps the last one known.
             'status' => array_key_exists('status', $entity) ? $entity['status'] : $knownStatus,
             'type' => strtolower((string) ($entity['type'] ?? $known['type'] ?? '')),

@@ -269,16 +269,19 @@ class Notifications
         }
 
         $mentioned = [];
-        foreach (array_chunk($moduleIds, 500) as $chunk) {
-            $rows = $this->db->table('zp_notifications')
-                ->whereIn('type', ['mention', self::MENTION_RECORD])
-                ->where('module', $module)
-                ->whereIn('userId', $userIds)
-                ->whereIn('moduleId', $chunk)
-                ->distinct()
-                ->get(['userId', 'moduleId']);
-            foreach ($rows as $row) {
-                $mentioned[(int) $row->userId][] = (int) $row->moduleId;
+        // Both lists are chunked, so no query carries more than 500 + 500 values.
+        foreach (array_chunk($userIds, 500) as $userChunk) {
+            foreach (array_chunk($moduleIds, 500) as $chunk) {
+                $rows = $this->db->table('zp_notifications')
+                    ->whereIn('type', ['mention', self::MENTION_RECORD])
+                    ->where('module', $module)
+                    ->whereIn('userId', $userChunk)
+                    ->whereIn('moduleId', $chunk)
+                    ->distinct()
+                    ->get(['userId', 'moduleId']);
+                foreach ($rows as $row) {
+                    $mentioned[(int) $row->userId][] = (int) $row->moduleId;
+                }
             }
         }
 

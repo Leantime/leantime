@@ -49,7 +49,9 @@ class Queue
 
         $recipients = array_unique($recipients);
         // zp_queue.subject holds 255 characters: a longer one (a long project or person name)
-        // would fail the insert and the email would be lost, so it's shortened instead.
+        // would fail the insert and the email would be lost, so it's shortened instead. The
+        // duplicate check hashes the full subject, so two long subjects stay two emails.
+        $fullSubject = $subject;
         if (mb_strlen($subject) > 255) {
             $subject = mb_substr($subject, 0, 254).'…';
         }
@@ -74,7 +76,7 @@ class Queue
 
             $userId = $theuser['id'];
             $userEmail = $theuser['username'];
-            $msghash = md5($thedate.$subject.$message.$userEmail.$projectId.($deliveryKey ?? ''));
+            $msghash = md5($thedate.$fullSubject.$message.$userEmail.$projectId.($deliveryKey ?? ''));
 
             // msghash is the same message to the same user in the same second, so a duplicate
             // key is the same notification queued twice (e.g. a double-submitted patch): skip it.
