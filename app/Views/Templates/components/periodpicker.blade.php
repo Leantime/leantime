@@ -89,7 +89,7 @@
             $rangeLabel = $fromDate->translatedFormat('M j').' – '.$toDateValue->translatedFormat('j');
         }
         $unit = in_array($unit, ['week', 'month', 'quarter'], true) ? $unit : 'week';
-        $hasCalendar = $calendarUrl !== null && $calendarUrl !== '';
+        $hasCalendar = ! blank($calendarUrl);
         // A passed id wins (two identical pickers on one page); otherwise one from everything that
         // makes this picker what it is.
         $pickerId = $attributes->get('id') ?: 'ltPeriodPicker'.substr(md5(implode('|', [$variant, $unit, $fromDate->toDateString(), $toDateValue->toDateString(), $calendarUrl ?? '', $prevUrl ?? '', $nextUrl ?? ''])), 0, 8);
@@ -99,7 +99,7 @@
             @if ($prevUrl)
                 <a href="{{ $prevUrl }}" class="lt-periodpicker-step" aria-label="{{ __('label.period_prev_'.$unit) }}" data-tippy-content="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></a>
             @else
-                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" aria-label="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></span>
+                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link" aria-label="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></span>
             @endif
             @if ($hasCalendar)
                 <button type="button" class="lt-periodpicker-btn lt-periodpicker-btn--bare" aria-haspopup="true" aria-expanded="false">{{ $rangeLabel }}</button>
@@ -109,7 +109,7 @@
             @if ($nextUrl)
                 <a href="{{ $nextUrl }}" class="lt-periodpicker-step" aria-label="{{ __('label.period_next_'.$unit) }}" data-tippy-content="{{ __('label.period_next_'.$unit) }}"><i class="fa fa-chevron-right" aria-hidden="true"></i></a>
             @else
-                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" aria-label="{{ __('label.period_next_'.$unit) }}"><i class="fa fa-chevron-right" aria-hidden="true"></i></span>
+                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link" aria-label="{{ __('label.period_next_'.$unit) }}"><i class="fa fa-chevron-right" aria-hidden="true"></i></span>
             @endif
         @else
             <button type="button" class="lt-periodpicker-btn" aria-haspopup="true" aria-expanded="false">

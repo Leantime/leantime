@@ -62,7 +62,7 @@ class PeriodPickerTest extends TestCase
         $html = $this->render('<x-global::periodpicker variant="stepper" from="2026-12-07" to="2026-12-13" nextUrl="/w?week=1" />');
 
         $this->assertSame(1, substr_count($html, 'is-disabled'));
-        $this->assertMatchesRegularExpression('/<span class="lt-periodpicker-step is-disabled" aria-disabled="true"[^>]*>\s*<i class="fa fa-chevron-left"/', $html);
+        $this->assertMatchesRegularExpression('/<span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link"[^>]*>\s*<i class="fa fa-chevron-left"/', $html, 'a disabled link, announced as one');
         $this->assertStringContainsString('href="/w?week=1"', $html);
     }
 
@@ -106,7 +106,8 @@ class PeriodPickerTest extends TestCase
             app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
         }
 
-        $this->assertStringContainsString('Dez 28, 2026 – Jan 3, 2027', $html);
+        // Carbon's short German months may carry a dot ("Dez.") depending on its locale data.
+        $this->assertMatchesRegularExpression('/Dez\.? 28, 2026 – Jan\.? 3, 2027/u', $html);
     }
 
     public function test_the_arrows_are_named_for_their_unit(): void
