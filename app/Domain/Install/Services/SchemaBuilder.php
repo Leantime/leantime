@@ -119,6 +119,8 @@ class SchemaBuilder
         DB::table('zp_settings')->insert([
             ['key' => 'db-version', 'value' => $this->appSettings->dbVersion],
             ['key' => 'companysettings.telemetry.active', 'value' => 'true'],
+            // New projects without a client go under the client created above (Company settings).
+            ['key' => 'companysettings.defaultClientId', 'value' => '1'],
         ]);
 
         // zp_clients and zp_user are seeded with explicit id = 1 above. MySQL
