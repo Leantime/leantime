@@ -2,11 +2,17 @@
 
 namespace Unit\app\Domain\Setting\Services;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
+use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Services\PushRelay;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
+use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
@@ -28,13 +34,129 @@ class SettingServiceTest extends TestCase
         ?SettingRepository $settingsRepo = null,
         ?TicketRepository $ticketsRepo = null,
         ?IdeaRepository $ideaRepo = null,
+        ?ProjectRepository $projectRepo = null,
+        ?ClientRepository $clientRepo = null,
     ): SettingService {
         return new SettingService(
             $settingsRepo ?? $this->make(SettingRepository::class),
             $this->makeEmpty(FileManagerInterface::class),
             $ticketsRepo ?? $this->make(TicketRepository::class),
             $ideaRepo ?? $this->make(IdeaRepository::class),
+            $projectRepo ?? $this->make(ProjectRepository::class, ['getProject' => fn ($id) => ['id' => $id]]),
+            $clientRepo ?? $this->make(ClientRepository::class, ['getClient' => fn ($id) => in_array((int) $id, [1, 7], true) ? ['id' => (int) $id] : false]),
         );
+    }
+
+    /**
+     * A Setting service for renaming statuses: records which project's labels were read and
+     * what was saved; the permission engine allows unless one is given.
+     *
+     * @return array{0: SettingService, 1: \ArrayObject}
+     */
+    private function renamingService(?PermissionService $permissions = null, bool $projectExists = true): array
+    {
+        $log = new \ArrayObject(['readFor' => [], 'saved' => [], 'locked' => []]);
+        $labels = [
+            3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1],
+            2 => ['name' => 'Waiting for Approval', 'class' => 'label-warning', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 2],
+            0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 3],
+            -1 => ['name' => 'Archived', 'class' => 'label-default', 'statusType' => 'DONE', 'kanbanCol' => false, 'sortKey' => 3],
+        ];
+        $service = $this->makeService(
+            ticketsRepo: $this->make(TicketRepository::class, [
+                'saveStateLabels' => function (int $projectId, array $labels) use ($log) {
+                    $log['saved'] = [...$log['saved'], ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)]];
+
+                    return true;
+                },
+                'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels) {
+                    $log['readFor'] = [...$log['readFor'], $projectId];
+                    $log['fresh'] = [...($log['fresh'] ?? []), $fresh];
+
+                    return $labels;
+                },
+                'withStatusLabelsLock' => function (int $projectId, callable $work) use ($log) {
+                    $log['locked'] = [...$log['locked'], $projectId];
+
+                    return $work();
+                },
+            ]),
+            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
+        );
+        $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
+            'currentUserCan' => fn () => true,
+            'authorize' => fn () => null,
+        ]));
+
+        return [$service, $log];
+    }
+
+    public function test_renaming_a_status_uses_the_named_projects_statuses(): void
+    {
+        [$service, $log] = $this->renamingService();
+
+        $this->assertTrue($service->saveProjectLabel('ticketlabels', 2, ' <b>R&D review</b> ', 7));
+
+        $this->assertSame([7], $log['readFor'], 'the named project, not the one open in the app (#4217)');
+        $this->assertSame([7], $log['locked'], 'under that project\'s status lock');
+        $this->assertSame([true], $log['fresh'], 'read from storage, not the cache');
+        $this->assertCount(1, $log['saved']);
+        [$key, $value] = $log['saved'][0];
+        $this->assertSame('projectsettings.7.ticketlabels', $key);
+        $stored = unserialize($value);
+        $this->assertSame('R&D review', $stored[2]['name'], 'stored as plain text; pages escape it');
+        $this->assertSame('New', $stored[3]['name']);
+    }
+
+    public function test_renaming_refuses_an_unknown_status_archived_or_an_empty_name(): void
+    {
+        [$service, $log] = $this->renamingService();
+
+        foreach ([[99, 'Submitted'], ['not-a-status', 'Submitted'], ['2.5', 'Submitted'], [-1, 'Gone'], [2, '  '], [2, '<i></i>']] as [$statusId, $name]) {
+            try {
+                $service->saveProjectLabel('ticketlabels', $statusId, $name, 7);
+                $this->fail('Expected a refusal for '.var_export([$statusId, $name], true));
+            } catch (ValidationException $e) {
+                $this->assertNotSame('', $e->getClientMessage());
+            }
+        }
+
+        $this->assertSame([], $log['saved']);
+    }
+
+    public function test_renaming_refuses_a_project_that_does_not_exist(): void
+    {
+        [$service, $log] = $this->renamingService(projectExists: false);
+
+        try {
+            $service->saveProjectLabel('ticketlabels', 2, 'Submitted', 404);
+            $this->fail('Expected a missing project to be refused');
+        } catch (NotFoundException $e) {
+            $this->assertStringContainsString('Project 404 was not found', $e->getClientMessage());
+        }
+
+        $this->assertSame([], $log['saved']);
+    }
+
+    public function test_renaming_checks_the_label_permission_in_that_project(): void
+    {
+        $checked = [];
+        [$service, $log] = $this->renamingService($this->make(PermissionService::class, [
+            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+                $checked[] = [$permission, $projectId];
+
+                throw new AuthorizationException;
+            },
+        ]));
+
+        try {
+            $service->saveProjectLabel('ticketlabels', 2, 'Submitted', 7);
+            $this->fail('Expected the permission check to refuse');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertSame([[SettingPermissions::PROJECT_LABELS, 7]], $checked);
+        $this->assertSame([], $log['saved']);
     }
 
     public function test_get_project_label_reads_ticket_state_label_name(): void
@@ -344,5 +466,69 @@ class SettingServiceTest extends TestCase
             'switched on' => ['1', true],
             'switched off' => ['0', false],
         ];
+    }
+
+    /**
+     * Company settings choose the client new projects go under when none is picked. 0 or empty
+     * clears it; an id no client has is refused before anything is saved.
+     */
+    public function test_the_default_client_is_saved_cleared_and_checked(): void
+    {
+        $stored = [];
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => function ($key) use (&$stored) {
+                return $stored[$key] ?? false;
+            },
+            'saveSetting' => function ($key, $value) use (&$stored) {
+                $stored[$key] = $value;
+
+                return true;
+            },
+            'deleteSetting' => function ($key) use (&$stored) {
+                unset($stored[$key]);
+            },
+        ]);
+        $service = $this->makeService(settingsRepo: $settingsRepo);
+
+        $this->assertTrue($service->saveCompanySettings(['defaultClientId' => '7']));
+        $this->assertSame('7', $stored[SettingService::SETTING_DEFAULT_CLIENT]);
+
+        foreach ([99, '1.5', 'acme', true, -1] as $wrong) {
+            try {
+                $service->saveCompanySettings(['defaultClientId' => $wrong, 'emojiSuggestions' => '0']);
+                $this->fail('Expected default client '.var_export($wrong, true).' to be refused.');
+            } catch (ValidationException) {
+            }
+        }
+        $this->assertSame([SettingService::SETTING_DEFAULT_CLIENT => '7'], $stored, 'nothing else was saved either');
+
+        $service->saveCompanySettings(['defaultClientId' => '0']);
+        $this->assertArrayNotHasKey(SettingService::SETTING_DEFAULT_CLIENT, $stored);
+
+        $service->saveCompanySettings(['emojiSuggestions' => '1']);
+        $this->assertArrayNotHasKey(SettingService::SETTING_DEFAULT_CLIENT, $stored, 'a save without the field leaves it alone');
+    }
+
+    public function test_the_default_client_is_read_and_forgotten_only_for_its_own_client(): void
+    {
+        $stored = [SettingService::SETTING_DEFAULT_CLIENT => '7'];
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => function ($key) use (&$stored) {
+                return $stored[$key] ?? false;
+            },
+            'deleteSetting' => function ($key) use (&$stored) {
+                unset($stored[$key]);
+            },
+        ]);
+        $service = $this->makeService(settingsRepo: $settingsRepo);
+
+        $this->assertSame(7, $service->getDefaultClientId());
+        $this->assertSame(7, $service->getCompanySettings('')['companySettings']['defaultClientId']);
+
+        $service->forgetDefaultClient(3);
+        $this->assertSame(7, $service->getDefaultClientId(), 'another client was deleted');
+
+        $service->forgetDefaultClient(7);
+        $this->assertSame(0, $service->getDefaultClientId());
     }
 }

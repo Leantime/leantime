@@ -4,7 +4,7 @@
 
 @php
     $provider = $provider ?? null;
-    $review = $review ?? ['columns' => [], 'rows' => [], 'total' => 0, 'problemRows' => 0, 'hiddenRows' => 0, 'counts' => [], 'projects' => [], 'resolved' => false];
+    $review = $review ?? ['columns' => [], 'rows' => [], 'total' => 0, 'problemRows' => 0, 'hiddenRows' => 0, 'hiddenProblemRows' => 0, 'counts' => [], 'projects' => [], 'resolved' => false];
     $generalProblems = $generalProblems ?? [];
     $flags = $flags ?? [];
     $integrationId = isset($integrationId) && is_numeric($integrationId) ? (int) $integrationId : null;

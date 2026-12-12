@@ -55,6 +55,9 @@ class AssigneeTeamCheckTest extends TestCase
     /** @var array<int, array<string, mixed>> Every updateTicket() write that reached the repository. */
     private array $updates = [];
 
+    /** @var array<int, int> Tickets delticket() removed. */
+    private array $deleted = [];
+
     /** @var array<int, array<int, mixed>> The collaborator lists patch() wrote. */
     private array $collaboratorWrites = [];
 
@@ -260,6 +263,120 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertSame([2, 1], $this->updates[0]['collaborators']);
     }
 
+    /**
+     * A to-do with logged time isn't deleted, on every path (JSON-RPC, MCP, the subtask list),
+     * not only behind the delete screen's canDelete() check. It's reported, not thrown, as
+     * delete() reports its other refusals.
+     */
+    public function test_delete_refuses_a_to_do_with_logged_time(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->delete(5));
+        $this->assertSame([], $this->deleted);
+
+        $this->assertTrue($this->buildService()->delete(5));
+        $this->assertSame([5], $this->deleted);
+    }
+
+    public function test_delete_milestone_on_a_to_do_keeps_the_logged_time_check(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->deleteMilestone(5));
+        $this->assertSame([], $this->deleted);
+    }
+
+    /**
+     * The delete screen asks canDelete() before offering the button: the same decision as
+     * delete(), with the same reason to show.
+     */
+    public function test_the_delete_screen_uses_the_same_check_as_delete(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        try {
+            $withTime->canDelete(5);
+            $this->fail('Expected the delete screen to refuse a to-do with logged time.');
+        } catch (\Exception $e) {
+            $this->assertSame('notifications.ticket_delete_has_time', $e->getMessage());
+        }
+
+        $this->assertTrue($this->buildService()->canDelete(5));
+    }
+
+    /**
+     * addSubtask() is the one way subtasks are created (form, dashboard, app via upsertSubtask(),
+     * JSON-RPC, MCP). The subtask goes in its parent's project, is assigned to the caller unless
+     * someone on the team is named, and starts in the project's NEW status.
+     */
+    public function test_add_subtask_uses_the_parent_and_checks_the_assignee(): void
+    {
+        $service = $this->buildService();
+
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Buy paint']));
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Tape the walls', 'editorId' => 2, 'storypoints' => 3]));
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Someone, later', 'editorId' => 0]));
+
+        $this->assertSame([7, 7, 7], array_column($this->adds, 'projectId'));
+        $this->assertSame([5, 5, 5], array_column($this->adds, 'dependingTicketId'));
+        $this->assertSame(['subtask', 'subtask', 'subtask'], array_column($this->adds, 'type'));
+        $this->assertSame([1, 2, 0], array_column($this->adds, 'editorId'), 'left out: the caller; 0: nobody');
+        $this->assertSame([3, 3, 3], array_column($this->adds, 'status'));
+        $this->assertSame(3, $this->adds[1]['storypoints']);
+
+        try {
+            $service->addSubtask(5, ['headline' => 'Paint', 'editorId' => 64]);
+            $this->fail('Expected the assignment to be refused.');
+        } catch (AssigneeCannotSeeProjectException $e) {
+            $this->assertSame(64, $e->userId);
+        }
+        $this->assertCount(3, $this->adds);
+
+        // The form, dashboard and app keep getting true/false from upsertSubtask().
+        $this->assertTrue($service->upsertSubtask(['headline' => 'Second coat', 'subtaskId' => 'new'], 5));
+        $this->assertFalse($service->upsertSubtask(['headline' => ' ', 'subtaskId' => 'new'], 5));
+        $this->assertCount(4, $this->adds);
+    }
+
+    public function test_add_subtask_refuses_a_missing_headline_and_malformed_assignee_ids(): void
+    {
+        $service = $this->buildService();
+
+        foreach ([['editorId' => 1], ['headline' => ''], ['headline' => 'Paint', 'editorId' => 1.5], ['headline' => 'Paint', 'editorId' => true], ['headline' => 'Paint', 'editorId' => '01']] as $values) {
+            try {
+                $service->addSubtask(5, $values);
+                $this->fail('Expected '.json_encode($values).' to be refused.');
+            } catch (ValidationException) {
+            }
+        }
+
+        $this->assertSame([], $this->adds);
+    }
+
+    /**
+     * Plain text from JSON-RPC or MCP keeps its line breaks once stored as HTML; editor HTML is
+     * stored as it came.
+     */
+    public function test_quick_add_and_patch_keep_line_breaks_of_plain_text(): void
+    {
+        $service = $this->buildService();
+
+        $service->quickAddTicket(['headline' => 'From the meeting', 'projectId' => 7, 'description' => "Agenda:\n- budget\n- hiring"]);
+        $service->quickAddTicket(['headline' => 'From the editor', 'projectId' => 7, 'description' => '<p>Already <b>HTML</b></p>']);
+        $service->patchTicket(5, ['description' => "Line one\nLine two"]);
+        $service->patchTicket(5, ['DESCRIPTION' => "Upper\ncase"]);
+
+        $this->assertSame('<p>Agenda:</p><ul><li>budget</li><li>hiring</li></ul>', preg_replace('/>\s+</', '><', $this->adds[0]['description']));
+        $this->assertSame('<p>Already <b>HTML</b></p>', $this->adds[1]['description']);
+        $this->assertSame('<p>Line one<br>Line two</p>', $this->patches[0]['description']);
+        $this->assertSame('<p>Upper<br>case</p>', $this->patches[1]['description']);
+
+        // Subtasks go through addSubtask(), which converts plain text the same way.
+        $service->addSubtask(5, ['headline' => 'Subtask from the meeting', 'description' => "Step one\nStep two"]);
+        $this->assertSame('<p>Step one<br>Step two</p>', $this->adds[2]['description']);
+    }
+
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void
     {
         $service = $this->buildService();
@@ -325,7 +442,7 @@ class AssigneeTeamCheckTest extends TestCase
      *
      * @param  array<int, int>  $storedCollaborators
      */
-    private function buildService(int $storedAssignee = 1, array $storedCollaborators = []): TicketsService
+    private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], ?TimesheetRepository $timesheets = null): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
             'getTicket' => fn ($id) => $this->make(TicketModel::class, [
@@ -354,6 +471,11 @@ class AssigneeTeamCheckTest extends TestCase
                 return true;
             },
             'removeCollaborators' => fn () => true,
+            'delticket' => function ($id) {
+                $this->deleted[] = (int) $id;
+
+                return true;
+            },
             'addCollaborators' => function ($id, $collaborators) {
                 $this->collaboratorWrites[] = $collaborators;
 
@@ -368,7 +490,7 @@ class AssigneeTeamCheckTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $this->make(TimesheetRepository::class),
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),

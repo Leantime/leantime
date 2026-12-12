@@ -29,13 +29,13 @@ final class ItemsImported implements LeantimeEvent
     /** The imports that fire this event, so the only ones that offer plugin fields (see ImportFieldsFilter). */
     public const ENTITIES = ['tickets', 'milestones'];
 
+    /** @var array<int, string> Lines for the import's Done page (see addNote()). */
+    private array $notes = [];
+
     /**
      * @param  string  $entity  tickets or milestones.
      * @param  array<int, array{id: int, isNew: bool, source: ?string, key: ?string, pluginValues: array<string, array<string, string>>, unmatched: array<string, string>}>  $items  One per saved row.
      */
-    /** @var array<int, string> Lines for the import's Done page (see addNote()). */
-    private array $notes = [];
-
     public function __construct(
         public readonly string $entity,
         public readonly array $items,

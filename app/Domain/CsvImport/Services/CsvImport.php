@@ -4,6 +4,7 @@ namespace Leantime\Domain\CsvImport\Services;
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Connector\Models\Entity;
 use Leantime\Domain\Connector\Models\Integration;
@@ -246,7 +247,8 @@ class CsvImport extends Provider implements ProviderIntegration
      * @param  UploadedFile  $file  The uploaded file.
      * @return int The id of the created integration record.
      *
-     * @throws ImportFileException When the file can't be read; the message is for the person.
+     * @throws ImportFileException When the file can't be read, or it or its record can't be saved; the
+     *                             message is for the person.
      */
     public function processUpload(UploadedFile $file): int
     {
@@ -255,20 +257,35 @@ class CsvImport extends Provider implements ProviderIntegration
         // Checked before anything changes, so a file with too many columns keeps the previous upload.
         $fields = $this->encodeFields($table->headers);
 
-        $previous = session(self::SESSION_FILE);
-        if (ImportFiles::isId($previous)) {
-            $this->importFiles->delete($previous);
-        }
+        // The new upload and its record are saved before the previous upload is removed: if
+        // saving fails, the previous one is still there for the page that shows it (another tab).
+        try {
+            $upload = $this->importFiles->store($file->getRealPath(), $table);
+        } catch (\RuntimeException $e) {
+            Log::error($e);
 
-        $upload = $this->importFiles->store($file->getRealPath(), $table);
-        session([self::SESSION_FILE => $upload]);
+            throw new ImportFileException(__('notification.import_file_not_saved'));
+        }
 
         $integration = new Integration;
         $integration->fields = $fields;
         // Which upload the record is for: see isCurrentUpload().
         $integration->meta = $upload;
 
-        return (int) $this->integrationService->create($integration);
+        $id = (int) $this->integrationService->create($integration);
+        if ($id <= 0) {
+            $this->importFiles->delete($upload);
+
+            throw new ImportFileException(__('notification.import_file_not_saved'));
+        }
+
+        $previous = session(self::SESSION_FILE);
+        session([self::SESSION_FILE => $upload]);
+        if (ImportFiles::isId($previous) && $previous !== $upload) {
+            $this->importFiles->delete($previous);
+        }
+
+        return $id;
     }
 
     /**
@@ -286,27 +303,59 @@ class CsvImport extends Provider implements ProviderIntegration
      * and the matching page would then call its columns out of date on every refresh.
      *
      * @throws ImportFileException When there is no upload, the record is for an earlier upload,
-     *                             that sheet or row can't be used, or another change to the
-     *                             same upload is still being saved.
+     *                             that sheet or row can't be used, another change to the same
+     *                             upload is still being saved, or the change can't be saved (the
+     *                             table and headings are then left as they were).
      */
     public function rereadUpload(int $integrationId, ?int $sheetIndex, ?int $headerRow): ImportTable
     {
         $id = session(self::SESSION_FILE);
-        if (! ImportFiles::isId($id) || ! is_file($this->importFiles->sourcePath($id))) {
+        if (! ImportFiles::isId($id) || ! $this->importFiles->hasSource($id)) {
             throw new ImportFileException(__('notification.import_file_gone'));
         }
         if (! $this->isCurrentUpload($integrationId)) {
             throw new ImportFileException(__('notification.import_file_replaced'));
         }
 
+        // Read and checked before the lock: an upload never changes once stored, so this needs no
+        // lock, and a large file downloaded from S3 and parsed doesn't keep another tab waiting.
+        // Only saving the table and its headings as a pair is locked.
         try {
-            return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
-                $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
-                $table->fileName = $this->importFiles->table($id)?->fileName;
-                // Checked before the table is saved, so the table and the headings stay a pair.
-                $fields = $this->encodeFields($table->headers);
-                $this->importFiles->saveTable($id, $table);
-                $this->integrationService->patch($integrationId, ['fields' => $fields]);
+            $table = $this->importFiles->withSource($id, fn (string $path) => $this->fileReader->read($path, $sheetIndex, $headerRow));
+        } catch (ImportFileException $e) {
+            // The reader's own message (that sheet or row can't be used): not "file gone",
+            // which the next catch would make of it, since it is a RuntimeException too.
+            throw $e;
+        } catch (\RuntimeException $e) {
+            // Removed (the daily cleanup) or unreadable on the file storage since the check.
+            Log::warning('Import file '.$id.' could not be read again', ['exception' => $e]);
+
+            throw new ImportFileException(__('notification.import_file_gone'));
+        }
+        // The file's own name, as the upload stored it (the reader doesn't know it).
+        $table->fileName = $this->importFiles->table($id)?->fileName;
+        $fields = $this->encodeFields($table->headers);
+
+        try {
+            return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $table, $fields): ImportTable {
+                $previousTable = $this->importFiles->table($id);
+                try {
+                    $this->importFiles->saveTable($id, $table);
+                    $patched = $this->integrationService->patch($integrationId, ['fields' => $fields]);
+                } catch (\RuntimeException|\PDOException $e) {
+                    Log::error($e);
+                    $patched = false;
+                }
+
+                // Headings that weren't saved with the table: the table goes back to the one
+                // they belong to, so the matching page doesn't call its columns out of date.
+                if (! $patched) {
+                    if ($previousTable !== null) {
+                        $this->importFiles->saveTable($id, $previousTable);
+                    }
+
+                    throw new ImportFileException(__('notification.import_file_not_saved'));
+                }
 
                 return $table;
             });

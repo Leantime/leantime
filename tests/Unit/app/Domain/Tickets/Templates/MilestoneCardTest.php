@@ -63,6 +63,15 @@ class MilestoneCardTest extends TestCase
         $this->assertStringContainsString('<p>its to-dos</p>', $html);
     }
 
+    public function test_the_percent_is_a_whole_number(): void
+    {
+        $none = $this->render('<x-tickets::milestone-progress :percentDone="0" />');
+        $this->assertStringContainsString('0% Complete', $none);
+        $this->assertStringNotContainsString('0.00%', $none);
+        $this->assertStringContainsString('33% Complete', $this->render('<x-tickets::milestone-progress :percentDone="33.333" />'));
+        $this->assertStringContainsString('67% Complete', $this->render('<x-tickets::milestone-progress :percentDone="66.7" />'));
+    }
+
     public function test_a_card_with_href_links_the_name(): void
     {
         $html = $this->render('<x-tickets::milestone-card title="Launch" href="/tickets/showKanban?milestone=7" :percentDone="40" color="1b75bb" />');
@@ -76,6 +85,12 @@ class MilestoneCardTest extends TestCase
         $html = $this->render('<x-tickets::milestone-progress :percentDone="10" color="red;}body{x:y" />');
 
         $this->assertStringNotContainsString('red;', $html);
+
+        // Only real CSS hex lengths (3, 4, 6 or 8 digits).
+        foreach (['12345', '1234567'] as $bad) {
+            $this->assertStringNotContainsString('#'.$bad, $this->render('<x-tickets::milestone-progress :percentDone="10" :color="$c" />', ['c' => $bad]));
+        }
+        $this->assertStringContainsString('#1b75bbcc', $this->render('<x-tickets::milestone-progress :percentDone="10" color="#1b75bbcc" />'));
     }
 
     public function test_the_partial_still_renders_its_progress_fragment_on_its_own(): void

@@ -7,13 +7,17 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 
 /**
  * Get all goals for a project.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetAllGoalsTool extends Tool
 {
     public function __construct(
@@ -46,7 +50,7 @@ class GetAllGoalsTool extends Tool
 
     public function description(): string
     {
-        return 'Gets all goals for a specific project.';
+        return 'Gets all goals for a specific project, each with its progress towards the target (from its start, current and target values, as on the goal board) and its linked milestones.';
     }
 
     /**
@@ -85,6 +89,7 @@ class GetAllGoalsTool extends Tool
                 'startValue' => $goal['startValue'],
                 'currentValue' => $goal['currentValue'],
                 'endValue' => $goal['endValue'],
+                'progress' => ((int) round((float) ($goal['goalProgress'] ?? 0))).'%',
                 'metricType' => $goal['metricType'],
                 'canvasId' => $goal['canvasId'],
                 'milestones' => $milestones !== [] ? Str::sanitizeForLLM(implode('; ', $milestones)) : 'None',

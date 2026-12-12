@@ -257,10 +257,10 @@
                 let source = item.hasAttribute('data-required') ? list.dataset.textMissing : '';
                 if (columns.length) {
                     state = 'done';
-                    source = (columns.length === 1 ? list.dataset.textColumn : list.dataset.textColumns).replace('%s', columns.join(', '));
+                    source = (columns.length === 1 ? list.dataset.textColumn : list.dataset.textColumns).replace(/%(?:1\$)?s/, columns.join(', '));
                 } else if (item.hasAttribute('data-picker') && chosenProject) {
                     state = 'done';
-                    source = list.dataset.textPicker.replace('%s', chosenProject);
+                    source = list.dataset.textPicker.replace(/%(?:1\$)?s/, chosenProject);
                 }
                 item.dataset.state = state;
                 item.querySelector('.lt-checklist-source').textContent = source;

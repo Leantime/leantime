@@ -259,14 +259,15 @@ class Connector
             return [];
         }
 
+        $single = array_filter($this->importedItems()->itemsByKeys($source, 'Ticket', $keys), fn (array $items) => count($items) === 1);
+        // Read for all of them at once, not one by one.
+        $stored = $single === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject(array_map(fn (array $items) => (int) $items[0]['id'], array_values($single)));
+
         $parents = [];
-        foreach ($this->importedItems()->itemsByKeys($source, 'Ticket', $keys) as $key => $items) {
-            if (count($items) !== 1) {
-                continue;
-            }
-            $ticket = $this->ticketRepository->getTicket((int) $items[0]['id']);
-            if ($ticket) {
-                $parents[(string) $key] = ['id' => (int) $items[0]['id'], 'milestone' => ($ticket->type ?? '') === 'milestone'];
+        foreach ($single as $key => $items) {
+            $id = (int) $items[0]['id'];
+            if (isset($stored[$id])) {
+                $parents[(string) $key] = ['id' => $id, 'milestone' => $stored[$id]['type'] === 'milestone'];
             }
         }
 
@@ -302,6 +303,27 @@ class Connector
         $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
         $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map('strval', array_keys($refsByKey)));
 
+        // What each earlier item is now, read for all of them at once: the review runs on every
+        // check-step request, and a re-import of 1,000 rows would otherwise read them one by one.
+        $itemIds = [];
+        foreach ($known as $items) {
+            foreach ($items as $item) {
+                $itemIds[(int) $item['id']] = true;
+            }
+        }
+        $stored = $itemIds === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject(array_keys($itemIds));
+        $userId = (int) session('userdata.id');
+        $canOpen = [];
+        // A to-do (or milestone) that still exists, in a project the person can open.
+        $updatable = function (int $id, bool $milestone) use ($stored, $userId, &$canOpen): bool {
+            if (! isset($stored[$id]) || ($stored[$id]['type'] === 'milestone') !== $milestone) {
+                return false;
+            }
+            $projectId = $stored[$id]['projectId'];
+
+            return $canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId);
+        };
+
         $found = [];
         foreach ($refsByKey as $key => $ref) {
             $ref = $ref !== null && trim($ref) !== '' ? trim($ref) : null;
@@ -312,7 +334,7 @@ class Connector
                 }
             }
             $milestone = isset($milestoneKeys[(string) $key]);
-            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $this->isTicketToUpdate($id, milestone: $milestone), ARRAY_FILTER_USE_BOTH));
+            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $updatable((int) $id, $milestone), ARRAY_FILTER_USE_BOTH));
             if (count($ids) === 1) {
                 $found[(string) $key] = $ids[0];
             }
@@ -673,6 +695,8 @@ class Connector
 
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
+        // Updates that name no project: their to-do's project, for statuses and the team check.
+        // The row's own projectId stays unset, so the to-do isn't moved.
         $this->addStoredProjects($values, $matchingIdField);
 
         // Status Field Mapping
@@ -1229,7 +1253,7 @@ class Connector
         $this->rememberSheetRows($values);
 
         // One summary per project instead of a notification per row (see BulkNotifications).
-        return (new BulkNotifications)->hold(fn () => match ($entity) {
+        return app()->make(BulkNotifications::class)->hold(fn () => match ($entity) {
             'tickets' => $this->importTickets($finalMappings, $values),
             'projects' => $this->importProjects($finalMappings, $values),
             'users' => $this->importUsers($finalMappings, $values),
@@ -1269,6 +1293,20 @@ class Connector
         }
         ksort($order);
         $idsByKey = [];
+        // The project of each item a row can link to, so a to-do is only linked to a milestone,
+        // and a subtask to a parent, in its own project: in-file items as they're saved, items
+        // an earlier import made read for all of them at once.
+        $projectByKey = [];
+        $linkedIds = [];
+        foreach ($finalValues as $row) {
+            foreach ([self::MILESTONE_ID, self::PARENT_ID] as $linkKey) {
+                if (isset($row[$linkKey]) && (int) $row[$linkKey] > 0) {
+                    $linkedIds[] = (int) $row[$linkKey];
+                }
+            }
+        }
+        $projectOfId = $linkedIds === [] ? [] : $this->ticketRepository->getProjectIdsOfTickets($linkedIds);
+        $leftOut = 0;
 
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
             $row = $finalValues[$index];
@@ -1362,12 +1400,29 @@ class Connector
             } elseif (isset($row[self::NEW_SPRINT]) && isset($sprintIds[$this->projectOf($row)][mb_strtolower((string) $row[self::NEW_SPRINT])])) {
                 $ticket['sprint'] = $sprintIds[$this->projectOf($row)][mb_strtolower((string) $row[self::NEW_SPRINT])];
             }
-            $milestoneId = isset($row[self::MILESTONE_KEY]) ? ($idsByKey[(string) $row[self::MILESTONE_KEY]] ?? null) : ($row[self::MILESTONE_ID] ?? null);
+            // Linked only within the row's own project: milestones and parents never cross projects.
+            $rowProject = $this->projectOf($row);
+            $sameProject = function (?string $key, mixed $id) use ($projectByKey, $projectOfId, $rowProject): bool {
+                $linked = $key !== null ? ($projectByKey[$key] ?? 0) : ($projectOfId[(int) $id] ?? 0);
+
+                return $rowProject > 0 && $linked === $rowProject;
+            };
+            $milestoneKey = isset($row[self::MILESTONE_KEY]) ? (string) $row[self::MILESTONE_KEY] : null;
+            $milestoneId = $milestoneKey !== null ? ($idsByKey[$milestoneKey] ?? null) : ($row[self::MILESTONE_ID] ?? null);
             if ($milestoneId !== null) {
-                $ticket['milestoneid'] = (int) $milestoneId;
+                if ($sameProject($milestoneKey, $milestoneId)) {
+                    $ticket['milestoneid'] = (int) $milestoneId;
+                } else {
+                    $leftOut++;
+                }
             }
             if ($kind === 'subtask') {
-                $parentId = isset($row[self::PARENT_KEY]) ? ($idsByKey[(string) $row[self::PARENT_KEY]] ?? null) : ($row[self::PARENT_ID] ?? null);
+                $parentKey = isset($row[self::PARENT_KEY]) ? (string) $row[self::PARENT_KEY] : null;
+                $parentId = $parentKey !== null ? ($idsByKey[$parentKey] ?? null) : ($row[self::PARENT_ID] ?? null);
+                if ($parentId !== null && ! $sameProject($parentKey, $parentId)) {
+                    $leftOut++;
+                    $parentId = null;
+                }
                 if ($parentId !== null) {
                     $ticket['dependingTicketId'] = (int) $parentId;
                 } else {
@@ -1424,6 +1479,7 @@ class Connector
                 }
                 if ($source !== null) {
                     $idsByKey[$source[1]] = $ticketId;
+                    $projectByKey[$source[1]] = $this->projectOf($row);
                 }
             }
             if ($source !== null && $ticketId > 0) {
@@ -1438,6 +1494,10 @@ class Connector
 
         $this->announceImported('milestones', $milestoneItems, $result);
         $this->announceImported('tickets', $items, $result);
+
+        if ($leftOut > 0) {
+            $result->notes[] = sprintf($this->language->__($leftOut === 1 ? 'text.import_links_left_out_one' : 'text.import_links_left_out'), $leftOut);
+        }
 
         return $result;
     }
@@ -1517,7 +1577,8 @@ class Connector
     /**
      * A milestone's start and end (an epic's): its own work start (or creation date) and due
      * date (or work end); without an end, the latest due date of the to-dos in it, else its
-     * start. Without a start, the import day.
+     * start; without a start, the earliest work start (or creation date) of the to-dos in it,
+     * else its end, else the import day.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
@@ -1609,17 +1670,27 @@ class Connector
 
         $start = $read($row, $startColumns);
         $end = $read($row, $endColumns);
-        if ($end === null) {
+        // Missing dates come from the to-dos in it: the latest due date ends it, the earliest
+        // work start (or creation date) starts it, so it spans their work instead of one day.
+        if ($start === null || $end === null) {
             $key = $this->sourceKeyOf($fields, $row);
+            $childStart = null;
+            $childEnd = null;
             foreach ($key !== '' ? $rows : [] as $child) {
                 if ((string) ($child[self::MILESTONE_KEY] ?? '') !== $key) {
                     continue;
                 }
-                $childEnd = $read($child, $endColumns);
-                if ($childEnd !== null && ($end === null || $childEnd->gt($end))) {
-                    $end = $childEnd;
+                $thisEnd = $read($child, $endColumns);
+                if ($thisEnd !== null && ($childEnd === null || $thisEnd->gt($childEnd))) {
+                    $childEnd = $thisEnd;
+                }
+                $thisStart = $read($child, $startColumns);
+                if ($thisStart !== null && ($childStart === null || $thisStart->lt($childStart))) {
+                    $childStart = $thisStart;
                 }
             }
+            $end ??= $childEnd;
+            $start ??= $childStart;
         }
         $start ??= $end ?? dtHelper()->userNow();
         $end = $end !== null && $end->gte($start) ? $end : $start;
@@ -1928,9 +1999,8 @@ class Connector
             }
 
             if ($field === self::KEEP_IN_DESCRIPTION) {
-                if (trim((string) $cell) !== '') {
-                    $values[self::KEEP_IN_DESCRIPTION][] = [(string) $finalMappings[$i], trim((string) $cell)];
-                }
+                // Empty ones too: a re-import must still know the line it added for that column.
+                $values[self::KEEP_IN_DESCRIPTION][] = [(string) $finalMappings[$i], trim((string) $cell)];
 
                 continue;
             }
@@ -2048,7 +2118,7 @@ class Connector
      * Adds the values of the columns kept in the description to the end of it, under "From the
      * import file", one line per column ("Team: Platform"). An update without a Description
      * column adds them to the stored description, and a re-import replaces the lines it added
-     * before instead of adding them twice.
+     * before instead of adding them twice, keeping what the person wrote around them.
      *
      * @param  array<string, mixed>  $ticket  A mapped row; its kept columns are removed.
      * @return array<string, mixed>
@@ -2063,11 +2133,17 @@ class Connector
 
         $heading = '<p><strong>'.e($this->language->__('text.import_kept_heading')).'</strong></p>';
         $lines = '';
+        $names = [];
         foreach ($kept as [$column, $value]) {
             // Jira names its custom fields "Custom field (Team)": the line says "Team".
             $name = preg_replace('/^custom field \((.+)\)$/i', '$1', trim((string) $column)) ?? (string) $column;
-            $lines .= '<p><strong>'.e($name).':</strong> '.e((string) $value).'</p>';
+            $names[] = preg_quote(e($name), '/');
+            // An empty cell adds no line, but its old line is still replaced below.
+            if ((string) $value !== '') {
+                $lines .= '<p><strong>'.e($name).':</strong> '.e((string) $value).'</p>';
+            }
         }
+        $block = $lines === '' ? '' : $heading.$lines;
 
         if (array_key_exists('description', $ticket)) {
             $description = (string) $ticket['description'];
@@ -2077,11 +2153,16 @@ class Connector
             $description = '';
         }
 
-        $previous = strpos($description, $heading);
-        if ($previous !== false) {
-            $description = substr($description, 0, $previous);
+        // A re-import replaces the block it added before: the heading and the lines right under
+        // it that name these columns. Anything else, before or after it, is the person's own
+        // text (or a line they changed) and stays.
+        $pattern = '/'.preg_quote($heading, '/').'(?:\s*<p><strong>(?:'.implode('|', $names).'):<\/strong>[^<]*<\/p>)*/u';
+        if (preg_match($pattern, $description, $previous, PREG_OFFSET_CAPTURE) === 1) {
+            $at = (int) $previous[0][1];
+            $ticket['description'] = substr($description, 0, $at).$block.substr($description, $at + strlen($previous[0][0]));
+        } elseif ($block !== '') {
+            $ticket['description'] = rtrim($description).$block;
         }
-        $ticket['description'] = rtrim($description).$heading.$lines;
 
         return $ticket;
     }
@@ -2399,8 +2480,9 @@ class Connector
     }
 
     /**
-     * A date in one of the export formats other tools use, as Y-m-d H:i:s in the user's timezone,
-     * or null when it is in none of them.
+     * A date in one of the export formats other tools use, as Y-m-d H:i:s in the user's timezone
+     * (Y-m-d when the value has no time, so a Work End stays a whole day), or null when it is in
+     * none of them.
      */
     public static function exportDate(string $value): ?string
     {
@@ -2413,7 +2495,8 @@ class Connector
             }
             $errors = CarbonImmutable::getLastErrors();
             if ($date instanceof CarbonImmutable && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))) {
-                return $date->format('Y-m-d H:i:s');
+                // A date without a time stays a date: "00:00:00" would read as midnight.
+                return $date->format(preg_match('/[gGhHi]/', $format) === 1 ? 'Y-m-d H:i:s' : 'Y-m-d');
             }
         }
 
@@ -2455,7 +2538,7 @@ class Connector
                     continue;
                 }
                 $name = (string) ($label['name'] ?? '');
-                if (in_array(mb_strtolower($name), $usualNames, true) || in_array(mb_strtolower($this->language->__($name)), $usualNames, true)) {
+                if (in_array(self::statusName($name), $usualNames, true) || in_array(self::statusName($this->language->__($name)), $usualNames, true)) {
                     return (int) $id;
                 }
                 $first ??= (int) $id;
@@ -2464,14 +2547,25 @@ class Connector
             return $first;
         }
 
+        $wanted = self::statusName($value);
         foreach ($labels as $id => $label) {
             $name = (string) ($label['name'] ?? '');
-            if (strcasecmp($name, $value) === 0 || strcasecmp($this->language->__($name), $value) === 0) {
+            if (self::statusName($name) === $wanted || self::statusName($this->language->__($name)) === $wanted) {
                 return (int) $id;
             }
         }
 
         return null;
+    }
+
+    /**
+     * A status name as names are compared: entities read (older names were stored escaped, so
+     * "R&D" may be "R&amp;D") and lower case in any script. Tickets::addStatusLabel() compares
+     * names the same way.
+     */
+    private static function statusName(string $name): string
+    {
+        return mb_strtolower(html_entity_decode(trim($name), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /**
@@ -2741,10 +2835,10 @@ class Connector
     }
 
     /**
-     * The project a row's to-do is in after the import: the one the row names, else, for an
+     * The project a row's to-dos are in: its own (Project column or the chosen project), or for an
      * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
      *
-     * @param  array<string, mixed>  $row
+     * @param  array<string, mixed>  $row  One row after the check step.
      */
     public function projectOf(array $row): int
     {
@@ -2754,7 +2848,7 @@ class Connector
     /**
      * Notes the project of each update row that names none (STORED_PROJECT), read for all of
      * them at once. A to-do the person can't open gets none, as before: its update is refused
-     * at import.
+     * at import. A file column of the same name is dropped first, so only this sets it.
      *
      * @param  array<int, array<string, mixed>>  $values  Rows; STORED_PROJECT is set on them.
      * @param  string  $idColumn  The column matched to Id, or ''.
@@ -2762,11 +2856,13 @@ class Connector
     private function addStoredProjects(array &$values, string $idColumn): void
     {
         $ids = [];
-        foreach ($values as $row) {
+        foreach ($values as &$row) {
+            unset($row[self::STORED_PROJECT]);
             if (! isset($row['projectId']) && $this->isUpdateRow($row, $idColumn) && $this->isWholeId($row[$idColumn])) {
                 $ids[] = (int) $row[$idColumn];
             }
         }
+        unset($row);
         if ($ids === []) {
             return;
         }

@@ -369,7 +369,7 @@ class WebhookQueueTest extends TestCase
             fn (array $entry) => $entry['listener'] instanceof \Closure
                 && realpath((new \ReflectionFunction($entry['listener']))->getFileName()) === $registerFile
         );
-        $this->assertCount(1, $cronListeners, 'Notifications/register.php schedules the webhook queue');
+        $this->assertCount(1, $cronListeners, 'Notifications/register.php schedules its jobs in one listener');
 
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);

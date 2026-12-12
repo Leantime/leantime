@@ -47,8 +47,8 @@ class FileReader
 
     /**
      * @param  int  $maxCells  Most cells a file may hold (lower in tests).
-     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to, its cells' text
-     *                                 and the stored table may take (lower in tests).
+     * @param  int  $maxUnpackedBytes  Most bytes a CSV file may hold, an Excel file may unpack to,
+     *                                 its cells' text and the stored table may take (lower in tests).
      */
     public function __construct(
         private TableBuilder $tableBuilder,
@@ -110,8 +110,16 @@ class FileReader
      */
     private function readCsv(string $path, ?int $headerRow): ImportTable
     {
-        $raw = (string) file_get_contents($path);
+        // Read at most one byte past the limit, so a file too large for the table is refused
+        // before it is held in memory and converted (UTF-16 or Latin-1 text grows when it is).
+        $raw = (string) file_get_contents($path, false, null, 0, $this->maxUnpackedBytes + 1);
+        if (strlen($raw) > $this->maxUnpackedBytes) {
+            throw $this->tooLarge();
+        }
         [$text, $encoding] = $this->toUtf8($raw);
+        if (strlen($text) > $this->maxUnpackedBytes) {
+            throw $this->tooLarge();
+        }
 
         if (trim($text) === '') {
             throw new ImportFileException($this->language->__('notification.import_file_empty'));
@@ -251,6 +259,12 @@ class FileReader
                     throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
                 }
 
+                // The 1904 date system is an XML boolean ("1" or "true"), but SimpleXLSX only reads
+                // "1": with "true" every date would be 1,462 days (four years) early.
+                if ($name === 'xl/workbook.xml') {
+                    $contents = (string) preg_replace('/\bdate1904\s*=\s*(["\'])\s*true\s*\1/i', 'date1904="1"', $contents);
+                }
+
                 $copy->addFromString($name, $contents);
             }
 
@@ -298,7 +312,52 @@ class FileReader
             return true;
         }
 
-        return stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false;
+        if (stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false) {
+            return true;
+        }
+
+        // SimpleXLSX rewrites the part before parsing it (namespaces, prefixed attributes and
+        // tags, and in sheets empty rows): text removed there can join "<!DO" and "CTYPE". So
+        // the part is checked as the parser may read it too, after each rewrite, where any "<!"
+        // but a comment or CDATA counts.
+        foreach (self::asSimpleXlsxReadsIt($xml) as $rewritten) {
+            if (preg_match('/<!(?!--|\[CDATA\[)/i', $rewritten) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * An XML part after the rewriting SimpleXLSX::getEntryXML() does before it parses it, in the
+     * same order (shuchkin/simplexlsx 1.1.x): after the namespace rewrites (every part), and
+     * after the empty-row cleanup as well (sheets only).
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function asSimpleXlsxReadsIt(string $xml): array
+    {
+        foreach ([
+            '/xmlns[^=]*="[^"]*"/i',
+            '/[a-zA-Z0-9]+:([a-zA-Z0-9]+="[^"]+")/',
+            '/<[a-zA-Z0-9]+:([^>]+)>/',
+            '/<\/[a-zA-Z0-9]+:([^>]+)>/',
+        ] as $index => $pattern) {
+            $xml = (string) preg_replace($pattern, match ($index) {
+                0 => '',
+                1 => '$1',
+                2 => '<$1>',
+                default => '</$1>',
+            }, $xml);
+        }
+        // The empty rows it removes from sheets.
+        $sheet = $xml;
+        foreach (['/<row[^>]+>\s*(<c[^\/]+\/>\s*)+<\/row>/', '/<row[^\/>]*\/>/', '/<row[^>]*><\/row>/', '/<dimension[^\/]+\/>/'] as $pattern) {
+            $sheet = (string) preg_replace($pattern, '', $sheet);
+        }
+
+        return [$xml, $sheet];
     }
 
     /**
@@ -403,14 +462,26 @@ class FileReader
         // another program may make it a date.
         $raw = trim((string) $cell->v);
         if (($type === '' || $type === 'n') && $format !== '' && is_numeric($raw)
-            && ($style > 0 || self::numberKind($format)[0] !== 'number')) {
+            && ($style > 0 || self::numberKind($format)[0] !== 'number' || self::zeroPattern($format) > 0)) {
+            // A whole number written as 123.0 or 1.23E2 (by programs other than Excel) is that
+            // whole number, so a format of zeros pads it too. Within 15 digits, where a float is exact.
+            if (self::zeroPattern($format) > 0 && preg_match('/^-?\d+$/', $raw) !== 1
+                && (float) $raw == floor((float) $raw) && abs((float) $raw) < 1e15) {
+                $raw = (string) (int) (float) $raw;
+            }
             // A whole number shown as a number keeps its digits: through a float, an id past
             // 2^53 (9007199254740993) would change.
             if (self::numberKind($format)[0] === 'number' && preg_match('/^-?\d+$/', $raw) === 1) {
-                return $raw;
+                return self::zeroPadded($raw, $format);
             }
 
             return $this->formattedNumber($xlsx, (float) $raw, $format);
+        }
+
+        // A number without a format of its own: whole numbers as written, others to Excel's 15
+        // digits (the library would turn 123456789.123456 into a float of 14).
+        if (($type === '' || $type === 'n') && is_numeric($raw)) {
+            return preg_match('/^-?\d+$/', $raw) === 1 ? $raw : self::numberText((float) $raw);
         }
 
         $value = $xlsx->value($cell);
@@ -418,7 +489,37 @@ class FileReader
             return $value ? 'TRUE' : 'FALSE';
         }
 
-        return trim((string) $value);
+        return trim(self::unescaped((string) $value));
+    }
+
+    /**
+     * Text with Excel's escapes read: _x000D_ is a carriage return, _x0009_ a tab, and so on
+     * (characters XML can't hold as they are). _x005F_ is an underscore, so "_x005F_x000D_" is
+     * the text "_x000D_". Read left to right, as Excel writes them.
+     */
+    private static function unescaped(string $text): string
+    {
+        if (! str_contains($text, '_x')) {
+            return $text;
+        }
+
+        // A character beyond the basic plane (an emoji) is two escapes, a UTF-16 surrogate pair
+        // (_xD83D__xDE00_ is 😀): read together. An escape that isn't a character stays as written.
+        return (string) preg_replace_callback(
+            '/_x(D[89AB][0-9A-F]{2})__x(D[C-F][0-9A-F]{2})_|_x([0-9A-F]{4})_/i',
+            function (array $match): string {
+                $codepoint = (int) ($match[1] !== ''
+                    ? 0x10000 + ((hexdec($match[1]) - 0xD800) << 10) + (hexdec($match[2]) - 0xDC00)
+                    : hexdec($match[3]));
+                // Half a surrogate pair is no character.
+                if ($codepoint >= 0xD800 && $codepoint <= 0xDFFF) {
+                    return $match[0];
+                }
+
+                return (string) mb_chr($codepoint, 'UTF-8');
+            },
+            $text
+        );
     }
 
     /**
@@ -450,6 +551,12 @@ class FileReader
                 return $time === 0 ? '' : sprintf('%02d:%02d:%02d', intdiv($time, 3600), intdiv($time % 3600, 60), $time % 60);
             }
 
+            // Excel counts a 29 February 1900 that never was (day 60), so its days before
+            // 1 March 1900 are one behind the calendar; day 60 itself shows as 1 March.
+            if (! $xlsx->date1904 && $days <= 60) {
+                $days++;
+            }
+
             $text = gmdate('Y-m-d H:i:s', $xlsx->unixstamp($days) + $time);
 
             // A format without a time shows a date: midnight is no time of its own.
@@ -467,7 +574,56 @@ class FileReader
             return $kind === 'duration' && $number < 0 ? '-'.$text : $text;
         }
 
-        return $number == floor($number) && abs($number) < PHP_INT_MAX ? (string) (int) $number : (string) $number;
+        return self::numberText($number);
+    }
+
+    /**
+     * A number as text: a whole number without decimals, any other to Excel's 15 significant
+     * digits, written out.
+     */
+    private static function numberText(float $number): string
+    {
+        if ($number == floor($number) && abs($number) < PHP_INT_MAX) {
+            return (string) (int) $number;
+        }
+
+        // Excel shows up to 15 significant digits; PHP's own float text stops at 14. Written out,
+        // not as 1.0E-6: 0.000001 stays a number people (and the import's number checks) read.
+        $text = sprintf('%.15G', $number);
+        if (str_contains($text, 'E') && abs($number) < 1) {
+            $decimals = min(30, 14 - (int) floor(log10(abs($number))));
+            $text = rtrim(rtrim(number_format($number, $decimals, '.', ''), '0'), '.');
+        }
+
+        return $text;
+    }
+
+    /**
+     * A whole number with the leading zeros its format shows: 123 in a "000000" cell (an id, a
+     * postcode or a phone number kept as a number) is 000123, as Excel shows it. Other formats,
+     * such as "00000-0000", keep the number as it is.
+     */
+    private static function zeroPadded(string $raw, string $format): string
+    {
+        $digits = self::zeroPattern($format);
+        if ($digits === 0) {
+            return $raw;
+        }
+
+        $negative = str_starts_with($raw, '-');
+
+        return ($negative ? '-' : '').str_pad(ltrim($raw, '-'), $digits, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * How many digits a format of only zeros shows ("000000" shows 6), or 0 for any other
+     * format. Colours, quoted text and escaped characters aren't part of it.
+     */
+    private static function zeroPattern(string $format): int
+    {
+        $pattern = explode(';', (string) preg_replace('/"[^"]*"|\\\\.|[_*].|\[[^\]]*\]/', '', $format))[0];
+
+        return preg_match('/^0+$/', $pattern) === 1 ? strlen($pattern) : 0;
     }
 
     /**

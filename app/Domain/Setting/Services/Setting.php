@@ -3,18 +3,21 @@
 namespace Leantime\Domain\Setting\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
-use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
+use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushRelay;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Tickets\Events\StatusLabelsUpdated;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -22,12 +25,13 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 /**
  * @api
  */
-class Setting
+class Setting extends BaseService
 {
-    use DispatchesEvents;
-
     /** Whether the text editor suggests emojis when people type ":". On unless stored as '0'. */
     public const SETTING_EMOJI_SUGGESTIONS = 'companysettings.editor.emojiSuggestions';
+
+    /** The client a new project goes under when none is chosen (Company settings). Not set: no client. */
+    public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
 
     private FileManagerInterface $fileManager;
 
@@ -39,7 +43,9 @@ class Setting
         public SettingRepository $settingsRepo,
         FileManagerInterface $fileManager,
         TicketRepository $ticketsRepo,
-        IdeaRepository $ideaRepo
+        IdeaRepository $ideaRepo,
+        private ProjectRepository $projectRepo,
+        private ClientRepository $clientRepo,
     ) {
         $this->fileManager = $fileManager;
         $this->ticketsRepo = $ticketsRepo;
@@ -203,7 +209,7 @@ class Setting
     public function getProjectLabel(string $module, int|string $labelKey, int $projectId): string
     {
         if ($module === 'ticketlabels') {
-            $stateLabels = $this->ticketsRepo->getStateLabels();
+            $stateLabels = $this->ticketsRepo->getStateLabels($projectId);
             if (isset($stateLabels[$labelKey]['name'])) {
                 return $stateLabels[$labelKey]['name'];
             }
@@ -226,36 +232,78 @@ class Setting
     /**
      * Persist a renamed project label for a given module/label key.
      *
-     * Fetches the source label set, updates the requested label, serializes the
+     * Fetches the project's label set, updates the requested label, serializes the
      * result, and writes it back under the project's settings key. Also handles
      * the per-module cache/session invalidation and (for idea labels) the
-     * normalization of the label array shape.
+     * normalization of the label array shape. The name is stored as plain text
+     * (tags removed); every place that shows a label escapes it.
      *
      * @param  string  $module  The label module (ticketlabels|idealabels).
-     * @param  int  $labelKey  The label key within the module's label set.
-     * @param  string  $newLabel  The new (already sanitized) label value.
+     * @param  int|string  $labelKey  The label key: a whole-number status id for ticketlabels ("2" works,
+     *                                "2.5" is refused), the canvas key for idealabels.
+     * @param  string  $newLabel  The new label name, 1 to 100 characters.
      * @param  int  $projectId  The project the labels belong to.
+     * @return bool True when a label was renamed; false for an unknown module or idea label.
+     *
+     * @throws ValidationException When the name is empty or too long, or the project has no such status (or it is Archived).
+     * @throws NotFoundException When the project doesn't exist (to-do statuses).
      *
      * @api
      */
     #[RequiresPermission(SettingPermissions::PROJECT_LABELS, projectIdParam: 'projectId')]
-    public function saveProjectLabel(string $module, int|string $labelKey, string $newLabel, int $projectId): void
+    public function saveProjectLabel(string $module, int|string $labelKey, string $newLabel, int $projectId): bool
     {
+        // MCP tools call services directly, so authorize in-body as well.
+        $this->authorize(SettingPermissions::PROJECT_LABELS, $projectId);
+
+        // Stored as plain text: every place that shows a label escapes it.
+        $newLabel = trim(strip_tags($newLabel));
+        if ($newLabel === '' || mb_strlen($newLabel) > 100) {
+            $message = 'A label needs a name of 1 to 100 characters.';
+
+            throw new ValidationException(['newLabel' => [$message]], $message);
+        }
+
         if ($module === 'ticketlabels') {
-            $currentStateLabels = $this->ticketsRepo->getStateLabels();
+            // Status ids are whole numbers: "not-a-status" must not be read as 0 (Done).
+            $statusId = filter_var($labelKey, FILTER_VALIDATE_INT);
+            if ($statusId === false) {
+                $message = "This project has no status with ID {$labelKey}. getStatusLabels lists its statuses.";
 
-            if (isset($currentStateLabels[$labelKey]) && is_array($currentStateLabels[$labelKey])) {
-                $currentStateLabels[$labelKey]['name'] = $newLabel;
-
-                $this->settingsRepo->saveSetting(
-                    'projectsettings.'.$projectId.'.ticketlabels',
-                    serialize($currentStateLabels)
-                );
-
-                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+                throw new ValidationException(['labelKey' => [$message]], $message);
             }
 
-            return;
+            if ($statusId === -1) {
+                $message = 'Archived is built in and can\'t be renamed.';
+
+                throw new ValidationException(['labelKey' => [$message]], $message);
+            }
+
+            // Admins pass the access check for any id, so make sure the project exists.
+            if ($projectId <= 0 || ! $this->projectRepo->getProject($projectId)) {
+                throw new NotFoundException("Project {$projectId} was not found.");
+            }
+
+            // The named project's statuses, not the ones of the project open in the app (#4217),
+            // read and written under the same lock as adding a status.
+            return $this->ticketsRepo->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $newLabel): bool {
+                $currentStateLabels = $this->ticketsRepo->getStateLabels($projectId, fresh: true);
+
+                if (! isset($currentStateLabels[$statusId]) || ! is_array($currentStateLabels[$statusId])) {
+                    $message = "This project has no status with ID {$statusId}. getStatusLabels lists its statuses.";
+
+                    throw new ValidationException(['labelKey' => [$message]], $message);
+                }
+
+                $currentStateLabels[$statusId]['name'] = $newLabel;
+
+                $this->ticketsRepo->saveStateLabels($projectId, $currentStateLabels);
+
+                // Same event as adding a status, for listeners that keep status lists.
+                StatusLabelsUpdated::dispatch(projectId: $projectId);
+
+                return true;
+            });
         }
 
         if ($module === 'idealabels') {
@@ -265,7 +313,7 @@ class Setting
             // above. Writing an unknown key persisted junk into the project setting, which is
             // how the board ended up permanently broken (#3685).
             if (! isset($stateLabels[$labelKey])) {
-                return;
+                return false;
             }
 
             $newStateLabels = [];
@@ -279,7 +327,11 @@ class Setting
                 'projectsettings.'.$projectId.'.idealabels',
                 serialize($newStateLabels)
             );
+
+            return true;
         }
+
+        return false;
     }
 
     /**
@@ -314,6 +366,7 @@ class Setting
             'telemetryAllowedByConfig' => (app('config')->allowTelemetry ?? true) === true,
             'messageFrequency' => '',
             'emojiSuggestions' => $this->settingsRepo->getSetting(self::SETTING_EMOJI_SUGGESTIONS) !== '0',
+            'defaultClientId' => $this->getDefaultClientId(),
         ];
 
         $mainColor = $this->settingsRepo->getSetting('companysettings.mainColor');
@@ -375,6 +428,54 @@ class Setting
     }
 
     /**
+     * The client a new project goes under when none is chosen, as set in Company settings, or 0
+     * when none is set. Projects::addProject() checks that the client still exists.
+     *
+     * @return int The client id, or 0 for none.
+     */
+    public function getDefaultClientId(): int
+    {
+        $stored = $this->settingsRepo->getSetting(self::SETTING_DEFAULT_CLIENT);
+
+        return is_string($stored) && ctype_digit($stored) ? (int) $stored : 0;
+    }
+
+    /**
+     * Clears the default client when it is the given client, so a deleted client isn't used for
+     * new projects. Called when a client is deleted.
+     *
+     * @param  int  $clientId  The client that was deleted.
+     */
+    public function forgetDefaultClient(int $clientId): void
+    {
+        if ($clientId > 0 && $this->getDefaultClientId() === $clientId) {
+            $this->settingsRepo->deleteSetting(self::SETTING_DEFAULT_CLIENT);
+        }
+    }
+
+    /**
+     * A default client id as sent by the form or a caller: 0 (or empty) for none, else the id of
+     * an existing client.
+     *
+     * @throws ValidationException When it isn't a whole number or no client has it.
+     */
+    private function defaultClientIdFromInput(mixed $value): int
+    {
+        if ($value === null || $value === '' || $value === 0 || $value === '0') {
+            return 0;
+        }
+
+        $clientId = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($clientId === false || is_bool($value) || $this->clientRepo->getClient($clientId) === false) {
+            $message = 'defaultClientId must be 0 (no default client) or the ID of an existing client.';
+
+            throw new ValidationException(['defaultClientId' => [$message]], $message);
+        }
+
+        return $clientId;
+    }
+
+    /**
      * Persist company settings from a submitted form.
      *
      * Owns the post-time persistence: look & feel (color save + legacy mainColor
@@ -386,7 +487,8 @@ class Setting
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions is sent but is not a boolean. Nothing is saved then.
+     * @throws ValidationException When emojiSuggestions is sent but is not a boolean, or defaultClientId is
+     *                             sent but isn't 0 or the id of a client. Nothing is saved then.
      * @throws \Exception When telemetry opt-out fails.
      *
      * @api
@@ -395,6 +497,10 @@ class Setting
     public function saveCompanySettings(array $params): bool
     {
         $saved = false;
+
+        // The default client for new projects: 0 or empty means none. Checked before anything is
+        // saved, so a wrong id doesn't leave the form half saved.
+        $defaultClientId = array_key_exists('defaultClientId', $params) ? $this->defaultClientIdFromInput($params['defaultClientId']) : null;
 
         // Emoji suggestions in the text editor. The switch is on by default, so it is written only
         // when sent: a caller without it (API, other forms) must not switch it off. The form posts
@@ -412,6 +518,15 @@ class Setting
             }
 
             $this->settingsRepo->saveSetting(self::SETTING_EMOJI_SUGGESTIONS, $emojiSuggestions ? '1' : '0');
+            $saved = true;
+        }
+
+        if ($defaultClientId !== null) {
+            if ($defaultClientId === 0) {
+                $this->settingsRepo->deleteSetting(self::SETTING_DEFAULT_CLIENT);
+            } else {
+                $this->settingsRepo->saveSetting(self::SETTING_DEFAULT_CLIENT, (string) $defaultClientId);
+            }
             $saved = true;
         }
 

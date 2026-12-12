@@ -46,8 +46,8 @@ class BulkAddTasksTool extends Tool
     public function description(): string
     {
         return 'Adds several tasks in one operation. Use this whenever you add more than one task, and put all of them in one call: the project team then gets one summary ("Ada added 20 open to-dos to Website Redesign") instead of a notification per task. '.
-            'Expects an array of task data where each element contains the same fields as addTicket. Required fields for each ticket: headline, projectId. Optional fields: description, editorId, userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
-            ' The assignee (editorId) must be on the project team: pick one with getUsersAssignedToProject.';
+            'Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), editorId, collaborators (array of user IDs), userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
+            ' The assignee (editorId) and collaborators must be on the project team: pick them with getUsersAssignedToProject.';
     }
 
     /**
@@ -74,7 +74,12 @@ class BulkAddTasksTool extends Tool
             $taskData = is_array($taskData) ? $taskData : [];
             $tickets[] = [
                 'headline' => $taskData['headline'] ?? '',
+                // As given: a value that isn't text is refused for this task alone (see bulkAddTickets()).
                 'description' => $taskData['description'] ?? '',
+                'tags' => $taskData['tags'] ?? '',
+                'collaborators' => $taskData['collaborators'] ?? [],
+                'priority' => $taskData['priority'] ?? null,
+                'storypoints' => $taskData['storypoints'] ?? null,
                 'projectId' => $taskData['projectId'] ?? null,
                 'editorId' => $taskData['editorId'] ?? null,
                 'userId' => $taskData['userId'] ?? null,

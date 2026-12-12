@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Repositories;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
@@ -10,9 +11,11 @@ use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Events\DispatchesEvents as EventhelperCore;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\EntityRelationshipEnum;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Events\TicketStatusUpdated;
 use Leantime\Domain\Users\Services\Users;
 
@@ -111,7 +114,7 @@ class Tickets
      *
      * @return void
      */
-    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper, private SettingRepository $settingsRepo)
     {
         $this->db = $db;
         $this->connection = $db->getConnection();
@@ -122,10 +125,15 @@ class Tickets
     /**
      * @api
      * Get Ticket Status List
+     *
+     * @param  int|null  $projectId  The project; the one open in the app when null.
+     * @param  bool  $fresh  Read the stored statuses, not the cache. Writers use this inside
+     *                       withStatusLabelsLock(): a reader outside the lock can put an older
+     *                       list back into the cache at any time.
      */
-    public function getStateLabels($projectId = null): array
+    public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
+        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
             return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
         }
 
@@ -202,6 +210,67 @@ class Tickets
         uasort($statusList, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
 
         return self::withSafeLabelClasses($statusList);
+    }
+
+    /**
+     * Stores a project's statuses, the list getStateLabels() reads, and drops the cached copy.
+     * The one place they are written: adding a status, renaming one and the settings form all
+     * come here, inside withStatusLabelsLock(). It writes through the settings repository, so the
+     * settings cache that other readers use (duplicateProject() copies statuses from it) holds the
+     * new list too, not an older one for up to an hour.
+     *
+     * @param  int  $projectId  The project.
+     * @param  array<int, array<string, mixed>>  $labels  The whole list, keyed by status id.
+     * @return bool Whether the settings repository stored it.
+     */
+    public function saveStateLabels(int $projectId, array $labels): bool
+    {
+        $saved = $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
+
+        Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+        return $saved;
+    }
+
+    /**
+     * Runs $work while holding the lock for one project's to-do statuses, so writers that change
+     * them (adding, renaming, the project settings form) can't overwrite each other's changes.
+     * Inside $work, read with getStateLabels($projectId, fresh: true): the cache can hold an
+     * older list that a reader outside the lock put back.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     *
+     * @throws ValidationException When another change to this project's statuses takes longer than a few seconds.
+     */
+    public function withStatusLabelsLock(int $projectId, callable $work): mixed
+    {
+        try {
+            return Cache::lock('projectsettings.'.$projectId.'.ticketlabels.lock', 10)->block(5, function () use ($projectId, $work) {
+                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+                return $work();
+            });
+        } catch (LockTimeoutException) {
+            $message = 'Someone is changing this project\'s statuses right now. Try again in a moment.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
+    }
+
+    /**
+     * Whether the project has its own saved status list (Project settings), rather than the
+     * default statuses. Read from the database, not the label cache.
+     *
+     * @param  int  $projectId  The project.
+     */
+    public function hasStoredStateLabels(int $projectId): bool
+    {
+        return $this->connection->table('zp_settings')
+            ->where('key', 'projectsettings.'.$projectId.'.ticketlabels')
+            ->exists();
     }
 
     /**
@@ -907,6 +976,21 @@ class Tickets
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.priority)'), $priorities);
         }
 
+        if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
+            $tags = array_values(array_filter(
+                array_map('trim', explode(',', (string) $searchCriteria['tags'])),
+                static fn ($tag) => $tag !== ''
+            ));
+            if ($tags !== []) {
+                $findTagSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
+                $query->where(function ($q) use ($tags, $findTagSql) {
+                    foreach ($tags as $tag) {
+                        $q->orWhereRaw($findTagSql, [$tag]);
+                    }
+                });
+            }
+        }
+
         if (isset($searchCriteria['term']) && $searchCriteria['term'] != '') {
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
@@ -980,9 +1064,23 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
-    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false): array|false
+    /**
+     * To-dos (and other ticket types) in projects the requestor can see, optionally narrowed to one
+     * person's (assigned or collaborating), one project and some types.
+     *
+     * @param  int|null  $requestorId  Whose project access applies. Null: the signed-in user's. Pass
+     *                                 a user id when there is no session (the scheduler); their own
+     *                                 client is used for client-shared projects.
+     * @param  array<int, int>|null  $ticketIds  Only these tickets (instead of narrowing by person).
+     */
+    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null): array|false
     {
-        $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
+        if ($ticketIds === []) {
+            return [];
+        }
+
+        $clientFromRequestor = $requestorId !== null;
+        $requestorId ??= session()->exists('userdata') ? session('userdata.id') : -1;
         $clientId = session('userdata.clientId') ?? '-1';
 
         $query = $this->connection->table('zp_tickets')
@@ -1017,16 +1115,18 @@ class Tickets
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
             ->leftJoin('zp_tickets as milestones', 'zp_tickets.milestoneid', '=', 'milestones.id')
-            ->where(function ($q) use ($requestorId, $clientId) {
+            ->where(function ($q) use ($requestorId, $clientId, $clientFromRequestor) {
                 $q->whereIn('zp_tickets.projectId', function ($subquery) use ($requestorId) {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $requestorId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
-                        $q2->where('zp_projects.psettings', 'clients')
-                            ->where('zp_projects.clientId', $clientId);
+                    ->orWhere(function ($q2) use ($clientId, $clientFromRequestor) {
+                        $q2->where('zp_projects.psettings', 'clients');
+                        $clientFromRequestor
+                            ? $q2->whereColumn('zp_projects.clientId', 'requestor.clientId')
+                            : $q2->where('zp_projects.clientId', $clientId);
                     })
                     ->orWhereIn('requestor.role', Roles::keysThatSeeAllProjects());
             });
@@ -1048,6 +1148,10 @@ class Tickets
                             ->where('zp_entity_relationship.entityB', $userId);
                     });
             });
+        }
+
+        if ($ticketIds !== null) {
+            $query->whereIn('zp_tickets.id', array_map('intval', $ticketIds));
         }
 
         if (count($types) > 0) {
@@ -1073,6 +1177,16 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
+    /**
+     * Retrieves to-dos whose scheduled work period overlaps the given UTC datetime range.
+     * Null, empty, zero and legacy pre-epoch dates are treated as unset. An unset end falls
+     * back to the start; rows without a usable start stay unscheduled.
+     *
+     * @param  CarbonImmutable  $dateFrom  The range start, expected in UTC.
+     * @param  CarbonImmutable  $dateTo  The range end, expected in UTC.
+     * @param  int|null  $userId  Optional user ID to filter the to-dos.
+     * @return array<int, array<string, mixed>>
+     */
     public function getScheduledTasks(CarbonImmutable $dateFrom, CarbonImmutable $dateTo, ?int $userId = null)
     {
         $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
@@ -1136,9 +1250,24 @@ class Tickets
             });
         }
 
-        $query->where(function ($q) use ($dateFrom, $dateTo) {
-            $q->whereBetween('zp_tickets.editFrom', [$dateFrom->formatDateTimeForDb(), $dateTo->formatDateTimeForDb()])
-                ->orWhereBetween('zp_tickets.editTo', [$dateFrom->formatDateTimeForDb(), $dateTo->formatDateTimeForDb()]);
+        $from = $dateFrom->formatDateTimeForDb();
+        $to = $dateTo->formatDateTimeForDb();
+        $unsetDateCutoff = '1970-01-01 00:00:00';
+
+        $query->where(function ($q) use ($from, $to, $unsetDateCutoff) {
+            $q->where('zp_tickets.editFrom', '>=', $unsetDateCutoff)
+                ->where('zp_tickets.editFrom', '<=', $to)
+                ->where(function ($q2) use ($from, $unsetDateCutoff) {
+                    $q2->where(function ($q3) use ($from, $unsetDateCutoff) {
+                        $q3->where('zp_tickets.editTo', '>=', $unsetDateCutoff)
+                            ->where('zp_tickets.editTo', '>=', $from);
+                    })->orWhere(function ($q3) use ($from, $unsetDateCutoff) {
+                        $q3->where(function ($q4) use ($unsetDateCutoff) {
+                            $q4->whereNull('zp_tickets.editTo')
+                                ->orWhere('zp_tickets.editTo', '<', $unsetDateCutoff);
+                        })->where('zp_tickets.editFrom', '>=', $from);
+                    });
+                });
         });
 
         $results = $query->get();
@@ -2116,6 +2245,47 @@ class Tickets
     }
 
     /**
+     * Change a to-do's tags inside a transaction that locks its row, so the list $change starts
+     * from is still the stored one when the new list is written. A tag someone adds at the same
+     * moment isn't lost.
+     *
+     * @param  int  $id  To-do id
+     * @param  int  $projectId  The project the caller was authorized for; a to-do moved out of it
+     *                          in the meantime counts as not found
+     * @param  callable(string): string  $change  Gets the stored tags (comma-separated), returns the new ones
+     * @return bool|null True when new tags were written, false when $change returned the stored
+     *                   tags, null when the to-do doesn't exist (in that project) or is a milestone,
+     *                   whose tags column holds its colour
+     */
+    public function changeTicketTags(int $id, int $projectId, callable $change): ?bool
+    {
+        return $this->connection->transaction(function () use ($id, $projectId, $change): ?bool {
+            $row = $this->connection->table('zp_tickets')
+                ->where('id', $id)
+                ->where('projectId', $projectId)
+                ->where(fn ($query) => $query->whereNull('type')->orWhere('type', '<>', 'milestone'))
+                ->lockForUpdate()
+                ->first(['tags']);
+
+            if ($row === null) {
+                return null;
+            }
+
+            $current = (string) ($row->tags ?? '');
+            $new = $change($current);
+            if ($new === $current) {
+                return false;
+            }
+
+            $this->connection->table('zp_tickets')
+                ->where('id', $id)
+                ->update(['tags' => $new, 'modified' => dtHelper()->userNow()->formatDateTimeForDb()]);
+
+            return true;
+        });
+    }
+
+    /**
      * Patch specific fields on a ticket.
      *
      * Only fields present in PATCHABLE_COLUMNS are included in the update.
@@ -2454,6 +2624,38 @@ class Tickets
     }
 
     /**
+     * Distinct ids of the tickets whose status changed within [from, to] (inclusive, UTC
+     * 'Y-m-d H:i:s') and that could count as the user's work: the user made the change, or the
+     * ticket is assigned to them. Starts from history, so it costs the same for someone with a
+     * long backlog and returns nothing for an empty week. Access-agnostic on its own: callers load
+     * the tickets through an access-scoped query before returning anything.
+     *
+     * @return array<int, int>
+     */
+    public function getTicketIdsWithStatusChangesFor(int $userId, string $fromDate, string $toDate): array
+    {
+        // Uses idx_tickethistory_userId_changeType_dateModified.
+        $changedByUser = $this->connection->table('zp_tickethistory')
+            ->select('ticketId')
+            ->where('changeType', 'status')
+            ->where('userId', $userId)
+            ->whereBetween('dateModified', [$fromDate, $toDate]);
+
+        // editorId is a varchar: compare it to a string, or MySQL skips idx_tickets_editorId.
+        $assignedToUser = $this->connection->table('zp_tickethistory')
+            ->select('zp_tickethistory.ticketId')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_tickethistory.ticketId')
+            ->where('zp_tickets.editorId', (string) $userId)
+            ->where('zp_tickethistory.changeType', 'status')
+            ->whereBetween('zp_tickethistory.dateModified', [$fromDate, $toDate]);
+
+        return $changedByUser->union($assignedToUser)
+            ->pluck('ticketId')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
      * Distinct ticket ids the given user COMMENTED on within [from, to]
      * (inclusive, 'Y-m-d'). Access-agnostic on its own — callers must constrain
      * the result to an access-scoped set (e.g. the user's accessible projects)
@@ -2475,6 +2677,25 @@ class Tickets
             ->filter() // belt-and-suspenders: drop any 0 (e.g. an empty-string id)
             ->values()
             ->all();
+    }
+
+    /**
+     * The type and project of each of the given to-dos or milestones, read in batches of 1,000.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, array{type: string, projectId: int}> Ticket id => its type and project; ids that don't exist are left out.
+     */
+    public function getTicketsTypeAndProject(array $ticketIds): array
+    {
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $tickets = [];
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
+                $tickets[(int) $row->id] = ['type' => (string) $row->type, 'projectId' => (int) $row->projectId];
+            }
+        }
+
+        return $tickets;
     }
 
     /**

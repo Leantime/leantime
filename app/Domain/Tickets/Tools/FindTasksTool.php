@@ -6,6 +6,8 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
@@ -15,7 +17,9 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
 /**
  * Search for tasks across multiple projects efficiently.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class FindTasksTool extends Tool
 {
     public function __construct(
@@ -43,7 +47,7 @@ class FindTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone; a due date set as a plain calendar day has no time or offset (example: 2026-11-30) and is due that day, so don\'t convert it. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
+        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type, tags and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone; a due date set as a plain calendar day has no time or offset (example: 2026-11-30) and is due that day, so don\'t convert it. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
     }
 
     /**
@@ -70,6 +74,8 @@ class FindTasksTool extends Tool
                 ->description('Status filter: open (not completed), done (completed), all (everything). Default is all.'),
             'statusType' => $schema->string()
                 ->description('Status type filter, comma separated: NEW, INPROGRESS, DONE, NOT_DONE. Resolved per project, e.g. INPROGRESS for everything in progress.'),
+            'tags' => $schema->string()
+                ->description('Comma-separated whole tags; matches any tag, ignoring case.'),
             'limit' => $schema->integer()
                 ->description('Maximum tasks per project (or in total when projectIds is omitted). Default 20.'),
         ];
@@ -100,6 +106,7 @@ class FindTasksTool extends Tool
             'modifiedAfter' => $arguments['modifiedAfter'] ?? $arguments['dateRangeFrom'] ?? '',
             'modifiedBefore' => $arguments['modifiedBefore'] ?? $arguments['dateRangeTo'] ?? '',
             'statusType' => $arguments['statusType'] ?? '',
+            'tags' => $arguments['tags'] ?? '',
         ];
 
         // status=open/done is resolved per project, so map it to the equivalent status type; that
@@ -148,9 +155,12 @@ class FindTasksTool extends Tool
             $response .= "## {$projectName} (Project ID: {$projectId})\n";
             $response .= '**Found '.count($tickets)." tasks**\n\n";
 
+            // One label read per project, so each status shows by name.
+            $statusLabels = $this->ticketsService->getStatusLabels((int) $projectId);
+
             foreach ($tickets as $ticket) {
                 $ticketModel = new TicketModel($ticket);
-                $formatter = new TicketFormatter($ticketModel);
+                $formatter = new TicketFormatter($ticketModel, statusLabels: $statusLabels);
                 $response .= $formatter->format()."\n\n";
             }
 

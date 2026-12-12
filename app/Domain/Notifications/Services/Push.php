@@ -422,7 +422,8 @@ class Push
             'type' => $notification->action,
             'threadId' => $taskId !== '' ? 'ticket-'.$taskId : '',
             'url' => $url,
-            'category' => self::categoryFor($module),
+            // About no single to-do (a batch summary): no task buttons, which would have no target.
+            'category' => $module === 'tickets' && $taskId === '' ? self::CATEGORY_NONE : self::categoryFor($module),
             'tier' => self::TIER_QUIET,
         ];
 

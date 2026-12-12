@@ -174,6 +174,53 @@ class CsvImportTest extends TestCase
         $this->assertSame($before, $service->getFields(), 'and so is the table they belong to');
     }
 
+    public function test_an_upload_whose_record_cant_be_saved_keeps_the_previous_upload(): void
+    {
+        $results = [1, false];
+        $service = $this->makeService($this->make(Integrations::class, ['create' => function () use (&$results) {
+            return array_shift($results);
+        }]));
+        $service->processUpload($this->makeCsvUpload("Title\nOne\n"));
+        $previous = session(CsvImport::SESSION_FILE);
+
+        try {
+            $service->processUpload($this->makeCsvUpload("Title\nTwo\n"));
+            $this->fail('expected the upload to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_not_saved'), $e->getMessage());
+        }
+
+        $this->assertSame($previous, session(CsvImport::SESSION_FILE), 'the session still names the previous upload');
+        $this->assertSame(['One'], array_column($service->geValues(), 'Title'), 'and its files are still there');
+    }
+
+    public function test_a_heading_row_whose_headings_cant_be_saved_leaves_the_table_as_it_was(): void
+    {
+        $records = [];
+        $service = $this->makeService($this->make(Integrations::class, [
+            'create' => function (object|array $object) use (&$records) {
+                $records[1] = $object;
+
+                return 1;
+            },
+            'get' => function (int $id) use (&$records) {
+                return $records[$id] ?? false;
+            },
+            'patch' => fn (int $id, array $params) => false,
+        ]));
+        $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
+        $before = $service->getFields();
+
+        try {
+            $service->rereadUpload($id, null, 2);
+            $this->fail('expected the change to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertSame(__('notification.import_file_not_saved'), $e->getMessage());
+        }
+
+        $this->assertSame($before, $service->getFields(), 'the table is the one the stored headings belong to');
+    }
+
     /**
      * Integrations that keep created records in memory, so get() returns what create() stored.
      *
@@ -279,12 +326,30 @@ class CsvImportTest extends TestCase
     {
         $patched = [];
         $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
-        $service = new class($this->recordingIntegrations($patched), new FileReader(new TableBuilder($language), $language), new ImportFiles) extends CsvImport
+        $reads = 0;
+        $reader = new class(new TableBuilder($language), $language) extends FileReader
+        {
+            /** @var \Closure|null */
+            public $onRead = null;
+
+            public function read(string $path, ?int $sheetIndex = null, ?int $headerRow = null): \Leantime\Domain\CsvImport\Models\ImportTable
+            {
+                if ($this->onRead !== null) {
+                    ($this->onRead)();
+                }
+
+                return parent::read($path, $sheetIndex, $headerRow);
+            }
+        };
+        $service = new class($this->recordingIntegrations($patched), $reader, new ImportFiles) extends CsvImport
         {
             protected const TABLE_LOCK_WAIT = 0;
         };
         $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
         $before = $service->tableVersion();
+        $reader->onRead = function () use (&$reads) {
+            $reads++;
+        };
 
         // Another tab is saving a change to this upload: the table and its headings are saved
         // together, so this change says so instead of mixing its table with the other's headings.
@@ -301,6 +366,7 @@ class CsvImportTest extends TestCase
 
         $this->assertSame([], $patched, 'the headings are unchanged');
         $this->assertSame($before, $service->tableVersion(), 'the table is unchanged');
+        $this->assertSame(1, $reads, 'the file was read without waiting: only the save waits');
 
         $service->rereadUpload($id, null, 2);
         $this->assertSame([[$id, ['fields' => '["Title","Owner"]']]], $patched, 'once the other change is saved, this one goes through');

@@ -36,6 +36,8 @@ class PermissionServiceProvider extends ServiceProvider
     {
         $this->registerPermissionGate();
         $this->injectBaseServiceDependencies();
+        // Service methods called by an entry point (JSON-RPC, MCP) check their own permission.
+        GuardedServices::install($this->app);
         $this->forgetRolesBetweenQueuedJobs();
     }
 

@@ -20,7 +20,6 @@ Built with ADHD, dyslexia and autism in mind. 🧠<br />
 [![Docker Hub Badge](https://img.shields.io/docker/pulls/leantime/leantime?style=flat-square)](https://hub.docker.com/r/leantime/leantime)
 ![Github Downloads](https://img.shields.io/github/downloads/leantime/leantime/total)
 [![Discord Badge](https://img.shields.io/discord/990001288026677318?label=Discord&style=flat-square)](https://discord.gg/4zMzJtAq9z)
-[![Crowdin](https://badges.crowdin.net/leantime/localized.svg)](https://crowdin.com/project/leantime)
 ![GitHub Sponsors](https://img.shields.io/github/sponsors/leantime)
 <br />
 
@@ -38,7 +37,7 @@ Built with ADHD, dyslexia and autism in mind. 🧠<br />
 | Sprint Management                                                    | SWOT Analysis canvas                         | File Storage via S3 or local filesystem | LDAP, OIDC integration                          |
 | Timetracking & timesheets                                            | Risk Analysis                                | Screen & webcam recording               | Extendable via plugins and API                  |
 |                                                                      | ... and more                                 | Comments/discussions on everything      | Integrates with Slack, Mattermost, Discord      |
-|                                                                      | ... and more                                 |     | Available in over 20 languages                  |     
+|                                                                      | ... and more                                 |     | Available in over 40 languages                  |     
 *yes, all of these features are included in the OSS version
 <br /><br />
 ### 📸 Screenshots ###
@@ -278,14 +277,14 @@ If you have an idea about new features please reach out to us on Discord. This i
 
 ### 🌏 Translations
 
-Language files and translations are stored in `app/Language/* `. Once updates please create a Pull Request. 
+Leantime's translations are in `app/Language/`, one file per language. To fix or improve a translation, edit your language's file and open a pull request. See [Translate Leantime](https://docs.leantime.io/development/translations/) for the steps.
 
 ### 👥 Community Support
 
 * Documentation [https://docs.leantime.io](https://docs.leantime.io)
 * Community Chat [Discord](https://discord.gg/4zMzJtAq9z)
 * File a bug report [https://github.com/Leantime/leantime/issues/new](https://github.com/Leantime/leantime/issues/new)
-* Translations [https://crowdin.com/project/leantime](https://crowdin.com/project/leantime)
+* Translations [https://docs.leantime.io/development/translations/](https://docs.leantime.io/development/translations/)
 <br /><br />
 ## ⚖️ LICENSE Exceptions
 

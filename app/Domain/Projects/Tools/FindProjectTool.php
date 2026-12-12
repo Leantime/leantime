@@ -7,13 +7,17 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Searches for projects by name.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class FindProjectTool extends Tool
 {
     public function __construct(
@@ -54,6 +58,10 @@ class FindProjectTool extends Tool
     {
         $arguments = $request->all();
 
+        if (! isset($arguments['term']) || ! is_string($arguments['term'])) {
+            return Response::error('The term argument is required and must be a string.');
+        }
+
         $term = $arguments['term'];
         $projects = $this->projectService->findProject($term);
 
@@ -70,7 +78,7 @@ class FindProjectTool extends Tool
                 'type' => $project['type'],
                 'state' => $project['state'],
             ];
-            $response .= Str::toMarkdown($result)."\n";
+            $response .= Str::toMarkdown($result)."\n\n";
         }
 
         return Response::text($response);

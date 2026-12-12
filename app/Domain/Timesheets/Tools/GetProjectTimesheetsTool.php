@@ -6,6 +6,8 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Auth\Models\Roles;
@@ -16,7 +18,9 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 /**
  * Get timesheet entries for an entire project.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetProjectTimesheetsTool extends Tool
 {
     public function __construct(
@@ -156,7 +160,7 @@ class GetProjectTimesheetsTool extends Tool
         $response .= "\n### Hours by Type\n";
         foreach ($kindTotals as $kindKey => $hours) {
             $kindLabel = $this->timesheetsService->getLoggableHourTypes()[$kindKey] ?? $kindKey;
-            $response .= '- **'.$kindLabel.'**: '.number_format($hours, 2)." hours\n";
+            $response .= '- **'.__($kindLabel).'**: '.number_format($hours, 2)." hours\n";
         }
 
         return Response::text($response);

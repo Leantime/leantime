@@ -29,6 +29,7 @@ namespace Illuminate\Support;
  * @method static string sanitizeFilename(string $filename, bool $beautify = true)
  * @method static string sanitizeForLLM(string $value, bool $removeNewlines = false)
  * @method static string toMarkdown(mixed $data, int $headerLevel = 2)
+ * @method static string textToHtml(?string $text)
  */
 class Str {}
 

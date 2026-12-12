@@ -16,6 +16,7 @@ use Leantime\Core\Events\DispatchesEvents as EventhelperCore;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 class Projects implements StoresProjectModules
@@ -106,6 +107,7 @@ class Projects implements StoresProjectModules
                 ->select('moduleId', 'status', 'date')
                 ->where('module', 'project')
                 ->whereIn('moduleId', $projectIds)
+                ->where(fn ($query) => CommentKind::excludeFrom($query, 'status'))
                 ->orderByDesc('date')
                 ->get();
 
@@ -180,6 +182,7 @@ class Projects implements StoresProjectModules
                 ->select('moduleId', 'status', 'date')
                 ->where('module', 'project')
                 ->whereIn('moduleId', $projectIds)
+                ->where(fn ($query) => CommentKind::excludeFrom($query, 'status'))
                 ->orderByDesc('date')
                 ->get();
 
@@ -232,6 +235,26 @@ class Projects implements StoresProjectModules
         }
 
         return $people;
+    }
+
+    /**
+     * The assignee of many tasks or milestones at once, as stored, read in batches.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, int> Ticket id => assignee id (0 when unassigned); tickets that don't exist are left out.
+     */
+    public function getTicketsAssignees(array $ticketIds): array
+    {
+        $assignees = [];
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
+                $assignees[(int) $row->id] = (int) ($row->editorId ?? 0);
+            }
+        }
+
+        return $assignees;
     }
 
     /**
@@ -969,16 +992,20 @@ class Projects implements StoresProjectModules
             $endDate = $values['end'];
         }
 
+        // A field that is sent is saved as sent, NULL included (Projects::editProject() fills the
+        // fields not sent from the stored project); a missing one keeps the old empty default.
+        $field = fn (string $key): mixed => array_key_exists($key, $values) ? $values[$key] : '';
+
         $this->connection->table('zp_projects')
             ->where('id', $id)
             ->update([
                 'name' => $values['name'],
-                'details' => $values['details'] ?? '',
-                'clientId' => $values['clientId'] ?? '',
-                'state' => $values['state'] ?? '',
-                'hourBudget' => $values['hourBudget'] ?? '',
-                'dollarBudget' => $values['dollarBudget'] ?? '',
-                'psettings' => $values['psettings'] ?? '',
+                'details' => $field('details'),
+                'clientId' => $field('clientId'),
+                'state' => $field('state'),
+                'hourBudget' => $field('hourBudget'),
+                'dollarBudget' => $field('dollarBudget'),
+                'psettings' => $field('psettings'),
                 'type' => $values['type'] ?? 'project',
                 'parent' => $values['parent'] ?? null,
                 'start' => $startDate,

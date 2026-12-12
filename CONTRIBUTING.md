@@ -10,7 +10,7 @@ We use `master` as our primary development branch. All changes should be made th
 2. Create feature branches using the format: `feature/your-feature-name`
 3. For bug fixes use: `fix/bug-description`
 4. For documentation updates use: `docs/what-you-documented`
-5. For translations use Crowdin instead of direct pull requests
+5. For translations, edit the language file and open a pull request (see [Translations](#translations))
 
 ## We Develop with GitHub
 We use GitHub to host code, track issues and feature requests, and accept pull requests. Pull requests are the best way to propose changes.
@@ -41,8 +41,11 @@ We use CLA assistant to manage signatures. You will be asked to sign the CLA wit
 We use GitHub issues to track public bugs. Report a bug by [opening a new issue](https://github.com/Leantime/leantime/issues); it's that easy!
 
 ## Translations
-We use Crowdin to manage our translations. Please update translations in [this project](https://crowdin.com/project/leantime)
-At this point we will stop accepting pull requests into the language files directly as this is causing issues with the Crowdin sync process. 
+Translations are in `app/Language/`, one file per language, like `de-DE.ini`. `en-US.ini` is the source: every other file translates its strings.
+
+To fix or improve a translation, edit your language's file and open a pull request. Change only the text inside the quotes, and keep placeholders like `%s` and any HTML tags. Many strings were machine translated, so corrections from native speakers are very welcome.
+
+See [Translate Leantime](https://docs.leantime.io/development/translations/) for the steps.
 
 ## Write bug reports with detail, background, and sample code
 [This is an example](http://stackoverflow.com/q/12488905/180626) of a bug report, and we have modeled the issue templates after that. Here's [another example from Craig Hockenberry](http://www.openradar.me/11905408), an app developer whom I greatly respect.

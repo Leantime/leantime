@@ -65,4 +65,49 @@ class BoardColumnHeaderTest extends TestCase
         $this->assertStringNotContainsString('class="count"', $html);
         $this->assertStringNotContainsString('title-border-', $html);
     }
+
+    public function test_a_focusable_column_wraps_its_title_in_a_toggle_and_names_its_key(): void
+    {
+        $html = $this->render('<x-global::elements.board-column-header statusClass="label-info" column="3" focusable>New</x-global::elements.board-column-header>');
+
+        $this->assertStringContainsString('data-lt-column="3"', $html);
+        // The toggle, by what it is and does, not by its attribute order.
+        $toggle = $this->element($html, 'lt-column-focus');
+        $this->assertNotNull($toggle, 'the title is wrapped in the toggle');
+        $this->assertSame('button', $toggle->getAttribute('role'));
+        $this->assertSame('0', $toggle->getAttribute('tabindex'));
+        $this->assertSame('false', $toggle->getAttribute('aria-pressed'));
+        $this->assertNotSame('', $toggle->getAttribute('data-tippy-content'), 'a tooltip says what it does');
+        $this->assertStringStartsWith('New', trim($toggle->textContent));
+        $hint = (new \DOMXPath($toggle->ownerDocument))->query('.//*[contains(concat(" ", normalize-space(@class), " "), " sr-only ")]', $toggle)->item(0);
+        $this->assertNotNull($hint, 'screen readers hear what it does too, inside the toggle, not only in the tooltip');
+        $this->assertStringNotContainsString('lt-column-focused', $html);
+
+        $focused = $this->render('<x-global::elements.board-column-header column="2026-12-07" focusable focused>Mon</x-global::elements.board-column-header>');
+        $this->assertStringContainsString('lt-column-focused', $focused);
+        $this->assertStringContainsString('aria-pressed="true"', $focused);
+    }
+
+    public function test_focus_needs_both_a_column_key_and_focusable(): void
+    {
+        $withoutKey = $this->render('<x-global::elements.board-column-header focusable>New</x-global::elements.board-column-header>');
+        $withoutFlag = $this->render('<x-global::elements.board-column-header column="3">New</x-global::elements.board-column-header>');
+
+        foreach ([$withoutKey, $withoutFlag] as $html) {
+            $this->assertStringNotContainsString('lt-column-focus', $html);
+            $this->assertStringNotContainsString('data-lt-column', $html);
+        }
+    }
+
+    /**
+     * The first element with the given class, or null.
+     */
+    private function element(string $html, string $class): ?\DOMElement
+    {
+        $doc = new \DOMDocument;
+        @$doc->loadHTML('<?xml encoding="utf-8"?>'.$html, LIBXML_NOERROR);
+        $node = (new \DOMXPath($doc))->query('//*[contains(concat(" ", normalize-space(@class), " "), " '.$class.' ")]')->item(0);
+
+        return $node instanceof \DOMElement ? $node : null;
+    }
 }

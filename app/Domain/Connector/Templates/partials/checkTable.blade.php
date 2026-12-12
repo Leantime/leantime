@@ -54,9 +54,19 @@
 @endif
 
 @if ($review['hiddenRows'] > 0)
+    {{-- With problems, at most 200 rows that need a fix are shown (ReviewTable::PROBLEM_ROWS_SHOWN). --}}
+    @php($hiddenProblems = $review['hiddenProblemRows'] ?? 0)
+    @php($hiddenFine = $review['hiddenRows'] - $hiddenProblems)
     <p class="lt-cell-note">
-        {{ $needsFix
-            ? sprintf(__($review['hiddenRows'] === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), $review['hiddenRows'])
-            : sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
+        @if (! $needsFix)
+            {{ sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
+        @else
+            @if ($hiddenProblems > 0)
+                {{ sprintf(__($hiddenProblems === 1 ? 'text.import_check_hidden_problems_one' : 'text.import_check_hidden_problems'), number_format($hiddenProblems)) }}
+            @endif
+            @if ($hiddenFine > 0)
+                {{ sprintf(__($hiddenFine === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), number_format($hiddenFine)) }}
+            @endif
+        @endif
     </p>
 @endif

@@ -2,7 +2,6 @@
 
 namespace Leantime\Domain\Notifications\Services;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment;
@@ -10,6 +9,7 @@ use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
 use Leantime\Core\Support\NameSanitizer;
+use Leantime\Core\Support\UserLocales;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
@@ -59,6 +59,7 @@ class AssignmentNotifier
         private TrustedAppUrl $trustedAppUrl,
         private Environment $config,
         private PermissionService $permissions,
+        private ?UserLocales $locales = null,
     ) {}
 
     public function notify(TicketAssigned $event): void
@@ -127,6 +128,8 @@ class AssignmentNotifier
                     'line' => sprintf($this->language->__('notification.push_assigned_body'), $actorName),
                     'detail' => $this->dueText($ticket->dateToFinish, $event->assigneeId),
                     'url' => $emailUrl,
+                    'actor' => $actorName,
+                    'actorId' => $actorId,
                 ]
             );
         }
@@ -158,7 +161,98 @@ class AssignmentNotifier
             // then skips the assignee's phone: this push already says it.
             Push::markAssigned($event->assigneeId, $event->ticketId);
         } catch (\Throwable $e) {
-            Log::warning('Assignment push failed: '.$e->getMessage());
+            Log::error('Assignment push failed ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+        }
+    }
+
+    /**
+     * Tells one person they were given several to-dos at once (an import, or a batch an
+     * assistant added): "Ada added you to 12 imported to-dos in Website Redesign". One inbox
+     * notification, one email and one push for the batch, instead of "assigned to you" per
+     * to-do, with the same rules: the person must be active, able to open the project and see
+     * its to-dos, and their email and push switches apply. Someone who can open the project
+     * without being on its team is told to ask for a place on it, so they get its updates.
+     *
+     * @param  int  $assigneeId  The person the to-dos were assigned to.
+     * @param  int  $projectId  The project of the to-dos.
+     * @param  array<int, int>  $ticketIds  The to-dos.
+     * @param  string  $actorName  Who imported or added them, without markup.
+     * @param  string  $projectName  The project's name, without markup.
+     * @param  bool  $imported  True for an import, false for a batch an assistant added.
+     * @param  string  $batchId  The batch, so two equal batches in one second are two emails.
+     */
+    public function notifyBatch(int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true, string $batchId = ''): void
+    {
+        $count = count(array_unique($ticketIds));
+        $actorId = (int) session('userdata.id');
+        if ($count === 0 || $assigneeId === $actorId || $projectId <= 0) {
+            return;
+        }
+
+        $assignee = $this->userRepository->getUser($assigneeId);
+        if ($assignee === false || strtolower((string) ($assignee['status'] ?? '')) !== 'a') {
+            return;
+        }
+        if (! $this->projectRepository->isUserAssignedToProject($assigneeId, $projectId) || ! $this->canViewTodos($assignee, $assigneeId, $projectId)) {
+            return;
+        }
+
+        $prefix = $imported ? 'email_notifications.import_assigned' : 'email_notifications.bulk_added_assigned';
+        $message = sprintf($this->language->__($count === 1 ? $prefix.'_one' : $prefix), $actorName, $count, $projectName);
+        // The email's subject is what happened; the way onto the team is in its text.
+        $subject = $message;
+        if (! $this->projectRepository->isUserMemberOfProject($assigneeId, $projectId)) {
+            $message .= ' '.sprintf($this->language->__('email_notifications.import_assigned_not_on_team'), $projectName, $actorName);
+        }
+
+        // The link is emailed and pushed: point it at the trusted app URL, not the request host.
+        $url = $this->trustedAppUrl->rebase(BASE_URL.'/projects/changeCurrentProject/'.$projectId);
+
+        // Inbox, always. About several to-dos, so no single one.
+        $this->notificationService->addNotifications([[
+            'userId' => $assigneeId,
+            'read' => '0',
+            'type' => self::TYPE,
+            'module' => 'tickets',
+            'moduleId' => null,
+            'message' => $message,
+            'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
+            'url' => $url,
+            'authorId' => $actorId,
+        ]]);
+
+        // Email, through the digest queue, when the person kept email on.
+        if ((int) ($assignee['notifications'] ?? 0) !== 0) {
+            $emailUrl = MailerCore::notificationEmailUrl($url, 'tickets');
+            $this->queueRepository->queueMessageToUsers(
+                [$assigneeId],
+                htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').' <a href="'.$emailUrl.'">'.$this->language->__('text.click_here').'</a>',
+                $subject,
+                $projectId,
+                'tickets',
+                null,
+                null,
+                $batchId !== '' ? 'assigned:'.$batchId : null
+            );
+        }
+
+        // Push, when the person kept push on. A push outage never breaks the inbox or email above.
+        if (! $this->pushEnabled($assigneeId)) {
+            return;
+        }
+        try {
+            $this->push->send([$assigneeId], $projectName !== '' ? $projectName : 'Leantime', $message, [
+                'module' => 'tickets',
+                'projectId' => (string) $projectId,
+                'type' => self::TYPE,
+                'url' => $url,
+                'tier' => Push::TIER_DIRECT,
+                // About several to-dos: no task buttons, which would have no single target.
+                'category' => Push::CATEGORY_NONE,
+            ]);
+        } catch (\Throwable $e) {
+            // Only the class and code: a provider's message can carry tokens or payload text.
+            Log::error('Batch assignment push failed ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
         }
     }
 
@@ -215,9 +309,10 @@ class AssignmentNotifier
     /**
      * "Due <date>" for the assignee, or '' when there is no due date.
      *
-     * The stored UTC value shown in the assignee's timezone, the same day the assignee sees
-     * on the web (which converts every due date the same way). Format and language are the
-     * assignee's settings, with the same fallbacks DateTimeHelper uses for the session user.
+     * Exactly what the web shows the assignee (Format::date → formatDateForUser): the stored UTC
+     * value in the assignee's timezone, language and date format. A midnight value is not treated
+     * as a calendar-only date, because a timed deadline can land on UTC midnight too (17:00 in Los
+     * Angeles) and the web makes no such distinction either.
      */
     private function dueText(mixed $dateToFinish, int $assigneeId): string
     {
@@ -225,35 +320,8 @@ class AssignmentNotifier
             return '';
         }
 
-        $keys = [
-            'timezone' => 'usersettings.'.$assigneeId.'.timezone',
-            'date_format' => 'usersettings.'.$assigneeId.'.date_format',
-            'language' => 'usersettings.'.$assigneeId.'.language',
-        ];
-        $settings = $this->settingsRepository->getSettingsForKeys(array_values($keys));
-        $setting = static fn (string $name): ?string => is_string($settings[$keys[$name]] ?? null) && $settings[$keys[$name]] !== '' ? $settings[$keys[$name]] : null;
-
-        $timezone = $setting('timezone') ?? (string) $this->config->defaultTimezone;
-        $languageCode = $setting('language') ?? (string) $this->config->language;
-        // Letters, digits and hyphens only (it names a file below); any number of subtags, so
-        // de-DE-inf keeps its own format.
-        if (preg_match('/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/', $languageCode) !== 1) {
-            $languageCode = 'en-US';
-        }
-        // Not Language::__('language.dateformat'): that returns the SESSION user's format when
-        // one is set, i.e. the assigner's. The assignee's own language file decides instead.
-        $format = $setting('date_format') ?? $this->defaultDateFormat($languageCode);
-        $locale = str_replace('-', '_', $languageCode);
-
         try {
-            // Exactly what the web shows for this user (Format::date → formatDateForUser):
-            // the stored UTC value in the assignee's timezone. A midnight value is not treated
-            // as a calendar-only date, because a timed deadline can land on UTC midnight too
-            // (17:00 in Los Angeles) and the web makes no such distinction either.
-            $formatted = CarbonImmutable::parse($dateToFinish, 'UTC')
-                ->setTimezone($timezone)
-                ->locale($locale)
-                ->translatedFormat($format);
+            $formatted = dtHelper()->parseDbDateTime($dateToFinish)->formatDateForUser($this->locales()->forUser($assigneeId));
         } catch (\Throwable) {
             return '';
         }
@@ -261,35 +329,9 @@ class AssignmentNotifier
         return sprintf($this->language->__('notification.push_due'), $formatted);
     }
 
-    /** @var array<string, string> language code → its ini date format, per request */
-    private static array $iniDateFormats = [];
-
-    /**
-     * The `language.dateformat` of a language's ini files (custom/Language overriding
-     * app/Language), falling back to en-US and then to ISO. Reads the files directly so no
-     * session setting can get in between; Language::__() would.
-     */
-    private function defaultDateFormat(string $languageCode): string
+    /** The assignee's date settings, not the signed-in assigner's. */
+    private function locales(): UserLocales
     {
-        if (isset(self::$iniDateFormats[$languageCode])) {
-            return self::$iniDateFormats[$languageCode];
-        }
-
-        $format = '';
-        foreach ([APP_ROOT.'/app/Language/', APP_ROOT.'/custom/Language/'] as $folder) {
-            $file = $folder.$languageCode.'.ini';
-            if (! is_file($file)) {
-                continue;
-            }
-            $ini = @parse_ini_file($file, false, INI_SCANNER_RAW);
-            if (is_array($ini) && ! empty($ini['language.dateformat'])) {
-                $format = (string) $ini['language.dateformat'];
-            }
-        }
-        if ($format === '' && $languageCode !== 'en-US') {
-            $format = $this->defaultDateFormat('en-US');
-        }
-
-        return self::$iniDateFormats[$languageCode] = $format !== '' ? $format : 'Y-m-d';
+        return $this->locales ??= new UserLocales($this->settingsRepository, $this->config);
     }
 }

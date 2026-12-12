@@ -70,7 +70,9 @@ class ImportDates
      */
     private function refuseRolledOver(string $value): void
     {
-        if (! empty(CarbonImmutable::getLastErrors()['warnings'] ?? [])) {
+        // false when the last parse had nothing to report.
+        $errors = CarbonImmutable::getLastErrors() ?: [];
+        if (! empty($errors['warnings'] ?? [])) {
             throw new \InvalidArgumentException('Not a real date: '.$value);
         }
     }

@@ -131,9 +131,11 @@ class NotificationsServiceTest extends TestCase
     public function test_a_batch_mention_is_one_notice_for_active_people_about_no_single_to_do(): void
     {
         $added = [];
+        $calls = 0;
         $mailed = [];
         $repository = $this->make(NotificationRepository::class, [
-            'addNotifications' => function (array $notifications) use (&$added) {
+            'addNotifications' => function (array $notifications) use (&$added, &$calls) {
+                $calls++;
                 array_push($added, ...$notifications);
 
                 return true;
@@ -163,16 +165,18 @@ class NotificationsServiceTest extends TestCase
         $service->notifyBatchMention(9, 'Ada mentioned you in 1 imported to-do in Website.', 'http://localhost/projects/changeCurrentProject/9', 1, 9, [24]);
 
         $this->assertCount(4, $added, 'only active people: the notice and a record per to-do');
+        $this->assertSame(1, $calls, 'the notice and its records are saved together, in one transaction');
         $this->assertSame([8, 'mention', 'tickets', null, '0'], [$added[0]['userId'], $added[0]['type'], $added[0]['module'], $added[0]['moduleId'], $added[0]['read']]);
         $this->assertSame('Ada mentioned you in 3 imported to-dos in Website.', $added[0]['message']);
         $records = array_slice($added, 1);
         $this->assertSame([21, 22, 23], array_column($records, 'moduleId'), 'the next import or edit finds these');
         $this->assertSame([NotificationRepository::MENTION_RECORD], array_values(array_unique(array_column($records, 'type'))));
+        $this->assertSame([''], array_values(array_unique(array_column($records, 'message'))), 'records are markers; only the notice carries the message');
         $this->assertSame(['1'], array_values(array_unique(array_column($records, 'read'))), 'read from the start: not news');
         $this->assertSame([['eve@example.com']], $mailed, 'one email for the batch');
     }
 
-    public function test_a_mention_record_is_looked_up_only_when_there_is_no_mention_notification(): void
+    public function test_mention_records_are_looked_up_once_for_everyone_tagged(): void
     {
         $recordLookups = 0;
         $added = [];
@@ -197,7 +201,7 @@ class NotificationsServiceTest extends TestCase
         $content = '<a data-tagged-user-id="8">@Eve</a> <a data-tagged-user-id="9">@Ben</a>';
         $service->processMentions($content, 'tickets', 21, 1, 'http://localhost/#/tickets/showTicket/21');
 
-        $this->assertSame(1, $recordLookups, 'Eve already has a mention notification, so only Ben is looked up');
+        $this->assertSame(1, $recordLookups, 'one query for both tagged people, not one each');
         $this->assertSame([], $added, 'neither is told again');
     }
 }

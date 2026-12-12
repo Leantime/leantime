@@ -12,8 +12,6 @@ use Leantime\Core\Support\NameSanitizer;
 use Leantime\Domain\Notifications\Events\PushDeviceRegistered;
 use Leantime\Domain\Notifications\Events\UserMentioned;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationRepository;
-use Leantime\Domain\Reminders\Services\ReminderNotifier;
-use Leantime\Domain\Reminders\Services\ReminderSettings;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
@@ -44,8 +42,8 @@ class Notifications
     }
 
     /**
-     * The bell's list: the person's notifications, newest first, with today's morning summary
-     * pinned on top. Not exposed via JSON-RPC: it accepts an arbitrary $userId.
+     * The bell's list: the person's notifications, newest first, with today's summary (morning
+     * or weekly) pinned on top. Not exposed via JSON-RPC: it accepts an arbitrary $userId.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -55,8 +53,9 @@ class Notifications
     }
 
     /**
-     * Marks today's morning summary with pinned = true and every other row with pinned = false.
-     * "Today" is the person's own day: the summary written at or after their local midnight. Its
+     * Marks today's summary with pinned = true and every other row with pinned = false: the newest
+     * morning or weekly summary written at or after the person's local midnight (on a day with
+     * both, the later one). Its
      * read state is untouched, so reading it clears the unread highlight but not the pin; from
      * the next local midnight it sorts by date like any other row.
      *
@@ -70,7 +69,7 @@ class Notifications
     {
         $timezone = app()->make(ReminderSettings::class)->forUser($userId)['timezone'];
         $sinceUtc = ($nowUtc ?? CarbonImmutable::now('UTC'))->setTimezone($timezone)->startOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
-        $today = $this->notificationsRepo->newestOfTypeSince($userId, ReminderNotifier::TYPE_SUMMARY, $sinceUtc);
+        $today = $this->notificationsRepo->newestOfTypesSince($userId, [ReminderNotifier::TYPE_SUMMARY, ReminderNotifier::TYPE_WEEKLY], $sinceUtc);
         $pinnedId = $today === null ? null : (int) $today['id'];
 
         $rows = array_map(fn (array $row) => ['pinned' => $pinnedId !== null && (int) ($row['id'] ?? 0) === $pinnedId] + $row, $rows);
@@ -417,7 +416,9 @@ class Notifications
         // The url is emailed: point it at the trusted app URL, not the request host.
         $url = app()->make(TrustedAppUrl::class)->rebase($url);
 
-        $this->addNotifications([[
+        // The notice and its records go in together (one transaction), so a notice is never
+        // saved without the records that keep a later import or edit from telling them again.
+        $rows = [[
             'userId' => $userId,
             'read' => '0',
             'type' => 'mention',
@@ -428,26 +429,24 @@ class Notifications
             'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
             'url' => $url,
             'authorId' => $authorId,
-        ]]);
+        ]];
 
         // One record per to-do, read and out of the inbox: what the ordinary mention check finds.
-        $records = [];
         foreach (array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)) as $itemId) {
-            $records[] = [
+            $rows[] = [
                 'userId' => $userId,
                 'read' => '1',
                 'type' => NotificationRepository::MENTION_RECORD,
                 'module' => 'tickets',
                 'moduleId' => $itemId,
-                'message' => $message,
+                // A marker only: the batch notice itself carries the message.
+                'message' => '',
                 'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
                 'url' => $url,
                 'authorId' => $authorId,
             ];
         }
-        if ($records !== []) {
-            $this->addNotifications($records);
-        }
+        $this->addNotifications($rows);
 
         if (! empty($user['username'])) {
             $mailer = app()->make(MailerCore::class);
@@ -512,6 +511,18 @@ class Notifications
 
         $authorName = htmlspecialchars(NameSanitizer::clean($author['firstname'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
+        // Batch notices that already covered this item, for every tagged person in one query.
+        $taggedIds = [];
+        for ($i = 0; $i < $links->count(); $i++) {
+            $tagged = $links->item($i)->getAttribute('data-tagged-user-id');
+            if ($tagged !== '' && is_numeric($tagged)) {
+                $taggedIds[] = (int) $tagged;
+            }
+        }
+        $recorded = $taggedIds !== [] && $moduleId > 0
+            ? $this->notificationsRepo->mentionedItems($module, array_values(array_unique($taggedIds)), [$moduleId])
+            : [];
+
         for ($i = 0; $i < $links->count(); $i++) {
             $taggedUser = $links->item($i)->getAttribute('data-tagged-user-id');
 
@@ -527,10 +538,9 @@ class Notifications
 
                 $alreadyNotified = $userMentions !== false && count($userMentions) > 0;
 
-                // Or a batch notice covered this item (a mention record). Only looked up when
-                // there is no notification, so saving an item with old mentions costs one query.
-                if (! $alreadyNotified && (int) $moduleId > 0) {
-                    $alreadyNotified = in_array((int) $moduleId, $this->notificationsRepo->mentionedItems($module, [(int) $taggedUser], [(int) $moduleId])[(int) $taggedUser] ?? [], true);
+                // Or a batch notice covered this item (a mention record).
+                if (! $alreadyNotified) {
+                    $alreadyNotified = in_array($moduleId, $recorded[(int) $taggedUser] ?? [], true);
                 }
 
                 if (! $alreadyNotified) {
