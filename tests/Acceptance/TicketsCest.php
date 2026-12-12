@@ -4,6 +4,7 @@ namespace Acceptance;
 
 use Codeception\Attribute\Depends;
 use Codeception\Attribute\Group;
+use PHPUnit\Framework\Assert;
 use Tests\Support\AcceptanceTester;
 use Tests\Support\Page\Acceptance\Login;
 
@@ -47,6 +48,106 @@ class TicketsCest
             'description like' => '%<p>Test Description</p>%',
             'tags' => 'test-tag',
         ]);
+    }
+
+    #[Group('ticket')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function reminderMenuOnFirstKanbanColumnIsClickable(AcceptanceTester $I)
+    {
+        $I->wantTo('Pick a reminder from a card in the first Kanban column');
+
+        $projectId = $I->grabFromDatabase('zp_projects', 'id', []);
+        $userId = $I->grabFromDatabase('zp_user', 'id', ['username' => 'test@leantime.io']);
+        $ticketId = (int) $I->haveInDatabase('zp_tickets', [
+            'headline' => 'First column reminder test',
+            'type' => 'task',
+            'projectId' => $projectId,
+            'userId' => $userId,
+            'editorId' => $userId,
+            'status' => 3,
+            'date' => '2026-10-01 00:00:00',
+            'dateToFinish' => '2027-01-15 00:00:00',
+        ]);
+
+        $I->resizeWindow(1280, 800);
+        $I->amOnPage('/tickets/showKanban');
+        $I->waitForElementVisible('#ticket_'.$ticketId.' .ticketDropDown', 60);
+        $I->click('#ticket_'.$ticketId.' .ticketDropDown');
+        $I->waitForElementVisible('#ticket_'.$ticketId.' .lt-reminder-top', 30);
+
+        // Drilling into the choices is not the blocked click: scripted clicks save successfully
+        // even when the rendered choices sit under the left sidebar. The hit test below checks
+        // what a real click near the choice's left edge would hit.
+        $I->executeJS('document.querySelector(\'#ticket_'.$ticketId.' .lt-reminder-top\').click();');
+        $I->waitForElementVisible('#ticket_'.$ticketId.' .lt-reminder-panel:not([hidden]) [role="radio"]', 30);
+
+        $hitTest = $I->executeJS(<<<'JS'
+            var ticket = document.querySelector('.kanbanBoard .ticketBox .lt-reminder-panel:not([hidden])')
+                ? document.querySelector('.kanbanBoard .ticketBox .lt-reminder-panel:not([hidden])').closest('.ticketBox')
+                : null;
+            var choice = ticket && ticket.querySelector('.lt-reminder-panel:not([hidden]) [role="radio"]');
+            if (!choice) {
+                return { hitInside: false, reason: 'no visible reminder choice' };
+            }
+            var rect = choice.getBoundingClientRect();
+            var hit = document.elementFromPoint(rect.left + 8, rect.top + rect.height / 2);
+            var menu = choice.closest('.dropdown-menu');
+            var sidebar = document.querySelector('.leftpanel');
+            return {
+                hitInside: hit === choice || choice.contains(hit),
+                hit: hit ? hit.tagName + '.' + hit.className : 'none',
+                choice: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+                menu: menu ? { left: menu.getBoundingClientRect().left, right: menu.getBoundingClientRect().right } : null,
+                sidebar: sidebar ? { left: sidebar.getBoundingClientRect().left, right: sidebar.getBoundingClientRect().right } : null
+            };
+        JS);
+
+        Assert::assertTrue($hitTest['hitInside'], 'The reminder choice is covered by another element: '.json_encode($hitTest));
+
+        $clampTest = $I->executeJS(<<<'JS'
+            var wrapper = document.createElement('div');
+            wrapper.className = 'dropdown open';
+            wrapper.setAttribute('data-lt-dropdown-float', '');
+            var toggle = document.createElement('a');
+            toggle.setAttribute('data-toggle', 'dropdown');
+            toggle.style.cssText = 'position:fixed;left:300px;top:20px;width:20px;height:20px;';
+            var menu = document.createElement('ul');
+            menu.className = 'dropdown-menu';
+            menu.style.width = '1100px';
+            wrapper.appendChild(toggle);
+            wrapper.appendChild(menu);
+            document.body.appendChild(wrapper);
+            leantime.menus.place(wrapper);
+            var rect = menu.getBoundingClientRect();
+            var result = { left: rect.left, right: rect.right, viewport: window.innerWidth };
+            wrapper.remove();
+            return result;
+        JS);
+
+        Assert::assertLessThanOrEqual($clampTest['viewport'], $clampTest['right'], 'A wide menu is clipped by the viewport: '.json_encode($clampTest));
+
+        $I->resizeWindow(375, 800);
+        $narrowClampTest = $I->executeJS(<<<'JS'
+            var wrapper = document.createElement('div');
+            wrapper.className = 'dropdown open';
+            wrapper.setAttribute('data-lt-dropdown-float', '');
+            var toggle = document.createElement('a');
+            toggle.setAttribute('data-toggle', 'dropdown');
+            toggle.style.cssText = 'position:fixed;left:300px;top:20px;width:20px;height:20px;';
+            var menu = document.createElement('ul');
+            menu.className = 'dropdown-menu';
+            menu.style.width = '400px';
+            wrapper.appendChild(toggle);
+            wrapper.appendChild(menu);
+            document.body.appendChild(wrapper);
+            leantime.menus.place(wrapper);
+            var rect = menu.getBoundingClientRect();
+            var result = { left: rect.left, right: rect.right, viewport: window.innerWidth };
+            wrapper.remove();
+            return result;
+        JS);
+
+        Assert::assertGreaterThanOrEqual(0, $narrowClampTest['left'], 'A menu wider than the viewport is hidden at its left edge: '.json_encode($narrowClampTest));
     }
 
     #[Group('ticket')]
