@@ -226,6 +226,36 @@ ol.lt-list {
     min-height: 20px;
 }
 
+/* A badge next to the title ("Card validation  Sub-task") sits on the 20px title line. */
+.lt-list-item-title .lt-badge {
+    margin-left: 6px;
+    vertical-align: top;
+}
+
+/* Phones: a trailing control (a select, a button) moves under the text, lined up with it, so the
+   title keeps the row's width instead of wrapping word by word. Badges and numbers stay on the right. */
+@media (max-width: 575px) {
+    .lt-list-item:has(> .lt-list-item-trail :is(select, button, .btn)) {
+        flex-wrap: wrap;
+    }
+
+    .lt-list-item:has(> .lt-list-item-trail :is(select, button, .btn)) > .lt-list-item-main {
+        flex-basis: 0;
+    }
+
+    .lt-list-item:has(> .lt-list-item-trail :is(select, button, .btn)) > .lt-list-item-trail {
+        flex-basis: 100%;
+    }
+
+    .lt-list-item:has(> .lt-list-item-lead):has(> .lt-list-item-trail :is(select, button, .btn)) > .lt-list-item-trail {
+        padding-left: 30px;
+    }
+
+    .lt-list-item-trail select {
+        width: 100%;
+    }
+}
+
 /* elements.avatar — round profile picture; .lt-avatar-stack overlaps a row of them.
    The doubled class beats the legacy `.maincontent .dropdown img` (23px, border, padding). */
 body img.lt-avatar.lt-avatar {

@@ -1,0 +1,336 @@
+<?php
+
+namespace Unit\app\Domain\Connector\Services;
+
+use Leantime\Domain\Connector\Exceptions\ImportStepException;
+use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
+use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportPreview;
+use Leantime\Domain\Connector\Services\ImportReview;
+use Leantime\Domain\Connector\Services\ImportSteps;
+use Leantime\Domain\Connector\Services\Integrations;
+use Leantime\Domain\Connector\Services\ReviewFixes;
+use Leantime\Domain\CsvImport\Models\ImportTable;
+use Leantime\Domain\CsvImport\Services\Presets;
+use Leantime\Domain\Projects\Services\Projects;
+use Unit\TestCase;
+
+/**
+ * The import steps refuse pages built for another upload, entity or table, and say which step
+ * to start again from.
+ */
+class ImportStepsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    /** @var array<string, mixed> What the check step handed ReviewFixes::fromRequest(). */
+    private array $fixRequest = [];
+
+    /**
+     * @param  array<string, mixed>  $integrations  Methods of the Integrations stub.
+     * @param  array<string, mixed>  $projects  Methods of the Projects stub.
+     */
+    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []]): ImportSteps
+    {
+        return new ImportSteps(
+            $this->make(Integrations::class, $integrations + [
+                'resolveImportEntity' => 'tickets',
+                'resolveProviderFields' => ['Title', 'Owner'],
+                'getAvailableEntities' => ['tickets' => ['name' => 'To-Dos']],
+                'getEntityFields' => [],
+                'getCachedImportToken' => 'token',
+            ]),
+            $this->make(Connector::class, [
+                'getEntityGuide' => [],
+                'getFieldMappings' => [],
+            ]),
+            $this->make(Projects::class, $projects + ['getAllProjects' => []]),
+            $this->make(ReviewFixes::class, ['fromRequest' => function (array $params) {
+                $this->fixRequest = $params;
+
+                return [];
+            }]),
+            $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
+            $this->make(ImportReview::class, ['review' => [
+                'flags' => [],
+                'problems' => ['general' => [], 'cells' => [], 'fixable' => []],
+                'table' => [],
+                'fixChoices' => $fixChoices,
+                'importedBefore' => [],
+                'importedBeforeMilestones' => [],
+                'beforeChoice' => '',
+                'structure' => ['epics' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'newSprints' => []],
+                'undecided' => false,
+            ]]),
+            $this->make(ImportPreview::class, ['build' => ['todos' => [], 'todoCount' => 0, 'subtaskCount' => 0, 'milestones' => [], 'sprints' => []]]),
+        );
+    }
+
+    /**
+     * A provider with one upload ('upload-1') and one table.
+     */
+    private function provider(bool $currentUpload = true, ?ImportTable $table = null): object
+    {
+        $table ??= new ImportTable('csv', ['Title', 'Owner'], [['Title' => '', 'Owner' => 'Ann'], ['Title' => 'Second', 'Owner' => 'Bo']]);
+
+        return new FakeImportProvider($currentUpload, $table);
+    }
+
+    private function integration(int $id = 7): IntegrationModel
+    {
+        $integration = new IntegrationModel;
+        $integration->id = $id;
+
+        return $integration;
+    }
+
+    /**
+     * Runs a step and returns the exception it threw.
+     */
+    private function refusal(callable $step): ImportStepException
+    {
+        try {
+            $step();
+        } catch (ImportStepException $e) {
+            return $e;
+        }
+        $this->fail('The step went on instead of starting again.');
+    }
+
+    public function test_the_matching_step_shows_an_example_per_column_and_the_projects_by_name(): void
+    {
+        $page = $this->steps(projects: ['getAllProjects' => [['id' => 2, 'name' => 'beta'], ['id' => 1, 'name' => 'Alpha']]])
+            ->matchingStep([], $this->provider(), $this->integration());
+
+        $this->assertSame(['Title' => 'Second', 'Owner' => 'Ann'], $page['examples'], 'the first filled value of each column');
+        $this->assertSame(['Alpha', 'beta'], array_column($page['importProjects'], 'name'));
+        $this->assertSame('To-Dos', $page['entityName']);
+        $this->assertSame(['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner'], $page['importContext']);
+    }
+
+    public function test_a_matching_page_for_headings_the_table_no_longer_has_gets_a_fingerprint_no_table_has(): void
+    {
+        $page = $this->steps(['resolveProviderFields' => ['Old heading']])->matchingStep([], $this->provider(), $this->integration());
+
+        $this->assertSame('stale', $page['importContext']['importTable']);
+    }
+
+    public function test_a_replaced_file_starts_again_from_the_upload(): void
+    {
+        $e = $this->refusal(fn () => $this->steps()->matchingStep([], $this->provider(currentUpload: false), $this->integration()));
+
+        $this->assertSame('notification.import_file_replaced', $e->notificationKey);
+        $this->assertSame('connect', $e->restartStep);
+    }
+
+    public function test_no_entity_starts_again_with_the_same_integration(): void
+    {
+        $e = $this->refusal(fn () => $this->steps(['resolveImportEntity' => null])->matchingStep([], $this->provider(), $this->integration(9)));
+
+        $this->assertSame('notification.import_entity_not_set', $e->notificationKey);
+        $this->assertSame(9, $e->integrationId);
+    }
+
+    public function test_a_page_from_another_upload_checks_nothing(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $e = $this->refusal(fn () => $this->steps()->checkStep(['importUpload' => 'upload-0'], $this->provider(), $this->integration()));
+
+        $this->assertSame('notification.import_changed_in_other_tab', $e->notificationKey);
+    }
+
+    public function test_a_page_for_another_heading_row_goes_back_to_the_matching(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $e = $this->refusal(fn () => $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Other'], $this->provider(), $this->integration(5)));
+
+        $this->assertSame('notification.import_table_changed', $e->notificationKey);
+        $this->assertSame('fields', $e->restartStep);
+        $this->assertSame(5, $e->integrationId);
+    }
+
+    public function test_a_current_page_is_checked_and_keeps_only_the_matching_fields(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $page = $this->steps()->checkStep(
+            ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline', 'undoFix' => 'x', 'fixes' => []],
+            $this->provider(),
+            $this->integration()
+        );
+
+        // With Leantime's own answers for epics, new sprints and rows imported before, which "Ready" says and Customize changes.
+        $this->assertSame(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline', 'importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update'], $page['matchParams']);
+        $this->assertSame('ready', $page['checkView']);
+        $this->assertSame('token', $page['importToken']);
+    }
+
+    public function test_a_file_that_is_gone_starts_again_from_the_upload(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $gone = new FakeImportProvider(true, null);
+
+        $e = $this->refusal(fn () => $this->steps()->checkStep([], $gone, $this->integration()));
+
+        $this->assertSame('notification.import_file_gone', $e->notificationKey);
+    }
+
+    public function test_nothing_to_import_starts_again_from_the_upload(): void
+    {
+        $e = $this->refusal(fn () => $this->steps(['claimCachedImportPayload' => ['values' => [], 'fields' => [], 'entity' => 'tickets']])->importStep('used-token'));
+
+        $this->assertSame('notification.import_nothing_to_import', $e->notificationKey);
+        $this->assertSame('connect', $e->restartStep);
+    }
+
+    public function test_questions_come_one_kind_at_a_time_in_order_and_optional_fills_wait_for_customize(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $choice = fn (string $kind, string $from, bool $optional = false) => ['key' => md5($kind.$from), 'kind' => $kind, 'from' => $from, 'optional' => $optional, 'skip' => null];
+
+        $page = $this->steps(fixChoices: ['open' => [
+            $choice('effort', '4'),
+            $choice('person', '', true),
+            $choice('status', 'Waiting'),
+            $choice('person', 'Zed Nobody'),
+        ], 'applied' => []])->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertSame('question', $page['checkView']);
+        $this->assertSame(['person', 'status', 'effort'], array_keys($page['questions']), 'people first, then statuses, then effort');
+        $this->assertSame(['Zed Nobody'], array_column($page['questions']['person'], 'from'), 'filling empty cells is not a question');
+        $this->assertNull($page['preview'], 'no preview while questions are open');
+    }
+
+    public function test_back_asks_the_question_before_again(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $key = str_repeat('a', 32);
+
+        $page = $this->steps()->checkStep([
+            'importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner',
+            'asked' => ['person' => $key, 'status' => str_repeat('b', 32), 'bogus' => 'x'],
+            'fixes' => [$key => ['column' => 'Owner', 'from' => 'Zed', 'to' => 'ben@example.com']],
+            'choose' => [str_repeat('c', 32) => ['column' => 'Points', 'from' => '4', 'to' => '5']],
+            'backTo' => 'status',
+        ], $this->provider(), $this->integration());
+
+        $this->assertSame(['person' => [$key]], $page['asked'], 'the status answers are asked again; an unknown kind is dropped');
+        $this->assertArrayNotHasKey('choose', $this->fixRequest, 'what was picked on the screen Back left isn\'t saved');
+    }
+
+    public function test_answers_on_a_question_still_open_are_all_asked_again_by_back(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $zed = md5('personZed');
+        $amy = md5('personAmy');
+        $waiting = md5('statusWaiting');
+        $base = ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'];
+        $applied = fn (string $key, string $kind, string $from) => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false];
+        $open = fn (string $key, string $kind, string $from) => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false, 'skip' => null];
+
+        // People: Amy → Carol is taken, Zed → Ben is refused, so the question stays open.
+        $page = $this->steps(fixChoices: ['open' => [$open($zed, 'person', 'Zed')], 'applied' => [$applied($amy, 'person', 'Amy')]])->checkStep(
+            $base + ['questionKind' => 'person', 'choose' => [$zed => ['to' => 'ben'], $amy => ['to' => 'carol']]], $this->provider(), $this->integration());
+        $this->assertSame([], $page['asked']);
+        $this->assertSame(['person' => [$amy]], $page['answering']);
+
+        // Zed → Dan: people are done, both answers count as that question's.
+        $page = $this->steps(fixChoices: ['open' => [$open($waiting, 'status', 'Waiting')], 'applied' => [$applied($amy, 'person', 'Amy'), $applied($zed, 'person', 'Zed')]])->checkStep(
+            $base + ['questionKind' => 'person', 'answering' => ['person' => $amy], 'choose' => [$zed => ['to' => 'dan']]], $this->provider(), $this->integration());
+        $this->assertSame(['person' => [$amy, $zed]], $page['asked']);
+        $this->assertSame([], $page['answering']);
+
+        // Back from the status question asks Zed and Amy again, not only Zed.
+        $this->steps()->checkStep($base + [
+            'asked' => ['person' => $amy.','.$zed],
+            'fixes' => [$amy => ['column' => 'Owner', 'from' => 'Amy', 'to' => 'carol'], $zed => ['column' => 'Owner', 'from' => 'Zed', 'to' => 'dan']],
+            'backTo' => 'person',
+        ], $this->provider(), $this->integration());
+        $this->assertSame([], $this->fixRequest['fixes'] ?? [], 'both people answers are asked again');
+    }
+
+    public function test_choices_changed_under_customize_are_not_counted_as_questions_asked(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $priority = md5('priorityHighest');
+        $fix = ['key' => $priority, 'kind' => 'priority', 'from' => 'Highest', 'optional' => false];
+
+        // Customize sends every choice made, a preset's translations included.
+        $page = $this->steps(fixChoices: ['open' => [], 'applied' => [$fix]])->checkStep(
+            ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'choose' => [$priority => ['to' => '']]],
+            $this->provider(), $this->integration());
+
+        $this->assertSame([], $page['asked'], 'no question was asked about it');
+    }
+
+    public function test_a_question_that_opens_again_is_asked_in_its_place_with_its_answers_kept(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $project = md5('projectWebsite');
+        $amy = md5('personAmy');
+        $zed = md5('personZed');
+        $waiting = md5('statusWaiting');
+
+        // A project changed under Customize: Zed's person can't open it, so People opens again.
+        $page = $this->steps(fixChoices: [
+            'open' => [['key' => $zed, 'kind' => 'person', 'from' => 'Zed', 'optional' => false, 'skip' => null]],
+            'applied' => [['key' => $amy, 'kind' => 'person', 'from' => 'Amy', 'optional' => false]],
+        ])->checkStep([
+            'importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner',
+            'asked' => ['project' => $project, 'person' => $amy.','.$zed, 'status' => $waiting],
+        ], $this->provider(), $this->integration());
+
+        $this->assertSame(['project' => [$project], 'status' => [$waiting]], $page['asked'], 'People no longer counts as answered');
+        $this->assertSame(['person' => [$amy, $zed]], $page['answering'], 'its answers wait, and Back from the next question asks them all again');
+        $this->assertSame([2, 'project'], [$page['questionNumber'], $page['previousQuestion']], 'Question 2 of 3, and Back goes to the project question');
+    }
+
+    public function test_customize_stays_open_even_with_nothing_to_ask(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $page = $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'checkView' => 'customize'], $this->provider(), $this->integration());
+
+        $this->assertSame('customize', $page['checkView']);
+    }
+}
+
+/**
+ * A provider with one upload ('upload-1') and the given table (null: the file is gone).
+ */
+class FakeImportProvider
+{
+    public function __construct(private bool $currentUpload, private ?ImportTable $table) {}
+
+    public function isCurrentUpload(int $integrationId): bool
+    {
+        return $this->currentUpload;
+    }
+
+    public function currentUploadId(): ?string
+    {
+        return 'upload-1';
+    }
+
+    public function currentTable(): ?ImportTable
+    {
+        return $this->table;
+    }
+
+    public function tableVersion(?ImportTable $table = null): ?string
+    {
+        $table ??= $this->table;
+
+        return $table === null ? null : 'v-'.implode(',', $table->headers);
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    public function geValues(): array
+    {
+        return $this->table->rows ?? [];
+    }
+}

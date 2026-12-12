@@ -1,0 +1,523 @@
+<?php
+
+namespace Leantime\Domain\Connector\Services;
+
+use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Language;
+use Leantime\Domain\Connector\Models\ImportResult;
+use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
+use Leantime\Domain\CsvImport\Services\Presets;
+
+/**
+ * The check step of an import, for the import pages and for the MCP import tools alike: reads
+ * the rows with the person's matching and choices, says what needs a fix, and imports the rows
+ * once nothing does.
+ *
+ * What it adds to Connector::parseValues():
+ * - the person's choices ("Change several rows at once") applied to the rows;
+ * - a recognised tool's time columns read as hours (Jira's estimates are in seconds);
+ * - rows a former import of the same tool's file made to-dos from: they update those to-dos or
+ *   come in as new ones, as the person chooses; until they choose, nothing can be imported;
+ * - the tool's key column (Jira's Issue key) passed along, so the import remembers it;
+ * - the tool's structure (see structure()): Jira's epics as milestones, as the person chooses,
+ *   with the work that belongs to them inside; sub-tasks as subtasks of their to-do; and sprints
+ *   by name, new ones created as the person chooses.
+ */
+class ImportReview extends BaseService
+{
+    /** Most rows one review may take. */
+    public const MAX_ROWS = 5000;
+
+    public function __construct(
+        private Connector $connector,
+        private Presets $presets,
+        private ReviewFixes $reviewFixes,
+        private ReviewTable $reviewTable,
+        private Integrations $integrations,
+        private Language $language,
+    ) {}
+
+    /**
+     * The value translations of the tool a file comes from, as choices the person can undo:
+     * Jira's "To Do" becomes a new status, "Highest" Critical.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
+     * @return array<string, array{column: string, from: string, to: string}> Keyed by ReviewFixes::fixKey().
+     */
+    public function presetChoices(?array $preset, array $fields, array $values): array
+    {
+        $choices = [];
+        foreach ($preset !== null ? $this->presets->valueChoices($preset, $fields, $values) : [] as $choice) {
+            $choices[ReviewFixes::fixKey($choice['column'], $choice['from'])] = $choice;
+        }
+
+        return $choices;
+    }
+
+    /**
+     * The tool a file comes from, recognised by its headings, or null.
+     *
+     * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
+     * @return array<string, mixed>|null
+     */
+    public function recognise(array $values, string $entity): ?array
+    {
+        return $this->presets->recognise($this->headings($values), $entity);
+    }
+
+    /**
+     * Reviews the rows.
+     *
+     * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  string  $entity  What the rows are (tickets, milestones, …).
+     * @param  int|null  $projectId  The project for rows that name none.
+     * @param  array<string, array{column: string, from: string, to: string}>  $fixes  The person's choices.
+     * @param  string  $beforeChoice  For rows imported before: "update", "new", or "" (not chosen yet).
+     * @param  array<string, string>  $choices  The file's structure: "epics" => "milestones" or "todos", "newSprints" => "create" or "leave" ("" or missing: not chosen yet).
+     * @param  bool  $keepForImport  Store rows that pass for the import page's import step. An assistant's tool imports from "reviewedValues" in the same request instead, so it keeps nothing.
+     * @return array{
+     *     entity: string,
+     *     values: array<int|string, array<string, mixed>>,
+     *     fields: array<int, array{sourceField: string, leantimeField: string}>,
+     *     parseFields: array<int, array{sourceField: string, leantimeField: string}>,
+     *     flags: array<int, string>,
+     *     problems: array{cells: array<int, array<string, array<int, string>>>, general: array<int, string>, fixable: array<string, mixed>},
+     *     fixes: array<string, array{column: string, from: string, to: string}>,
+     *     fixChoices: array{open: array<int, array<string, mixed>>, applied: array<int, array<string, mixed>>},
+     *     table: array<string, mixed>,
+     *     preset: array<string, mixed>|null,
+     *     importedBefore: array<string, int>,
+     *     importedBeforeMilestones: int,
+     *     beforeChoice: string,
+     *     undecided: bool,
+     *     reviewedValues: array<int|string, array<string, mixed>>,
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
+     * }
+     */
+    public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
+    {
+        $epicChoice = in_array($choices['epics'] ?? '', ['milestones', 'todos'], true) ? (string) $choices['epics'] : '';
+        $sprintChoice = in_array($choices['newSprints'] ?? '', ['create', 'leave'], true) ? (string) $choices['newSprints'] : '';
+        $headings = $this->headings($values);
+        $recognised = $this->presets->recognise($headings, $entity);
+        $beforeChoice = in_array($beforeChoice, ['update', 'new'], true) ? $beforeChoice : '';
+
+        // Only the step below says which to-do a row updates: a column of that name from a file
+        // or from rows an assistant passed is dropped.
+        foreach ($values as &$row) {
+            foreach (Connector::REVIEW_KEYS as $reviewKey) {
+                unset($row[$reviewKey]);
+            }
+        }
+        unset($row);
+
+        // Rows a former import of this tool's file made to-dos from. Not when the file's own Id
+        // column is matched: that already says which to-dos to update.
+        $keyColumn = $entity === 'tickets' ? $this->presets->keyColumn($recognised, $headings) : null;
+        $refColumn = $keyColumn !== null ? $this->presets->refColumn($recognised, $headings) : null;
+        $idMatched = in_array('id', array_column($fields, 'leantimeField'), true);
+        // Epics, sub-tasks and what they belong to (the person chooses what epics become). First:
+        // an epic updates the milestone an earlier import made of it, not a to-do.
+        $structure = $this->structure($recognised, $fields, $values, $keyColumn, $refColumn, $entity, $epicChoice);
+        $importedBefore = [];
+        $milestoneKeys = [];
+        if ($keyColumn !== null && ! $idMatched) {
+            $refsByKey = [];
+            foreach ($values as $row) {
+                $key = trim((string) ($row[$keyColumn] ?? ''));
+                $refsByKey[$key] = $refColumn !== null ? trim((string) ($row[$refColumn] ?? '')) : null;
+                if (($row[Connector::ROW_KIND] ?? '') === 'milestone') {
+                    $milestoneKeys[] = $key;
+                }
+            }
+            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], $refsByKey, $milestoneKeys);
+        }
+        if ($importedBefore !== [] && $beforeChoice === 'update') {
+            foreach ($values as &$row) {
+                $id = $importedBefore[trim((string) ($row[$keyColumn] ?? ''))] ?? null;
+                if ($id !== null) {
+                    $row[Connector::IMPORTED_ID] = (string) $id;
+                }
+            }
+            unset($row);
+            // First, where the check table shows a file's own Id column: "Updates #2146".
+            array_unshift($fields, ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id']);
+        }
+        $this->connector->withChoices(['newSprints' => $sprintChoice]);
+
+        // The key goes along as a field of its own, so the import remembers it with each to-do.
+        $parseFields = $fields;
+        if ($keyColumn !== null && ! $idMatched) {
+            $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']];
+            if ($refColumn !== null) {
+                $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.$recognised['id']];
+            }
+        }
+
+        // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
+        // are read as hours. The check table still shows the file's value under each one.
+        $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
+        $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
+        $flags = is_array($flags) ? $flags : [];
+        $problems = $this->connector->reviewProblems($flags);
+
+        $undecided = $importedBefore !== [] && $beforeChoice === '';
+        if ($undecided) {
+            $ask = sprintf($this->language->__(count($importedBefore) === 1 ? 'text.import_before_choose_one' : 'text.import_before_choose'), count($importedBefore));
+            $flags[] = $ask;
+            $problems['general'][] = $ask;
+        }
+        if ($structure['epics'] > 0 && $epicChoice === '') {
+            $undecided = true;
+            $ask = sprintf($this->language->__($structure['epics'] === 1 ? 'text.import_epics_choose_one' : 'text.import_epics_choose'), $structure['epics']);
+            $flags[] = $ask;
+            $problems['general'][] = $ask;
+        }
+        $structure['newSprints'] = $this->connector->newSprints();
+        $structure['newProjects'] = $this->connector->newProjects();
+        $structure['sprintChoice'] = $sprintChoice;
+
+        $leantimeFields = $this->integrations->getEntityFields($entity);
+        $reviewedValues = $this->connector->reviewedValues();
+
+        return [
+            'entity' => $entity,
+            'values' => $values,
+            'fields' => $fields,
+            'parseFields' => $parseFields,
+            'flags' => $flags,
+            'problems' => $problems,
+            'fixes' => $fixes,
+            'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields),
+            'table' => $this->reviewTable->build($entity, $fields, $values, $reviewedValues, $problems, $leantimeFields),
+            'preset' => $recognised,
+            'importedBefore' => $importedBefore,
+            // Of those, the epics that update a milestone (the others update to-dos).
+            'importedBeforeMilestones' => count(array_intersect_key($importedBefore, array_flip($milestoneKeys))),
+            'beforeChoice' => $beforeChoice,
+            'undecided' => $undecided,
+            'reviewedValues' => $reviewedValues,
+            'structure' => $structure,
+        ];
+    }
+
+    /**
+     * How a recognised tool's rows hang together (the preset's "structure"), marked on the rows
+     * for the import (see Connector's ROW_KIND and the keys after it):
+     * - epics (by the Type column) become milestones when the person chose so; the rows whose
+     *   parent is an epic go into its milestone;
+     * - sub-tasks whose parent is a to-do become its subtasks; a sub-task without one comes in
+     *   as a to-do;
+     * - a parent that isn't in the file counts when an earlier import of the tool made it.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows; epics and sub-tasks get their kind and links.
+     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>}
+     */
+    private function structure(?array $preset, array $fields, array &$values, ?string $keyColumn, ?string $refColumn, string $entity, string $epicChoice): array
+    {
+        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => []];
+        $config = (array) ($preset['structure'] ?? []);
+        $typeColumn = null;
+        foreach ($fields as $item) {
+            if ($item['leantimeField'] === 'type') {
+                $typeColumn = $item['sourceField'];
+            }
+        }
+        if ($entity !== 'tickets' || $config === [] || $keyColumn === null || $typeColumn === null) {
+            return $info;
+        }
+
+        $headings = $this->headings($values);
+        $find = function (array $names) use ($headings): ?string {
+            foreach ($names as $name) {
+                foreach ($headings as $heading) {
+                    if (mb_strtolower(Presets::baseHeading($heading)) === mb_strtolower((string) $name)) {
+                        return $heading;
+                    }
+                }
+            }
+
+            return null;
+        };
+        $parentColumn = $find((array) ($config['parent'] ?? []));
+        $parentIdColumn = $find((array) ($config['parentId'] ?? []));
+        $lower = fn (array $list) => array_map(fn ($value) => mb_strtolower(trim((string) $value)), $list);
+        $epicTypes = $lower((array) ($config['epics'] ?? []));
+        $subtaskTypes = $lower((array) ($config['subtasks'] ?? []));
+        // The types the structure handles, so the check step doesn't also list them as type translations.
+        $info['epicTypes'] = $epicTypes;
+        $info['subtaskTypes'] = $subtaskTypes;
+        $typeOf = fn (array $row) => mb_strtolower(trim((string) ($row[$typeColumn] ?? '')));
+
+        $inFile = [];
+        $keyOfRef = [];
+        foreach ($values as $row) {
+            $key = trim((string) ($row[$keyColumn] ?? ''));
+            if ($key === '') {
+                continue;
+            }
+            $inFile[$key] = in_array($typeOf($row), $epicTypes, true);
+            if ($refColumn !== null && trim((string) ($row[$refColumn] ?? '')) !== '') {
+                $keyOfRef[trim((string) $row[$refColumn])] = $key;
+            }
+        }
+        // The parent's key, or (Jira Cloud's Parent column holds its Issue id) the key of that id.
+        $parentOf = function (array $row) use ($parentColumn, $parentIdColumn, $keyOfRef): string {
+            $key = $parentColumn !== null ? trim((string) ($row[$parentColumn] ?? '')) : '';
+            if ($key === '' && $parentIdColumn !== null) {
+                $key = $keyOfRef[trim((string) ($row[$parentIdColumn] ?? ''))] ?? '';
+            }
+
+            return $key;
+        };
+
+        $outside = [];
+        foreach ($values as $row) {
+            $parentKey = $parentOf($row);
+            if ($parentKey !== '' && ! isset($inFile[$parentKey])) {
+                $outside[] = $parentKey;
+            }
+        }
+        $imported = $outside !== [] ? $this->connector->importedParents((string) $preset['id'], $outside) : [];
+
+        $asMilestones = $epicChoice === 'milestones';
+        foreach ($values as &$row) {
+            $type = $typeOf($row);
+            if (in_array($type, $epicTypes, true)) {
+                $info['epics']++;
+                if ($asMilestones) {
+                    $row[Connector::ROW_KIND] = 'milestone';
+                    $row[$typeColumn] = 'milestone';
+                }
+
+                continue;
+            }
+
+            $isSubtask = in_array($type, $subtaskTypes, true);
+            $parentKey = $parentOf($row);
+            $parentIsEpic = $parentKey !== '' && (isset($inFile[$parentKey]) ? $inFile[$parentKey] : ($imported[$parentKey]['milestone'] ?? false));
+            if ($parentIsEpic && $asMilestones && isset($inFile[$parentKey])) {
+                $row[Connector::MILESTONE_KEY] = $parentKey;
+                $info['inMilestones']++;
+            } elseif ($parentIsEpic && ! isset($inFile[$parentKey])) {
+                // A milestone an earlier import made from the epic.
+                $row[Connector::MILESTONE_ID] = (string) $imported[$parentKey]['id'];
+                $info['inMilestones']++;
+            } elseif ($isSubtask && $parentKey !== '' && ! $parentIsEpic && (isset($inFile[$parentKey]) || isset($imported[$parentKey]))) {
+                $row[Connector::ROW_KIND] = 'subtask';
+                $row[$typeColumn] = 'subtask';
+                if (isset($inFile[$parentKey])) {
+                    $row[Connector::PARENT_KEY] = $parentKey;
+                } else {
+                    $row[Connector::PARENT_ID] = (string) $imported[$parentKey]['id'];
+                }
+                $info['subtasks']++;
+
+                continue;
+            }
+
+            if ($isSubtask) {
+                $info['withoutParent']++;
+            }
+        }
+        unset($row);
+
+        return $info;
+    }
+
+    /**
+     * Reviews rows for import the way the import page's check step does, and saves nothing: for
+     * the MCP import tools and JSON-RPC, which send everything in one call.
+     *
+     * The columns start with the matches the page suggests after "Match the columns for me", and
+     * the values with the recognised tool's translations (Jira's "Highest" is Critical). $matches
+     * and $choices change them. The import page itself calls review() with its form's matching.
+     *
+     * @api
+     *
+     * @param  array<int, mixed>  $rows  The rows, each keyed by column heading. A row's spreadsheet
+     *                                   row number is under Connector::ROW_KEY; rows without one are
+     *                                   numbered from 2, below a heading row.
+     * @param  string  $entity  What each row becomes: tickets, milestones, projects, users, ideas or goals.
+     * @param  array<string, mixed>  $matches  Column heading => Leantime field key, over the suggestions.
+     *                                         Connector::KEEP_IN_DESCRIPTION keeps the column at the end
+     *                                         of the description; "" leaves it out.
+     * @param  array<int, mixed>  $choices  Values to change for every row that has them: {column, from,
+     *                                      to}. from "" means empty cells; to ReviewFixes::EMPTY leaves
+     *                                      them empty; to "" undoes a translation.
+     * @param  int|null  $projectId  The project for rows that name none.
+     * @param  string  $importedBefore  For rows a former import of the same file made: "update" or "new".
+     * @param  string  $epics  What Jira epics become: "milestones" or "todos".
+     * @param  string  $newSprints  For sprint names the projects don't have: "create" or "leave".
+     * @return array<string, mixed> The review (see review()), plus the matches, headings and the
+     *                              entity's fields.
+     *
+     * @throws ValidationException When there are no rows or too many, or the entity, a column or a
+     *                             field is unknown.
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function reviewRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    {
+        // Checked here too: the MCP tools call this in-process, past the JSON-RPC check.
+        $this->authorize(ConnectorPermissions::MANAGE, forceGlobal: true);
+
+        if (! isset($this->integrations->getAvailableEntities()[$entity])) {
+            throw $this->invalid('entity', 'Unknown entity "'.$entity.'". Use tickets, milestones, projects, users, ideas or goals.');
+        }
+
+        $values = $this->numberedRows($rows);
+        $headings = $this->headings($values);
+        $entityFields = $this->integrations->getEntityFields($entity);
+        $preset = $this->recognise($values, $entity);
+
+        $suggested = $this->presets->suggest($headings, $entityFields, $preset, $entity);
+        foreach ($matches as $heading => $field) {
+            $field = trim((string) $field);
+            if (! in_array((string) $heading, $headings, true)) {
+                throw $this->invalid('matches', 'The file has no column "'.$heading.'". Its columns: '.implode(', ', $headings).'.');
+            }
+            if ($field !== '' && ! isset($entityFields[$field]) && $field !== Connector::KEEP_IN_DESCRIPTION) {
+                throw $this->invalid('matches', 'Unknown field "'.$field.'" for column "'.$heading.'". Use a key of the entity\'s fields.');
+            }
+            unset($suggested[(string) $heading]);
+            if ($field !== '') {
+                $suggested[(string) $heading] = $field;
+            }
+        }
+        $fields = [];
+        foreach ($headings as $heading) {
+            if (isset($suggested[$heading])) {
+                $fields[] = ['sourceField' => $heading, 'leantimeField' => $suggested[$heading]];
+            }
+        }
+
+        $fixes = $this->presetChoices($preset, $fields, $values);
+        foreach ($choices as $choice) {
+            if (! is_array($choice) || ! isset($choice['column']) || ! is_string($choice['column'])) {
+                continue;
+            }
+            $from = trim((string) ($choice['from'] ?? ''));
+            $key = ReviewFixes::fixKey($choice['column'], $from);
+            unset($fixes[$key]);
+            $to = trim((string) ($choice['to'] ?? ''));
+            if ($to !== '') {
+                $fixes[$key] = ['column' => $choice['column'], 'from' => $from, 'to' => $to];
+            }
+        }
+
+        return $this->review($values, $fields, $entity, $projectId, $fixes, $importedBefore, ['epics' => $epics, 'newSprints' => $newSprints])
+            + ['matches' => $suggested, 'headings' => $headings, 'entityFields' => $entityFields];
+    }
+
+    /**
+     * Reviews rows as reviewRows() does and imports them when nothing needs a fix or a choice.
+     * The project team gets one summary per project, not a notification per row.
+     *
+     * @api
+     *
+     * @param  array<int, mixed>  $rows  See reviewRows().
+     * @param  array<string, mixed>  $matches  See reviewRows().
+     * @param  array<int, mixed>  $choices  See reviewRows().
+     * @return array{result: ImportResult|null, review: array<string, mixed>} The outcome per row,
+     *                                                                        or null when nothing
+     *                                                                        was imported, and the review.
+     *
+     * @throws ValidationException See reviewRows().
+     */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function importRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    {
+        $review = $this->reviewRows($rows, $entity, $matches, $choices, $projectId, $importedBefore, $epics, $newSprints);
+        $result = $this->import($review);
+
+        return ['result' => $result === false ? null : $result, 'review' => $review];
+    }
+
+    /**
+     * The rows with their cells as text and each with its spreadsheet row number.
+     *
+     * @param  array<int, mixed>  $rows
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws ValidationException When there are no rows or too many, or a row isn't keyed by heading.
+     */
+    private function numberedRows(array $rows): array
+    {
+        if ($rows === []) {
+            throw $this->invalid('rows', 'Pass the file as rows.');
+        }
+        if (count($rows) > self::MAX_ROWS) {
+            throw $this->invalid('rows', 'The file has '.number_format(count($rows)).' rows; one call takes at most '.number_format(self::MAX_ROWS).'. Import it in parts.');
+        }
+
+        $values = [];
+        foreach (array_values($rows) as $index => $row) {
+            if (! is_array($row)) {
+                throw $this->invalid('rows', 'Row '.($index + 1).' is not an object of column heading => value.');
+            }
+            $values[] = array_map(fn ($value) => is_scalar($value) ? (string) $value : '', $row) + [Connector::ROW_KEY => (string) ($index + 2)];
+        }
+
+        return $values;
+    }
+
+    /**
+     * A refusal of the caller's input, with the message for the caller.
+     */
+    private function invalid(string $field, string $message): ValidationException
+    {
+        return new ValidationException([$field => [$message]], $message);
+    }
+
+    /**
+     * Imports the rows of a review that found nothing to fix.
+     *
+     * @param  array<string, mixed>  $review  What review() returned.
+     * @return ImportResult|false False when the review still needs a fix.
+     */
+    public function import(array $review): ImportResult|false
+    {
+        if ($review['flags'] !== [] || self::needsAnswers($review)) {
+            return false;
+        }
+
+        return $this->connector->importValues($review['parseFields'], $review['reviewedValues'], $review['entity']);
+    }
+
+    /**
+     * Whether a review still has a question open: a value Leantime can't import without an
+     * answer, such as a status it doesn't know. The check step asks each one (or lets the
+     * person skip it), so an import through the API waits for an answer too. Filling empty
+     * cells (the person or due date of rows without one) is optional and doesn't count.
+     *
+     * @param  array<string, mixed>  $review  What review() returned.
+     */
+    public static function needsAnswers(array $review): bool
+    {
+        foreach ((array) ($review['fixChoices']['open'] ?? []) as $choice) {
+            if (empty($choice['optional'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The file's column headings, from its rows.
+     *
+     * @param  array<int|string, array<string, mixed>>  $values
+     * @return array<int, string>
+     */
+    private function headings(array $values): array
+    {
+        return array_values(array_diff(array_map('strval', array_keys((array) (reset($values) ?: []))), [Connector::ROW_KEY, ...Connector::REVIEW_KEYS]));
+    }
+}

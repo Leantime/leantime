@@ -346,6 +346,46 @@ class JsonrpcTest extends \Unit\TestCase
     }
 
     /**
+     * Adding several to-dos with one summary for the team is part of the API, not only of the
+     * MCP tool, and it carries the same create permission as adding one.
+     */
+    public function test_bulk_add_tickets_is_rpc_reachable_and_gated(): void
+    {
+        $isApiMethod = new \ReflectionMethod(Jsonrpc::class, 'isApiMethod');
+        $isApiMethod->setAccessible(true);
+        $this->assertTrue($isApiMethod->invoke($this->controller, \Leantime\Domain\Tickets\Services\Tickets::class, 'bulkAddTickets'));
+
+        $attributes = (new \ReflectionMethod(\Leantime\Domain\Tickets\Services\Tickets::class, 'bulkAddTickets'))
+            ->getAttributes(\Leantime\Core\Auth\Permissions\RequiresPermission::class);
+        $this->assertNotEmpty($attributes, 'bulkAddTickets must declare #[RequiresPermission]');
+        $this->assertSame(\Leantime\Domain\Tickets\Permissions\TicketsPermissions::CREATE, $attributes[0]->newInstance()->permission);
+    }
+
+    /**
+     * Importing rows is part of the API, not only of the MCP import tools, and only for the
+     * people who may import (administrators and owners).
+     */
+    public function test_import_rows_is_rpc_reachable_and_gated(): void
+    {
+        $isApiMethod = new \ReflectionMethod(Jsonrpc::class, 'isApiMethod');
+        $isApiMethod->setAccessible(true);
+
+        foreach (['reviewRows', 'importRows'] as $method) {
+            $this->assertTrue($isApiMethod->invoke($this->controller, \Leantime\Domain\Connector\Services\ImportReview::class, $method), "$method is part of the API");
+
+            $attributes = (new \ReflectionMethod(\Leantime\Domain\Connector\Services\ImportReview::class, $method))
+                ->getAttributes(\Leantime\Core\Auth\Permissions\RequiresPermission::class);
+            $this->assertNotEmpty($attributes, "$method must declare #[RequiresPermission]");
+            $this->assertSame(\Leantime\Domain\Connector\Permissions\ConnectorPermissions::MANAGE, $attributes[0]->newInstance()->permission);
+            $this->assertTrue($attributes[0]->newInstance()->global);
+        }
+
+        foreach (['review', 'import', 'presetChoices', 'recognise'] as $method) {
+            $this->assertFalse($isApiMethod->invoke($this->controller, \Leantime\Domain\Connector\Services\ImportReview::class, $method), "$method stays internal");
+        }
+    }
+
+    /**
      * Regression guard: a forged leantime.rpc.projects.notifyProjectUsers call reached every
      * notification channel — email queue, project messengers, push, in-app and the recipients'
      * personal webhooks — with caller-chosen project, author, subject, message and link.

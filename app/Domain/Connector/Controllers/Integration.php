@@ -5,10 +5,10 @@ namespace Leantime\Domain\Connector\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
-use Leantime\Domain\Connector\Models\ImportResult;
+use Leantime\Domain\Connector\Exceptions\ImportStepException;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
-use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportSteps;
 use Leantime\Domain\Connector\Services\Integrations as IntegrationService;
 use Leantime\Domain\Connector\Services\Providers;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,7 +19,7 @@ class Integration extends Controller
 
     private IntegrationService $integrationService;
 
-    private Connector $connectorService;
+    private ImportSteps $importSteps;
 
     /**
      * Initializes dependencies.
@@ -27,11 +27,11 @@ class Integration extends Controller
     public function init(
         Providers $providerService,
         IntegrationService $integrationService,
-        Connector $connectorService
+        ImportSteps $importSteps
     ): void {
         $this->providerService = $providerService;
         $this->integrationService = $integrationService;
-        $this->connectorService = $connectorService;
+        $this->importSteps = $importSteps;
     }
 
     /**
@@ -103,7 +103,12 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'fields') {
-            return $this->handleFieldsStep($this->incomingRequest->request->all(), $provider, $currentIntegration);
+            return $this->showStep('connector.integrationFields', $provider, fn () => $this->importSteps->matchingStep(
+                $this->incomingRequest->request->all(),
+                $provider,
+                $currentIntegration,
+                (bool) $this->incomingRequest->query->get('suggest', false)
+            ));
         }
 
         if ($params['step'] == 'sync') {
@@ -111,95 +116,42 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'parse') {
-            return $this->handleParseStep($this->incomingRequest->request->all(), $provider);
+            return $this->showStep('connector.integrationImport', $provider, fn () => $this->importSteps->checkStep($this->incomingRequest->request->all(), $provider, $currentIntegration));
         }
 
         if ($params['step'] == 'import') {
             // Importing writes data, so it only runs from the review step's Confirm form (POST).
             if (! $this->incomingRequest->isMethod('POST')) {
-                return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id);
+                return Frontcontroller::redirect($provider->stepUrl('connect'));
             }
 
-            return $this->handleImportStep($provider);
+            return $this->showStep('connector.integrationConfirm', $provider, fn () => $this->importSteps->importStep((string) $this->incomingRequest->request->get('importToken', '')));
         }
 
         return new Response;
     }
 
     /**
-     * Handles the fields mapping step.
+     * Shows a step's page with what the step returned. A step that can't go on (the file or
+     * the page changed, nothing left to import) shows its message and starts again from the
+     * step it names.
      *
-     * @param  array  $params  POST request parameters
-     * @param  object  $provider  Provider instance
-     * @param  IntegrationModel  $currentIntegration  Integration being configured
+     * @param  string  $template  The page to show.
+     * @param  object  $provider  Provider instance.
+     * @param  callable(): array<string, mixed>  $step  Returns the page's template variables.
      */
-    private function handleFieldsStep(array $params, object $provider, IntegrationModel $currentIntegration): Response
+    private function showStep(string $template, object $provider, callable $step): Response
     {
-        $entity = $this->integrationService->resolveImportEntity($params, $currentIntegration);
+        try {
+            $tplVars = $step();
+        } catch (ImportStepException $e) {
+            $this->tpl->setNotification($this->language->__($e->notificationKey), 'error');
 
-        if ($entity === null) {
-            $this->tpl->setNotification($this->language->__('notification.import_entity_not_set'), 'error');
-
-            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id.'');
+            return Frontcontroller::redirect($provider->stepUrl($e->restartStep, $e->integrationId));
         }
 
-        $this->tpl->assign('providerFields', $this->integrationService->resolveProviderFields($currentIntegration, $provider));
-        $this->tpl->assign('flags', $this->connectorService->getEntityFlags($entity));
-        $this->tpl->assign('leantimeFields', $this->integrationService->getEntityFields($entity));
+        array_map([$this->tpl, 'assign'], array_keys($tplVars), array_values($tplVars));
 
-        return $this->tpl->display('connector.integrationFields');
-    }
-
-    /**
-     * Handles the import review/parse step.
-     *
-     * @param  array  $params  POST request parameters
-     * @param  object  $provider  Provider instance
-     */
-    private function handleParseStep(array $params, object $provider): Response
-    {
-        $values = $provider->geValues();
-        $fields = $this->connectorService->getFieldMappings($params);
-        $flags = $this->connectorService->parseValues($fields, $values, session('currentImportEntity'));
-
-        $this->tpl->assign('values', $values);
-        $this->tpl->assign('fields', $fields);
-        $this->tpl->assign('flags', $flags);
-        $this->tpl->assign('importToken', $this->integrationService->getCachedImportToken());
-
-        return $this->tpl->display('connector.integrationImport');
-    }
-
-    /**
-     * Handles the final import execution step and shows what was and wasn't imported.
-     *
-     * @param  object  $provider  Provider instance
-     */
-    private function handleImportStep(object $provider): Response
-    {
-        // Claimed once: a reload, a second Confirm or a parallel request gets nothing, so the
-        // rows can't be imported twice. The review step only stores rows it didn't flag.
-        $payload = $this->integrationService->claimCachedImportPayload((string) $this->incomingRequest->request->get('importToken', ''));
-
-        // Nothing to import: the rows were already imported, the review flagged them, another
-        // tab reviewed something else since, or the session expired. Start over instead.
-        if (empty($payload['values']) || empty($payload['fields'])) {
-            $this->tpl->setNotification($this->language->__('notification.import_nothing_to_import'), 'error');
-
-            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id);
-        }
-
-        // The entity that was reviewed, not the one currently picked (another tab may have changed it).
-        $result = $this->connectorService->importValues($payload['fields'], $payload['values'], $payload['entity']);
-
-        if (! $result instanceof ImportResult) {
-            $this->tpl->setNotification($this->language->__('notification.import_entity_not_set'), 'error');
-
-            return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$provider->id);
-        }
-
-        $this->tpl->assign('importResult', $result);
-
-        return $this->tpl->display('connector.integrationConfirm');
+        return $this->tpl->display($template);
     }
 }

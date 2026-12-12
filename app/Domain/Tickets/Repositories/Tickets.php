@@ -168,10 +168,8 @@ class Tickets
                 }
             }
         } else {
-            // If the values are not coming from the db, we need to translate the label strings
-            foreach ($statusList as &$status) {
-                $status['name'] = $this->language->__($status['name']);
-            }
+            // If the values are not coming from the db, the project has the default set.
+            $statusList = $this->getDefaultStateLabels();
         }
 
         // Sort by order number
@@ -185,6 +183,25 @@ class Tickets
         Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
 
         return $statusList;
+    }
+
+    /**
+     * The statuses a project has until someone changes them: the default set, named in the
+     * person's language and in their order.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getDefaultStateLabels(): array
+    {
+        $statusList = $this->statusListSeed;
+        foreach ($statusList as &$status) {
+            $status['name'] = $this->language->__($status['name']);
+        }
+        unset($status);
+
+        uasort($statusList, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+
+        return self::withSafeLabelClasses($statusList);
     }
 
     /**
@@ -2458,6 +2475,25 @@ class Tickets
             ->filter() // belt-and-suspenders: drop any 0 (e.g. an empty-string id)
             ->values()
             ->all();
+    }
+
+    /**
+     * The project of each of the given to-dos or milestones, read in batches of 1,000.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, int> Ticket id => project id; ids that don't exist are left out.
+     */
+    public function getProjectIdsOfTickets(array $ticketIds): array
+    {
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $projects = [];
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'projectId']) as $row) {
+                $projects[(int) $row->id] = (int) $row->projectId;
+            }
+        }
+
+        return $projects;
     }
 
     /**

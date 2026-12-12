@@ -1,0 +1,607 @@
+<?php
+
+namespace Leantime\Domain\CsvImport\Services;
+
+use League\Csv\Reader;
+use Leantime\Core\Language;
+use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
+use Leantime\Domain\CsvImport\Models\ImportTable;
+use Shuchkin\SimpleXLSX;
+
+/**
+ * Reads an uploaded file into an ImportTable: the Read step of an import.
+ *
+ * The format comes from the file's content, not its name: an .xlsx renamed to .csv is still
+ * read as Excel, and an old .xls gets a message instead of garbage.
+ *
+ * - CSV (and TSV/TXT): the encoding (UTF-8, UTF-16 with BOM, Windows-1252) is converted to
+ *   UTF-8 and the separator (comma, semicolon, tab, pipe) is detected.
+ * - Excel (.xlsx): read with SimpleXLSX, cell by cell, so a sheet formatted across whole
+ *   columns isn't padded to its declared size. Date cells become dates.
+ *
+ * Both are capped (unpacked size, number of cells and, for Excel, the text the cells hold) so a
+ * small upload can't exhaust the server's memory. TableBuilder then finds the headings and
+ * builds the rows.
+ */
+class FileReader
+{
+    /**
+     * Most bytes an Excel file may unpack to, most bytes of text its cells may hold, and most
+     * bytes the table may take as stored. Cells can share one text and every stored row
+     * repeats the headings, so each is counted on its own: one long text in many cells, or one
+     * long heading over many rows, is a small file but a large table.
+     */
+    public const MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
+
+    /** Most cells (filled or not, up to the last filled one in each row) a file may hold. */
+    public const MAX_CELLS = 500000;
+
+    /** Separators tried for CSV files, most common first. */
+    private const DELIMITERS = [',', ';', "\t", '|'];
+
+    /** How many records of a CSV file the separator is detected from. */
+    private const DELIMITER_SAMPLE_RECORDS = 20;
+
+    /** Sheet states Excel hides from the person ("veryHidden" can only be shown with VBA). */
+    private const HIDDEN_SHEET_STATES = ['hidden', 'veryHidden'];
+
+    /**
+     * @param  int  $maxCells  Most cells a file may hold (lower in tests).
+     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to, its cells' text
+     *                                 and the stored table may take (lower in tests).
+     */
+    public function __construct(
+        private TableBuilder $tableBuilder,
+        private Language $language,
+        private int $maxCells = self::MAX_CELLS,
+        private int $maxUnpackedBytes = self::MAX_UNPACKED_BYTES,
+    ) {}
+
+    /**
+     * Reads CSV text into a table, as read() reads an uploaded CSV file: separators, encodings,
+     * the heading row and repeated headings.
+     *
+     * @param  string  $text  The CSV text, with its heading row.
+     *
+     * @throws ImportFileException When the text can't be read; the message is for the person.
+     */
+    public function readText(string $text): ImportTable
+    {
+        $path = tempnam(sys_get_temp_dir(), 'lt-import-');
+        if ($path === false) {
+            throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+        }
+
+        try {
+            file_put_contents($path, $text);
+
+            return $this->read($path);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
+     * Reads a file into a table.
+     *
+     * @param  string  $path  The uploaded file.
+     * @param  int|null  $sheetIndex  Excel sheet to read; null for the first visible sheet with data.
+     * @param  int|null  $headerRow  Row the headings are on; null to find it.
+     *
+     * @throws ImportFileException When the file can't be read; the message is for the person.
+     */
+    public function read(string $path, ?int $sheetIndex = null, ?int $headerRow = null): ImportTable
+    {
+        $start = (string) @file_get_contents($path, false, null, 0, 8);
+
+        if (str_starts_with($start, "\xD0\xCF\x11\xE0")) {
+            throw new ImportFileException($this->language->__('notification.import_file_xls'));
+        }
+
+        if (str_starts_with($start, "PK\x03\x04")) {
+            return $this->readXlsx($path, $sheetIndex, $headerRow);
+        }
+
+        return $this->readCsv($path, $headerRow);
+    }
+
+    /**
+     * Reads a CSV, TSV or text file.
+     */
+    private function readCsv(string $path, ?int $headerRow): ImportTable
+    {
+        $raw = (string) file_get_contents($path);
+        [$text, $encoding] = $this->toUtf8($raw);
+
+        if (trim($text) === '') {
+            throw new ImportFileException($this->language->__('notification.import_file_empty'));
+        }
+
+        $delimiter = $this->detectDelimiter($text);
+
+        $csv = Reader::createFromString($text);
+        $csv->setDelimiter($delimiter);
+        $csv->setEscape('');
+
+        $grid = [];
+        $cells = 0;
+        foreach ($csv->getRecords() as $index => $record) {
+            $cells += count($record);
+            if ($cells > $this->maxCells) {
+                throw $this->tooLarge();
+            }
+            $grid[$index + 1] = array_map(fn ($cell) => (string) $cell, array_values($record));
+        }
+
+        $table = $this->tableBuilder->build($grid, 'csv', $headerRow, $this->maxCells, $this->maxUnpackedBytes);
+        $table->delimiter = $delimiter;
+        $table->encoding = $encoding;
+
+        return $table;
+    }
+
+    /**
+     * Reads one sheet of an Excel workbook.
+     */
+    private function readXlsx(string $path, ?int $sheetIndex, ?int $headerRow): ImportTable
+    {
+        $copy = $this->checkedWorkbookCopy($path);
+        try {
+            $xlsx = SimpleXLSX::parseFile($copy);
+        } finally {
+            @unlink($copy);
+        }
+        if ($xlsx === false) {
+            throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+        }
+
+        // Dates come as "2026-12-05 09:30:00", wall-clock time as typed in Excel (no time zone).
+        $xlsx->setDateTimeFormat('Y-m-d H:i:s');
+
+        $sheetNames = [];
+        foreach ($xlsx->sheetNames() as $index => $name) {
+            $state = (string) ($xlsx->sheetMeta($index)['state'] ?? '');
+            if (! in_array($state, self::HIDDEN_SHEET_STATES, true)) {
+                $sheetNames[(int) $index] = (string) $name;
+            }
+        }
+
+        if ($sheetIndex === null || ! isset($sheetNames[$sheetIndex])) {
+            $sheetIndex = $this->firstSheetWithData($xlsx, array_keys($sheetNames));
+        }
+
+        $grid = $this->sheetGrid($xlsx, $sheetIndex);
+        $table = $this->tableBuilder->build($grid, 'xlsx', $headerRow, $this->maxCells, $this->maxUnpackedBytes);
+        $table->sheetNames = $sheetNames;
+        $table->sheetIndex = $sheetIndex;
+
+        return $table;
+    }
+
+    /**
+     * A copy of the workbook built from its checked contents, for SimpleXLSX to read.
+     *
+     * SimpleXLSX unpacks every record it finds in the file, with no limit, and the sizes an
+     * archive declares can be false. So each file the archive lists is unpacked here while the
+     * bytes are counted, the archive is refused past the limit, and SimpleXLSX only ever sees
+     * the rebuilt copy: no undeclared records and no more than the limit unpacked. Only the XML
+     * parts are copied (and counted): pictures, thumbnails, embedded files and macros are never
+     * read, so a small sheet with a large screenshot in it isn't refused. A part that declares
+     * a document type is refused (see mayDeclareEntities()).
+     *
+     * @return string Path of the copy; the caller removes it.
+     *
+     * @throws ImportFileException When the file isn't a readable workbook or unpacks to too much.
+     */
+    private function checkedWorkbookCopy(string $path): string
+    {
+        $zip = new \ZipArchive;
+        if ($zip->open($path) !== true) {
+            throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+        }
+
+        $copyPath = (string) tempnam(sys_get_temp_dir(), 'lt-xlsx');
+        $copy = new \ZipArchive;
+        $copyOpen = false;
+        try {
+            if ($zip->locateName('xl/workbook.xml') === false) {
+                throw new ImportFileException($this->language->__('notification.import_file_not_workbook'));
+            }
+
+            if ($copy->open($copyPath, \ZipArchive::OVERWRITE) !== true) {
+                throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+            }
+            $copyOpen = true;
+
+            $unpacked = 0;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = (string) $zip->getNameIndex($i);
+                if ($name === '' || str_ends_with($name, '/')) {
+                    continue;
+                }
+                // Only the XML parts hold the workbook: pictures, thumbnails, embedded files and
+                // macros are never read, so they are left out instead of counting toward the size.
+                if (! preg_match('/\.(xml|rels)$/i', $name)) {
+                    continue;
+                }
+
+                $stream = $zip->getStreamIndex($i);
+                if ($stream === false) {
+                    throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+                }
+
+                $contents = '';
+                try {
+                    while (! feof($stream)) {
+                        $chunk = fread($stream, 1024 * 1024);
+                        if ($chunk === false) {
+                            throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+                        }
+                        $unpacked += strlen($chunk);
+                        if ($unpacked > $this->maxUnpackedBytes) {
+                            throw $this->tooLarge();
+                        }
+                        $contents .= $chunk;
+                    }
+                } finally {
+                    fclose($stream);
+                }
+
+                if (self::mayDeclareEntities($contents)) {
+                    throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+                }
+
+                $copy->addFromString($name, $contents);
+            }
+
+            $copy->close();
+            $copyOpen = false;
+        } catch (\Throwable $e) {
+            // An open archive is written when it is closed, also by its destructor after the file
+            // was deleted: drop what was added first, or a refused file's copy stays in temp.
+            if ($copyOpen) {
+                $copy->unchangeAll();
+                @$copy->close();
+            }
+            @unlink($copyPath);
+            throw $e;
+        } finally {
+            $zip->close();
+        }
+
+        return $copyPath;
+    }
+
+    /**
+     * Whether an XML part may declare a document type or entities, which Excel never writes.
+     *
+     * SimpleXLSX parses with LIBXML_PARSEHUGE, so entities that expand into each other would
+     * grow a small part into more text than the server's memory holds, below every limit here.
+     * The part is checked in the encoding the parser will read it in: UTF-16 is converted
+     * first, and a part in an encoding whose markup isn't plain ASCII bytes (UTF-32, EBCDIC,
+     * UTF-7, ...) can't be checked byte by byte, so it counts as declaring one.
+     */
+    private static function mayDeclareEntities(string $xml): bool
+    {
+        foreach (["\x00\x00\xFE\xFF", "\xFF\xFE\x00\x00", "\x00\x00\x00<", "<\x00\x00\x00", "\x4C\x6F\xA7\x94"] as $start) {
+            if (str_starts_with($xml, $start)) {
+                return true;
+            }
+        }
+
+        if (str_starts_with($xml, "\xFF\xFE") || str_starts_with($xml, "<\x00")) {
+            $xml = (string) mb_convert_encoding($xml, 'UTF-8', 'UTF-16LE');
+        } elseif (str_starts_with($xml, "\xFE\xFF") || str_starts_with($xml, "\x00<")) {
+            $xml = (string) mb_convert_encoding($xml, 'UTF-8', 'UTF-16BE');
+        } elseif (preg_match('/^(?:\xEF\xBB\xBF)?\s*<\?xml[^>]*?encoding\s*=\s*["\']([^"\']*)/i', $xml, $declared) === 1
+            && preg_match('/^(utf-?8|us-ascii|ascii|iso-8859-\d+|windows-125\d|latin-?1)$/i', trim($declared[1])) !== 1) {
+            return true;
+        }
+
+        return stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false;
+    }
+
+    /**
+     * The sheet read when the person hasn't picked one: the first that holds a table (two rows
+     * with a value: headings and at least one row), else the first with any value, else the
+     * first sheet.
+     *
+     * A cover or notes sheet with only a title comes first in many workbooks; taking it would
+     * refuse the whole file ("no rows") before the person could pick the sheet with the table.
+     * A sheet can have rows only because cells were formatted or cleared; those rows don't count.
+     *
+     * @param  array<int, int>  $sheetIndexes  Visible sheets.
+     */
+    private function firstSheetWithData(SimpleXLSX $xlsx, array $sheetIndexes): int
+    {
+        $withValue = null;
+        foreach ($sheetIndexes as $index) {
+            $sheet = $xlsx->worksheet($index);
+            if ($sheet === false || ! isset($sheet->sheetData->row)) {
+                continue;
+            }
+
+            $rowsWithValue = 0;
+            foreach ($sheet->sheetData->row as $row) {
+                foreach ($row->c as $cell) {
+                    if ($this->cellText($xlsx, $cell) !== '') {
+                        $rowsWithValue++;
+                        $withValue ??= $index;
+
+                        break;
+                    }
+                }
+                if ($rowsWithValue >= 2) {
+                    return $index;
+                }
+            }
+        }
+
+        return $withValue ?? $sheetIndexes[0] ?? 0;
+    }
+
+    /**
+     * The filled cells of a sheet, by sheet row number (1 = first row) and column index.
+     *
+     * @return array<int, array<int, string>>
+     */
+    private function sheetGrid(SimpleXLSX $xlsx, int $sheetIndex): array
+    {
+        $sheet = $xlsx->worksheet($sheetIndex);
+        if ($sheet === false || ! isset($sheet->sheetData->row)) {
+            return [];
+        }
+
+        $grid = [];
+        $cells = 0;
+        $bytes = 0;
+        $rowNumber = 0;
+        foreach ($sheet->sheetData->row as $row) {
+            // Rows without an r attribute follow the previous one.
+            $rowNumber = isset($row['r']) ? (int) $row['r'] : $rowNumber + 1;
+            $column = -1;
+            foreach ($row->c as $cell) {
+                $index = $xlsx->getIndex((string) $cell['r']);
+                $column = $index[0] > -1 ? $index[0] : $column + 1;
+
+                $value = $this->cellText($xlsx, $cell);
+                if ($value === '') {
+                    continue;
+                }
+
+                // Each cell's text counts, also when cells share one text: the table holds it once per cell.
+                $bytes += strlen($value);
+                if (++$cells > $this->maxCells || $bytes > $this->maxUnpackedBytes) {
+                    throw $this->tooLarge();
+                }
+                $grid[$rowNumber][$column] = $value;
+            }
+        }
+
+        return $grid;
+    }
+
+    /**
+     * A cell value as text.
+     *
+     * Excel keeps dates, times and durations as numbers; their number format says which. So a
+     * number cell with a format is read by what the format shows (see numberKind()):
+     * - a date stays a date (2026-12-05), with its time when the format shows one or the time
+     *   isn't midnight (2026-11-25 09:30:00); day 0 is no date (empty, or only its time), and a
+     *   negative number, which Excel can't show as a date, stays a number;
+     * - a time of day is a time (12:00), a duration its hours (30:00), with seconds when shown;
+     * - any other format is the number (12.5), even with an "m" in a colour like [Magenta].
+     * Text and numbers without a format are kept as they are.
+     */
+    private function cellText(SimpleXLSX $xlsx, \SimpleXMLElement $cell): string
+    {
+        $type = (string) $cell['t'];
+        $style = (int) $cell['s'];
+        $format = (string) ($xlsx->cellFormats[$style]['format'] ?? '');
+        // Style 0 is a format like any other (a cell without a style uses it). Excel makes it
+        // General, so a plain number there is kept as written (long ids aren't rounded), but
+        // another program may make it a date.
+        $raw = trim((string) $cell->v);
+        if (($type === '' || $type === 'n') && $format !== '' && is_numeric($raw)
+            && ($style > 0 || self::numberKind($format)[0] !== 'number')) {
+            // A whole number shown as a number keeps its digits: through a float, an id past
+            // 2^53 (9007199254740993) would change.
+            if (self::numberKind($format)[0] === 'number' && preg_match('/^-?\d+$/', $raw) === 1) {
+                return $raw;
+            }
+
+            return $this->formattedNumber($xlsx, (float) $raw, $format);
+        }
+
+        $value = $xlsx->value($cell);
+        if (is_bool($value)) {
+            return $value ? 'TRUE' : 'FALSE';
+        }
+
+        return trim((string) $value);
+    }
+
+    /**
+     * A number cell as its format shows it: a date, a time of day, a duration or a number.
+     */
+    private function formattedNumber(SimpleXLSX $xlsx, float $number, string $format): string
+    {
+        [$kind, $seconds] = self::numberKind($format);
+
+        if ($kind === 'date') {
+            // Excel can't show a negative date (it shows ####): keep the number, so the check
+            // step reports it instead of importing a date from 1899.
+            if ($number < 0) {
+                return (string) $number;
+            }
+
+            $days = floor($number);
+            $time = (int) round(($number - $days) * 86400);
+            if ($time >= 86400) {
+                // 23:59:59.9 shows as the next day's 00:00 with a time, and as the same day without.
+                $days += $seconds ? 1 : 0;
+                $time = 0;
+            }
+
+            // Day 0 is no date (Excel shows 1900-01-00), often an empty cell a formula refers
+            // to. Without a time it's empty; with one, it's that time of day. (In a workbook
+            // that counts from 1904, day 0 is 1904-01-01, a real date.)
+            if ($days < 1 && ! $xlsx->date1904) {
+                return $time === 0 ? '' : sprintf('%02d:%02d:%02d', intdiv($time, 3600), intdiv($time % 3600, 60), $time % 60);
+            }
+
+            $text = gmdate('Y-m-d H:i:s', $xlsx->unixstamp($days) + $time);
+
+            // A format without a time shows a date: midnight is no time of its own.
+            return ! $seconds && str_ends_with($text, ' 00:00:00') ? substr($text, 0, 10) : $text;
+        }
+
+        if ($kind === 'time' || $kind === 'duration') {
+            // A time of day is the part after the date; a duration counts all of it.
+            $total = (int) round(($kind === 'time' ? $number - floor($number) : abs($number)) * 86400);
+            if ($kind === 'time') {
+                $total %= 86400;
+            }
+            $text = sprintf('%02d:%02d', intdiv($total, 3600), intdiv($total % 3600, 60)).($seconds ? sprintf(':%02d', $total % 60) : '');
+
+            return $kind === 'duration' && $number < 0 ? '-'.$text : $text;
+        }
+
+        return $number == floor($number) && abs($number) < PHP_INT_MAX ? (string) (int) $number : (string) $number;
+    }
+
+    /**
+     * What a number format shows: a date, a time of day, a duration ([h]:mm) or a number, and
+     * whether it shows a time (for a date) or seconds (for a time or duration).
+     *
+     * Only the format's first section counts. Quoted text, escaped and padding characters,
+     * colours and locales ([Red], [$-409]) aren't part of the pattern. Then y or d is a date,
+     * h or s a time of day (m beside them is minutes), m alone a month, so a date too.
+     *
+     * @return array{0: string, 1: bool} Kind (date, time, duration or number), and whether time or seconds show.
+     */
+    public static function numberKind(string $format): array
+    {
+        $pattern = (string) preg_replace('/"[^"]*"|\\\\.|[_*]./', '', $format);
+        $pattern = explode(';', $pattern)[0];
+
+        if (preg_match('/\[(h+|m+|s+)\]/i', $pattern) === 1) {
+            return ['duration', preg_match('/s/i', (string) preg_replace('/\[[^\]]*\]/', '', $pattern)) === 1 || preg_match('/\[s+\]/i', $pattern) === 1];
+        }
+
+        $pattern = strtolower((string) preg_replace('/\[[^\]]*\]/', '', $pattern));
+        $clock = preg_match('/am\/pm|a\/p/', $pattern) === 1;
+        $pattern = (string) preg_replace('/am\/pm|a\/p/', '', $pattern);
+
+        if (preg_match('/[yd]/', $pattern) === 1) {
+            return ['date', $clock || preg_match('/[hs]/', $pattern) === 1];
+        }
+        if ($clock || preg_match('/[hs]/', $pattern) === 1) {
+            return ['time', str_contains($pattern, 's')];
+        }
+        if (str_contains($pattern, 'm')) {
+            return ['date', false];
+        }
+
+        return ['number', false];
+    }
+
+    /**
+     * Converts a CSV file's bytes to UTF-8.
+     *
+     * @return array{0: string, 1: string} The text and the encoding it was read as.
+     */
+    private function toUtf8(string $raw): array
+    {
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+            return [substr($raw, 3), 'UTF-8'];
+        }
+
+        if (str_starts_with($raw, "\xFF\xFE")) {
+            return [(string) mb_convert_encoding(substr($raw, 2), 'UTF-8', 'UTF-16LE'), 'UTF-16LE'];
+        }
+
+        if (str_starts_with($raw, "\xFE\xFF")) {
+            return [(string) mb_convert_encoding(substr($raw, 2), 'UTF-8', 'UTF-16BE'), 'UTF-16BE'];
+        }
+
+        if (mb_check_encoding($raw, 'UTF-8')) {
+            return [$raw, 'UTF-8'];
+        }
+
+        // Not UTF-8: older Excel versions save CSV in the Windows code page.
+        return [(string) mb_convert_encoding($raw, 'UTF-8', 'Windows-1252'), 'Windows-1252'];
+    }
+
+    /**
+     * Finds the separator: the candidate that splits the first records into the same number of
+     * columns most consistently, preferring more columns.
+     *
+     * Each candidate reads the records with the CSV reader the import reads the file with, so
+     * quotes count as they do there: a quoted cell (a description over several lines, a comma
+     * in a value) is one cell, and a quote inside an unquoted cell (27" monitor) is a character.
+     */
+    private function detectDelimiter(string $text): string
+    {
+        $csv = Reader::createFromString($text);
+        $csv->setEscape('');
+
+        $best = ',';
+        $bestScore = [0.0, 0];
+        foreach (self::DELIMITERS as $delimiter) {
+            $csv->setDelimiter($delimiter);
+            $columns = $this->sampleColumnCounts($csv);
+            // Records the candidate doesn't split say nothing for it.
+            $split = array_values(array_filter($columns, fn (int $count) => $count > 1));
+            if ($split === []) {
+                continue;
+            }
+
+            $frequency = array_count_values($split);
+            arsort($frequency);
+            $mode = (int) array_key_first($frequency);
+            $score = [$frequency[$mode] / count($columns), $mode];
+
+            if ($score > $bestScore) {
+                $best = $delimiter;
+                $bestScore = $score;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * How many columns each of the first records has, read with the reader's separator.
+     * Blank lines are no records.
+     *
+     * @return array<int, int>
+     */
+    private function sampleColumnCounts(Reader $csv): array
+    {
+        $counts = [];
+        foreach ($csv->getRecords() as $record) {
+            if (count($record) === 1 && trim((string) reset($record)) === '') {
+                continue;
+            }
+
+            $counts[] = count($record);
+            if (count($counts) >= self::DELIMITER_SAMPLE_RECORDS) {
+                break;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * The message for a file over the size or cell limit.
+     */
+    private function tooLarge(): ImportFileException
+    {
+        return new ImportFileException(sprintf(
+            $this->language->__('notification.import_file_too_large'),
+            number_format($this->maxCells)
+        ));
+    }
+}
