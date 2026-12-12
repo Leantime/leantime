@@ -349,7 +349,10 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function notificationEntityId(Notification $notification): ?int
     {
-        if (is_array($notification->entity) && array_key_exists('id', $notification->entity) && $notification->entity['id'] === null) {
+        // Array or object (a ticket model) alike.
+        $entity = $notification->entity ?? null;
+        if ((is_array($entity) && array_key_exists('id', $entity) && $entity['id'] === null)
+            || (is_object($entity) && property_exists($entity, 'id') && $entity->id === null)) {
             return null;
         }
 
