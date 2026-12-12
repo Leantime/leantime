@@ -55,6 +55,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Tickets extends BaseService
 {
+    /** The most planned hours a to-do can have (the column is a single-precision FLOAT). */
+    private const MAX_PLAN_HOURS = 100000;
+
     use DispatchesEvents;
 
     /**
@@ -2146,6 +2149,34 @@ class Tickets extends BaseService
     }
 
     /**
+     * Planned hours as given by a caller, fractions kept: 0.25 is 15 minutes. The column is a
+     * float; the old (int) cast stored 0.5 as 0. Empty means "not set".
+     *
+     * @param  mixed  $value  A number or numeric string, or null/'' for not set.
+     * @return float|string The hours, or '' when not set.
+     *
+     * @throws ValidationException When the value isn't a number of hours from 0 to 100,000.
+     */
+    private function planHoursFromInput(mixed $value): float|string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        // The column is a single-precision FLOAT: "1e39" (or "1e309", which PHP reads as INF) would
+        // fail in the database. No plan needs more than 100,000 hours, so anything above is refused.
+        // is_finite() also rules out NAN, which a PHP caller can pass and which compares false both ways.
+        $hours = is_numeric($value) ? (float) $value : NAN;
+        if (! is_finite($hours) || $hours < 0 || $hours > self::MAX_PLAN_HOURS) {
+            $message = 'planHours must be a number of hours from 0 to '.self::MAX_PLAN_HOURS.' (for example 0.5 for 30 minutes).';
+
+            throw new ValidationException(['planHours' => [$message]], $message);
+        }
+
+        return $hours;
+    }
+
+    /**
      * Tags as stored: comma-separated, each trimmed, empty ones dropped.
      *
      * @param  mixed  $tags  A comma-separated string, or a list of tag strings.
@@ -2187,6 +2218,7 @@ class Tickets extends BaseService
      *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
      *                         - priority (int)           : The priority of the ticket.
      *                         - storypoints (float)      : The effort of the ticket.
+     *                         - planHours (float)        : Planned hours; fractions are kept (0.5 = 30 minutes).
      * @return array|bool|int Returns the ticket ID on success or false on failure.
      *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
@@ -2222,7 +2254,7 @@ class Tickets extends BaseService
             'status' => $status,
             'storypoints' => isset($params['storypoints']) ? (float) $params['storypoints'] : '',
             'hourRemaining' => '',
-            'planHours' => isset($params['planHours']) ? (int) $params['planHours'] : '',
+            'planHours' => $this->planHoursFromInput($params['planHours'] ?? null),
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
