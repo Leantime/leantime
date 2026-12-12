@@ -653,6 +653,20 @@ a,b,c,d
         $this->assertSame('Ada', $table->rows[0]['Owner']);
     }
 
+    public function test_a_csv_larger_than_the_limit_is_refused_before_it_is_read_whole(): void
+    {
+        $path = $this->file("Title\n".str_repeat("A long to-do title\n", 3000));
+
+        try {
+            $this->reader(maxUnpackedBytes: 50000)->read($path);
+            $this->fail('expected the file to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertStringStartsWith('notification.import_file_too_large', $e->getMessage());
+        }
+
+        $this->assertSame(3000, count($this->reader()->read($path)->rows), 'under the usual limit it reads');
+    }
+
     public function test_a_workbook_that_understates_its_size_is_refused_by_the_bytes_it_unpacks(): void
     {
         $path = $this->xlsx(['Sheet1' => [['Title'], [str_repeat('x', 200000)]]]);

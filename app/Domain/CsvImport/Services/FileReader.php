@@ -47,8 +47,8 @@ class FileReader
 
     /**
      * @param  int  $maxCells  Most cells a file may hold (lower in tests).
-     * @param  int  $maxUnpackedBytes  Most bytes an Excel file may unpack to, its cells' text
-     *                                 and the stored table may take (lower in tests).
+     * @param  int  $maxUnpackedBytes  Most bytes a CSV file may hold, an Excel file may unpack to,
+     *                                 its cells' text and the stored table may take (lower in tests).
      */
     public function __construct(
         private TableBuilder $tableBuilder,
@@ -86,8 +86,16 @@ class FileReader
      */
     private function readCsv(string $path, ?int $headerRow): ImportTable
     {
-        $raw = (string) file_get_contents($path);
+        // Read at most one byte past the limit, so a file too large for the table is refused
+        // before it is held in memory and converted (UTF-16 or Latin-1 text grows when it is).
+        $raw = (string) file_get_contents($path, false, null, 0, $this->maxUnpackedBytes + 1);
+        if (strlen($raw) > $this->maxUnpackedBytes) {
+            throw $this->tooLarge();
+        }
         [$text, $encoding] = $this->toUtf8($raw);
+        if (strlen($text) > $this->maxUnpackedBytes) {
+            throw $this->tooLarge();
+        }
 
         if (trim($text) === '') {
             throw new ImportFileException($this->language->__('notification.import_file_empty'));
