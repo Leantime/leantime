@@ -178,6 +178,22 @@ class BulkNotificationsTest extends TestCase
         $this->assertSame([[7, 9, [1], false]], $this->assignmentNotices);
     }
 
+    public function test_the_summary_names_what_its_open_items_are(): void
+    {
+        $bulk = $this->bulk();
+        $this->stored = [];
+
+        // Two open milestones and a done to-do.
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 3, type: 'milestone'));
+            BulkNotifications::record($this->saved(2, 3, type: 'milestone'));
+            BulkNotifications::record($this->saved(3, 0));
+        });
+
+        $this->assertStringStartsWith('email_notifications.import_milestones_subject|Ada|2|', $this->sent[0]->subject, 'milestones, not to-dos: the done to-do is in the closed note');
+        $this->assertStringContainsString('email_notifications.import_closed_note_one|1', $this->sent[0]->message);
+    }
+
     public function test_names_in_the_summary_carry_no_markup(): void
     {
         // The email puts the message into its HTML as it is, so a name with a link or image in it

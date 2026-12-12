@@ -255,13 +255,8 @@ class BulkNotifications
         }
 
         $closed = 0;
-        $milestones = 0;
         $openItems = [];
         foreach ($projectItems as $itemId => $item) {
-            if ($item['type'] === 'milestone') {
-                $milestones++;
-            }
-
             // An unknown status (an update that didn't change it) counts as open, so nobody
             // misses an item they still have to work on.
             $isOpen = $item['status'] === null || ! in_array((string) $item['status'], $doneStatuses, true);
@@ -310,7 +305,9 @@ class BulkNotifications
         }
 
         // One item reads "1 open to-do", more "3 open to-dos".
-        $allMilestones = $milestones === count($projectItems);
+        // The open items it counts say what they are: "3 open milestones" even when a done to-do
+        // came in with them (the closed note counts that one).
+        $allMilestones = count(array_filter($openItems, fn (array $item) => $item['type'] === 'milestone')) === $open;
         $kind = $open === 1 ? ($allMilestones ? 'milestone' : 'todo') : ($allMilestones ? 'milestones' : 'todos');
 
         // "imported … into" for a file, "added … to" for an assistant's batch.
