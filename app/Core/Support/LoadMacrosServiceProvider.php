@@ -9,6 +9,7 @@ use Leantime\Core\Support\String\AlphaNumeric;
 use Leantime\Core\Support\String\BeautifyFilename;
 use Leantime\Core\Support\String\SanitizeFilename;
 use Leantime\Core\Support\String\SanitizeForLLM;
+use Leantime\Core\Support\String\TextToHtml;
 use Leantime\Core\Support\String\ToMarkdown;
 
 class LoadMacrosServiceProvider extends ServiceProvider
@@ -31,6 +32,7 @@ class LoadMacrosServiceProvider extends ServiceProvider
         Str::mixin(new BeautifyFilename);
         Str::mixin(new SanitizeFilename);
         Str::mixin(new SanitizeForLLM);
+        Str::mixin(new TextToHtml);
         Str::mixin(new ToMarkdown);
 
         Collection::macro('countNested', function ($childrenKey = 'children') {

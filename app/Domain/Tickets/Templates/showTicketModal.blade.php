@@ -94,7 +94,7 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
                         @if ($ticket->type !== 'milestone')
                         {{-- Your own reminders for this to-do; the choices save inside this menu (a second modal would replace the open to-do). --}}
                         @can('tickets.view', $ticket->projectId)
-                        @include('reminders::partials.taskReminderMenuMount', ['ticketId' => $ticket->id])
+                        @include('notifications::partials.taskReminderMenuMount', ['ticketId' => $ticket->id])
                         @endcan
                         @endif
             </x-slot:actions>
