@@ -550,8 +550,10 @@ dl.lt-details--inline {
 }
 
 /* size="sm": a group inside a narrow panel or sidebar, not a page section. Base size, semibold,
-   tighter rows; the chevron, count and actions stay as they are. */
-.lt-accordion--sm .lt-accordion-summary {
+   tighter rows; the chevron, count and actions stay as they are. Only this accordion's own
+   summary and body (`> :where(details) >`, same specificity as the card rules): an accordion
+   nested in its body keeps its own size. */
+.lt-accordion--sm > :where(details) > .lt-accordion-summary {
     min-height: 28px;
     /* Top and bottom only: the sides stay the base summary's, so the room kept for an actions
        slot (.lt-accordion-summary--actions padding-right) isn't reset. */
@@ -561,13 +563,31 @@ dl.lt-details--inline {
     font-weight: 600;
 }
 
-.lt-accordion--sm .lt-accordion-summary--actions {
+.lt-accordion--sm > :where(details) > .lt-accordion-summary--actions {
     /* The measured height is the whole row; min-height excludes the 2px + 2px padding. */
     min-height: calc(var(--lt-accordion-actions-h, 32px) - 4px);
 }
 
-.lt-accordion--sm .lt-accordion-body {
+.lt-accordion--sm > :where(details) > .lt-accordion-body {
     padding: 4px 0 8px;
+}
+
+/* card + size="sm": the card's 16px sides with compact rows. */
+.lt-accordion--card.lt-accordion--sm > :where(details) > .lt-accordion-summary {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.lt-accordion--card.lt-accordion--sm > :where(details) > .lt-accordion-summary--actions {
+    min-height: calc(var(--lt-accordion-actions-h, 36px) - 8px);
+}
+
+.lt-accordion--card.lt-accordion--sm > .lt-accordion-actions {
+    min-height: 36px;
+}
+
+.lt-accordion--card.lt-accordion--sm > :where(details) > .lt-accordion-body {
+    padding: 0 16px 8px;
 }
 
 .lt-accordion--on-page .lt-accordion-summary {
