@@ -568,6 +568,11 @@ dl.lt-details--inline {
     min-height: calc(var(--lt-accordion-actions-h, 32px) - 4px);
 }
 
+/* The actions box sets the measured row height (core/snippets.js): 32px here, not the base 40px. */
+.lt-accordion--sm > .lt-accordion-actions {
+    min-height: 32px;
+}
+
 .lt-accordion--sm > :where(details) > .lt-accordion-body {
     padding: 4px 0 8px;
 }

@@ -17,7 +17,8 @@
                        Project Hub): the summary uses the page-title colour so it stays readable.
       size     string  'md' (default): a section title, 16 / bold. 'sm': a group inside a narrow
                        panel or sidebar (groups of a list, a column's sections): 14 / semibold,
-                       tighter rows. Same chevron, count and actions.
+                       32px rows instead of 40, with or without actions. Same chevron, count
+                       and actions.
 
     Slots:
       default  The content.
