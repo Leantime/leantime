@@ -1,0 +1,91 @@
+# Jira's CSV export (Cloud "Export CSV", Data Center "Export Excel CSV"), all fields or current fields.
+# Repeated headings (Labels, Sprint, Comment …) are numbered by the file reader: Labels, Labels (2) …
+id: jira
+name: Jira
+
+# A file is a Jira export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Summary, Issue key, Issue id, Issue Type, Status, Priority, Assignee, Reporter, Created]
+  minimum: 0.6
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities). A heading matches with or without
+# the reader's numbering, so every Labels column goes to Tags.
+columns:
+  Summary: headline
+  Description: description
+  Issue Type: type
+  Status: status
+  Priority: priority
+  Assignee: editorId
+  Due date: dateToFinish
+  Due Date: dateToFinish
+  # When the issue was made: a new to-do keeps it, so its history starts when the work did.
+  Created: date
+  # Repeated for every sprint the issue was in; the last one is where the work ended.
+  Sprint: sprint
+  Labels: tags
+  # Jira keeps these as custom fields; Leantime has a field of its own for each.
+  # Effort's sizes are story points (1 XS, 2 S, 3 M, 5 L, 8 XL, 13 XXL).
+  Custom field (Story Points): storypoints
+  Custom field (Story point estimate): storypoints
+  Original Estimate: planHours
+  Remaining Estimate: hourRemaining
+  Custom field (Start date): editFrom
+  Components: tags
+  Component/s: tags
+
+# The column that names each row in Jira. Leantime remembers it with the to-do, so importing the
+# same issues again can update the to-dos instead of adding them twice.
+key: Issue key
+
+# The column with each row's id in Jira: unique within one Jira site, so a WEB-1 from another
+# site isn't taken for this one's.
+ref: Issue id
+
+# Time columns Jira exports in seconds (8 hours = 28800). They are read as hours, so the check
+# step shows "8 h" with "28800 in your file" under it.
+seconds: [Original Estimate, Remaining Estimate]
+
+# Cell value => Leantime value, per field (case-insensitive). Statuses go to a kind of status
+# (new, inprogress, done): the import uses the project's own status of that kind. Each
+# translation shows on the check step as a choice the person can undo.
+values:
+  status:
+    To Do: new
+    Open: new
+    Backlog: new
+    Selected for Development: new
+    In Progress: inprogress
+    In Review: inprogress
+    Review: inprogress
+    Done: done
+    Closed: done
+    Resolved: done
+  # Only what Leantime doesn't read already: High, Medium, Low, Lowest and Story, Bug, Task are its own.
+  priority:
+    Highest: 1
+  # Every sub-task name in structure.subtasks is here too: a sub-task whose parent isn't in the
+  # file comes in as a to-do.
+  type:
+    Sub-task: task
+    Subtask: task
+    Sous-tâche: task
+    Subtarea: task
+    Unteraufgabe: task
+    Epic: task
+
+# Columns Jira exports that the import doesn't use yet, so the matching step can say why.
+leftovers: [Reporter, Creator, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent summary, Fix versions, Custom field (Rank)]
+
+# How issues hang together. Epics can become milestones (the person chooses on the check step),
+# with the issues whose parent is the epic inside; a sub-task becomes a subtask of its parent.
+# Cloud exports have Parent key (and Parent, the parent's Issue id); Data Center and older
+# exports have Custom field (Epic Link) or (Parent Link).
+structure:
+  parent: [Parent key, Custom field (Epic Link), Custom field (Parent Link)]
+  parentId: [Parent, Parent id]
+  epics: [Epic]
+  subtasks: [Sub-task, Subtask, Sous-tâche, Subtarea, Unteraufgabe]

@@ -7,6 +7,7 @@ use Leantime\Domain\Connector\Exceptions\ImportStepException;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
+use Leantime\Domain\CsvImport\Services\Presets;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
@@ -30,23 +31,26 @@ class ImportSteps
         private Integrations $integrationService,
         private Connector $connectorService,
         private Projects $projectService,
-        private ReviewTable $reviewTable,
         private ReviewFixes $reviewFixes,
+        private Presets $presets,
+        private ImportReview $importReview,
     ) {}
 
     /**
      * What the matching step shows: the file's columns with an example value each, the
-     * Leantime fields they can go into, and the projects for rows that name none.
+     * Leantime fields they can go into, the tool the file comes from when Leantime knows it,
+     * and the projects for rows that name none.
      *
      * @param  array<string, mixed>  $params  The posted form (the entity picked on the step before).
      * @param  object  $provider  The provider the file came from.
      * @param  IntegrationModel  $integration  The integration being set up.
+     * @param  bool  $suggest  Whether the person asked to fill in the matching of a known tool.
      * @return array<string, mixed> Template variable => value.
      *
      * @throws ImportStepException When the file was replaced or no entity is picked.
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function matchingStep(array $params, object $provider, IntegrationModel $integration): array
+    public function matchingStep(array $params, object $provider, IntegrationModel $integration, bool $suggest = false): array
     {
         // A file's record from before a newer upload would pair its headings with the newer
         // file's rows (and could change its entity): start from the newer file instead.
@@ -58,6 +62,16 @@ class ImportSteps
         }
 
         $providerFields = $this->integrationService->resolveProviderFields($integration, $provider);
+        $headings = array_map('strval', $providerFields);
+        $leantimeFields = $this->integrationService->getEntityFields($entity);
+
+        // A file from a tool Leantime knows is said so; its matching is only filled in after one click.
+        $preset = $this->presets->recognise($headings, $entity);
+        // The columns that say how rows hang together (Jira's Parent key): used on the check step.
+        $structureNames = array_merge(
+            (array) ($preset['structure']['parent'] ?? []),
+            (array) ($preset['structure']['parentId'] ?? []),
+        );
 
         return [
             'providerFields' => $providerFields,
@@ -67,7 +81,16 @@ class ImportSteps
             'importContext' => $this->importContext($provider, $entity, $providerFields),
             'entityName' => $this->entityName($entity),
             'guide' => $this->connectorService->getEntityGuide($entity),
-            'leantimeFields' => $this->integrationService->getEntityFields($entity),
+            'preset' => $preset,
+            'suggested' => $suggest ? $this->presets->suggest($headings, $leantimeFields, $preset, $entity) : null,
+            'leftovers' => array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])),
+            'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
+            // Jira's Issue key: remembered with each to-do, so the same file can update them later.
+            'keyColumn' => $entity === 'tickets' ? $this->presets->keyColumn($preset, $headings) : null,
+            'refColumn' => $entity === 'tickets' ? $this->presets->refColumn($preset, $headings) : null,
+            'leantimeFields' => $leantimeFields,
+            // To-dos and milestones have a description to keep columns in that match no field.
+            'canKeepInDescription' => in_array($entity, ['tickets', 'milestones'], true),
             // Rows without a project of their own go into the project chosen here (nothing is pre-selected).
             'importProjects' => in_array($entity, self::PROJECT_ENTITIES, true) ? $this->projectsByName() : [],
         ];
@@ -75,7 +98,8 @@ class ImportSteps
 
     /**
      * What the check step shows: every row with its problems, the choices that fix several rows
-     * at once, and the token that imports the rows without problems.
+     * at once, what to do with rows imported before and with epics, sub-tasks and new sprints,
+     * and the token that imports the rows without problems.
      *
      * @param  array<string, mixed>  $params  The posted form: the matching and the check-step choices.
      * @param  object  $provider  The provider the file came from.
@@ -113,27 +137,37 @@ class ImportSteps
 
         $values = $table !== null ? $table->rows : $provider->geValues();
 
+        // Matched for the person from a preset: its value translations start as choices they can undo.
+        if (! empty($params['presetId']) && ! isset($params['fixes'])) {
+            $params['fixes'] = $this->importReview->presetChoices($this->presets->all()[(string) $params['presetId']] ?? null, $fields, $values);
+        }
+
         // Choices from the check step change every row with the same value; the file stays as it is.
-        $fixes = $this->reviewFixes->fromRequest($params);
-        $flags = $this->connectorService->parseValues($fields, $this->reviewFixes->apply($values, $fixes), $entity, $projectId);
-        $flags = is_array($flags) ? $flags : [];
-        $problems = $this->connectorService->reviewProblems($flags);
-        $leantimeFields = $this->integrationService->getEntityFields($entity);
+        $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''), [
+            'epics' => (string) ($params['importEpics'] ?? ''),
+            'newSprints' => (string) ($params['newSprints'] ?? ''),
+        ], keepForImport: true);
 
         return [
             'entity' => $entity,
             'entityName' => $this->entityName($entity),
-            'flags' => $flags,
-            'generalProblems' => $problems['general'],
-            'review' => $this->reviewTable->build($entity, $fields, $values, $this->connectorService->reviewedValues(), $problems, $leantimeFields),
-            'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields),
+            'flags' => $review['flags'],
+            'generalProblems' => $review['problems']['general'],
+            'review' => $review['table'],
+            'fixChoices' => $review['fixChoices'],
             // The matching is sent again with the choices, so the check runs on the same columns.
             'matchParams' => array_filter(
                 $params,
-                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importUpload', 'importEntity', 'importTable'], true)),
+                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'newSprints', 'importUpload', 'importEntity', 'importTable'], true)),
                 ARRAY_FILTER_USE_BOTH
             ),
-            'importToken' => $this->integrationService->getCachedImportToken(),
+            'importedBefore' => array_keys($review['importedBefore']),
+            'importedBeforeMilestones' => $review['importedBeforeMilestones'],
+            'beforeChoice' => $review['beforeChoice'],
+            // Epics, sub-tasks and new sprints, and what the person chose for them.
+            'structure' => $review['structure'],
+            // Until the person has chosen what rows imported before do, the reviewed rows can't be imported.
+            'importToken' => $review['undecided'] ? '' : $this->integrationService->getCachedImportToken(),
         ];
     }
 
@@ -143,7 +177,7 @@ class ImportSteps
      * nothing, so they can't be imported twice.
      *
      * @param  string  $importToken  The token from the check step's Confirm form.
-     * @return array{importResult: ImportResult, importedEntity: string, importedProjects: array<int, string>}
+     * @return array{importResult: ImportResult, importedEntity: string, importedProjects: array<int, string>} importedProjects is project id => project name.
      *
      * @throws ImportStepException When there is nothing to import.
      */

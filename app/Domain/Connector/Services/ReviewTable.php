@@ -58,7 +58,9 @@ class ReviewTable
         $columns = array_map(fn (array $match) => [
             'source' => (string) $match['sourceField'],
             'field' => (string) $match['leantimeField'],
-            'name' => (string) ($leantimeFields[$match['leantimeField']]['name'] ?? $match['leantimeField']),
+            'name' => $match['leantimeField'] === Connector::KEEP_IN_DESCRIPTION
+                ? $this->language->__('label.import_keep_in_description')
+                : (string) ($leantimeFields[$match['leantimeField']]['name'] ?? $match['leantimeField']),
             'notInFile' => null,
         ], array_values($fields));
 
@@ -70,7 +72,8 @@ class ReviewTable
         $idColumn = $this->sourceOf($columns, $entity === 'tickets' || $entity === 'milestones' ? 'id' : 'itemId');
         $assigneeColumn = $this->sourceOf($columns, 'editorId');
         $problemRows = 0;
-        $counts = ['new' => 0, 'updates' => 0, 'assigned' => 0, 'unassigned' => 0];
+        // Jira epics imported as milestones are counted as milestones, not as to-dos.
+        $counts = ['new' => 0, 'updates' => 0, 'newMilestones' => 0, 'milestoneUpdates' => 0, 'assigned' => 0, 'unassigned' => 0];
         $projects = [];
         $problemIndexes = [];
 
@@ -85,7 +88,8 @@ class ReviewTable
 
             // Any Id updates (or fails at import); only a blank one adds (see Connector::hasId()).
             $isUpdate = $idColumn !== null && trim((string) ($raw[$idColumn] ?? '')) !== '';
-            $counts[$isUpdate ? 'updates' : 'new']++;
+            $isMilestone = $entity === 'tickets' && ($raw[Connector::ROW_KIND] ?? '') === 'milestone';
+            $counts[$isMilestone ? ($isUpdate ? 'milestoneUpdates' : 'newMilestones') : ($isUpdate ? 'updates' : 'new')]++;
             if ($resolve) {
                 if ((int) ($reviewed['editorId'] ?? 0) > 0) {
                     $counts['assigned']++;

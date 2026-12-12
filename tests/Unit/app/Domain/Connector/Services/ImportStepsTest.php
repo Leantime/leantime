@@ -5,11 +5,12 @@ namespace Unit\app\Domain\Connector\Services;
 use Leantime\Domain\Connector\Exceptions\ImportStepException;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportReview;
 use Leantime\Domain\Connector\Services\ImportSteps;
 use Leantime\Domain\Connector\Services\Integrations;
 use Leantime\Domain\Connector\Services\ReviewFixes;
-use Leantime\Domain\Connector\Services\ReviewTable;
 use Leantime\Domain\CsvImport\Models\ImportTable;
+use Leantime\Domain\CsvImport\Services\Presets;
 use Leantime\Domain\Projects\Services\Projects;
 use Unit\TestCase;
 
@@ -38,13 +39,21 @@ class ImportStepsTest extends TestCase
             $this->make(Connector::class, [
                 'getEntityGuide' => [],
                 'getFieldMappings' => [],
-                'parseValues' => [],
-                'reviewProblems' => ['general' => [], 'fixable' => []],
-                'reviewedValues' => [],
             ]),
             $this->make(Projects::class, $projects + ['getAllProjects' => []]),
-            $this->make(ReviewTable::class, ['build' => []]),
-            $this->make(ReviewFixes::class, ['fromRequest' => [], 'apply' => fn ($values) => $values, 'choices' => []]),
+            $this->make(ReviewFixes::class, ['fromRequest' => []]),
+            $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
+            $this->make(ImportReview::class, ['review' => [
+                'flags' => [],
+                'problems' => ['general' => [], 'fixable' => []],
+                'table' => [],
+                'fixChoices' => [],
+                'importedBefore' => [],
+                'importedBeforeMilestones' => [],
+                'beforeChoice' => '',
+                'structure' => [],
+                'undecided' => false,
+            ]]),
         );
     }
 

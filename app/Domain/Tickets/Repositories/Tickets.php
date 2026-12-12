@@ -2663,6 +2663,25 @@ class Tickets
     }
 
     /**
+     * The type and project of each of the given to-dos or milestones, read in batches of 1,000.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, array{type: string, projectId: int}> Ticket id => its type and project; ids that don't exist are left out.
+     */
+    public function getTicketsTypeAndProject(array $ticketIds): array
+    {
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $tickets = [];
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
+                $tickets[(int) $row->id] = ['type' => (string) $row->type, 'projectId' => (int) $row->projectId];
+            }
+        }
+
+        return $tickets;
+    }
+
+    /**
      * The project of each of the given to-dos or milestones, read in batches of 1,000.
      *
      * @param  array<int, int>  $ticketIds

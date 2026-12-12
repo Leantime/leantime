@@ -103,7 +103,12 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'fields') {
-            return $this->showStep('connector.integrationFields', $provider, fn () => $this->importSteps->matchingStep($this->incomingRequest->request->all(), $provider, $currentIntegration));
+            return $this->showStep('connector.integrationFields', $provider, fn () => $this->importSteps->matchingStep(
+                $this->incomingRequest->request->all(),
+                $provider,
+                $currentIntegration,
+                (bool) $this->incomingRequest->query->get('suggest', false)
+            ));
         }
 
         if ($params['step'] == 'sync') {

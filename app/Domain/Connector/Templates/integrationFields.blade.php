@@ -27,10 +27,22 @@
         return false;
     };
 
-    // Field matched to each column on load, and the columns matched to each field.
+    $preset = $preset ?? null;
+    $suggested = $suggested ?? null;
+    $leftovers = $leftovers ?? [];
+
+    // Field matched to each column on load, and the columns matched to each field. After "Match the
+    // columns for me", the suggestions (preset, usual headings, field names); before, names only.
     $matchedField = [];
     $columnsOf = [];
     foreach ($providerFields as $heading) {
+        if ($suggested !== null) {
+            if (isset($suggested[$heading])) {
+                $matchedField[$heading] = $suggested[$heading];
+                $columnsOf[$suggested[$heading]][] = $heading;
+            }
+            continue;
+        }
         foreach ($leantimeFields as $key => $field) {
             if ($matchesField((string) $heading, (string) $key, $field)) {
                 $matchedField[$heading] = $key;
@@ -39,6 +51,9 @@
             }
         }
     }
+    // Columns with no value in any row are listed once under the table, not as rows to match:
+    // Jira's "all fields" export has dozens. A matched one stays in the table.
+    $emptyColumns = array_values(array_filter($providerFields, fn ($heading) => ($examples[$heading] ?? '') === '' && ! isset($matchedField[$heading])));
     $matchedCount = count($matchedField);
     $columnCount = count($providerFields);
     $countText = match (true) {
@@ -61,14 +76,40 @@
 
         {!! $tpl->displayNotification() !!}
 
-        <x-global::elements.section-header as="h4">{{ __('headlines.integration_match_fields') }}</x-global::elements.section-header>
-        <p class="lt-lead">{{ __('text.integration_match_fields') }} {{ $countText }}</p>
+        <x-global::elements.section-header as="h4">
+            {{ __('headlines.integration_match_fields') }}
+            @if ($suggested === null)
+                <x-slot:actions>
+                    <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId).'&suggest=1'" contentRole="secondary" leadingVisual="fa fa-wand-magic-sparkles">{{ __('buttons.import_match_for_me') }}</x-global::forms.button>
+                </x-slot:actions>
+            @endif
+        </x-global::elements.section-header>
+
+        @if ($suggested !== null)
+            {{-- Matched after the person asked for it; every match can still be changed. --}}
+            <x-global::feedback.alert tone="info" :title="$preset !== null ? sprintf(__('text.import_matched_preset'), $preset['name']) : __('text.import_matched_for_you')">
+                {{ sprintf(__(count($suggested) === 1 ? 'text.import_matched_count_one' : 'text.import_matched_count'), count($suggested)) }}
+                @if ($preset !== null && ! empty($preset['values']))
+                    {{ sprintf(__('text.import_matched_values'), $preset['name']) }}
+                @endif
+            </x-global::feedback.alert>
+        @elseif ($preset !== null)
+            <x-global::feedback.alert tone="info" :title="sprintf(__('text.import_looks_like'), $preset['name'])">
+                {{ sprintf(__('text.import_looks_like_help'), $preset['name']) }}
+            </x-global::feedback.alert>
+        @endif
+
+        <p class="lt-lead">{{ __('text.integration_match_fields') }} @if ($suggested === null){{ $countText }}@endif</p>
 
         <form id="import-fields-form" method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}">
             {{-- The upload, entity and table this page is for: if another tab changes them, nothing is checked. --}}
             @foreach (($importContext ?? []) as $name => $value)
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}" />
             @endforeach
+            @if ($suggested !== null && $preset !== null)
+                {{-- The check step starts with this tool's value translations, as choices that can be undone. --}}
+                <input type="hidden" name="presetId" value="{{ $preset['id'] }}" />
+            @endif
 
             @if (!empty($importProjects))
                 <div class="lt-import-question">
@@ -100,8 +141,18 @@
                 </thead>
                 <tbody>
                 @foreach ($providerFields as $heading)
+                    @continue(in_array($heading, $emptyColumns, true))
                     <tr>
-                        <td><strong>{{ $heading }}</strong></td>
+                        <td>
+                            <strong>{{ $heading }}</strong>
+                            @if (in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true))
+                                <span class="lt-cell-note">{{ __('text.import_column_key') }}</span>
+                            @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $structureColumns ?? [], true))
+                                <span class="lt-cell-note">{{ __('text.import_column_structure') }}</span>
+                            @elseif (in_array(mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading)), $leftovers, true))
+                                <span class="lt-cell-note">{{ __('text.import_column_leftover') }}</span>
+                            @endif
+                        </td>
                         <td class="lt-cell-note">
                             @if (($examples[$heading] ?? '') !== '')
                                 {{ \Illuminate\Support\Str::limit($examples[$heading], 60) }}
@@ -116,6 +167,10 @@
                                 @foreach ($leantimeFields as $key => $field)
                                     <option value="{{ $heading }}|{{ $key }}" @if (($matchedField[$heading] ?? null) === $key) selected @endif>{{ $field['name'] }}</option>
                                 @endforeach
+                                {{-- Not a field: the column's values go to the end of the description, so nothing is lost. --}}
+                                @if ($canKeepInDescription ?? false)
+                                    <option value="{{ $heading }}|{{ \Leantime\Domain\Connector\Services\Connector::KEEP_IN_DESCRIPTION }}" @if (($matchedField[$heading] ?? null) === \Leantime\Domain\Connector\Services\Connector::KEEP_IN_DESCRIPTION) selected @endif>{{ __('label.import_keep_in_description') }}</option>
+                                @endif
                             </x-global::forms.select>
                         </td>
                     </tr>
@@ -123,6 +178,13 @@
                 </tbody>
             </table>
             </div>
+
+            @if ($emptyColumns !== [])
+                <details class="lt-import-empty-columns">
+                    <summary class="lt-cell-note">{{ sprintf(__(count($emptyColumns) === 1 ? 'text.import_empty_columns_one' : 'text.import_empty_columns'), count($emptyColumns)) }}</summary>
+                    <p class="lt-cell-note">{{ sprintf(__('text.import_empty_columns_help'), implode(', ', $emptyColumns)) }}</p>
+                </details>
+            @endif
 
             <div class="lt-form-actions">
                 <x-global::forms.button tag="a" :link="$backUrl" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
