@@ -31,7 +31,7 @@ class ImportPreview
      * The previews of one review.
      *
      * @param  array<string, mixed>  $review  From ImportReview::review().
-     * @return array{todos: array<int, array<string, mixed>>, todoCount: int, subtaskCount: int, milestones: array<int, array<string, mixed>>, sprints: array<int, array<string, mixed>>, projects: array<int, array{name: string, todoCount: int, team: array<int, string>}>}
+     * @return array{todos: array<int, array<string, mixed>>, todoCount: int, subtaskCount: int, milestones: array<int, array<string, mixed>>, sprints: array<int, array<string, mixed>>, projects: array<int, array{name: string, todoCount: int, team: array<int, string>}>, linksLeftOut: int}
      */
     public function build(array $review): array
     {
@@ -130,6 +130,29 @@ class ImportPreview
             }
         }
 
+        // Links the import leaves out because the epic or parent is in another project.
+        $linksLeftOut = 0;
+        $milestoneProjects = array_column($milestones, 'project', 'key');
+        foreach ($milestoneTodos as $key => $children) {
+            foreach ($children as $child) {
+                if (isset($milestoneProjects[$key]) && ($child['project'] === 0 || $child['project'] !== $milestoneProjects[$key])) {
+                    $linksLeftOut++;
+                }
+            }
+        }
+        foreach ($rowsByIndex as $row) {
+            if (($row['raw'][Connector::ROW_KIND] ?? '') !== 'subtask') {
+                continue;
+            }
+            $rowProject = $this->connector->projectOf($row['reviewed']);
+            $parentKey = (string) ($row['raw'][Connector::PARENT_KEY] ?? '');
+            $parentId = (int) ($row['raw'][Connector::PARENT_ID] ?? 0);
+            if (($parentKey !== '' && isset($projectByKey[$parentKey]) && $projectByKey[$parentKey] !== $rowProject)
+                || ($parentId > 0 && isset($parentById[$parentId]) && $parentById[$parentId]['projectId'] !== $rowProject)) {
+                $linksLeftOut++;
+            }
+        }
+
         foreach ($milestones as &$milestone) {
             // Only the to-dos in the milestone's own project go into it.
             $children = array_column(array_filter($milestoneTodos[$milestone['key']] ?? [], fn (array $child) => $child['project'] !== 0 && $child['project'] === $milestone['project']), 'todo');
@@ -169,6 +192,7 @@ class ImportPreview
             'milestones' => $milestones,
             'sprints' => $sprints,
             'projects' => $projects,
+            'linksLeftOut' => $linksLeftOut,
         ];
     }
 

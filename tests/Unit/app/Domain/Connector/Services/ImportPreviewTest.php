@@ -133,6 +133,7 @@ class ImportPreviewTest extends TestCase
 
         $this->assertSame([], $built['milestones'][0]['todos'], 'the to-do in project 10 isn\'t shown in a project 9 milestone');
         $this->assertSame(0, $built['milestones'][0]['todoCount']);
+        $this->assertSame(1, $built['linksLeftOut'], 'Ready warns about the link the import leaves out');
         $fix = $built['todos'][1];
         $this->assertSame(['Old story', 'New', 'label-info'], [$fix['parent'], $fix['status'], $fix['statusClass']], 'the earlier parent by name; the starting status with its colour');
         $this->assertNotSame('', $built['sprints'][0]['startLabel']);
