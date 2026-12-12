@@ -131,6 +131,17 @@ class Tickets extends BaseService
     }
 
     /**
+     * A fingerprint of a status list, for the project settings form: saving is refused when
+     * the stored statuses no longer have the fingerprint the form was rendered with.
+     *
+     * @param  array<int|string, mixed>  $labels  As returned by getStatusLabels().
+     */
+    public static function statusLabelsRevision(array $labels): string
+    {
+        return sha1(serialize($labels));
+    }
+
+    /**
      * getAllStatusLabelsByUserId - Gets all the status labels a specific user might encounter and groups them by project.
      * Used to get all the status dropdowns for user home dashboards
      *
@@ -180,7 +191,13 @@ class Tickets extends BaseService
     /**
      * saveStatusLabels - Saves the description/label of a status
      *
+     * Replaces the project's whole status list, under the project's status lock. When the
+     * params carry the labelsRevision the form was rendered with, a list that changed since
+     * is refused, so an outdated page can't undo another change.
+     *
      * @params array $params label information
+     *
+     * @throws ValidationException When labelsRevision no longer matches the stored statuses.
      *
      * @api
      */
@@ -217,7 +234,16 @@ class Tickets extends BaseService
 
             // The same lock as addStatusLabel() and renaming, so the settings form can't
             // overwrite a status added a moment earlier with a stale list.
-            return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusArray): bool {
+            return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusArray, $params): bool {
+                // The form replaces the whole list. A page opened before a status was added or
+                // renamed elsewhere (addStatus, renameStatus, another tab) would undo that change.
+                if (! empty($params['labelsRevision'])
+                    && ! hash_equals(self::statusLabelsRevision($this->ticketRepository->getStateLabels($projectId)), (string) $params['labelsRevision'])) {
+                    $message = $this->language->__('notification.statuses_changed_reload');
+
+                    throw new ValidationException(['labelsRevision' => [$message]], $message);
+                }
+
                 $saved = $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($statusArray));
                 Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
 

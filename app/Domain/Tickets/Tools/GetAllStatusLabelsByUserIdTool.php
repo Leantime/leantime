@@ -81,7 +81,7 @@ class GetAllStatusLabelsByUserIdTool extends Tool
                     'name' => $value['name'],
                     'statusType' => $value['statusType'],
                     // Stored as true, '1' or the settings form's 'on', like the board reads it.
-                'isKanbanColumn' => filter_var($value['kanbanCol'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 'yes' : 'no',
+                    'isKanbanColumn' => filter_var($value['kanbanCol'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 'yes' : 'no',
                 ];
 
                 $statusAIString .= Str::toMarkdown($result)."\n";

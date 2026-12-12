@@ -198,4 +198,36 @@ class AddStatusLabelTest extends TestCase
         $this->assertTrue($lock->get(), 'released afterwards');
         $lock->release();
     }
+
+    /**
+     * The settings form replaces the whole list: a page opened before another change must not
+     * undo it, so a save with an outdated revision is refused.
+     */
+    public function test_the_settings_form_refuses_an_outdated_page(): void
+    {
+        session(['currentProject' => 12]);
+        $form = [
+            'labelKeys' => [3],
+            'label-3' => 'New',
+            'labelClass-3' => 'label-info',
+            'labelType-3' => 'NEW',
+            'labelKanbanCol-3' => 'on',
+            'labelSort-3' => 1,
+        ];
+
+        try {
+            $this->service()->saveStatusLabels($form + ['labelsRevision' => TicketsService::statusLabelsRevision(['an', 'older', 'list'])]);
+            $this->fail('Expected an outdated page to be refused');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('labelsRevision', $e->getErrorData());
+        }
+        $this->assertSame([], $this->saved, 'nothing is written');
+
+        $this->assertTrue($this->service()->saveStatusLabels($form + ['labelsRevision' => TicketsService::statusLabelsRevision($this->labels())]));
+        $this->assertSame([12], $this->locked === [] ? [] : array_unique($this->locked), 'under the project lock');
+        $this->assertCount(1, $this->saved, 'the current page saves');
+
+        $this->assertTrue($this->service()->saveStatusLabels($form), 'a caller without a revision saves as before');
+        $this->assertCount(2, $this->saved);
+    }
 }
