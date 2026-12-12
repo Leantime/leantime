@@ -93,7 +93,9 @@ class InviteUserTool extends Tool
             'firstname' => (string) $request->get('firstname'),
             'lastname' => (string) $request->get('lastname'),
             'role' => $role,
-            'projects' => array_map('intval', (array) ($request->get('projectIds') ?? [])),
+            // As given: the service accepts whole numbers only, so "12.9" is refused instead of
+            // becoming project 12.
+            'projects' => array_values((array) ($request->get('projectIds') ?? [])),
         ]);
 
         // The same messages as the invite screen.

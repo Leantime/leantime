@@ -39,7 +39,11 @@ class AttachFileToolTest extends TestCase
 
         $this->assertTrue($tool->handle(new Request(['attachTo' => 'idea', 'id' => 1, 'url' => 'https://example.test/a.png']))->isError());
         $this->assertTrue($tool->handle(new Request(['attachTo' => 'doc', 'id' => 1, 'url' => 'https://example.test/a.png']))->isError());
-        $this->assertTrue($tool->handle(new Request(['attachTo' => 'task', 'id' => 1]))->isError());
+        $neither = $tool->handle(new Request(['attachTo' => 'task', 'id' => 1]));
+        $this->assertTrue($neither->isError());
+        $this->assertStringContainsString('Send the file as content', (string) $neither->content(), 'neither sent: not the "not both" message');
+        $both = $tool->handle(new Request(['attachTo' => 'task', 'id' => 1, 'content' => 'aGk=', 'fileName' => 'a.txt', 'url' => 'https://example.test/a.png']));
+        $this->assertStringContainsString('not both', (string) $both->content());
         $this->assertTrue($tool->handle(new Request(['attachTo' => 'task', 'id' => 1, 'content' => 'aGk=']))->isError());
         $this->assertSame([], $this->calls);
     }
