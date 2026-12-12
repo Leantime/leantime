@@ -1447,7 +1447,8 @@ class Connector
     /**
      * A milestone's start and end (an epic's): its own work start (or creation date) and due
      * date (or work end); without an end, the latest due date of the to-dos in it, else its
-     * start. Without a start, the import day.
+     * start; without a start, the earliest work start (or creation date) of the to-dos in it,
+     * else its end, else the import day.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
@@ -1476,17 +1477,27 @@ class Connector
 
         $start = $read($row, $startColumns);
         $end = $read($row, $endColumns);
-        if ($end === null) {
+        // Missing dates come from the to-dos in it: the latest due date ends it, the earliest
+        // work start (or creation date) starts it, so it spans their work instead of one day.
+        if ($start === null || $end === null) {
             $key = $this->sourceKeyOf($fields, $row);
+            $childStart = null;
+            $childEnd = null;
             foreach ($key !== '' ? $rows : [] as $child) {
                 if ((string) ($child[self::MILESTONE_KEY] ?? '') !== $key) {
                     continue;
                 }
-                $childEnd = $read($child, $endColumns);
-                if ($childEnd !== null && ($end === null || $childEnd->gt($end))) {
-                    $end = $childEnd;
+                $thisEnd = $read($child, $endColumns);
+                if ($thisEnd !== null && ($childEnd === null || $thisEnd->gt($childEnd))) {
+                    $childEnd = $thisEnd;
+                }
+                $thisStart = $read($child, $startColumns);
+                if ($thisStart !== null && ($childStart === null || $thisStart->lt($childStart))) {
+                    $childStart = $thisStart;
                 }
             }
+            $end ??= $childEnd;
+            $start ??= $childStart;
         }
         $start ??= $end ?? dtHelper()->userNow();
         $end = $end !== null && $end->gte($start) ? $end : $start;

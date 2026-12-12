@@ -381,6 +381,33 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(2, $result->savedCount(), 'the result page says 2 rows came in, not 1');
     }
 
+    public function test_an_epic_without_its_own_dates_spans_the_work_of_its_to_dos(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['addTicket' => function ($values) use (&$calls) {
+            $calls[] = ['add', $values];
+
+            return 100 + count($calls);
+        }]);
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1];
+
+        $connector->importValues($fields, [
+            $base + ['Summary' => 'Checkout', 'Issue key' => 'WEB-1', 'Created' => '', 'Due' => '', Connector::ROW_KIND => 'milestone'],
+            $base + ['Summary' => 'Page', 'Issue key' => 'WEB-2', 'Created' => '2026-11-02', 'Due' => '2026-11-20', Connector::MILESTONE_KEY => 'WEB-1'],
+            $base + ['Summary' => 'Form', 'Issue key' => 'WEB-3', 'Created' => '2026-11-05', 'Due' => '2026-12-10', Connector::MILESTONE_KEY => 'WEB-1'],
+        ], 'tickets');
+
+        $milestone = $calls[0][1];
+        $this->assertSame('milestone', $milestone['type']);
+        $this->assertSame(['11/02/2026', '12/10/2026'], [$milestone['editFrom'], $milestone['editTo']], 'from its earliest to-do\'s start to its latest due date, not one day');
+    }
+
     public function test_sprints_are_found_by_name_and_new_ones_created_when_the_person_chooses(): void
     {
         $this->texts = ['text.import_sprints_choose_one' => 'choose|%s'];
