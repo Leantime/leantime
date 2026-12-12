@@ -491,13 +491,21 @@ class ImportReview extends BaseService
     }
 
     /**
-     * The file's column headings, from its rows.
+     * The file's column headings, from all of its rows: rows an assistant passes (MCP, JSON-RPC)
+     * needn't all have the same fields, and a field only later rows have still counts.
      *
      * @param  array<int|string, array<string, mixed>>  $values
      * @return array<int, string>
      */
     private function headings(array $values): array
     {
-        return array_values(array_diff(array_map('strval', array_keys((array) (reset($values) ?: []))), [Connector::ROW_KEY, ...Connector::REVIEW_KEYS]));
+        $headings = [];
+        foreach ($values as $row) {
+            foreach (array_keys((array) $row) as $heading) {
+                $headings[(string) $heading] = true;
+            }
+        }
+
+        return array_values(array_diff(array_map('strval', array_keys($headings)), [Connector::ROW_KEY, ...Connector::REVIEW_KEYS]));
     }
 }

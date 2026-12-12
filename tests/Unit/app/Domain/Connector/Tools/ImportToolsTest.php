@@ -169,6 +169,17 @@ class ImportToolsTest extends TestCase
         $this->assertSame([], $this->reviews);
     }
 
+    public function test_a_field_only_later_rows_have_can_be_matched(): void
+    {
+        [$preview] = $this->tools();
+
+        // Rows an assistant passes needn't all have the same fields.
+        $response = $preview->handle(new Request(['rows' => [['Title' => 'One'], ['Title' => 'Two', 'Notes' => 'Details']], 'match' => ['Notes' => 'priority']]));
+
+        $this->assertFalse($response->isError(), 'Notes is a column of the file');
+        $this->assertContains(['sourceField' => 'Notes', 'leantimeField' => 'priority'], $this->reviews[0][1]);
+    }
+
     public function test_a_translation_can_be_undone_and_a_suggested_column_left_out(): void
     {
         [$preview] = $this->tools();
