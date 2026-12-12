@@ -110,6 +110,7 @@ class Install
         30535,
         30536,
         30537,
+        30538,
     ];
 
     /**
@@ -661,7 +662,10 @@ class Install
                     `changeType` varchar(255) DEFAULT NULL,
                     `changeValue` varchar(150) DEFAULT NULL,
                     `dateModified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`)
+                    PRIMARY KEY (`id`),
+                    KEY `idx_tickethistory_ticketId` (`ticketId`),
+                    KEY `idx_tickethistory_ticketId_dateModified` (`ticketId`,`dateModified`),
+                    KEY `idx_tickethistory_userId_changeType_dateModified` (`userId`,`changeType`,`dateModified`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
                 CREATE TABLE `zp_goal_history` (
@@ -3789,6 +3793,67 @@ class Install
             Log::error('Migration 30537: '.$e->getMessage());
 
             return ['Migration 30537 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30538 — an index on zp_tickethistory (userId, changeType, dateModified).
+     *
+     * The closed to-dos rule ({@see \Leantime\Domain\Tickets\Services\Tickets::closedTicketsBetween()})
+     * looks up the to-dos whose status a person changed in a period. The existing history indexes
+     * start with ticketId, so without this one that lookup scans the history table, once per
+     * person for every weekly summary. Fresh installs get it from
+     * {@see \Leantime\Domain\Install\Services\SchemaBuilder}.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30538(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+            $indexName = 'idx_tickethistory_userId_changeType_dateModified';
+
+            if (! $schema->hasTable('zp_tickethistory')) {
+                Log::info('Migration 30538 skipped: zp_tickethistory table missing (partial install?)');
+
+                return true;
+            }
+
+            // Checked by columns: index names come back lower-cased on some drivers.
+            $columns = ['userId', 'changeType', 'dateModified'];
+            if ($schema->hasIndex('zp_tickethistory', $columns)) {
+                return true;
+            }
+
+            // changeType (varchar(255), utf8mb4) needs 1020 bytes of key: too long for MyISAM (1000
+            // per key) and for InnoDB's COMPACT and REDUNDANT row formats (767 per column), which
+            // an old table keeps across server upgrades. As in update_sql_30527, rebuild such a
+            // table as InnoDB DYNAMIC (3072 bytes) first; the rebuild keeps every row. Other drivers
+            // and InnoDB tables already in DYNAMIC or COMPRESSED are left as they are.
+            if (in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+                $historyTableStatus = $connection->selectOne(
+                    'select engine as table_engine, row_format as table_row_format from information_schema.tables where table_schema = ? and table_name = ?',
+                    [$connection->getDatabaseName(), $connection->getTablePrefix().'zp_tickethistory']
+                );
+
+                if ($historyTableStatus !== null
+                    && (strcasecmp((string) $historyTableStatus->table_engine, 'InnoDB') !== 0
+                        || in_array(strtolower((string) $historyTableStatus->table_row_format), ['compact', 'redundant'], true))) {
+                    $connection->statement('alter table '.$connection->getQueryGrammar()->wrapTable('zp_tickethistory').' engine = InnoDB, row_format = dynamic');
+                }
+            }
+
+            $schema->table('zp_tickethistory', function (Blueprint $table) use ($columns, $indexName): void {
+                $table->index($columns, $indexName);
+            });
+        } catch (\Exception $e) {
+            Log::error('Migration 30538: '.$e->getMessage());
+
+            return ['Migration 30538 failed: '.$e->getMessage()];
         }
 
         return true;

@@ -3684,7 +3684,17 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::VIEW)]
     public function getAllDoneUserTickets(?int $userId = null, ?int $project = null): array
     {
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project);
+        return $this->doneTickets($userId, $project);
+    }
+
+    /**
+     * The person's DONE to-dos (see {@see getAllDoneUserTickets()}).
+     *
+     * @param  int|null  $requestorId  Whose project access applies; null for the signed-in user's.
+     */
+    private function doneTickets(?int $userId, ?int $project, ?int $requestorId = null, ?array $ticketIds = null): array
+    {
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, requestorId: $requestorId, ticketIds: $ticketIds);
 
         $ticketArray = [];
         if (is_array($tickets)) {
@@ -3751,9 +3761,10 @@ class Tickets extends BaseService
      * ticket completed more than once in the range is included once, keyed to
      * its latest completion (events are newest-first).
      *
-     * "The user's" tasks: a task assigned to the user counts whoever closed it; a task the user
-     * only collaborates on counts only when the user closed it. Without this, every collaborator
-     * task a teammate finished showed up in the user's own "done" count.
+     * "The user's" tasks: a task assigned to the user counts whoever closed it; any other task
+     * (one they collaborate on, someone else's, or unassigned) counts when the user closed it.
+     * So a teammate finishing a shared task doesn't land in the user's own "done" count, and an
+     * unassigned task the user finished does.
      *
      * Dates are days in the user's timezone; they are converted to the UTC span they cover
      * before matching history timestamps.
@@ -3794,25 +3805,49 @@ class Tickets extends BaseService
             [$fromDay, $toDay] = [$toDay, $fromDay];
         }
 
-        // Candidates: the user's currently-DONE tickets (statusType resolved).
-        $doneTickets = $this->getAllDoneUserTickets($userId);
-        if (empty($doneTickets)) {
+        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
+        // Query the UTC span those days cover, so work finished in the user's evening isn't
+        // counted on the next day (or the previous one, east of UTC).
+        return $this->closedTicketsBetween($userId, $fromDay->startOfDay()->utc(), $toDay->endOfDay()->utc());
+    }
+
+    /**
+     * The person's to-dos closed between two UTC times, newest first, each with `dateClosed` (its
+     * latest completion in the range) and `closedBy` (the user id who closed it). The rule behind
+     * {@see getMyClosedTicketsForRange()}: the to-do is DONE now and was moved to that status in
+     * the range; a to-do assigned to the person counts whoever closed it, any other one (shared,
+     * someone else's or unassigned) counts when they closed it.
+     *
+     * Not exposed over JSON-RPC (no @api): it takes any user id and doesn't check permissions.
+     * Callers without a session (the weekly summary) pass $withTheirAccess, so the person's own
+     * project access applies instead of the signed-in user's, and check what they may see.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function closedTicketsBetween(int $userId, CarbonImmutable $fromUtc, CarbonImmutable $toUtc, bool $withTheirAccess = false): array
+    {
+        $from = $fromUtc->utc()->format('Y-m-d H:i:s');
+        $to = $toUtc->utc()->format('Y-m-d H:i:s');
+        $requestorId = $withTheirAccess ? $userId : null;
+
+        // Candidates come from history, not from the person's whole backlog: only tickets whose
+        // status changed in the range and that are assigned to them or that they changed (the
+        // only ones the rule below can count). They are loaded through the access-scoped query,
+        // which keeps the ones currently DONE in projects the requestor can see.
+        $candidateIds = $this->ticketRepository->getTicketIdsWithStatusChangesFor($userId, $from, $to);
+        if ($candidateIds === []) {
             return [];
         }
 
         $byId = [];
-        foreach ($doneTickets as $ticket) {
+        foreach ($this->doneTickets(null, null, $requestorId, $candidateIds) as $ticket) {
             $byId[$ticket['id']] = $ticket;
         }
+        if ($byId === []) {
+            return [];
+        }
 
-        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
-        // Query the UTC span those days cover, so work finished in the user's evening isn't
-        // counted on the next day (or the previous one, east of UTC).
-        $events = $this->ticketRepository->getStatusChangeEvents(
-            array_keys($byId),
-            $fromDay->startOfDay()->utc()->format('Y-m-d H:i:s'),
-            $toDay->endOfDay()->utc()->format('Y-m-d H:i:s')
-        );
+        $events = $this->ticketRepository->getStatusChangeEvents(array_keys($byId), $from, $to);
 
         $closed = [];
         foreach ($events as $event) {
@@ -3822,8 +3857,8 @@ class Tickets extends BaseService
                 continue;
             }
 
-            // Candidates include tasks the user only collaborates on. Those count when the user
-            // closed them; a task assigned to the user counts whoever closed it.
+            // A task assigned to the user counts whoever closed it; any other task counts when
+            // the user closed it.
             $closedByUser = (int) $event['userId'] === $userId;
             $assignedToUser = (int) ($ticket['editorId'] ?? 0) === $userId;
             if (! $closedByUser && ! $assignedToUser) {
@@ -3835,6 +3870,7 @@ class Tickets extends BaseService
             // are newest-first, so the first match keeps the latest completion.
             if ((string) $event['changeValue'] === (string) $ticket['status']) {
                 $ticket['dateClosed'] = $event['dateModified'];
+                $ticket['closedBy'] = (int) $event['userId'];
                 $closed[$ticketId] = $ticket;
             }
         }

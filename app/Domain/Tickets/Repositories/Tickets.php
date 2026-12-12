@@ -978,9 +978,23 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
-    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false): array|false
+    /**
+     * To-dos (and other ticket types) in projects the requestor can see, optionally narrowed to one
+     * person's (assigned or collaborating), one project and some types.
+     *
+     * @param  int|null  $requestorId  Whose project access applies. Null: the signed-in user's. Pass
+     *                                 a user id when there is no session (the scheduler); their own
+     *                                 client is used for client-shared projects.
+     * @param  array<int, int>|null  $ticketIds  Only these tickets (instead of narrowing by person).
+     */
+    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null): array|false
     {
-        $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
+        if ($ticketIds === []) {
+            return [];
+        }
+
+        $clientFromRequestor = $requestorId !== null;
+        $requestorId ??= session()->exists('userdata') ? session('userdata.id') : -1;
         $clientId = session('userdata.clientId') ?? '-1';
 
         $query = $this->connection->table('zp_tickets')
@@ -1015,16 +1029,18 @@ class Tickets
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
             ->leftJoin('zp_tickets as milestones', 'zp_tickets.milestoneid', '=', 'milestones.id')
-            ->where(function ($q) use ($requestorId, $clientId) {
+            ->where(function ($q) use ($requestorId, $clientId, $clientFromRequestor) {
                 $q->whereIn('zp_tickets.projectId', function ($subquery) use ($requestorId) {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $requestorId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
-                        $q2->where('zp_projects.psettings', 'clients')
-                            ->where('zp_projects.clientId', $clientId);
+                    ->orWhere(function ($q2) use ($clientId, $clientFromRequestor) {
+                        $q2->where('zp_projects.psettings', 'clients');
+                        $clientFromRequestor
+                            ? $q2->whereColumn('zp_projects.clientId', 'requestor.clientId')
+                            : $q2->where('zp_projects.clientId', $clientId);
                     })
                     ->orWhereIn('requestor.role', Roles::keysThatSeeAllProjects());
             });
@@ -1046,6 +1062,10 @@ class Tickets
                             ->where('zp_entity_relationship.entityB', $userId);
                     });
             });
+        }
+
+        if ($ticketIds !== null) {
+            $query->whereIn('zp_tickets.id', array_map('intval', $ticketIds));
         }
 
         if (count($types) > 0) {
@@ -2449,6 +2469,38 @@ class Tickets
         }
 
         return $events;
+    }
+
+    /**
+     * Distinct ids of the tickets whose status changed within [from, to] (inclusive, UTC
+     * 'Y-m-d H:i:s') and that could count as the user's work: the user made the change, or the
+     * ticket is assigned to them. Starts from history, so it costs the same for someone with a
+     * long backlog and returns nothing for an empty week. Access-agnostic on its own: callers load
+     * the tickets through an access-scoped query before returning anything.
+     *
+     * @return array<int, int>
+     */
+    public function getTicketIdsWithStatusChangesFor(int $userId, string $fromDate, string $toDate): array
+    {
+        // Uses idx_tickethistory_userId_changeType_dateModified.
+        $changedByUser = $this->connection->table('zp_tickethistory')
+            ->select('ticketId')
+            ->where('changeType', 'status')
+            ->where('userId', $userId)
+            ->whereBetween('dateModified', [$fromDate, $toDate]);
+
+        // editorId is a varchar: compare it to a string, or MySQL skips idx_tickets_editorId.
+        $assignedToUser = $this->connection->table('zp_tickethistory')
+            ->select('zp_tickethistory.ticketId')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_tickethistory.ticketId')
+            ->where('zp_tickets.editorId', (string) $userId)
+            ->where('zp_tickethistory.changeType', 'status')
+            ->whereBetween('zp_tickethistory.dateModified', [$fromDate, $toDate]);
+
+        return $changedByUser->union($assignedToUser)
+            ->pluck('ticketId')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
     }
 
     /**

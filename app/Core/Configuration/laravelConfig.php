@@ -32,6 +32,8 @@ return [
 
             \Illuminate\Pipeline\PipelineServiceProvider::class,
             \Illuminate\Queue\QueueServiceProvider::class,
+            // Dispatches queued jobs (e.g. scheduled summaries) onto the queue above.
+            \Illuminate\Bus\BusServiceProvider::class,
 
             \Leantime\Core\Sessions\SessionServiceProvider::class,
 
@@ -1025,8 +1027,10 @@ return [
         |
         */
 
+        // There is no failed-jobs table yet, so failed jobs are logged, not stored. Set
+        // LEAN_QUEUE_FAILED_DRIVER=database-uuids once a failed_jobs table exists.
         'failed' => [
-            'driver' => 'database-uuids',
+            'driver' => env('LEAN_QUEUE_FAILED_DRIVER', 'null'),
             'database' => env('LEAN_DB_DEFAULT_CONNECTION', 'mysql'),
             'table' => 'failed_jobs',
         ],
