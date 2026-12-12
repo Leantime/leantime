@@ -57,7 +57,15 @@ class AddTaskTool extends Tool
                 ->description('Title of the task.')
                 ->required(),
             'description' => $schema->string()
-                ->description('Task description.'),
+                ->description('Task description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
+            'tags' => $schema->string()
+                ->description('Comma-separated tags, like "agent,urgent".'),
+            'collaborators' => $schema->array()->items($schema->integer())
+                ->description('User IDs of collaborators. Like the assignee, they must be on the project team (see getUsersAssignedToProject).'),
+            'priority' => $schema->integer()
+                ->description('Priority (1 is highest, 5 is lowest).'),
+            'storypoints' => $schema->number()
+                ->description('Effort in story points.'),
             'projectId' => $schema->integer()
                 ->description('Project ID.'),
             'editorId' => $schema->integer()
@@ -88,7 +96,11 @@ class AddTaskTool extends Tool
 
         $params = [
             'headline' => $arguments['headline'],
-            'description' => ($arguments['description'] ?? ''),
+            'description' => (string) ($arguments['description'] ?? ''),
+            'tags' => ($arguments['tags'] ?? ''),
+            'collaborators' => ($arguments['collaborators'] ?? []),
+            'priority' => ($arguments['priority'] ?? null),
+            'storypoints' => ($arguments['storypoints'] ?? null),
             'projectId' => ($arguments['projectId'] ?? null),
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),
