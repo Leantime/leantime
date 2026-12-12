@@ -21,6 +21,9 @@ class NeedsAttentionRenderTest extends TestCase
 
     public function test_goal_metrics_use_board_units_and_preserve_custom_type_fallback(): void
     {
+        $missingMetricGoal = $this->goal('Missing attention', 'number', 9.0, 10.0);
+        unset($missingMetricGoal->metricType);
+
         $html = view('reports::partials.needsAttention', [
             'needsAttention' => [
                 'statusAlerts' => [],
@@ -32,6 +35,7 @@ class NeedsAttentionRenderTest extends TestCase
                     $this->goal('Currency attention', 'currency', 25.5, 100.0),
                     $this->goal('Empty attention', '', 7.0, 10.0),
                     $this->goal('Null attention', null, 8.0, 10.0),
+                    $missingMetricGoal,
                     $this->goal('Custom attention', 'custom', 1.0, 2.0),
                 ],
             ],
@@ -47,6 +51,7 @@ class NeedsAttentionRenderTest extends TestCase
         $this->assertStringNotContainsString('100 currency', $text);
         $this->assertMatchesRegularExpression('/Empty attention .+\\(7 of 10\\)/', $text);
         $this->assertMatchesRegularExpression('/Null attention .+\\(8 of 10\\)/', $text);
+        $this->assertMatchesRegularExpression('/Missing attention .+\\(9 of 10\\)/', $text);
         $this->assertMatchesRegularExpression('/Custom attention .+\\(1 of 2 custom\\)/', $text);
     }
 
