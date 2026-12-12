@@ -21,8 +21,6 @@
             break;
         }
     }
-    $fmt = fn ($n) => \Leantime\Core\Support\Format::number((float) $n, 1);
-    $fmtMetric = fn ($value, string $metricType) => $fmt($value).($metricType === 'percent' ? '%' : '');
 @endphp
 
 @if (count($goals) === 0)
@@ -60,9 +58,8 @@
                     <td class="numCol">
                         @php
                             $metricType = (string) ($goal->metricType ?? '');
-                            $showMetricType = $metricType !== '' && ! in_array($metricType, ['number', 'percent'], true);
                         @endphp
-                        <strong>{{ $fmtMetric($goal->currentValue, $metricType) }}</strong> <span class="tw-opacity-60">of {{ $fmtMetric($goal->endValue, $metricType) }}@if ($showMetricType) {{ $tpl->escape($metricType) }}@endif</span>
+                        <strong><x-reports::goal-value :value="$goal->currentValue" :metricType="$metricType" /></strong> <span class="tw-opacity-60">of <x-reports::goal-value :value="$goal->endValue" :metricType="$metricType" :showMetricType="true" /></span>
                     </td>
                     <td>
                         <div class="tw-flex tw-items-center tw-gap-2">

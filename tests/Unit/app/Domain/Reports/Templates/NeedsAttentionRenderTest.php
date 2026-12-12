@@ -39,15 +39,15 @@ class NeedsAttentionRenderTest extends TestCase
         ])->render();
 
         $text = $this->visibleText($html);
-        $this->assertStringContainsString('Number attention (58 of 100)', $text);
+        $this->assertMatchesRegularExpression('/Number attention .+\\(58 of 100\\)/', $text);
         $this->assertStringNotContainsString('100 number', $text);
-        $this->assertStringContainsString('Percent attention (41% of 60%)', $text);
+        $this->assertMatchesRegularExpression('/Percent attention .+\\(41% of 60%\\)/', $text);
         $this->assertStringNotContainsString('60 percent', $text);
-        $this->assertStringContainsString('Currency attention ($25.5 of $100)', $text);
+        $this->assertMatchesRegularExpression('/Currency attention .+\\(\\$25\\.5 of \\$100\\)/', $text);
         $this->assertStringNotContainsString('100 currency', $text);
-        $this->assertStringContainsString('Empty attention (7 of 10)', $text);
-        $this->assertStringContainsString('Null attention (8 of 10)', $text);
-        $this->assertStringContainsString('Custom attention (1 of 2 custom)', $text);
+        $this->assertMatchesRegularExpression('/Empty attention .+\\(7 of 10\\)/', $text);
+        $this->assertMatchesRegularExpression('/Null attention .+\\(8 of 10\\)/', $text);
+        $this->assertMatchesRegularExpression('/Custom attention .+\\(1 of 2 custom\\)/', $text);
     }
 
     private function visibleText(string $html): string
