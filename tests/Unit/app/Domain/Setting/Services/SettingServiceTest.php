@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Setting\Services;
 
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
+use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Services\PushRelay;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
@@ -28,12 +29,14 @@ class SettingServiceTest extends TestCase
         ?SettingRepository $settingsRepo = null,
         ?TicketRepository $ticketsRepo = null,
         ?IdeaRepository $ideaRepo = null,
+        ?ClientRepository $clientRepo = null,
     ): SettingService {
         return new SettingService(
             $settingsRepo ?? $this->make(SettingRepository::class),
             $this->makeEmpty(FileManagerInterface::class),
             $ticketsRepo ?? $this->make(TicketRepository::class),
             $ideaRepo ?? $this->make(IdeaRepository::class),
+            $clientRepo ?? $this->make(ClientRepository::class, ['getClient' => fn ($id) => in_array((int) $id, [1, 7], true) ? ['id' => (int) $id] : false]),
         );
     }
 
@@ -344,5 +347,69 @@ class SettingServiceTest extends TestCase
             'switched on' => ['1', true],
             'switched off' => ['0', false],
         ];
+    }
+
+    /**
+     * Company settings choose the client new projects go under when none is picked. 0 or empty
+     * clears it; an id no client has is refused before anything is saved.
+     */
+    public function test_the_default_client_is_saved_cleared_and_checked(): void
+    {
+        $stored = [];
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => function ($key) use (&$stored) {
+                return $stored[$key] ?? false;
+            },
+            'saveSetting' => function ($key, $value) use (&$stored) {
+                $stored[$key] = $value;
+
+                return true;
+            },
+            'deleteSetting' => function ($key) use (&$stored) {
+                unset($stored[$key]);
+            },
+        ]);
+        $service = $this->makeService(settingsRepo: $settingsRepo);
+
+        $this->assertTrue($service->saveCompanySettings(['defaultClientId' => '7']));
+        $this->assertSame('7', $stored[SettingService::SETTING_DEFAULT_CLIENT]);
+
+        foreach ([99, '1.5', 'acme', true, -1] as $wrong) {
+            try {
+                $service->saveCompanySettings(['defaultClientId' => $wrong, 'emojiSuggestions' => '0']);
+                $this->fail('Expected default client '.var_export($wrong, true).' to be refused.');
+            } catch (ValidationException) {
+            }
+        }
+        $this->assertSame([SettingService::SETTING_DEFAULT_CLIENT => '7'], $stored, 'nothing else was saved either');
+
+        $service->saveCompanySettings(['defaultClientId' => '0']);
+        $this->assertArrayNotHasKey(SettingService::SETTING_DEFAULT_CLIENT, $stored);
+
+        $service->saveCompanySettings(['emojiSuggestions' => '1']);
+        $this->assertArrayNotHasKey(SettingService::SETTING_DEFAULT_CLIENT, $stored, 'a save without the field leaves it alone');
+    }
+
+    public function test_the_default_client_is_read_and_forgotten_only_for_its_own_client(): void
+    {
+        $stored = [SettingService::SETTING_DEFAULT_CLIENT => '7'];
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => function ($key) use (&$stored) {
+                return $stored[$key] ?? false;
+            },
+            'deleteSetting' => function ($key) use (&$stored) {
+                unset($stored[$key]);
+            },
+        ]);
+        $service = $this->makeService(settingsRepo: $settingsRepo);
+
+        $this->assertSame(7, $service->getDefaultClientId());
+        $this->assertSame(7, $service->getCompanySettings('')['companySettings']['defaultClientId']);
+
+        $service->forgetDefaultClient(3);
+        $this->assertSame(7, $service->getDefaultClientId(), 'another client was deleted');
+
+        $service->forgetDefaultClient(7);
+        $this->assertSame(0, $service->getDefaultClientId());
     }
 }

@@ -9,6 +9,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
+use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushRelay;
@@ -29,6 +30,9 @@ class Setting
     /** Whether the text editor suggests emojis when people type ":". On unless stored as '0'. */
     public const SETTING_EMOJI_SUGGESTIONS = 'companysettings.editor.emojiSuggestions';
 
+    /** The client a new project goes under when none is chosen (Company settings). Not set: no client. */
+    public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
+
     private FileManagerInterface $fileManager;
 
     private TicketRepository $ticketsRepo;
@@ -39,7 +43,8 @@ class Setting
         public SettingRepository $settingsRepo,
         FileManagerInterface $fileManager,
         TicketRepository $ticketsRepo,
-        IdeaRepository $ideaRepo
+        IdeaRepository $ideaRepo,
+        private ClientRepository $clientRepo,
     ) {
         $this->fileManager = $fileManager;
         $this->ticketsRepo = $ticketsRepo;
@@ -314,6 +319,7 @@ class Setting
             'telemetryAllowedByConfig' => (app('config')->allowTelemetry ?? true) === true,
             'messageFrequency' => '',
             'emojiSuggestions' => $this->settingsRepo->getSetting(self::SETTING_EMOJI_SUGGESTIONS) !== '0',
+            'defaultClientId' => $this->getDefaultClientId(),
         ];
 
         $mainColor = $this->settingsRepo->getSetting('companysettings.mainColor');
@@ -375,6 +381,54 @@ class Setting
     }
 
     /**
+     * The client a new project goes under when none is chosen, as set in Company settings, or 0
+     * when none is set. Projects::addProject() checks that the client still exists.
+     *
+     * @return int The client id, or 0 for none.
+     */
+    public function getDefaultClientId(): int
+    {
+        $stored = $this->settingsRepo->getSetting(self::SETTING_DEFAULT_CLIENT);
+
+        return is_string($stored) && ctype_digit($stored) ? (int) $stored : 0;
+    }
+
+    /**
+     * Clears the default client when it is the given client, so a deleted client isn't used for
+     * new projects. Called when a client is deleted.
+     *
+     * @param  int  $clientId  The client that was deleted.
+     */
+    public function forgetDefaultClient(int $clientId): void
+    {
+        if ($clientId > 0 && $this->getDefaultClientId() === $clientId) {
+            $this->settingsRepo->deleteSetting(self::SETTING_DEFAULT_CLIENT);
+        }
+    }
+
+    /**
+     * A default client id as sent by the form or a caller: 0 (or empty) for none, else the id of
+     * an existing client.
+     *
+     * @throws ValidationException When it isn't a whole number or no client has it.
+     */
+    private function defaultClientIdFromInput(mixed $value): int
+    {
+        if ($value === null || $value === '' || $value === 0 || $value === '0') {
+            return 0;
+        }
+
+        $clientId = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($clientId === false || is_bool($value) || $this->clientRepo->getClient($clientId) === false) {
+            $message = 'defaultClientId must be 0 (no default client) or the ID of an existing client.';
+
+            throw new ValidationException(['defaultClientId' => [$message]], $message);
+        }
+
+        return $clientId;
+    }
+
+    /**
      * Persist company settings from a submitted form.
      *
      * Owns the post-time persistence: look & feel (color save + legacy mainColor
@@ -386,7 +440,8 @@ class Setting
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions is sent but is not a boolean. Nothing is saved then.
+     * @throws ValidationException When emojiSuggestions is sent but is not a boolean, or defaultClientId is
+     *                             sent but isn't 0 or the id of a client. Nothing is saved then.
      * @throws \Exception When telemetry opt-out fails.
      *
      * @api
@@ -395,6 +450,10 @@ class Setting
     public function saveCompanySettings(array $params): bool
     {
         $saved = false;
+
+        // The default client for new projects: 0 or empty means none. Checked before anything is
+        // saved, so a wrong id doesn't leave the form half saved.
+        $defaultClientId = array_key_exists('defaultClientId', $params) ? $this->defaultClientIdFromInput($params['defaultClientId']) : null;
 
         // Emoji suggestions in the text editor. The switch is on by default, so it is written only
         // when sent: a caller without it (API, other forms) must not switch it off. The form posts
@@ -412,6 +471,15 @@ class Setting
             }
 
             $this->settingsRepo->saveSetting(self::SETTING_EMOJI_SUGGESTIONS, $emojiSuggestions ? '1' : '0');
+            $saved = true;
+        }
+
+        if ($defaultClientId !== null) {
+            if ($defaultClientId === 0) {
+                $this->settingsRepo->deleteSetting(self::SETTING_DEFAULT_CLIENT);
+            } else {
+                $this->settingsRepo->saveSetting(self::SETTING_DEFAULT_CLIENT, (string) $defaultClientId);
+            }
             $saved = true;
         }
 
