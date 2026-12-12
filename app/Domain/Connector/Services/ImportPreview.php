@@ -104,7 +104,7 @@ class ImportPreview
                 continue;
             }
 
-            $todo = $this->todo($row, $cell, $titleByKey, $columnOf['storypoints']['source'] ?? null);
+            $todo = $this->todo($row, $cell, $titleByKey, $columnOf['storypoints']['source'] ?? null, $columnOf);
             $todoCount++;
             if ($todo['subtask']) {
                 $subtaskCount++;
@@ -167,10 +167,17 @@ class ImportPreview
      * @param  callable(int, string): string  $cell  What the check table shows for a row's field.
      * @param  array<string, string>  $titleByKey  Titles of the file's rows by their key.
      * @param  string|null  $effortColumn  The column matched to Effort.
+     * @param  array<string, array{source: string, position: int}>  $columnOf  The check table's column of each Leantime field.
      * @return array{title: string, status: string, statusClass: ?string, person: string, effort: string, subtask: bool, parent: string}
      */
-    private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn): array
+    private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn, array $columnOf = []): array
     {
+        // A value skipped on a row that updates a to-do: the to-do keeps its own.
+        $skipped = array_filter(explode(Connector::SKIPPED_SEPARATOR, (string) ($row['reviewed'][Connector::SKIPPED] ?? '')));
+        $idColumn = $columnOf['id']['source'] ?? Connector::IMPORTED_ID;
+        $isUpdate = trim((string) ($row['reviewed'][$idColumn] ?? $row['reviewed'][Connector::IMPORTED_ID] ?? '')) !== '';
+        $keeps = fn (string $field): bool => $isUpdate && isset($columnOf[$field]) && in_array($columnOf[$field]['source'], $skipped, true);
+
         // Effort by its label ("M"), as the to-do shows it.
         $points = $effortColumn !== null ? trim((string) ($row['reviewed'][$effortColumn] ?? '')) : '';
         $effort = $points !== '' ? (string) ($this->ticketService->getEffortLabels()[$points] ?? $points) : '';
@@ -179,13 +186,19 @@ class ImportPreview
         $statusId = $reviewed['status'] ?? null;
         $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
         $status = is_array($label) ? (string) ($label['name'] ?? '') : $cell($row['number'], 'status');
+        if ($keeps('status')) {
+            [$label, $status] = [null, $this->language->__('text.import_value_keeps')];
+        }
+        if ($keeps('storypoints')) {
+            $effort = '';
+        }
         $isSubtask = ($row['raw'][Connector::ROW_KIND] ?? '') === 'subtask';
 
         return [
             'title' => $row['title'],
             'status' => $status,
             'statusClass' => is_array($label) ? (string) ($label['class'] ?? '') : null,
-            'person' => $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
+            'person' => $keeps('editorId') ? $this->language->__('text.import_value_keeps') : $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
             'effort' => $effort,
             'subtask' => $isSubtask,
             'parent' => $isSubtask ? (string) ($titleByKey[(string) ($row['raw'][Connector::PARENT_KEY] ?? '')] ?? '') : '',

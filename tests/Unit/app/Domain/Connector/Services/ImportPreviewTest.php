@@ -123,6 +123,18 @@ class ImportPreviewTest extends TestCase
         $this->assertSame('Sam Rivera', $preview['milestones'][0]['todos'][1]['person']);
     }
 
+    public function test_a_value_skipped_on_an_update_shows_as_kept(): void
+    {
+        $review = $this->review();
+        $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
+        // Payment form updates to-do 12 (an earlier import made it); its person and status were skipped.
+        $review['reviewedValues'][1] += [Connector::IMPORTED_ID => '12', 'editorId' => '', Connector::SKIPPED => 'Assignee'.Connector::SKIPPED_SEPARATOR.'Status'];
+
+        $todo = $this->preview()->build($review)['milestones'][0]['todos'][0];
+
+        $this->assertSame(['text.import_value_keeps', 'text.import_value_keeps', null], [$todo['status'], $todo['person'], $todo['statusClass']], 'an update keeps its own status and person');
+    }
+
     public function test_sprints_with_the_same_name_in_two_projects_stay_apart(): void
     {
         $review = $this->review();

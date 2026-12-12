@@ -2182,6 +2182,44 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([[12, 9]], array_map(fn ($item) => [$item['id'], $item['projectId']], array_values($result->skipped)), 'listed under its project, and counted in that project\'s summary');
     }
 
+    public function test_a_skipped_value_stays_in_the_description_gets_a_tag_and_an_update_keeps_its_own(): void
+    {
+        $this->texts = [
+            'text.import_kept_heading' => 'From the import file',
+            'label.import_tag_editorId' => 'person to check',
+            'label.import_tag_status' => 'status to check',
+        ];
+        $stored = $this->ticket(12, 'task');
+        $stored->tags = 'finance';
+        $stored->description = '';
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Owner', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'State', 'leantimeField' => 'status'],
+        ];
+        // Both rows skipped "Zed Nobody" and "Waiting for customer" on the check step.
+        $skipped = [
+            'Owner' => '', 'State' => 'kind:new', 'editorId' => '', 'status' => 3, 'projectId' => 9,
+            Connector::SKIPPED => 'Owner'.Connector::SKIPPED_SEPARATOR.'State',
+            Connector::SKIPPED_FROM => ['Owner' => 'Zed Nobody', 'State' => 'Waiting for customer'],
+        ];
+
+        $this->connector($calls, ['getTicket' => fn ($id) => (int) $id === 12 ? $stored : false])->importValues($fields, [
+            ['ID' => '', 'Title' => 'New one'] + $skipped,
+            ['ID' => '12', 'Title' => 'Updated one'] + $skipped,
+        ], 'tickets');
+
+        $block = '<p><strong>From the import file</strong></p><p><strong>Owner:</strong> Zed Nobody</p><p><strong>State:</strong> Waiting for customer</p>';
+        [$add, $update] = [$calls[0][1], $calls[1][1]];
+        $this->assertSame(['add', 3, '', 'person to check,status to check', $block], [$calls[0][0], $add['status'], $add['editorId'], $add['tags'], $add['description']], 'a new to-do starts as New without a person, keeps the file\'s values in its description and is tagged');
+        $this->assertSame('update', $calls[1][0]);
+        $this->assertArrayNotHasKey('status', $update, 'an update keeps its status');
+        $this->assertArrayNotHasKey('editorId', $update, 'and its person');
+        $this->assertSame(['finance,person to check,status to check', $block], [$update['tags'], $update['description']], 'its own tags stay');
+    }
+
     public function test_a_skipped_milestone_is_listed_too(): void
     {
         $calls = [];

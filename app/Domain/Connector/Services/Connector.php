@@ -107,6 +107,21 @@ class Connector
     public const SKIPPED_SEPARATOR = "\x1f";
 
     /**
+     * What the file said in each column the person skipped (column => value): the to-do keeps
+     * it in its description ("Status: Waiting for customer") until someone finishes it.
+     */
+    public const SKIPPED_FROM = '__skippedFrom';
+
+    /** The tag a to-do gets for each skipped value, by Leantime field: how to find them later. */
+    private const SKIPPED_TAGS = [
+        'editorId' => 'label.import_tag_editorId',
+        'status' => 'label.import_tag_status',
+        'type' => 'label.import_tag_type',
+        'priority' => 'label.import_tag_priority',
+        'storypoints' => 'label.import_tag_storypoints',
+    ];
+
+    /**
      * The project an update row's to-do is in, when the row names none (no Project column, or
      * an empty cell): its statuses are the ones the row's status means, and its summary counts
      * the to-dos still to finish. Only a project the person importing can open. The row's own
@@ -115,7 +130,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::STORED_PROJECT];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -1247,7 +1262,16 @@ class Connector
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
             $row = $finalValues[$index];
             $kind = (string) ($row[self::ROW_KIND] ?? '');
-            $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
+            $mapped = $this->mapRow($finalMappings, $row);
+            // A value skipped on the check step: the file's value is kept in the description.
+            $skippedFields = $this->skippedFields($finalMappings, $row);
+            foreach (array_keys($skippedFields) as $column) {
+                $from = trim((string) ($row[self::SKIPPED_FROM][$column] ?? ''));
+                if ($from !== '') {
+                    $mapped[self::KEEP_IN_DESCRIPTION][] = [$column, $from];
+                }
+            }
+            $ticket = $this->withKeptColumns($mapped);
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
             unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
@@ -1293,6 +1317,17 @@ class Connector
                 } catch (\Exception) {
                     // The check step flags a date it can't read; the import day is used.
                 }
+            }
+
+            // Skipped values: an update keeps what the to-do has (a new to-do gets the skip value,
+            // its project's New status, no person, …), and each gets a tag to find it by.
+            if ($skippedFields !== []) {
+                if ($this->hasId($ticket['id'] ?? null)) {
+                    foreach ($skippedFields as $field) {
+                        unset($ticket[$field]);
+                    }
+                }
+                $ticket = $this->withSkippedTags($ticket, array_values($skippedFields));
             }
 
             // An update's empty date cell keeps the to-do's date, as its empty person or project
@@ -2029,6 +2064,63 @@ class Connector
         }
 
         $result->addImported($update);
+    }
+
+    /**
+     * The columns the person skipped on the check step for this row, with the Leantime field
+     * each is matched to (column => field). Only fields that can be skipped.
+     *
+     * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
+     * @param  array<string, mixed>  $row
+     * @return array<string, string>
+     */
+    private function skippedFields(array $finalMappings, array $row): array
+    {
+        $columns = array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')));
+        if ($columns === []) {
+            return [];
+        }
+
+        $fields = [];
+        for ($i = 0; $i < count($finalMappings); $i = $i + 2) {
+            $column = (string) $finalMappings[$i];
+            $field = (string) $finalMappings[$i + 1];
+            if (in_array($column, $columns, true) && isset(self::SKIPPED_TAGS[$field])) {
+                $fields[$column] = $field;
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Adds a tag for each skipped value ("status to check") to the to-do's tags: the file's
+     * tags when it has a Tags column, else, for an update, the to-do's own.
+     *
+     * @param  array<string, mixed>  $ticket  A mapped row.
+     * @param  array<int, string>  $fields  The Leantime fields that were skipped.
+     * @return array<string, mixed>
+     */
+    private function withSkippedTags(array $ticket, array $fields): array
+    {
+        if (array_key_exists('tags', $ticket)) {
+            $tags = (string) $ticket['tags'];
+        } elseif ($this->hasId($ticket['id'] ?? null) && $this->isWholeId($ticket['id']) && ($stored = $this->ticketService->getTicket((int) $ticket['id']))) {
+            $tags = (string) ($stored->tags ?? '');
+        } else {
+            $tags = '';
+        }
+
+        $list = array_values(array_filter(array_map('trim', explode(',', $tags)), fn (string $tag) => $tag !== ''));
+        foreach ($fields as $field) {
+            $tag = $this->language->__(self::SKIPPED_TAGS[$field]);
+            if (! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+                $list[] = $tag;
+            }
+        }
+        $ticket['tags'] = implode(',', $list);
+
+        return $ticket;
     }
 
     /**

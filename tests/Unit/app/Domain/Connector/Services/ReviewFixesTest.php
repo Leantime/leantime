@@ -232,6 +232,7 @@ class ReviewFixesTest extends TestCase
         $this->assertSame('Status', $rows[1][Connector::SKIPPED]);
         $this->assertArrayNotHasKey(Connector::SKIPPED, $rows[2], 'a chosen value is no skip');
         $this->assertSame([ReviewFixes::EMPTY, 'kind:new', '2'], [$rows[0]['Owner'], $rows[0]['Status'], $rows[0]['Priority']]);
+        $this->assertSame(['Owner' => 'Zed Nobody', 'Status' => 'Waiting'], $rows[0][Connector::SKIPPED_FROM], 'what the file said, for the to-do\'s description');
     }
 
     public function test_each_kind_skips_to_its_own_value_and_a_project_cannot_be_skipped(): void

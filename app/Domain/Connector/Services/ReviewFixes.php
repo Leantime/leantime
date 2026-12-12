@@ -129,11 +129,13 @@ class ReviewFixes
                 }
                 if (array_key_exists($fix['column'], $inFile) && trim((string) $inFile[$fix['column']]) === $fix['from']) {
                     $row[$fix['column']] = $fix['to'];
-                    // "Skip for now": the import lists the to-do on the Done page to finish.
+                    // "Skip for now": the import keeps the file's value in the to-do's description,
+                    // tags it, and lists it on the Done page to finish.
                     if (! empty($fix['skipped'])) {
                         $marked = array_filter(explode(Connector::SKIPPED_SEPARATOR, (string) ($row[Connector::SKIPPED] ?? '')));
                         $marked[] = $fix['column'];
                         $row[Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, array_unique($marked));
+                        $row[Connector::SKIPPED_FROM][$fix['column']] = $fix['from'];
                     }
                 }
             }
