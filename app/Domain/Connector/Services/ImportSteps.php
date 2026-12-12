@@ -191,9 +191,12 @@ class ImportSteps
         // A kind answered now joins the asked ones, so "Question 2 of 3" keeps counting. While
         // some of its values are still open (an answer was refused), the ones answered wait in
         // "answering", so Back from the next question asks all of them again, not only the last.
+        // Only answers sent from a question count: Customize sends every choice made, and
+        // a preset's translations were never asked.
+        $questionKind = (string) ($params['questionKind'] ?? '');
         foreach ($review['fixChoices']['applied'] as $fix) {
             $kind = (string) ($fix['kind'] ?? '');
-            if (isset($params['choose'][$fix['key']]) && $kind !== '' && empty($fix['optional'])) {
+            if (isset($params['choose'][$fix['key']]) && $kind !== '' && $kind === $questionKind && empty($fix['optional'])) {
                 $answering[$kind] = array_values(array_unique(array_merge($answering[$kind] ?? [], [$fix['key']])));
             }
         }

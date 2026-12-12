@@ -232,13 +232,13 @@ class ImportStepsTest extends TestCase
 
         // People: Amy → Carol is taken, Zed → Ben is refused, so the question stays open.
         $page = $this->steps(fixChoices: ['open' => [$open($zed, 'person', 'Zed')], 'applied' => [$applied($amy, 'person', 'Amy')]])->checkStep(
-            $base + ['choose' => [$zed => ['to' => 'ben'], $amy => ['to' => 'carol']]], $this->provider(), $this->integration());
+            $base + ['questionKind' => 'person', 'choose' => [$zed => ['to' => 'ben'], $amy => ['to' => 'carol']]], $this->provider(), $this->integration());
         $this->assertSame([], $page['asked']);
         $this->assertSame(['person' => [$amy]], $page['answering']);
 
         // Zed → Dan: people are done, both answers count as that question's.
         $page = $this->steps(fixChoices: ['open' => [$open($waiting, 'status', 'Waiting')], 'applied' => [$applied($amy, 'person', 'Amy'), $applied($zed, 'person', 'Zed')]])->checkStep(
-            $base + ['answering' => ['person' => $amy], 'choose' => [$zed => ['to' => 'dan']]], $this->provider(), $this->integration());
+            $base + ['questionKind' => 'person', 'answering' => ['person' => $amy], 'choose' => [$zed => ['to' => 'dan']]], $this->provider(), $this->integration());
         $this->assertSame(['person' => [$amy, $zed]], $page['asked']);
         $this->assertSame([], $page['answering']);
 
@@ -249,6 +249,20 @@ class ImportStepsTest extends TestCase
             'backTo' => 'person',
         ], $this->provider(), $this->integration());
         $this->assertSame([], $this->fixRequest['fixes'] ?? [], 'both people answers are asked again');
+    }
+
+    public function test_choices_changed_under_customize_are_not_counted_as_questions_asked(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $priority = md5('priorityHighest');
+        $fix = ['key' => $priority, 'kind' => 'priority', 'from' => 'Highest', 'optional' => false];
+
+        // Customize sends every choice made, a preset's translations included.
+        $page = $this->steps(fixChoices: ['open' => [], 'applied' => [$fix]])->checkStep(
+            ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'choose' => [$priority => ['to' => '']]],
+            $this->provider(), $this->integration());
+
+        $this->assertSame([], $page['asked'], 'no question was asked about it');
     }
 
     public function test_customize_stays_open_even_with_nothing_to_ask(): void

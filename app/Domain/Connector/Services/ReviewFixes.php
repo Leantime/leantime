@@ -100,17 +100,31 @@ class ReviewFixes
      * "Leave unassigned" stays in the cell as EMPTY, so the review can clear the assignee of a
      * row that updates a to-do (an empty cell there keeps the current assignee).
      *
+     * An answer for empty cells (the project, person or due date of rows without one) is for
+     * new rows only: on a row that updates a to-do, an empty cell keeps what the to-do has, so
+     * the answer doesn't move it to another project or overwrite its person or date.
+     *
      * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
      * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $fixes
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches; the one matched to Id says which rows are updates.
      * @return array<int|string, array<string, mixed>>
      */
-    public function apply(array $values, array $fixes): array
+    public function apply(array $values, array $fixes, array $fields = []): array
     {
+        $idColumn = '';
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] === 'id') {
+                $idColumn = $match['sourceField'];
+                break;
+            }
+        }
+
         foreach ($values as &$row) {
             $inFile = $row;
+            $isUpdate = $idColumn !== '' && trim((string) ($inFile[$idColumn] ?? '')) !== '';
             foreach ($fixes as $fix) {
-                // Leaving empty cells empty changes nothing.
-                if ($fix['from'] === '' && $fix['to'] === self::EMPTY) {
+                // Leaving empty cells empty changes nothing, and an update's empty cell keeps its value.
+                if ($fix['from'] === '' && ($fix['to'] === self::EMPTY || $isUpdate)) {
                     continue;
                 }
                 if (array_key_exists($fix['column'], $inFile) && trim((string) $inFile[$fix['column']]) === $fix['from']) {
@@ -239,7 +253,10 @@ class ReviewFixes
                     continue;
                 }
                 $key = self::fixKey($column, '');
-                $empty = count(array_filter($rawValues, fn (array $row) => trim((string) ($row[$column] ?? '')) === ''));
+                // New rows only: an update's empty cell keeps what its to-do has (see apply()).
+                $idColumn = (string) array_search('id', $fieldOf, true);
+                $empty = count(array_filter($rawValues, fn (array $row) => trim((string) ($row[$column] ?? '')) === ''
+                    && ($idColumn === '' || trim((string) ($row[$idColumn] ?? '')) === '')));
                 if ($empty > 0 && ! isset($open[$key]) && ! isset($applied[$key])) {
                     // Filling empty cells is optional: the rows import without it (Customize offers it).
                     $open[$key] = ['optional' => true] + $this->choice($key, $column, '', $kind, $empty, $leantimeFields[$field]['name'] ?? $column);
@@ -269,7 +286,8 @@ class ReviewFixes
             $appliedList[] = $fix + [
                 'skipped' => false,
                 'kind' => $kind,
-                'optional' => $fix['from'] === '',
+                // Filling empty people or dates is optional; the project of rows without one isn't.
+                'optional' => $fix['from'] === '' && $kind !== 'project',
                 'key' => $key,
                 // Being chosen again above, because what was chosen has a problem.
                 'replaced' => isset($open[$key]),

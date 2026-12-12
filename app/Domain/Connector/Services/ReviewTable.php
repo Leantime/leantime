@@ -230,7 +230,8 @@ class ReviewTable
                 if ($inFile === '') {
                     return $cell;
                 }
-                $projectId = (int) ($reviewed['projectId'] ?? 0);
+                // An update that names no project reads its status in its to-do's project.
+                $projectId = (int) ($reviewed['projectId'] ?? $reviewed[Connector::STORED_PROJECT] ?? 0);
                 $statusId = $reviewed['status'] ?? null;
                 if ($statusId !== null && $projectId !== 0) {
                     $label = (string) ($this->statusLabels($projectId)[$statusId]['name'] ?? $inFile);

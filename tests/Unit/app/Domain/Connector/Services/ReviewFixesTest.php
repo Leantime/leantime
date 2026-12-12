@@ -91,6 +91,43 @@ class ReviewFixesTest extends TestCase
         $this->assertSame('', $rows[0]['Owner']);
     }
 
+    public function test_an_answer_for_empty_cells_is_for_new_rows_only(): void
+    {
+        $fixes = $this->fixes();
+        $chosen = $fixes->fromRequest(['fixes' => [
+            'p' => ['column' => 'Project', 'from' => '', 'to' => 'Website'],
+            'o' => ['column' => 'Owner', 'from' => '', 'to' => 'ben@example.com'],
+            'z' => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => 'ben@example.com'],
+        ]]);
+        $fields = [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Project', 'leantimeField' => 'projectName'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+
+        $rows = $fixes->apply([
+            ['ID' => '', 'Project' => '', 'Owner' => ''],
+            ['ID' => '12', 'Project' => '', 'Owner' => ''],
+            ['ID' => '13', 'Project' => '', 'Owner' => 'Zed Nobody'],
+        ], $chosen, $fields);
+
+        $this->assertSame(['Website', '', ''], array_column($rows, 'Project'), 'an update with an empty Project cell stays in its project');
+        $this->assertSame(['ben@example.com', '', 'ben@example.com'], array_column($rows, 'Owner'), 'and keeps its person; a value the file names still changes');
+
+        // The count of empty cells to fill is of new rows too.
+        $choices = $fixes->choices('tickets', $fields, [
+            ['ID' => '', 'Project' => 'Website', 'Owner' => ''],
+            ['ID' => '12', 'Project' => 'Website', 'Owner' => ''],
+        ], [], [], ['editorId' => ['name' => 'Assigned To']]);
+        $this->assertSame([1], array_column($choices['open'], 'rows'));
+    }
+
+    public function test_the_project_of_rows_without_one_is_a_question_not_an_optional_fill(): void
+    {
+        $fields = [['sourceField' => 'Project', 'leantimeField' => 'projectName']];
+        $applied = [ReviewFixes::fixKey('Project', '') => ['column' => 'Project', 'from' => '', 'to' => 'Website']];
+
+        $choices = $this->fixes()->choices('tickets', $fields, [['Project' => '']], [], $applied, ['projectName' => ['name' => 'Project']]);
+
+        $this->assertSame(['project', false], [$choices['applied'][0]['kind'], $choices['applied'][0]['optional']], 'it counts as an answered question, and Ready lists it');
+    }
+
     public function test_a_choice_whose_result_has_a_problem_is_offered_again_for_the_file_value(): void
     {
         $fixes = $this->fixes();

@@ -38,6 +38,7 @@
 
 <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-question">
     @include('connector::partials.checkState')
+    <input type="hidden" name="questionKind" value="{{ $kind }}" />
 
     <x-global::elements.section-header as="h3" :eyebrow="sprintf(__('label.import_question_n'), $number, $total)" :description="$description">{{ $title }}</x-global::elements.section-header>
 
@@ -88,6 +89,7 @@
     {{-- Skip for now: every value of this question gets its skip value, marked as skipped. --}}
     <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-skip" hidden>
         @include('connector::partials.checkState')
+        <input type="hidden" name="questionKind" value="{{ $kind }}" />
         @foreach ($choices as $choice)
             <input type="hidden" name="choose[{{ $choice['key'] }}][column]" value="{{ $choice['column'] }}" />
             <input type="hidden" name="choose[{{ $choice['key'] }}][from]" value="{{ $choice['from'] }}" />

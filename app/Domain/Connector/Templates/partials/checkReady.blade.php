@@ -138,7 +138,12 @@
 </x-global::elements.card>
 
 <div class="lt-form-actions">
-    <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+    @if (! empty($asked))
+        {{-- Back asks the last question again, keeping the answers before it. --}}
+        <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back">{{ __('buttons.back') }}</x-global::forms.button>
+    @else
+        <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+    @endif
     <span class="lt-import-actions-end">
         <x-global::forms.button inputType="submit" contentRole="secondary" form="import-customize">{{ __('buttons.import_customize') }}</x-global::forms.button>
         <form method="post" action="{{ $provider->stepUrl('import', $integrationId) }}" class="lt-import-inline-form">
@@ -153,3 +158,10 @@
     @include('connector::partials.checkState')
     <input type="hidden" name="checkView" value="customize" />
 </form>
+
+@if (! empty($asked))
+    <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-back" hidden>
+        @include('connector::partials.checkState')
+        <input type="hidden" name="backTo" value="{{ array_key_last($asked) }}" />
+    </form>
+@endif
