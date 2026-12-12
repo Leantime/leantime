@@ -39,6 +39,27 @@ class BulkAddTicketsTest extends TestCase
         ], $results);
     }
 
+    public function test_a_batch_over_the_limit_is_refused_before_anything_is_added(): void
+    {
+        $added = 0;
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function () use (&$added) {
+                $added++;
+
+                return 7;
+            },
+        ]);
+
+        try {
+            $tickets->bulkAddTickets(array_fill(0, Tickets::MAX_BULK_TICKETS + 1, ['headline' => 'One', 'projectId' => 9]));
+            $this->fail('a batch over the limit is refused');
+        } catch (\Leantime\Core\Exceptions\ValidationException $e) {
+            $this->assertStringContainsString('smaller batches', $e->getMessage());
+        }
+
+        $this->assertSame(0, $added, 'nothing is added');
+    }
+
     public function test_a_to_do_that_cant_be_added_is_reported_and_the_others_are_added(): void
     {
         $tickets = $this->make(Tickets::class, [
@@ -86,5 +107,22 @@ class BulkAddTicketsTest extends TestCase
         $this->assertSame('error', $results[2]['status']);
         $this->assertSame('', $results[3]['headline'], 'a list as headline is read as no headline');
         $this->assertSame(['headline' => 'Also fine', 'status' => 'success', 'id' => 42], $results[4], 'and the to-dos after it are still added');
+    }
+
+    public function test_a_failed_to_do_is_logged_without_its_text(): void
+    {
+        $logged = [];
+        \Illuminate\Support\Facades\Log::shouldReceive('error')->andReturnUsing(function ($message) use (&$logged) {
+            $logged[] = (string) $message;
+        });
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => fn () => throw new \RuntimeException("insert into zp_tickets (headline) values ('Salary review for Ada')", 23000),
+        ]);
+
+        $tickets->bulkAddTickets([['headline' => 'Salary review for Ada', 'projectId' => 9]]);
+
+        $this->assertCount(1, $logged);
+        $this->assertStringContainsString('RuntimeException 23000', $logged[0], 'what failed is logged');
+        $this->assertStringNotContainsString('Salary review', $logged[0], 'the to-do\'s text is not');
     }
 }

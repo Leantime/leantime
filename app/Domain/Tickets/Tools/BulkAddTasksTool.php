@@ -70,7 +70,8 @@ class BulkAddTasksTool extends Tool
             $taskData = is_array($taskData) ? $taskData : [];
             $tickets[] = [
                 'headline' => $taskData['headline'] ?? '',
-                'description' => (string) ($taskData['description'] ?? ''),
+                // As given: a value that isn't text is refused for this task alone (see bulkAddTickets()).
+                'description' => $taskData['description'] ?? '',
                 'tags' => $taskData['tags'] ?? '',
                 'collaborators' => $taskData['collaborators'] ?? [],
                 'priority' => $taskData['priority'] ?? null,

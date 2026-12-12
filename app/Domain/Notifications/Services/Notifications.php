@@ -437,7 +437,8 @@ class Notifications
                 'type' => NotificationRepository::MENTION_RECORD,
                 'module' => 'tickets',
                 'moduleId' => $itemId,
-                'message' => $message,
+                // A marker only: the batch notice itself carries the message.
+                'message' => '',
                 'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
                 'url' => $url,
                 'authorId' => $authorId,
@@ -510,6 +511,18 @@ class Notifications
 
         $authorName = htmlspecialchars(NameSanitizer::clean($author['firstname'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
+        // Batch notices that already covered this item, for every tagged person in one query.
+        $taggedIds = [];
+        for ($i = 0; $i < $links->count(); $i++) {
+            $tagged = $links->item($i)->getAttribute('data-tagged-user-id');
+            if ($tagged !== '' && is_numeric($tagged)) {
+                $taggedIds[] = (int) $tagged;
+            }
+        }
+        $recorded = $taggedIds !== [] && $moduleId > 0
+            ? $this->notificationsRepo->mentionedItems($module, array_values(array_unique($taggedIds)), [$moduleId])
+            : [];
+
         for ($i = 0; $i < $links->count(); $i++) {
             $taggedUser = $links->item($i)->getAttribute('data-tagged-user-id');
 
@@ -525,10 +538,9 @@ class Notifications
 
                 $alreadyNotified = $userMentions !== false && count($userMentions) > 0;
 
-                // Or a batch notice covered this item (a mention record). Only looked up when
-                // there is no notification, so saving an item with old mentions costs one query.
-                if (! $alreadyNotified && (int) $moduleId > 0) {
-                    $alreadyNotified = in_array((int) $moduleId, $this->notificationsRepo->mentionedItems($module, [(int) $taggedUser], [(int) $moduleId])[(int) $taggedUser] ?? [], true);
+                // Or a batch notice covered this item (a mention record).
+                if (! $alreadyNotified) {
+                    $alreadyNotified = in_array($moduleId, $recorded[(int) $taggedUser] ?? [], true);
                 }
 
                 if (! $alreadyNotified) {

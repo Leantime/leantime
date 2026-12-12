@@ -39,12 +39,20 @@ class Queue
      * @param  string|null  $module  The entity's module as the inbox records it, e.g. 'tickets'.
      * @param  int|null  $moduleId  The entity's id as the inbox records it.
      * @param  array{group?: string, title?: string, line?: string, quote?: string, url?: string, detail?: string, actor?: string, actorId?: int}|null  $summary
+     * @param  string|null  $deliveryKey  What tells this email apart from an identical one queued in the same
+     *                                    second, such as a batch's id: two imports of the same size are two
+     *                                    emails. Without it, the same email queued twice in one second is one.
      */
-    public function queueMessageToUsers(array $recipients, string $message, string $subject = '', int $projectId = 0, ?string $module = null, ?int $moduleId = null, ?array $summary = null): void
+    public function queueMessageToUsers(array $recipients, string $message, string $subject = '', int $projectId = 0, ?string $module = null, ?int $moduleId = null, ?array $summary = null, ?string $deliveryKey = null): void
     {
         $summaryJson = $summary === null ? null : json_encode($summary, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $recipients = array_unique($recipients);
+        // zp_queue.subject holds 255 characters: a longer one (a long project or person name)
+        // would fail the insert and the email would be lost, so it's shortened instead.
+        if (mb_strlen($subject) > 255) {
+            $subject = mb_substr($subject, 0, 254).'…';
+        }
 
         foreach ($recipients as $recipient) {
             $thedate = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
@@ -66,7 +74,7 @@ class Queue
 
             $userId = $theuser['id'];
             $userEmail = $theuser['username'];
-            $msghash = md5($thedate.$subject.$message.$userEmail.$projectId);
+            $msghash = md5($thedate.$subject.$message.$userEmail.$projectId.($deliveryKey ?? ''));
 
             // msghash is the same message to the same user in the same second, so a duplicate
             // key is the same notification queued twice (e.g. a double-submitted patch): skip it.
