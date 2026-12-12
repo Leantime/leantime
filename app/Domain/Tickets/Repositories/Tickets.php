@@ -6,7 +6,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Events\DispatchesEvents as EventhelperCore;
@@ -185,6 +187,33 @@ class Tickets
         Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
 
         return $statusList;
+    }
+
+    /**
+     * Runs $work while holding the lock for one project's to-do statuses, so writers that change
+     * them (adding, renaming, the project settings form) can't overwrite each other's changes.
+     * The cached statuses are cleared first, so $work reads what is stored.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     *
+     * @throws ValidationException When another change to this project's statuses takes longer than a few seconds.
+     */
+    public function withStatusLabelsLock(int $projectId, callable $work): mixed
+    {
+        try {
+            return Cache::lock('projectsettings.'.$projectId.'.ticketlabels.lock', 10)->block(5, function () use ($projectId, $work) {
+                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+                return $work();
+            });
+        } catch (LockTimeoutException) {
+            $message = 'Someone is changing this project\'s statuses right now. Try again in a moment.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
     }
 
     /**

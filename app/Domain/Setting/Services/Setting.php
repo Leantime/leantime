@@ -7,11 +7,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushRelay;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
@@ -37,7 +39,8 @@ class Setting extends BaseService
         public SettingRepository $settingsRepo,
         FileManagerInterface $fileManager,
         TicketRepository $ticketsRepo,
-        IdeaRepository $ideaRepo
+        IdeaRepository $ideaRepo,
+        private ProjectRepository $projectRepo,
     ) {
         $this->fileManager = $fileManager;
         $this->ticketsRepo = $ticketsRepo;
@@ -237,6 +240,7 @@ class Setting extends BaseService
      * @return bool True when a label was renamed; false for an unknown module or idea label.
      *
      * @throws ValidationException When the name is empty or too long, or the project has no such status (or it is Archived).
+     * @throws NotFoundException When the project doesn't exist (to-do statuses).
      *
      * @api
      */
@@ -255,32 +259,47 @@ class Setting extends BaseService
         }
 
         if ($module === 'ticketlabels') {
-            // The named project's statuses, not the ones of the project open in the app (#4217).
-            $currentStateLabels = $this->ticketsRepo->getStateLabels($projectId);
-            $labelKey = (int) $labelKey;
-
-            if (! isset($currentStateLabels[$labelKey]) || ! is_array($currentStateLabels[$labelKey])) {
+            // Status ids are whole numbers: "not-a-status" must not be read as 0 (Done).
+            $statusId = filter_var($labelKey, FILTER_VALIDATE_INT);
+            if ($statusId === false) {
                 $message = "This project has no status with ID {$labelKey}. getStatusLabels lists its statuses.";
 
                 throw new ValidationException(['labelKey' => [$message]], $message);
             }
 
-            if ($labelKey === -1) {
+            if ($statusId === -1) {
                 $message = 'Archived is built in and can\'t be renamed.';
 
                 throw new ValidationException(['labelKey' => [$message]], $message);
             }
 
-            $currentStateLabels[$labelKey]['name'] = $newLabel;
+            // Admins pass the access check for any id, so make sure the project exists.
+            if ($projectId <= 0 || ! $this->projectRepo->getProject($projectId)) {
+                throw new NotFoundException("Project {$projectId} was not found.");
+            }
 
-            $this->settingsRepo->saveSetting(
-                'projectsettings.'.$projectId.'.ticketlabels',
-                serialize($currentStateLabels)
-            );
+            // The named project's statuses, not the ones of the project open in the app (#4217),
+            // read and written under the same lock as adding a status.
+            return $this->ticketsRepo->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $newLabel): bool {
+                $currentStateLabels = $this->ticketsRepo->getStateLabels($projectId);
 
-            Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+                if (! isset($currentStateLabels[$statusId]) || ! is_array($currentStateLabels[$statusId])) {
+                    $message = "This project has no status with ID {$statusId}. getStatusLabels lists its statuses.";
 
-            return true;
+                    throw new ValidationException(['labelKey' => [$message]], $message);
+                }
+
+                $currentStateLabels[$statusId]['name'] = $newLabel;
+
+                $this->settingsRepo->saveSetting(
+                    'projectsettings.'.$projectId.'.ticketlabels',
+                    serialize($currentStateLabels)
+                );
+
+                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+                return true;
+            });
         }
 
         if ($module === 'idealabels') {

@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Tickets\Services;
 use Carbon\CarbonImmutable;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\DateTimeHelper;
@@ -35,6 +36,11 @@ class AddStatusLabelTest extends TestCase
     /** @var array<int, int|null> */
     private array $readFor = [];
 
+    /** @var array<int, int> Projects whose status lock was taken. */
+    private array $locked = [];
+
+    private bool $insideLock = false;
+
     private function labels(): array
     {
         return [
@@ -45,22 +51,35 @@ class AddStatusLabelTest extends TestCase
         ];
     }
 
-    private function service(?PermissionService $permissions = null): TicketsService
+    private function service(?PermissionService $permissions = null, bool $projectExists = true): TicketsService
     {
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
-            ticketRepository: $this->make(TicketRepository::class, ['getStateLabels' => function ($projectId = null) {
-                $this->readFor[] = $projectId;
+            ticketRepository: $this->make(TicketRepository::class, [
+                'getStateLabels' => function ($projectId = null) {
+                    $this->assertTrue($this->insideLock, 'the statuses are read under the lock');
+                    $this->readFor[] = $projectId;
 
-                return $this->labels();
-            }]),
+                    return $this->labels();
+                },
+                'withStatusLabelsLock' => function (int $projectId, callable $work) {
+                    $this->locked[] = $projectId;
+                    $this->insideLock = true;
+                    try {
+                        return $work();
+                    } finally {
+                        $this->insideLock = false;
+                    }
+                },
+            ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class, ['saveSetting' => function ($key, $value) {
+                $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
                 $this->saved[] = [$key, $value];
 
                 return true;
             }]),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -85,6 +104,7 @@ class AddStatusLabelTest extends TestCase
 
         $this->assertSame(5, $id, 'the next id after the highest one');
         $this->assertSame([12], $this->readFor, 'reads the named project, not the open one');
+        $this->assertSame([12], $this->locked, 'under that project\'s status lock');
         $this->assertCount(1, $this->saved);
         [$key, $value] = $this->saved[0];
         $this->assertSame('projectsettings.12.ticketlabels', $key);
@@ -139,5 +159,43 @@ class AddStatusLabelTest extends TestCase
 
         $this->assertSame([[ProjectsPermissions::EDIT, null], [ProjectsPermissions::VIEW, 12]], $checked);
         $this->assertSame([], $this->saved);
+    }
+
+    public function test_refuses_a_project_id_that_is_not_a_project(): void
+    {
+        try {
+            $this->service()->addStatusLabel(0, 'Awarded', 'DONE');
+            $this->fail('Expected projectId 0 to be refused');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('projectId', $e->getErrorData());
+        }
+
+        try {
+            $this->service(projectExists: false)->addStatusLabel(404, 'Awarded', 'DONE');
+            $this->fail('Expected a missing project to be refused');
+        } catch (NotFoundException $e) {
+            $this->assertStringContainsString('Project 404 was not found', $e->getClientMessage());
+        }
+
+        $this->assertSame([], $this->readFor);
+        $this->assertSame([], $this->saved);
+    }
+
+    public function test_the_status_lock_clears_the_cached_statuses_and_is_released(): void
+    {
+        $repo = $this->make(TicketRepository::class);
+        \Illuminate\Support\Facades\Cache::put('projectsettings.12.ticketlabels', ['stale'], 60);
+
+        $result = $repo->withStatusLabelsLock(12, function () {
+            $this->assertFalse(\Illuminate\Support\Facades\Cache::has('projectsettings.12.ticketlabels'), 'work reads what is stored');
+            $this->assertFalse(\Illuminate\Support\Facades\Cache::lock('projectsettings.12.ticketlabels.lock', 10)->get(), 'held while the work runs');
+
+            return 'done';
+        });
+
+        $this->assertSame('done', $result);
+        $lock = \Illuminate\Support\Facades\Cache::lock('projectsettings.12.ticketlabels.lock', 10);
+        $this->assertTrue($lock->get(), 'released afterwards');
+        $lock->release();
     }
 }

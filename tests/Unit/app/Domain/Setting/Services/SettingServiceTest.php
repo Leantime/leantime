@@ -4,10 +4,12 @@ namespace Unit\app\Domain\Setting\Services;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Services\PushRelay;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
@@ -31,12 +33,14 @@ class SettingServiceTest extends TestCase
         ?SettingRepository $settingsRepo = null,
         ?TicketRepository $ticketsRepo = null,
         ?IdeaRepository $ideaRepo = null,
+        ?ProjectRepository $projectRepo = null,
     ): SettingService {
         return new SettingService(
             $settingsRepo ?? $this->make(SettingRepository::class),
             $this->makeEmpty(FileManagerInterface::class),
             $ticketsRepo ?? $this->make(TicketRepository::class),
             $ideaRepo ?? $this->make(IdeaRepository::class),
+            $projectRepo ?? $this->make(ProjectRepository::class, ['getProject' => fn ($id) => ['id' => $id]]),
         );
     }
 
@@ -46,12 +50,13 @@ class SettingServiceTest extends TestCase
      *
      * @return array{0: SettingService, 1: \ArrayObject}
      */
-    private function renamingService(?PermissionService $permissions = null): array
+    private function renamingService(?PermissionService $permissions = null, bool $projectExists = true): array
     {
-        $log = new \ArrayObject(['readFor' => [], 'saved' => []]);
+        $log = new \ArrayObject(['readFor' => [], 'saved' => [], 'locked' => []]);
         $labels = [
             3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1],
             2 => ['name' => 'Waiting for Approval', 'class' => 'label-warning', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 2],
+            0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 3],
             -1 => ['name' => 'Archived', 'class' => 'label-default', 'statusType' => 'DONE', 'kanbanCol' => false, 'sortKey' => 3],
         ];
         $service = $this->makeService(
@@ -60,11 +65,19 @@ class SettingServiceTest extends TestCase
 
                 return true;
             }]),
-            ticketsRepo: $this->make(TicketRepository::class, ['getStateLabels' => function ($projectId = null) use ($log, $labels) {
-                $log['readFor'] = [...$log['readFor'], $projectId];
+            ticketsRepo: $this->make(TicketRepository::class, [
+                'getStateLabels' => function ($projectId = null) use ($log, $labels) {
+                    $log['readFor'] = [...$log['readFor'], $projectId];
 
-                return $labels;
-            }]),
+                    return $labels;
+                },
+                'withStatusLabelsLock' => function (int $projectId, callable $work) use ($log) {
+                    $log['locked'] = [...$log['locked'], $projectId];
+
+                    return $work();
+                },
+            ]),
+            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
         );
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
             'currentUserCan' => fn () => true,
@@ -81,6 +94,7 @@ class SettingServiceTest extends TestCase
         $this->assertTrue($service->saveProjectLabel('ticketlabels', 2, ' <b>R&D review</b> ', 7));
 
         $this->assertSame([7], $log['readFor'], 'the named project, not the one open in the app (#4217)');
+        $this->assertSame([7], $log['locked'], 'under that project\'s status lock');
         $this->assertCount(1, $log['saved']);
         [$key, $value] = $log['saved'][0];
         $this->assertSame('projectsettings.7.ticketlabels', $key);
@@ -93,13 +107,27 @@ class SettingServiceTest extends TestCase
     {
         [$service, $log] = $this->renamingService();
 
-        foreach ([[99, 'Submitted'], [-1, 'Gone'], [2, '  '], [2, '<i></i>']] as [$statusId, $name]) {
+        foreach ([[99, 'Submitted'], ['not-a-status', 'Submitted'], ['2.5', 'Submitted'], [-1, 'Gone'], [2, '  '], [2, '<i></i>']] as [$statusId, $name]) {
             try {
                 $service->saveProjectLabel('ticketlabels', $statusId, $name, 7);
                 $this->fail('Expected a refusal for '.var_export([$statusId, $name], true));
             } catch (ValidationException $e) {
                 $this->assertNotSame('', $e->getClientMessage());
             }
+        }
+
+        $this->assertSame([], $log['saved']);
+    }
+
+    public function test_renaming_refuses_a_project_that_does_not_exist(): void
+    {
+        [$service, $log] = $this->renamingService(projectExists: false);
+
+        try {
+            $service->saveProjectLabel('ticketlabels', 2, 'Submitted', 404);
+            $this->fail('Expected a missing project to be refused');
+        } catch (NotFoundException $e) {
+            $this->assertStringContainsString('Project 404 was not found', $e->getClientMessage());
         }
 
         $this->assertSame([], $log['saved']);

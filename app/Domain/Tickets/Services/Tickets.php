@@ -213,9 +213,16 @@ class Tickets extends BaseService
                 legacyHook: __FUNCTION__
             );
 
-            Cache::forget('projectsettings.'.session('currentProject').'.ticketlabels');
+            $projectId = (int) session('currentProject');
 
-            return $this->settingsRepo->saveSetting('projectsettings.'.session('currentProject').'.ticketlabels', serialize($statusArray));
+            // The same lock as addStatusLabel() and renaming, so the settings form can't
+            // overwrite a status added a moment earlier with a stale list.
+            return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusArray): bool {
+                $saved = $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($statusArray));
+                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+                return (bool) $saved;
+            });
         }
 
         return false;
@@ -261,9 +268,20 @@ class Tickets extends BaseService
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function addStatusLabel(int $projectId, string $name, string $statusType = 'NEW', string $colour = 'grey', bool $showOnBoard = true): int
     {
+        if ($projectId <= 0) {
+            $message = 'projectId must be the ID of a project, from getAllProjects.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
+
         // MCP tools call services directly, so authorize in-body as well.
         $this->authorize(ProjectsPermissions::EDIT, null, true);
         $this->authorize(ProjectsPermissions::VIEW, $projectId);
+
+        // Admins pass the access check for any id, so make sure the project exists.
+        if (! $this->projectService->getProject($projectId)) {
+            throw new NotFoundException("Project {$projectId} was not found or you don't have access to it.");
+        }
 
         $name = trim(strip_tags($name));
         if ($name === '' || mb_strlen($name) > 100) {
@@ -286,8 +304,27 @@ class Tickets extends BaseService
             throw new ValidationException(['colour' => [$message]], $message);
         }
 
-        $labels = $this->ticketRepository->getStateLabels($projectId);
+        $class = self::STATUS_COLOURS[$colour];
 
+        // Read, check and write under the project's status lock: two adds at once would
+        // otherwise pick the same id and one would overwrite the other.
+        return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $name, $statusType, $class, $showOnBoard): int {
+            $labels = $this->ticketRepository->getStateLabels($projectId);
+
+            return $this->storeNewStatusLabel($projectId, $labels, $name, $statusType, $class, $showOnBoard);
+        });
+    }
+
+    /**
+     * Adds the status to the project's statuses and saves them. Runs under the status lock.
+     *
+     * @param  array<int, array<string, mixed>>  $labels  The project's stored statuses.
+     * @return int The new status's id.
+     *
+     * @throws ValidationException When the project already has a status with that name.
+     */
+    private function storeNewStatusLabel(int $projectId, array $labels, string $name, string $statusType, string $class, bool $showOnBoard): int
+    {
         $wanted = mb_strtolower(html_entity_decode($name, ENT_QUOTES));
         foreach ($labels as $id => $label) {
             if (mb_strtolower(html_entity_decode((string) ($label['name'] ?? ''), ENT_QUOTES)) === $wanted) {
@@ -308,7 +345,7 @@ class Tickets extends BaseService
 
         $labels[$newId] = [
             'name' => $name,
-            'class' => self::STATUS_COLOURS[$colour],
+            'class' => $class,
             'statusType' => $statusType,
             'kanbanCol' => $showOnBoard,
             'sortKey' => $sortKey,
