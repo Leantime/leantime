@@ -591,16 +591,25 @@ a,b,c,d
         $this->assertSame('9007199254740993', $row['Start'], 'a styled cell in General');
     }
 
+    public function test_a_first_cell_style_of_zeros_keeps_the_leading_zeros(): void
+    {
+        // Another program than Excel gave the first cell style the format 000000.
+        $zeros = $this->workbookWithSecondColumn('<c r="B2"><v>123</v></c><c r="C2" s="0"><v>1234567</v></c>', '<xf numFmtId="164" applyNumberFormat="1"/>', '<numFmts count="1"><numFmt numFmtId="164" formatCode="000000"/></numFmts>');
+        $row = $this->reader()->read($zeros)->rows[0];
+        $this->assertSame('000123', $row['Due'], 'a cell without a style');
+        $this->assertSame('1234567', $row['Start'], 'longer than its zeros: all its digits');
+    }
+
     /**
      * A workbook with headings Title, Due and Start, one row titled Launch whose Due and Start
-     * cells are given, and one cell style.
+     * cells are given, and one cell style (with its own number formats, when given).
      */
-    private function workbookWithSecondColumn(string $cells, string $firstStyle): string
+    private function workbookWithSecondColumn(string $cells, string $firstStyle, string $numFmts = ''): string
     {
         $path = $this->xlsx(['Sheet1' => [['Title', 'Due', 'Start'], ['Launch']]]);
         $zip = new \ZipArchive;
         $zip->open($path);
-        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1">'.$firstStyle.'</cellXfs></styleSheet>');
+        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'.$numFmts.'<cellXfs count="1">'.$firstStyle.'</cellXfs></styleSheet>');
         $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
             .'<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
             .'<row r="2"><c r="A2" t="s"><v>3</v></c>'.$cells.'</row>'

@@ -387,7 +387,7 @@ class FileReader
         // another program may make it a date.
         $raw = trim((string) $cell->v);
         if (($type === '' || $type === 'n') && $format !== '' && is_numeric($raw)
-            && ($style > 0 || self::numberKind($format)[0] !== 'number')) {
+            && ($style > 0 || self::numberKind($format)[0] !== 'number' || self::zeroPattern($format) > 0)) {
             // A whole number shown as a number keeps its digits: through a float, an id past
             // 2^53 (9007199254740993) would change.
             if (self::numberKind($format)[0] === 'number' && preg_match('/^-?\d+$/', $raw) === 1) {
@@ -462,14 +462,25 @@ class FileReader
      */
     private static function zeroPadded(string $raw, string $format): string
     {
-        $pattern = explode(';', (string) preg_replace('/"[^"]*"|\\\\.|[_*].|\[[^\]]*\]/', '', $format))[0];
-        if (preg_match('/^0+$/', $pattern) !== 1) {
+        $digits = self::zeroPattern($format);
+        if ($digits === 0) {
             return $raw;
         }
 
         $negative = str_starts_with($raw, '-');
 
-        return ($negative ? '-' : '').str_pad(ltrim($raw, '-'), strlen($pattern), '0', STR_PAD_LEFT);
+        return ($negative ? '-' : '').str_pad(ltrim($raw, '-'), $digits, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * How many digits a format of only zeros shows ("000000" shows 6), or 0 for any other
+     * format. Colours, quoted text and escaped characters aren't part of it.
+     */
+    private static function zeroPattern(string $format): int
+    {
+        $pattern = explode(';', (string) preg_replace('/"[^"]*"|\\\\.|[_*].|\[[^\]]*\]/', '', $format))[0];
+
+        return preg_match('/^0+$/', $pattern) === 1 ? strlen($pattern) : 0;
     }
 
     /**
