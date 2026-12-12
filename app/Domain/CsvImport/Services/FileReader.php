@@ -235,6 +235,12 @@ class FileReader
                     throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
                 }
 
+                // The 1904 date system is an XML boolean ("1" or "true"), but SimpleXLSX only reads
+                // "1": with "true" every date would be 1,462 days (four years) early.
+                if ($name === 'xl/workbook.xml') {
+                    $contents = (string) preg_replace('/\bdate1904\s*=\s*(["\'])\s*true\s*\1/i', 'date1904="1"', $contents);
+                }
+
                 $copy->addFromString($name, $contents);
             }
 

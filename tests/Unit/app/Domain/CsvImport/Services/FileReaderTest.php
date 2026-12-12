@@ -605,6 +605,20 @@ a,b,c,d
         $this->assertSame(['1900-01-01', '1900-02-28', '1900-03-01'], array_column($this->reader()->read($early)->rows, 'Due'));
     }
 
+    public function test_a_workbook_counting_from_1904_reads_its_dates_whichever_way_it_says_so(): void
+    {
+        foreach (['1', 'true'] as $flag) {
+            $path = $this->xlsx(['Sheet1' => [['Title', 'Due'], ['Launch', ['date' => 44895]]]]);
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $workbook = (string) $zip->getFromName('xl/workbook.xml');
+            $zip->addFromString('xl/workbook.xml', str_replace('<sheets>', '<workbookPr date1904="'.$flag.'"/><sheets>', $workbook));
+            $zip->close();
+
+            $this->assertSame('2026-12-01', $this->reader()->read($path)->rows[0]['Due'], 'date1904="'.$flag.'"');
+        }
+    }
+
     public function test_a_first_cell_style_of_zeros_keeps_the_leading_zeros(): void
     {
         // Another program than Excel gave the first cell style the format 000000.
