@@ -188,6 +188,19 @@ class Tickets
     }
 
     /**
+     * Whether the project has its own saved status list (Project settings), rather than the
+     * default statuses. Read from the database, not the label cache.
+     *
+     * @param  int  $projectId  The project.
+     */
+    public function hasStoredStateLabels(int $projectId): bool
+    {
+        return $this->connection->table('zp_settings')
+            ->where('key', 'projectsettings.'.$projectId.'.ticketlabels')
+            ->exists();
+    }
+
+    /**
      * Whether a status label css class is safe to render: a plain label-* class.
      */
     public static function isValidLabelClass(mixed $labelClass): bool
