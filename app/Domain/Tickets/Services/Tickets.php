@@ -667,13 +667,22 @@ class Tickets extends BaseService
 
         $blockedNames = ['status.blocked', $this->language->__('status.blocked')];
 
+        $canView = [];
+
         foreach ($this->getAll($criteria) ?: [] as $row) {
             // The users filter also matches collaborators; this filter means the assignee.
             if ($userId !== null && (string) ($row['editorId'] ?? '') !== $criteria['users']) {
                 continue;
             }
 
+            // getAll() checks project access, not this permission: without a projectId, each
+            // project's to-dos still need tickets.view there, like a call that names the project.
             $rowProjectId = (int) $row['projectId'];
+            $canView[$rowProjectId] ??= $projectId !== null || $this->can(TicketsPermissions::VIEW, $rowProjectId);
+            if (! $canView[$rowProjectId]) {
+                continue;
+            }
+
             $labels[$rowProjectId] ??= $this->ticketRepository->getStateLabels($rowProjectId);
             $label = $labels[$rowProjectId][(int) $row['status']] ?? [];
             $statusType = strtoupper((string) ($label['statusType'] ?? 'NEW'));

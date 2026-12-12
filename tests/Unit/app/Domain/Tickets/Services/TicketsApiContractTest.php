@@ -16,6 +16,7 @@ use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
+use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Tickets as TicketsService;
@@ -587,6 +588,39 @@ class TicketsApiContractTest extends TestCase
         $this->assertSame([null, null], $limits, 'no cap before filtering and ordering');
         $this->assertSame([2, 1, 3], array_column($next['items'], 'id'), 'Critical new before Lowest in progress in the same milestone; blocked last; #4 is assigned to someone else');
         $this->assertTrue($next['items'][2]['blocked']);
+    }
+
+    /**
+     * Without a projectId, a project where the caller's role lacks tickets.view is left out of
+     * the items and the total, like a call that names that project is refused.
+     */
+    public function test_next_work_without_a_project_skips_projects_the_caller_cannot_view(): void
+    {
+        $row = fn (int $id, int $projectId): array => [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => $projectId, 'projectName' => "P{$projectId}", 'status' => 3, 'type' => 'task',
+            'milestoneid' => 0, 'milestoneHeadline' => '', 'priority' => '', 'storypoints' => '', 'dateToFinish' => null,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $checked = [];
+        $permissions = $this->make(PermissionService::class, [
+            'currentUserCan' => function ($permission, $projectId = null) use (&$checked) {
+                $checked[] = [$permission, $projectId];
+
+                return $projectId !== 12;
+            },
+        ]);
+        $service = $this->service([
+            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+                ? []
+                : [$row(1, 11), $row(2, 12), $row(3, 11)],
+            'getStateLabels' => fn () => $this->seedLabels(),
+        ], $permissions);
+
+        $next = $service->getNextWork();
+
+        $this->assertSame([1, 3], array_column($next['items'], 'id'));
+        $this->assertSame(2, $next['total']);
+        $this->assertContains([TicketsPermissions::VIEW, 12], $checked);
     }
 
     public function test_status_summary_authorizes_an_explicit_project(): void
