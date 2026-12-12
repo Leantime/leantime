@@ -98,6 +98,8 @@ class ConnectorTicketImportTest extends TestCase
             $this->make(Projects::class, array_merge(['isUserAssignedToProject' => fn () => true], $projectOverrides)),
             $tickets,
             $this->make(TicketRepository::class, array_merge([
+                // To-dos the rows update are in project 9, unless a test says otherwise.
+                'getProjectIdsOfTickets' => fn (array $ids) => array_fill_keys(array_map('intval', $ids), 9),
                 // The items an earlier import made, as the stubbed getTicket() describes them.
                 'getTicketsTypeAndProject' => function (array $ids) use ($tickets) {
                     $stored = [];
@@ -2020,5 +2022,35 @@ class ConnectorTicketImportTest extends TestCase
         );
         $this->assertArrayNotHasKey('type', $calls[0][1]);
         $this->assertSame('task', $calls[1][1]['type']);
+    }
+
+    public function test_an_update_without_a_project_reads_its_status_and_sprint_in_the_project_it_is_in(): void
+    {
+        session(['userdata.id' => 5]);
+        $this->sprints([5 => 'Sprint 1']);
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+        ], ['isUserAssignedToProject' => fn () => true]);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+            ['sourceField' => 'Sprint', 'leantimeField' => 'sprint'],
+        ];
+
+        $this->assertSame([], $connector->parseValues($fields, [['ID' => '12', 'Title' => 'A', 'Status' => 'Done', 'Sprint' => 'Sprint 1']], 'tickets'));
+        $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
+
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertSame([0, 5], [$calls[0][1]['status'], $calls[0][1]['sprint'] ?? null], 'Done and Sprint 1 of the to-do\'s own project');
+        $this->assertArrayNotHasKey('projectId', $calls[0][1], 'the to-do stays in its project');
+
+        // A to-do in a project the person can't open: its statuses aren't read, as before.
+        $connector = $this->connector($calls, [
+            'getStatusLabels' => fn () => [0 => ['name' => 'Done', 'statusType' => 'DONE']],
+        ], ['isUserAssignedToProject' => fn () => false]);
+        $connector->parseValues($fields, [['ID' => '12', 'Title' => 'A', 'Status' => 'Done', 'Sprint' => '']], 'tickets');
+        $this->assertNull($connector->reviewedValues()[0]['status']);
     }
 }

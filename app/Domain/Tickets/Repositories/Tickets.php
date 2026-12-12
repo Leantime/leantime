@@ -2495,6 +2495,25 @@ class Tickets
     }
 
     /**
+     * The project of each of the given to-dos or milestones, read in batches of 1,000.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, int> Ticket id => project id; ids that don't exist are left out.
+     */
+    public function getProjectIdsOfTickets(array $ticketIds): array
+    {
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $projects = [];
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'projectId']) as $row) {
+                $projects[(int) $row->id] = (int) $row->projectId;
+            }
+        }
+
+        return $projects;
+    }
+
+    /**
      * Ticket rows for the given ids, constrained to the given projects (the
      * caller's access boundary). One row per ticket with the fields mobile
      * user-ticket consumers expect (id, headline, projectId, projectName,
