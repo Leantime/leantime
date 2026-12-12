@@ -222,6 +222,107 @@ class Tickets extends BaseService
     }
 
     /**
+     * The colours a status can have, by the names the project settings screen shows, mapped to
+     * the label class that is stored.
+     */
+    public const STATUS_COLOURS = [
+        'grey' => 'label-default',
+        'blue' => 'label-blue',
+        'dark-blue' => 'label-info',
+        'darker-blue' => 'label-darker-blue',
+        'yellow' => 'label-warning',
+        'green' => 'label-success',
+        'dark-green' => 'label-dark-green',
+        'red' => 'label-important',
+        'dark-red' => 'label-danger',
+        'pink' => 'label-pink',
+        'purple' => 'label-purple',
+        'brown' => 'label-brown',
+    ];
+
+    /**
+     * Adds one to-do status to a project, after its existing statuses and before Archived. The
+     * project's other statuses stay as they are. Like the project settings screen, it needs the
+     * right to edit projects; the caller must also be able to see this project.
+     *
+     * @param  int  $projectId  The project to add the status to.
+     * @param  string  $name  What the status is called, e.g. "Awarded". Must not match an existing status.
+     * @param  string  $statusType  Which group it counts in: NEW (not started), INPROGRESS (being
+     *                              worked on, including blocked or waiting) or DONE (finished).
+     * @param  string  $colour  One of the names in {@see self::STATUS_COLOURS}.
+     * @param  bool  $showOnBoard  Whether it is a column on the kanban board.
+     * @return int The new status's id.
+     *
+     * @throws ValidationException When the name is empty or taken, or the group or colour is unknown.
+     * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not edit projects or see this one.
+     *
+     * @api
+     */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
+    public function addStatusLabel(int $projectId, string $name, string $statusType = 'NEW', string $colour = 'grey', bool $showOnBoard = true): int
+    {
+        // MCP tools call services directly, so authorize in-body as well.
+        $this->authorize(ProjectsPermissions::EDIT, null, true);
+        $this->authorize(ProjectsPermissions::VIEW, $projectId);
+
+        $name = trim(strip_tags($name));
+        if ($name === '' || mb_strlen($name) > 100) {
+            $message = 'A status needs a name of 1 to 100 characters, for example "Awarded".';
+
+            throw new ValidationException(['name' => [$message]], $message);
+        }
+
+        $statusType = strtoupper(trim($statusType));
+        if (! in_array($statusType, ['NEW', 'INPROGRESS', 'DONE'], true)) {
+            $message = 'statusType must be NEW (not started), INPROGRESS (being worked on) or DONE (finished).';
+
+            throw new ValidationException(['statusType' => [$message]], $message);
+        }
+
+        $colour = strtolower(trim($colour));
+        if (! isset(self::STATUS_COLOURS[$colour])) {
+            $message = 'colour must be one of: '.implode(', ', array_keys(self::STATUS_COLOURS)).'.';
+
+            throw new ValidationException(['colour' => [$message]], $message);
+        }
+
+        $labels = $this->ticketRepository->getStateLabels($projectId);
+
+        $wanted = mb_strtolower(html_entity_decode($name, ENT_QUOTES));
+        foreach ($labels as $id => $label) {
+            if (mb_strtolower(html_entity_decode((string) ($label['name'] ?? ''), ENT_QUOTES)) === $wanted) {
+                $message = "This project already has a status called \"{$name}\" (ID {$id}). Use that one, or pick another name.";
+
+                throw new ValidationException(['name' => [$message]], $message);
+            }
+        }
+
+        // New ids continue after the highest one, as the settings screen numbers them. The new
+        // status goes after the others and Archived stays last.
+        $newId = max(array_map('intval', array_keys($labels))) + 1;
+        $sortKeys = array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]));
+        $sortKey = ($sortKeys === [] ? 0 : max($sortKeys)) + 1;
+        if (isset($labels[-1]) && (int) ($labels[-1]['sortKey'] ?? 0) <= $sortKey) {
+            $labels[-1]['sortKey'] = $sortKey + 1;
+        }
+
+        $labels[$newId] = [
+            'name' => $name,
+            'class' => self::STATUS_COLOURS[$colour],
+            'statusType' => $statusType,
+            'kanbanCol' => $showOnBoard,
+            'sortKey' => $sortKey,
+        ];
+
+        $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
+        Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+        StatusLabelsUpdated::dispatch(projectId: $projectId);
+
+        return $newId;
+    }
+
+    /**
      * @api
      */
     #[RequiresPermission(TicketsPermissions::VIEW)]

@@ -4,6 +4,7 @@ namespace Leantime\Domain\Setting\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 
@@ -45,19 +46,22 @@ class EditBoxLabel extends Controller
     #[RequiresPermission(SettingPermissions::PROJECT_LABELS)]
     public function post($params)
     {
-        // If module and label are set its an update
-        $sanitizedString = '';
+        // If module and label are set its an update. The service cleans and checks the name.
+        $newLabel = '';
         if (isset($_GET['module']) && isset($_GET['label'])) {
             $module = htmlspecialchars($_GET['module'], ENT_QUOTES, 'UTF-8');
             $labelKey = $this->sanitizeLabelKey($_GET['label']);
-            $sanitizedString = htmlspecialchars(strip_tags($params['newLabel'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $newLabel = trim(strip_tags((string) ($params['newLabel'] ?? '')));
 
-            $this->settingsSvc->saveProjectLabel($module, $labelKey, $sanitizedString, (int) session('currentProject'));
-
-            $this->tpl->setNotification($this->language->__('notifications.label_changed_successfully'), 'success');
+            try {
+                $this->settingsSvc->saveProjectLabel($module, $labelKey, $newLabel, (int) session('currentProject'));
+                $this->tpl->setNotification($this->language->__('notifications.label_changed_successfully'), 'success');
+            } catch (ValidationException $e) {
+                $this->tpl->setNotification($e->getClientMessage(), 'error');
+            }
         }
 
-        $this->tpl->assign('currentLabel', $sanitizedString);
+        $this->tpl->assign('currentLabel', $newLabel);
 
         return $this->tpl->displayPartial('setting.editBoxDialog');
     }
