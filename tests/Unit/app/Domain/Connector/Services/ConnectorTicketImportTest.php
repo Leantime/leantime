@@ -89,7 +89,10 @@ class ConnectorTicketImportTest extends TestCase
             $this->make(Users::class, $userOverrides),
             $this->make(Projects::class, $projectOverrides),
             $tickets,
-            $this->make(TicketRepository::class, $ticketRepoOverrides),
+            $this->make(TicketRepository::class, array_merge([
+                // To-dos the rows update are in project 9, unless a test says otherwise.
+                'getProjectIdsOfTickets' => fn (array $ids) => array_fill_keys(array_map('intval', $ids), 9),
+            ], $ticketRepoOverrides)),
             $this->make(Goalcanvas::class, $goalOverrides),
             $this->make(Ideas::class, $ideaOverrides),
             $this->language(),
@@ -1369,5 +1372,44 @@ class ConnectorTicketImportTest extends TestCase
         );
         $this->assertArrayNotHasKey('type', $calls[0][1]);
         $this->assertSame('task', $calls[1][1]['type']);
+    }
+
+    public function test_an_update_without_a_project_reads_its_status_and_team_in_the_project_it_is_in(): void
+    {
+        session(['userdata.id' => 5]);
+        $statusLookups = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+        $rows = [['ID' => '12', 'Title' => 'A', 'Assignee' => 'ben@example.com', 'Status' => 'Review']];
+        $make = function (bool $canOpen) use (&$statusLookups) {
+            $calls = [];
+
+            return $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'task')], [
+                'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId === 5 ? $canOpen : false,
+                'getProjectName' => fn ($id) => 'Website',
+            ], ['getUserByEmail' => fn ($email) => ['id' => 2]], [], [], [
+                'getStatusIdByName' => function ($name, $projectId) use (&$statusLookups) {
+                    $statusLookups[] = $projectId;
+
+                    return 7;
+                },
+                'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+            ]);
+        };
+
+        $flags = $make(true)->parseValues($fields, $rows, 'tickets');
+        $this->assertSame([9], $statusLookups, 'its status is read in the to-do\'s project, not the one open in the session');
+        $this->assertStringContainsString('notification.import_row_assignee_not_on_team|2|ben@example.com|Website', implode("\n", $flags), 'and its assignee is checked against that project\'s team');
+
+        // A to-do in a project the person can't open: no status set to read it in.
+        $statusLookups = [];
+        $connector = $make(false);
+        $connector->parseValues($fields, $rows, 'tickets');
+        $this->assertSame([], $statusLookups, 'never the session\'s project');
+        $this->assertNull($connector->reviewedValues()[0]['status']);
     }
 }

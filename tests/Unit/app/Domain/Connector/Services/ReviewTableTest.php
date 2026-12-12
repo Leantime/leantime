@@ -108,6 +108,22 @@ class ReviewTableTest extends TestCase
         $this->assertSame([2, 1], [$table['counts']['updates'], $table['counts']['new']]);
     }
 
+    public function test_an_empty_type_is_a_task_for_a_new_row_and_kept_on_an_update(): void
+    {
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+        ];
+        $raw = [
+            ['ID' => '12', 'Type' => '', '__sheetRow' => 2],
+            ['ID' => '', 'Type' => '', '__sheetRow' => 3],
+        ];
+
+        $table = $this->table()->build('tickets', $fields, $raw, $raw, ['cells' => [], 'general' => []], ['id' => ['name' => 'Id'], 'type' => ['name' => 'Type']]);
+
+        $this->assertSame(['Stays as it is', 'Task'], array_map(fn (array $row) => $row['cells'][1]['value'], $table['rows']), 'an existing story stays a story');
+    }
+
     public function test_created_on_is_shown_as_it_is_saved(): void
     {
         $fields = [

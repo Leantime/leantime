@@ -365,6 +365,9 @@ class Connector
 
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
+        // Updates that name no project: their to-do's project, for statuses and the team check.
+        // The row's own projectId stays unset, so the to-do isn't moved.
+        $storedProjects = $this->storedProjects($values, $matchingIdField);
 
         // Status Field Mapping
         $matchingStatusField = '';
@@ -378,9 +381,12 @@ class Connector
         if ($matchingStatusField !== '') {
             // Looked up once per status name and project: a file repeats them on every row.
             $statusIds = [];
-            foreach ($values as &$row) {
-                $statusKey = ($row['projectId'] ?? '')."\0".$row[$matchingStatusField];
-                $getStatus = $statusIds[$statusKey] ??= $this->ticketRepository->getStatusIdByName($row[$matchingStatusField], $row['projectId'] ?? null);
+            foreach ($values as $index => &$row) {
+                // Without a project there is no status set to read it in (getStatusIdByName() would
+                // read the session's project), so it stays unresolved and the to-do keeps its own.
+                $statusProject = $row['projectId'] ?? $storedProjects[$index] ?? null;
+                $statusKey = $statusProject."\0".$row[$matchingStatusField];
+                $getStatus = $statusProject === null ? false : ($statusIds[$statusKey] ??= $this->ticketRepository->getStatusIdByName($row[$matchingStatusField], $statusProject));
                 // An unresolved status stays null: a new ticket then gets its project's NEW status
                 // and an existing ticket keeps its stored status (instead of being forced to 3,
                 // which may not exist in a project with a custom status set).
@@ -419,7 +425,7 @@ class Connector
         $onTeam = [];
         foreach ($values as $index => $teamRow) {
             $editorId = (int) ($teamRow['editorId'] ?? 0);
-            $projectId = (int) ($teamRow['projectId'] ?? 0);
+            $projectId = (int) ($teamRow['projectId'] ?? $storedProjects[$index] ?? 0);
             if ($editorId <= 0 || $projectId <= 0) {
                 continue;
             }
@@ -442,7 +448,8 @@ class Connector
                 'notification.import_row_assignee_not_on_team',
                 $this->rowNumber($index),
                 $matchingSourceField !== '' ? (string) ($teamRow[$matchingSourceField] ?? $editorId) : (string) $editorId,
-                $this->projectNames[$projectId] ?? (string) $projectId
+                // A project the row doesn't name (an update's own project) is read by its name here.
+                $this->projectNames[$projectId] ??= (string) ($this->projectService->getProjectName($projectId) ?: $projectId)
             );
         }
 
@@ -1518,6 +1525,41 @@ class Connector
         }
 
         return $flags;
+    }
+
+    /**
+     * The project of each update row that names none, by row, read for all of them at once.
+     * Only projects the person importing can open; a to-do they can't open gets none, as
+     * before (its update is refused at import).
+     *
+     * @param  array<int, array<string, mixed>>  $values  Rows after projectFlags().
+     * @param  string  $idColumn  The column matched to Id, or ''.
+     * @return array<int|string, int> Row index => project id.
+     */
+    private function storedProjects(array $values, string $idColumn): array
+    {
+        $ids = [];
+        foreach ($values as $index => $row) {
+            if (! isset($row['projectId']) && $this->isUpdateRow($row, $idColumn) && $this->isWholeId($row[$idColumn])) {
+                $ids[$index] = (int) $row[$idColumn];
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        $stored = $this->ticketRepository->getProjectIdsOfTickets(array_values($ids));
+        $userId = (int) session('userdata.id');
+        $canOpen = [];
+        $projects = [];
+        foreach ($ids as $index => $ticketId) {
+            $projectId = $stored[$ticketId] ?? 0;
+            if ($projectId > 0 && ($canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId))) {
+                $projects[$index] = $projectId;
+            }
+        }
+
+        return $projects;
     }
 
     /**

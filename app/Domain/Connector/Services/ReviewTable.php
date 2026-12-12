@@ -236,6 +236,11 @@ class ReviewTable
             case 'type':
                 $type = strtolower($read);
 
+                // Empty: a new to-do is a task, an update keeps its type (see Connector::importTickets()).
+                if ($type === '' && $isUpdate) {
+                    return ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + $cell;
+                }
+
                 return $type === ''
                     ? ['value' => ucfirst('task'), 'note' => $this->language->__('text.import_note_type_default'), 'muted' => true] + $cell
                     : ['value' => ucfirst($type), 'note' => $this->inFileNote($inFile, ucfirst($type))] + $cell;
