@@ -21,10 +21,21 @@ class IntegrationsImportClaimTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
+    /** Folders of the stand-in remote disks, removed after each test. */
+    private array $remoteRoots = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake((string) config('filesystems.default'));
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->remoteRoots as $root) {
+            (new \Illuminate\Filesystem\Filesystem)->deleteDirectory($root);
+        }
+        parent::tearDown();
     }
 
     /**
@@ -158,7 +169,7 @@ class IntegrationsImportClaimTest extends TestCase
     public function test_on_storage_that_is_not_a_local_folder_the_rows_are_claimed_once(): void
     {
         // S3: no atomic rename, so the claim lock keeps a second Confirm out.
-        $root = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $root = $this->remoteRoots[] = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
         $adapter = new PathPrefixedAdapter(new LocalFilesystemAdapter($root), 'bucket');
         Storage::set((string) config('filesystems.default'), new FilesystemAdapter(new Filesystem($adapter), $adapter));
         $token = $this->storeReviewedRows();

@@ -17,10 +17,21 @@ use Unit\TestCase;
  */
 class ImportFilesTest extends TestCase
 {
+    /** Folders of the stand-in remote disks, removed after each test. */
+    private array $remoteRoots = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake((string) config('filesystems.default'));
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->remoteRoots as $root) {
+            (new \Illuminate\Filesystem\Filesystem)->deleteDirectory($root);
+        }
+        parent::tearDown();
     }
 
     private function table(): ImportTable
@@ -41,7 +52,7 @@ class ImportFilesTest extends TestCase
      */
     private function remoteDisk(): string
     {
-        $root = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $root = $this->remoteRoots[] = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
         $adapter = new PathPrefixedAdapter(new LocalFilesystemAdapter($root), 'bucket');
         Storage::set((string) config('filesystems.default'), new FilesystemAdapter(new Filesystem($adapter), $adapter));
 
@@ -132,7 +143,9 @@ class ImportFilesTest extends TestCase
         $this->assertNotSame($inode, fileinode($path), 'on a local disk a new file is renamed over the old one, never written in place');
         $this->assertStringContainsString('Café', (string) stream_get_contents($reader), 'the earlier read still gets the whole old table');
         $this->assertSame(['Name'], $files->table($id)?->headers, 'later reads get the whole new table');
-        $this->assertSame(['imports/'.$id.'.json', 'imports/'.$id.'.upload'], Storage::disk()->files('imports'), 'nothing is left behind');
+        $left = Storage::disk()->files('imports');
+        sort($left);
+        $this->assertSame(['imports/'.$id.'.json', 'imports/'.$id.'.upload'], $left, 'nothing is left behind');
 
         fclose($reader);
         $files->delete($id);

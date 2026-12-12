@@ -4,6 +4,7 @@ namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 
@@ -74,16 +75,23 @@ class ImportStorage
     }
 
     /**
-     * A file's content, or null when it is missing.
+     * A file's content, or null when it is missing or can't be read (removed meanwhile, or the
+     * storage failed): the steps then say the file is gone instead of failing.
      */
     public function read(string $key): ?string
     {
-        $disk = $this->disk();
-        if (! $disk->exists($key)) {
+        try {
+            $disk = $this->disk();
+            if (! $disk->exists($key)) {
+                return null;
+            }
+
+            $contents = $disk->get($key);
+        } catch (\Throwable $e) {
+            Log::warning('Import file '.basename($key).' could not be read', ['exception' => $e]);
+
             return null;
         }
-
-        $contents = $disk->get($key);
 
         return is_string($contents) ? $contents : null;
     }
@@ -106,21 +114,30 @@ class ImportStorage
             return $read($disk->path($key));
         }
 
-        $stream = $disk->readStream($key);
+        try {
+            $stream = $disk->readStream($key);
+        } catch (\Throwable $e) {
+            throw new \RuntimeException('Could not read the import file.', 0, $e);
+        }
         if (! is_resource($stream)) {
             throw new \RuntimeException('Could not read the import file.');
         }
 
         $path = tempnam(sys_get_temp_dir(), 'lt-import');
+        $copy = false;
         try {
             $copy = $path !== false ? fopen($path, 'wb') : false;
             if ($copy === false || stream_copy_to_stream($stream, $copy) === false) {
                 throw new \RuntimeException('Could not copy the import file.');
             }
             fclose($copy);
+            $copy = false;
 
             return $read($path);
         } finally {
+            if ($copy !== false) {
+                fclose($copy);
+            }
             fclose($stream);
             if ($path !== false && is_file($path)) {
                 @unlink($path);

@@ -289,10 +289,12 @@ class CsvImport extends Provider implements ProviderIntegration
                 try {
                     $table = $this->importFiles->withSource($id, fn (string $path) => $this->fileReader->read($path, $sheetIndex, $headerRow));
                 } catch (ImportFileException $e) {
+                    // The reader's own message (that sheet or row can't be used): not "file gone",
+                    // which the next catch would make of it, since it is a RuntimeException too.
                     throw $e;
                 } catch (\RuntimeException $e) {
                     // Removed (the daily cleanup) or unreadable on the file storage since the check.
-                    Log::warning('Import file '.$id.' could not be read again: '.get_class($e));
+                    Log::warning('Import file '.$id.' could not be read again', ['exception' => $e]);
 
                     throw new ImportFileException(__('notification.import_file_gone'));
                 }
