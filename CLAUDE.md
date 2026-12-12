@@ -617,6 +617,43 @@ Themes in `public/theme/{name}/` with `theme.ini`, `css/light.css`, `css/dark.cs
 Two built-in themes: **default** ("More") and **minimal** ("Less"), both with light/dark mode.
 Fonts: Roboto (default), Atkinson Hyperlegible (accessibility), Shantell Sans.
 
+## Pull Requests
+
+PRs merge without a person once CI is green, Copilot's latest review is on the head commit and
+every review thread is resolved. The rules Copilot reviews against are
+`.github/copilot-instructions.md` and `.github/instructions/*.instructions.md`. Read them before
+writing code in an area, not only before review.
+
+- **Decide before you build.** A new domain, a new table or column, a new setting, a changed `@api`
+  contract or a change to who may do what is a product decision. Ask Marcel first and write the
+  answer in the PR description. Review is not the place to discover these.
+- **Size.** At most 500 changed lines of production code (not counting `tests/`, language files,
+  `public/dist/`, lockfiles). Over 500, CI warns and the description says why. Over 1,000, CI
+  fails unless Marcel adds the `size-exception` label. Split by what can land on its own.
+- **Stacks are linear.** A follow-up PR branches from the one before it and is based on it; no
+  sibling branches that contain each other's commits. After a squash merge, merge master into the
+  next branch.
+- **Schema.** Every `update_sql_*` change is mirrored in `Install::sqlPrep()` (fresh installs never
+  run updates), registered in `$dbUpdates`, with `AppSettings::$dbVersion` bumped. Check open PRs
+  for the next free migration number.
+- **Use what exists.** Before writing a helper, component, CSS rule or JS module, search for one
+  (`COMPONENTS.md`, Carbon macros, `dtHelper()`, `#[RequiresPermission]`, the Setting service).
+- **Self-review before opening.** Run the `pr-self-review` agent with the branch, base and intent;
+  fix what it finds, and write the one-line reason for anything you leave.
+- **Three Copilot rounds, no more.** Copilot reviews a PR when it opens or leaves draft; it does
+  not re-review on push. Round 1 is that review. Fix all of its threads in one batch, push, then
+  request round 2 (GraphQL `requestReviewsByLogin` with
+  `botLogins: ["copilot-pull-request-reviewer"]`; `gh pr edit --add-reviewer` does not work for
+  Copilot). If round 2 is not clean, fix and request round 3. After round 3, fix only real defects
+  this PR introduced, answer every thread, and hand the PR to Marcel; never request a fourth.
+  Don't request a review for a push that only answers threads or adds tests. A review whose body
+  says Copilot could not complete it (e.g. billing) is not a round.
+- **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`). A
+  Copilot finding that is wrong: reply with the reason and resolve it. Read the newest Copilot
+  review body too; it sometimes lists issues outside threads. Leave threads that need Marcel's
+  decision open and say so in the PR.
+- **Description matches the diff.** Update it when the code changes.
+
 ## Coding Guidelines
 
 ### Task Approach Hierarchy
