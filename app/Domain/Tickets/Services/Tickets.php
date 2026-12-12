@@ -2157,19 +2157,34 @@ class Tickets extends BaseService
      */
     private static function tagList(mixed $tags): string
     {
-        if ($tags === null) {
-            return '';
+        return implode(',', self::tagNames($tags));
+    }
+
+    /**
+     * Tag names from a comma-separated string or a list of strings: trimmed, empty ones dropped.
+     * The one place tags given by a caller or read from a to-do are split (tagList() joins them).
+     *
+     * @param  mixed  $tags  The tags as given.
+     * @param  string  $field  The argument name, for the error message.
+     * @return array<int, string>
+     *
+     * @throws ValidationException When $tags is neither a string nor a list of strings.
+     */
+    private static function tagNames(mixed $tags, string $field = 'tags'): array
+    {
+        if ($tags === null || $tags === '') {
+            return [];
         }
 
         if (is_string($tags)) {
             $tags = explode(',', $tags);
         } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
-            $message = 'tags must be a comma-separated string or a list of strings.';
+            $message = "{$field} must be a comma-separated string or a list of strings.";
 
-            throw new ValidationException(['tags' => [$message]], $message);
+            throw new ValidationException([$field => [$message]], $message);
         }
 
-        return implode(',', array_values(array_filter(array_map('trim', $tags), fn ($tag) => $tag !== '')));
+        return array_values(array_filter(array_map('trim', $tags), fn (string $tag): bool => $tag !== ''));
     }
 
     /**
@@ -4204,6 +4219,16 @@ class Tickets extends BaseService
 
         $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
 
+        // Tags are stored comma-separated, so a tag in a list can't contain a comma: "a,b" as one
+        // item is refused instead of being read as two tags.
+        foreach (['add' => $add, 'remove' => $remove] as $field => $given) {
+            if (is_array($given) && array_filter($given, fn ($tag): bool => is_string($tag) && str_contains($tag, ',')) !== []) {
+                $message = "A tag in {$field} contains a comma. Send each tag as its own list item, without commas.";
+
+                throw new ValidationException([$field => [$message]], $message);
+            }
+        }
+
         $toAdd = self::tagNames($add, 'add');
         $toRemove = self::tagNames($remove, 'remove');
         if ($toAdd === [] && $toRemove === []) {
@@ -4217,7 +4242,7 @@ class Tickets extends BaseService
 
         $changed = $this->ticketRepository->changeTicketTags($id, (int) $ticket->projectId, function (string $stored) use ($toAdd, $removeKeys, &$result): string {
             $tags = [];
-            foreach (array_merge(self::tagNames($stored, 'tags'), $toAdd) as $tag) {
+            foreach (array_merge(self::tagNames($stored), $toAdd) as $tag) {
                 $key = mb_strtolower($tag);
                 if (! in_array($key, $removeKeys, true) && ! isset($tags[$key])) {
                     $tags[$key] = $tag;
@@ -4236,7 +4261,7 @@ class Tickets extends BaseService
             }
 
             // Unchanged apart from spacing: keep what's stored.
-            return $new === implode(',', self::tagNames($stored, 'tags')) ? $stored : $new;
+            return $new === self::tagList($stored) ? $stored : $new;
         });
 
         if ($changed === null) {
@@ -4249,39 +4274,6 @@ class Tickets extends BaseService
         }
 
         return $result;
-    }
-
-    /**
-     * Tag names from a comma-separated string or a list of strings: trimmed, empty ones dropped.
-     *
-     * @param  mixed  $tags  The tags as given.
-     * @param  string  $field  The argument name, for the error message.
-     * @return array<int, string>
-     *
-     * @throws ValidationException When $tags is neither a string nor a list of strings.
-     */
-    private static function tagNames(mixed $tags, string $field): array
-    {
-        if ($tags === null || $tags === '') {
-            return [];
-        }
-
-        if (is_string($tags)) {
-            $tags = explode(',', $tags);
-        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
-            $message = "{$field} must be a comma-separated string or a list of tags.";
-
-            throw new ValidationException([$field => [$message]], $message);
-        }
-
-        // Tags are stored comma-separated, so a tag can't contain a comma.
-        if (array_filter($tags, fn (string $tag): bool => str_contains($tag, ',')) !== []) {
-            $message = "A tag in {$field} contains a comma. Send each tag as its own list item, without commas.";
-
-            throw new ValidationException([$field => [$message]], $message);
-        }
-
-        return array_values(array_filter(array_map('trim', $tags), fn (string $tag): bool => $tag !== ''));
     }
 
     /**
