@@ -22,6 +22,11 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 #[IsOpenWorld(false)]
 class GetFullProjectOverviewTool extends Tool
 {
+    /**
+     * How many open to-dos the overdue count looks at (the status summary's maximum).
+     */
+    private const OPEN_TASK_LIMIT = 500;
+
     public function __construct(
         private Projects $projectService,
         private Comments $commentsService,
@@ -160,18 +165,23 @@ class GetFullProjectOverviewTool extends Tool
                 }
             }
 
-            // Add quick task summary
+            // To-do counts by status type, from the shared status summary (all to-dos and
+            // subtasks, milestones left out). The open ones come back as a list, for the
+            // overdue count.
             $response .= "## Task Summary\n";
             try {
-                $allTasks = $this->ticketsService->getAll(['currentProject' => $projectId], 100);
-                $taskStats = $this->calculateTaskStats($allTasks);
+                $summary = $this->ticketsService->getStatusSummary(
+                    projectId: $projectId,
+                    statusType: 'NOT_DONE',
+                    activeLimit: self::OPEN_TASK_LIMIT,
+                );
+                $taskStats = $this->taskStats($summary);
 
                 $response .= "**Total Tasks:** {$taskStats['total']}\n";
                 $response .= "**Completed:** {$taskStats['completed']} ({$taskStats['completedPercent']}%)\n";
                 $response .= "**In Progress:** {$taskStats['inProgress']}\n";
                 $response .= "**Not Started:** {$taskStats['notStarted']}\n";
                 $response .= "**Overdue:** {$taskStats['overdue']}\n\n";
-
             } catch (\Exception $e) {
                 $response .= "*Could not retrieve task statistics.*\n\n";
             }
@@ -184,51 +194,37 @@ class GetFullProjectOverviewTool extends Tool
     }
 
     /**
-     * Calculate task statistics from a list of tasks.
+     * Turn a status summary into the overview's task counts. Done and in-progress come from
+     * each status's type (the project's own status labels), so custom statuses count too;
+     * everything else counts as not started. Overdue counts the open to-dos whose due date
+     * has passed: shown as "N+" when there are more open to-dos than the summary lists.
      *
-     * @param  array  $tasks  Array of task data.
-     * @return array<string, int|float> Computed statistics.
+     * @param  array<string, mixed>  $summary  The result of Tickets::getStatusSummary() with statusType NOT_DONE.
+     * @return array<string, int|float|string> Computed statistics.
      */
-    private function calculateTaskStats(array $tasks): array
+    private function taskStats(array $summary): array
     {
-        $stats = [
-            'total' => count($tasks),
-            'completed' => 0,
-            'inProgress' => 0,
-            'notStarted' => 0,
-            'overdue' => 0,
-            'completedPercent' => 0,
+        $total = (int) ($summary['total'] ?? 0);
+        $completed = (int) ($summary['countsByType']['DONE'] ?? 0);
+        $inProgress = (int) ($summary['countsByType']['INPROGRESS'] ?? 0);
+
+        $now = dtHelper()->dbNow();
+        $overdue = 0;
+        foreach ($summary['active'] ?? [] as $task) {
+            $due = (string) ($task['dateToFinish'] ?? '');
+            if (dtHelper()->isValidDateString($due) && dtHelper()->parseDbDateTime($due)->lessThan($now)) {
+                $overdue++;
+            }
+        }
+
+        return [
+            'total' => $total,
+            'completed' => $completed,
+            'inProgress' => $inProgress,
+            'notStarted' => max(0, $total - $completed - $inProgress),
+            'overdue' => ! empty($summary['activeTruncated']) ? $overdue.'+' : $overdue,
+            'completedPercent' => $total > 0 ? round(($completed / $total) * 100, 1) : 0,
         ];
-
-        $now = new \DateTime;
-
-        foreach ($tasks as $task) {
-            $status = $task['status'] ?? '';
-            $dueDate = $task['dateToFinish'] ?? '';
-
-            // Count by status type
-            if (in_array($status, ['done', 'closed', 'completed'])) {
-                $stats['completed']++;
-            } elseif (in_array($status, ['inprogress', 'working', 'development'])) {
-                $stats['inProgress']++;
-            } else {
-                $stats['notStarted']++;
-            }
-
-            // Check for overdue tasks
-            if (! empty($dueDate) && ! in_array($status, ['done', 'closed', 'completed'])) {
-                $due = new \DateTime($dueDate);
-                if ($due < $now) {
-                    $stats['overdue']++;
-                }
-            }
-        }
-
-        if ($stats['total'] > 0) {
-            $stats['completedPercent'] = round(($stats['completed'] / $stats['total']) * 100, 1);
-        }
-
-        return $stats;
     }
 
     /**

@@ -270,6 +270,13 @@
                                                     format($row['date'])->time()
                                                 ) }}
                                             </strong>
+                                            @php
+                                                // Decisions and summaries show in the feed with their pill; they carry no status colour.
+                                                $commentKind = \Leantime\Domain\Comments\Enums\CommentKind::tryFrom((string) ($row['status'] ?? ''));
+                                            @endphp
+                                            @if ($commentKind !== null)
+                                                <x-global::elements.badge :tone="$commentKind->tone()" :icon="$commentKind->icon()">{{ __($commentKind->labelKey()) }}</x-global::elements.badge>
+                                            @endif
                                                 @can('comments.create')
                                                     <x-global::actions.dropdown class="tw-float-right tw-ml-[10px]">
                                                         @if ($row['userId'] == session("userdata.id"))
