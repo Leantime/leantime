@@ -44,8 +44,9 @@
             autoProceed: true,
             restrictions: {
                 maxFileSize: {{ $maxSize }},
-                // The reader goes by the file's content; this only keeps the picker to files it can read.
-                allowedFileTypes: ['.csv', '.tsv', '.txt', '.xlsx']
+                // The reader goes by the file's content; this only keeps the picker to files it can
+                // read. An older Excel file (.xls) is let through, so the upload can say how to save it.
+                allowedFileTypes: ['.csv', '.tsv', '.txt', '.xlsx', '.xls']
             }
         });
 

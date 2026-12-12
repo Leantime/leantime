@@ -28,22 +28,34 @@ class ReviewedRows
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
      * @param  array<int|string, array<string, mixed>>  $values  Rows after the review.
      * @param  string  $entity  The entity that was reviewed.
+     *
+     * @throws \RuntimeException When the rows can't be written. The earlier rows are removed too, so
+     *                           Confirm can't import a review that isn't the one on the page.
      */
     public function store(array $fields, array $values, string $entity): string
     {
-        $this->forget();
+        $previous = $this->token();
 
         $token = Uuid::uuid4()->toString();
         if (! is_dir($this->directory())) {
             mkdir($this->directory(), 0775, true);
         }
-        file_put_contents(
-            $this->path($token),
-            json_encode(['entity' => $entity, 'fields' => $fields, 'values' => $values], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            LOCK_EX
-        );
+        $json = json_encode(['entity' => $entity, 'fields' => $fields, 'values' => $values], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        // Written before the session names it, and the earlier rows removed only after: a token
+        // never names a file that wasn't written (Confirm would then import nothing, silently).
+        if (file_put_contents($this->path($token), $json, LOCK_EX) !== strlen($json)) {
+            @unlink($this->path($token));
+            $this->forget();
 
+            throw new \RuntimeException('Could not store the reviewed import rows.');
+        }
+
+        session()->forget(['serValues', 'serFields']);
         session([self::SESSION_TOKEN => $token]);
+
+        if ($previous !== '' && is_file($this->path($previous))) {
+            @unlink($this->path($previous));
+        }
 
         return $token;
     }

@@ -416,6 +416,33 @@ a,b,c,d
         $this->assertSame('2026-12-01', $rows[0]['Year'], 'a year-only format is a date too');
     }
 
+    public function test_numbers_keep_the_leading_zeros_and_digits_excel_shows(): void
+    {
+        // Written as Excel stores them: the raw value in <v>, the look in the format.
+        $path = $this->xlsx(['Sheet1' => [
+            ['Title', 'Id', 'Phone', 'Zip', 'Amount', 'Plain'],
+            ['One', ['number' => '123', 'format' => '000000'], ['number' => '1701234567', 'format' => '00000000000'], ['number' => '1234', 'format' => '00000-0000'], ['number' => '123456789.123456', 'format' => '0.000000'], ['number' => '42', 'format' => '0']],
+            ['Two', ['number' => '-7', 'format' => '[Red]0000'], ['number' => '1234567', 'format' => '000'], '', ['number' => '12.199999999999999', 'format' => '0.0'], ['number' => '-1.0000000000000001E-6', 'format' => '0.000000']],
+        ]]);
+
+        $rows = $this->reader()->read($path)->rows;
+
+        $this->assertSame('000123', $rows[0]['Id'], 'an id kept as a number with zeros in front reads as Excel shows it');
+        $this->assertSame('01701234567', $rows[0]['Phone']);
+        $this->assertSame('-0007', $rows[1]['Id'], 'a colour is no part of the zeros');
+        $this->assertSame('1234567', $rows[1]['Phone'], 'a number longer than its zeros keeps all its digits');
+        $this->assertSame('1234', $rows[0]['Zip'], 'a format with more than zeros keeps the number as it is');
+
+        // Written as 123.0 or 1.23E2 by another program: still the whole number, padded.
+        $other = $this->xlsx(['Sheet1' => [['Title', 'Id', 'Code'], ['One', ['number' => '123.0', 'format' => '000000'], ['number' => '1.23E2', 'format' => '00000']]]]);
+        $row = $this->reader()->read($other)->rows[0];
+        $this->assertSame(['000123', '00123'], [$row['Id'], $row['Code']]);
+        $this->assertSame('42', $rows[0]['Plain']);
+        $this->assertSame('123456789.123456', $rows[0]['Amount'], '15 significant digits, as Excel shows, not PHP\'s 14');
+        $this->assertSame('12.2', $rows[1]['Amount'], 'the float noise past 15 digits is not shown');
+        $this->assertSame('-0.000001', $rows[1]['Plain'], 'a small number is written out, not as -1.0E-6');
+    }
+
     /**
      * @return array<string, array{0: string, 1: string, 2: bool}>
      */
@@ -570,16 +597,67 @@ a,b,c,d
         $this->assertSame('9007199254740993', $row['Start'], 'a styled cell in General');
     }
 
+    public function test_unstyled_decimals_keep_excels_digits_and_early_dates_match_the_calendar(): void
+    {
+        $plain = $this->workbookWithSecondColumn('<c r="B2"><v>123456789.123456</v></c><c r="C2"><v>0.30000000000000004</v></c>', '<xf numFmtId="0"/>');
+        $row = $this->reader()->read($plain)->rows[0];
+        $this->assertSame('123456789.123456', $row['Due'], '15 significant digits, as Excel shows, without a style too');
+        $this->assertSame('0.3', $row['Start']);
+
+        // Excel counts a 29 February 1900 that never was: its day 1 is 1900-01-01, day 59 is
+        // 28 February, and day 61 is 1 March.
+        $early = $this->xlsx(['Sheet1' => [['Title', 'Due'], ['A', ['date' => 1]], ['B', ['date' => 59]], ['C', ['date' => 61]]]]);
+        $this->assertSame(['1900-01-01', '1900-02-28', '1900-03-01'], array_column($this->reader()->read($early)->rows, 'Due'));
+    }
+
+    public function test_a_workbook_counting_from_1904_reads_its_dates_whichever_way_it_says_so(): void
+    {
+        foreach (['1', 'true'] as $flag) {
+            $path = $this->xlsx(['Sheet1' => [['Title', 'Due'], ['Launch', ['date' => 44895]]]]);
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $workbook = (string) $zip->getFromName('xl/workbook.xml');
+            $zip->addFromString('xl/workbook.xml', str_replace('<sheets>', '<workbookPr date1904="'.$flag.'"/><sheets>', $workbook));
+            $zip->close();
+
+            $this->assertSame('2026-12-01', $this->reader()->read($path)->rows[0]['Due'], 'date1904="'.$flag.'"');
+        }
+    }
+
+    public function test_excel_escapes_in_text_are_read(): void
+    {
+        $path = $this->xlsx(['Sheet1' => [
+            ['Title', 'Notes'],
+            ['Launch', "First line_x000D_\nSecond line"],
+            ['Docs', 'Keep _x005F_x000D_ as written, and a_x0009_tab'],
+            ['Fun', 'Launch _xD83D__xDE00_ at _x0030_9:00, _xD800_ alone'],
+        ]]);
+
+        $rows = $this->reader()->read($path)->rows;
+        $this->assertSame("First line\r\nSecond line", $rows[0]['Notes'], 'a line break Excel wrote as _x000D_');
+        $this->assertSame("Keep _x000D_ as written, and a\ttab", $rows[1]['Notes'], '_x005F_ is an underscore');
+        $this->assertSame('Launch 😀 at 09:00, _xD800_ alone', $rows[2]['Notes'], 'an emoji is two escapes read together, 0 is a character, and half an emoji stays as written');
+    }
+
+    public function test_a_first_cell_style_of_zeros_keeps_the_leading_zeros(): void
+    {
+        // Another program than Excel gave the first cell style the format 000000.
+        $zeros = $this->workbookWithSecondColumn('<c r="B2"><v>123</v></c><c r="C2" s="0"><v>1234567</v></c>', '<xf numFmtId="164" applyNumberFormat="1"/>', '<numFmts count="1"><numFmt numFmtId="164" formatCode="000000"/></numFmts>');
+        $row = $this->reader()->read($zeros)->rows[0];
+        $this->assertSame('000123', $row['Due'], 'a cell without a style');
+        $this->assertSame('1234567', $row['Start'], 'longer than its zeros: all its digits');
+    }
+
     /**
      * A workbook with headings Title, Due and Start, one row titled Launch whose Due and Start
-     * cells are given, and one cell style.
+     * cells are given, and one cell style (with its own number formats, when given).
      */
-    private function workbookWithSecondColumn(string $cells, string $firstStyle): string
+    private function workbookWithSecondColumn(string $cells, string $firstStyle, string $numFmts = ''): string
     {
         $path = $this->xlsx(['Sheet1' => [['Title', 'Due', 'Start'], ['Launch']]]);
         $zip = new \ZipArchive;
         $zip->open($path);
-        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1">'.$firstStyle.'</cellXfs></styleSheet>');
+        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'.$numFmts.'<cellXfs count="1">'.$firstStyle.'</cellXfs></styleSheet>');
         $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
             .'<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
             .'<row r="2"><c r="A2" t="s"><v>3</v></c>'.$cells.'</row>'
@@ -610,6 +688,14 @@ a,b,c,d
         // An encoding whose markup can't be checked byte by byte.
         $this->assertRefused($withSharedStrings(str_replace('UTF-8', 'UTF-7', $laughs)), 'notification.import_file_unreadable');
         $this->assertRefused($withSharedStrings(mb_convert_encoding($laughs, 'UTF-32BE', 'UTF-8')), 'notification.import_file_unreadable');
+        // Declarations hidden behind text SimpleXLSX removes before it parses ("xmlns=…").
+        $hidden = str_replace(['<!DOCTYPE', '<!ENTITY'], ['<!DOxmlns="x"CTYPE', '<!ENTxmlns="x"ITY'], $laughs);
+        $this->assertRefused($withSharedStrings($hidden), 'notification.import_file_unreadable');
+        $this->assertRefused($withSharedStrings(str_replace('<!DOCTYPE', '<xmlns="x"!DOCTYPE', $laughs)), 'notification.import_file_unreadable');
+        // A declaration the sheet-only cleanup would erase, in a part that cleanup never touches.
+        // Still valid XML: the self-closing element the cleanup stops at sits inside the root.
+        $behindDimension = str_replace(['<!DOCTYPE', '<!ENTITY', 'uniqueCount="2">'], ['<!-- <dimension --><!DOxmlns="x"CTYPE', '<!ENTxmlns="x"ITY', 'uniqueCount="2"><x/>'], $laughs);
+        $this->assertRefused($withSharedStrings($behindDimension), 'notification.import_file_unreadable');
 
         // A workbook as Excel writes it reads as before.
         $this->assertSame('Launch', $this->reader()->read($withSharedStrings('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>Launch</t></si></sst>'))->rows[0]['Title']);
@@ -630,6 +716,20 @@ a,b,c,d
 
         $this->assertSame(['Title', 'Owner'], $table->headers);
         $this->assertSame('Ada', $table->rows[0]['Owner']);
+    }
+
+    public function test_a_csv_larger_than_the_limit_is_refused_before_it_is_read_whole(): void
+    {
+        $path = $this->file("Title\n".str_repeat("A long to-do title\n", 3000));
+
+        try {
+            $this->reader(maxUnpackedBytes: 50000)->read($path);
+            $this->fail('expected the file to be refused');
+        } catch (ImportFileException $e) {
+            $this->assertStringStartsWith('notification.import_file_too_large', $e->getMessage());
+        }
+
+        $this->assertSame(3000, count($this->reader()->read($path)->rows), 'under the usual limit it reads');
     }
 
     public function test_a_workbook_that_understates_its_size_is_refused_by_the_bytes_it_unpacks(): void
