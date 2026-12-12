@@ -2123,7 +2123,8 @@ class Tickets
      *                          in the meantime counts as not found
      * @param  callable(string): string  $change  Gets the stored tags (comma-separated), returns the new ones
      * @return bool|null True when new tags were written, false when $change returned the stored
-     *                   tags, null when the to-do doesn't exist (in that project)
+     *                   tags, null when the to-do doesn't exist (in that project) or is a milestone,
+     *                   whose tags column holds its colour
      */
     public function changeTicketTags(int $id, int $projectId, callable $change): ?bool
     {
@@ -2131,6 +2132,7 @@ class Tickets
             $row = $this->connection->table('zp_tickets')
                 ->where('id', $id)
                 ->where('projectId', $projectId)
+                ->where(fn ($query) => $query->whereNull('type')->orWhere('type', '<>', 'milestone'))
                 ->lockForUpdate()
                 ->first(['tags']);
 

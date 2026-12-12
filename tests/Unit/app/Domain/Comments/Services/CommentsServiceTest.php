@@ -913,10 +913,11 @@ class CommentsServiceTest extends TestCase
         $this->assertSame(700, $service->addComment(['text' => 'new thread', 'father' => '0'], 'ticket', 1));
         $this->assertSame([40, 40, 0], $parents, 'answering reply #41 joins the thread of #40');
 
-        foreach ([50, 60, 999, 'abc'] as $wrongParent) {
+        // 40.9 / '40.9' are not comment #40: a fractional id is refused, not cut down.
+        foreach ([50, 60, 999, 'abc', 40.9, '40.9', true] as $wrongParent) {
             try {
                 $service->addComment(['text' => 'misplaced', 'parentId' => $wrongParent], 'ticket', 1);
-                $this->fail("Expected parent {$wrongParent} to be refused.");
+                $this->fail('Expected parent '.var_export($wrongParent, true).' to be refused.');
             } catch (\Leantime\Core\Exceptions\ValidationException $e) {
                 $this->assertStringContainsString("isn't a comment on this ticket", $e->getMessage());
             }

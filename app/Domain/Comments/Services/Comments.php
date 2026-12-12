@@ -475,7 +475,8 @@ class Comments extends BaseService
             return 0;
         }
 
-        $parentId = is_numeric($father) ? (int) $father : 0;
+        // Whole numbers only: 40.9 or "40.9" must not attach the reply to comment #40.
+        $parentId = is_bool($father) ? 0 : (int) filter_var($father, FILTER_VALIDATE_INT, ['options' => ['default' => 0]]);
         $parent = $parentId > 0 ? $this->commentRepository->getComment($parentId) : false;
         if (! $parent || (string) $parent['module'] !== $module || (int) $parent['moduleId'] !== $entityId) {
             $which = $parentId > 0 ? "Comment #{$parentId}" : 'The comment to answer';

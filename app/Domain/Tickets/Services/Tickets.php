@@ -4204,8 +4204,9 @@ class Tickets extends BaseService
      * @return array<int, string> The to-do's tags after the change.
      *
      * @throws NotFoundException When the to-do doesn't exist.
-     * @throws ValidationException When neither list has a tag, a list isn't text, a tag contains a
-     *                             comma, or the tags would be longer than the column holds.
+     * @throws ValidationException When the id is a milestone (its tags field holds its colour), neither
+     *                             list has a tag, a list isn't text, a tag contains a comma, or the tags
+     *                             would be longer than the column holds.
      *
      * @api
      */
@@ -4218,6 +4219,13 @@ class Tickets extends BaseService
         }
 
         $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
+
+        // A milestone's tags column stores its colour: a tag would turn #3399ff into "#3399ff,urgent".
+        if (($ticket->type ?? '') === 'milestone') {
+            $message = "#{$id} is a milestone; milestones have no tags (that field holds their colour).";
+
+            throw new ValidationException(['id' => [$message]], $message);
+        }
 
         // Tags are stored comma-separated, so a tag in a list can't contain a comma: "a,b" as one
         // item is refused instead of being read as two tags.

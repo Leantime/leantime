@@ -62,4 +62,27 @@ class ChangeTaskTagsToolTest extends TestCase
         $this->assertTrue((new ChangeTaskTagsTool($tickets))->handle(new Request(['add' => ['x']]))->isError());
         $this->assertTrue((new ChangeTaskTagsTool($tickets))->handle(new Request(['ids' => [9], 'add' => ['x']]))->isError());
     }
+
+    /**
+     * IDs that aren't whole positive numbers are dropped rather than read as #0 or #4; with none
+     * left it's the "Give the IDs" error and the service isn't called.
+     */
+    public function test_ids_that_are_not_whole_numbers_are_dropped(): void
+    {
+        $changed = [];
+        $tickets = $this->make(Tickets::class, ['changeTags' => function (int $id) use (&$changed) {
+            $changed[] = $id;
+
+            return ['waiting'];
+        }]);
+        $tool = new ChangeTaskTagsTool($tickets);
+
+        $none = $tool->handle(new Request(['ids' => ['abc', 0, -3, 4.5, true], 'add' => ['waiting']]));
+        $this->assertTrue($none->isError());
+        $this->assertStringContainsString('Give the IDs', (string) $none->content());
+        $this->assertSame([], $changed);
+
+        $tool->handle(new Request(['ids' => ['abc', '7', 8], 'add' => ['waiting']]));
+        $this->assertSame([7, 8], $changed);
+    }
 }

@@ -68,7 +68,13 @@ class ChangeTaskTagsTool extends Tool
     public function handle(Request $request): Response
     {
         $ids = $request->get('ids', []);
-        $ids = is_array($ids) ? array_values(array_unique(array_map('intval', $ids))) : [];
+        // Whole positive numbers only: "abc" or 4.5 would otherwise be read as #0 or #4.
+        $ids = is_array($ids)
+            ? array_values(array_unique(array_filter(
+                array_map(fn ($id) => is_bool($id) ? false : filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]), $ids),
+                fn ($id) => $id !== false
+            )))
+            : [];
         if ($ids === []) {
             return Response::error('Give the IDs of the to-dos to change.');
         }

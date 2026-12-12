@@ -41,8 +41,10 @@ class AddCommentTool extends Tool
                 ->required(),
             'status' => $schema->string()
                 ->description('Status indicator for project updates (green, yellow, red). Only used for project comments.'),
-            'parentId' => $schema->integer()
-                ->description('To reply in a thread: the ID of the comment you\'re answering (from getComments). Leave out to start a new comment.'),
+            // Integer or string, so whatever the client sends reaches the service, which refuses anything
+            // that isn't a whole comment id (40.9 is not comment #40).
+            'parentId' => $schema->union(['integer', 'string'])
+                ->description('To reply in a thread: the ID of the comment you\'re answering (a whole number, from getComments). Leave out to start a new comment.'),
         ];
     }
 

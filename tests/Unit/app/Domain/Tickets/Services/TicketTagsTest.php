@@ -180,6 +180,24 @@ class TicketTagsTest extends TestCase
         $this->buildService(ticketExists: false)->changeTags(404, add: 'x');
     }
 
+    /**
+     * A milestone's tags column holds its colour, so tag changes are refused instead of turning
+     * #3399ff into "#3399ff,urgent".
+     */
+    public function test_a_milestone_s_tags_are_not_changed(): void
+    {
+        $this->storedTags = '#3399ff';
+
+        try {
+            $this->buildService(type: 'milestone')->changeTags(12, add: 'urgent');
+            $this->fail('Expected a milestone to be refused.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('#12 is a milestone', $e->getMessage());
+        }
+        $this->assertSame('#3399ff', $this->storedTags);
+        $this->assertSame(0, $this->tagWrites);
+    }
+
     private function language(): LanguageCore
     {
         return $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]);
@@ -190,7 +208,7 @@ class TicketTagsTest extends TestCase
      *
      * @param  array<int, int>  $storedCollaborators
      */
-    private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], bool $ticketExists = true): TicketsService
+    private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], bool $ticketExists = true, string $type = 'task'): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
             'changeTicketTags' => function ($id, $projectId, callable $change) {
@@ -209,7 +227,7 @@ class TicketTagsTest extends TestCase
                 'id' => (int) $id,
                 'projectId' => 7,
                 'headline' => 'T'.$id,
-                'type' => 'task',
+                'type' => $type,
                 'status' => 3,
                 'editorId' => $storedAssignee,
                 'collaborators' => $storedCollaborators,
