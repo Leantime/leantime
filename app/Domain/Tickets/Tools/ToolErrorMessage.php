@@ -23,22 +23,34 @@ class ToolErrorMessage
      */
     public static function for(LeantimeExceptionInterface $e, ?bool $canAddToTeam = null): string
     {
-        if (! $e instanceof AssigneeCannotSeeProjectException) {
-            return $e->getClientMessage();
+        return self::text($e->getClientMessage(), $e instanceof AssigneeCannotSeeProjectException ? $e->details() : null, $canAddToTeam);
+    }
+
+    /**
+     * The text for a failure reported as data, e.g. one to-do of Tickets::bulkAddTickets().
+     *
+     * @param  string  $message  The client message.
+     * @param  array{userId: int, userName: string, projectId: int, projectName: string}|null  $notOnTeam  Who isn't on which team (AssigneeCannotSeeProjectException::details()), or null.
+     * @param  bool|null  $canAddToTeam  Whether addUserToProject exists; null looks it up.
+     */
+    public static function text(string $message, ?array $notOnTeam, ?bool $canAddToTeam = null): string
+    {
+        if ($notOnTeam === null) {
+            return $message;
         }
 
-        $who = "{$e->userName} (user {$e->userId})";
-        $where = "{$e->projectName} (project {$e->projectId})";
+        $who = "{$notOnTeam['userName']} (user {$notOnTeam['userId']})";
+        $where = "{$notOnTeam['projectName']} (project {$notOnTeam['projectId']})";
 
         if ($canAddToTeam ?? class_exists(self::ADD_USER_TO_PROJECT_TOOL)) {
             $next = "Ask the user whether to add {$who} to the {$where} team. Don't add them without asking. "
-                ."If the user says yes, call addUserToProject with userId {$e->userId} and projectId {$e->projectId}, then try this again. "
+                ."If the user says yes, call addUserToProject with userId {$notOnTeam['userId']} and projectId {$notOnTeam['projectId']}, then try this again. "
                 .'If not, pick someone from getUsersAssignedToProject instead.';
         } else {
             $next = "Tell the user that {$who} needs to be added to the {$where} team in Leantime first (project settings, Team). "
                 .'Or pick someone from getUsersAssignedToProject instead.';
         }
 
-        return Str::sanitizeForLLM($e->getClientMessage().' '.$next);
+        return Str::sanitizeForLLM($message.' '.$next);
     }
 }

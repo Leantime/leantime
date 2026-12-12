@@ -166,6 +166,97 @@ class AssignmentNotifier
     }
 
     /**
+     * Tells one person they were given several to-dos at once (an import, or a batch an
+     * assistant added): "Ada added you to 12 imported to-dos in Website Redesign". One inbox
+     * notification, one email and one push for the batch, instead of "assigned to you" per
+     * to-do, with the same rules: the person must be active, able to open the project and see
+     * its to-dos, and their email and push switches apply. Someone who can open the project
+     * without being on its team is told to ask for a place on it, so they get its updates.
+     *
+     * @param  int  $assigneeId  The person the to-dos were assigned to.
+     * @param  int  $projectId  The project of the to-dos.
+     * @param  array<int, int>  $ticketIds  The to-dos.
+     * @param  string  $actorName  Who imported or added them, without markup.
+     * @param  string  $projectName  The project's name, without markup.
+     * @param  bool  $imported  True for an import, false for a batch an assistant added.
+     * @param  string  $batchId  The batch, so two equal batches in one second are two emails.
+     */
+    public function notifyBatch(int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true, string $batchId = ''): void
+    {
+        $count = count(array_unique($ticketIds));
+        $actorId = (int) session('userdata.id');
+        if ($count === 0 || $assigneeId === $actorId || $projectId <= 0) {
+            return;
+        }
+
+        $assignee = $this->userRepository->getUser($assigneeId);
+        if ($assignee === false || strtolower((string) ($assignee['status'] ?? '')) !== 'a') {
+            return;
+        }
+        if (! $this->projectRepository->isUserAssignedToProject($assigneeId, $projectId) || ! $this->canViewTodos($assignee, $assigneeId, $projectId)) {
+            return;
+        }
+
+        $prefix = $imported ? 'email_notifications.import_assigned' : 'email_notifications.bulk_added_assigned';
+        $message = sprintf($this->language->__($count === 1 ? $prefix.'_one' : $prefix), $actorName, $count, $projectName);
+        // The email's subject is what happened; the way onto the team is in its text.
+        $subject = $message;
+        if (! $this->projectRepository->isUserMemberOfProject($assigneeId, $projectId)) {
+            $message .= ' '.sprintf($this->language->__('email_notifications.import_assigned_not_on_team'), $projectName, $actorName);
+        }
+
+        // The link is emailed and pushed: point it at the trusted app URL, not the request host.
+        $url = $this->trustedAppUrl->rebase(BASE_URL.'/projects/changeCurrentProject/'.$projectId);
+
+        // Inbox, always. About several to-dos, so no single one.
+        $this->notificationService->addNotifications([[
+            'userId' => $assigneeId,
+            'read' => '0',
+            'type' => self::TYPE,
+            'module' => 'tickets',
+            'moduleId' => null,
+            'message' => $message,
+            'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
+            'url' => $url,
+            'authorId' => $actorId,
+        ]]);
+
+        // Email, through the digest queue, when the person kept email on.
+        if ((int) ($assignee['notifications'] ?? 0) !== 0) {
+            $emailUrl = MailerCore::notificationEmailUrl($url, 'tickets');
+            $this->queueRepository->queueMessageToUsers(
+                [$assigneeId],
+                htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').' <a href="'.$emailUrl.'">'.$this->language->__('text.click_here').'</a>',
+                $subject,
+                $projectId,
+                'tickets',
+                null,
+                null,
+                $batchId !== '' ? 'assigned:'.$batchId : null
+            );
+        }
+
+        // Push, when the person kept push on. A push outage never breaks the inbox or email above.
+        if (! $this->pushEnabled($assigneeId)) {
+            return;
+        }
+        try {
+            $this->push->send([$assigneeId], $projectName !== '' ? $projectName : 'Leantime', $message, [
+                'module' => 'tickets',
+                'projectId' => (string) $projectId,
+                'type' => self::TYPE,
+                'url' => $url,
+                'tier' => Push::TIER_DIRECT,
+                // About several to-dos: no task buttons, which would have no single target.
+                'category' => Push::CATEGORY_NONE,
+            ]);
+        } catch (\Throwable $e) {
+            // Only the class and code: a provider's message can carry tokens or payload text.
+            Log::warning('Batch assignment push failed ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+        }
+    }
+
+    /**
      * Whether the assignee's effective role in the project holds tickets.view. Resolved for
      * the ASSIGNEE, not the session user: PermissionService::currentUserCan() and
      * RoleResolver answer for whoever is logged in (the assigner), and Projects::getProjectRole()

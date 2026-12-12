@@ -14,6 +14,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
@@ -23,6 +24,7 @@ use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
+use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
@@ -2272,6 +2274,55 @@ class Tickets extends BaseService
         }
 
         return false;
+    }
+
+    /**
+     * Adds several to-dos in one go, each as quickAddTicket() adds one.
+     *
+     * Each to-do is checked and saved on its own: one that can't be added is reported and the
+     * others are still added. The project team gets one summary per project ("Ada added 20 open
+     * to-dos to Website Redesign") instead of a notification per to-do.
+     *
+     * @param  array<int, mixed>  $tickets  The to-dos, each an array with the fields of quickAddTicket(). An
+     *                                      entry that isn't an array is reported as not added.
+     * @return array<int, array<string, mixed>> One result per to-do, in order: headline and status
+     *                                          "success" with the new id, or status "error" with a
+     *                                          message. When the assignee or a collaborator isn't on
+     *                                          the project team, "notOnTeam" says who and where.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
+    public function bulkAddTickets(array $tickets): array
+    {
+        return (new BulkNotifications)->hold(function () use ($tickets): array {
+            $results = [];
+            foreach ($tickets as $ticket) {
+                // Read without converting: a list as headline would otherwise fail before the try below.
+                $headline = is_array($ticket) && is_scalar($ticket['headline'] ?? null) ? (string) $ticket['headline'] : '';
+                try {
+                    $id = is_array($ticket) ? $this->quickAddTicket($ticket) : false;
+                } catch (LeantimeExceptionInterface $e) {
+                    $results[] = ['headline' => $headline, 'status' => 'error', 'message' => $e->getClientMessage()]
+                        + ($e instanceof AssigneeCannotSeeProjectException ? ['notOnTeam' => $e->details()] : []);
+
+                    continue;
+                } catch (\Throwable $e) {
+                    // Also a TypeError from a malformed entry: logged, and the other to-dos are still added.
+                    // Only the class and code: a database error's message carries the to-do's text.
+                    Log::error('A to-do of a batch could not be added ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+                    $id = false;
+                }
+
+                // quickAddTicket() reports a validation failure (e.g. a missing headline) as an array.
+                // Only a real id counts as added: a bare true would report to-do #1.
+                $results[] = is_int($id) && $id > 0
+                    ? ['headline' => $headline, 'status' => 'success', 'id' => $id]
+                    : ['headline' => $headline, 'status' => 'error', 'message' => is_array($id) ? (string) ($id['message'] ?? $id['msg'] ?? '') : 'Failed to create task'];
+            }
+
+            return $results;
+        }, BulkNotifications::ADDED);
     }
 
     /**

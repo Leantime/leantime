@@ -122,6 +122,18 @@ class PushDuplicatesTest extends TestCase
         $this->assertSame('Marcel due_date_changed this task · Sales', $this->sent[0]['body']);
     }
 
+    public function test_two_equal_batch_summaries_both_reach_the_phone_and_a_repeat_does_not(): void
+    {
+        // An import summary is about no single item: only its batch tells two apart.
+        foreach (['batch-a', 'batch-b', 'batch-b'] as $batchId) {
+            $notification = $this->notification('imported');
+            $notification->entity = ['id' => null, 'projectId' => 111, 'batchId' => $batchId];
+            $this->push->sendFromNotification($notification, [3]);
+        }
+
+        $this->assertCount(2, $this->sent);
+    }
+
     public function test_comments_on_two_equally_named_board_items_both_reach_the_phone(): void
     {
         // Goal and board comments carry only their host's id (entity moduleId); the push data
