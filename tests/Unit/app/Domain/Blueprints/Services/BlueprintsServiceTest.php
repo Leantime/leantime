@@ -588,6 +588,123 @@ class BlueprintsServiceTest extends TestCase
         $this->assertSame(0, $merged, 'Merge must not run unless BOTH boards resolve');
     }
 
+    public function test_get_boards_lists_a_viewable_projects_boards_of_one_type(): void
+    {
+        $asked = null;
+        $repo = $this->make(BlueprintsRepository::class, [
+            'getAllCanvas' => function (int $projectId, string $type) use (&$asked) {
+                $asked = [$projectId, $type];
+
+                return [['id' => 4, 'title' => 'Launch ideas']];
+            },
+        ]);
+        $service = $this->securedService($repo, $this->allowingPermissions());
+
+        $this->assertSame([['id' => 4, 'title' => 'Launch ideas']], $service->getBoards(9, 'whiteboardscanvas'));
+        $this->assertSame([9, 'whiteboardscanvas'], $asked);
+    }
+
+    public function test_get_boards_soft_denies_without_view_and_never_reads(): void
+    {
+        $read = 0;
+        $repo = $this->make(BlueprintsRepository::class, [
+            'getAllCanvas' => function () use (&$read) {
+                $read++;
+
+                return [['id' => 4]];
+            },
+        ]);
+
+        $denied = $this->securedService($repo, $this->denyingPermissions());
+        $this->assertSame([], $denied->getBoards(9, 'whiteboardscanvas'));
+
+        $allowed = $this->securedService($repo, $this->allowingPermissions());
+        $this->assertSame([], $allowed->getBoards(0, 'whiteboardscanvas'), 'No project means no boards, never the session project');
+        $this->assertSame(0, $read);
+    }
+
+    public function test_change_canvas_item_field_throws_and_never_writes_for_unresolved_or_denied_item(): void
+    {
+        $changed = 0;
+        $repoMethods = [
+            'changeCanvasItemField' => function () use (&$changed) {
+                $changed++;
+
+                return true;
+            },
+        ];
+
+        foreach ([
+            [fn () => null, $this->allowingPermissions()],
+            [fn () => 9, $this->denyingPermissions()],
+        ] as [$resolver, $perms]) {
+            $repo = $this->make(BlueprintsRepository::class, $repoMethods + ['getCanvasItemProjectId' => $resolver]);
+            $service = $this->securedService($repo, $perms);
+            try {
+                $service->changeCanvasItemField(5, 'data', fn (?string $data) => '[]', 'whiteboardscanvas');
+                $this->fail('Expected AuthorizationException');
+            } catch (AuthorizationException) {
+                // expected
+            }
+        }
+
+        $this->assertSame(0, $changed, 'A foreign, missing or forbidden item must never be changed');
+    }
+
+    public function test_change_canvas_item_field_runs_the_change_and_reports_the_result(): void
+    {
+        $resolvedType = null;
+        $repo = $this->make(BlueprintsRepository::class, [
+            'getCanvasItemProjectId' => function ($id, $type) use (&$resolvedType) {
+                $resolvedType = $type;
+
+                return 9;
+            },
+            'changeCanvasItemField' => fn (int $id, string $field, callable $change) => match ($id) {
+                5 => $change('[1]') === '[1,2]',
+                6 => null,
+            },
+        ]);
+        $service = $this->securedService($repo, $this->allowingPermissions());
+
+        $this->assertTrue($service->changeCanvasItemField(5, 'data', fn (?string $data) => '[1,2]', 'whiteboardscanvas'));
+        $this->assertSame('whiteboardscanvas', $resolvedType);
+        $this->assertFalse($service->changeCanvasItemField(6, 'data', fn (?string $data) => '[]', 'whiteboardscanvas'), 'An item deleted meanwhile is reported, not silently created');
+    }
+
+    public function test_change_canvas_item_field_writes_nothing_when_a_number_column_is_unchanged(): void
+    {
+        // SQLite, like some MySQL drivers, returns integer columns as ints; $change gets strings.
+        $connection = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL, modified TEXT NULL)');
+        $connection->table('zp_canvas_items')->insert([['id' => 5, 'sortindex' => 7, 'modified' => '2026-01-01 00:00:00'], ['id' => 6, 'sortindex' => null, 'modified' => '2026-01-01 00:00:00']]);
+        $db = $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn () => $connection]);
+        $repo = new BlueprintsRepository($db, $this->make(\Leantime\Domain\Tickets\Repositories\Tickets::class), $this->make(\Leantime\Core\Db\DatabaseHelper::class));
+
+        $seen = [];
+        $keep = function (?string $value) use (&$seen): ?string {
+            $seen[] = $value;
+
+            return $value;
+        };
+
+        $this->assertFalse($repo->changeCanvasItemField(5, 'sortindex', $keep), 'an unchanged number is not written again');
+        $this->assertFalse($repo->changeCanvasItemField(6, 'sortindex', $keep), 'NULL stays NULL');
+        $this->assertSame(['7', null], $seen);
+        $this->assertSame('2026-01-01 00:00:00', $connection->table('zp_canvas_items')->where('id', 5)->value('modified'), 'an unchanged value leaves modified alone');
+        $this->assertTrue($repo->changeCanvasItemField(5, 'sortindex', fn (?string $value) => '8'));
+        $this->assertSame(8, (int) $connection->table('zp_canvas_items')->where('id', 5)->value('sortindex'));
+        $this->assertNotSame('2026-01-01 00:00:00', $connection->table('zp_canvas_items')->where('id', 5)->value('modified'), 'a change moves modified to now');
+    }
+
+    public function test_change_canvas_item_field_refuses_columns_outside_the_allowlist(): void
+    {
+        $repo = $this->make(BlueprintsRepository::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $repo->changeCanvasItemField(5, 'canvasId', fn () => '1');
+    }
+
     public function test_import_authorizes_create_on_target_project_before_doing_anything(): void
     {
         // import() authorizes CREATE against the passed projectId first — a denial throws

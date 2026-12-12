@@ -6,7 +6,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
@@ -14,7 +17,10 @@ use Leantime\Domain\Projects\Services\Projects;
 /**
  * Updates an existing project with the specified details.
  */
+#[IsReadOnly(false)]
+#[IsDestructive(true)]
 #[IsIdempotent]
+#[IsOpenWorld(false)]
 class EditProjectTool extends Tool
 {
     public function __construct(
@@ -43,6 +49,8 @@ class EditProjectTool extends Tool
                 ->description('End date in ISO8601 format.'),
             'hourBudget' => $schema->integer()
                 ->description('Hour budget for the project.'),
+            'dollarBudget' => $schema->integer()
+                ->description('Money budget for the project, as a whole number (the app calls it Budget Cost).'),
             'state' => $schema->integer()
                 ->description('Project state (0=open, 1=closed).'),
             'parent' => $schema->integer()
@@ -80,42 +88,12 @@ class EditProjectTool extends Tool
             return Response::error('Project not found.');
         }
 
+        // Only the fields given: editProject() keeps the stored value of every field not sent.
         $values = [];
-
-        // Only include parameters that were actually provided
-        $name = ($arguments['name'] ?? null);
-        if ($name !== null) {
-            $values['name'] = $name;
-        }
-
-        $details = ($arguments['details'] ?? null);
-        if ($details !== null) {
-            $values['details'] = $details;
-        }
-
-        $clientId = ($arguments['clientId'] ?? null);
-        if ($clientId !== null) {
-            $values['clientId'] = $clientId;
-        }
-
-        $start = ($arguments['start'] ?? null);
-        if ($start !== null) {
-            $values['start'] = $start;
-        }
-
-        $end = ($arguments['end'] ?? null);
-        if ($end !== null) {
-            $values['end'] = $end;
-        }
-
-        $hourBudget = ($arguments['hourBudget'] ?? null);
-        if ($hourBudget !== null) {
-            $values['hourBudget'] = $hourBudget;
-        }
-
-        $state = ($arguments['state'] ?? null);
-        if ($state !== null) {
-            $values['state'] = $state;
+        foreach (['name', 'details', 'clientId', 'start', 'end', 'hourBudget', 'dollarBudget', 'state'] as $field) {
+            if (($arguments[$field] ?? null) !== null) {
+                $values[$field] = $arguments[$field];
+            }
         }
 
         // Check if PgmPro plugin is active and parent is specified
@@ -125,7 +103,7 @@ class EditProjectTool extends Tool
         }
 
         // If no values were provided, return early
-        if (empty($values)) {
+        if ($values === []) {
             return Response::text('No changes provided for the project.');
         }
 

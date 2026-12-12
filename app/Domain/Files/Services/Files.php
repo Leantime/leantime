@@ -4,11 +4,14 @@ namespace Leantime\Domain\Files\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Files\Exceptions\FileValidationException;
 use Leantime\Core\Files\FileManager;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Core\Support\BoundedSink;
+use Leantime\Core\Support\OutboundHttpClient;
 use Leantime\Domain\Clients\Permissions\ClientsPermissions;
 use Leantime\Domain\Files\Events\FileUploaded;
 use Leantime\Domain\Files\Permissions\FilesPermissions;
@@ -233,15 +236,171 @@ class Files extends BaseService
         }
 
         try {
-            // Create a UploadedFile instance
+            // upload() only takes a file that arrived as an HTTP upload, whatever the environment.
+            // Files Leantime has in hand (sent as content, downloaded) go through attachBytes().
             $symfonyFile = new UploadedFile(
                 $file['file']['tmp_name'],
                 $file['file']['name'],
                 $file['file']['type'],
                 $file['file']['error'],
-                (bool) config('app.debug')
+                false
             );
+        } catch (\Exception $e) {
+            return 'Error uploading file: '.$e->getMessage();
+        }
 
+        return $this->storeFile($symfonyFile, (string) $module, (int) $moduleId, (string) $disk, (int) ($file['file']['size'] ?? 0));
+    }
+
+    /**
+     * Attaches a file whose contents the caller sends (base64), e.g. a photo or a PDF from an AI
+     * assistant, to a to-do (module "ticket"), a project ("project") or a doc ("wiki"). The same
+     * checks as upload(): upload rights on the target, size limit, blocked file types.
+     *
+     * @param  string  $module  ticket, project or wiki (other upload modules work as in upload()).
+     * @param  int  $moduleId  The to-do, project or doc id.
+     * @param  string  $fileName  The name to show, with its extension (e.g. "quote.pdf").
+     * @param  string  $base64Content  The file's contents, base64-encoded.
+     * @return array<string, mixed>|string|false The stored file (with fileId), a message saying why not, or false.
+     *
+     * @throws AuthorizationException When the current user may not upload to the target.
+     *
+     * @api
+     */
+    #[RequiresPermission(FilesPermissions::UPLOAD, entityScoped: true)]
+    public function attachFileContent(string $module, int $moduleId, string $fileName, string $base64Content): array|string|false
+    {
+        $this->assertCanAttach($module, $moduleId);
+
+        $bytes = base64_decode($base64Content, true);
+        if ($bytes === false || $bytes === '') {
+            return 'The file content is empty or not valid base64.';
+        }
+
+        return $this->attachBytes($module, $moduleId, $fileName, $bytes);
+    }
+
+    /**
+     * Downloads a file from a link and attaches it, like attachFileContent(). The download goes
+     * through OutboundHttpClient, which refuses internal and private addresses (every redirect is
+     * re-checked), so a link can't make the server fetch something only it can reach. Upload
+     * rights are checked before anything is downloaded.
+     *
+     * @param  string  $module  ticket, project or wiki.
+     * @param  int  $moduleId  The to-do, project or doc id.
+     * @param  string  $url  An http(s) link to the file.
+     * @param  string|null  $fileName  The name to show; defaults to the link's file name.
+     * @return array<string, mixed>|string|false The stored file (with fileId), a message saying why not, or false.
+     *
+     * @throws AuthorizationException When the current user may not upload to the target.
+     *
+     * @api
+     */
+    #[RequiresPermission(FilesPermissions::UPLOAD, entityScoped: true)]
+    public function attachFileFromUrl(string $module, int $moduleId, string $url, ?string $fileName = null): array|string|false
+    {
+        $this->assertCanAttach($module, $moduleId);
+
+        $maxSize = FileManager::getMaximumFileUploadSize();
+        $tooLarge = 'The file is too large (the limit is '.format($maxSize)->formatBytes().').';
+
+        // The download stops as soon as it passes the upload limit (BoundedSink), and each
+        // response (after a redirect) starts the file over. HTTP errors come back as responses.
+        $sink = new BoundedSink($maxSize);
+
+        try {
+            $response = app(OutboundHttpClient::class)->get($url, [
+                'timeout' => 30,
+                'http_errors' => false,
+                'sink' => $sink,
+                'on_headers' => fn () => $sink->reset(),
+            ]);
+        } catch (\InvalidArgumentException) {
+            return 'That link can\'t be used: it has to be a public http or https address.';
+        } catch (\Throwable $e) {
+            if ($sink->exceeded()) {
+                return $tooLarge;
+            }
+
+            // Not the message: transport errors include the URL, and a signed link's token with it.
+            Log::warning('Attaching a file from a link failed', ['exception' => $e::class, 'code' => $e->getCode()]);
+
+            return 'The file couldn\'t be downloaded from that link.';
+        }
+
+        if ($sink->exceeded()) {
+            return $tooLarge;
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            return 'The file couldn\'t be downloaded from that link (HTTP '.$response->getStatusCode().').';
+        }
+
+        $bytes = $sink->contents();
+        if ($bytes === '') {
+            return 'The link returned an empty file.';
+        }
+
+        $name = trim((string) $fileName) !== '' ? (string) $fileName : basename((string) parse_url($url, PHP_URL_PATH));
+
+        return $this->attachBytes($module, $moduleId, $name !== '' ? $name : 'download', $bytes);
+    }
+
+    /**
+     * Refuses before any work when the current user may not upload to the target.
+     *
+     * @throws AuthorizationException
+     */
+    private function assertCanAttach(string $module, int $moduleId): void
+    {
+        // An explicit target: no falling back to the session's project for an id of 0.
+        if ($moduleId <= 0 || ! $this->userCanUploadToModule($module, $moduleId)) {
+            throw new AuthorizationException;
+        }
+    }
+
+    /**
+     * Stores bytes Leantime has in hand (sent or downloaded) as an attachment. They never came
+     * through a browser upload, so the file is marked as such for the upload checks; it's still
+     * checked for size and blocked file types, and goes to the same storage as an upload.
+     *
+     * @return array<string, mixed>|string|false
+     */
+    private function attachBytes(string $module, int $moduleId, string $fileName, string $bytes): array|string|false
+    {
+        if (strlen($bytes) > FileManager::getMaximumFileUploadSize()) {
+            return 'The file is too large (the limit is '.format(FileManager::getMaximumFileUploadSize())->formatBytes().').';
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'lt-attach-');
+        if ($tmp === false) {
+            return false;
+        }
+
+        try {
+            if (file_put_contents($tmp, $bytes) === false) {
+                return false;
+            }
+
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'application/octet-stream';
+            $file = new UploadedFile($tmp, basename(str_replace('\\', '/', $fileName)), $mime, UPLOAD_ERR_OK, true);
+            $normalized = self::normalizeModule($module);
+            [$target, $targetId] = $this->resolveUploadTarget($normalized, $moduleId);
+
+            return $this->storeFile($file, $target, $targetId, 'default', strlen($bytes));
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    /**
+     * Stores a checked file and records it against the (already authorized) target.
+     *
+     * @return array<string, mixed>|string|false The stored file (with fileId), a message, or false.
+     */
+    private function storeFile(UploadedFile $symfonyFile, string $module, int $moduleId, string $disk, int $size): array|string|false
+    {
+        try {
             $leantimeFile = $this->fileManager->upload($symfonyFile, $disk);
         } catch (\Exception $e) {
             return 'Error uploading file: '.$e->getMessage();
@@ -258,10 +417,10 @@ class Files extends BaseService
 
                 FileUploaded::dispatch(
                     fileId: (int) $fileAddResults,
-                    module: (string) $module,
-                    moduleId: (int) $moduleId > 0 ? (int) $moduleId : null,
+                    module: $module,
+                    moduleId: $moduleId > 0 ? $moduleId : null,
                     extension: (string) ($leantimeFile['extension'] ?? ''),
-                    size: (int) ($file['file']['size'] ?? 0),
+                    size: $size,
                 );
 
                 return $leantimeFile;

@@ -68,6 +68,11 @@ use Symfony\Component\HttpFoundation\Response;
 class Projects extends BaseService implements ChecksProjectAccess
 {
     /**
+     * The fields editProject() saves, so fields that aren't sent keep their stored value.
+     */
+    private const EDIT_PROJECT_FIELDS = ['name', 'details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'];
+
+    /**
      * Request-scoped memo for getProjectsAssignedToUser(), keyed by
      * "userId|status|clientId|projectTypes".
      *
@@ -3099,10 +3104,9 @@ class Projects extends BaseService implements ChecksProjectAccess
     /**
      * Edits a project.
      *
-     * IMPORTANT: If 'type' is not provided in $values, it will be preserved from the existing project.
-     * To change the type, explicitly include it in $values.
-     *
-     * For partial updates that only modify specified fields, consider using patch() instead.
+     * Every field is saved at once. A field that isn't in $values keeps its stored value; a field
+     * sent empty is saved empty. So the web form (which sends every field) can clear a field,
+     * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends.
      *
      * @param  mixed  $values  The values to be updated in the project.
      * @param  int  $id  The ID of the project to be edited.
@@ -3126,10 +3130,12 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $previousProject = $this->projectRepository->getProject((int) $id);
 
-        // Preserve existing type if not provided
-        if (! isset($values['type'])) {
-            $values['type'] = is_array($previousProject) ? ($previousProject['type'] ?? 'project') : 'project';
+        // The repository saves a missing field as empty, so fill the fields not sent from the
+        // stored project: a rename must not clear the client, budgets, dates, settings or parent.
+        if (is_array($previousProject)) {
+            $values += array_intersect_key($previousProject, array_flip(self::EDIT_PROJECT_FIELDS));
         }
+        $values['type'] ??= 'project';
 
         $this->projectRepository->editProject($values, $id);
 
