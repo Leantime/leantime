@@ -662,7 +662,10 @@ class Install
                     `changeType` varchar(255) DEFAULT NULL,
                     `changeValue` varchar(150) DEFAULT NULL,
                     `dateModified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`)
+                    PRIMARY KEY (`id`),
+                    KEY `idx_tickethistory_ticketId` (`ticketId`),
+                    KEY `idx_tickethistory_ticketId_dateModified` (`ticketId`,`dateModified`),
+                    KEY `idx_tickethistory_userId_changeType_dateModified` (`userId`,`changeType`,`dateModified`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
                 CREATE TABLE `zp_goal_history` (
