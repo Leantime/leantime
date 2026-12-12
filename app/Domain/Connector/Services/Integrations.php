@@ -4,6 +4,8 @@ namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Domain\Connector\Events\ImportFieldsFilter;
+use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\Integration as IntegrationModel;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
@@ -131,7 +133,16 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function getEntityFields(string $entity): array
     {
-        return $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [];
+        // Plugins add their own fields here (see ImportFieldsFilter).
+        $fields = ImportFieldsFilter::dispatch(fields: $this->leantimeEntities->availableLeantimeEntities[$entity]['fields'] ?? [], entity: $entity);
+        $fields = is_array($fields) ? $fields : [];
+
+        // Only imports that hand plugin values back (ItemsImported) offer plugin fields.
+        if (! in_array($entity, ItemsImported::ENTITIES, true)) {
+            $fields = array_filter($fields, fn ($key) => ! str_starts_with((string) $key, ImportFieldsFilter::PLUGIN_PREFIX), ARRAY_FILTER_USE_KEY);
+        }
+
+        return $fields;
     }
 
     /**
@@ -151,8 +162,12 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function resolveImportEntity(array $request, IntegrationModel $currentIntegration): ?string
     {
-        if (isset($request['leantimeEntities'])) {
-            $entity = $request['leantimeEntities'];
+        if (array_key_exists('leantimeEntities', $request)) {
+            // Asked on this request: nothing chosen (or something unknown) is no choice.
+            $entity = (string) $request['leantimeEntities'];
+            if (! array_key_exists($entity, $this->getAvailableEntities())) {
+                return null;
+            }
             session(['currentImportEntity' => $entity]);
         } elseif (session()->exists('currentImportEntity') && session('currentImportEntity') != '') {
             $entity = session('currentImportEntity');

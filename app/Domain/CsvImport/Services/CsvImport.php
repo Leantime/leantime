@@ -25,9 +25,9 @@ class CsvImport extends Provider implements ProviderIntegration
 
     public array $methods;
 
+    // The file step (upload and preview) also asks what each row is, so there is no entity step.
     public array $steps = [
         'connect',
-        'entity',
         'fields',
         'parse',
         'import',
@@ -82,7 +82,28 @@ class CsvImport extends Provider implements ProviderIntegration
             ],
         ];
 
-        $this->button['url'] = BASE_URL.'/connector/integration?provider='.$this->id.'#/csvImport/upload';
+        $this->button['url'] = BASE_URL.'/csvImport/upload';
+
+        $this->stepDetails['connect']['title'] = 'label.import_step_file';
+        $this->stepDetails['fields']['title'] = 'label.import_step_match';
+        $this->stepDetails['import']['title'] = 'label.import_step_done';
+    }
+
+    /**
+     * The file step is the upload page, or the file's preview once there is one.
+     *
+     * @param  string  $step  A step of $steps.
+     * @param  int|null  $integrationId  The upload's integration record, if there is one.
+     */
+    public function stepUrl(string $step, ?int $integrationId = null): string
+    {
+        if ($step === 'connect') {
+            return $integrationId !== null
+                ? BASE_URL.'/csvImport/preview?integrationId='.$integrationId
+                : BASE_URL.'/csvImport/upload';
+        }
+
+        return parent::stepUrl($step, $integrationId);
     }
 
     // Logic to connect to provider goes here.
@@ -92,7 +113,7 @@ class CsvImport extends Provider implements ProviderIntegration
     {
         // Connection done. Send to next step.
         // May just want to add a nextStep() method to provider model or so.
-        return Frontcontroller::redirect(BASE_URL.'/connector/integration?provider='.$this->id.'#/csvImport/upload');
+        return Frontcontroller::redirect(BASE_URL.'/csvImport/upload');
     }
 
     // Sync the entities from the db
@@ -145,6 +166,17 @@ class CsvImport extends Provider implements ProviderIntegration
     }
 
     /**
+     * The id of the session's current upload, or null. The import pages send it along, so a page
+     * built for an earlier upload (another tab uploaded since) checks nothing.
+     */
+    public function currentUploadId(): ?string
+    {
+        $id = session(self::SESSION_FILE);
+
+        return ImportFiles::isId($id) ? (string) $id : null;
+    }
+
+    /**
      * Whether an integration record belongs to the session's current upload. Each upload keeps
      * its file id on its record (meta), so a page of an earlier upload (another tab, or the back
      * button) can't read or change the newer file under its own record.
@@ -155,8 +187,8 @@ class CsvImport extends Provider implements ProviderIntegration
      */
     public function isCurrentUpload(int $integrationId): bool
     {
-        $upload = session(self::SESSION_FILE);
-        if (! ImportFiles::isId($upload) || $integrationId <= 0) {
+        $upload = $this->currentUploadId();
+        if ($upload === null || $integrationId <= 0) {
             return false;
         }
 
@@ -221,6 +253,7 @@ class CsvImport extends Provider implements ProviderIntegration
     public function processUpload(UploadedFile $file): int
     {
         $table = $this->fileReader->read($file->getRealPath());
+        $table->fileName = $file->getClientOriginalName();
         // Checked before anything changes, so a file with too many columns keeps the previous upload.
         $fields = $this->encodeFields($table->headers);
 
@@ -287,6 +320,7 @@ class CsvImport extends Provider implements ProviderIntegration
         try {
             return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
                 $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
+                $table->fileName = $this->importFiles->table($id)?->fileName;
                 // Checked before the table is saved, so the table and the headings stay a pair.
                 $fields = $this->encodeFields($table->headers);
                 $previousTable = $this->importFiles->table($id);

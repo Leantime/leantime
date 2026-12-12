@@ -58,6 +58,30 @@ class FileReader
     ) {}
 
     /**
+     * Reads CSV text into a table, as read() reads an uploaded CSV file: separators, encodings,
+     * the heading row and repeated headings.
+     *
+     * @param  string  $text  The CSV text, with its heading row.
+     *
+     * @throws ImportFileException When the text can't be read; the message is for the person.
+     */
+    public function readText(string $text): ImportTable
+    {
+        $path = tempnam(sys_get_temp_dir(), 'lt-import-');
+        if ($path === false) {
+            throw new ImportFileException($this->language->__('notification.import_file_unreadable'));
+        }
+
+        try {
+            file_put_contents($path, $text);
+
+            return $this->read($path);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
      * Reads a file into a table.
      *
      * @param  string  $path  The uploaded file.

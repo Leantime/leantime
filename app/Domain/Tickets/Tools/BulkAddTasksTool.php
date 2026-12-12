@@ -8,7 +8,6 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
-use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -42,7 +41,8 @@ class BulkAddTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds multiple tasks in a single operation. Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), editorId, collaborators (array of user IDs), userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
+        return 'Adds several tasks in one operation. Use this whenever you add more than one task, and put all of them in one call: the project team then gets one summary ("Ada added 20 open to-dos to Website Redesign") instead of a notification per task. '.
+            'Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), editorId, collaborators (array of user IDs), userId, dateToFinish, status, sprint, editFrom, editTo, milestone.'.
             ' The assignee (editorId) and collaborators must be on the project team: pick them with getUsersAssignedToProject.';
     }
 
@@ -65,56 +65,40 @@ class BulkAddTasksTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $arguments = $request->all();
-
-        $tasks = ($arguments['tasks'] ?? []);
-        $results = [];
-        $successCount = 0;
-        $failureCount = 0;
-
-        foreach ($tasks as $taskData) {
-            try {
-                $params = [
-                    'headline' => $taskData['headline'] ?? '',
-                    'description' => (string) ($taskData['description'] ?? ''),
-                    'tags' => $taskData['tags'] ?? '',
-                    'collaborators' => $taskData['collaborators'] ?? [],
-                    'priority' => $taskData['priority'] ?? null,
-                    'storypoints' => $taskData['storypoints'] ?? null,
-                    'projectId' => $taskData['projectId'] ?? null,
-                    'editorId' => $taskData['editorId'] ?? null,
-                    'userId' => $taskData['userId'] ?? null,
-                    'dateToFinish' => $taskData['dateToFinish'] ?? null,
-                    'status' => $taskData['status'] ?? null,
-                    'sprint' => $taskData['sprint'] ?? null,
-                    'editFrom' => $taskData['editFrom'] ?? null,
-                    'editTo' => $taskData['editTo'] ?? null,
-                    'milestone' => $taskData['milestone'] ?? null,
-                    'type' => 'task',
-                ];
-
-                $params['origin'] = 'mcp';
-                $result = $this->ticketsService->quickAddTicket($params);
-
-                // quickAddTicket() reports a validation failure (e.g. missing headline) as an array.
-                if (is_array($result)) {
-                    $failureCount++;
-                    $results[] = ['headline' => $taskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => (string) ($result['message'] ?? $result['msg'] ?? 'Failed to create task')];
-                } elseif ($result) {
-                    $successCount++;
-                    $results[] = ['headline' => $taskData['headline'], 'status' => 'success', 'id' => $result];
-                } else {
-                    $failureCount++;
-                    $results[] = ['headline' => $taskData['headline'], 'status' => 'error', 'message' => 'Failed to create task'];
-                }
-            } catch (LeantimeExceptionInterface $e) {
-                $failureCount++;
-                $results[] = ['headline' => $taskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => ToolErrorMessage::for($e)];
-            } catch (\Exception $e) {
-                $failureCount++;
-                $results[] = ['headline' => $taskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => $e->getMessage()];
-            }
+        $tickets = [];
+        foreach ((array) ($request->all()['tasks'] ?? []) as $taskData) {
+            $taskData = is_array($taskData) ? $taskData : [];
+            $tickets[] = [
+                'headline' => $taskData['headline'] ?? '',
+                'description' => (string) ($taskData['description'] ?? ''),
+                'tags' => $taskData['tags'] ?? '',
+                'collaborators' => $taskData['collaborators'] ?? [],
+                'priority' => $taskData['priority'] ?? null,
+                'storypoints' => $taskData['storypoints'] ?? null,
+                'projectId' => $taskData['projectId'] ?? null,
+                'editorId' => $taskData['editorId'] ?? null,
+                'userId' => $taskData['userId'] ?? null,
+                'dateToFinish' => $taskData['dateToFinish'] ?? null,
+                'status' => $taskData['status'] ?? null,
+                'sprint' => $taskData['sprint'] ?? null,
+                'editFrom' => $taskData['editFrom'] ?? null,
+                'editTo' => $taskData['editTo'] ?? null,
+                'milestone' => $taskData['milestone'] ?? null,
+                'type' => 'task',
+                'origin' => 'mcp',
+            ];
         }
+
+        // One summary per project for the batch, not a notification per to-do (see bulkAddTickets()).
+        $results = $this->ticketsService->bulkAddTickets($tickets);
+
+        $successCount = count(array_filter($results, fn (array $result) => $result['status'] === 'success'));
+        $results = array_map(fn (array $result) => $result['status'] === 'success' ? $result : [
+            'headline' => $result['headline'] !== '' ? $result['headline'] : 'Unknown',
+            'status' => 'error',
+            'message' => ToolErrorMessage::text($result['message'] !== '' ? $result['message'] : 'Failed to create task', $result['notOnTeam'] ?? null),
+        ], $results);
+        $failureCount = count($results) - $successCount;
 
         return Response::text(
             "Bulk task creation completed. Success: {$successCount}, Failed: {$failureCount}\n\n".
