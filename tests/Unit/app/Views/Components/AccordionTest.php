@@ -69,7 +69,8 @@ class AccordionTest extends TestCase
     public function test_the_small_size_adds_its_class_and_the_default_does_not(): void
     {
         $small = $this->render('<x-global::elements.accordion title="Quick wins" size="sm" :count="2">Rows</x-global::elements.accordion>');
-        $this->assertMatchesRegularExpression('/class="[^"]*\blt-accordion\b[^"]*\blt-accordion--sm\b/', $small);
+        // Both classes on the wrapper, in any order.
+        $this->assertMatchesRegularExpression('/class="(?=[^"]*\blt-accordion\b)(?=[^"]*\blt-accordion--sm\b)[^"]*"/', $small);
         $this->assertStringContainsString('Quick wins', $small);
 
         $default = $this->render('<x-global::elements.accordion title="Section">Body</x-global::elements.accordion>');
