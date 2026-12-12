@@ -23,6 +23,7 @@ use Leantime\Core\Support\OutboundUrlGuard;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Files\Services\Files;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvaRepository;
@@ -3755,11 +3756,12 @@ class Projects extends BaseService implements ChecksProjectAccess
         $project['progress'] = $this->getProjectProgress($projectId);
         $project['team'] = $this->getUsersAssignedToProject($projectId);
 
-        $projectComments = $this->commentRepo->getComments('project', $projectId);
+        // Decisions and summaries show in the feed but don't set the project's status.
+        $lastUpdate = CommentKind::latestStatusUpdate($this->commentRepo->getComments('project', $projectId) ?: []);
 
-        if (is_array($projectComments) && count($projectComments) > 0) {
-            $project['lastUpdate'] = $projectComments[0];
-            $project['status'] = $projectComments[0]['status'];
+        if ($lastUpdate !== null) {
+            $project['lastUpdate'] = $lastUpdate;
+            $project['status'] = $lastUpdate['status'];
         } else {
             $project['lastUpdate'] = false;
             $project['status'] = '';

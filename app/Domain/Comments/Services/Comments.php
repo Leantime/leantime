@@ -379,10 +379,13 @@ class Comments extends BaseService
      * (the project, or a to-do or milestone and its headline) and a link to it.
      *
      * @param  int  $projectId  The project id.
-     * @param  string|null  $from  Only decisions at or after this time (ISO 8601 or the user's format).
-     * @param  string|null  $until  Only decisions at or before this time.
+     * @param  string|null  $from  Only decisions at or after this time (ISO 8601 or the user's format). A
+     *                             date without a time starts at the beginning of that day.
+     * @param  string|null  $until  Only decisions at or before this time. A date without a time runs to the
+     *                              end of that day.
      * @param  int  $limit  Maximum decisions (1-200, default 50).
      * @return array<int, array{id: int, date: string, author: string, module: string, entityId: int, entityHeadline: string, link: string, text: string}>
+     *                                                                                                                                                     date is ISO 8601 in the caller's timezone.
      *
      * @throws ValidationException When a date can't be read.
      * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not view the project's comments.
@@ -405,7 +408,7 @@ class Comments extends BaseService
 
         return array_map(fn (array $row): array => [
             'id' => (int) $row['id'],
-            'date' => (string) $row['date'],
+            'date' => self::userDate((string) $row['date']),
             'author' => trim(($row['firstname'] ?? '').' '.($row['lastname'] ?? '')),
             'module' => (string) $row['module'],
             'entityId' => (int) $row['moduleId'],
@@ -461,11 +464,26 @@ class Comments extends BaseService
                 return ($field === 'until' ? $day->endOfDay() : $day->startOfDay())->setTimezone('UTC')->format('Y-m-d H:i:s');
             }
 
-            return dtHelper()->parseUserDateTime($value)->formatDateTimeForDb();
+            // In the person's date format (12/01/2026) a plain date covers the whole day too; a value
+            // with a time falls through to the standard formats and keeps its time.
+            return dtHelper()->parseUserDateTime($value, $field === 'until' ? 'end' : 'start')->formatDateTimeForDb();
         } catch (\Throwable) {
             $message = "{$field} must be a date, for example 2026-12-01.";
 
             throw new ValidationException([$field => [$message]], $message);
+        }
+    }
+
+    /**
+     * A stored comment date (UTC) as ISO 8601 in the person's timezone, as the other API readers
+     * return dates.
+     */
+    private static function userDate(string $dbDate): string
+    {
+        try {
+            return dtHelper()->parseDbDateTime($dbDate)->setToUserTimezone()->toIso8601String();
+        } catch (\Throwable) {
+            return $dbDate;
         }
     }
 

@@ -62,6 +62,24 @@ enum CommentKind: string
     }
 
     /**
+     * The latest status update in a project's comments, newest first: the first one that isn't a
+     * decision or summary. The project feed shows those too, but they carry no status colour.
+     *
+     * @param  array<int, array<string, mixed>>  $comments  Project comments, newest first.
+     * @return array<string, mixed>|null The latest status update, or null when there is none.
+     */
+    public static function latestStatusUpdate(array $comments): ?array
+    {
+        foreach ($comments as $comment) {
+            if (self::tryFrom((string) ($comment['status'] ?? '')) === null) {
+                return $comment;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Every stored value.
      *
      * @return array<int, string>

@@ -58,8 +58,6 @@ class Comments
             $query->where('comment.commentParent', $parent);
         }
 
-        self::skipRecordsInProjectUpdates($query, $module);
-
         $results = $query->orderBy('comment.date', $orderBy)->get()
             ->filter(fn ($item) => $item->module === $module)
             ->values();
@@ -372,18 +370,6 @@ class Comments
     }
 
     /**
-     * A project's comments are its status updates: the project card shows the latest one's
-     * status colour. Decision and summary comments on a project use the same status column, so
-     * the update lists leave them out (they are read through getRecordComments()).
-     */
-    private static function skipRecordsInProjectUpdates(Builder $query, string $module): void
-    {
-        if ($module === 'project') {
-            CommentKind::excludeFrom($query, 'comment.status');
-        }
-    }
-
-    /**
      * Top-level comments on one entity posted within a period, newest first.
      *
      * Access-agnostic: callers must authorize the entity first.
@@ -413,7 +399,6 @@ class Comments
             ->where('comment.module', $module)
             ->where('comment.commentParent', 0)
             ->whereBetween('comment.date', [$fromDb, $untilDb])
-            ->where(fn (Builder $query) => self::skipRecordsInProjectUpdates($query, $module))
             ->orderBy('comment.date', 'desc')
             ->orderBy('comment.id', 'desc')
             ->get()

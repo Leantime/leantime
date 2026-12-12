@@ -8,6 +8,7 @@ use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Events\ProjectStatusUpdatePosted;
@@ -19,7 +20,8 @@ use Unit\TestCase;
 
 /**
  * Decisions and summaries are recorded as marked comments (CommentKind), read back as a project's
- * decision log, and kept out of the project's status updates.
+ * decision log, and shown in the project feed, but kept out of the project's status (its colour
+ * and latest update).
  */
 class CommentRecordsTest extends TestCase
 {
@@ -148,6 +150,7 @@ class CommentRecordsTest extends TestCase
         $this->assertSame("Question: Which host?\nOptions:\n- Fly.io\n- Render\nPicked: Render", $log[0]['text']);
         $this->assertSame(BASE_URL.'/#/tickets/showTicket/1', $log[0]['link'], 'to-dos open as a dialog over the app');
         $this->assertSame('Gloria F', $log[0]['author']);
+        $this->assertSame(dtHelper()->parseDbDateTime('2026-12-10 10:00:00')->setToUserTimezone()->toIso8601String(), $log[0]['date'], 'the date is in the caller\'s timezone, with its offset');
         $this->assertSame(BASE_URL.'/#/tickets/editMilestone/50', $log[1]['link'], 'milestones open the milestone dialog');
         $this->assertSame(BASE_URL.'/projects/showProject/9', $log[2]['link']);
         $this->assertSame('Ship & tell', $log[2]['text']);
@@ -173,6 +176,17 @@ class CommentRecordsTest extends TestCase
 
         $this->service(null, $repo)->getDecisionLog(9, '2026-12-01 14:30');
         $this->assertNotSame($from, $asked[0], 'a given time is kept');
+
+        // The same day in the person's own date format (en-US m/d/Y here) is a whole day too.
+        session(['usersettings.date_format' => 'm/d/Y']);
+        app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+        try {
+            $this->service(null, $repo)->getDecisionLog(9, '12/01/2026', '12/01/2026');
+        } finally {
+            session()->forget('usersettings.date_format');
+            app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+        }
+        $this->assertSame([$from, $until], $asked, 'a same-day range in the user\'s format covers the whole day');
 
         foreach (['not a date', '2026-02-30'] as $impossible) {
             try {
@@ -219,7 +233,7 @@ class CommentRecordsTest extends TestCase
         $this->service($denying)->getDecisionLog(9);
     }
 
-    public function test_project_updates_leave_out_records_and_the_log_finds_them(): void
+    public function test_the_project_feed_shows_records_and_the_log_finds_them(): void
     {
         $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT, profileId TEXT, modified TEXT)');
@@ -240,8 +254,10 @@ class CommentRecordsTest extends TestCase
         ]);
         $repo = new CommentRepository($this->make(DbCore::class, ['getConnection' => fn () => $connection]));
 
-        $this->assertSame([2, 1], array_map('intval', array_column($repo->getComments('project', 9), 'id')), 'updates keep their own, a decision is left out');
-        $this->assertSame([2, 1], array_map('intval', array_column($repo->getCommentsBetween('project', 9, '2026-12-01 00:00:00', '2026-12-31 00:00:00'), 'id')), 'same in a period');
+        $feed = $repo->getComments('project', 9);
+        $this->assertSame([3, 2, 1], array_map('intval', array_column($feed, 'id')), 'the feed shows the decision with the updates (Marcel, d2)');
+        $this->assertSame([3, 2, 1], array_map('intval', array_column($repo->getCommentsBetween('project', 9, '2026-12-01 00:00:00', '2026-12-31 00:00:00'), 'id')), 'same in a period');
+        $this->assertSame(2, (int) CommentKind::latestStatusUpdate($feed)['id'], 'the latest status update skips the decision');
         $this->assertSame([4, 3], array_map('intval', array_column($repo->getRecordComments(9, ['decision'], null, null, 10), 'id')), 'the project and its to-dos, not another project');
         $this->assertSame('Pick a host', $repo->getRecordComments(9, ['decision'], '2026-12-04 00:00:00', null, 10)[0]['entityHeadline']);
         $this->assertSame([6, 4], array_map('intval', array_column($repo->getComments('ticket', 1), 'id')), 'to-do comments keep their records');
