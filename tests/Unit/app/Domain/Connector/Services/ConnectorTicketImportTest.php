@@ -2129,15 +2129,18 @@ class ConnectorTicketImportTest extends TestCase
         $make = function (bool $canOpen) use (&$statusLookups) {
             $calls = [];
 
-            return $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'task')], [
+            return $this->connector($calls, [
+                'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+                // Statuses are read per project (statusIdFor()): which project is what's checked.
+                'getStatusLabels' => function ($projectId) use (&$statusLookups) {
+                    $statusLookups[] = $projectId;
+
+                    return [7 => ['name' => 'Review', 'statusType' => 'INPROGRESS']];
+                },
+            ], [
                 'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId === 5 ? $canOpen : false,
                 'getProjectName' => fn ($id) => 'Website',
             ], ['getUserByEmail' => fn ($email) => ['id' => 2]], [], [], [
-                'getStatusIdByName' => function ($name, $projectId) use (&$statusLookups) {
-                    $statusLookups[] = $projectId;
-
-                    return 7;
-                },
                 'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
             ]);
         };
