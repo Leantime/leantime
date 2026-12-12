@@ -2157,7 +2157,8 @@ class Tickets extends BaseService
             return '';
         }
 
-        if (! is_numeric($value) || (float) $value < 0) {
+        // "1e309" is numeric but becomes INF, which the database refuses: only finite hours count.
+        if (! is_numeric($value) || ! is_finite((float) $value) || (float) $value < 0) {
             $message = 'planHours must be a number of hours, 0 or more (for example 0.5 for 30 minutes).';
 
             throw new ValidationException(['planHours' => [$message]], $message);
