@@ -4,8 +4,9 @@
  * - aria-expanded on every trigger that declares it follows its menu.
  * - [data-lt-dropdown-float] menus are positioned against the window, so a dialog or a
  *   scrolling box can't clip them. They open below the trigger, or above when there is more
- *   room there (room above starts below the fixed top bar), right-aligned to it, follow it when the page or a box around it scrolls, and
- *   close once it is out of sight (or the window is resized).
+ *   room there, right-aligned to it, and stay inside the content area (right of the side menu,
+ *   below the fixed top bar: contentBounds()). They follow the trigger when the page or a box
+ *   around it scrolls, and close once it is out of sight (or the window is resized).
  * - Escape on a dropdown trigger closes its open menu; on a closed one it closes the dialog the
  *   trigger is in (Bootstrap 2 would open the menu instead).
  * - In-place drill-down: a [data-lt-drill-open] item (aria-controls → its panel) swaps the menu
@@ -90,13 +91,19 @@ leantime.menus = (function () {
         return null;
     };
 
-    // The app's top bar (.header) is fixed over the top of the window: room above a trigger starts
-    // below it, or a menu opening upward slides under the bar. 0 where there is no fixed bar.
-    var topBarBottom = function () {
+    // Where a floating menu may sit, in viewport coordinates, keeping `edge` px of space: right of
+    // the left menu (.rightpanel's left edge) and below the app's fixed top bar (.header), or the
+    // window's edges where there is neither. Without them a menu slides under the side menu or,
+    // opening upward, under the top bar.
+    var contentBounds = function (edge) {
+        var content = document.querySelector('.rightpanel');
         var bar = Array.prototype.find.call(document.querySelectorAll('.header'), function (el) {
             return getComputedStyle(el).position === 'fixed';
         });
-        return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+        return {
+            left: content ? Math.max(edge, content.getBoundingClientRect().left + edge) : edge,
+            top: bar ? Math.max(0, bar.getBoundingClientRect().bottom) + edge : edge,
+        };
     };
 
     var place = function (wrapper) {
@@ -117,9 +124,9 @@ leantime.menus = (function () {
 
         var width = menu.offsetWidth;
         var height = menu.offsetHeight;
+        var bounds = contentBounds(edge);
         var below = window.innerHeight - anchor.bottom - gap - edge;
-        var top0 = topBarBottom();
-        var above = anchor.top - gap - edge - top0;
+        var above = anchor.top - gap - bounds.top;
         var openUp = height > below && above > below;
         var room = openUp ? above : below;
         if (height > room) {
@@ -129,13 +136,11 @@ leantime.menus = (function () {
         }
 
         // Worked out in viewport coordinates, then moved into the containing block's, if any.
-        var content = document.querySelector('.rightpanel');
-        var minLeft = content ? Math.max(edge, content.getBoundingClientRect().left + edge) : edge;
         var left = anchor.right - width;
-        if (left < minLeft && anchor.left + width <= window.innerWidth - edge) {
+        if (left < bounds.left && anchor.left + width <= window.innerWidth - edge) {
             left = anchor.left;
         }
-        left = Math.min(Math.max(left, minLeft), Math.max(edge, window.innerWidth - width - edge));
+        left = Math.min(Math.max(left, bounds.left), Math.max(edge, window.innerWidth - width - edge));
         var top = openUp ? anchor.top - gap - height : anchor.bottom + gap;
         var block = containingBlock(menu);
         if (block) {
