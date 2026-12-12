@@ -1073,8 +1073,8 @@ class Tickets
 
     /**
      * Retrieves to-dos whose scheduled work period overlaps the given UTC datetime range.
-     * Null, empty and legacy pre-1970 end dates are treated as unset and fall back to the start;
-     * rows without a usable start stay unscheduled.
+     * Null, empty, zero and legacy pre-epoch dates are treated as unset. An unset end falls
+     * back to the start; rows without a usable start stay unscheduled.
      *
      * @param  CarbonImmutable  $dateFrom  The range start, expected in UTC.
      * @param  CarbonImmutable  $dateTo  The range end, expected in UTC.
