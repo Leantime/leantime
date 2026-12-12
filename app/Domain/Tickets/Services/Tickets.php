@@ -55,6 +55,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Tickets extends BaseService
 {
+    /** The most planned hours a to-do can have (the column is a single-precision FLOAT). */
+    private const MAX_PLAN_HOURS = 100000;
+
     use DispatchesEvents;
 
     /**
@@ -2149,7 +2152,7 @@ class Tickets extends BaseService
      * @param  mixed  $value  A number or numeric string, or null/'' for not set.
      * @return float|string The hours, or '' when not set.
      *
-     * @throws ValidationException When the value isn't a number of hours of 0 or more.
+     * @throws ValidationException When the value isn't a number of hours from 0 to 100,000.
      */
     private function planHoursFromInput(mixed $value): float|string
     {
@@ -2157,9 +2160,10 @@ class Tickets extends BaseService
             return '';
         }
 
-        // "1e309" is numeric but becomes INF, which the database refuses: only finite hours count.
-        if (! is_numeric($value) || ! is_finite((float) $value) || (float) $value < 0) {
-            $message = 'planHours must be a number of hours, 0 or more (for example 0.5 for 30 minutes).';
+        // The column is a single-precision FLOAT: "1e39" (or "1e309", which PHP reads as INF) would
+        // fail in the database. No plan needs more than 100,000 hours, so anything above is refused.
+        if (! is_numeric($value) || (float) $value < 0 || (float) $value > self::MAX_PLAN_HOURS) {
+            $message = 'planHours must be a number of hours from 0 to 100000 (for example 0.5 for 30 minutes).';
 
             throw new ValidationException(['planHours' => [$message]], $message);
         }

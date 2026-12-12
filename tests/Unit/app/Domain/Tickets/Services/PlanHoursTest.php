@@ -131,7 +131,7 @@ class PlanHoursTest extends TestCase
 
     public function test_quick_add_refuses_planned_hours_that_are_not_a_number_of_hours(): void
     {
-        foreach (['half an hour', -1, '1e309'] as $value) {
+        foreach (['half an hour', -1, '1e309', '1e39', 100000.5] as $value) {
             try {
                 $this->buildService()->quickAddTicket(['headline' => 'Call', 'projectId' => 7, 'planHours' => $value]);
                 $this->fail('Expected planHours '.var_export($value, true).' to be refused.');
