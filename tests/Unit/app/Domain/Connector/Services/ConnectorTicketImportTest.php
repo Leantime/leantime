@@ -1510,6 +1510,31 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['Waiting' => [4]], $connector->reviewProblems($flags)['fixable']['Status'][Connector::UNKNOWN_STATUS]);
     }
 
+    public function test_a_status_is_found_by_its_name_in_any_case_and_with_old_escaped_characters(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [
+            // An older status name was stored escaped.
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'R&amp;D Review', 'statusType' => 'INPROGRESS'], 8 => ['name' => 'Überprüfung', 'statusType' => 'INPROGRESS']],
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+
+        $connector->parseValues($fields, [
+            ['Summary' => 'A', 'Project' => 'Website', 'Status' => 'r&d review'],
+            ['Summary' => 'B', 'Project' => 'Website', 'Status' => 'ÜBERPRÜFUNG'],
+        ], 'tickets');
+
+        $this->assertSame([7, 8], array_column($connector->reviewedValues(), 'status'));
+    }
+
     public function test_a_kind_of_status_finds_the_usual_status_on_a_translated_install(): void
     {
         // A German install: the default statuses are stored as language keys and read in German.

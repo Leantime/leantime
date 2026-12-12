@@ -2183,7 +2183,7 @@ class Connector
                     continue;
                 }
                 $name = (string) ($label['name'] ?? '');
-                if (in_array(mb_strtolower($name), $usualNames, true) || in_array(mb_strtolower($this->language->__($name)), $usualNames, true)) {
+                if (in_array(self::statusName($name), $usualNames, true) || in_array(self::statusName($this->language->__($name)), $usualNames, true)) {
                     return (int) $id;
                 }
                 $first ??= (int) $id;
@@ -2192,14 +2192,25 @@ class Connector
             return $first;
         }
 
+        $wanted = self::statusName($value);
         foreach ($labels as $id => $label) {
             $name = (string) ($label['name'] ?? '');
-            if (strcasecmp($name, $value) === 0 || strcasecmp($this->language->__($name), $value) === 0) {
+            if (self::statusName($name) === $wanted || self::statusName($this->language->__($name)) === $wanted) {
                 return (int) $id;
             }
         }
 
         return null;
+    }
+
+    /**
+     * A status name as names are compared: entities read (older names were stored escaped, so
+     * "R&D" may be "R&amp;D") and lower case in any script. Tickets::addStatusLabel() compares
+     * names the same way.
+     */
+    private static function statusName(string $name): string
+    {
+        return mb_strtolower(html_entity_decode(trim($name), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /**
