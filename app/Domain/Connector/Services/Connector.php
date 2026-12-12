@@ -1295,6 +1295,16 @@ class Connector
                 }
             }
 
+            // An update's empty date cell keeps the to-do's date, as its empty person or project
+            // does (and as the check step's fills leave updates alone).
+            if ($this->hasId($ticket['id'] ?? null)) {
+                foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
+                    if (array_key_exists($dateField, $ticket) && trim((string) $ticket[$dateField]) === '') {
+                        unset($ticket[$dateField]);
+                    }
+                }
+            }
+
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
                     $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();

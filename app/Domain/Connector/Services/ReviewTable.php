@@ -287,7 +287,8 @@ class ReviewTable
             case 'editFrom':
             case 'editTo':
                 if ($read === '') {
-                    return $cell;
+                    // An update's empty date cell keeps the to-do's date.
+                    return $isUpdate ? ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + $cell : $cell;
                 }
                 try {
                     $date = (new ImportDates)->parse($read);

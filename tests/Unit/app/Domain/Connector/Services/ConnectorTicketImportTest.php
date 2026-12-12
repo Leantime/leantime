@@ -2147,6 +2147,29 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('projectId', $calls[0][1]);
     }
 
+    public function test_an_empty_date_cell_on_an_update_keeps_the_to_dos_date(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+            ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+        ];
+
+        $connector->importValues($fields, [
+            ['ID' => '12', 'Title' => 'Kept', 'Due' => '', 'Start' => '', 'projectId' => 9],
+            ['ID' => '', 'Title' => 'New', 'Due' => '', 'Start' => '', 'projectId' => 9, 'editorId' => 1],
+        ], 'tickets');
+
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('dateToFinish', $calls[0][1], 'the to-do keeps its due date');
+        $this->assertArrayNotHasKey('editFrom', $calls[0][1]);
+        $this->assertSame('add', $calls[1][0]);
+        $this->assertSame('', $calls[1][1]['dateToFinish'], 'a new to-do without one has none');
+    }
+
     public function test_a_skipped_value_on_an_update_without_a_project_counts_in_the_project_it_is_in(): void
     {
         $calls = [];
