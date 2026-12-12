@@ -288,6 +288,24 @@ class AssigneeTeamCheckTest extends TestCase
     }
 
     /**
+     * The delete screen asks canDelete() before offering the button: the same decision as
+     * delete(), with the same reason to show.
+     */
+    public function test_the_delete_screen_uses_the_same_check_as_delete(): void
+    {
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+
+        try {
+            $withTime->canDelete(5);
+            $this->fail('Expected the delete screen to refuse a to-do with logged time.');
+        } catch (\Exception $e) {
+            $this->assertSame('notifications.ticket_delete_has_time', $e->getMessage());
+        }
+
+        $this->assertTrue($this->buildService()->canDelete(5));
+    }
+
+    /**
      * Plain text from JSON-RPC or MCP keeps its line breaks once stored as HTML; editor HTML is
      * stored as it came.
      */
