@@ -41,10 +41,10 @@ class GoalTableRenderTest extends TestCase
         $this->assertStringNotContainsString('60% percent', $percentRow);
         $this->assertStringNotContainsString('60 percent', $percentRow);
 
-        // Currency is outside this bug's scope: the existing presentation is unchanged.
         $currencyRow = $this->rowHtml($html, 'Currency goal');
-        $this->assertStringContainsString('<strong>25.5</strong>', $currencyRow);
-        $this->assertStringContainsString('of 100 currency', $currencyRow);
+        $this->assertStringContainsString('<strong>$25.5</strong>', $currencyRow);
+        $this->assertStringContainsString('of $100</span>', $currencyRow);
+        $this->assertStringNotContainsString('currency', $currencyRow);
 
         $escapedTypeRow = $this->rowHtml($html, 'Escaped type goal');
         $this->assertStringNotContainsString('<script>', $escapedTypeRow);
@@ -60,6 +60,7 @@ class GoalTableRenderTest extends TestCase
         ]);
 
         $legacyTypeRow = $this->rowHtml($html, 'Legacy type goal');
+        $this->assertStringContainsString('<strong>7</strong>', $legacyTypeRow);
         $this->assertStringContainsString('<span class="tw-opacity-60">of 10</span>', $legacyTypeRow);
     }
 
@@ -69,6 +70,18 @@ class GoalTableRenderTest extends TestCase
             'empty string' => [''],
             'null' => [null],
         ];
+    }
+
+    public function test_missing_metric_type_acts_like_number(): void
+    {
+        $goal = $this->goal('Missing type goal', 'number', 9.0, 10.0);
+        unset($goal->metricType);
+
+        $html = $this->renderGoals([$goal]);
+
+        $missingTypeRow = $this->rowHtml($html, 'Missing type goal');
+        $this->assertStringContainsString('<strong>9</strong>', $missingTypeRow);
+        $this->assertStringContainsString('<span class="tw-opacity-60">of 10</span>', $missingTypeRow);
     }
 
     private function renderGoals(array $goals): string
