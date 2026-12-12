@@ -28,7 +28,7 @@
         @dispatchEvent("submenuSection", ["ticket"=>$ticket])
 
         @if (($ticket['type'] ?? '') !== 'milestone')
-            @include('reminders::partials.taskReminderMenuMount', ['ticketId' => $ticket['id']])
+            @include('notifications::partials.taskReminderMenuMount', ['ticketId' => $ticket['id']])
         @endif
 
         @can('timesheets.create')
@@ -51,7 +51,7 @@
     @can('tickets.view', $ticket['projectId'] ?? null)
         <x-global::actions.dropdown style="float:right;" floating keyboard>
             <li class="nav-header">{{ __("subtitles.todo") }}</li>
-            @include('reminders::partials.taskReminderMenuMount', ['ticketId' => $ticket['id']])
+            @include('notifications::partials.taskReminderMenuMount', ['ticketId' => $ticket['id']])
         </x-global::actions.dropdown>
     @endcan
     @endif
