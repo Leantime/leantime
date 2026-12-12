@@ -45,6 +45,7 @@
 <script src="{!! BASE_URL !!}/dist/js/compiled-frameworks.{!! $version !!}.min.js"></script>
 <script src="{!! BASE_URL !!}/dist/js/compiled-framework-plugins.{!! $version !!}.min.js"></script>
 <script src="{!! BASE_URL !!}/dist/js/compiled-global-component.{!! $version !!}.min.js"></script>
+<script src="{!! BASE_URL !!}/dist/js/compiled-mermaid.{!! $version !!}.min.js"></script>
 {{-- Feature-component libraries are leaf bundles used only inside controller
      functions that run on/after DOMContentLoaded (e.g. initCalendar()), never at
      module-load. Deferring them keeps these heavy bundles (the tiptap editor alone
