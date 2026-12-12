@@ -1262,16 +1262,8 @@ class Connector
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
             $row = $finalValues[$index];
             $kind = (string) ($row[self::ROW_KIND] ?? '');
-            $mapped = $this->mapRow($finalMappings, $row);
-            // A value skipped on the check step: the file's value is kept in the description.
             $skippedFields = $this->skippedFields($finalMappings, $row);
-            foreach (array_keys($skippedFields) as $column) {
-                $from = trim((string) ($row[self::SKIPPED_FROM][$column] ?? ''));
-                if ($from !== '') {
-                    $mapped[self::KEEP_IN_DESCRIPTION][] = [$column, $from];
-                }
-            }
-            $ticket = $this->withKeptColumns($mapped);
+            $ticket = $this->withKeptColumns($this->withSkippedValuesKept($this->mapRow($finalMappings, $row), $row, $skippedFields));
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
             unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
@@ -1319,16 +1311,7 @@ class Connector
                 }
             }
 
-            // Skipped values: an update keeps what the to-do has (a new to-do gets the skip value,
-            // its project's New status, no person, …), and each gets a tag to find it by.
-            if ($skippedFields !== []) {
-                if ($this->hasId($ticket['id'] ?? null)) {
-                    foreach ($skippedFields as $field) {
-                        unset($ticket[$field]);
-                    }
-                }
-                $ticket = $this->withSkippedTags($ticket, array_values($skippedFields));
-            }
+            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
 
             // An update's empty date cell keeps the to-do's date, as its empty person or project
             // does (and as the check step's fills leave updates alone).
@@ -1350,9 +1333,15 @@ class Connector
 
             $ticket = $this->withWorkDates($ticket);
 
-            // A milestone needs a start and an end (see milestoneDates()).
+            // A milestone needs a start and an end (see milestoneDates()). One the file updates keeps
+            // its dates when the epic's row has none of its own: dates worked out from its to-dos
+            // (or today) must not replace the ones set in Leantime.
             if ($kind === 'milestone') {
-                [$ticket['editFrom'], $ticket['editTo']] = $this->milestoneDates($fields, $finalValues, $row);
+                if ($this->hasId($ticket['id'] ?? null) && ! $this->hasOwnMilestoneDates($fields, $row)) {
+                    unset($ticket['editFrom'], $ticket['editTo']);
+                } else {
+                    [$ticket['editFrom'], $ticket['editTo']] = $this->milestoneDates($fields, $finalValues, $row);
+                }
             }
 
             // Where it belongs: the milestone of its epic, the to-do a subtask is part of, its sprint.
@@ -1541,7 +1530,42 @@ class Connector
      */
     public function milestoneDueDate(array $fields, array $rows, array $row): string
     {
+        // An epic the file updates without dates of its own keeps its milestone's (see importTickets()).
+        $idColumn = $this->columnFor($fields, 'id');
+        $id = $idColumn !== '' ? trim((string) ($row[$idColumn] ?? '')) : '';
+        if ($this->isWholeId($id) && ! $this->hasOwnMilestoneDates($fields, $row)) {
+            $stored = $this->ticketService->getTicket((int) $id);
+
+            return $stored ? (string) ($stored->editTo ?? $stored->dateToFinish ?? '') : '';
+        }
+
         return $this->milestoneDateRange($fields, array_values($rows), $row)[1]->formatDateTimeForDb();
+    }
+
+    /**
+     * Whether an epic's row has a start or end date of its own that can be read.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<string, mixed>  $row
+     */
+    private function hasOwnMilestoneDates(array $fields, array $row): bool
+    {
+        foreach (['editFrom', 'date', 'dateToFinish', 'editTo'] as $field) {
+            $column = $this->columnFor($fields, $field);
+            $cell = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
+            if ($cell === '') {
+                continue;
+            }
+            try {
+                $this->parseImportDate($cell);
+
+                return true;
+            } catch (\Exception) {
+                continue;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1807,7 +1831,8 @@ class Connector
         $finalValues = $this->createNewProjects($finalValues, $result);
 
         foreach ($finalValues as $index => $row) {
-            $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
+            $skippedFields = $this->skippedFields($finalMappings, $row);
+            $ticket = $this->withKeptColumns($this->withSkippedValuesKept($this->mapRow($finalMappings, $row), $row, $skippedFields));
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
             foreach (['editorId', 'projectId'] as $key) {
@@ -1815,6 +1840,7 @@ class Connector
                     $ticket[$key] = $row[$key];
                 }
             }
+            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
             $ticket['type'] = 'milestone';
@@ -2064,6 +2090,49 @@ class Connector
         }
 
         $result->addImported($update);
+    }
+
+    /**
+     * Keeps the file's value of each skipped column in the description ("Status: Waiting for
+     * customer"), next to the columns kept there.
+     *
+     * @param  array<string, mixed>  $mapped  The row mapped to Leantime fields.
+     * @param  array<string, mixed>  $row  The reviewed row.
+     * @param  array<string, string>  $skippedFields  From skippedFields().
+     * @return array<string, mixed>
+     */
+    private function withSkippedValuesKept(array $mapped, array $row, array $skippedFields): array
+    {
+        foreach (array_keys($skippedFields) as $column) {
+            $from = trim((string) ($row[self::SKIPPED_FROM][$column] ?? ''));
+            if ($from !== '') {
+                $mapped[self::KEEP_IN_DESCRIPTION][] = [$column, $from];
+            }
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * Skipped values: an update keeps what the to-do or milestone has (a new one gets the skip
+     * value: its project's New status, no person, …), and each gets a tag to find it by.
+     *
+     * @param  array<string, mixed>  $ticket  What will be saved.
+     * @param  array<string, string>  $skippedFields  From skippedFields().
+     * @return array<string, mixed>
+     */
+    private function withSkippedLeftOut(array $ticket, array $skippedFields): array
+    {
+        if ($skippedFields === []) {
+            return $ticket;
+        }
+        if ($this->hasId($ticket['id'] ?? null)) {
+            foreach ($skippedFields as $field) {
+                unset($ticket[$field]);
+            }
+        }
+
+        return $this->withSkippedTags($ticket, array_values($skippedFields));
     }
 
     /**

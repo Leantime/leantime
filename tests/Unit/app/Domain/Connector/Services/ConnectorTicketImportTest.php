@@ -2245,6 +2245,44 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['finance,person to check,status to check', $block], [$update['tags'], $update['description']], 'its own tags stay');
     }
 
+    public function test_an_epic_the_file_updates_keeps_its_milestone_dates_unless_it_has_its_own(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')]);
+        $fields = [
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1, Connector::ROW_KIND => 'milestone'];
+
+        $connector->importValues($fields, [
+            $base + ['Summary' => 'No dates of its own', 'Due' => '', Connector::IMPORTED_ID => '60'],
+            $base + ['Summary' => 'Its own due date', 'Due' => '2026-12-18', Connector::IMPORTED_ID => '61'],
+        ], 'tickets');
+
+        $this->assertArrayNotHasKey('editTo', $calls[0][1], 'dates worked out from its to-dos or today don\'t replace the milestone\'s');
+        $this->assertArrayNotHasKey('editFrom', $calls[0][1]);
+        $this->assertNotEmpty($calls[1][1]['editTo'], 'the file\'s own date is saved');
+    }
+
+    public function test_a_milestone_import_keeps_a_skipped_person_on_an_update(): void
+    {
+        $this->texts = ['text.import_kept_heading' => 'From the import file', 'label.import_tag_editorId' => 'person to check'];
+        $calls = [];
+        $result = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')])->importValues(
+            [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']],
+            [['ID' => '60', 'Title' => 'Launch', 'Owner' => '', 'projectId' => 9, 'editorId' => '', Connector::SKIPPED => 'Owner', Connector::SKIPPED_FROM => ['Owner' => 'Zed Nobody']]],
+            'milestones'
+        );
+
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('editorId', $calls[0][1], 'the milestone keeps its person');
+        $this->assertSame('person to check', $calls[0][1]['tags']);
+        $this->assertStringContainsString('<p><strong>Owner:</strong> Zed Nobody</p>', $calls[0][1]['description']);
+        $this->assertCount(1, $result->skipped);
+    }
+
     public function test_a_skipped_milestone_is_listed_too(): void
     {
         $calls = [];
