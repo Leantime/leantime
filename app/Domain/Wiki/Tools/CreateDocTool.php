@@ -40,9 +40,9 @@ class CreateDocTool extends Tool
             'content' => $schema->string()
                 ->description('Doc content as HTML.'),
             'notebookId' => $schema->integer()
-                ->description('Notebook ID (see getDocs). Defaults to the project\'s first notebook.'),
+                ->description('Notebook ID. Defaults to the project\'s first notebook.'),
             'parentId' => $schema->integer()
-                ->description('Put the doc under this doc (see getDocs).'),
+                ->description('ID of the doc to put this one under.'),
             'draft' => $schema->boolean()
                 ->description('Keep it as a draft only you can see. Defaults to published (the project team can see it).'),
         ];

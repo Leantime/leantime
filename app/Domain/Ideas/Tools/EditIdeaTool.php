@@ -36,7 +36,7 @@ class EditIdeaTool extends Tool
     {
         return [
             'id' => $schema->integer()
-                ->description('Idea ID (see getIdeas).')
+                ->description('ID of the idea to change.')
                 ->required(),
             'title' => $schema->string()
                 ->description('New title.'),
