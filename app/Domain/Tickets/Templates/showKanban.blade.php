@@ -40,7 +40,8 @@
 
     @include('tickets::submodules.ticketBoardTabs')
 
-    <x-global::layout.content-box class="kanban-board-wrapper">
+    {{-- data-lt-board: column focus (click a column's name to highlight it in every swimlane) is remembered per board. --}}
+    <x-global::layout.content-box class="kanban-board-wrapper" :data-lt-board="'todos-'.(int) session('currentProject')">
 
         {{-- Board actions (New / Filter / Group By) moved into the nav bar
              (ticketBoardTabs) so there's no separate toolbar row here. --}}
@@ -78,7 +79,7 @@
             {{-- Ungrouped: the header and the column below it are one hover scope, so pointing at a
                  column shows that column's "+" only. --}}
             <div class="column" @if ($headerAdds) data-lt-add-scope="status-{{ $key }}" @endif>
-                <x-global::elements.board-column-header :count="0" :statusClass="$statusRow['class']">
+                <x-global::elements.board-column-header :count="0" :statusClass="$statusRow['class']" :column="(string) $key" focusable>
                     @if ($canEditColumns || $headerAdds)
                         <x-slot:actions>
                             {{-- Both float right, so the ⋮ (first) ends up rightmost and the "+" left of it. --}}
@@ -167,7 +168,7 @@
 
                             @foreach ($allKanbanColumns as $key => $statusRow)
                             <div class="column" data-lt-add-scope="{{ $isGroupByActive ? '' : 'status-'.$key }}">
-                                <div class="contentInner status_{{ $key }} {{ isset($emptyColumns[$key]) ? 'empty-column' : '' }}"
+                                <div class="contentInner status_{{ $key }} {{ isset($emptyColumns[$key]) ? 'empty-column' : '' }}" data-lt-column="{{ $key }}"
                                      data-empty-text="{{ isset($emptyColumns[$key]) ? 'Empty' : '' }}"
                                      aria-label="{{ isset($emptyColumns[$key]) ? __('label.empty_column') : sprintf(__('label.column_items'), $statusRow['name']) }}"
                                      role="list">
