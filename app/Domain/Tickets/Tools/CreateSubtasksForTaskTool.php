@@ -8,13 +8,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Create multiple subtasks for a parent task.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(true)]
 class CreateSubtasksForTaskTool extends Tool
 {
     public function __construct(
@@ -54,13 +58,11 @@ class CreateSubtasksForTaskTool extends Tool
     {
         return [
             'parentTaskId' => $schema->integer()
-                ->description('ID of the parent task.')
+                ->description('ID of the parent task. The subtasks go in its project, sprint and milestone.')
                 ->required(),
             'subtasks' => $schema->array()->items($schema->object())
-                ->description('Array of subtask objects. Each needs headline. Optional: description, status (id, name or type: new/inprogress/done; defaults to the project NEW status), userId, editFrom, editTo, dateToFinish (all ISO8601), priority (1=Critical to 5=Lowest), planHours, effort (1=XS to 13=XXL).')
+                ->description('Array of subtask objects. Each needs headline. Optional: description, status (id, name or type: new/inprogress/done; defaults to the project NEW status), editorId (assignee on the project team; defaults to you), editFrom, editTo, dateToFinish (all ISO8601), priority (1=Critical to 5=Lowest), planHours, effort (1=XS to 13=XXL).')
                 ->required(),
-            'projectId' => $schema->integer()
-                ->description('Project ID (defaults to parent task\'s project).'),
         ];
     }
 
@@ -73,57 +75,29 @@ class CreateSubtasksForTaskTool extends Tool
 
         $parentTaskId = (int) ($arguments['parentTaskId'] ?? 0);
         $subtasks = ($arguments['subtasks'] ?? []);
-        $projectId = ($arguments['projectId'] ?? null);
-
-        $parentTask = $this->ticketsService->getTicket($parentTaskId);
-        if (! $parentTask) {
-            return Response::error("Parent task with ID {$parentTaskId} not found.");
-        }
-
-        if ($projectId === null) {
-            $projectId = $parentTask->projectId;
-        }
 
         $results = [];
         $successCount = 0;
         $failureCount = 0;
 
         foreach ($subtasks as $subtaskData) {
-            $params = [
-                'headline' => $subtaskData['headline'] ?? '',
-                'description' => $subtaskData['description'] ?? '',
-                'projectId' => $projectId,
-                'editorId' => null,
-                'userId' => $subtaskData['userId'] ?? session('userdata.id'),
-                'dateToFinish' => $subtaskData['dateToFinish'] ?? null,
-                'status' => $subtaskData['status'] ?? null,
-                'sprint' => null,
-                'editFrom' => $subtaskData['editFrom'] ?? null,
-                'editTo' => $subtaskData['editTo'] ?? null,
-                'milestone' => null,
-                'type' => 'subtask',
-                'dependingTicketId' => $parentTaskId,
-                'storypoints' => $subtaskData['effort'] ?? 2,
-                'priority' => $subtaskData['priority'] ?? 3,
-                'planHours' => $subtaskData['planHours'] ?? 1,
-            ];
+            $headline = (string) ($subtaskData['headline'] ?? 'Unknown');
 
             try {
-                $params['origin'] = 'mcp';
-                $result = $this->ticketsService->quickAddTicket($params);
+                $result = $this->ticketsService->addSubtask($parentTaskId, SubtaskValues::from((array) $subtaskData));
             } catch (LeantimeExceptionInterface $e) {
                 $failureCount++;
-                $results[] = ['headline' => $subtaskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => ToolErrorMessage::for($e)];
+                $results[] = ['headline' => $headline, 'status' => 'error', 'message' => ToolErrorMessage::for($e)];
 
                 continue;
             }
 
-            if ($result && ! is_array($result)) {
-                $successCount++;
-                $results[] = ['headline' => $subtaskData['headline'], 'status' => 'success', 'id' => $result];
-            } else {
+            if ($result === false) {
                 $failureCount++;
-                $results[] = ['headline' => $subtaskData['headline'] ?? 'Unknown', 'status' => 'error', 'message' => 'Failed to create subtask'];
+                $results[] = ['headline' => $headline, 'status' => 'error', 'message' => 'The parent task could not be found, or the subtask could not be saved.'];
+            } else {
+                $successCount++;
+                $results[] = ['headline' => $headline, 'status' => 'success', 'id' => $result];
             }
         }
 
