@@ -8,13 +8,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Break down a task into multiple subtasks and schedule them.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(true)]
 class BreakdownTaskTool extends Tool
 {
     public function __construct(

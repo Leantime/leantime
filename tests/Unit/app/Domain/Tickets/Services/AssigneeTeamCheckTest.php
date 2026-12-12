@@ -306,6 +306,55 @@ class AssigneeTeamCheckTest extends TestCase
     }
 
     /**
+     * addSubtask() is the one way subtasks are created (form, dashboard, app via upsertSubtask(),
+     * JSON-RPC, MCP). The subtask goes in its parent's project, is assigned to the caller unless
+     * someone on the team is named, and starts in the project's NEW status.
+     */
+    public function test_add_subtask_uses_the_parent_and_checks_the_assignee(): void
+    {
+        $service = $this->buildService();
+
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Buy paint']));
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Tape the walls', 'editorId' => 2, 'storypoints' => 3]));
+        $this->assertSame(77, $service->addSubtask(5, ['headline' => 'Someone, later', 'editorId' => 0]));
+
+        $this->assertSame([7, 7, 7], array_column($this->adds, 'projectId'));
+        $this->assertSame([5, 5, 5], array_column($this->adds, 'dependingTicketId'));
+        $this->assertSame(['subtask', 'subtask', 'subtask'], array_column($this->adds, 'type'));
+        $this->assertSame([1, 2, 0], array_column($this->adds, 'editorId'), 'left out: the caller; 0: nobody');
+        $this->assertSame([3, 3, 3], array_column($this->adds, 'status'));
+        $this->assertSame(3, $this->adds[1]['storypoints']);
+
+        try {
+            $service->addSubtask(5, ['headline' => 'Paint', 'editorId' => 64]);
+            $this->fail('Expected the assignment to be refused.');
+        } catch (AssigneeCannotSeeProjectException $e) {
+            $this->assertSame(64, $e->userId);
+        }
+        $this->assertCount(3, $this->adds);
+
+        // The form, dashboard and app keep getting true/false from upsertSubtask().
+        $this->assertTrue($service->upsertSubtask(['headline' => 'Second coat', 'subtaskId' => 'new'], 5));
+        $this->assertFalse($service->upsertSubtask(['headline' => ' ', 'subtaskId' => 'new'], 5));
+        $this->assertCount(4, $this->adds);
+    }
+
+    public function test_add_subtask_refuses_a_missing_headline_and_malformed_assignee_ids(): void
+    {
+        $service = $this->buildService();
+
+        foreach ([['editorId' => 1], ['headline' => ''], ['headline' => 'Paint', 'editorId' => 1.5], ['headline' => 'Paint', 'editorId' => true], ['headline' => 'Paint', 'editorId' => '01']] as $values) {
+            try {
+                $service->addSubtask(5, $values);
+                $this->fail('Expected '.json_encode($values).' to be refused.');
+            } catch (ValidationException) {
+            }
+        }
+
+        $this->assertSame([], $this->adds);
+    }
+
+    /**
      * Plain text from JSON-RPC or MCP keeps its line breaks once stored as HTML; editor HTML is
      * stored as it came.
      */
@@ -322,6 +371,10 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertSame('<p>Already <b>HTML</b></p>', $this->adds[1]['description']);
         $this->assertSame('<p>Line one<br>Line two</p>', $this->patches[0]['description']);
         $this->assertSame('<p>Upper<br>case</p>', $this->patches[1]['description']);
+
+        // Subtasks go through addSubtask(), which converts plain text the same way.
+        $service->addSubtask(5, ['headline' => 'Subtask from the meeting', 'description' => "Step one\nStep two"]);
+        $this->assertSame('<p>Step one<br>Step two</p>', $this->adds[2]['description']);
     }
 
     public function test_quick_add_refuses_an_outside_assignee_and_defaults_to_the_caller(): void
