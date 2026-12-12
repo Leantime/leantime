@@ -345,8 +345,9 @@
     text-decoration: none;
 }
 
+/* Links turn to the text colour on hover, without an underline (text-styles.css, #3946). */
 .lt-coming-up-link:hover .lt-coming-up-title {
-    text-decoration: underline;
+    color: var(--primary-font-color);
 }
 
 .lt-coming-up-title {

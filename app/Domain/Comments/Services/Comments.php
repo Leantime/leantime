@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Comments\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
@@ -9,6 +10,7 @@ use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Events\CommentAdded;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
@@ -23,6 +25,9 @@ use Leantime\Domain\Wiki\Services\Wiki as WikiService;
  */
 class Comments extends BaseService
 {
+    /** Most options a decision can list. */
+    private const MAX_DECISION_OPTIONS = 10;
+
     private CommentRepository $commentRepository;
 
     private ProjectService $projectService;
@@ -118,7 +123,8 @@ class Comments extends BaseService
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (or an alias).
      * @param  int  $entityId  The entity id.
      * @param  int  $commentOrder  Sort order flag passed to the repository.
-     * @param  int  $parent  Parent comment id (0 = top level).
+     * @param  int  $parent  Parent comment id: 0 = top-level comments only, -1 = every comment
+     *                       including replies (each row's commentParent says which comment it answers).
      * @param  bool  $strict  Reject modules other than ticket, project, article, idea and {type}canvasitem
      *                        (API/MCP callers); web callers also read client and plugin modules.
      * @return false|array The comments.
@@ -258,16 +264,17 @@ class Comments extends BaseService
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (aliases such as "tickets" are accepted).
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  Ignored; kept for backwards compatibility of the RPC signature.
-     * @return bool True when the comment was stored; false when the comment text is empty or the write fails.
+     * @return int|false The new comment's id; false when the comment text is empty or the write fails.
      *
      * @throws BindingResolutionException
-     * @throws ValidationException When the module is unknown or the entity id is invalid.
+     * @throws ValidationException When the module is unknown, the entity id is invalid, or the comment
+     *                             being answered (father/parentId) isn't a comment on the same entity.
      * @throws NotFoundException When the entity does not exist or is not accessible.
      *
      * @api
      */
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
-    public function addComment($values, $module, $entityId, $entity = null): bool
+    public function addComment($values, $module, $entityId, $entity = null): int|false
     {
         $module = $this->normalizeCommentModule($module);
 
@@ -292,6 +299,207 @@ class Comments extends BaseService
     }
 
     /**
+     * Record a decision made in a chat as one comment, marked as a decision: the question, every
+     * option that was on the table, the one picked and why. The decision is made in the chat, not
+     * here; this keeps the record next to the work.
+     *
+     * @param  string  $module  ticket (to-dos and milestones) or project.
+     * @param  int  $entityId  The to-do, milestone or project id.
+     * @param  string  $question  What had to be decided.
+     * @param  array<int, mixed>  $options  The options, as text (each may say what it would mean). 1 to 10.
+     * @param  string  $chosen  The option picked, in its words or the person's own.
+     * @param  string  $reason  Why it was picked (optional).
+     * @return bool True when the decision was recorded.
+     *
+     * @throws ValidationException When the module isn't ticket or project, or a field is empty.
+     * @throws NotFoundException When the entity does not exist or is not accessible.
+     *
+     * @api
+     */
+    #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
+    public function logDecision(string $module, int $entityId, string $question, array $options, string $chosen, string $reason = ''): bool
+    {
+        $module = $this->recordModule($module);
+        $question = trim($question);
+        $chosen = trim($chosen);
+        $options = array_values(array_filter(array_map(fn ($option) => is_string($option) ? trim($option) : '', $options), fn (string $option) => $option !== ''));
+
+        $missing = match (true) {
+            $question === '' => ['question', 'Give the question that was decided.'],
+            $options === [] || count($options) > self::MAX_DECISION_OPTIONS => ['options', 'Give the options that were on the table (1 to '.self::MAX_DECISION_OPTIONS.').'],
+            $chosen === '' => ['chosen', 'Give the option that was picked.'],
+            default => null,
+        };
+        if ($missing !== null) {
+            throw new ValidationException([$missing[0] => [$missing[1]]], $missing[1]);
+        }
+
+        $items = implode('', array_map(fn (string $option) => '<li>'.e($option).'</li>', $options));
+        $text = '<p><strong>'.e($this->language->__('label.decision_question')).'</strong> '.e($question).'</p>'
+            .'<p><strong>'.e($this->language->__('label.decision_options')).'</strong></p><ul>'.$items.'</ul>'
+            .'<p><strong>'.e($this->language->__('label.decision_chosen')).'</strong> '.e($chosen).'</p>'
+            .(trim($reason) !== '' ? '<p><strong>'.e($this->language->__('label.decision_reason')).'</strong> '.e(trim($reason)).'</p>' : '');
+
+        return $this->addComment(['text' => $text, 'status' => CommentKind::Decision->value], $module, $entityId);
+    }
+
+    /**
+     * Record finished work as one comment, marked as a summary: what changed and where, and how
+     * long it took.
+     *
+     * @param  string  $module  ticket (to-dos and milestones) or project.
+     * @param  int  $entityId  The to-do, milestone or project id.
+     * @param  string  $summary  What was done, where the result is.
+     * @param  int|null  $minutes  How long the work took, in minutes (optional).
+     * @return bool True when the summary was recorded.
+     *
+     * @throws ValidationException When the module isn't ticket or project, the summary is empty or the minutes are negative.
+     * @throws NotFoundException When the entity does not exist or is not accessible.
+     *
+     * @api
+     */
+    #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
+    public function logWorkSummary(string $module, int $entityId, string $summary, ?int $minutes = null): bool
+    {
+        $module = $this->recordModule($module);
+        $summary = trim($summary);
+        if ($summary === '') {
+            throw new ValidationException(['summary' => ['Give a summary of the work.']], 'Give a summary of the work.');
+        }
+        if ($minutes !== null && $minutes < 0) {
+            throw new ValidationException(['minutes' => ['Minutes can\'t be negative.']], 'Minutes can\'t be negative.');
+        }
+
+        $text = '<p>'.nl2br(e($summary)).'</p>'
+            .($minutes !== null ? '<p>'.e(sprintf($this->language->__('label.work_summary_minutes'), $minutes)).'</p>' : '');
+
+        return $this->addComment(['text' => $text, 'status' => CommentKind::Summary->value], $module, $entityId);
+    }
+
+    /**
+     * A project's decision log: its decision comments, newest first, each with what it is on
+     * (the project, or a to-do or milestone and its headline) and a link to it.
+     *
+     * @param  int  $projectId  The project id.
+     * @param  string|null  $from  Only decisions at or after this time (ISO 8601 or the user's format). A
+     *                             date without a time starts at the beginning of that day.
+     * @param  string|null  $until  Only decisions at or before this time. A date without a time runs to the
+     *                              end of that day.
+     * @param  int  $limit  Maximum decisions (1-200, default 50).
+     * @return array<int, array{id: int, date: string, author: string, module: string, entityId: int, entityHeadline: string, link: string, text: string}>
+     *                                                                                                                                                     date is ISO 8601 in the caller's timezone.
+     *
+     * @throws ValidationException When a date can't be read.
+     * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not view the project's comments.
+     *
+     * @api
+     */
+    #[RequiresPermission(CommentsPermissions::VIEW, projectIdParam: 'projectId')]
+    public function getDecisionLog(int $projectId, ?string $from = null, ?string $until = null, int $limit = 50): array
+    {
+        // MCP tools call services directly, so authorize in-body as well.
+        $this->authorize(CommentsPermissions::VIEW, $projectId);
+
+        $rows = $this->commentRepository->getRecordComments(
+            $projectId,
+            [CommentKind::Decision->value],
+            $this->decisionLogDate($from, 'from'),
+            $this->decisionLogDate($until, 'until'),
+            max(1, min(200, $limit)),
+        );
+
+        return array_map(fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'date' => self::userDate((string) $row['date']),
+            'author' => trim(($row['firstname'] ?? '').' '.($row['lastname'] ?? '')),
+            'module' => (string) $row['module'],
+            'entityId' => (int) $row['moduleId'],
+            'entityHeadline' => (string) ($row['entityHeadline'] ?? ''),
+            // To-dos and milestones open as a dialog over the app, so their link is the app's hash
+            // deep link; milestones have their own dialog.
+            'link' => match (true) {
+                $row['module'] !== 'ticket' => BASE_URL.'/projects/showProject/'.(int) $row['moduleId'],
+                ($row['entityType'] ?? '') === 'milestone' => BASE_URL.'/#/tickets/editMilestone/'.(int) $row['moduleId'],
+                default => BASE_URL.'/#/tickets/showTicket/'.(int) $row['moduleId'],
+            },
+            'text' => self::recordText((string) $row['text']),
+        ], $rows);
+    }
+
+    /**
+     * The modules a decision or summary can be recorded on.
+     *
+     * @throws ValidationException For any other module.
+     */
+    private function recordModule(string $module): string
+    {
+        $module = $this->normalizeCommentModule($module);
+        if ($module !== 'ticket' && $module !== 'project') {
+            $message = 'Decisions and summaries are recorded on a to-do, a milestone or a project (module ticket or project).';
+
+            throw new ValidationException(['module' => [$message]], $message);
+        }
+
+        return $module;
+    }
+
+    /**
+     * A decision log date filter as a UTC database datetime, or null.
+     *
+     * @throws ValidationException When the date can't be read.
+     */
+    private function decisionLogDate(?string $value, string $field): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            // A date without a time covers the whole day in the person's timezone; a given time is kept.
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value)) === 1) {
+                $day = CarbonImmutable::createFromFormat('!Y-m-d', trim($value), dtHelper()->userNow()->getTimezone());
+                // createFromFormat() rolls impossible dates over (2026-02-30 becomes March 2).
+                if ($day === null || $day->format('Y-m-d') !== trim($value)) {
+                    throw new \InvalidArgumentException('Not a calendar date.');
+                }
+
+                return ($field === 'until' ? $day->endOfDay() : $day->startOfDay())->setTimezone('UTC')->format('Y-m-d H:i:s');
+            }
+
+            // In the person's date format (12/01/2026) a plain date covers the whole day too; a value
+            // with a time falls through to the standard formats and keeps its time.
+            return dtHelper()->parseUserDateTime($value, $field === 'until' ? 'end' : 'start')->formatDateTimeForDb();
+        } catch (\Throwable) {
+            $message = "{$field} must be a date, for example 2026-12-01.";
+
+            throw new ValidationException([$field => [$message]], $message);
+        }
+    }
+
+    /**
+     * A stored comment date (UTC) as ISO 8601 in the person's timezone, as the other API readers
+     * return dates.
+     */
+    private static function userDate(string $dbDate): string
+    {
+        try {
+            return dtHelper()->parseDbDateTime($dbDate)->setToUserTimezone()->toIso8601String();
+        } catch (\Throwable) {
+            return $dbDate;
+        }
+    }
+
+    /**
+     * A recorded comment as plain text, one line per paragraph or list item.
+     */
+    private static function recordText(string $html): string
+    {
+        $text = preg_replace(['#<li[^>]*>#i', '#</(p|li|ul)>|<br\s*/?>#i'], ["\n- ", "\n"], $html) ?? $html;
+
+        return trim(preg_replace("/\n{2,}/", "\n", html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5)) ?? '');
+    }
+
+    /**
      * Add a comment to an entity the calling controller has already loaded and authorized.
      *
      * Internal only (no @api, so not reachable over JSON-RPC): web controllers use it for modules
@@ -304,11 +512,11 @@ class Comments extends BaseService
      * @param  string  $module  The comment module.
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  The entity the controller loaded.
-     * @return bool True when the comment was stored.
+     * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws BindingResolutionException
      */
-    public function addCommentToLoadedEntity(array $values, string $module, int $entityId, mixed $entity): bool
+    public function addCommentToLoadedEntity(array $values, string $module, int $entityId, mixed $entity): int|false
     {
         $module = (string) $this->normalizeCommentModule($module);
 
@@ -330,11 +538,12 @@ class Comments extends BaseService
      * @param  string  $module  The (normalized) comment module.
      * @param  int  $entityId  The entity id.
      * @param  mixed  $entity  The trusted, loaded entity.
-     * @return bool True when the comment was stored.
+     * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws BindingResolutionException
+     * @throws ValidationException When the comment being answered isn't a comment on the same entity.
      */
-    private function storeComment(array $values, string $module, int $entityId, mixed $entity): bool
+    private function storeComment(array $values, string $module, int $entityId, mixed $entity): int|false
     {
         // Commenting is a commenter+ capability. Resolve the host entity's project so the
         // check is scoped to it (ticket -> projectId; project -> its own id), then authorize.
@@ -357,6 +566,8 @@ class Comments extends BaseService
         if (! isset($values['father'])) {
             $values['father'] = $values['parentId'] ?? 0;
         }
+
+        $values['father'] = $this->replyParent($values['father'], $module, $entityId);
 
         if (isset($values['text']) && $values['text'] != '' && isset($entity)) {
             $mapper = [
@@ -390,9 +601,10 @@ class Comments extends BaseService
                     hasMention: str_contains((string) $values['text'], 'data-tagged-user-id'),
                 );
 
-                // A project comment with a status is a project status update.
+                // A project comment with a status is a project status update, unless it records
+                // a decision or a summary (CommentKind).
                 $postedStatus = (string) ($values['status'] ?? '');
-                if ($module === 'project' && $postedStatus !== '') {
+                if ($module === 'project' && $postedStatus !== '' && CommentKind::tryFrom($postedStatus) === null) {
                     ProjectStatusUpdatePosted::dispatch(projectId: $entityId, commentId: (int) $comment, status: $postedStatus);
                 }
 
@@ -445,11 +657,56 @@ class Comments extends BaseService
 
                 $this->projectService->notifyProjectUsers($notification);
 
-                return true;
+                return (int) $comment;
             }
         }
 
         return false;
+    }
+
+    /**
+     * The comment a reply attaches to. Threads are one level deep, as in the web app: answering a
+     * reply attaches to the comment that reply answers. The comment answered must be on the same
+     * entity, so a reply can't land in another to-do's thread.
+     *
+     * @param  mixed  $father  The requested parent comment id; 0 or empty for a new thread.
+     * @param  string  $module  The (normalized) comment module.
+     * @param  int  $entityId  The entity the new comment is on.
+     * @return int The parent comment id, or 0 for a new thread.
+     *
+     * @throws ValidationException When the parent isn't a comment on the same entity.
+     */
+    private function replyParent(mixed $father, string $module, int $entityId): int
+    {
+        if ($father === null || $father === '' || $father === 0 || $father === '0') {
+            return 0;
+        }
+
+        // Whole numbers only: 40.9 or "40.9" must not attach the reply to comment #40.
+        $parentId = is_bool($father) ? 0 : (int) filter_var($father, FILTER_VALIDATE_INT, ['options' => ['default' => 0]]);
+        $parent = $parentId > 0 ? $this->commentRepository->getComment($parentId) : false;
+        if (! $parent || (string) $parent['module'] !== $module || (int) $parent['moduleId'] !== $entityId) {
+            $which = $parentId > 0 ? "Comment #{$parentId}" : 'The comment to answer';
+            $message = "{$which} isn't a comment on this {$module}, so the reply can't be added to its thread. Use getComments to find the comment to answer.";
+
+            throw new ValidationException(['father' => [$message]], $message);
+        }
+
+        $rootId = (int) $parent['commentParent'];
+        if ($rootId <= 0) {
+            return $parentId;
+        }
+
+        // Older writes accepted any parent id, so check the thread's first comment too: it must be a
+        // top-level comment on the same entity, or the reply would show up in another entity's thread.
+        $root = $this->commentRepository->getComment($rootId);
+        if (! $root || (int) $root['commentParent'] > 0 || (string) $root['module'] !== $module || (int) $root['moduleId'] !== $entityId) {
+            $message = "Comment #{$parentId} belongs to a thread that isn't on this {$module}, so the reply can't be added to it. Add a new comment instead.";
+
+            throw new ValidationException(['father' => [$message]], $message);
+        }
+
+        return $rootId;
     }
 
     /**
