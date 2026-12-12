@@ -15,6 +15,10 @@
       card     bool    Bordered card look instead of a plain section.
       onPage   bool    The section sits on the page background (outside the content box, e.g. the
                        Project Hub): the summary uses the page-title colour so it stays readable.
+      size     string  'md' (default): a section title, 16 / bold. 'sm': a group inside a narrow
+                       panel or sidebar (groups of a list, a column's sections): 14 / semibold,
+                       32px rows instead of 40, with or without actions. Same chevron, count
+                       and actions.
 
     Slots:
       default  The content.
@@ -33,6 +37,7 @@
     'id' => null,
     'card' => false,
     'onPage' => false,
+    'size' => 'md',
 ])
 
 @php
@@ -54,7 +59,7 @@
     $hasSubtitle = trim((string) $subtitle) !== '';
 @endphp
 
-<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage]) }}>
+<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm']) }}>
     {{-- Before <details> so focus reaches the actions before the body; CSS places them on the summary row. --}}
     @isset($actions)
         <div class="lt-accordion-actions">{{ $actions }}</div>
