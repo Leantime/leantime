@@ -664,7 +664,8 @@ writing code in an area, not only before review.
   `botLogins: ["copilot-pull-request-reviewer"]`; `gh pr edit --add-reviewer` does not work for
   Copilot). If round 2 is not clean, fix and request round 3. After round 3, fix only real defects
   this PR introduced, answer every thread, and hand the PR to Marcel; never request a fourth.
-  Don't request a review for a push that only answers threads or adds tests. A review that says
+  Replying to threads needs no review, but every push does: the gate needs Copilot's latest review
+  on the head commit. So push fixes and their tests together in one batch. A review that says
   Copilot could not complete it (billing) or couldn't run its full review (timeout banner) is not
   a round: request it again.
 - **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`).
