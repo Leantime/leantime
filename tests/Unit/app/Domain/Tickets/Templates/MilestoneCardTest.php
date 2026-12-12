@@ -63,6 +63,14 @@ class MilestoneCardTest extends TestCase
         $this->assertStringContainsString('<p>its to-dos</p>', $html);
     }
 
+    public function test_the_percent_is_a_whole_number(): void
+    {
+        $this->assertStringContainsString('0% Complete', $this->render('<x-tickets::milestone-progress :percentDone="0" />'));
+        $this->assertStringNotContainsString('0.00%', $this->render('<x-tickets::milestone-progress :percentDone="0" />'));
+        $this->assertStringContainsString('33% Complete', $this->render('<x-tickets::milestone-progress :percentDone="33.333" />'));
+        $this->assertStringContainsString('67% Complete', $this->render('<x-tickets::milestone-progress :percentDone="66.7" />'));
+    }
+
     public function test_a_card_with_href_links_the_name(): void
     {
         $html = $this->render('<x-tickets::milestone-card title="Launch" href="/tickets/showKanban?milestone=7" :percentDone="40" color="1b75bb" />');
