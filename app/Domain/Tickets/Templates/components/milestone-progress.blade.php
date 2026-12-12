@@ -15,7 +15,8 @@
 ])
 
 @php
-    $percentLabel = sprintf(__('text.percent_complete'), format($percentDone)->decimal());
+    // Whole percents, like feedback.progress: "33% Complete", not "33.33%" or "0.00%".
+    $percentLabel = sprintf(__('text.percent_complete'), (int) round((float) $percentDone));
     $hex = is_string($color) ? ltrim($color, '#') : '';
     $barColor = preg_match('/^(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $hex) ? '#'.$hex : null;
 @endphp
