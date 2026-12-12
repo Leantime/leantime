@@ -2117,6 +2117,36 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey(Connector::STORED_PROJECT, $connector->reviewedValues()[0]);
     }
 
+    public function test_an_update_without_a_project_is_checked_and_put_in_a_sprint_in_the_project_it_is_in(): void
+    {
+        session(['userdata.id' => 5]);
+        $this->sprints([5 => 'Sprint 1']);
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId !== 2,
+            'getProjectName' => fn ($id) => 'Website',
+        ], ['getUserByEmail' => fn ($email) => ['id' => $email === 'ben@example.com' ? 2 : 7]], [], [], [
+            // The to-do is assigned to someone else now.
+            'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+        ]);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'Sprint', 'leantimeField' => 'sprint'],
+        ];
+
+        // Ben isn't on the team of the to-do's project: said on the check step, not at import.
+        $flags = $connector->parseValues($fields, [['ID' => '12', 'Title' => 'A', 'Assignee' => 'ben@example.com', 'Sprint' => 'Sprint 1']], 'tickets');
+        $this->assertStringContainsString('notification.import_row_assignee_not_on_team|2|ben@example.com|Website', implode("\n", $flags));
+
+        // Someone on the team: the to-do goes into its project's sprint.
+        $this->assertSame([], $connector->parseValues($fields, [['ID' => '12', 'Title' => 'A', 'Assignee' => 'ada@example.com', 'Sprint' => 'Sprint 1']], 'tickets'));
+        $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
+        $this->assertSame(5, $calls[0][1]['sprint'] ?? null);
+        $this->assertArrayNotHasKey('projectId', $calls[0][1]);
+    }
+
     public function test_a_skipped_value_on_an_update_without_a_project_counts_in_the_project_it_is_in(): void
     {
         $calls = [];

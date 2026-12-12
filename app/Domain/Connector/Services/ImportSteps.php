@@ -470,7 +470,8 @@ class ImportSteps
     {
         $projects = [];
         foreach ($rows as $row) {
-            $projectId = (int) ($row['projectId'] ?? 0);
+            // An update that names no project counts in the project its to-do is in.
+            $projectId = (int) ($row['projectId'] ?? $row[Connector::STORED_PROJECT] ?? 0);
             if ($projectId > 0 && ! isset($projects[$projectId])) {
                 $project = $this->projectService->getProject($projectId);
                 $projects[$projectId] = is_array($project) ? (string) $project['name'] : (string) $projectId;

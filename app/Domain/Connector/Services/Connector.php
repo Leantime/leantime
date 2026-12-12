@@ -709,7 +709,7 @@ class Connector
         $onTeam = [];
         foreach ($values as $index => $teamRow) {
             $editorId = (int) ($teamRow['editorId'] ?? 0);
-            $projectId = (int) ($teamRow['projectId'] ?? 0);
+            $projectId = $this->projectOf($teamRow);
             if ($editorId <= 0 || $projectId <= 0) {
                 continue;
             }
@@ -732,7 +732,8 @@ class Connector
                 'notification.import_row_assignee_not_on_team',
                 $this->rowNumber($index),
                 $matchingSourceField !== '' ? (string) ($teamRow[$matchingSourceField] ?? $editorId) : (string) $editorId,
-                $this->projectNames[$projectId] ?? (string) $projectId
+                // A project the row doesn't name (an update's own project) is read by its name here.
+                $this->projectNames[$projectId] ??= (string) ($this->projectService->getProjectName($projectId) ?: $projectId)
             );
         }
 
@@ -802,7 +803,7 @@ class Connector
                 $name = $cell !== '' ? $cell : $name;
             }
             // A project the import creates (below 0) has no sprints yet: all of its sprints are new.
-            $projectId = (int) ($row['projectId'] ?? 0);
+            $projectId = $this->projectOf($row);
             if ($name === '' || $projectId === 0) {
                 continue;
             }
@@ -895,7 +896,7 @@ class Connector
         $span = [];
         foreach ($rows as $row) {
             $name = (string) ($row[self::NEW_SPRINT] ?? $this->lastSprintName($fields, $row));
-            $projectId = (int) ($row['projectId'] ?? 0);
+            $projectId = $this->projectOf($row);
             if ($name === '' || $projectId === 0) {
                 continue;
             }
@@ -1313,8 +1314,8 @@ class Connector
             unset($ticket['sprint']);
             if (isset($row[self::SPRINT_ID])) {
                 $ticket['sprint'] = (int) $row[self::SPRINT_ID];
-            } elseif (isset($row[self::NEW_SPRINT]) && isset($sprintIds[(int) ($row['projectId'] ?? 0)][mb_strtolower((string) $row[self::NEW_SPRINT])])) {
-                $ticket['sprint'] = $sprintIds[(int) $row['projectId']][mb_strtolower((string) $row[self::NEW_SPRINT])];
+            } elseif (isset($row[self::NEW_SPRINT]) && isset($sprintIds[$this->projectOf($row)][mb_strtolower((string) $row[self::NEW_SPRINT])])) {
+                $ticket['sprint'] = $sprintIds[$this->projectOf($row)][mb_strtolower((string) $row[self::NEW_SPRINT])];
             }
             $milestoneId = isset($row[self::MILESTONE_KEY]) ? ($idsByKey[(string) $row[self::MILESTONE_KEY]] ?? null) : ($row[self::MILESTONE_ID] ?? null);
             if ($milestoneId !== null) {
@@ -1425,7 +1426,7 @@ class Connector
         $wanted = [];
         foreach ($rows as $row) {
             $name = trim((string) ($row[self::NEW_SPRINT] ?? ''));
-            $projectId = (int) ($row['projectId'] ?? 0);
+            $projectId = $this->projectOf($row);
             if ($name !== '' && $projectId > 0) {
                 $wanted[$projectId][mb_strtolower($name)] ??= $name;
             }
@@ -2555,6 +2556,17 @@ class Connector
         }
 
         return $flags;
+    }
+
+    /**
+     * The project a row's to-do is in after the import: the one the row names, else, for an
+     * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function projectOf(array $row): int
+    {
+        return (int) ($row['projectId'] ?? $row[self::STORED_PROJECT] ?? 0);
     }
 
     /**

@@ -118,7 +118,7 @@ class ImportPreview
             // Sprint names belong to a project: "Sprint 1" in two projects is two sprints.
             $sprint = (string) ($row['reviewed'][Connector::NEW_SPRINT] ?? '');
             if ($sprint !== '') {
-                $sprintTodos[(int) ($row['reviewed']['projectId'] ?? 0).':'.mb_strtolower($sprint)][] = $row['title'];
+                $sprintTodos[(int) ($row['reviewed']['projectId'] ?? $row['reviewed'][Connector::STORED_PROJECT] ?? 0).':'.mb_strtolower($sprint)][] = $row['title'];
             }
         }
 
