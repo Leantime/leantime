@@ -441,8 +441,9 @@ body .maincontent .priority-text-5 a:link {
     cursor: pointer;
 }
 
-/* The whole header takes the click (core/boardFocus.js), so it shows the pointer too. */
-.board-column-header:has(> .lt-column-focus) {
+/* The whole header takes the click (core/boardFocus.js), so it shows the pointer too.
+   data-lt-column is only on a header that can be focused (elements.board-column-header). */
+.board-column-header[data-lt-column] {
     cursor: pointer;
 }
 

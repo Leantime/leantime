@@ -107,6 +107,9 @@
     }
 
     var CONTROLS = 'a, button, input, select, textarea, label, li, [role="button"], [role="menu"], .dropdown, .dropdown-menu, .ticketBox, form';
+    // In a header: the same controls, except the column's own focus toggle. Without li, form and
+    // .ticketBox, which can wrap a whole board rather than sit in a header.
+    var HEADER_CONTROLS = 'a, button, input, select, textarea, label, [role="button"]:not(.lt-column-focus), [role="menu"], .dropdown, .dropdown-menu';
 
     function toggle(target) {
         var header = target.closest('[data-lt-column]');
@@ -126,8 +129,9 @@
         if (!e.target.closest) {
             return;
         }
-        // A link, button or field (in the title too) keeps its own click.
-        if (e.target.closest('a, button, input, select, textarea, .dropdown, .dropdown-menu, [role="menu"]')) {
+        // A link, button, field or other control (in the title too) keeps its own click; the
+        // title's own toggle (.lt-column-focus, role=button) is the one control that doesn't.
+        if (e.target.closest(HEADER_CONTROLS)) {
             return;
         }
         var target = e.target.closest('.lt-column-focus');
