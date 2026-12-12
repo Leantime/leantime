@@ -10,6 +10,10 @@
  *           .lt-add-toggle--inline hides itself while its panel is open; --icon stays, pressed.
  *   panel   [data-lt-add-panel]#id, `hidden` while closed.
  *   focus   the panel's [data-lt-add-focus], else its first text field.
+ *   opener  [data-lt-add-open=panel id]: something that only opens a panel, e.g. a menu item
+ *           ("Add subtask" in a to-do's ⋮). Its click doesn't count as a click outside.
+ *   close   [data-lt-add-close] inside a panel (its Cancel): closes and clears the panel, focus
+ *           back on its toggle. No inline onclick needed.
  *
  * Hover scopes: a reveal="hover" toggle shows while you point at its [data-lt-add-scope] area. Areas
  * with the same non-empty value count as one (a kanban column's header and its body are separate
@@ -129,7 +133,9 @@ leantime.addToggle = (function () {
 
     document.addEventListener('click', function (e) {
         var toggle = e.target.closest && e.target.closest('[data-lt-add-toggle]');
-        var ownPanel = toggle ? document.getElementById(toggle.getAttribute('aria-controls')) : null;
+        var opener = !toggle && e.target.closest ? e.target.closest('[data-lt-add-open]') : null;
+        var ownPanel = toggle ? document.getElementById(toggle.getAttribute('aria-controls'))
+            : (opener ? document.getElementById(opener.getAttribute('data-lt-add-open')) : null);
 
         // A click outside an open panel (including on another panel's toggle) closes it when
         // nothing was typed. (What happens to typed text is the page's call: the kanban saves it.)
@@ -139,11 +145,22 @@ leantime.addToggle = (function () {
             }
         });
 
+        var closer = e.target.closest ? e.target.closest('[data-lt-add-close]') : null;
+        var closerPanel = closer ? closer.closest('[data-lt-add-panel]') : null;
+        if (closerPanel) {
+            e.preventDefault();
+            close(closerPanel, { returnFocus: true, clear: true });
+            return;
+        }
+
         if (toggle) {
             e.preventDefault();
             if (ownPanel) {
                 set(ownPanel, ownPanel.hidden, { returnFocus: true });
             }
+        } else if (opener && ownPanel) {
+            e.preventDefault();
+            set(ownPanel, true);
         }
     });
 
