@@ -48,6 +48,11 @@ class Queue
         $summaryJson = $summary === null ? null : json_encode($summary, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $recipients = array_unique($recipients);
+        // zp_queue.subject holds 255 characters: a longer one (a long project or person name)
+        // would fail the insert and the email would be lost, so it's shortened instead.
+        if (mb_strlen($subject) > 255) {
+            $subject = mb_substr($subject, 0, 254).'…';
+        }
 
         foreach ($recipients as $recipient) {
             $thedate = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');

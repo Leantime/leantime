@@ -195,6 +195,7 @@ class AssignmentNotifierTest extends TestCase
         $this->notifier(false)->notifyBatch(2, 5, [42, 43], 'Sam', 'Website');
 
         $this->assertSame("Sam added you to 2 imported to-dos in Website. You're not on the Website team yet. Ask Sam to add you so you get its updates.", $this->inbox[0]['message']);
+        $this->assertSame('Sam added you to 2 imported to-dos in Website.', $this->emails[0]['subject'], 'the subject says what happened; the way onto the team is in the text');
     }
 
     public function test_a_batch_notice_goes_to_no_one_who_cant_open_the_project_or_assigned_themselves(): void

@@ -196,6 +196,8 @@ class AssignmentNotifier
 
         $prefix = $imported ? 'email_notifications.import_assigned' : 'email_notifications.bulk_added_assigned';
         $message = sprintf($this->language->__($count === 1 ? $prefix.'_one' : $prefix), $actorName, $count, $projectName);
+        // The email's subject is what happened; the way onto the team is in its text.
+        $subject = $message;
         if (! $this->projectRepository->isUserMemberOfProject($assigneeId, $projectId)) {
             $message .= ' '.sprintf($this->language->__('email_notifications.import_assigned_not_on_team'), $projectName, $actorName);
         }
@@ -222,7 +224,7 @@ class AssignmentNotifier
             $this->queueRepository->queueMessageToUsers(
                 [$assigneeId],
                 htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').' <a href="'.$emailUrl.'">'.$this->language->__('text.click_here').'</a>',
-                $message,
+                $subject,
                 $projectId,
                 'tickets',
                 null,
