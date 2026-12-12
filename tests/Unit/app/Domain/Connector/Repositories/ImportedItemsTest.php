@@ -18,6 +18,11 @@ class ImportedItemsTest extends TestCase
         $this->assertLessThanOrEqual(45, strlen($long));
         $this->assertStringStartsWith('jira:#', $long);
         $this->assertNotSame($long, ImportedItems::sourceType('jira', str_repeat('B', 80)));
+
+        // A source name that leaves no room for a key: still within the column, still distinct.
+        $source = str_repeat('s', 60);
+        $this->assertLessThanOrEqual(45, strlen(ImportedItems::sourceType($source, 'WEB-1')));
+        $this->assertNotSame(ImportedItems::sourceType($source, 'WEB-1'), ImportedItems::sourceType($source, 'WEB-2'));
     }
 
     public function test_meta_fits_its_column_and_always_keeps_the_key(): void

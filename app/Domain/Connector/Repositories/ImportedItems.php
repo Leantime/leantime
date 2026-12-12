@@ -35,16 +35,22 @@ class ImportedItems
     }
 
     /**
-     * The value stored in entityBType for a key: "jira:WEB-1", or a short hash of the key when
-     * source and key don't fit the column.
+     * The value stored in entityBType for a key: "jira:WEB-1"; a short hash of the key when
+     * source and key don't fit the column; a hash of both when even the source leaves no room
+     * for one. Never longer than the column, so stored and looked-up values always match.
      */
     public static function sourceType(string $source, string $key): string
     {
         $type = $source.':'.$key;
+        if (strlen($type) <= self::TYPE_LENGTH) {
+            return $type;
+        }
 
-        return strlen($type) <= self::TYPE_LENGTH
-            ? $type
-            : $source.':#'.substr(sha1($key), 0, max(8, self::TYPE_LENGTH - strlen($source) - 2));
+        $room = self::TYPE_LENGTH - strlen($source) - 2;
+
+        return $room >= 8
+            ? $source.':#'.substr(sha1($key), 0, $room)
+            : '#'.substr(sha1($type), 0, self::TYPE_LENGTH - 1);
     }
 
     /**
