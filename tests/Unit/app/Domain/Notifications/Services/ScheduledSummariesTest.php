@@ -176,11 +176,6 @@ class WeeklyTestSummary implements ScheduledSummary
      */
     public function __construct(private array $users) {}
 
-    public function key(): string
-    {
-        return 'test-weekly';
-    }
-
     public function startRun(CarbonImmutable $nowUtc): bool
     {
         return $this->starts;

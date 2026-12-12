@@ -13,13 +13,11 @@ use Carbon\CarbonImmutable;
  * The inbox is the record of what was sent: a kind writes its inbox row first ({@see record()}),
  * then emails and pushes ({@see deliver()}).
  *
- * Implementations are resolved from the container by class name when a queued job runs.
+ * Implementations are resolved from the container by class name when a queued job runs, and the
+ * class name is part of each job's unique id ({@see \Leantime\Domain\Notifications\Jobs\SendScheduledSummary::uniqueId()}).
  */
 interface ScheduledSummary
 {
-    /** A short stable name ('morning'), part of each queued job's unique id. */
-    public function key(): string;
-
     /**
      * Runs before anything is queued (a heartbeat, a workspace switch).
      *

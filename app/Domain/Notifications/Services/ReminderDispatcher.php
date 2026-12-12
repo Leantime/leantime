@@ -59,11 +59,6 @@ class ReminderDispatcher implements ScheduledSummary
         return $this->summaries->queueDue($this, $nowUtc);
     }
 
-    public function key(): string
-    {
-        return 'morning';
-    }
-
     /**
      * Since when (UTC, the person's local midnight) a person's summary counts as sent today, when
      * it is due at $nowUtc: summary on, and their local time inside the window after their

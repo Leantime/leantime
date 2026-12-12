@@ -39,7 +39,7 @@ class GetWeekAheadTool extends Tool
 
     public function description(): string
     {
-        return 'Gets the signed-in user\'s week, the same sections their weekly summary sends. week.start/end are the 7 local days from today. ahead: to-dos due this week (theirs, plus others they opted in to; daysUntil 0 is today), milestones and projects ending this week, planned days (to-dos with a Work Start on each day, timeBoxed = with a set time), routine and "still open from earlier" counts. lookBack: to-dos they finished in the 7 days before today (count, up to 3 named, with finishedAt and closedBy), or null when nothing or when they turned it off. sections lists every section in order with a stable kind (today, ahead, lookBack, plugin:{plugin}.{section}). Pass includeToday true to add today\'s morning summary. Dates are UTC.';
+        return 'Gets the signed-in user\'s week, the same sections their weekly summary sends. week.start/end are the 7 local days from today. ahead: to-dos due this week (theirs, plus others they opted in to; daysUntil 0 is today), milestones and projects ending this week, planned days (to-dos with a Work Start on each day, timeBoxed = with a set time), routine and "still open from earlier" counts. lookBack: to-dos they finished in the 7 days before today (count, up to 3 named, with finishedAt and closedBy), or null when nothing or when they turned it off. sections lists every section in order with a stable kind (today, ahead, lookBack, plugin:{plugin}.{section}). Pass includeToday true to add today\'s morning summary. week.start/end, lookBack start/end and planned days are the user\'s local dates (YYYY-MM-DD); due and finishedAt are UTC timestamps.';
     }
 
     /**

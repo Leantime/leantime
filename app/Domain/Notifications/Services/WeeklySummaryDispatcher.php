@@ -57,11 +57,6 @@ class WeeklySummaryDispatcher implements ScheduledSummary
         return $this->summaries->queueDue($this, $nowUtc);
     }
 
-    public function key(): string
-    {
-        return 'weekly';
-    }
-
     /**
      * Since when (UTC, the person's local Monday midnight) this week's summary counts as sent,
      * when it is due at $nowUtc: weekly summary on, today is their weekly day, and their local
