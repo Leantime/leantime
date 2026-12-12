@@ -18,6 +18,18 @@ use Ramsey\Uuid\Uuid;
 class Connector
 {
     /**
+     * Key of a row's spreadsheet row number, when the provider knows it (a file whose headings
+     * aren't on row 1, or with empty rows). Not a column: mapping never offers it.
+     */
+    public const ROW_KEY = '__sheetRow';
+
+    /** Leantime fields several columns can be mapped to; their values are combined. */
+    private const MULTI_COLUMN_FIELDS = ['tags'];
+
+    /** @var array<int|string, int> Spreadsheet row number per record index of the rows being handled. */
+    private array $sheetRows = [];
+
+    /**
      * Leantime fields that hold a date or date-time.
      */
     private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
@@ -56,7 +68,10 @@ class Connector
         private Goalcanvas $goalCanvasRepo,
         private Ideas $ideaRepo,
         private Language $language,
-    ) {}
+        private ?ReviewedRows $reviewedRows = null,
+    ) {
+        $this->reviewedRows ??= new ReviewedRows;
+    }
 
     public function getEntityFlags($entity)
     {
@@ -135,6 +150,7 @@ class Connector
     public function parseValues($fields, $values, $entity)
     {
         $this->reviewedEntity = (string) $entity;
+        $this->rememberSheetRows($values);
 
         $flags = match ($entity) {
             'tickets' => $this->parseTickets($fields, $values),
@@ -158,7 +174,7 @@ class Connector
             $this->reservedColumnFlags($fields, (string) $entity)
         );
         if ($mappingFlags !== []) {
-            $this->cacheSerializedFieldValues($fields, [], $mappingFlags);
+            $this->reviewedRows->forget();
 
             return array_merge($mappingFlags, $flags);
         }
@@ -201,9 +217,10 @@ class Connector
     }
 
     /**
-     * Flags every field that more than one column is mapped to.
+     * Flags every field, other than the ones that combine values (Tags), that more than one
+     * column is mapped to.
      *
-     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  string  $entity  The entity, for the fields' names.
      * @return array<int, string>
      */
@@ -218,7 +235,7 @@ class Connector
 
         $flags = [];
         foreach ($columns as $leantimeField => $sourceFields) {
-            if (count($sourceFields) > 1) {
+            if (count($sourceFields) > 1 && ! in_array($leantimeField, self::MULTI_COLUMN_FIELDS, true)) {
                 $flags[] = sprintf(
                     $this->language->__('notification.import_mapped_twice'),
                     $fieldNames[$leantimeField]['name'] ?? $leantimeField,
@@ -228,6 +245,21 @@ class Connector
         }
 
         return $flags;
+    }
+
+    /**
+     * Remembers the spreadsheet row number of each record, for messages.
+     *
+     * @param  array<int|string, mixed>  $values  Rows, keyed as they will be looped over.
+     */
+    private function rememberSheetRows(array $values): void
+    {
+        $this->sheetRows = [];
+        foreach ($values as $index => $row) {
+            if (is_array($row) && isset($row[self::ROW_KEY]) && is_numeric($row[self::ROW_KEY])) {
+                $this->sheetRows[$index] = (int) $row[self::ROW_KEY];
+            }
+        }
     }
 
     /**
@@ -818,10 +850,8 @@ class Connector
      * number and the reason; it doesn't stop the rows after it.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
-     * @param  array<int, array<string, mixed>>  $values  Rows as returned by the parse step, keyed
-     *                                                    by their place in the file (key 0 is
-     *                                                    spreadsheet row 2), so a skipped blank
-     *                                                    row keeps the numbers right.
+     * @param  array<int, array<string, mixed>>  $values  Rows as returned by the parse step, each
+     *                                                    with its sheet row under ROW_KEY.
      * @param  string  $entity  Entity key (tickets, projects, users, ideas, goals, milestones).
      * @return ImportResult|false The outcome per row, or false for an unknown entity.
      */
@@ -833,6 +863,9 @@ class Connector
             array_push($finalMappings, $field['sourceField']);
             array_push($finalMappings, $field['leantimeField']);
         }
+
+        $values = array_values($values);
+        $this->rememberSheetRows($values);
 
         return match ($entity) {
             'tickets' => $this->importTickets($finalMappings, $values),
@@ -1202,7 +1235,17 @@ class Connector
     {
         $values = [];
         for ($i = 0; $i < count($finalMappings); $i = $i + 2) {
-            $values[$finalMappings[$i + 1]] = $row[$finalMappings[$i]] ?? '';
+            $field = $finalMappings[$i + 1];
+            $cell = $row[$finalMappings[$i]] ?? '';
+
+            // Several columns mapped to Tags (Jira's repeated Labels) are combined.
+            if (in_array($field, self::MULTI_COLUMN_FIELDS, true) && isset($values[$field])) {
+                $values[$field] = implode(',', array_filter([trim((string) $values[$field]), trim((string) $cell)], fn ($v) => $v !== ''));
+
+                continue;
+            }
+
+            $values[$field] = $cell;
         }
 
         return $values;
@@ -1494,13 +1537,14 @@ class Connector
     }
 
     /**
-     * Spreadsheet row number of a record: the header is row 1, the first record row 2.
+     * Spreadsheet row number of a record: the row the provider recorded (ROW_KEY) or, without
+     * one, headings on row 1 and the first record on row 2.
      *
-     * @param  int|string  $index  Zero-based record index.
+     * @param  int|string  $index  Record index in the rows being handled.
      */
     private function rowNumber(int|string $index): int
     {
-        return (int) $index + 2;
+        return $this->sheetRows[$index] ?? (int) $index + 2;
     }
 
     /**
@@ -1516,18 +1560,11 @@ class Connector
     private function cacheSerializedFieldValues(array $fields, array $values, array $flags): void
     {
         if ($flags !== []) {
-            session()->forget(Integrations::REVIEW_KEY);
+            $this->reviewedRows->forget();
 
             return;
         }
 
-        // One value, so the token always comes with its own rows (see Integrations::REVIEW_KEY).
-        session([Integrations::REVIEW_KEY => serialize([
-            // The token carries its deadline (see Integrations::claimCachedImportPayload()).
-            'token' => Uuid::uuid4()->toString().'.'.now()->addSeconds(Integrations::REVIEW_LIFETIME)->getTimestamp(),
-            'fields' => $fields,
-            'values' => $values,
-            'entity' => $this->reviewedEntity,
-        ])]);
+        $this->reviewedRows->store($fields, $values, $this->reviewedEntity);
     }
 }
