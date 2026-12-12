@@ -49,10 +49,19 @@ class TicketFormatter extends AbstractEntityFormatter
         'planHours',
     ];
 
+    /**
+     * @param  Tickets  $ticket  The to-do to format.
+     * @param  Project|array|null  $project  Its project, when the output should include it.
+     * @param  array|false|null  $subtasks  Its subtasks, when the output should list them.
+     * @param  array<int|string, array<string, mixed>>  $statusLabels  The project's status labels
+     *                                                                 (Tickets::getStatusLabels), so the
+     *                                                                 status shows by name, not only its id.
+     */
     public function __construct(
         protected Tickets $ticket,
         protected Project|array|null $project = null,
-        protected array|false|null $subtasks = null
+        protected array|false|null $subtasks = null,
+        protected array $statusLabels = [],
     ) {}
 
     /**
@@ -103,7 +112,7 @@ class TicketFormatter extends AbstractEntityFormatter
             'headline' => $this->sanitizeValue($this->ticket->headline),
             'type' => $this->sanitizeValue($this->ticket->type),
             'description' => $this->sanitizeValue($this->ticket->description),
-            'status' => $this->ticket->status,
+            'status' => $this->formatStatus($this->ticket->status),
             'priority' => $this->ticket->priority,
             'storypoints' => $this->sanitizeValue($this->ticket->storypoints),
             'dueDate' => $this->formatDueDate($this->ticket->dateToFinish),
@@ -189,7 +198,7 @@ class TicketFormatter extends AbstractEntityFormatter
     protected function formatSummary(array $data): string
     {
         $type = ! empty($data['type']) ? strtoupper($data['type']) : 'TASK';
-        $status = $this->formatSimpleStatus($data['status'] ?? '');
+        $status = $this->formatSimpleStatus($this->ticket->status);
         $assignee = ! empty($data['assignedTo']) ? " → {$data['assignedTo']}" : '';
 
         return "{$type} #{$data['id']}: {$data['headline']}{$status}{$assignee}";
@@ -260,22 +269,36 @@ class TicketFormatter extends AbstractEntityFormatter
     }
 
     /**
-     * Format status for summary (simple version).
+     * The status by its name in the to-do's project, with its id: "🔄 In Review (ID: 2)". The ids
+     * are per project (3 is "New" by default, 0 is "Done"), so a bare number tells an assistant
+     * nothing. Without the project's labels, or for an id the project doesn't have, only the id is
+     * shown. The name and its marker come from the base formatter.
      *
-     * @param  mixed  $status
+     * @param  mixed  $status  The stored status id.
+     * @param  array<int|string, array<string, mixed>>  $statusLabels  Labels to use instead of the ones given to the constructor.
      */
-    protected function formatSimpleStatus($status): string
+    protected function formatStatus($status, array $statusLabels = []): string
     {
-        if (empty($status)) {
+        if ($status === null || $status === '') {
             return '';
         }
 
-        // Simple status indicators for summaries
-        return match ((string) $status) {
-            '1' => ' [NEW]',
-            '2' => ' [IN PROGRESS]',
-            '3' => ' [DONE]',
-            default => " [{$status}]"
-        };
+        $labels = $statusLabels !== [] ? $statusLabels : $this->statusLabels;
+
+        return isset($labels[$status]) && ($labels[$status]['name'] ?? '') !== ''
+            ? parent::formatStatus($status, $labels)." (ID: {$status})"
+            : "ID: {$status}";
+    }
+
+    /**
+     * Format status for summary (simple version): the status name in brackets.
+     *
+     * @param  mixed  $status  The stored status id.
+     */
+    protected function formatSimpleStatus($status): string
+    {
+        $formatted = $this->formatStatus($status);
+
+        return $formatted === '' ? '' : " [{$formatted}]";
     }
 }

@@ -55,6 +55,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Tickets extends BaseService
 {
+    /** Length of the tags column (all tags, comma-separated). */
+    private const TAGS_MAX_LENGTH = 255;
+
     use DispatchesEvents;
 
     /**
@@ -2160,19 +2163,34 @@ class Tickets extends BaseService
      */
     private static function tagList(mixed $tags): string
     {
-        if ($tags === null) {
-            return '';
+        return implode(',', self::tagNames($tags));
+    }
+
+    /**
+     * Tag names from a comma-separated string or a list of strings: trimmed, empty ones dropped.
+     * The one place tags given by a caller or read from a to-do are split (tagList() joins them).
+     *
+     * @param  mixed  $tags  The tags as given.
+     * @param  string  $field  The argument name, for the error message.
+     * @return array<int, string>
+     *
+     * @throws ValidationException When $tags is neither a string nor a list of strings.
+     */
+    private static function tagNames(mixed $tags, string $field = 'tags'): array
+    {
+        if ($tags === null || $tags === '') {
+            return [];
         }
 
         if (is_string($tags)) {
             $tags = explode(',', $tags);
         } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
-            $message = 'tags must be a comma-separated string or a list of strings.';
+            $message = "{$field} must be a comma-separated string or a list of strings.";
 
-            throw new ValidationException(['tags' => [$message]], $message);
+            throw new ValidationException([$field => [$message]], $message);
         }
 
-        return implode(',', array_values(array_filter(array_map('trim', $tags), fn ($tag) => $tag !== '')));
+        return array_values(array_filter(array_map('trim', $tags), fn (string $tag): bool => $tag !== ''));
     }
 
     /**
@@ -4178,6 +4196,98 @@ class Tickets extends BaseService
         asort($candidates);
 
         return (int) array_key_first($candidates);
+    }
+
+    /**
+     * Add and remove tags on a to-do without sending its whole tag list. The list is read and
+     * written under a row lock, so a tag someone adds at the same moment isn't lost. Matching is
+     * case-insensitive: adding a tag the to-do already has (in any case) changes nothing, and
+     * removing "urgent" also removes "Urgent". A tag in both lists ends up removed.
+     *
+     * @param  int  $id  To-do id.
+     * @param  mixed  $add  Tags to add: a comma-separated string or a list of strings.
+     * @param  mixed  $remove  Tags to remove: a comma-separated string or a list of strings.
+     * @return array<int, string> The to-do's tags after the change.
+     *
+     * @throws NotFoundException When the to-do doesn't exist.
+     * @throws ValidationException When the id is a milestone (its tags field holds its colour), neither
+     *                             list has a tag, a list isn't text, a tag contains a comma, or the tags
+     *                             would be longer than the column holds.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::EDIT, entityScoped: true)]
+    public function changeTags(int $id, mixed $add = [], mixed $remove = []): array
+    {
+        $ticket = $this->getTicket($id);
+        if (! $ticket) {
+            throw new NotFoundException("Could not find to-do #{$id}, or you do not have access to it.");
+        }
+
+        $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
+
+        // A milestone's tags column stores its colour: a tag would turn #3399ff into "#3399ff,urgent".
+        if (($ticket->type ?? '') === 'milestone') {
+            $message = "#{$id} is a milestone; milestones have no tags (that field holds their colour).";
+
+            throw new ValidationException(['id' => [$message]], $message);
+        }
+
+        // Tags are stored comma-separated, so a tag in a list can't contain a comma: "a,b" as one
+        // item is refused instead of being read as two tags.
+        foreach (['add' => $add, 'remove' => $remove] as $field => $given) {
+            if (is_array($given) && array_filter($given, fn ($tag): bool => is_string($tag) && str_contains($tag, ',')) !== []) {
+                $message = "A tag in {$field} contains a comma. Send each tag as its own list item, without commas.";
+
+                throw new ValidationException([$field => [$message]], $message);
+            }
+        }
+
+        $toAdd = self::tagNames($add, 'add');
+        $toRemove = self::tagNames($remove, 'remove');
+        if ($toAdd === [] && $toRemove === []) {
+            $message = 'Give at least one tag to add or remove.';
+
+            throw new ValidationException(['tags' => [$message]], $message);
+        }
+
+        $removeKeys = array_map('mb_strtolower', $toRemove);
+        $result = [];
+
+        $changed = $this->ticketRepository->changeTicketTags($id, (int) $ticket->projectId, function (string $stored) use ($toAdd, $removeKeys, &$result): string {
+            $tags = [];
+            foreach (array_merge(self::tagNames($stored), $toAdd) as $tag) {
+                $key = mb_strtolower($tag);
+                if (! in_array($key, $removeKeys, true) && ! isset($tags[$key])) {
+                    $tags[$key] = $tag;
+                }
+            }
+
+            $result = array_values($tags);
+            $new = implode(',', $result);
+
+            // The tags column holds 255 characters. Refuse a longer list instead of letting the
+            // database cut it short (MySQL) or fail (PostgreSQL); nothing is written.
+            if (mb_strlen($new) > self::TAGS_MAX_LENGTH) {
+                $message = 'The tags would be longer than '.self::TAGS_MAX_LENGTH.' characters in all. Remove a tag first, or use shorter ones.';
+
+                throw new ValidationException(['add' => [$message]], $message);
+            }
+
+            // Unchanged apart from spacing: keep what's stored.
+            return $new === self::tagList($stored) ? $stored : $new;
+        });
+
+        if ($changed === null) {
+            throw new NotFoundException("Could not find to-do #{$id}, or you do not have access to it.");
+        }
+
+        if ($changed) {
+            // A new emitting site: no historical string name to rebuild, so no legacyHook.
+            TicketUpdated::dispatch(ticketId: $id);
+        }
+
+        return $result;
     }
 
     /**

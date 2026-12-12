@@ -54,7 +54,7 @@ class GetCommentsTool extends Tool
 
     public function description(): string
     {
-        return 'Gets all comments for a specific entity.';
+        return 'Gets all comments on a to-do, project, doc, idea, goal or board item, with each comment\'s replies listed under it. To answer a comment, pass its ID as parentId to addComment.';
     }
 
     /**
@@ -69,8 +69,9 @@ class GetCommentsTool extends Tool
         $commentOrder = (int) ($arguments['commentOrder'] ?? 0);
 
         // Strict: an unknown module or a missing entity is an error, not "no comments".
+        // parent -1 reads every comment, replies included, in one query.
         try {
-            $comments = $this->commentsService->getComments($module, $entityId, $commentOrder, strict: true);
+            $comments = $this->commentsService->getComments($module, $entityId, $commentOrder, -1, strict: true);
         } catch (LeantimeExceptionInterface $e) {
             return Response::error($e->getClientMessage());
         }
@@ -79,19 +80,71 @@ class GetCommentsTool extends Tool
             return Response::text("No comments found for {$module} ID: {$entityId}");
         }
 
-        $response = "## Comments for {$module} #{$entityId}\n";
+        // Threads are one level deep: each reply sits under the comment it answers, oldest first.
+        $threads = [];
+        $replies = [];
         foreach ($comments as $comment) {
-            $result = [
-                'id' => $comment['id'],
-                'text' => Str::sanitizeForLLM($comment['text']),
-                'date' => $comment['date'],
-                'userId' => $comment['userId'],
-                'author' => $comment['firstname'].' '.$comment['lastname'],
-                'status' => $comment['status'] ?: 'None',
-            ];
-            $response .= Str::toMarkdown($result)."\n";
+            $parentId = (int) ($comment['commentParent'] ?? 0);
+            if ($parentId > 0) {
+                $replies[$parentId][] = $comment;
+            } else {
+                $threads[] = $comment;
+            }
+        }
+
+        $response = "## Comments for {$module} #{$entityId}\n";
+        foreach ($threads as $comment) {
+            $response .= Str::toMarkdown($this->commentFields($comment))."\n";
+
+            $answers = $replies[(int) $comment['id']] ?? [];
+            unset($replies[(int) $comment['id']]);
+            usort($answers, self::oldestFirst(...));
+            if ($answers !== []) {
+                $response .= '### Replies to comment #'.$comment['id']."\n";
+                foreach ($answers as $reply) {
+                    $response .= Str::toMarkdown($this->commentFields($reply))."\n";
+                }
+            }
+        }
+
+        // Replies whose first comment was deleted still belong to the discussion.
+        foreach ($replies as $parentId => $orphans) {
+            $response .= "### Replies to deleted comment #{$parentId}\n";
+            usort($orphans, self::oldestFirst(...));
+            foreach ($orphans as $reply) {
+                $response .= Str::toMarkdown($this->commentFields($reply))."\n";
+            }
         }
 
         return Response::text($response);
+    }
+
+    /**
+     * Sorts replies oldest first, by date and then id.
+     *
+     * @param  array<string, mixed>  $a  A comment row.
+     * @param  array<string, mixed>  $b  A comment row.
+     */
+    private static function oldestFirst(array $a, array $b): int
+    {
+        return strcmp((string) $a['date'], (string) $b['date']) ?: ((int) $a['id'] <=> (int) $b['id']);
+    }
+
+    /**
+     * The fields shown for one comment.
+     *
+     * @param  array<string, mixed>  $comment  A comment row.
+     * @return array<string, mixed>
+     */
+    private function commentFields(array $comment): array
+    {
+        return [
+            'id' => $comment['id'],
+            'text' => Str::sanitizeForLLM($comment['text']),
+            'date' => $comment['date'],
+            'userId' => $comment['userId'],
+            'author' => $comment['firstname'].' '.$comment['lastname'],
+            'status' => $comment['status'] ?: 'None',
+        ];
     }
 }

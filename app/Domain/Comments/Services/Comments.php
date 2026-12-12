@@ -118,7 +118,8 @@ class Comments extends BaseService
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (or an alias).
      * @param  int  $entityId  The entity id.
      * @param  int  $commentOrder  Sort order flag passed to the repository.
-     * @param  int  $parent  Parent comment id (0 = top level).
+     * @param  int  $parent  Parent comment id: 0 = top-level comments only, -1 = every comment
+     *                       including replies (each row's commentParent says which comment it answers).
      * @param  bool  $strict  Reject modules other than ticket, project, article, idea and {type}canvasitem
      *                        (API/MCP callers); web callers also read client and plugin modules.
      * @return false|array The comments.
@@ -258,16 +259,17 @@ class Comments extends BaseService
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (aliases such as "tickets" are accepted).
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  Ignored; kept for backwards compatibility of the RPC signature.
-     * @return bool True when the comment was stored; false when the comment text is empty or the write fails.
+     * @return int|false The new comment's id; false when the comment text is empty or the write fails.
      *
      * @throws BindingResolutionException
-     * @throws ValidationException When the module is unknown or the entity id is invalid.
+     * @throws ValidationException When the module is unknown, the entity id is invalid, or the comment
+     *                             being answered (father/parentId) isn't a comment on the same entity.
      * @throws NotFoundException When the entity does not exist or is not accessible.
      *
      * @api
      */
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
-    public function addComment($values, $module, $entityId, $entity = null): bool
+    public function addComment($values, $module, $entityId, $entity = null): int|false
     {
         $module = $this->normalizeCommentModule($module);
 
@@ -304,11 +306,11 @@ class Comments extends BaseService
      * @param  string  $module  The comment module.
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  The entity the controller loaded.
-     * @return bool True when the comment was stored.
+     * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws BindingResolutionException
      */
-    public function addCommentToLoadedEntity(array $values, string $module, int $entityId, mixed $entity): bool
+    public function addCommentToLoadedEntity(array $values, string $module, int $entityId, mixed $entity): int|false
     {
         $module = (string) $this->normalizeCommentModule($module);
 
@@ -330,11 +332,12 @@ class Comments extends BaseService
      * @param  string  $module  The (normalized) comment module.
      * @param  int  $entityId  The entity id.
      * @param  mixed  $entity  The trusted, loaded entity.
-     * @return bool True when the comment was stored.
+     * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws BindingResolutionException
+     * @throws ValidationException When the comment being answered isn't a comment on the same entity.
      */
-    private function storeComment(array $values, string $module, int $entityId, mixed $entity): bool
+    private function storeComment(array $values, string $module, int $entityId, mixed $entity): int|false
     {
         // Commenting is a commenter+ capability. Resolve the host entity's project so the
         // check is scoped to it (ticket -> projectId; project -> its own id), then authorize.
@@ -357,6 +360,8 @@ class Comments extends BaseService
         if (! isset($values['father'])) {
             $values['father'] = $values['parentId'] ?? 0;
         }
+
+        $values['father'] = $this->replyParent($values['father'], $module, $entityId);
 
         if (isset($values['text']) && $values['text'] != '' && isset($entity)) {
             $mapper = [
@@ -445,11 +450,56 @@ class Comments extends BaseService
 
                 $this->projectService->notifyProjectUsers($notification);
 
-                return true;
+                return (int) $comment;
             }
         }
 
         return false;
+    }
+
+    /**
+     * The comment a reply attaches to. Threads are one level deep, as in the web app: answering a
+     * reply attaches to the comment that reply answers. The comment answered must be on the same
+     * entity, so a reply can't land in another to-do's thread.
+     *
+     * @param  mixed  $father  The requested parent comment id; 0 or empty for a new thread.
+     * @param  string  $module  The (normalized) comment module.
+     * @param  int  $entityId  The entity the new comment is on.
+     * @return int The parent comment id, or 0 for a new thread.
+     *
+     * @throws ValidationException When the parent isn't a comment on the same entity.
+     */
+    private function replyParent(mixed $father, string $module, int $entityId): int
+    {
+        if ($father === null || $father === '' || $father === 0 || $father === '0') {
+            return 0;
+        }
+
+        // Whole numbers only: 40.9 or "40.9" must not attach the reply to comment #40.
+        $parentId = is_bool($father) ? 0 : (int) filter_var($father, FILTER_VALIDATE_INT, ['options' => ['default' => 0]]);
+        $parent = $parentId > 0 ? $this->commentRepository->getComment($parentId) : false;
+        if (! $parent || (string) $parent['module'] !== $module || (int) $parent['moduleId'] !== $entityId) {
+            $which = $parentId > 0 ? "Comment #{$parentId}" : 'The comment to answer';
+            $message = "{$which} isn't a comment on this {$module}, so the reply can't be added to its thread. Use getComments to find the comment to answer.";
+
+            throw new ValidationException(['father' => [$message]], $message);
+        }
+
+        $rootId = (int) $parent['commentParent'];
+        if ($rootId <= 0) {
+            return $parentId;
+        }
+
+        // Older writes accepted any parent id, so check the thread's first comment too: it must be a
+        // top-level comment on the same entity, or the reply would show up in another entity's thread.
+        $root = $this->commentRepository->getComment($rootId);
+        if (! $root || (int) $root['commentParent'] > 0 || (string) $root['module'] !== $module || (int) $root['moduleId'] !== $entityId) {
+            $message = "Comment #{$parentId} belongs to a thread that isn't on this {$module}, so the reply can't be added to it. Add a new comment instead.";
+
+            throw new ValidationException(['father' => [$message]], $message);
+        }
+
+        return $rootId;
     }
 
     /**
