@@ -625,11 +625,13 @@ a,b,c,d
             ['Title', 'Notes'],
             ['Launch', "First line_x000D_\nSecond line"],
             ['Docs', 'Keep _x005F_x000D_ as written, and a_x0009_tab'],
+            ['Fun', 'Launch _xD83D__xDE00_ at _x0030_9:00, _xD800_ alone'],
         ]]);
 
         $rows = $this->reader()->read($path)->rows;
         $this->assertSame("First line\r\nSecond line", $rows[0]['Notes'], 'a line break Excel wrote as _x000D_');
         $this->assertSame("Keep _x000D_ as written, and a\ttab", $rows[1]['Notes'], '_x005F_ is an underscore');
+        $this->assertSame('Launch 😀 at 09:00, _xD800_ alone', $rows[2]['Notes'], 'an emoji is two escapes read together, 0 is a character, and half an emoji stays as written');
     }
 
     public function test_a_first_cell_style_of_zeros_keeps_the_leading_zeros(): void

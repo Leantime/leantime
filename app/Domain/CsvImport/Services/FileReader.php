@@ -428,7 +428,20 @@ class FileReader
             return $text;
         }
 
-        return (string) preg_replace_callback('/_x([0-9A-Fa-f]{4})_/', fn (array $match) => mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '', $text);
+        // A character beyond the basic plane (an emoji) is two escapes, a UTF-16 surrogate pair
+        // (_xD83D__xDE00_ is 😀): read together. An escape that isn't a character stays as written.
+        return (string) preg_replace_callback(
+            '/_x(D[89AB][0-9A-F]{2})__x(D[C-F][0-9A-F]{2})_|_x([0-9A-F]{4})_/i',
+            function (array $match): string {
+                $codepoint = ($match[1] ?? '') !== ''
+                    ? 0x10000 + ((hexdec($match[1]) - 0xD800) << 10) + (hexdec($match[2]) - 0xDC00)
+                    : hexdec($match[3]);
+                $character = mb_chr((int) $codepoint, 'UTF-8');
+
+                return $character === false ? $match[0] : $character;
+            },
+            $text
+        );
     }
 
     /**
