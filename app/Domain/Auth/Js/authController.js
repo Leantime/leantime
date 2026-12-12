@@ -22,7 +22,8 @@ leantime.authController = (function () {
 
         editable("a.delete").remove();
 
-        editable(".quickAddLink").hide();
+        // Add controls: the old links and actions.add-toggle (whose icon "+" isn't a .quickAddLink).
+        editable(".quickAddLink, .lt-add-toggle").hide();
 
         // Make Tiptap editors readonly
         if (editable(".tiptap-editor").length && window.leantime && window.leantime.tiptapController) {
