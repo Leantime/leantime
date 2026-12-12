@@ -43,7 +43,8 @@ class SummarySettings extends HtmxController
         $request = $this->incomingRequest->request;
 
         try {
-            // The weekly fields are left as they are when a form doesn't send them.
+            // This form always sends the weekly fields. A post without them (a settings page still
+            // open from before the weekly summary existed) leaves the saved weekly choices alone.
             $weeklyDay = $request->get('weeklyDay');
 
             $this->reminders->saveSettings(

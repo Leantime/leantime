@@ -42,8 +42,8 @@
 
         <div class="form-group">
             <input type="hidden" name="weekly" value="0" />
-            <x-global::forms.checkbox variant="toggle" name="weekly" value="1" id="reminderWeekly" :checked="$settings['weekly']"
-                :description="__('reminders.settings_summary_description')">{{ __('reminders.weekly_settings_on') }}</x-global::forms.checkbox>
+            {{-- No line under it: the paragraph above says what it holds, and the switches above how it comes. --}}
+            <x-global::forms.checkbox variant="toggle" name="weekly" value="1" id="reminderWeekly" :checked="$settings['weekly']">{{ __('reminders.weekly_settings_on') }}</x-global::forms.checkbox>
         </div>
 
         <div class="form-group">
