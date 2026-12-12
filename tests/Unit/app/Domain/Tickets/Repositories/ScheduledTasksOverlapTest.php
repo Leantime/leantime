@@ -21,6 +21,8 @@ class ScheduledTasksOverlapTest extends TestCase
 
     private Tickets $tickets;
 
+    private SQLiteConnection $connection;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,13 +30,13 @@ class ScheduledTasksOverlapTest extends TestCase
         session(['userdata' => ['id' => self::USER_ID, 'clientId' => 0]]);
         CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
 
-        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
-        $this->createSchema($connection);
-        $this->seedTickets($connection);
+        $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $this->createSchema($this->connection);
+        $this->seedTickets($this->connection);
 
         $this->tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($this->tickets, $connection);
-        (new \ReflectionProperty(Tickets::class, 'dbHelper'))->setValue($this->tickets, new DatabaseHelper($connection));
+        (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($this->tickets, $this->connection);
+        (new \ReflectionProperty(Tickets::class, 'dbHelper'))->setValue($this->tickets, new DatabaseHelper($this->connection));
     }
 
     protected function tearDown(): void
@@ -56,6 +58,30 @@ class ScheduledTasksOverlapTest extends TestCase
         sort($ids);
 
         $this->assertSame([1, 2, 5, 7, 8], $ids);
+    }
+
+    public function test_epoch_schedule_dates_are_not_confused_with_legacy_sentinels(): void
+    {
+        $ticket = $this->baseTicket();
+
+        $this->connection->table('zp_tickets')->insert([
+            ['id' => 11, 'headline' => 'Epoch start and end', 'editFrom' => '1970-01-01 00:00:00', 'editTo' => '1970-01-01 01:00:00'] + $ticket,
+            ['id' => 12, 'headline' => 'Epoch start without end', 'editFrom' => '1970-01-01 12:00:00', 'editTo' => null] + $ticket,
+            ['id' => 13, 'headline' => 'Legacy sentinel start', 'editFrom' => '1969-12-31 00:00:00', 'editTo' => null] + $ticket,
+            ['id' => 14, 'headline' => 'Zero start with epoch end', 'editFrom' => '0000-00-00 00:00:00', 'editTo' => '1970-01-01 12:00:00'] + $ticket,
+            ['id' => 15, 'headline' => 'Epoch start with legacy sentinel end', 'editFrom' => '1970-01-01 14:00:00', 'editTo' => '1969-12-31 00:00:00'] + $ticket,
+        ]);
+
+        $scheduledTasks = $this->tickets->getScheduledTasks(
+            CarbonImmutable::parse('1970-01-01 00:00:00', 'UTC'),
+            CarbonImmutable::parse('1970-01-01 23:59:59', 'UTC'),
+            self::USER_ID
+        );
+
+        $ids = array_map('intval', array_column($scheduledTasks, 'id'));
+        sort($ids);
+
+        $this->assertSame([11, 12, 15], $ids);
     }
 
     private function createSchema(SQLiteConnection $connection): void
@@ -93,13 +119,7 @@ class ScheduledTasksOverlapTest extends TestCase
             'userId' => self::USER_ID, 'projectId' => 1,
         ]);
 
-        $ticket = [
-            'type' => 'task', 'description' => '', 'projectId' => 1, 'status' => 3,
-            'date' => '2026-11-01 00:00:00', 'sprint' => 0, 'storypoints' => 0,
-            'sortindex' => 0, 'dateToFinish' => null, 'priority' => '', 'tags' => '',
-            'editorId' => (string) self::USER_ID, 'dependingTicketId' => 0, 'milestoneid' => 0,
-            'planHours' => 0, 'hourRemaining' => 0,
-        ];
+        $ticket = $this->baseTicket();
 
         $connection->table('zp_tickets')->insert([
             ['id' => 1, 'headline' => 'Spans the requested day', 'editFrom' => '2026-11-20 09:00:00', 'editTo' => '2026-12-02 17:00:00'] + $ticket,
@@ -113,5 +133,16 @@ class ScheduledTasksOverlapTest extends TestCase
             ['id' => 9, 'headline' => 'Zero dates only', 'editFrom' => '0000-00-00 00:00:00', 'editTo' => '0000-00-00 00:00:00'] + $ticket,
             ['id' => 10, 'headline' => 'Empty dates only', 'editFrom' => '', 'editTo' => ''] + $ticket,
         ]);
+    }
+
+    private function baseTicket(): array
+    {
+        return [
+            'type' => 'task', 'description' => '', 'projectId' => 1, 'status' => 3,
+            'date' => '2026-11-01 00:00:00', 'sprint' => 0, 'storypoints' => 0,
+            'sortindex' => 0, 'dateToFinish' => null, 'priority' => '', 'tags' => '',
+            'editorId' => (string) self::USER_ID, 'dependingTicketId' => 0, 'milestoneid' => 0,
+            'planHours' => 0, 'hourRemaining' => 0,
+        ];
     }
 }
