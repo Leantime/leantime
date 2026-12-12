@@ -27,7 +27,7 @@
 
             <x-global::elements.section-header as="h5">{{ __('headlines.integration_what_importing') }}</x-global::elements.section-header>
 
-            <form method="post" action="{{ BASE_URL }}/connector/integration/?provider={{ $provider->id }}&step=fields{{ $urlAppend }}">
+            <form method="post" action="{{ BASE_URL }}/connector/integration?provider={{ $provider->id }}&step=fields{{ $urlAppend }}">
 
                 @if (count($providerEntities) === 1)
                     {{-- One source (a file is one sheet): only ask what its rows are. --}}
@@ -58,7 +58,7 @@
                 @endif
 
                 <div class="left">
-                    <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/integration/?provider={{ $provider->id }}" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+                    <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/integration?provider={{ $provider->id }}" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
                 </div>
 
                 <div class="right">

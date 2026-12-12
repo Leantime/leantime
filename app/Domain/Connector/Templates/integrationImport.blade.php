@@ -4,12 +4,15 @@
 
 @php
     $provider = $provider ?? null;
-    $review = $review ?? ['columns' => [], 'rows' => [], 'total' => 0, 'problemRows' => 0, 'hiddenRows' => 0, 'counts' => [], 'projects' => [], 'resolved' => false];
+    $review = $review ?? ['columns' => [], 'rows' => [], 'total' => 0, 'problemRows' => 0, 'hiddenRows' => 0, 'hiddenProblemRows' => 0, 'counts' => [], 'projects' => [], 'resolved' => false];
     $generalProblems = $generalProblems ?? [];
     $flags = $flags ?? [];
     $integrationId = isset($integrationId) && is_numeric($integrationId) ? (int) $integrationId : null;
     $needsFix = $flags !== [];
     $counts = $review['counts'];
+    // One choice changes every row with the same value; set here, before the first use.
+    $fixChoices = $fixChoices ?? ['open' => [], 'applied' => []];
+    $matchParams = $matchParams ?? [];
 @endphp
 
 <x-global::layout.page-header icon="fa-solid fa-circle-nodes">
@@ -30,7 +33,7 @@
                 ? sprintf(__($review['problemRows'] === 1 ? 'text.import_check_row_needs_fix' : 'text.import_check_rows_need_fix'), $review['problemRows'], $review['total'])
                 : __('text.import_check_file_needs_fix')">
                 {{-- With choices below, they are the quickest way to fix the rows. --}}
-                {{ __(($fixChoices['open'] ?? []) !== [] ? 'text.integration_resolve_errors_choices' : 'text.integration_resolve_errors') }}
+                {{ __($fixChoices['open'] !== [] ? 'text.integration_resolve_errors_choices' : 'text.integration_resolve_errors') }}
                 @if ($generalProblems !== [])
                     <ul>
                         @foreach ($generalProblems as $problem)
@@ -205,8 +208,6 @@
 
         {{-- One choice changes every row with the same value (a person, a priority, a project, an empty due date). --}}
         @php
-            $fixChoices = $fixChoices ?? ['open' => [], 'applied' => []];
-            $matchParams = $matchParams ?? [];
             // "Import 4 to-dos and 1 milestone" when Jira epics come in as milestones.
             $milestoneCount = ($review['counts']['newMilestones'] ?? 0) + ($review['counts']['milestoneUpdates'] ?? 0);
             $toDoCount = $review['total'] - $milestoneCount;
@@ -325,9 +326,18 @@
 
         @if ($review['hiddenRows'] > 0)
             <p class="lt-cell-note">
-                {{ $needsFix
-                    ? sprintf(__($review['hiddenRows'] === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), $review['hiddenRows'])
-                    : sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
+                @php($hiddenProblems = $review['hiddenProblemRows'] ?? 0)
+                @php($hiddenFine = $review['hiddenRows'] - $hiddenProblems)
+                @if (! $needsFix)
+                    {{ sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
+                @else
+                    @if ($hiddenProblems > 0)
+                        {{ sprintf(__($hiddenProblems === 1 ? 'text.import_check_hidden_problems_one' : 'text.import_check_hidden_problems'), number_format($hiddenProblems)) }}
+                    @endif
+                    @if ($hiddenFine > 0)
+                        {{ sprintf(__($hiddenFine === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), number_format($hiddenFine)) }}
+                    @endif
+                @endif
             </p>
         @endif
 

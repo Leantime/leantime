@@ -626,6 +626,8 @@ class Connector
 
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
+        // Updates that name no project: their to-do's project, for statuses and the team check.
+        // The row's own projectId stays unset, so the to-do isn't moved.
         $this->addStoredProjects($values, $matchingIdField);
 
         // Status Field Mapping
@@ -2510,10 +2512,10 @@ class Connector
     }
 
     /**
-     * The project a row's to-do is in after the import: the one the row names, else, for an
+     * The project a row's to-dos are in: its own (Project column or the chosen project), or for an
      * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
      *
-     * @param  array<string, mixed>  $row
+     * @param  array<string, mixed>  $row  One row after the check step.
      */
     public function projectOf(array $row): int
     {
@@ -2523,7 +2525,7 @@ class Connector
     /**
      * Notes the project of each update row that names none (STORED_PROJECT), read for all of
      * them at once. A to-do the person can't open gets none, as before: its update is refused
-     * at import.
+     * at import. A file column of the same name is dropped first, so only this sets it.
      *
      * @param  array<int, array<string, mixed>>  $values  Rows; STORED_PROJECT is set on them.
      * @param  string  $idColumn  The column matched to Id, or ''.
@@ -2531,11 +2533,13 @@ class Connector
     private function addStoredProjects(array &$values, string $idColumn): void
     {
         $ids = [];
-        foreach ($values as $row) {
+        foreach ($values as &$row) {
+            unset($row[self::STORED_PROJECT]);
             if (! isset($row['projectId']) && $this->isUpdateRow($row, $idColumn) && $this->isWholeId($row[$idColumn])) {
                 $ids[] = (int) $row[$idColumn];
             }
         }
+        unset($row);
         if ($ids === []) {
             return;
         }
