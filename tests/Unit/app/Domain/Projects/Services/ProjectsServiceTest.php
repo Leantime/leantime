@@ -227,9 +227,10 @@ class ProjectsServiceTest extends TestCase
 
         // Email rows and the webhook rows share the zp_queue table; the email queue is resolved from the container.
         $this->fakeQueueRepo = $this->make(QueueRepository::class, [
-            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null) use (&$seen) {
+            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null, $summary = null, $batchId = null) use (&$seen) {
                 $seen['emailRecipients'] = array_values($recipients);
                 $seen['emailEntity'] = ['module' => $module, 'moduleId' => $moduleId];
+                $seen['emailBatch'] = $batchId;
                 $seen['order'][] = 'email';
             },
             'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0) {
@@ -387,6 +388,32 @@ class ProjectsServiceTest extends TestCase
             $this->assertSame(['tickets', 42], [$row['module'], $row['moduleId']]);
         }
         $this->assertSame(['inbox', 'email'], $seen['order'], 'the unread inbox row exists before the queued email, so a digest run in between can never take the email for an already-read one');
+    }
+
+    public function test_a_notification_about_no_single_item_gets_no_entity_and_one_without_an_id_keeps_the_project(): void
+    {
+        // An import summary: under the project's id (5) it would share its identity with to-do #5.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = ['id' => null, 'projectId' => 5];
+        });
+
+        $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+        foreach ($seen['inAppNotifications'] as $row) {
+            $this->assertNull($row['moduleId']);
+        }
+
+        // The same as an object entity, whose batch id reaches the email too.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = (object) ['id' => null, 'projectId' => 5, 'batchId' => 'b-7'];
+        });
+        $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+        $this->assertSame('b-7', $seen['emailBatch'], 'two batch emails in one second stay two');
+
+        // Without an id at all, the project's id is still used, as before.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = ['projectId' => 5];
+        });
+        $this->assertSame(['module' => 'tickets', 'moduleId' => 5], $seen['emailEntity']);
     }
 
     /**
