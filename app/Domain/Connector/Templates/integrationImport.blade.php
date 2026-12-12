@@ -4,7 +4,7 @@
 
 @php
     $provider = $provider ?? null;
-    $review = $review ?? ['columns' => [], 'rows' => [], 'total' => 0, 'problemRows' => 0, 'hiddenRows' => 0, 'counts' => [], 'projects' => [], 'resolved' => false];
+    $review = $review ?? ['columns' => [], 'rows' => [], 'total' => 0, 'problemRows' => 0, 'hiddenRows' => 0, 'hiddenProblemRows' => 0, 'counts' => [], 'projects' => [], 'resolved' => false];
     $generalProblems = $generalProblems ?? [];
     $flags = $flags ?? [];
     $integrationId = isset($integrationId) && is_numeric($integrationId) ? (int) $integrationId : null;
@@ -185,9 +185,18 @@
 
         @if ($review['hiddenRows'] > 0)
             <p class="lt-cell-note">
-                {{ $needsFix
-                    ? sprintf(__($review['hiddenRows'] === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), $review['hiddenRows'])
-                    : sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
+                @php($hiddenProblems = $review['hiddenProblemRows'] ?? 0)
+                @php($hiddenFine = $review['hiddenRows'] - $hiddenProblems)
+                @if (! $needsFix)
+                    {{ sprintf(__('text.import_check_hidden_more'), count($review['rows']), $review['total']) }}
+                @else
+                    @if ($hiddenProblems > 0)
+                        {{ sprintf(__($hiddenProblems === 1 ? 'text.import_check_hidden_problems_one' : 'text.import_check_hidden_problems'), number_format($hiddenProblems)) }}
+                    @endif
+                    @if ($hiddenFine > 0)
+                        {{ sprintf(__($hiddenFine === 1 ? 'text.import_check_hidden_fine_one' : 'text.import_check_hidden_fine'), number_format($hiddenFine)) }}
+                    @endif
+                @endif
             </p>
         @endif
 

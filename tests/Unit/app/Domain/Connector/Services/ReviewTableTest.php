@@ -108,6 +108,21 @@ class ReviewTableTest extends TestCase
         $this->assertSame([2, 1], [$table['counts']['updates'], $table['counts']['new']]);
     }
 
+    public function test_an_update_without_a_project_shows_its_status_in_the_project_its_to_do_is_in(): void
+    {
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'State', 'leantimeField' => 'status'],
+        ];
+        $raw = [['ID' => '12', 'State' => 'in progress', '__sheetRow' => 2]];
+        // No Project column: the check step noted the project to-do 12 is in.
+        $reviewed = [['ID' => '12', 'State' => 'in progress', 'status' => 4, \Leantime\Domain\Connector\Services\Connector::STORED_PROJECT => 9]];
+
+        $table = $this->table()->build('tickets', $fields, $raw, $reviewed, ['cells' => [], 'general' => []], ['id' => ['name' => 'Id'], 'status' => ['name' => 'Status']]);
+
+        $this->assertSame('In Progress', $table['rows'][0]['cells'][1]['value'] ?? null, 'the status it will get, not "not a status of this project"');
+    }
+
     public function test_an_empty_type_is_a_task_for_a_new_row_and_kept_on_an_update(): void
     {
         $fields = [
@@ -163,6 +178,39 @@ class ReviewTableTest extends TestCase
         $this->assertSame([3], array_column($table['rows'], 'row'));
         $this->assertSame(1, $table['hiddenRows']);
         $this->assertSame(['Urgent', ['Not a priority.']], [$table['rows'][0]['cells'][1]['value'], $table['rows'][0]['cells'][1]['problems']]);
+    }
+
+    public function test_a_long_file_formats_only_the_rows_it_shows_and_counts_the_rest(): void
+    {
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']];
+        $raw = [];
+        $cells = [];
+        for ($i = 0; $i < 300; $i++) {
+            $broken = $i % 3 !== 0; // 200 rows that need a fix, 100 fine ones
+            $raw[] = ['Title' => 'Row '.$i, 'Priority' => $broken ? 'Urgent' : 'Low', '__sheetRow' => $i + 2];
+            if ($broken) {
+                $cells[$i + 2] = ['Priority' => ['Not a priority.']];
+            }
+        }
+        $problems = ['cells' => $cells, 'general' => []];
+
+        $table = $this->table()->build('tickets', $fields, $raw, $raw, $problems, ['headline' => ['name' => 'Title'], 'priority' => ['name' => 'Priority']]);
+
+        $this->assertSame(200, $table['problemRows']);
+        $this->assertCount(ReviewTable::PROBLEM_ROWS_SHOWN, $table['rows'], 'at most 200 rows that need a fix');
+        $this->assertSame(0, $table['hiddenProblemRows']);
+        $this->assertSame(100, $table['hiddenRows'], 'the fine rows are counted, not shown');
+        $this->assertSame(300, $table['total']);
+
+        // 50 more broken rows: the table still shows 200 and says how many more need a fix.
+        for ($i = 300; $i < 350; $i++) {
+            $raw[] = ['Title' => 'Row '.$i, 'Priority' => 'Urgent', '__sheetRow' => $i + 2];
+            $problems['cells'][$i + 2] = ['Priority' => ['Not a priority.']];
+        }
+        $table = $this->table()->build('tickets', $fields, $raw, $raw, $problems, ['headline' => ['name' => 'Title'], 'priority' => ['name' => 'Priority']]);
+        $this->assertCount(200, $table['rows']);
+        $this->assertSame(50, $table['hiddenProblemRows']);
+        $this->assertSame(150, $table['hiddenRows']);
     }
 
     public function test_a_problem_after_a_choice_shows_the_chosen_value_with_the_file_value_under_it(): void

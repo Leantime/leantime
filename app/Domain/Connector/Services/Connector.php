@@ -22,6 +22,14 @@ class Connector
      * Key of a row's spreadsheet row number, when the provider knows it (a file whose headings
      * aren't on row 1, or with empty rows). Not a column: mapping never offers it.
      */
+    /**
+     * The project an update row's to-do is in, when the row names none (no Project column, or
+     * an empty cell): its statuses are the ones the row's status means, and its summary counts
+     * the to-dos still to finish. Only a project the person importing can open. The row's own
+     * projectId stays unset, so the to-do isn't moved.
+     */
+    public const STORED_PROJECT = '__storedProject';
+
     public const ROW_KEY = '__sheetRow';
 
     /** Leantime fields several columns can be mapped to; their values are combined. */
@@ -367,7 +375,7 @@ class Connector
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
         // Updates that name no project: their to-do's project, for statuses and the team check.
         // The row's own projectId stays unset, so the to-do isn't moved.
-        $storedProjects = $this->storedProjects($values, $matchingIdField);
+        $this->addStoredProjects($values, $matchingIdField);
 
         // Status Field Mapping
         $matchingStatusField = '';
@@ -384,7 +392,7 @@ class Connector
             foreach ($values as $index => &$row) {
                 // Without a project there is no status set to read it in (getStatusIdByName() would
                 // read the session's project), so it stays unresolved and the to-do keeps its own.
-                $statusProject = $row['projectId'] ?? $storedProjects[$index] ?? null;
+                $statusProject = $row['projectId'] ?? $row[self::STORED_PROJECT] ?? null;
                 $statusKey = $statusProject."\0".$row[$matchingStatusField];
                 $getStatus = $statusProject === null ? false : ($statusIds[$statusKey] ??= $this->ticketRepository->getStatusIdByName($row[$matchingStatusField], $statusProject));
                 // An unresolved status stays null: a new ticket then gets its project's NEW status
@@ -425,7 +433,7 @@ class Connector
         $onTeam = [];
         foreach ($values as $index => $teamRow) {
             $editorId = (int) ($teamRow['editorId'] ?? 0);
-            $projectId = (int) ($teamRow['projectId'] ?? $storedProjects[$index] ?? 0);
+            $projectId = $this->projectOf($teamRow);
             if ($editorId <= 0 || $projectId <= 0) {
                 continue;
             }
@@ -1528,38 +1536,51 @@ class Connector
     }
 
     /**
-     * The project of each update row that names none, by row, read for all of them at once.
-     * Only projects the person importing can open; a to-do they can't open gets none, as
-     * before (its update is refused at import).
+     * The project a row's to-dos are in: its own (Project column or the chosen project), or for an
+     * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
      *
-     * @param  array<int, array<string, mixed>>  $values  Rows after projectFlags().
-     * @param  string  $idColumn  The column matched to Id, or ''.
-     * @return array<int|string, int> Row index => project id.
+     * @param  array<string, mixed>  $row  One row after the check step.
      */
-    private function storedProjects(array $values, string $idColumn): array
+    public function projectOf(array $row): int
+    {
+        return (int) ($row['projectId'] ?? $row[self::STORED_PROJECT] ?? 0);
+    }
+
+    /**
+     * Notes the project of each update row that names none (STORED_PROJECT), read for all of
+     * them at once. A to-do the person can't open gets none, as before: its update is refused
+     * at import. A file column of the same name is dropped first, so only this sets it.
+     *
+     * @param  array<int, array<string, mixed>>  $values  Rows; STORED_PROJECT is set on them.
+     * @param  string  $idColumn  The column matched to Id, or ''.
+     */
+    private function addStoredProjects(array &$values, string $idColumn): void
     {
         $ids = [];
-        foreach ($values as $index => $row) {
+        foreach ($values as &$row) {
+            unset($row[self::STORED_PROJECT]);
             if (! isset($row['projectId']) && $this->isUpdateRow($row, $idColumn) && $this->isWholeId($row[$idColumn])) {
-                $ids[$index] = (int) $row[$idColumn];
+                $ids[] = (int) $row[$idColumn];
             }
         }
+        unset($row);
         if ($ids === []) {
-            return [];
+            return;
         }
 
-        $stored = $this->ticketRepository->getProjectIdsOfTickets(array_values($ids));
+        $stored = $this->ticketRepository->getProjectIdsOfTickets($ids);
         $userId = (int) session('userdata.id');
         $canOpen = [];
-        $projects = [];
-        foreach ($ids as $index => $ticketId) {
-            $projectId = $stored[$ticketId] ?? 0;
+        foreach ($values as &$row) {
+            if (isset($row['projectId']) || ! $this->isUpdateRow($row, $idColumn) || ! $this->isWholeId($row[$idColumn])) {
+                continue;
+            }
+            $projectId = $stored[(int) $row[$idColumn]] ?? 0;
             if ($projectId > 0 && ($canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId))) {
-                $projects[$index] = $projectId;
+                $row[self::STORED_PROJECT] = $projectId;
             }
         }
-
-        return $projects;
+        unset($row);
     }
 
     /**

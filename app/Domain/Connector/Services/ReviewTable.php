@@ -20,6 +20,9 @@ class ReviewTable
     /** Rows shown when nothing needs a fix; the rest is counted. */
     public const ROWS_SHOWN = 50;
 
+    /** Rows that need a fix shown at most; the rest are counted ("N more rows need a fix"). */
+    public const PROBLEM_ROWS_SHOWN = 200;
+
     /** Entities whose values are shown resolved. */
     private const RESOLVED_ENTITIES = ['tickets', 'milestones'];
 
@@ -48,7 +51,7 @@ class ReviewTable
      * @param  array<int|string, array<string, mixed>>  $reviewedValues  The same rows as the review read them.
      * @param  array{cells: array<int, array<string, array<int, string>>>, general: array<int, string>}  $problems  What the review found.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{columns: array<int, array{source: string, field: string, name: string, notInFile: ?string}>, rows: array<int, array{row: int, cells: array<int, array{value: string, note: ?string, problems: array<int, string>, muted: bool, userId: ?int}>}>, total: int, problemRows: int, hiddenRows: int, counts: array<string, int>, projects: array<int, string>, resolved: bool}
+     * @return array{columns: array<int, array{source: string, field: string, name: string, notInFile: ?string}>, rows: array<int, array{row: int, cells: array<int, array{value: string, note: ?string, problems: array<int, string>, muted: bool, userId: ?int}>}>, total: int, problemRows: int, hiddenRows: int, hiddenProblemRows: int, counts: array<string, int>, projects: array<int, string>, resolved: bool}
      */
     public function build(string $entity, array $fields, array $rawValues, array $reviewedValues, array $problems, array $leantimeFields): array
     {
@@ -66,17 +69,18 @@ class ReviewTable
         }
         $idColumn = $this->sourceOf($columns, $entity === 'tickets' || $entity === 'milestones' ? 'id' : 'itemId');
         $assigneeColumn = $this->sourceOf($columns, 'editorId');
-        $rows = [];
         $problemRows = 0;
         $counts = ['new' => 0, 'updates' => 0, 'assigned' => 0, 'unassigned' => 0];
         $projects = [];
+        $problemIndexes = [];
 
+        // Counts cover every row; cells are formatted only for the rows that are shown.
         foreach ($rawValues as $index => $raw) {
             $rowNumber = (int) ($raw[Connector::ROW_KEY] ?? ((int) $index + 2));
             $reviewed = $reviewedValues[$index] ?? $raw;
-            $rowProblems = $problems['cells'][$rowNumber] ?? [];
-            if ($rowProblems !== []) {
+            if (($problems['cells'][$rowNumber] ?? []) !== []) {
                 $problemRows++;
+                $problemIndexes[] = $index;
             }
 
             // Any Id updates (or fails at import); only a blank one adds (see Connector::hasId()).
@@ -89,9 +93,24 @@ class ReviewTable
                     $counts['unassigned']++;
                 }
                 if ((int) ($reviewed['projectId'] ?? 0) > 0) {
-                    $projects[(int) $reviewed['projectId']] = $this->projectName((int) $reviewed['projectId']);
+                    $projects[(int) $reviewed['projectId']] ??= $this->projectName((int) $reviewed['projectId']);
                 }
             }
+        }
+
+        $total = count($rawValues);
+        // With problems, the rows that need a fix (at most PROBLEM_ROWS_SHOWN); otherwise the first rows.
+        $shownIndexes = $problemIndexes !== []
+            ? array_slice($problemIndexes, 0, self::PROBLEM_ROWS_SHOWN)
+            : array_slice(array_keys($rawValues), 0, self::ROWS_SHOWN);
+
+        $shown = [];
+        foreach ($shownIndexes as $index) {
+            $raw = $rawValues[$index];
+            $rowNumber = (int) ($raw[Connector::ROW_KEY] ?? ((int) $index + 2));
+            $reviewed = $reviewedValues[$index] ?? $raw;
+            $rowProblems = $problems['cells'][$rowNumber] ?? [];
+            $isUpdate = $idColumn !== null && trim((string) ($raw[$idColumn] ?? '')) !== '';
 
             $cells = [];
             foreach ($columns as $column) {
@@ -105,16 +124,7 @@ class ReviewTable
                 $cells[] = $cell;
             }
 
-            $rows[] = ['row' => $rowNumber, 'cells' => $cells, 'hasProblems' => $rowProblems !== []];
-        }
-
-        $total = count($rows);
-        // With problems, the rows that need a fix; otherwise the first rows.
-        $shown = $problemRows > 0 || $problems['general'] !== []
-            ? array_values(array_filter($rows, fn (array $row) => $row['hasProblems']))
-            : array_slice($rows, 0, self::ROWS_SHOWN);
-        if ($shown === [] && $rows !== []) {
-            $shown = array_slice($rows, 0, self::ROWS_SHOWN);
+            $shown[] = ['row' => $rowNumber, 'cells' => $cells, 'hasProblems' => $rowProblems !== []];
         }
 
         return [
@@ -123,6 +133,7 @@ class ReviewTable
             'total' => $total,
             'problemRows' => $problemRows,
             'hiddenRows' => $total - count($shown),
+            'hiddenProblemRows' => $problemRows - count(array_filter($shown, fn (array $row) => $row['hasProblems'])),
             'counts' => $counts,
             'projects' => array_values($projects),
             'resolved' => $resolve,
@@ -223,7 +234,8 @@ class ReviewTable
                 if ($inFile === '') {
                     return $cell;
                 }
-                $projectId = (int) ($reviewed['projectId'] ?? 0);
+                // An update that names no project reads its status in the project its to-do is in.
+                $projectId = (int) ($reviewed['projectId'] ?? $reviewed[Connector::STORED_PROJECT] ?? 0);
                 $statusId = $reviewed['status'] ?? null;
                 if ($statusId !== null && $projectId > 0) {
                     $label = (string) ($this->statusLabels($projectId)[$statusId]['name'] ?? $inFile);
