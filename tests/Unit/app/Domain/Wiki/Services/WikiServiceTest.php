@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Wiki\Services;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Wiki\Models\Article;
@@ -475,6 +476,96 @@ class WikiServiceTest extends TestCase
             $this->assertTrue($service->updateArticle($article), "user $userId, status ".var_export($status, true));
             $this->assertTrue($saved);
         }
+    }
+
+    /**
+     * appendToArticle() adds to the end and keeps what's there, with updateArticle()'s checks:
+     * another person's draft and an unknown id are refused, and empty content writes nothing.
+     */
+    public function test_append_to_article_adds_to_the_end_with_the_update_checks(): void
+    {
+        session(['userdata.id' => 7]);
+        $appended = [];
+        $existing = $this->article(42, 'published', 3);
+        $existing->title = 'Guest list';
+        $existing->description = '<p>Ana</p>';
+        $repo = $this->make(WikiRepository::class, [
+            'getArticle' => fn (int $id) => $id === 42 ? $existing : false,
+            'getArticleProjectId' => fn (int $id) => $id === 42 ? 9 : null,
+            // One UPDATE that only adds to the description, never a read-modify-write of the row.
+            'appendToArticleDescription' => function (int $id, string $content) use (&$appended): bool {
+                $appended[] = [$id, $content];
+
+                return true;
+            },
+            'updateArticle' => fn () => $this->fail('the whole row must not be rewritten'),
+        ]);
+        $history = [];
+        session(['currentProject' => 0]);
+        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, [
+            'storeEvent' => function (string $action, $values, $entity, $entityId, $userId, $projectId) use (&$history) {
+                $history[] = [$action, $projectId];
+            },
+        ]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        $this->assertTrue($service->appendToArticle(42, '<p>Ben</p>'));
+        $this->assertSame([[42, '<p>Ben</p>']], $appended);
+        $this->assertNotSame([], $history, 'the change is recorded in the history');
+        $this->assertSame([9], array_values(array_unique(array_column($history, 1))), 'under the doc\'s own project, not the session\'s');
+        $this->assertSame('<p>Ana</p>', $existing->description, 'the loaded article is not changed in place');
+
+        $this->assertFalse($service->appendToArticle(42, '  '));
+        $this->assertFalse($service->appendToArticle(99, '<p>Ben</p>'));
+
+        $existing->status = 'draft';
+        $this->assertFalse($service->appendToArticle(42, '<p>Ben</p>'));
+        $this->assertCount(1, $appended);
+    }
+
+    /**
+     * The docs tree only follows parents within a notebook, so a new doc's parent has to be a doc
+     * the user can see in the same notebook.
+     */
+    public function test_create_article_refuses_a_parent_from_another_notebook(): void
+    {
+        session(['userdata.id' => 7]);
+        $parent = $this->article(41, 'published', 7);
+        $parent->canvasId = 3;
+        $created = [];
+        $repo = $this->make(WikiRepository::class, [
+            'getWiki' => fn (int $id) => $this->make(WikiModel::class, ['id' => $id, 'projectId' => 9]),
+            'getArticleProjectId' => fn () => 9,
+            'getArticle' => fn (int $id) => $id === 41 ? $parent : false,
+            'createArticle' => function (Article $article) use (&$created) {
+                $created[] = $article->title;
+
+                return '50';
+            },
+        ]);
+        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => null]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        $sameNotebook = new Article;
+        $sameNotebook->canvasId = 3;
+        $sameNotebook->parent = 41;
+        $sameNotebook->title = 'Menu';
+        $this->assertSame('50', $service->createArticle($sameNotebook));
+
+        $otherNotebook = clone $sameNotebook;
+        $otherNotebook->canvasId = 4;
+        $otherNotebook->title = 'Lost';
+        $negative = clone $sameNotebook;
+        $negative->parent = -1;
+        $negative->title = 'Nowhere';
+        foreach ([$otherNotebook, $negative] as $article) {
+            try {
+                $service->createArticle($article);
+                $this->fail('Expected the parent of '.$article->title.' to be refused.');
+            } catch (ValidationException) {
+            }
+        }
+        $this->assertSame(['Menu'], $created);
     }
 
     public function test_delete_article_refuses_another_users_draft(): void

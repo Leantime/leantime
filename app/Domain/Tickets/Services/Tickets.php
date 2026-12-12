@@ -4994,6 +4994,7 @@ class Tickets extends BaseService
      * tickets.create for a new subtask, tickets.edit for an update. An update additionally
      * requires that the target really is a subtask of that parent in the same project, so a
      * caller cannot overwrite an arbitrary ticket by id or move it into another project.
+     * Creating goes through addSubtask().
      *
      * @param  mixed  $values  Subtask fields (headline, status, ...); `subtaskId` selects an update. Any non-array is rejected.
      * @param  TicketModel|array|int|string|false|null  $parentTicket  The parent ticket (or its id).
@@ -5015,6 +5016,16 @@ class Tickets extends BaseService
             return false;
         }
 
+        $subtaskId = $values['subtaskId'] ?? 'new';
+        if ($subtaskId === 'new' || $subtaskId === '') {
+            // The form shows its "couldn't save" message instead of creating a nameless subtask.
+            if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
+                return false;
+            }
+
+            return $this->addSubtask($parentTicketId, $values) !== false;
+        }
+
         // Reload the parent so its project comes from the database, never from the caller.
         $parentTicket = $this->ticketRepository->getTicket($parentTicketId);
         if (! $parentTicket || empty($parentTicket->projectId)) {
@@ -5023,48 +5034,162 @@ class Tickets extends BaseService
 
         $parentProjectId = (int) $parentTicket->projectId;
 
-        $subtaskId = $values['subtaskId'] ?? 'new';
-        $isNewSubtask = $subtaskId === 'new' || $subtaskId === '';
-        $existingSubtask = null;
-        $submittedValues = $values;
-
-        if ($isNewSubtask) {
-            $this->authorize(TicketsPermissions::CREATE, $parentProjectId);
-        } else {
-            $subtaskId = $this->resolveTicketId($subtaskId);
-            if ($subtaskId === null) {
-                return false;
-            }
-
-            $this->authorize(TicketsPermissions::EDIT, $parentProjectId);
-
-            // Only an existing subtask of THIS parent, in the parent's project, may be overwritten.
-            $existingSubtask = $this->ticketRepository->getTicket($subtaskId);
-            $isChildOfParent = $existingSubtask
-                && (int) $existingSubtask->dependingTicketId === $parentTicketId
-                && (int) $existingSubtask->projectId === $parentProjectId;
-
-            if (! $isChildOfParent) {
-                return false;
-            }
+        $subtaskId = $this->resolveTicketId($subtaskId);
+        if ($subtaskId === null) {
+            return false;
         }
 
-        $values = [
+        $this->authorize(TicketsPermissions::EDIT, $parentProjectId);
+
+        // Only an existing subtask of THIS parent, in the parent's project, may be overwritten.
+        $existingSubtask = $this->ticketRepository->getTicket($subtaskId);
+        $isChildOfParent = $existingSubtask
+            && (int) $existingSubtask->dependingTicketId === $parentTicketId
+            && (int) $existingSubtask->projectId === $parentProjectId;
+
+        if (! $isChildOfParent) {
+            return false;
+        }
+
+        $submittedValues = $values;
+        $values = $this->subtaskRow($values, $parentTicket, isNew: false);
+
+        // An omitted/empty status keeps the stored one (it used to be written as null/'' = Done) (#3702).
+        if ($values['status'] === null) {
+            unset($submittedValues['status']);
+        }
+
+        $values = $this->prepareTicketDates($values);
+
+        // Updating an existing subtask only changes the fields the caller sent (#3701). The
+        // parent link, project and subtask type are always set from the parent, never preserved.
+        if ($existingSubtask instanceof TicketModel) {
+            unset($submittedValues['sprint']);
+            $forcedFields = ['type' => true, 'projectId' => true, 'dependingTicketId' => true];
+            $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues + $forcedFields, $existingSubtask);
+        }
+
+        if (! $this->ticketRepository->updateTicket($values, $subtaskId)) {
+            return false;
+        }
+
+        TicketUpdated::dispatch(ticketId: (int) $subtaskId, legacyHook: __FUNCTION__);
+
+        if ($existingSubtask instanceof TicketModel) {
+            $this->dispatchTicketChangeEvents((int) $subtaskId, $existingSubtask, $values);
+        }
+
+        if (array_key_exists('status', $submittedValues) && $existingSubtask instanceof TicketModel) {
+            $this->dispatchTicketCompletedOnTransition(
+                (int) $subtaskId,
+                $existingSubtask->status,
+                $parentProjectId,
+                $values['status'],
+                $parentProjectId,
+                $existingSubtask
+            );
+        }
+
+        SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
+
+        return true;
+    }
+
+    /**
+     * Adds a subtask under a to-do and returns its id. The one way subtasks are created: the
+     * subtask form, the dashboard, the mobile app (all through upsertSubtask()), JSON-RPC and the
+     * MCP tools.
+     *
+     * The parent is reloaded by id and the subtask goes in the parent's project, sprint and
+     * milestone; tickets.create is checked against that project. It's assigned to the person
+     * adding it unless editorId names someone on the project team (0: nobody). Status defaults to
+     * the project's NEW status.
+     *
+     * @param  int  $parentTicketId  The parent to-do.
+     * @param  array<string, mixed>  $values  headline (required), description, status, editorId, dateToFinish,
+     *                                        editFrom, editTo, priority, storypoints, planHours, hourRemaining, and
+     *                                        origin (for analytics, e.g. "mcp"; defaults to "subtask").
+     * @return int|false The new subtask's id, or false when the parent can't be found or the write fails.
+     *
+     * @throws AuthorizationException When the caller may not create in the parent's project.
+     * @throws AssigneeCannotSeeProjectException When editorId isn't on the project team.
+     * @throws ValidationException When the headline is missing or editorId isn't a user id.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
+    public function addSubtask(int $parentTicketId, array $values): int|false
+    {
+        $parentTicket = $this->ticketRepository->getTicket($parentTicketId);
+        if (! $parentTicket || empty($parentTicket->projectId)) {
+            return false;
+        }
+
+        $parentProjectId = (int) $parentTicket->projectId;
+        $this->authorize(TicketsPermissions::CREATE, $parentProjectId);
+
+        if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
+            $message = 'A subtask needs a headline.';
+
+            throw new ValidationException(['headline' => [$message]], $message);
+        }
+
+        $row = $this->subtaskRow($values, $parentTicket, isNew: true);
+
+        // Left out, the subtask is the caller's. Given, it's checked as in quick add: malformed ids
+        // (1.5, true, "01") are refused, 0 means nobody, anyone else must be on the team.
+        $rawEditorId = $values['editorId'] ?? null;
+        if ($rawEditorId !== null && $rawEditorId !== '') {
+            $editorId = $this->userIdOrFail('editorId', $rawEditorId);
+            if ($editorId > 0 && $editorId !== (int) session('userdata.id')) {
+                $this->assertAssigneesCanSeeProject($parentProjectId, $editorId, []);
+            }
+            $row['editorId'] = $editorId;
+        }
+
+        $row['status'] ??= $this->defaultNewStatus($parentProjectId);
+        $row = $this->prepareTicketDates($row);
+
+        $newSubtaskId = $this->ticketRepository->addTicket($row);
+        if (! $newSubtaskId) {
+            return false;
+        }
+
+        // Legacy listeners know this event under upsertSubtask, where subtasks used to be created.
+        $this->dispatchTicketCreated($newSubtaskId, $row, $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask'), 'upsertSubtask');
+
+        SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
+
+        return (int) $newSubtaskId;
+    }
+
+    /**
+     * The zp_tickets row for a subtask of $parentTicket, from the caller's values. Project, parent
+     * link, type and milestone always come from the parent; a new subtask also takes its sprint.
+     * Status is null when none (or an unknown one, on update) was given.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function subtaskRow(array $values, TicketModel $parentTicket, bool $isNew): array
+    {
+        return [
             'headline' => $values['headline'] ?? '',
             'type' => 'subtask',
-            'description' => $values['description'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks, as in quick add; HTML is kept.
+            'description' => Str::textToHtml($values['description'] ?? ''),
             'projectId' => $parentTicket->projectId,
             'editorId' => session('userdata.id'),
             'userId' => session('userdata.id'),
             'date' => $this->dateTimeHelper->userNow()->formatDateTimeForDb(),
             'dateToFinish' => $values['dateToFinish'] ?? '',
             'priority' => $values['priority'] ?? 3,
-            'status' => $this->resolveStatusInput($values['status'] ?? null, $parentProjectId, fallBackOnUnknownId: $isNewSubtask),
+            'status' => $this->resolveStatusInput($values['status'] ?? null, (int) $parentTicket->projectId, fallBackOnUnknownId: $isNew),
             'storypoints' => $values['storypoints'] ?? '',
             'hourRemaining' => $values['hourRemaining'] ?? 0,
             'planHours' => $values['planHours'] ?? 0,
             // A new subtask lives in its parent's sprint (#2078); updates keep the stored sprint.
-            'sprint' => $isNewSubtask ? ($parentTicket->sprint ?? '') : '',
+            'sprint' => $isNew ? ($parentTicket->sprint ?? '') : '',
             'acceptanceCriteria' => '',
             'tags' => '',
             'editFrom' => $values['editFrom'] ?? '',
@@ -5072,63 +5197,6 @@ class Tickets extends BaseService
             'dependingTicketId' => $parentTicket->id,
             'milestoneid' => $parentTicket->milestoneid,
         ];
-
-        // An omitted/empty status keeps the stored one on update and is the project's NEW status
-        // on create (it used to be written as null/'' = Done) (#3702).
-        if ($values['status'] === null) {
-            unset($submittedValues['status']);
-            if ($isNewSubtask) {
-                $values['status'] = $this->defaultNewStatus($parentProjectId);
-            }
-        }
-
-        $values = $this->prepareTicketDates($values);
-
-        // Updating an existing subtask only changes the fields the caller sent (#3701). The
-        // parent link, project and subtask type are always set from the parent, never preserved.
-        if (! $isNewSubtask && $existingSubtask instanceof TicketModel) {
-            unset($submittedValues['sprint']);
-            $forcedFields = ['type' => true, 'projectId' => true, 'dependingTicketId' => true];
-            $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues + $forcedFields, $existingSubtask);
-        }
-
-        if ($isNewSubtask) {
-            // New Ticket
-            $newSubtaskId = $this->ticketRepository->addTicket($values);
-            if (! $newSubtaskId) {
-                return false;
-            }
-
-            $this->dispatchTicketCreated($newSubtaskId, $values, 'subtask', __FUNCTION__);
-
-        } else {
-            // Update Ticket
-
-            if (! $this->ticketRepository->updateTicket($values, $subtaskId)) {
-                return false;
-            }
-
-            TicketUpdated::dispatch(ticketId: (int) $subtaskId, legacyHook: __FUNCTION__);
-
-            if ($existingSubtask instanceof TicketModel) {
-                $this->dispatchTicketChangeEvents((int) $subtaskId, $existingSubtask, $values);
-            }
-
-            if (array_key_exists('status', $submittedValues) && $existingSubtask instanceof TicketModel) {
-                $this->dispatchTicketCompletedOnTransition(
-                    (int) $subtaskId,
-                    $existingSubtask->status,
-                    $parentProjectId,
-                    $values['status'],
-                    $parentProjectId,
-                    $existingSubtask
-                );
-            }
-        }
-
-        SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
-
-        return true;
     }
 
     /**

@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Search\Models\SearchResult;
 use Leantime\Domain\Search\Services\Search;
@@ -18,7 +20,9 @@ use Leantime\Domain\Search\Services\Search;
  * header search. Results carry an "open" URL that goes through /search/open, so the link
  * works from any project context.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class SearchTool extends Tool
 {
     private const DEFAULT_LIMIT = 10;

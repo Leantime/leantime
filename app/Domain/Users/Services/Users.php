@@ -27,6 +27,7 @@ use Leantime\Domain\Ldap\Services\Ldap as LdapService;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushPreferences;
 use Leantime\Domain\Notifications\Services\Webhooks;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
@@ -1754,6 +1755,62 @@ class Users extends BaseService
 
         // The user exists either way; only report full success if the invitation email left.
         return $invite['emailSent'] ? 'success' : 'invite_email_failed';
+    }
+
+    /**
+     * Invites a new person: the invite screen and the MCP tool both come here. Whether the invite
+     * stays in the inviting person's own client, and which client that is, come from the session
+     * (as on the screen), never from the input. The role can be a role key or a name ("editor").
+     *
+     * @param  array<string, mixed>  $values  user (email, required), firstname, lastname, role, phone, jobTitle,
+     *                                        jobLevel, department, client, projects (ids).
+     * @return string The status code inviteNewUser() describes ('success', 'enter_email', 'user_exists', ...),
+     *                or 'invite_project_not_found' when a project to add them to doesn't exist or can't be seen.
+     *
+     * @api
+     */
+    #[RequiresPermission(UsersPermissions::CREATE, global: true)]
+    public function inviteUser(array $values): string
+    {
+        if (isset($values['role']) && is_string($values['role']) && ! ctype_digit($values['role']) && $values['role'] !== '') {
+            $roleKey = Roles::getRoleKey(strtolower($values['role']));
+            if ($roleKey === false) {
+                return 'role_not_allowed';
+            }
+            $values['role'] = $roleKey;
+        }
+
+        // Project assignments: every project must exist and be visible, and assigning needs
+        // projects.edit, checked before the account exists or an email goes out. The invite
+        // screen's "no project" choice (exactly the string '0') stays a no-op; a number 0 is refused.
+        $projects = $values['projects'] ?? null;
+        if (is_array($projects) && $projects !== [] && array_values($projects) !== ['0']) {
+            foreach ($projects as $projectId) {
+                // Whole numbers only: (int) '12.9' would quietly become project 12.
+                $isWholeNumber = is_int($projectId) || (is_string($projectId) && ctype_digit($projectId));
+                if (! $isWholeNumber || (int) $projectId <= 0 || $this->projectService->getProject((int) $projectId) === false) {
+                    return 'invite_project_not_found';
+                }
+            }
+
+            $this->authorize(ProjectsPermissions::EDIT, null, true);
+            $values['projects'] = array_map('intval', array_values($projects));
+        }
+
+        return $this->inviteNewUser($values, session('userdata.clientId'), $this->invitesStayInOwnClient());
+    }
+
+    /**
+     * How many active (non-API) users there are: the count paid plugins' licences go by. For the
+     * notice shown before an invite, so it needs users.create only. getNumberOfUsers() needs
+     * users.view, which managers who may invite don't have.
+     *
+     * @api
+     */
+    #[RequiresPermission(UsersPermissions::CREATE, global: true)]
+    public function activeUserCountForInvite(): int
+    {
+        return $this->getNumberOfUsers(activeOnly: true, includeApi: false);
     }
 
     /**
