@@ -2315,8 +2315,9 @@ class Tickets extends BaseService
                 }
 
                 // quickAddTicket() reports a validation failure (e.g. a missing headline) as an array.
-                $results[] = ! is_array($id) && $id
-                    ? ['headline' => $headline, 'status' => 'success', 'id' => (int) $id]
+                // Only a real id counts as added: a bare true would report to-do #1.
+                $results[] = is_int($id) && $id > 0
+                    ? ['headline' => $headline, 'status' => 'success', 'id' => $id]
                     : ['headline' => $headline, 'status' => 'error', 'message' => is_array($id) ? (string) ($id['message'] ?? $id['msg'] ?? '') : 'Failed to create task'];
             }
 

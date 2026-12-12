@@ -251,7 +251,8 @@ class AssignmentNotifier
                 'category' => Push::CATEGORY_NONE,
             ]);
         } catch (\Throwable $e) {
-            Log::warning('Batch assignment push failed: '.$e->getMessage());
+            // Only the class and code: a provider's message can carry tokens or payload text.
+            Log::warning('Batch assignment push failed ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
         }
     }
 
