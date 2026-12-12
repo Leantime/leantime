@@ -73,8 +73,7 @@ $hasError = $isActive && !empty($reopenState['error']);
 
         <div class="formButtonContainer">
             <x-global::forms.button inputType="submit" contentRole="primary" onclick="this.closest('form').querySelector('[data-stay-open-input]').value = '0';">{{ __('buttons.save', 'Save') }}</x-global::forms.button>
-            <x-global::forms.button inputType="button" contentRole="secondary"
-                    onclick="leantime.addToggle.close(this.closest('[data-lt-add-panel]'), { returnFocus: true, clear: true })">
+            <x-global::forms.button inputType="button" contentRole="secondary" data-lt-add-close>
                 {{ __('buttons.cancel', 'Cancel') }}
             </x-global::forms.button>
             <i class="fa fa-circle-question"

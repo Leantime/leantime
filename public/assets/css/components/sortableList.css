@@ -213,17 +213,6 @@
     padding-left: 20px;
 }
 
-.add-task-button {
-    display: inline-block;
-    margin-left: 10px;
-    color: var(--primary-font-color);
-}
-
-.add-task-button:hover {
-    opacity: 1;
-    color: var(--accent1);
-}
-
 .quickAddForm {
     background: var(--secondary-background);
     border-radius: var(--box-radius);

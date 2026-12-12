@@ -34,6 +34,11 @@
     [data-lt-add-focus]); Escape in the panel closes and clears it; a click outside closes it
     when nothing was typed. The panel fires lt:add:opened / lt:add:closed (bubbling) for
     page-specific follow-ups (the kanban saves a typed to-do when you click away).
+
+    Without a toggle: data-lt-add-open="{panel id}" on any element opens that panel (a menu item,
+    e.g. "Add Subtask" in a to-do's ⋮), and data-lt-add-close on a button inside a panel is its
+    Cancel (closes, clears, and puts focus back on the toggle, or on the opener item or the
+    trigger of its menu). Neither needs an inline onclick.
 --}}
 @php
     $label ??= __('links.add_todo_no_icon');
