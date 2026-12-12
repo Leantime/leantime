@@ -688,6 +688,10 @@ a,b,c,d
         // An encoding whose markup can't be checked byte by byte.
         $this->assertRefused($withSharedStrings(str_replace('UTF-8', 'UTF-7', $laughs)), 'notification.import_file_unreadable');
         $this->assertRefused($withSharedStrings(mb_convert_encoding($laughs, 'UTF-32BE', 'UTF-8')), 'notification.import_file_unreadable');
+        // Declarations hidden behind text SimpleXLSX removes before it parses ("xmlns=…").
+        $hidden = str_replace(['<!DOCTYPE', '<!ENTITY'], ['<!DOxmlns="x"CTYPE', '<!ENTxmlns="x"ITY'], $laughs);
+        $this->assertRefused($withSharedStrings($hidden), 'notification.import_file_unreadable');
+        $this->assertRefused($withSharedStrings(str_replace('<!DOCTYPE', '<xmlns="x"!DOCTYPE', $laughs)), 'notification.import_file_unreadable');
 
         // A workbook as Excel writes it reads as before.
         $this->assertSame('Launch', $this->reader()->read($withSharedStrings('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>Launch</t></si></sst>'))->rows[0]['Title']);
