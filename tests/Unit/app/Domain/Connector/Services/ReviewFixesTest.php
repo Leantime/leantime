@@ -235,6 +235,16 @@ class ReviewFixesTest extends TestCase
         $this->assertSame(['Owner' => 'Zed Nobody', 'Status' => 'Waiting'], $rows[0][Connector::SKIPPED_FROM], 'what the file said, for the to-do\'s description');
     }
 
+    public function test_a_column_called_0_can_be_skipped_too(): void
+    {
+        $fixes = $this->fixes();
+        $rows = $fixes->apply([['0' => 'Zed Nobody']], $fixes->fromRequest(['choose' => [
+            'a' => ['column' => '0', 'from' => 'Zed Nobody', 'to' => ReviewFixes::EMPTY, 'skipped' => '1'],
+        ]]));
+
+        $this->assertSame(['0'], Connector::skippedColumns($rows[0]), 'not dropped as an empty value');
+    }
+
     public function test_each_kind_skips_to_its_own_value_and_a_project_cannot_be_skipped(): void
     {
         $fields = [

@@ -181,7 +181,7 @@ class ReviewTable
         $cell = $this->plainCell($inFile);
 
         // Skipped on a row that updates a to-do: the to-do keeps its own value.
-        if ($isUpdate && in_array($column['source'], array_filter(explode(Connector::SKIPPED_SEPARATOR, (string) ($reviewed[Connector::SKIPPED] ?? ''))), true)) {
+        if ($isUpdate && in_array($column['source'], Connector::skippedColumns($reviewed), true)) {
             return ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + ($inFile !== '' ? ['note' => sprintf($this->language->__('text.import_note_in_file'), $inFile)] : []) + $cell;
         }
 

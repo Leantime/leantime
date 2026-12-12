@@ -173,7 +173,7 @@ class ImportPreview
     private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn, array $columnOf = []): array
     {
         // A value skipped on a row that updates a to-do: the to-do keeps its own.
-        $skipped = array_filter(explode(Connector::SKIPPED_SEPARATOR, (string) ($row['reviewed'][Connector::SKIPPED] ?? '')));
+        $skipped = Connector::skippedColumns($row['reviewed']);
         $idColumn = $columnOf['id']['source'] ?? Connector::IMPORTED_ID;
         $isUpdate = trim((string) ($row['reviewed'][$idColumn] ?? $row['reviewed'][Connector::IMPORTED_ID] ?? '')) !== '';
         $keeps = fn (string $field): bool => $isUpdate && isset($columnOf[$field]) && in_array($columnOf[$field]['source'], $skipped, true);

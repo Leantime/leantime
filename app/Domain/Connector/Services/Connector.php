@@ -107,6 +107,17 @@ class Connector
     public const SKIPPED_SEPARATOR = "\x1f";
 
     /**
+     * The columns skipped on a row, from its SKIPPED value. A column called "0" counts too.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<int, string>
+     */
+    public static function skippedColumns(array $row): array
+    {
+        return array_values(array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')), fn (string $column) => $column !== ''));
+    }
+
+    /**
      * What the file said in each column the person skipped (column => value): the to-do keeps
      * it in its description ("Status: Waiting for customer") until someone finishes it.
      */
@@ -2145,7 +2156,7 @@ class Connector
      */
     private function skippedFields(array $finalMappings, array $row): array
     {
-        $columns = array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')));
+        $columns = self::skippedColumns($row);
         if ($columns === []) {
             return [];
         }
@@ -2209,7 +2220,7 @@ class Connector
         }
 
         $skipped = [];
-        foreach (array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? ''))) as $column) {
+        foreach (self::skippedColumns($row) as $column) {
             foreach ($fields as $match) {
                 if ($match['sourceField'] === $column) {
                     $skipped[] = $match['leantimeField'];
@@ -2947,7 +2958,7 @@ class Connector
                     // assignee, who joins the new project's team with the others (else they
                     // couldn't open their to-do).
                     $personColumn = $this->columnFor($fields, 'editorId');
-                    $personSkipped = $personColumn !== '' && in_array($personColumn, explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')), true);
+                    $personSkipped = $personColumn !== '' && in_array($personColumn, self::skippedColumns($row), true);
                     if ((! array_key_exists('editorId', $row) || $personSkipped) && $this->isUpdateRow($row, $idColumn)) {
                         $stored = $this->ticketService->getTicket((int) $row[$idColumn]);
                         if ($stored && (int) ($stored->editorId ?? 0) > 0) {
