@@ -128,7 +128,7 @@ class ThisWeekPanelTest extends TestCase
     {
         $assigned = $this->openPanel(['weeklyDay' => 5, 'weeklyTime' => '16:30']);
 
-        $this->assertSame('reminders.thisWeek', $assigned['__response']->getContent());
+        $this->assertSame('notifications.thisWeek', $assigned['__response']->getContent());
         $this->assertSame([false, 0], $assigned['__args'], 'everything, without today folded in');
         $this->assertTrue($assigned['weeklyOn']);
         $this->assertSame('Friday', $assigned['weeklyDay']);

@@ -283,7 +283,9 @@ class WeeklySummaryBuilder extends SummaryBuilder
      */
     private function lookBack(int $userId, CarbonImmutable $start): ?array
     {
-        $from = $start->subDays(self::DAYS);
+        // startOfDay() again: on a day daylight saving skips midnight, $start is 01:00, and the
+        // look-back must still begin at midnight seven days earlier.
+        $from = $start->subDays(self::DAYS)->startOfDay();
         $finished = array_values(array_filter(
             $this->ticketService->closedTicketsBetween($userId, $from->setTimezone('UTC'), $start->subSecond()->setTimezone('UTC'), withTheirAccess: true),
             fn (array $row): bool => $this->canSee($userId, (int) $row['projectId'])

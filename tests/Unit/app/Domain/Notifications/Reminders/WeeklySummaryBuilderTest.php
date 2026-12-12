@@ -194,6 +194,15 @@ class WeeklySummaryBuilderTest extends TestCase
         $this->assertFalse($week['isEmpty'], 'a look-back alone is something to show');
     }
 
+    public function test_the_look_back_starts_at_midnight_when_daylight_saving_skips_it_today(): void
+    {
+        // Santiago skips 2026-09-06 00:00 (clocks go to 01:00), so today starts at 01:00 -03.
+        // Seven days earlier, Aug 30, has a midnight (-04): the look-back starts there.
+        $this->builder()->buildWeek(7, CarbonImmutable::parse('2026-09-06 15:00:00', 'UTC'), ['taskPreset' => 'default', 'timezone' => 'America/Santiago', 'weeklyLookBack' => true], null, 5);
+
+        $this->assertSame([[7, '2026-08-30 04:00:00', '2026-09-06 03:59:59', true]], $this->closedCalls);
+    }
+
     public function test_no_look_back_when_nothing_was_finished_or_it_is_turned_off(): void
     {
         $this->assertNull($this->week()['lookBack'], 'never a zero');
