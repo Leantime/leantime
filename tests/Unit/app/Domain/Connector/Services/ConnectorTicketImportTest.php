@@ -118,6 +118,12 @@ class ConnectorTicketImportTest extends TestCase
         );
     }
 
+    /** The project's sprints as a test sets them up; addSprint() calls are recorded. */
+    private ?Sprints $sprints = null;
+
+    /** @var array<int, array<string, mixed>> */
+    private array $addedSprints = [];
+
     /**
      * @param  array<int, string>  $existing  Sprint id => name in project 9.
      */
