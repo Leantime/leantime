@@ -95,9 +95,22 @@ class ConnectorTicketImportTest extends TestCase
 
         return new Connector(
             $this->make(Users::class, $userOverrides),
-            $this->make(Projects::class, $projectOverrides),
+            $this->make(Projects::class, array_merge(['isUserAssignedToProject' => fn () => true], $projectOverrides)),
             $tickets,
-            $this->make(TicketRepository::class, $ticketRepoOverrides),
+            $this->make(TicketRepository::class, array_merge([
+                // The items an earlier import made, as the stubbed getTicket() describes them.
+                'getTicketsTypeAndProject' => function (array $ids) use ($tickets) {
+                    $stored = [];
+                    foreach ($ids as $id) {
+                        $ticket = $tickets->getTicket((int) $id);
+                        if ($ticket) {
+                            $stored[(int) $id] = ['type' => (string) $ticket->type, 'projectId' => (int) ($ticket->projectId ?? 9)];
+                        }
+                    }
+
+                    return $stored;
+                },
+            ], $ticketRepoOverrides)),
             $this->make(Goalcanvas::class, $goalOverrides),
             $this->make(Ideas::class, $ideaOverrides),
             $this->language(),
@@ -261,6 +274,46 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['subtask', 50], [$calls[3][1]['type'], $calls[3][1]['dependingTicketId']], 'or to a to-do an earlier import made');
         $this->assertSame([1, 3], [$result->milestones, $result->imported], 'a milestone isn\'t counted as a to-do');
         $this->assertSame(['WEB-1', 'WEB-2', 'WEB-3', 'WEB-4'], array_column($this->remembered, 3), 'every key is remembered, the milestone\'s too');
+    }
+
+    public function test_the_items_an_earlier_import_made_are_read_in_one_lookup_and_only_where_the_person_can_open_them(): void
+    {
+        $keys = [];
+        foreach (range(1, 500) as $n) {
+            $keys['WEB-'.$n] = 1000 + $n;
+        }
+        $this->importedItems($keys);
+        $lookups = [];
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            // Items in project 8 are where the person can't go.
+            'isUserAssignedToProject' => fn (int $userId, int $projectId) => $projectId !== 8,
+        ], [], [], [], [
+            'getTicketsTypeAndProject' => function (array $ids) use (&$lookups) {
+                $lookups[] = count($ids);
+
+                return array_map(fn (int $id) => ['type' => 'task', 'projectId' => $id === 1001 ? 8 : 9], array_combine($ids, $ids));
+            },
+        ]);
+
+        $found = $connector->importedBefore('jira', array_fill_keys(array_keys($keys), null));
+
+        $this->assertSame([500], $lookups, 'one lookup for all 500, not one per row');
+        $this->assertCount(499, $found);
+        $this->assertArrayNotHasKey('WEB-1', $found, 'a to-do in a project the person can\'t open is imported as new');
+    }
+
+    public function test_parents_an_earlier_import_made_are_found_by_key(): void
+    {
+        $this->importedItems(['WEB-1' => 60, 'WEB-2' => [['id' => 61, 'ref' => null], ['id' => 62, 'ref' => null]], 'WEB-3' => 63]);
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => match ((int) $id) {
+            60 => $this->ticket(60, 'milestone'),
+            61, 62 => $this->ticket((int) $id, 'task'),
+            default => false,
+        }]);
+
+        $this->assertSame(['WEB-1' => ['id' => 60, 'milestone' => true]], $connector->importedParents('jira', ['WEB-1', 'WEB-2', 'WEB-3', ' ']), 'a key that names two items, or one that was deleted, is no parent');
     }
 
     public function test_importing_the_same_epics_again_updates_their_milestones(): void

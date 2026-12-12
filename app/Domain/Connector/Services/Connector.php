@@ -191,14 +191,15 @@ class Connector
             return [];
         }
 
+        $single = array_filter($this->importedItems()->itemsByKeys($source, 'Ticket', $keys), fn (array $items) => count($items) === 1);
+        // Read for all of them at once, not one by one.
+        $stored = $single === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject(array_map(fn (array $items) => (int) $items[0]['id'], array_values($single)));
+
         $parents = [];
-        foreach ($this->importedItems()->itemsByKeys($source, 'Ticket', $keys) as $key => $items) {
-            if (count($items) !== 1) {
-                continue;
-            }
-            $ticket = $this->ticketRepository->getTicket((int) $items[0]['id']);
-            if ($ticket) {
-                $parents[(string) $key] = ['id' => (int) $items[0]['id'], 'milestone' => ($ticket->type ?? '') === 'milestone'];
+        foreach ($single as $key => $items) {
+            $id = (int) $items[0]['id'];
+            if (isset($stored[$id])) {
+                $parents[(string) $key] = ['id' => $id, 'milestone' => $stored[$id]['type'] === 'milestone'];
             }
         }
 
@@ -234,6 +235,27 @@ class Connector
         $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
         $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map('strval', array_keys($refsByKey)));
 
+        // What each earlier item is now, read for all of them at once: the review runs on every
+        // check-step request, and a re-import of 1,000 rows would otherwise read them one by one.
+        $itemIds = [];
+        foreach ($known as $items) {
+            foreach ($items as $item) {
+                $itemIds[(int) $item['id']] = true;
+            }
+        }
+        $stored = $itemIds === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject(array_keys($itemIds));
+        $userId = (int) session('userdata.id');
+        $canOpen = [];
+        // A to-do (or milestone) that still exists, in a project the person can open.
+        $updatable = function (int $id, bool $milestone) use ($stored, $userId, &$canOpen): bool {
+            if (! isset($stored[$id]) || ($stored[$id]['type'] === 'milestone') !== $milestone) {
+                return false;
+            }
+            $projectId = $stored[$id]['projectId'];
+
+            return $canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId);
+        };
+
         $found = [];
         foreach ($refsByKey as $key => $ref) {
             $ref = $ref !== null && trim($ref) !== '' ? trim($ref) : null;
@@ -244,7 +266,7 @@ class Connector
                 }
             }
             $milestone = isset($milestoneKeys[(string) $key]);
-            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $this->isTicketToUpdate($id, milestone: $milestone), ARRAY_FILTER_USE_BOTH));
+            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $updatable((int) $id, $milestone), ARRAY_FILTER_USE_BOTH));
             if (count($ids) === 1) {
                 $found[(string) $key] = $ids[0];
             }
