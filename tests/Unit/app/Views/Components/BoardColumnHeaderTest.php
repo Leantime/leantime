@@ -71,7 +71,16 @@ class BoardColumnHeaderTest extends TestCase
         $html = $this->render('<x-global::elements.board-column-header statusClass="label-info" column="3" focusable>New</x-global::elements.board-column-header>');
 
         $this->assertStringContainsString('data-lt-column="3"', $html);
-        $this->assertMatchesRegularExpression('/<span class="lt-column-focus" role="button" tabindex="0" aria-pressed="false"[^>]*>New<span class="sr-only">, [^<]+<\/span><\/span>/', $html, 'the toggle says what it does to screen readers, not only in its title');
+        // The toggle, by what it is and does, not by its attribute order.
+        $toggle = $this->element($html, 'lt-column-focus');
+        $this->assertNotNull($toggle, 'the title is wrapped in the toggle');
+        $this->assertSame('button', $toggle->getAttribute('role'));
+        $this->assertSame('0', $toggle->getAttribute('tabindex'));
+        $this->assertSame('false', $toggle->getAttribute('aria-pressed'));
+        $this->assertNotSame('', $toggle->getAttribute('data-tippy-content'), 'a tooltip says what it does');
+        $this->assertStringStartsWith('New', trim($toggle->textContent));
+        $hint = (new \DOMXPath($toggle->ownerDocument))->query('.//*[contains(concat(" ", normalize-space(@class), " "), " sr-only ")]', $toggle)->item(0);
+        $this->assertNotNull($hint, 'screen readers hear what it does too, inside the toggle, not only in the tooltip');
         $this->assertStringNotContainsString('lt-column-focused', $html);
 
         $focused = $this->render('<x-global::elements.board-column-header column="2026-12-07" focusable focused>Mon</x-global::elements.board-column-header>');
@@ -88,5 +97,17 @@ class BoardColumnHeaderTest extends TestCase
             $this->assertStringNotContainsString('lt-column-focus', $html);
             $this->assertStringNotContainsString('data-lt-column', $html);
         }
+    }
+
+    /**
+     * The first element with the given class, or null.
+     */
+    private function element(string $html, string $class): ?\DOMElement
+    {
+        $doc = new \DOMDocument;
+        @$doc->loadHTML('<?xml encoding="utf-8"?>'.$html, LIBXML_NOERROR);
+        $node = (new \DOMXPath($doc))->query('//*[contains(concat(" ", normalize-space(@class), " "), " '.$class.' ")]')->item(0);
+
+        return $node instanceof \DOMElement ? $node : null;
     }
 }
