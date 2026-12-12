@@ -366,21 +366,20 @@
 
     <script>
 
-        // Quick Add Task functionality
+        // Inline title editing on each to-do (the add "+" and its forms are core/addToggle.js).
         jQuery(document).ready(function () {
-            initAddTaskBtns();
+            initTitleEditing();
         });
 
         // Register once (see note above — same re-swap handler-leak applies here).
-        if (!window.leantime._todoAddBtnsOnLoadRegistered) {
-            window.leantime._todoAddBtnsOnLoadRegistered = true;
+        if (!window.leantime._todoTitleEditingOnLoadRegistered) {
+            window.leantime._todoTitleEditingOnLoadRegistered = true;
             htmx.onLoad(function () {
-                initAddTaskBtns();
+                initTitleEditing();
             });
         }
 
-        // The add "+" and its forms are core/addToggle.js (actions.add-toggle / add-panel).
-        function initAddTaskBtns() {
+        function initTitleEditing() {
             jQuery('.ticket-title').each(function(){
 
                 let currentTitle = jQuery(this);
