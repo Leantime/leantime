@@ -2307,7 +2307,7 @@ class Tickets extends BaseService
             throw new ValidationException(['tickets' => [$message]], $message);
         }
 
-        return (new BulkNotifications)->hold(function () use ($tickets): array {
+        return app()->make(BulkNotifications::class)->hold(function () use ($tickets): array {
             $results = [];
             foreach ($tickets as $ticket) {
                 // Read without converting: a list as headline would otherwise fail before the try below.
