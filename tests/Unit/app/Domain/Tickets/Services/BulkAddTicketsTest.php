@@ -39,6 +39,27 @@ class BulkAddTicketsTest extends TestCase
         ], $results);
     }
 
+    public function test_a_batch_over_the_limit_is_refused_before_anything_is_added(): void
+    {
+        $added = 0;
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function () use (&$added) {
+                $added++;
+
+                return 7;
+            },
+        ]);
+
+        try {
+            $tickets->bulkAddTickets(array_fill(0, Tickets::MAX_BULK_TICKETS + 1, ['headline' => 'One', 'projectId' => 9]));
+            $this->fail('a batch over the limit is refused');
+        } catch (\Leantime\Core\Exceptions\ValidationException $e) {
+            $this->assertStringContainsString('smaller batches', $e->getMessage());
+        }
+
+        $this->assertSame(0, $added, 'nothing is added');
+    }
+
     public function test_a_to_do_that_cant_be_added_is_reported_and_the_others_are_added(): void
     {
         $tickets = $this->make(Tickets::class, [

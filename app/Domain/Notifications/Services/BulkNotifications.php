@@ -234,7 +234,7 @@ class BulkNotifications
                 $this->sendSummary($projectId, $projectItems, $assigned);
             } catch (\Throwable $e) {
                 // The rows are saved; a failed summary must not turn the import into an error.
-                Log::warning('Import summary notification failed for project #'.$projectId.' ('.get_class($e).')');
+                Log::error('Import summary notification failed for project #'.$projectId.' ('.get_class($e).')');
             }
         }
     }
@@ -392,7 +392,7 @@ class BulkNotifications
                     $itemIds,
                 );
             } catch (\Throwable $e) {
-                Log::warning('Import mention notice failed for user #'.$userId.' ('.get_class($e).')');
+                Log::error('Import mention notice failed for user #'.$userId.' ('.get_class($e).')');
             }
         }
     }
@@ -426,7 +426,7 @@ class BulkNotifications
             try {
                 $this->assignmentNotifier->notifyBatch($userId, $projectId, $itemIds, $actor, $projectName, self::$reason !== self::ADDED, self::$batchId);
             } catch (\Throwable $e) {
-                Log::warning('Import assignment notice failed for user #'.$userId.' ('.get_class($e).')');
+                Log::error('Import assignment notice failed for user #'.$userId.' ('.get_class($e).')');
             }
         }
     }

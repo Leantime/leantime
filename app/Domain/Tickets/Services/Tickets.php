@@ -57,6 +57,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Tickets extends BaseService
 {
+    /** Most to-dos bulkAddTickets() adds in one call (as many as one import file has rows). */
+    public const MAX_BULK_TICKETS = 5000;
+
     use DispatchesEvents;
 
     /**
@@ -2284,17 +2287,26 @@ class Tickets extends BaseService
      * to-dos to Website Redesign") instead of a notification per to-do.
      *
      * @param  array<int, mixed>  $tickets  The to-dos, each an array with the fields of quickAddTicket(). An
-     *                                      entry that isn't an array is reported as not added.
+     *                                      entry that isn't an array is reported as not added. At most
+     *                                      MAX_BULK_TICKETS per call.
      * @return array<int, array<string, mixed>> One result per to-do, in order: headline and status
      *                                          "success" with the new id, or status "error" with a
      *                                          message. When the assignee or a collaborator isn't on
      *                                          the project team, "notOnTeam" says who and where.
+     *
+     * @throws ValidationException When there are more than MAX_BULK_TICKETS to-dos.
      *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
     public function bulkAddTickets(array $tickets): array
     {
+        if (count($tickets) > self::MAX_BULK_TICKETS) {
+            $message = sprintf('At most %d to-dos can be added at once; this batch has %d. Send them in smaller batches.', self::MAX_BULK_TICKETS, count($tickets));
+
+            throw new ValidationException(['tickets' => [$message]], $message);
+        }
+
         return (new BulkNotifications)->hold(function () use ($tickets): array {
             $results = [];
             foreach ($tickets as $ticket) {
