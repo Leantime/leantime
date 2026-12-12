@@ -621,9 +621,16 @@ class Tickets extends BaseService
      * holds. To-dos in a milestone that is in progress come first, then to-dos that are
      * themselves in progress, then the rest; within each, by priority (Critical first), effort
      * (smallest first) and due date (soonest first). Done to-dos and to-dos whose Work Start date
-     * is still ahead are left out. To-dos in the default "Blocked" status go last.
+     * is still ahead are left out. To-dos in the "Blocked" status go last: in a project with the
+     * default statuses that is the default Blocked status whatever the language; in a project
+     * with its own statuses, the one named Blocked.
      *
-     * Results stay limited to projects the caller can access (the search behind it scopes them).
+     * Due dates come back like TicketFormatter's: a plain calendar date as YYYY-MM-DD, a date with
+     * a time as ISO 8601 in the caller's timezone.
+     *
+     * Results stay limited to projects the caller can access (the search behind it scopes them),
+     * and to projects where the caller has tickets.view: a named project is checked up front,
+     * otherwise each project's to-dos are checked as they're read (no session-project fallback).
      * Every open to-do in scope is read before filtering and ordering, so the total is exact.
      *
      * @param  int|null  $projectId  Limit to one project; null for every project the caller can access.
@@ -637,7 +644,7 @@ class Tickets extends BaseService
      *
      * @api
      */
-    #[RequiresPermission(TicketsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(TicketsPermissions::VIEW, entityScoped: true)]
     public function getNextWork(?int $projectId = null, ?string $tag = null, ?int $userId = null, int $limit = 10): array
     {
         $projectId = $projectId !== null && $projectId > 0 ? $projectId : null;
@@ -671,7 +678,12 @@ class Tickets extends BaseService
         $labels = [];
         $work = [];
 
+        // Projects with their own saved statuses are matched by name; the rest by the default
+        // Blocked status's id, since cached default names are translated in whichever language
+        // read them first.
         $blockedNames = ['status.blocked', $this->language->__('status.blocked')];
+        $defaultBlocked = array_keys(array_filter($this->ticketRepository->statusListSeed, fn (array $status): bool => $status['name'] === 'status.blocked'));
+        $ownStatuses = [];
 
         $canView = [];
 
@@ -690,6 +702,7 @@ class Tickets extends BaseService
             }
 
             $labels[$rowProjectId] ??= $this->ticketRepository->getStateLabels($rowProjectId);
+            $ownStatuses[$rowProjectId] ??= $this->ticketRepository->hasStoredStateLabels($rowProjectId);
             $label = $labels[$rowProjectId][(int) $row['status']] ?? [];
             $statusType = strtoupper((string) ($label['statusType'] ?? 'NEW'));
 
@@ -707,8 +720,9 @@ class Tickets extends BaseService
                 'projectName' => (string) ($row['projectName'] ?? ''),
                 'status' => $this->language->__((string) ($label['name'] ?? '')),
                 'statusType' => $statusType,
-                // Default status labels come back translated ("Blocked"); custom ones keep their name.
-                'blocked' => in_array($label['name'] ?? '', $blockedNames, true),
+                'blocked' => $ownStatuses[$rowProjectId]
+                    ? in_array($label['name'] ?? '', $blockedNames, true)
+                    : in_array((int) $row['status'], $defaultBlocked, true),
                 'milestone' => $milestoneId > 0 ? [
                     'id' => $milestoneId,
                     'headline' => (string) ($row['milestoneHeadline'] ?? ''),
@@ -716,7 +730,7 @@ class Tickets extends BaseService
                 ] : null,
                 'priority' => (int) ($row['priority'] ?? 0) > 0 ? (int) $row['priority'] : null,
                 'effort' => (float) ($row['storypoints'] ?? 0) > 0 ? (float) $row['storypoints'] : null,
-                'dueDate' => dtHelper()->isValidDateString($due) ? $due : null,
+                'dueDate' => self::nextWorkDueDate($due),
                 'tags' => self::tagList($row['tags'] ?? ''),
             ];
             $item['reason'] = match (true) {
@@ -728,9 +742,32 @@ class Tickets extends BaseService
             $work[] = $item;
         }
 
-        usort($work, fn (array $a, array $b): int => self::nextWorkRank($a) <=> self::nextWorkRank($b));
+        // Each item's sort key is worked out once, not on every comparison.
+        $ranked = array_map(fn (array $item): array => [self::nextWorkRank($item), $item], $work);
+        usort($ranked, fn (array $a, array $b): int => $a[0] <=> $b[0]);
 
-        return ['items' => array_slice($work, 0, $limit), 'total' => count($work)];
+        return ['items' => array_slice(array_column($ranked, 1), 0, $limit), 'total' => count($ranked)];
+    }
+
+    /**
+     * A getNextWork() due date as TicketFormatter shows it: a plain calendar date (stored at
+     * 00:00, from the mobile app) as YYYY-MM-DD, so it doesn't move a day west of UTC; a date with
+     * a time as ISO 8601 in the caller's timezone.
+     *
+     * @param  string  $due  The stored dateToFinish.
+     * @return string|null The due date, or null when none is set.
+     */
+    private static function nextWorkDueDate(string $due): ?string
+    {
+        if (! dtHelper()->isValidDateString($due)) {
+            return null;
+        }
+
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T]00:00:00$/', $due, $match) === 1) {
+            return $match[1];
+        }
+
+        return dtHelper()->parseDbDateTime($due)->setToUserTimezone()->toIso8601String();
     }
 
     /**

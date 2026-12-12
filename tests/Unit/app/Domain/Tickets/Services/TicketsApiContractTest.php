@@ -63,7 +63,7 @@ class TicketsApiContractTest extends TestCase
     {
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
-            ticketRepository: $this->make(TicketRepository::class, $ticketRepoStubs + ['getStateLabels' => fn () => $this->seedLabels()]),
+            ticketRepository: $this->make(TicketRepository::class, $ticketRepoStubs + ['getStateLabels' => fn () => $this->seedLabels(), 'hasStoredStateLabels' => fn () => false]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
@@ -610,6 +610,65 @@ class TicketsApiContractTest extends TestCase
         $this->assertSame([null, null], $limits, 'no cap before filtering and ordering');
         $this->assertSame([2, 1, 3], array_column($next['items'], 'id'), 'Critical new before Lowest in progress in the same milestone; blocked last; #4 is assigned to someone else');
         $this->assertTrue($next['items'][2]['blocked']);
+    }
+
+    /**
+     * "Blocked" doesn't depend on the language the labels were cached in: with the default
+     * statuses it's the default Blocked status by id; with a project's own statuses it's the one
+     * named Blocked.
+     */
+    public function test_next_work_finds_blocked_whatever_language_the_labels_were_cached_in(): void
+    {
+        $row = fn (int $id, int $projectId, int $status): array => [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => $projectId, 'projectName' => "P{$projectId}", 'status' => $status, 'type' => 'task',
+            'milestoneid' => 0, 'milestoneHeadline' => '', 'priority' => '', 'storypoints' => '', 'dateToFinish' => null,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $service = $this->service([
+            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+                ? []
+                : [$row(1, 11, 1), $row(2, 11, 3), $row(3, 12, 1), $row(4, 12, 8)],
+            // Project 11: default statuses, cached by someone reading in German.
+            // Project 12: its own statuses, where 1 is no longer Blocked and 8 is.
+            'getStateLabels' => fn ($projectId) => $projectId === 11
+                ? $this->seedLabels() + [1 => ['name' => 'Blockiert', 'statusType' => 'INPROGRESS', 'sortKey' => 2]]
+                : $this->seedLabels() + [1 => ['name' => 'Waiting on vendor', 'statusType' => 'INPROGRESS', 'sortKey' => 2], 8 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 5]],
+            'hasStoredStateLabels' => fn (int $projectId) => $projectId === 12,
+        ]);
+
+        $blocked = array_column($service->getNextWork()['items'], 'blocked', 'id');
+
+        $this->assertSame([1 => true, 2 => false, 3 => false, 4 => true], array_replace([1 => null, 2 => null, 3 => null, 4 => null], $blocked));
+    }
+
+    /**
+     * Due dates come back as TicketFormatter shows them: a plain calendar date stays that date; a
+     * date with a time is shown in the caller's timezone.
+     */
+    public function test_next_work_due_dates_are_in_the_callers_timezone(): void
+    {
+        CarbonImmutable::mixin(new CarbonMacros('America/Los_Angeles', 'en-US', 'm/d/Y', 'h:i A'));
+
+        $row = fn (int $id, ?string $due): array => [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => 9, 'projectName' => 'Site', 'status' => 3, 'type' => 'task',
+            'milestoneid' => 0, 'milestoneHeadline' => '', 'priority' => '', 'storypoints' => '', 'dateToFinish' => $due,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $service = $this->service([
+            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+                ? []
+                : [$row(1, '2026-12-20 00:00:00'), $row(2, '2026-12-20 17:00:00'), $row(3, null)],
+        ]);
+
+        try {
+            $due = array_column($service->getNextWork(projectId: 9)['items'], 'dueDate', 'id');
+        } finally {
+            CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
+        }
+
+        $this->assertSame('2026-12-20', $due[1], 'a calendar date does not move a day west of UTC');
+        $this->assertSame('2026-12-20T09:00:00-08:00', $due[2]);
+        $this->assertNull($due[3]);
     }
 
     /**

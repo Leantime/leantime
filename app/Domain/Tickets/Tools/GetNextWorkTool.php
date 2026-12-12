@@ -64,6 +64,8 @@ class GetNextWorkTool extends Tool
             'userId' => $schema->integer()
                 ->description('Only to-dos assigned to this user. 0 for yourself.'),
             'limit' => $schema->integer()
+                ->min(1)
+                ->max(50)
                 ->description('How many to return (1-50). Default 10.'),
         ];
     }
@@ -75,11 +77,12 @@ class GetNextWorkTool extends Tool
     {
         $projectId = (int) $request->get('projectId', 0);
         $userId = $request->get('userId');
+        $tag = $request->get('tag');
 
         try {
             $next = $this->ticketsService->getNextWork(
                 projectId: $projectId > 0 ? $projectId : null,
-                tag: is_string($request->get('tag')) ? $request->get('tag') : null,
+                tag: is_string($tag) ? $tag : null,
                 userId: $userId === null || $userId === '' ? null : (int) $userId,
                 limit: (int) $request->get('limit', 10),
             );
