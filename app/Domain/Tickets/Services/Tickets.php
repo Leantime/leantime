@@ -2982,10 +2982,14 @@ class Tickets extends BaseService
             }
 
             try {
-                $dueDate = $dueDateIsCalendarDate
+                $day = $dueDateIsCalendarDate
                     // The same calendar day, placed in the author's timezone so formatting doesn't shift it.
-                    ? CarbonImmutable::createFromFormat('!Y-m-d', substr($newDueDate, 0, 10), dtHelper()->userNow()->getTimezone())->formatDateForUser()
-                    : dtHelper()->parseDbDateTime($newDueDate)->formatDateForUser();
+                    ? CarbonImmutable::createFromFormat('!Y-m-d', substr($newDueDate, 0, 10), dtHelper()->userNow()->getTimezone())
+                    // A timed due date, stored in UTC; the macros show it in the author's timezone.
+                    : dtHelper()->parseDbDateTime($newDueDate);
+                // The push and the digest say the day the way people do ("Fri, Nov 28"); the
+                // email keeps the date format the author chose.
+                $dueDate = $forPush ? $day->formatFriendlyDateForUser() : $day->formatDateForUser();
             } catch (\Throwable) {
                 $dueDate = '';
             }

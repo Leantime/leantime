@@ -3,6 +3,7 @@
 namespace Leantime\Core\Support;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Leantime\Core\Language;
 
 /**
@@ -66,18 +67,20 @@ class CarbonMacros
      * Formats the current date for the user based on the user's timezone,
      * language, and date format.
      *
-     * @return \Closure Returns a closure that accepts no arguments and returns
+     * Pass a {@see UserLocale} to format it for someone other than the signed-in user.
+     *
+     * @return \Closure Returns a closure that accepts an optional UserLocale and returns
      *                  the formatted date as per the user's settings.
      */
     public function formatDateForUser(): \Closure
     {
         $mixin = $this;
 
-        return function () use ($mixin): string {
+        return function (?UserLocale $for = null) use ($mixin): string {
             return self::this()
-                ->locale($mixin->userLanguage)
-                ->setTimezone($mixin->userTimezone)
-                ->translatedFormat($mixin->userDateFormat);
+                ->locale($for?->carbonLocale() ?? $mixin->userLanguage)
+                ->setTimezone($for->timezone ?? $mixin->userTimezone)
+                ->translatedFormat($for->dateFormat ?? $mixin->userDateFormat);
         };
     }
 
@@ -85,18 +88,85 @@ class CarbonMacros
      * Formats the current time for the user based on the user's timezone,
      * language, and time format.
      *
-     * @return \Closure Returns a closure that accepts no arguments and returns
+     * Pass a {@see UserLocale} to format it for someone other than the signed-in user.
+     *
+     * @return \Closure Returns a closure that accepts an optional UserLocale and returns
      *                  the formatted time as per the user's settings.
      */
     public function formatTimeForUser(): \Closure
     {
         $mixin = $this;
 
-        return function () use ($mixin): string {
+        return function (?UserLocale $for = null) use ($mixin): string {
             return self::this()
-                ->setTimezone($mixin->userTimezone)
-                ->locale($mixin->userLanguage)
-                ->translatedFormat($mixin->userTimeFormat);
+                ->setTimezone($for->timezone ?? $mixin->userTimezone)
+                ->locale($for?->carbonLocale() ?? $mixin->userLanguage)
+                ->translatedFormat($for->timeFormat ?? $mixin->userTimeFormat);
+        };
+    }
+
+    /**
+     * The day as people say it, in the user's timezone and language: "Fri, Nov 28", with the
+     * year when it isn't this year ("Sat, Jan 9, 2027"). For notifications, where "11/28/2026"
+     * is harder to read at a glance.
+     *
+     * Pass a {@see UserLocale} to format it for someone other than the signed-in user, and
+     * `$now` to fix "this year" (tests).
+     *
+     * @return \Closure Returns a closure that accepts an optional UserLocale and reference time.
+     */
+    public function formatFriendlyDateForUser(): \Closure
+    {
+        $mixin = $this;
+
+        return function (?UserLocale $for = null, ?CarbonInterface $now = null) use ($mixin): string {
+            $timezone = $for->timezone ?? $mixin->userTimezone;
+            $date = self::this()->setTimezone($timezone)->locale($for?->carbonLocale() ?? $mixin->userLanguage);
+            $today = CarbonImmutable::instance($now ?? CarbonImmutable::now())->setTimezone($timezone);
+
+            return $date->year === $today->year
+                ? $date->isoFormat('ddd, MMM D')
+                : $date->isoFormat('ddd, MMM D, YYYY');
+        };
+    }
+
+    /**
+     * A moment as people say it, relative to now, in the user's timezone, language and time
+     * format: the time alone today ("4:02 PM"), "Yesterday 4:02 PM", the weekday within the last
+     * week ("Saturday 21:00"), else the day and time ("Fri, Nov 14, 4:02 PM").
+     *
+     * Pass a {@see UserLocale} to format it for someone other than the signed-in user, and
+     * `$now` to fix the reference time (tests).
+     *
+     * @return \Closure Returns a closure that accepts an optional UserLocale and reference time.
+     */
+    public function formatFriendlyDateTimeForUser(): \Closure
+    {
+        $mixin = $this;
+
+        return function (?UserLocale $for = null, ?CarbonInterface $now = null) use ($mixin): string {
+            $timezone = $for->timezone ?? $mixin->userTimezone;
+            $at = self::this()->setTimezone($timezone)->locale($for?->carbonLocale() ?? $mixin->userLanguage);
+            $today = CarbonImmutable::instance($now ?? CarbonImmutable::now())->setTimezone($timezone);
+            $time = $at->translatedFormat($for->timeFormat ?? $mixin->userTimeFormat);
+
+            // Calendar days, not 24-hour periods; rounded, since a day with a DST change is 23 or 25 hours.
+            $days = (int) round($at->startOfDay()->diffInDays($today->startOfDay(), false));
+
+            if ($days === 0) {
+                return $time;
+            }
+            if ($days === 1) {
+                // Carbon's own word, in the user's language ("Yesterday", "Gestern", "Hier").
+                $yesterday = (string) $at->translate('diff_yesterday');
+
+                return mb_strtoupper(mb_substr($yesterday, 0, 1)).mb_substr($yesterday, 1).' '.$time;
+            }
+            if ($days > 1 && $days < 7) {
+                return $at->isoFormat('dddd').' '.$time;
+            }
+
+            return $at->formatFriendlyDateForUser($for, $today).', '.$time;
         };
     }
 
