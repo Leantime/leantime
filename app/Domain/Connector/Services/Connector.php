@@ -2849,6 +2849,33 @@ class Connector
     }
 
     /**
+     * The project of each of the given to-dos or milestones, read for all of them at once, only
+     * where the person importing can open that project. Ids that don't exist, or are in a project
+     * they can't open, are left out. Not exposed over JSON-RPC.
+     *
+     * @param  array<int, int>  $itemIds
+     * @return array<int, int> Item id => project id.
+     */
+    public function projectsOfItems(array $itemIds): array
+    {
+        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)));
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $userId = (int) session('userdata.id');
+        $canOpen = [];
+        $projects = [];
+        foreach ($this->ticketRepository->getProjectIdsOfTickets($itemIds) as $itemId => $projectId) {
+            if ($projectId > 0 && ($canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId))) {
+                $projects[(int) $itemId] = (int) $projectId;
+            }
+        }
+
+        return $projects;
+    }
+
+    /**
      * The project a row's to-dos are in: its own (Project column or the chosen project), or for an
      * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
      *

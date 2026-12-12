@@ -76,8 +76,10 @@ class ImportPreview
                 $projectByKey[trim((string) $raw[$keyColumn])] = $this->connector->projectOf($rowsByIndex[$index]['reviewed']);
             }
         }
-        // Parents and milestones an earlier import made (the file names them by id, not by a row of its own).
+        // Parents an earlier import made (the file names them by id, not by a row of its own), and
+        // the projects of milestones an earlier import made, read for all of them at once.
         $parentById = $this->parentsById($rowsByIndex);
+        $milestoneProjectById = $this->connector->projectsOfItems(array_map(fn (array $row) => (int) ($row['raw'][Connector::MILESTONE_ID] ?? 0), $rowsByIndex));
         $keyOf = fn (array $raw): string => (string) ($raw[Connector::MILESTONE_KEY] ?? '');
 
         $todos = [];
@@ -144,7 +146,7 @@ class ImportPreview
             $rowProject = $this->connector->projectOf($row['reviewed']);
             // A milestone an earlier import made, in another project.
             $milestoneId = (int) ($row['raw'][Connector::MILESTONE_ID] ?? 0);
-            if ($milestoneId > 0 && isset($parentById[$milestoneId]) && $parentById[$milestoneId]['projectId'] !== $rowProject) {
+            if ($milestoneId > 0 && isset($milestoneProjectById[$milestoneId]) && $milestoneProjectById[$milestoneId] !== $rowProject) {
                 $linksLeftOut++;
             }
             if (($row['raw'][Connector::ROW_KIND] ?? '') !== 'subtask') {
@@ -316,9 +318,9 @@ class ImportPreview
     }
 
     /**
-     * The parents and milestones an earlier import made that the rows name by id (PARENT_ID,
-     * MILESTONE_ID), each read once: their title and project. One the person can't open, or that
-     * is gone, is left out.
+     * The parents an earlier import made that the rows name by id (PARENT_ID), each read once:
+     * their title and project, which the preview shows. One the person can't open, or that is
+     * gone, is left out.
      *
      * @param  array<int|string, array{raw: array<string, mixed>}>  $rows
      * @return array<int, array{title: string, projectId: int}>
@@ -326,13 +328,8 @@ class ImportPreview
     private function parentsById(array $rows): array
     {
         $parents = [];
-        $ids = [];
         foreach ($rows as $row) {
-            foreach ([Connector::PARENT_ID, Connector::MILESTONE_ID] as $link) {
-                $ids[] = (int) ($row['raw'][$link] ?? 0);
-            }
-        }
-        foreach ($ids as $id) {
+            $id = (int) ($row['raw'][Connector::PARENT_ID] ?? 0);
             if ($id <= 0 || array_key_exists($id, $parents)) {
                 continue;
             }

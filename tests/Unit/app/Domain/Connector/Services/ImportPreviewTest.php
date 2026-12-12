@@ -27,7 +27,7 @@ class ImportPreviewTest extends TestCase
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
-            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00']),
+            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => []]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );
     }
@@ -97,8 +97,8 @@ class ImportPreviewTest extends TestCase
                 'getEffortLabels' => fn () => [],
                 // A parent an earlier import made: #50 in project 9.
                 'getTicket' => function ($id) {
-                    // #50, a story an earlier import made, in project 9; #60, an epic's milestone in project 10.
-                    $stored = [50 => ['Old story', 9], 60 => ['Old epic', 10]][(int) $id] ?? null;
+                    // #50, a story an earlier import made, in project 9.
+                    $stored = [50 => ['Old story', 9]][(int) $id] ?? null;
                     if ($stored === null) {
                         return false;
                     }
@@ -109,7 +109,11 @@ class ImportPreviewTest extends TestCase
                 },
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => (string) $id]),
-            $this->make(Connector::class, ['milestoneDueDate' => fn () => '']),
+            $this->make(Connector::class, [
+                'milestoneDueDate' => fn () => '',
+                // #60, an epic's milestone an earlier import made, in project 10: one batch lookup.
+                'projectsOfItems' => fn (array $ids) => array_intersect_key([60 => 10], array_flip(array_map('intval', $ids))),
+            ]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );
         $values = [

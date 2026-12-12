@@ -337,6 +337,26 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(2, $result->savedCount(), 'the result page says 2 rows came in, not 1');
     }
 
+    public function test_the_projects_of_items_are_read_at_once_and_only_where_the_person_can_open_them(): void
+    {
+        session(['userdata.id' => 5]);
+        $reads = [];
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'isUserAssignedToProject' => fn (int $userId, int $projectId) => $projectId === 9,
+        ], ticketRepoOverrides: [
+            'getProjectIdsOfTickets' => function (array $ids) use (&$reads) {
+                $reads[] = $ids;
+
+                return [60 => 9, 61 => 10];
+            },
+        ]);
+
+        $this->assertSame([60 => 9], $connector->projectsOfItems([60, 61, 60, 0]), 'project 10 is one the person can\'t open');
+        $this->assertSame([[60, 61]], $reads, 'one read for all of them');
+        $this->assertSame([], $connector->projectsOfItems([]));
+    }
+
     public function test_sprints_are_found_by_name_and_new_ones_created_when_the_person_chooses(): void
     {
         $this->texts = ['text.import_sprints_choose_one' => 'choose|%s'];
