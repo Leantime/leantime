@@ -20,7 +20,7 @@ use Leantime\Domain\Calendar\Support\CalendarEventFormatter;
 #[IsOpenWorld(true)]
 class GetCalendarTool extends Tool
 {
-    /** The most events one answer lists. */
+    /** The most events an answer lists. */
     public const MAX_EVENTS = 100;
 
     public function __construct(

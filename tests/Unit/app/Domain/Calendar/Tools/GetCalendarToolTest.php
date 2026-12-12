@@ -25,7 +25,7 @@ class GetCalendarToolTest extends TestCase
     {
         $text = $this->answer(Calendar::class, events: GetCalendarTool::MAX_EVENTS - 1, external: 2);
 
-        $this->assertSame(GetCalendarTool::MAX_EVENTS, substr_count($text, '## 📅'));
+        $this->assertSame(GetCalendarTool::MAX_EVENTS, $this->listed($text));
         $this->assertStringContainsString('Showing the first '.GetCalendarTool::MAX_EVENTS.' of '.(GetCalendarTool::MAX_EVENTS + 1).' events. Ask for fewer days to see the rest.', $text);
     }
 
@@ -33,13 +33,21 @@ class GetCalendarToolTest extends TestCase
     {
         $text = $this->answer(Calendar::class, events: 3, external: 2);
 
-        $this->assertSame(5, substr_count($text, '## 📅'));
+        $this->assertSame(5, $this->listed($text));
         $this->assertStringNotContainsString('Showing the first', $text);
     }
 
     public function test_no_events_says_so(): void
     {
         $this->assertSame('No calendar events found for the specified date range.', $this->answer(Calendar::class, events: 0, external: 0));
+    }
+
+    /**
+     * How many events the answer lists, counted by their titles (not by the formatter's layout).
+     */
+    private function listed(string $text): int
+    {
+        return preg_match_all('/\bEvent \d+\b/', $text);
     }
 
     private function answer(string $class, int $events, int $external): string
