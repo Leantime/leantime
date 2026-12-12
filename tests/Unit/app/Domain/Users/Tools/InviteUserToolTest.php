@@ -39,6 +39,17 @@ class InviteUserToolTest extends TestCase
         $this->assertSame([['user' => 'sam@example.test', 'firstname' => '', 'lastname' => '', 'role' => 'manager', 'projects' => [12]]], $this->invited);
     }
 
+    /**
+     * Project ids go to the service as given, so its whole-number check sees "12.9" instead of
+     * the 12 an (int) cast would make of it.
+     */
+    public function test_project_ids_are_passed_as_given(): void
+    {
+        $this->tool('invite_project_not_found')->handle(new Request(['email' => 'sam@example.test', 'role' => 'manager', 'projectIds' => ['12.9', 7], 'confirm' => true]));
+
+        $this->assertSame(['12.9', 7], $this->invited[0]['projects']);
+    }
+
     public function test_a_refusal_uses_the_invite_screens_message(): void
     {
         $response = $this->tool('role_not_allowed')->handle(new Request(['email' => 'sam@example.test', 'role' => 'owner', 'confirm' => true]));
