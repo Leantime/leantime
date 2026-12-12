@@ -273,6 +273,9 @@ class TimesheetCest
             $id = $I->grabValueFrom('#allTimesheetsTable input.invoicedEmpl');
             $I->checkOption('#allTimesheetsTable input.invoicedEmpl[value="'.$id.'"]');
             $I->clickWithRetry('#form input[name=saveInvoice]');
+            // Save is a full form post. The table wrapper is still on the old page while the post runs,
+            // so wait for the reloaded page, where the invoiced entry shows its date instead of a checkbox.
+            $I->waitForElementNotVisible('#allTimesheetsTable input.invoicedEmpl[value="'.$id.'"]', 30);
             $I->waitForElementVisible('#allTimesheetsTable_wrapper');
             $I->seeInDatabase('zp_timesheets', ['id' => $id, 'invoicedEmpl' => 1]);
         } finally {
