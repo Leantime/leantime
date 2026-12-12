@@ -414,7 +414,21 @@ class FileReader
             return $value ? 'TRUE' : 'FALSE';
         }
 
-        return trim((string) $value);
+        return trim(self::unescaped((string) $value));
+    }
+
+    /**
+     * Text with Excel's escapes read: _x000D_ is a carriage return, _x0009_ a tab, and so on
+     * (characters XML can't hold as they are). _x005F_ is an underscore, so "_x005F_x000D_" is
+     * the text "_x000D_". Read left to right, as Excel writes them.
+     */
+    private static function unescaped(string $text): string
+    {
+        if (! str_contains($text, '_x')) {
+            return $text;
+        }
+
+        return (string) preg_replace_callback('/_x([0-9A-Fa-f]{4})_/', fn (array $match) => mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '', $text);
     }
 
     /**

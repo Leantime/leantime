@@ -619,6 +619,19 @@ a,b,c,d
         }
     }
 
+    public function test_excel_escapes_in_text_are_read(): void
+    {
+        $path = $this->xlsx(['Sheet1' => [
+            ['Title', 'Notes'],
+            ['Launch', "First line_x000D_\nSecond line"],
+            ['Docs', 'Keep _x005F_x000D_ as written, and a_x0009_tab'],
+        ]]);
+
+        $rows = $this->reader()->read($path)->rows;
+        $this->assertSame("First line\r\nSecond line", $rows[0]['Notes'], 'a line break Excel wrote as _x000D_');
+        $this->assertSame("Keep _x000D_ as written, and a\ttab", $rows[1]['Notes'], '_x005F_ is an underscore');
+    }
+
     public function test_a_first_cell_style_of_zeros_keeps_the_leading_zeros(): void
     {
         // Another program than Excel gave the first cell style the format 000000.
