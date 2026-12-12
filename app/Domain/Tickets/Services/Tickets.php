@@ -7,7 +7,6 @@ use Carbon\CarbonInterface;
 use DateTime;
 use Illuminate\Container\EntryNotFoundException;
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
@@ -131,6 +130,17 @@ class Tickets extends BaseService
     }
 
     /**
+     * A fingerprint of a status list, for the project settings form: saving is refused when
+     * the stored statuses no longer have the fingerprint the form was rendered with.
+     *
+     * @param  array<int|string, mixed>  $labels  As returned by getStatusLabels().
+     */
+    public static function statusLabelsRevision(array $labels): string
+    {
+        return sha1(serialize($labels));
+    }
+
+    /**
      * getAllStatusLabelsByUserId - Gets all the status labels a specific user might encounter and groups them by project.
      * Used to get all the status dropdowns for user home dashboards
      *
@@ -180,7 +190,13 @@ class Tickets extends BaseService
     /**
      * saveStatusLabels - Saves the description/label of a status
      *
+     * Replaces the project's whole status list, under the project's status lock. When the
+     * params carry the labelsRevision the form was rendered with, a list that changed since
+     * is refused, so an outdated page can't undo another change.
+     *
      * @params array $params label information
+     *
+     * @throws ValidationException When labelsRevision no longer matches the stored statuses.
      *
      * @api
      */
@@ -213,12 +229,155 @@ class Tickets extends BaseService
                 legacyHook: __FUNCTION__
             );
 
-            Cache::forget('projectsettings.'.session('currentProject').'.ticketlabels');
+            $projectId = (int) session('currentProject');
 
-            return $this->settingsRepo->saveSetting('projectsettings.'.session('currentProject').'.ticketlabels', serialize($statusArray));
+            // The same lock as addStatusLabel() and renaming, so the settings form can't
+            // overwrite a status added a moment earlier with a stale list.
+            return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusArray, $params): bool {
+                // The form replaces the whole list. A page opened before a status was added or
+                // renamed elsewhere (addStatus, renameStatus, another tab) would undo that change.
+                if (! empty($params['labelsRevision'])
+                    && ! hash_equals(self::statusLabelsRevision($this->ticketRepository->getStateLabels($projectId, fresh: true)), (string) $params['labelsRevision'])) {
+                    $message = $this->language->__('notification.statuses_changed_reload');
+
+                    throw new ValidationException(['labelsRevision' => [$message]], $message);
+                }
+
+                return $this->ticketRepository->saveStateLabels($projectId, $statusArray);
+            });
         }
 
         return false;
+    }
+
+    /**
+     * The colours a status can have, by the names the project settings screen shows, mapped to
+     * the label class that is stored.
+     */
+    public const STATUS_COLOURS = [
+        'grey' => 'label-default',
+        'blue' => 'label-blue',
+        'dark-blue' => 'label-info',
+        'darker-blue' => 'label-darker-blue',
+        'yellow' => 'label-warning',
+        'green' => 'label-success',
+        'dark-green' => 'label-dark-green',
+        'red' => 'label-important',
+        'dark-red' => 'label-danger',
+        'pink' => 'label-pink',
+        'purple' => 'label-purple',
+        'brown' => 'label-brown',
+    ];
+
+    /**
+     * Adds one to-do status to a project, after its existing statuses and before Archived. The
+     * project's other statuses stay as they are. Like the project settings screen, it needs the
+     * right to edit projects; the caller must also be able to see this project.
+     *
+     * @param  int  $projectId  The project to add the status to.
+     * @param  string  $name  What the status is called, e.g. "Awarded". Must not match an existing status.
+     * @param  string  $statusType  Which group it counts in: NEW (not started), INPROGRESS (being
+     *                              worked on, including blocked or waiting) or DONE (finished).
+     * @param  string  $colour  One of the names in {@see self::STATUS_COLOURS}.
+     * @param  bool  $showOnBoard  Whether it is a column on the kanban board.
+     * @return int The new status's id.
+     *
+     * @throws ValidationException When the name is empty or taken, or the group or colour is unknown.
+     * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not edit projects or see this one.
+     *
+     * @api
+     */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
+    public function addStatusLabel(int $projectId, string $name, string $statusType = 'NEW', string $colour = 'grey', bool $showOnBoard = true): int
+    {
+        if ($projectId <= 0) {
+            $message = 'projectId must be the ID of a project, from getAllProjects.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
+
+        // MCP tools call services directly, so authorize in-body as well.
+        $this->authorize(ProjectsPermissions::EDIT, null, true);
+        $this->authorize(ProjectsPermissions::VIEW, $projectId);
+
+        // Admins pass the access check for any id, so make sure the project exists.
+        if (! $this->projectService->getProject($projectId)) {
+            throw new NotFoundException("Project {$projectId} was not found or you don't have access to it.");
+        }
+
+        $name = trim(strip_tags($name));
+        if ($name === '' || mb_strlen($name) > 100) {
+            $message = 'A status needs a name of 1 to 100 characters, for example "Awarded".';
+
+            throw new ValidationException(['name' => [$message]], $message);
+        }
+
+        $statusType = strtoupper(trim($statusType));
+        if (! in_array($statusType, ['NEW', 'INPROGRESS', 'DONE'], true)) {
+            $message = 'statusType must be NEW (not started), INPROGRESS (being worked on) or DONE (finished).';
+
+            throw new ValidationException(['statusType' => [$message]], $message);
+        }
+
+        $colour = strtolower(trim($colour));
+        if (! isset(self::STATUS_COLOURS[$colour])) {
+            $message = 'colour must be one of: '.implode(', ', array_keys(self::STATUS_COLOURS)).'.';
+
+            throw new ValidationException(['colour' => [$message]], $message);
+        }
+
+        $class = self::STATUS_COLOURS[$colour];
+
+        // Read, check and write under the project's status lock: two adds at once would
+        // otherwise pick the same id and one would overwrite the other.
+        return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $name, $statusType, $class, $showOnBoard): int {
+            $labels = $this->ticketRepository->getStateLabels($projectId, fresh: true);
+
+            return $this->storeNewStatusLabel($projectId, $labels, $name, $statusType, $class, $showOnBoard);
+        });
+    }
+
+    /**
+     * Adds the status to the project's statuses and saves them. Runs under the status lock.
+     *
+     * @param  array<int, array<string, mixed>>  $labels  The project's stored statuses.
+     * @return int The new status's id.
+     *
+     * @throws ValidationException When the project already has a status with that name.
+     */
+    private function storeNewStatusLabel(int $projectId, array $labels, string $name, string $statusType, string $class, bool $showOnBoard): int
+    {
+        $wanted = mb_strtolower(html_entity_decode($name, ENT_QUOTES));
+        foreach ($labels as $id => $label) {
+            if (mb_strtolower(html_entity_decode((string) ($label['name'] ?? ''), ENT_QUOTES)) === $wanted) {
+                $message = "This project already has a status called \"{$name}\" (ID {$id}). Use that one, or pick another name.";
+
+                throw new ValidationException(['name' => [$message]], $message);
+            }
+        }
+
+        // New ids continue after the highest one, as the settings screen numbers them. The new
+        // status goes after the others and Archived stays last.
+        $newId = max(array_map('intval', array_keys($labels))) + 1;
+        $sortKeys = array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]));
+        $sortKey = ($sortKeys === [] ? 0 : max($sortKeys)) + 1;
+        if (isset($labels[-1]) && (int) ($labels[-1]['sortKey'] ?? 0) <= $sortKey) {
+            $labels[-1]['sortKey'] = $sortKey + 1;
+        }
+
+        $labels[$newId] = [
+            'name' => $name,
+            'class' => $class,
+            'statusType' => $statusType,
+            'kanbanCol' => $showOnBoard,
+            'sortKey' => $sortKey,
+        ];
+
+        $this->ticketRepository->saveStateLabels($projectId, $labels);
+
+        StatusLabelsUpdated::dispatch(projectId: $projectId);
+
+        return $newId;
     }
 
     /**

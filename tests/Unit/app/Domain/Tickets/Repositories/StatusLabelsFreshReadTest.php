@@ -1,0 +1,67 @@
+<?php
+
+namespace Unit\app\Domain\Tickets\Repositories;
+
+use Illuminate\Database\SQLiteConnection;
+use Illuminate\Support\Facades\Cache;
+use Leantime\Domain\Tickets\Repositories\Tickets;
+use Unit\TestCase;
+
+/**
+ * getStateLabels(fresh: true) reads the stored statuses even when the cache holds an older list,
+ * so writers inside withStatusLabelsLock() never build on a list a reader put back in the cache.
+ */
+class StatusLabelsFreshReadTest extends TestCase
+{
+    public function test_a_fresh_read_skips_the_cache(): void
+    {
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_settings (key TEXT PRIMARY KEY, value TEXT)');
+        $stored = [
+            3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1],
+            5 => ['name' => 'Awarded', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 2],
+        ];
+        $connection->table('zp_settings')->insert(['key' => 'projectsettings.12.ticketlabels', 'value' => serialize($stored)]);
+
+        $tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($tickets, $connection);
+
+        $older = [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1]];
+        Cache::put('projectsettings.12.ticketlabels', $older, 60);
+
+        $this->assertArrayNotHasKey(5, $tickets->getStateLabels(12), 'a normal read uses the cache');
+
+        $fresh = $tickets->getStateLabels(12, fresh: true);
+        $this->assertSame('Awarded', $fresh[5]['name'], 'a fresh read gets what is stored');
+        $this->assertArrayHasKey(-1, $fresh, 'Archived is always there');
+
+        Cache::forget('projectsettings.12.ticketlabels');
+    }
+
+    /**
+     * saveStateLabels() is where adding, renaming and the settings form write a project's
+     * statuses: it stores the list and drops the cached copy, so the next read sees it.
+     */
+    public function test_saving_stores_the_list_and_drops_the_cached_copy(): void
+    {
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_settings (key TEXT PRIMARY KEY, value TEXT)');
+
+        $tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($tickets, $connection);
+
+        Cache::put('projectsettings.12.ticketlabels', ['stale'], 60);
+        $labels = [3 => ['name' => 'Submitted', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1]];
+
+        $this->assertTrue($tickets->saveStateLabels(12, $labels));
+        $this->assertFalse(Cache::has('projectsettings.12.ticketlabels'));
+        $this->assertSame('Submitted', $tickets->getStateLabels(12)[3]['name']);
+
+        $labels[3]['name'] = 'Applied';
+        $tickets->saveStateLabels(12, $labels);
+        $this->assertSame(1, $connection->table('zp_settings')->count(), 'saving again updates the one row');
+        $this->assertSame('Applied', $tickets->getStateLabels(12, fresh: true)[3]['name']);
+
+        Cache::forget('projectsettings.12.ticketlabels');
+    }
+}
