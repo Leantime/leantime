@@ -692,6 +692,10 @@ a,b,c,d
         $hidden = str_replace(['<!DOCTYPE', '<!ENTITY'], ['<!DOxmlns="x"CTYPE', '<!ENTxmlns="x"ITY'], $laughs);
         $this->assertRefused($withSharedStrings($hidden), 'notification.import_file_unreadable');
         $this->assertRefused($withSharedStrings(str_replace('<!DOCTYPE', '<xmlns="x"!DOCTYPE', $laughs)), 'notification.import_file_unreadable');
+        // A declaration the sheet-only cleanup would erase, in a part that cleanup never touches.
+        // Still valid XML: the self-closing element the cleanup stops at sits inside the root.
+        $behindDimension = str_replace(['<!DOCTYPE', '<!ENTITY', 'uniqueCount="2">'], ['<!-- <dimension --><!DOxmlns="x"CTYPE', '<!ENTxmlns="x"ITY', 'uniqueCount="2"><x/>'], $laughs);
+        $this->assertRefused($withSharedStrings($behindDimension), 'notification.import_file_unreadable');
 
         // A workbook as Excel writes it reads as before.
         $this->assertSame('Launch', $this->reader()->read($withSharedStrings('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Title</t></si><si><t>Launch</t></si></sst>'))->rows[0]['Title']);

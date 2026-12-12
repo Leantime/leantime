@@ -293,16 +293,26 @@ class FileReader
         }
 
         // SimpleXLSX rewrites the part before parsing it (namespaces, prefixed attributes and
-        // tags, empty rows): text removed there can join "<!DO" and "CTYPE". So the part is
-        // checked as the parser will read it too, where any "<!" but a comment or CDATA counts.
-        return preg_match('/<!(?!--|\[CDATA\[)/i', self::asSimpleXlsxReadsIt($xml)) === 1;
+        // tags, and in sheets empty rows): text removed there can join "<!DO" and "CTYPE". So
+        // the part is checked as the parser may read it too, after each rewrite, where any "<!"
+        // but a comment or CDATA counts.
+        foreach (self::asSimpleXlsxReadsIt($xml) as $rewritten) {
+            if (preg_match('/<!(?!--|\[CDATA\[)/i', $rewritten) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
      * An XML part after the rewriting SimpleXLSX::getEntryXML() does before it parses it, in the
-     * same order (shuchkin/simplexlsx 1.1.x).
+     * same order (shuchkin/simplexlsx 1.1.x): after the namespace rewrites (every part), and
+     * after the empty-row cleanup as well (sheets only).
+     *
+     * @return array{0: string, 1: string}
      */
-    private static function asSimpleXlsxReadsIt(string $xml): string
+    private static function asSimpleXlsxReadsIt(string $xml): array
     {
         foreach ([
             '/xmlns[^=]*="[^"]*"/i',
@@ -318,11 +328,12 @@ class FileReader
             }, $xml);
         }
         // The empty rows it removes from sheets.
+        $sheet = $xml;
         foreach (['/<row[^>]+>\s*(<c[^\/]+\/>\s*)+<\/row>/', '/<row[^\/>]*\/>/', '/<row[^>]*><\/row>/', '/<dimension[^\/]+\/>/'] as $pattern) {
-            $xml = (string) preg_replace($pattern, '', $xml);
+            $sheet = (string) preg_replace($pattern, '', $sheet);
         }
 
-        return $xml;
+        return [$xml, $sheet];
     }
 
     /**
