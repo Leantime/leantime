@@ -69,7 +69,7 @@ class BulkNotifications
      * What was saved while held, per item. An item counts once, in the project it was last
      * saved into: two rows that move one item to different projects don't count it in both.
      *
-     * @var array<int, array{projectId: int, action: string, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>
+     * @var array<int, array{projectId: int, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>
      */
     private static array $items = [];
 
@@ -244,7 +244,7 @@ class BulkNotifications
     /**
      * Sends the summary for one project, unless every item is in a done status.
      *
-     * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>  $projectItems
+     * @param  array<int, array{projectId: int, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>  $projectItems
      * @param  array<int, int>  $assigned  Who the batch assigned items to, by item id.
      */
     private function sendSummary(int $projectId, array $projectItems, array $assigned = []): void
