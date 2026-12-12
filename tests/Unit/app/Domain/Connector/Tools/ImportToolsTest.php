@@ -65,7 +65,7 @@ class ImportToolsTest extends TestCase
                 ];
             },
             'import' => function (array $reviewed) {
-                if ($reviewed['flags'] !== []) {
+                if ($reviewed['flags'] !== [] || ImportReview::needsAnswers($reviewed)) {
                     return false;
                 }
                 $this->imported = true;
@@ -157,6 +157,24 @@ class ImportToolsTest extends TestCase
         $this->assertFalse($this->imported);
         $this->assertSame(0, $result['imported']);
         $this->assertFalse($result['readyToImport']);
+    }
+
+    public function test_a_value_leantime_does_not_know_waits_for_an_answer_and_filling_empty_cells_does_not(): void
+    {
+        $open = fn (bool $optional) => ['open' => [['key' => 'k', 'kind' => $optional ? 'person' : 'status', 'column' => $optional ? 'Owner' : 'State', 'from' => $optional ? '' : 'Waiting', 'label' => 'x', 'rows' => 2, 'options' => [], 'optional' => $optional]], 'applied' => []];
+
+        [, $import] = $this->tools(review: ['fixChoices' => $open(false)]);
+        $result = json_decode((string) $import->handle(new Request(['csv' => "Title\nOne\n"]))->content(), true);
+        $this->assertFalse($this->imported, 'an unknown status is asked, as on the check step');
+        $this->assertFalse($result['readyToImport']);
+        $this->assertFalse($result['choicesNeeded'][0]['optional']);
+
+        [$preview, $import] = $this->tools(review: ['fixChoices' => $open(true)]);
+        $data = json_decode((string) $preview->handle(new Request(['csv' => "Title\nOne\n"]))->content(), true);
+        $this->assertTrue($data['readyToImport']);
+        $this->assertTrue($data['choicesNeeded'][0]['optional']);
+        $import->handle(new Request(['csv' => "Title\nOne\n"]));
+        $this->assertTrue($this->imported, 'empty cells can stay empty');
     }
 
     public function test_unknown_columns_and_fields_are_explained(): void

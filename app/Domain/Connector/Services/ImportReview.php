@@ -484,11 +484,30 @@ class ImportReview extends BaseService
      */
     public function import(array $review): ImportResult|false
     {
-        if ($review['flags'] !== []) {
+        if ($review['flags'] !== [] || self::needsAnswers($review)) {
             return false;
         }
 
         return $this->connector->importValues($review['parseFields'], $review['reviewedValues'], $review['entity']);
+    }
+
+    /**
+     * Whether a review still has a question open: a value Leantime can't import without an
+     * answer, such as a status it doesn't know. The check step asks each one (or lets the
+     * person skip it), so an import through the API waits for an answer too. Filling empty
+     * cells (the person or due date of rows without one) is optional and doesn't count.
+     *
+     * @param  array<string, mixed>  $review  What review() returned.
+     */
+    public static function needsAnswers(array $review): bool
+    {
+        foreach ((array) ($review['fixChoices']['open'] ?? []) as $choice) {
+            if (empty($choice['optional'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
