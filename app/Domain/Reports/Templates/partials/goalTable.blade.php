@@ -60,7 +60,7 @@
                     <td class="numCol">
                         @php
                             $metricType = (string) ($goal->metricType ?? '');
-                            $showMetricType = ! in_array($metricType, ['number', 'percent'], true);
+                            $showMetricType = $metricType !== '' && ! in_array($metricType, ['number', 'percent'], true);
                         @endphp
                         <strong>{{ $fmtMetric($goal->currentValue, $metricType) }}</strong> <span class="tw-opacity-60">of {{ $fmtMetric($goal->endValue, $metricType) }}@if ($showMetricType) {{ $tpl->escape($metricType) }}@endif</span>
                     </td>
