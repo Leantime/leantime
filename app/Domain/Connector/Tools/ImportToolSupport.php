@@ -217,6 +217,8 @@ trait ImportToolSupport
             'choicesNeeded' => array_map(fn (array $choice) => [
                 'column' => $choice['column'], 'from' => $choice['from'], 'about' => $choice['label'], 'rows' => $choice['rows'],
                 'options' => $choice['kind'] === 'date' ? 'a date (YYYY-MM-DD)' : $choice['options'],
+                // Optional: filling empty cells. Every other choice needs an answer before importing.
+                'optional' => ! empty($choice['optional']),
             ], $review['fixChoices']['open']),
             'importedBefore' => $review['importedBefore'] === [] ? null : [
                 'keys' => array_keys($review['importedBefore']),
@@ -225,7 +227,7 @@ trait ImportToolSupport
             ],
             'structure' => $this->structureData($review['structure'] ?? []),
             'problems' => ['file' => array_values($review['problems']['general']), 'cells' => $cells],
-            'readyToImport' => $review['flags'] === [],
+            'readyToImport' => $review['flags'] === [] && ! ImportReview::needsAnswers($review),
         ];
     }
 }

@@ -96,7 +96,7 @@ class ImportReview extends BaseService
      *     beforeChoice: string,
      *     undecided: bool,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, newSprints: array<int, array<string, mixed>>, sprintChoice: string}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -164,7 +164,7 @@ class ImportReview extends BaseService
 
         // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
         // are read as hours. The check table still shows the file's value under each one.
-        $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes), $fields);
+        $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);
@@ -182,6 +182,7 @@ class ImportReview extends BaseService
             $problems['general'][] = $ask;
         }
         $structure['newSprints'] = $this->connector->newSprints();
+        $structure['newProjects'] = $this->connector->newProjects();
         $structure['sprintChoice'] = $sprintChoice;
 
         $leantimeFields = $this->integrations->getEntityFields($entity);
@@ -220,11 +221,11 @@ class ImportReview extends BaseService
      * @param  array<string, mixed>|null  $preset  The recognised preset.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $values  Rows; epics and sub-tasks get their kind and links.
-     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int}
+     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>}
      */
     private function structure(?array $preset, array $fields, array &$values, ?string $keyColumn, ?string $refColumn, string $entity, string $epicChoice): array
     {
-        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0];
+        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => []];
         $config = (array) ($preset['structure'] ?? []);
         $typeColumn = null;
         foreach ($fields as $item) {
@@ -253,6 +254,9 @@ class ImportReview extends BaseService
         $lower = fn (array $list) => array_map(fn ($value) => mb_strtolower(trim((string) $value)), $list);
         $epicTypes = $lower((array) ($config['epics'] ?? []));
         $subtaskTypes = $lower((array) ($config['subtasks'] ?? []));
+        // The types the structure handles, so the check step doesn't also list them as type translations.
+        $info['epicTypes'] = $epicTypes;
+        $info['subtaskTypes'] = $subtaskTypes;
         $typeOf = fn (array $row) => mb_strtolower(trim((string) ($row[$typeColumn] ?? '')));
 
         $inFile = [];
@@ -483,11 +487,30 @@ class ImportReview extends BaseService
      */
     public function import(array $review): ImportResult|false
     {
-        if ($review['flags'] !== []) {
+        if ($review['flags'] !== [] || self::needsAnswers($review)) {
             return false;
         }
 
         return $this->connector->importValues($review['parseFields'], $review['reviewedValues'], $review['entity']);
+    }
+
+    /**
+     * Whether a review still has a question open: a value Leantime can't import without an
+     * answer, such as a status it doesn't know. The check step asks each one (or lets the
+     * person skip it), so an import through the API waits for an answer too. Filling empty
+     * cells (the person or due date of rows without one) is optional and doesn't count.
+     *
+     * @param  array<string, mixed>  $review  What review() returned.
+     */
+    public static function needsAnswers(array $review): bool
+    {
+        foreach ((array) ($review['fixChoices']['open'] ?? []) as $choice) {
+            if (empty($choice['optional'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

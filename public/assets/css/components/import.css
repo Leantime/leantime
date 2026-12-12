@@ -57,14 +57,7 @@
     margin-top: 12px;
 }
 
-/* Check step: counts for long files, people with their avatar. */
-.lt-import-summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: -8px 0 16px;
-}
-
+/* Check step table: people with their avatar. */
 .lt-import-person {
     display: inline-flex;
     align-items: center;
@@ -87,33 +80,6 @@
     white-space: nowrap;
 }
 
-/* Check step: choices that change several rows at once, and the ones already made. */
-.lt-import-fixes {
-    margin: 0 0 24px;
-    padding: 16px;
-    border: 1px solid var(--main-border-color);
-    border-radius: var(--box-radius-small);
-    background: var(--secondary-background);
-}
-
-.lt-import-fixes-applied {
-    margin: 0 0 12px;
-    padding: 0;
-    list-style: none;
-}
-
-.lt-import-fixes-applied li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 0;
-}
-
-.lt-import-fixes-applied .fa-circle-check {
-    color: var(--green);
-}
-
 /* Check step: columns keep a readable width; on a narrow screen the table scrolls sideways
    instead of wrapping every word. */
 .lt-import-check th:not(:first-child),
@@ -121,13 +87,38 @@
     min-width: 7rem;
 }
 
-/* Check step: rows imported before, and the two choices for them. */
-.lt-import-before {
-    margin: 0 0 24px;
+/* Check step: a short muted line under a question or inside an opened "Ready" line. */
+.lt-import-hint {
+    margin: 8px 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
 }
 
-.lt-import-before-actions {
-    display: flex;
+/* Check step: Skip and Continue (Customize and Import) sit together on the right. */
+.lt-import-actions-end {
+    display: inline-flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
+    margin-inline-start: auto;
+}
+
+.lt-import-inline-form {
+    display: inline;
+    margin: 0;
+}
+
+/* Check step, "Ready": one line per topic, a hairline between them, the preview inside. */
+.lt-import-ready .lt-accordion + .lt-accordion {
+    border-top: 1px solid var(--main-border-color);
+    padding-top: 4px;
+}
+
+.lt-import-ready .milestoneCard {
+    margin-bottom: 8px;
+}
+
+/* A subtask sits under the to-do before it, as on the to-do's Sub-tasks. */
+.lt-import-subtask {
+    padding-left: 24px;
 }

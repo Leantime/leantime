@@ -141,6 +141,16 @@ class Tickets extends BaseService
     }
 
     /**
+     * The statuses a new project starts with: the default set, in the person's language.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getDefaultStatusLabels(): array
+    {
+        return $this->ticketRepository->getDefaultStateLabels();
+    }
+
+    /**
      * A fingerprint of a status list, for the project settings form: saving is refused when
      * the stored statuses no longer have the fingerprint the form was rendered with.
      *

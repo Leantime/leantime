@@ -34,7 +34,14 @@ class ImportSteps
         private ReviewFixes $reviewFixes,
         private Presets $presets,
         private ImportReview $importReview,
+        private ImportPreview $importPreview,
     ) {}
+
+    /** The order the check step asks its questions in, by kind of value. */
+    private const QUESTION_ORDER = ['project', 'person', 'status', 'type', 'priority', 'effort'];
+
+    /** The views of the check step besides its questions. */
+    private const CHECK_VIEWS = ['ready', 'customize'];
 
     /**
      * What the matching step shows: the file's columns with an example value each, the
@@ -142,17 +149,114 @@ class ImportSteps
             $params['fixes'] = $this->importReview->presetChoices($this->presets->all()[(string) $params['presetId']] ?? null, $fields, $values);
         }
 
+        // Leantime decides the clear cases and says so on "Ready", where the person can change
+        // them: epics become milestones, new sprints are created, rows imported before are updated.
+        foreach (['importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update'] as $name => $default) {
+            if (! in_array((string) ($params[$name] ?? ''), ['milestones', 'todos', 'create', 'leave', 'update', 'new'], true)) {
+                $params[$name] = $default;
+            }
+        }
+
+        // Back on a question: the answers given on the one before it are asked again.
+        $asked = $this->askedQuestions($params, 'asked');
+        // Answers given on the question still open, when some of its values were refused.
+        $answering = $this->askedQuestions($params, 'answering');
+        $back = (string) ($params['backTo'] ?? '');
+        if ($back !== '' && isset($asked[$back])) {
+            // What was picked on the screen Back was pressed on isn't kept either, on an earlier
+            // try of that screen included.
+            unset($params['choose']);
+            foreach (array_merge($asked[$back], ...array_values($answering)) as $key) {
+                unset($params['fixes'][$key]);
+            }
+            $answering = [];
+            $asked = array_slice($asked, 0, (int) array_search($back, array_keys($asked), true), true);
+        }
+
         // Choices from the check step change every row with the same value; the file stays as it is.
         $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''), [
             'epics' => (string) ($params['importEpics'] ?? ''),
             'newSprints' => (string) ($params['newSprints'] ?? ''),
         ], keepForImport: true);
 
+        // The questions: values Leantime can't import without an answer, one kind per screen.
+        // Filling empty cells is optional and offered under Customize.
+        $questions = [];
+        foreach ($review['fixChoices']['open'] as $choice) {
+            if (empty($choice['optional'])) {
+                $questions[$choice['kind']][] = $choice;
+            }
+        }
+        uksort($questions, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
+        // A kind answered now joins the asked ones, so "Question 2 of 3" keeps counting. While
+        // some of its values are still open (an answer was refused), the ones answered wait in
+        // "answering", so Back from the next question asks all of them again, not only the last.
+        // Only answers sent from a question count: Customize sends every choice made, and
+        // a preset's translations were never asked.
+        $questionKind = (string) ($params['questionKind'] ?? '');
+        foreach ($review['fixChoices']['applied'] as $fix) {
+            $kind = (string) ($fix['kind'] ?? '');
+            if (isset($params['choose'][$fix['key']]) && $kind !== '' && $kind === $questionKind && empty($fix['optional'])) {
+                $answering[$kind] = array_values(array_unique(array_merge($answering[$kind] ?? [], [$fix['key']])));
+            }
+        }
+        foreach ($answering as $kind => $keys) {
+            if (! isset($questions[$kind])) {
+                $asked[$kind] = array_values(array_unique(array_merge($asked[$kind] ?? [], $keys)));
+                unset($answering[$kind]);
+            }
+        }
+        // A question answered before can open again, say when a project changed under Customize
+        // and the person chosen can't open it: it's asked again, keeping its answers that still
+        // hold, and no longer counts as answered.
+        foreach (array_keys($questions) as $kind) {
+            if (isset($asked[$kind])) {
+                $answering[$kind] = array_values(array_unique(array_merge($asked[$kind], $answering[$kind] ?? [])));
+                unset($asked[$kind]);
+            }
+        }
+        // In question order, so the numbering and Back follow the order the questions come in.
+        uksort($asked, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
+        $current = array_key_first($questions);
+        $before = $current === null ? [] : array_keys(array_filter($asked, fn ($keys, $kind) => $this->questionRank((string) $kind) < $this->questionRank((string) $current), ARRAY_FILTER_USE_BOTH));
+        // Jira's Epic and Sub-task types are what the structure turns into milestones and
+        // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
+        $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
+        foreach ($review['fixChoices']['applied'] as &$fix) {
+            $fix['structural'] = ($fix['kind'] ?? '') === 'type' && in_array(mb_strtolower(trim((string) $fix['from'])), $structural, true);
+        }
+        unset($fix);
+        $view = in_array($params['checkView'] ?? '', self::CHECK_VIEWS, true) ? (string) $params['checkView'] : 'ready';
+        if ($questions !== [] && $view !== 'customize') {
+            $view = 'question';
+        }
+
+        // A question still open (a status Leantime doesn't know) or the choice about rows imported
+        // before not made: the rows the review stored aren't kept, so their token can't import
+        // them past the questions (importStep() only claims what is stored).
+        $blocked = $review['undecided'] || ImportReview::needsAnswers($review);
+        if ($blocked) {
+            $this->integrationService->forgetCachedImportPayload();
+        }
+
         return [
             'entity' => $entity,
             'entityName' => $this->entityName($entity),
+            'checkView' => $view,
+            'questions' => $questions,
+            'asked' => $asked,
+            'answering' => $answering,
+            // The question shown: its number, and the answered one Back asks again (null: none).
+            'questionNumber' => count($before) + 1,
+            'previousQuestion' => $before === [] ? null : end($before),
+            'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
+            'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints']],
+            // Customize changes the choices already made: each kind's values.
+            'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
             'flags' => $review['flags'],
             'generalProblems' => $review['problems']['general'],
+            // A cell no question answers (a due date that isn't a date): the file is fixed first.
+            'cellsNeedFix' => $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']),
             'review' => $review['table'],
             'fixChoices' => $review['fixChoices'],
             // The matching is sent again with the choices, so the check runs on the same columns.
@@ -166,8 +270,9 @@ class ImportSteps
             'beforeChoice' => $review['beforeChoice'],
             // Epics, sub-tasks and new sprints, and what the person chose for them.
             'structure' => $review['structure'],
-            // Until the person has chosen what rows imported before do, the reviewed rows can't be imported.
-            'importToken' => $review['undecided'] ? '' : $this->integrationService->getCachedImportToken(),
+            // Until the person has answered every question and chosen what rows imported before do,
+            // the reviewed rows can't be imported (see below: they aren't kept either).
+            'importToken' => $blocked ? '' : $this->integrationService->getCachedImportToken(),
         ];
     }
 
@@ -207,8 +312,59 @@ class ImportSteps
         return [
             'importResult' => $result,
             'importedEntity' => (string) $payload['entity'],
-            'importedProjects' => $this->projectsOf($payload['values']),
+            // The projects the rows went into, the ones the import created included.
+            'importedProjects' => $this->projectsOf($payload['values']) + $result->projects,
         ];
+    }
+
+    /**
+     * The questions answered so far, in the order they were asked: kind => the keys of the
+     * choices made on it (asked[kind] in the form, the keys separated by commas). With
+     * 'answering', the answers given on the question still open.
+     *
+     * @param  array<string, mixed>  $params  The posted form.
+     * @param  string  $name  The form field: 'asked' or 'answering'.
+     * @return array<string, array<int, string>>
+     */
+    private function askedQuestions(array $params, string $name): array
+    {
+        $asked = [];
+        foreach ((array) ($params[$name] ?? []) as $kind => $keys) {
+            if (is_string($kind) && in_array($kind, self::QUESTION_ORDER, true) && is_string($keys)) {
+                $asked[$kind] = array_values(array_filter(explode(',', $keys), fn (string $key) => preg_match('/^[0-9a-f]{32}$/', $key) === 1));
+            }
+        }
+
+        return $asked;
+    }
+
+    /**
+     * The values each kind of choice offers, for the kinds of the choices made.
+     *
+     * @param  array<int, array<string, mixed>>  $applied  The choices made.
+     * @return array<string, array<string, string>>
+     */
+    private function fixOptions(array $applied): array
+    {
+        $options = [];
+        foreach ($applied as $fix) {
+            $kind = (string) ($fix['kind'] ?? '');
+            if ($kind !== '' && $kind !== 'date' && ! isset($options[$kind])) {
+                $options[$kind] = $this->reviewFixes->optionsFor($kind);
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * Where a kind of question comes in the order the check step asks them.
+     */
+    private function questionRank(string $kind): int
+    {
+        $rank = array_search($kind, self::QUESTION_ORDER, true);
+
+        return $rank === false ? count(self::QUESTION_ORDER) : (int) $rank;
     }
 
     /**
@@ -323,7 +479,8 @@ class ImportSteps
     {
         $projects = [];
         foreach ($rows as $row) {
-            $projectId = (int) ($row['projectId'] ?? 0);
+            // An update that names no project counts in the project its to-do is in.
+            $projectId = (int) ($row['projectId'] ?? $row[Connector::STORED_PROJECT] ?? 0);
             if ($projectId > 0 && ! isset($projects[$projectId])) {
                 $project = $this->projectService->getProject($projectId);
                 $projects[$projectId] = is_array($project) ? (string) $project['name'] : (string) $projectId;

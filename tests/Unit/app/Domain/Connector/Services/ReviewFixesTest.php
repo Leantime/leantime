@@ -2,7 +2,9 @@
 
 namespace Unit\app\Domain\Connector\Services;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
+use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ReviewFixes;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -16,7 +18,10 @@ class ReviewFixesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function fixes(): ReviewFixes
+    /**
+     * @param  bool  $canCreateProjects  Whether the person importing may create projects.
+     */
+    private function fixes(bool $canCreateProjects = false): ReviewFixes
     {
         return new ReviewFixes(
             $this->make(Users::class, ['getAll' => fn () => [
@@ -33,8 +38,10 @@ class ReviewFixesTest extends TestCase
             $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
                 'label.import_fix_value' => '"%1$s" in %2$s',
                 'label.import_fix_empty' => 'Empty %s',
+                'label.import_project_create' => 'Create "%s"',
                 default => $key,
             }]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn () => $canCreateProjects]),
         );
     }
 
@@ -84,6 +91,43 @@ class ReviewFixesTest extends TestCase
         // Leaving empty cells empty changes nothing.
         $rows = $fixes->apply([['Owner' => '']], ['x' => ['column' => 'Owner', 'from' => '', 'to' => ReviewFixes::EMPTY]]);
         $this->assertSame('', $rows[0]['Owner']);
+    }
+
+    public function test_an_answer_for_empty_cells_is_for_new_rows_only(): void
+    {
+        $fixes = $this->fixes();
+        $chosen = $fixes->fromRequest(['fixes' => [
+            'p' => ['column' => 'Project', 'from' => '', 'to' => 'Website'],
+            'o' => ['column' => 'Owner', 'from' => '', 'to' => 'ben@example.com'],
+            'z' => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => 'ben@example.com'],
+        ]]);
+        $fields = [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Project', 'leantimeField' => 'projectName'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+
+        $rows = $fixes->apply([
+            ['ID' => '', 'Project' => '', 'Owner' => ''],
+            ['ID' => '12', 'Project' => '', 'Owner' => ''],
+            ['ID' => '13', 'Project' => '', 'Owner' => 'Zed Nobody'],
+        ], $chosen, $fields);
+
+        $this->assertSame(['Website', '', ''], array_column($rows, 'Project'), 'an update with an empty Project cell stays in its project');
+        $this->assertSame(['ben@example.com', '', 'ben@example.com'], array_column($rows, 'Owner'), 'and keeps its person; a value the file names still changes');
+
+        // The count of empty cells to fill is of new rows too.
+        $choices = $fixes->choices('tickets', $fields, [
+            ['ID' => '', 'Project' => 'Website', 'Owner' => ''],
+            ['ID' => '12', 'Project' => 'Website', 'Owner' => ''],
+        ], [], [], ['editorId' => ['name' => 'Assigned To']]);
+        $this->assertSame([1], array_column($choices['open'], 'rows'));
+    }
+
+    public function test_the_project_of_rows_without_one_is_a_question_not_an_optional_fill(): void
+    {
+        $fields = [['sourceField' => 'Project', 'leantimeField' => 'projectName']];
+        $applied = [ReviewFixes::fixKey('Project', '') => ['column' => 'Project', 'from' => '', 'to' => 'Website']];
+
+        $choices = $this->fixes()->choices('tickets', $fields, [['Project' => '']], [], $applied, ['projectName' => ['name' => 'Project']]);
+
+        $this->assertSame(['project', false], [$choices['applied'][0]['kind'], $choices['applied'][0]['optional']], 'it counts as an answered question, and Ready lists it');
     }
 
     public function test_a_choice_whose_result_has_a_problem_is_offered_again_for_the_file_value(): void
@@ -138,10 +182,17 @@ class ReviewFixesTest extends TestCase
 
         $this->assertSame(['"Zed Nobody" in Assigned To', '"Urgent" in Priority', 'Empty Assigned To', 'Empty Due Date'], array_keys($open));
         $this->assertSame(2, $open['"Zed Nobody" in Assigned To']['rows']);
-        $this->assertSame([ReviewFixes::EMPTY => 'label.import_fix_unassigned', 'ben@example.com' => 'Ben Ortiz', 'ops@example.com' => 'ops@example.com'], $open['"Zed Nobody" in Assigned To']['options']);
+        // No "Leave unassigned" option: Skip for now does that, and lists the to-dos to finish.
+        $this->assertSame(['ben@example.com' => 'Ben Ortiz', 'ops@example.com' => 'ops@example.com'], $open['"Zed Nobody" in Assigned To']['options']);
+        $this->assertSame(ReviewFixes::EMPTY, $open['"Zed Nobody" in Assigned To']['skip']);
+        $this->assertFalse($open['"Zed Nobody" in Assigned To']['optional']);
         $this->assertSame(['1' => 'Critical', '2' => 'High'], $open['"Urgent" in Priority']['options']);
         $this->assertSame(['ben@example.com' => 'Ben Ortiz', 'ops@example.com' => 'ops@example.com'], $open['Empty Assigned To']['options'], 'empty cells are already unassigned');
         $this->assertSame(['date', 2], [$open['Empty Due Date']['kind'], $open['Empty Due Date']['rows']]);
+        // Filling empty cells is optional (Customize offers it), and has nothing to skip.
+        $this->assertTrue($open['Empty Due Date']['optional']);
+        $this->assertTrue($open['Empty Assigned To']['optional']);
+        $this->assertNull($open['Empty Assigned To']['skip']);
 
         // A choice already made is listed with what it changed to, and not offered again.
         $applied = ['k' => ['column' => 'Due', 'from' => '', 'to' => '12/24/2026']];
@@ -159,5 +210,123 @@ class ReviewFixesTest extends TestCase
 
         $this->assertSame('"4" in Effort', $choices['open'][0]['label']);
         $this->assertSame(['1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L'], $choices['open'][0]['options']);
+    }
+
+    public function test_skip_for_now_saves_the_skip_value_and_marks_the_rows(): void
+    {
+        $fixes = $this->fixes();
+        $chosen = $fixes->fromRequest(['choose' => [
+            'a' => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => ReviewFixes::EMPTY, 'skipped' => '1'],
+            'b' => ['column' => 'Status', 'from' => 'Waiting', 'to' => 'kind:new', 'skipped' => '1'],
+            'c' => ['column' => 'Priority', 'from' => 'Urgent', 'to' => '2'],
+        ]]);
+
+        $this->assertTrue($chosen[ReviewFixes::fixKey('Owner', 'Zed Nobody')]['skipped']);
+        $this->assertArrayNotHasKey('skipped', $chosen[ReviewFixes::fixKey('Priority', 'Urgent')]);
+
+        $rows = $fixes->apply([
+            ['Owner' => 'Zed Nobody', 'Status' => 'Waiting', 'Priority' => 'Urgent'],
+            ['Owner' => 'Ada', 'Status' => 'Waiting', 'Priority' => 'Low'],
+            ['Owner' => 'Ada', 'Status' => 'Done', 'Priority' => 'Urgent'],
+        ], $chosen);
+
+        $this->assertSame(['Owner', 'Status'], explode(Connector::SKIPPED_SEPARATOR, $rows[0][Connector::SKIPPED]));
+        $this->assertSame('Status', $rows[1][Connector::SKIPPED]);
+        $this->assertArrayNotHasKey(Connector::SKIPPED, $rows[2], 'a chosen value is no skip');
+        $this->assertSame([ReviewFixes::EMPTY, 'kind:new', '2'], [$rows[0]['Owner'], $rows[0]['Status'], $rows[0]['Priority']]);
+        $this->assertSame(['Owner' => 'Zed Nobody', 'Status' => 'Waiting'], $rows[0][Connector::SKIPPED_FROM], 'what the file said, for the to-do\'s description');
+    }
+
+    public function test_a_column_called_0_can_be_skipped_too(): void
+    {
+        $fixes = $this->fixes();
+        $rows = $fixes->apply([['0' => 'Zed Nobody']], $fixes->fromRequest(['choose' => [
+            'a' => ['column' => '0', 'from' => 'Zed Nobody', 'to' => ReviewFixes::EMPTY, 'skipped' => '1'],
+        ]]));
+
+        $this->assertSame(['0'], Connector::skippedColumns($rows[0]), 'not dropped as an empty value');
+    }
+
+    public function test_each_kind_skips_to_its_own_value_and_a_project_cannot_be_skipped(): void
+    {
+        $fields = [
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Points', 'leantimeField' => 'storypoints'],
+        ];
+        $fixable = [
+            'Status' => [Connector::UNKNOWN_STATUS => ['Waiting' => [2]]],
+            'Type' => ['notification.import_row_invalid_type' => ['Epic' => [2]]],
+            'Project' => ['notification.import_row_unknown_project' => ['Website v2' => [2]]],
+            'Points' => ['notification.import_row_invalid_effort' => ['4' => [2]]],
+        ];
+        $choices = $this->fixes()->choices('tickets', $fields, [['Status' => 'Waiting', 'Type' => 'Epic', 'Project' => 'Website v2', 'Points' => '4']], $fixable, [], []);
+        $skip = array_column($choices['open'], 'skip', 'kind');
+
+        $this->assertSame(['status' => 'kind:new', 'type' => 'task', 'project' => null, 'effort' => ReviewFixes::EMPTY], $skip);
+    }
+
+    public function test_a_project_leantime_does_not_have_can_be_created_by_people_who_may_create_projects(): void
+    {
+        $fields = [['sourceField' => 'Project', 'leantimeField' => 'projectName']];
+        $fixable = ['Project' => ['notification.import_row_unknown_project' => ['Website v2' => [2, 3]]]];
+        $rows = [['Project' => 'Website v2'], ['Project' => 'Website v2']];
+
+        $allowed = $this->fixes(true)->choices('tickets', $fields, $rows, $fixable, [], []);
+        $this->assertSame(
+            [Connector::NEW_PROJECT.'Website v2' => 'Create "Website v2"', 'Website' => 'Website'],
+            $allowed['open'][0]['options'],
+            'Create comes first, before the projects Leantime has'
+        );
+
+        $notAllowed = $this->fixes(false)->choices('tickets', $fields, $rows, $fixable, [], []);
+        $this->assertSame(['Website' => 'Website'], $notAllowed['open'][0]['options'], 'only people who may create projects are offered it');
+
+        // Chosen: it reads as the creation, and Customize can switch between Create and a project.
+        $key = ReviewFixes::fixKey('Project', 'Website v2');
+        $applied = [$key => ['column' => 'Project', 'from' => 'Website v2', 'to' => Connector::NEW_PROJECT.'Website v2']];
+        $chosen = $this->fixes(true)->choices('tickets', $fields, $rows, [], $applied, ['projectName' => ['name' => 'Project']]);
+        $this->assertSame('Create "Website v2"', $chosen['applied'][0]['toLabel']);
+        $this->assertSame([Connector::NEW_PROJECT.'Website v2', 'Website'], array_keys($chosen['applied'][0]['options']));
+
+        // The rows get the marker, and the review creates the project from it.
+        $this->assertSame([Connector::NEW_PROJECT.'Website v2', Connector::NEW_PROJECT.'Website v2'], array_column($this->fixes(true)->apply($rows, $applied), 'Project'));
+    }
+
+    public function test_a_skipped_choice_reads_skipped_for_now(): void
+    {
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        $key = ReviewFixes::fixKey('Owner', 'Zed Nobody');
+        $applied = [$key => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => ReviewFixes::EMPTY, 'skipped' => true]];
+
+        $choices = $this->fixes()->choices('tickets', $fields, [['Owner' => 'Zed Nobody']], [], $applied, ['editorId' => ['name' => 'Assigned To']]);
+
+        $this->assertSame(['label.import_fix_skipped', true, 'person', 'Assigned To'], [
+            $choices['applied'][0]['toLabel'], $choices['applied'][0]['skipped'], $choices['applied'][0]['kind'], $choices['applied'][0]['fieldName'],
+        ]);
+    }
+
+    public function test_a_cell_no_question_answers_means_the_file_is_fixed_first(): void
+    {
+        $fields = [
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        // "Zed Nobody" in row 2 gets a question.
+        $fixable = ['Assignee' => ['notification.import_row_unknown_person' => ['Zed Nobody' => [2]]]];
+        $cells = [2 => ['Assignee' => ['No one is called Zed Nobody']]];
+        $this->assertFalse($this->fixes()->hasUnanswerableCells($fields, $cells, $fixable));
+
+        // Row 3's due date isn't a date: no question fixes that.
+        $cells[3] = ['Due' => ['Not a date']];
+        $this->assertTrue($this->fixes()->hasUnanswerableCells($fields, $cells, $fixable));
+
+        // An idea's author isn't asked about (only the assignee is).
+        $this->assertTrue($this->fixes()->hasUnanswerableCells(
+            [['sourceField' => 'Assignee', 'leantimeField' => 'author']],
+            [2 => ['Assignee' => ['No one is called Zed Nobody']]],
+            $fixable,
+        ));
     }
 }

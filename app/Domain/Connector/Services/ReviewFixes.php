@@ -2,7 +2,9 @@
 
 namespace Leantime\Domain\Connector\Services;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Users\Services\Users;
@@ -32,6 +34,19 @@ class ReviewFixes
         Connector::UNKNOWN_STATUS => 'status',
     ];
 
+    /**
+     * What "Skip for now" saves for each kind of choice: the row is imported without the value
+     * (a person's to-do stays unassigned, a status becomes the project's New status, a type
+     * becomes Task) and listed on the Done page. A project can't be skipped: a row needs one.
+     */
+    private const SKIP_VALUES = [
+        'person' => self::EMPTY,
+        'status' => 'kind:new',
+        'effort' => self::EMPTY,
+        'priority' => self::EMPTY,
+        'type' => 'task',
+    ];
+
     /** Entities whose empty Assigned To and Due Date cells can be filled in for all rows. */
     private const FILLABLE_ENTITIES = ['tickets', 'milestones'];
 
@@ -43,6 +58,7 @@ class ReviewFixes
         private Projects $projectService,
         private Tickets $ticketService,
         private Language $language,
+        private ?PermissionService $permissions = null,
     ) {}
 
     /**
@@ -51,7 +67,7 @@ class ReviewFixes
      * file value. A choice left at "Choose…" changes nothing, so the made choice stays.
      *
      * @param  array<string, mixed>  $params  The posted form: fixes[hash][column|from|to], choose[hash][column|from|to], undoFix.
-     * @return array<string, array{column: string, from: string, to: string}> Keyed by fixKey().
+     * @return array<string, array{column: string, from: string, to: string, skipped?: bool}> Keyed by fixKey().
      */
     public function fromRequest(array $params): array
     {
@@ -66,7 +82,8 @@ class ReviewFixes
                     continue;
                 }
                 $from = trim((string) ($fix['from'] ?? ''));
-                $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to];
+                $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to]
+                    + (! empty($fix['skipped']) ? ['skipped' => true] : []);
             }
         }
 
@@ -83,40 +100,117 @@ class ReviewFixes
      * "Leave unassigned" stays in the cell as EMPTY, so the review can clear the assignee of a
      * row that updates a to-do (an empty cell there keeps the current assignee).
      *
+     * An answer for empty cells (the project, person or due date of rows without one) is for
+     * new rows only: on a row that updates a to-do, an empty cell keeps what the to-do has, so
+     * the answer doesn't move it to another project or overwrite its person or date.
+     *
      * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
-     * @param  array<string, array{column: string, from: string, to: string}>  $fixes
+     * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $fixes
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches; the one matched to Id says which rows are updates.
      * @return array<int|string, array<string, mixed>>
      */
-    public function apply(array $values, array $fixes): array
+    public function apply(array $values, array $fixes, array $fields = []): array
     {
-        // Column => file value => new value: one lookup per cell instead of a pass per choice.
+        $idColumn = '';
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] === 'id') {
+                $idColumn = $match['sourceField'];
+                break;
+            }
+        }
+
+        // Column => file value => the choice: one lookup per cell instead of a pass per choice.
         $byColumn = [];
         foreach ($fixes as $fix) {
             // Leaving empty cells empty changes nothing.
             if ($fix['from'] === '' && $fix['to'] === self::EMPTY) {
                 continue;
             }
-            $byColumn[$fix['column']][$fix['from']] = $fix['to'];
+            $byColumn[$fix['column']][$fix['from']] = $fix;
         }
         if ($byColumn === []) {
             return $values;
         }
 
         foreach ($values as &$row) {
-            foreach ($byColumn as $column => $toOf) {
+            $isUpdate = $idColumn !== '' && trim((string) ($row[$idColumn] ?? '')) !== '';
+            foreach ($byColumn as $column => $fixOf) {
                 if (! array_key_exists($column, $row)) {
                     continue;
                 }
                 // The file's value: each cell is read once, so one choice can't overwrite another's.
                 $inFile = trim((string) $row[$column]);
-                if (array_key_exists($inFile, $toOf)) {
-                    $row[$column] = $toOf[$inFile];
+                $fix = $fixOf[$inFile] ?? null;
+                // An update's empty cell keeps what the to-do has.
+                if ($fix === null || ($inFile === '' && $isUpdate)) {
+                    continue;
+                }
+                $row[$column] = $fix['to'];
+                // "Skip for now": the import keeps the file's value in the to-do's description,
+                // tags it, and lists it on the Done page to finish.
+                if (! empty($fix['skipped'])) {
+                    $marked = Connector::skippedColumns($row);
+                    $marked[] = (string) $column;
+                    $row[Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, array_unique($marked));
+                    $row[Connector::SKIPPED_FROM][$column] = $fix['from'];
                 }
             }
         }
         unset($row);
 
         return $values;
+    }
+
+    /**
+     * Whether a cell has a problem no question answers (a due date that isn't a date, a number
+     * too big): the file has to be fixed, so that comes before the questions.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int, array<string, array<int, string>>>  $cells  Messages per row and column, from Connector::reviewProblems().
+     * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
+     */
+    public function hasUnanswerableCells(array $fields, array $cells, array $fixable): bool
+    {
+        $fieldOf = array_column($fields, 'leantimeField', 'sourceField');
+        $answerable = [];
+        foreach ($fixable as $column => $byProblem) {
+            foreach ($byProblem as $problem => $byValue) {
+                if ($this->kindOf((string) $problem, (string) $column, $fieldOf) === null) {
+                    continue;
+                }
+                foreach ($byValue as $rows) {
+                    // One message per flag, like the cell's messages.
+                    foreach ($rows as $rowNumber) {
+                        $answerable[$rowNumber][$column] = ($answerable[$rowNumber][$column] ?? 0) + 1;
+                    }
+                }
+            }
+        }
+
+        foreach ($cells as $rowNumber => $byColumn) {
+            foreach ($byColumn as $column => $messages) {
+                if (count($messages) > ($answerable[$rowNumber][$column] ?? 0)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The kind of question a problem gets (person, project, status, …), or null when none does.
+     * A person question only for the assignee column (an idea's author is fixed in the file).
+     *
+     * @param  string  $problem  The problem's language key.
+     * @param  string  $column  The file's column.
+     * @param  array<string, string>  $fieldOf  Column => Leantime field.
+     */
+    private function kindOf(string $problem, string $column, array $fieldOf): ?string
+    {
+        $kind = self::KIND_OF_PROBLEM[$problem] ?? null;
+
+        return $kind === 'person' && ($fieldOf[$column] ?? '') !== 'editorId' ? null : $kind;
     }
 
     /**
@@ -128,9 +222,9 @@ class ReviewFixes
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $rawValues  The rows as in the file.
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
-     * @param  array<string, array{column: string, from: string, to: string}>  $applied  Choices already made.
+     * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, chosen: ?string}>, applied: array<int, array{key: string, column: string, from: string, to: string, label: string, toLabel: string, replaced: bool}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool, options?: array<string, string>}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -148,9 +242,8 @@ class ReviewFixes
 
         foreach ($fixable as $column => $byProblem) {
             foreach ($byProblem as $problem => $byValue) {
-                $kind = self::KIND_OF_PROBLEM[$problem] ?? null;
-                // A person choice only for the assignee column (an idea's author is fixed in the file).
-                if ($kind === null || ($kind === 'person' && ($fieldOf[$column] ?? '') !== 'editorId')) {
+                $kind = $this->kindOf((string) $problem, (string) $column, $fieldOf);
+                if ($kind === null) {
                     continue;
                 }
                 foreach ($byValue as $value => $rows) {
@@ -159,7 +252,12 @@ class ReviewFixes
                     foreach (array_unique($rows) as $rowNumber) {
                         $from = isset($rawByRow[$rowNumber]) ? trim((string) ($rawByRow[$rowNumber][$column] ?? '')) : (string) $value;
                         $key = self::fixKey($column, $from);
-                        $open[$key] ??= $this->choice($key, $column, $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
+                        // Why it needs an answer (no one has the name, not on the team, …).
+                        $open[$key] ??= ['problem' => $problem] + $this->choice($key, $column, $from, $kind, 0, $leantimeFields[$fieldOf[$column] ?? '']['name'] ?? $column);
+                        // A project Leantime doesn't have can be created, first in the list.
+                        if ($problem === 'notification.import_row_unknown_project' && $from !== '' && ! isset($open[$key]['options'][Connector::NEW_PROJECT.$from]) && $this->canCreateProjects()) {
+                            $open[$key]['options'] = [Connector::NEW_PROJECT.$from => $this->createLabel($from)] + $open[$key]['options'];
+                        }
                         $open[$key]['rows']++;
                     }
                 }
@@ -173,9 +271,13 @@ class ReviewFixes
                     continue;
                 }
                 $key = self::fixKey($column, '');
-                $empty = count(array_filter($rawValues, fn (array $row) => trim((string) ($row[$column] ?? '')) === ''));
+                // New rows only: an update's empty cell keeps what its to-do has (see apply()).
+                $idColumn = (string) array_search('id', $fieldOf, true);
+                $empty = count(array_filter($rawValues, fn (array $row) => trim((string) ($row[$column] ?? '')) === ''
+                    && ($idColumn === '' || trim((string) ($row[$idColumn] ?? '')) === '')));
                 if ($empty > 0 && ! isset($open[$key]) && ! isset($applied[$key])) {
-                    $open[$key] = $this->choice($key, $column, '', $kind, $empty, $leantimeFields[$field]['name'] ?? $column);
+                    // Filling empty cells is optional: the rows import without it (Customize offers it).
+                    $open[$key] = ['optional' => true] + $this->choice($key, $column, '', $kind, $empty, $leantimeFields[$field]['name'] ?? $column);
                 }
             }
         }
@@ -193,16 +295,28 @@ class ReviewFixes
                 'dateToFinish' => 'date',
                 default => '',
             };
-            $toLabel = $fix['to'] === self::EMPTY
-                ? $this->language->__('label.import_fix_unassigned')
-                : ($this->options($kind)[$fix['to']] ?? $fix['to']);
+            $toLabel = match (true) {
+                ! empty($fix['skipped']) => $this->language->__('label.import_fix_skipped'),
+                $fix['to'] === self::EMPTY => $this->language->__('label.import_fix_unassigned'),
+                str_starts_with($fix['to'], Connector::NEW_PROJECT) => $this->createLabel(substr($fix['to'], strlen(Connector::NEW_PROJECT))),
+                default => $this->options($kind)[$fix['to']] ?? $fix['to'],
+            };
             $appliedList[] = $fix + [
+                'skipped' => false,
+                'kind' => $kind,
+                // Filling empty people or dates is optional; the project of rows without one isn't.
+                'optional' => $fix['from'] === '' && $kind !== 'project',
                 'key' => $key,
                 // Being chosen again above, because what was chosen has a problem.
                 'replaced' => isset($open[$key]),
                 'label' => $this->label($fix['from'], $leantimeFields[$field]['name'] ?? $fix['column']),
+                'fieldName' => (string) ($leantimeFields[$field]['name'] ?? $fix['column']),
                 'toLabel' => $toLabel,
             ];
+            // A project the file names can still be created instead of the one chosen.
+            if ($kind === 'project' && $fix['from'] !== '' && $this->canCreateProjects()) {
+                $appliedList[array_key_last($appliedList)]['options'] = [Connector::NEW_PROJECT.$fix['from'] => $this->createLabel($fix['from'])] + $this->options('project');
+            }
             if (isset($open[$key])) {
                 $open[$key]['chosen'] = $toLabel;
             }
@@ -222,27 +336,43 @@ class ReviewFixes
     /**
      * One choice to offer.
      *
-     * @return array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, chosen: ?string}
+     * @return array{key: string, column: string, from: string, label: string, fieldName: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string}
      */
     private function choice(string $key, string $column, string $from, string $kind, int $rows, string $fieldName): array
     {
-        $options = $kind === 'date' ? [] : $this->options($kind);
-        if ($kind === 'person' && $from !== '') {
-            // Leaving the rows unassigned is a choice too (empty cells already are).
-            $options = [self::EMPTY => $this->language->__('label.import_fix_unassigned')] + $options;
-        }
-
         return [
             'key' => $key,
             'column' => $column,
             'from' => $from,
             'label' => $this->label($from, $fieldName),
+            'fieldName' => $fieldName,
             'rows' => $rows,
             'kind' => $kind,
-            'options' => $options,
+            'options' => $kind === 'date' ? [] : $this->options($kind),
+            // What "Skip for now" saves; null when the value can't be skipped (a project).
+            'skip' => $from !== '' ? (self::SKIP_VALUES[$kind] ?? null) : null,
+            'optional' => false,
             // What was chosen before, when this choice replaces it.
             'chosen' => null,
         ];
+    }
+
+    /**
+     * The option that creates a project Leantime doesn't have: "Create “Website v2”".
+     */
+    private function createLabel(string $name): string
+    {
+        return sprintf($this->language->__('label.import_project_create'), $name);
+    }
+
+    /**
+     * Whether the person importing may create projects: only they are offered "Create".
+     */
+    private function canCreateProjects(): bool
+    {
+        $this->permissions ??= app()->make(PermissionService::class);
+
+        return $this->permissions->currentUserCan(ProjectsPermissions::CREATE, null, true);
     }
 
     /**
@@ -253,6 +383,17 @@ class ReviewFixes
         return $from === ''
             ? sprintf($this->language->__('label.import_fix_empty'), $fieldName)
             : sprintf($this->language->__('label.import_fix_value'), $from, $fieldName);
+    }
+
+    /**
+     * The values a kind of choice offers (person, project, priority, effort, type, status), as
+     * saved in the cell => as shown: for changing a choice already made.
+     *
+     * @return array<string, string>
+     */
+    public function optionsFor(string $kind): array
+    {
+        return $this->options($kind);
     }
 
     /**

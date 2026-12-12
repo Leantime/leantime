@@ -191,6 +191,11 @@ class ReviewTable
         $read = trim((string) ($reviewed[$column['source']] ?? ''));
         $cell = $this->plainCell($inFile);
 
+        // Skipped on a row that updates a to-do: the to-do keeps its own value.
+        if ($isUpdate && in_array($column['source'], Connector::skippedColumns($reviewed), true)) {
+            return ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + ($inFile !== '' ? ['note' => sprintf($this->language->__('text.import_note_in_file'), $inFile)] : []) + $cell;
+        }
+
         switch ($column['field']) {
             case 'id':
                 return $inFile !== ''
@@ -217,6 +222,9 @@ class ReviewTable
 
             case 'projectName':
                 $projectId = (int) ($reviewed['projectId'] ?? 0);
+                if ($projectId < 0) {
+                    return ['value' => (string) ($reviewed[Connector::NEW_PROJECT_NAME] ?? $inFile), 'note' => $this->language->__('text.import_note_project_new')] + $cell;
+                }
                 if ($projectId <= 0) {
                     return $inFile === '' && $isUpdate
                         ? ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + $cell
@@ -241,7 +249,7 @@ class ReviewTable
                 // An update that names no project reads its status in the project its to-do is in.
                 $projectId = (int) ($reviewed['projectId'] ?? $reviewed[Connector::STORED_PROJECT] ?? 0);
                 $statusId = $reviewed['status'] ?? null;
-                if ($statusId !== null && $projectId > 0) {
+                if ($statusId !== null && $projectId !== 0) {
                     $label = (string) ($this->statusLabels($projectId)[$statusId]['name'] ?? $inFile);
 
                     return ['value' => $this->language->__($label), 'note' => $this->inFileNote($inFile, $this->language->__($label))] + $cell;
@@ -300,7 +308,8 @@ class ReviewTable
             case 'editFrom':
             case 'editTo':
                 if ($read === '') {
-                    return $cell;
+                    // An update's empty date cell keeps the to-do's date.
+                    return $isUpdate ? ['value' => $this->language->__('text.import_value_keeps'), 'muted' => true] + $cell : $cell;
                 }
                 try {
                     $date = (new ImportDates)->parse($read);
@@ -381,7 +390,7 @@ class ReviewTable
         }
 
         return match ($column['field']) {
-            'status' => ['value' => $projectId > 0 ? $this->startingStatus($projectId) : ''] + $cell,
+            'status' => ['value' => $projectId !== 0 ? $this->startingStatus($projectId) : ''] + $cell,
             'type' => ['value' => ucfirst('task')] + $cell,
             default => $cell,
         };
@@ -437,9 +446,9 @@ class ReviewTable
     }
 
     /**
-     * A person's full name.
+     * A person's full name (the import preview names people with it too).
      */
-    private function personName(int $userId): string
+    public function personName(int $userId): string
     {
         if ($this->names === null) {
             $this->names = [];
@@ -471,6 +480,7 @@ class ReviewTable
      */
     private function statusLabels(int $projectId): array
     {
-        return $this->statusLabels[$projectId] ??= $this->ticketService->getStatusLabels($projectId);
+        // A project the import creates (a stand-in id below 0) starts with the default statuses.
+        return $this->statusLabels[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
     }
 }

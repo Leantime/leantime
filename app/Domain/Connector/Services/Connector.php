@@ -4,6 +4,7 @@ namespace Leantime\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
@@ -15,6 +16,7 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Notifications\Services\BulkNotifications;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Sprints\Services\Sprints;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -84,6 +86,53 @@ class Connector
     public const NEW_SPRINT = '__newSprint';
 
     /**
+     * Starts a project cell the person chose to create on the check step ("Create “Website v2”"),
+     * followed by the name. Until the import creates the project, its rows carry a stand-in
+     * project id below 0 (one per name), so statuses, sprints and previews work as for a project
+     * that exists. A new project gets Leantime's defaults for statuses and visibility.
+     */
+    public const NEW_PROJECT = '__newProject:';
+
+    /** The name of the project the import creates for the row (see NEW_PROJECT). */
+    public const NEW_PROJECT_NAME = '__newProjectName';
+
+    /**
+     * The columns whose value the person skipped on the check step for this row ("Skip for
+     * now"), separated by SKIPPED_SEPARATOR: the to-do is imported without those values and
+     * listed on the Done page to finish.
+     */
+    public const SKIPPED = '__skipped';
+
+    /** Separates the columns in a row's SKIPPED value (a column heading can hold commas). */
+    public const SKIPPED_SEPARATOR = "\x1f";
+
+    /**
+     * The columns skipped on a row, from its SKIPPED value. A column called "0" counts too.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<int, string>
+     */
+    public static function skippedColumns(array $row): array
+    {
+        return array_values(array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')), fn (string $column) => $column !== ''));
+    }
+
+    /**
+     * What the file said in each column the person skipped (column => value): the to-do keeps
+     * it in its description ("Status: Waiting for customer") until someone finishes it.
+     */
+    public const SKIPPED_FROM = '__skippedFrom';
+
+    /** The tag a to-do gets for each skipped value, by Leantime field: how to find them later. */
+    private const SKIPPED_TAGS = [
+        'editorId' => 'label.import_tag_editorId',
+        'status' => 'label.import_tag_status',
+        'type' => 'label.import_tag_type',
+        'priority' => 'label.import_tag_priority',
+        'storypoints' => 'label.import_tag_storypoints',
+    ];
+
+    /**
      * The project an update row's to-do is in, when the row names none (no Project column, or
      * an empty cell): its statuses are the ones the row's status means, and its summary counts
      * the to-dos still to finish. Only a project the person importing can open. The row's own
@@ -92,7 +141,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::STORED_PROJECT];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -181,6 +230,17 @@ class Connector
         }
 
         return $list;
+    }
+
+    /**
+     * The projects the reviewed rows go into that the import creates (the person chose "Create"
+     * for a project name Leantime doesn't have), with how many rows go into each.
+     *
+     * @return array<int, array{name: string, rows: int}>
+     */
+    public function newProjects(): array
+    {
+        return array_values($this->newProjects);
     }
 
     /**
@@ -392,6 +452,14 @@ class Connector
     /** @var array<int, string> Project names by id, for messages. */
     private array $projectNames = [];
 
+    /**
+     * Projects the reviewed rows go into that the import creates: stand-in id (below 0) =>
+     * name and how many rows go into it.
+     *
+     * @var array<int, array{name: string, rows: int}>
+     */
+    private array $newProjects = [];
+
     /** @var array<string, array<int, int>>|null Ids of active people by lower-case full name. */
     private ?array $peopleByName = null;
 
@@ -468,6 +536,7 @@ class Connector
         $this->reviewedValues = [];
         $this->setDefaultProject($defaultProjectId);
         $this->rememberSheetRows($values);
+        $values = $this->withSkippedCellsEmpty($fields, $values);
 
         $flags = match ($entity) {
             'tickets' => $this->parseTickets($fields, $values),
@@ -783,12 +852,13 @@ class Connector
                 $cell = trim((string) ($row[$column] ?? ''));
                 $name = $cell !== '' ? $cell : $name;
             }
+            // A project the import creates (below 0) has no sprints yet: all of its sprints are new.
             $projectId = $this->projectOf($row);
-            if ($name === '' || $projectId <= 0) {
+            if ($name === '' || $projectId === 0) {
                 continue;
             }
 
-            $sprintId = $this->sprintIdByName($projectId, $name);
+            $sprintId = $projectId > 0 ? $this->sprintIdByName($projectId, $name) : null;
             if ($sprintId !== null) {
                 $row[self::SPRINT_ID] = $sprintId;
 
@@ -877,7 +947,7 @@ class Connector
         foreach ($rows as $row) {
             $name = (string) ($row[self::NEW_SPRINT] ?? $this->lastSprintName($fields, $row));
             $projectId = $this->projectOf($row);
-            if ($name === '' || $projectId <= 0) {
+            if ($name === '' || $projectId === 0) {
                 continue;
             }
             $key = mb_strtolower($name);
@@ -1210,7 +1280,8 @@ class Connector
         $milestoneItems = [];
         $fields = $this->fieldsOf($finalMappings);
 
-        // Sprints the person chose to create, before the rows that go into them.
+        // Projects the person chose to create, then sprints, before the rows that go into them.
+        $finalValues = $this->createNewProjects($finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
         // Milestones first, then to-dos, then subtasks: each can then name the one it belongs to.
@@ -1240,7 +1311,8 @@ class Connector
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
             $row = $finalValues[$index];
             $kind = (string) ($row[self::ROW_KIND] ?? '');
-            $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
+            $skippedFields = $this->skippedFields($finalMappings, $row);
+            $ticket = $this->withKeptColumns($this->withSkippedValuesKept($this->mapRow($finalMappings, $row), $row, $skippedFields));
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
             unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
@@ -1288,6 +1360,10 @@ class Connector
                 }
             }
 
+            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
+
+            $ticket = $this->withoutEmptyUpdateDates($ticket);
+
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
                     $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();
@@ -1298,9 +1374,15 @@ class Connector
 
             $ticket = $this->withWorkDates($ticket);
 
-            // A milestone needs a start and an end (see milestoneDates()).
+            // A milestone needs a start and an end (see milestoneDates()). One the file updates keeps
+            // its dates when the epic's row has none of its own: dates worked out from its to-dos
+            // (or today) must not replace the ones set in Leantime.
             if ($kind === 'milestone') {
-                [$ticket['editFrom'], $ticket['editTo']] = $this->milestoneDates($fields, $finalValues, $row);
+                if ($this->hasId($ticket['id'] ?? null) && ! $this->hasOwnMilestoneDates($fields, $row)) {
+                    unset($ticket['editFrom'], $ticket['editTo']);
+                } else {
+                    [$ticket['editFrom'], $ticket['editTo']] = $this->milestoneDates($fields, $finalValues, $row);
+                }
             }
 
             // Where it belongs: the milestone of its epic, the to-do a subtask is part of, its sprint.
@@ -1378,6 +1460,8 @@ class Connector
 
             // Where it came from, so importing the same file again can update it.
             $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+
+            $this->recordSkipped($result, $fields, $row, $ticket, $ticketId);
             if ($ticketId > 0) {
                 $item = $this->importedItem($ticketId, ! isset($ticket['id']), $source, $finalMappings, $row);
                 if ($kind === 'milestone') {
@@ -1495,6 +1579,69 @@ class Connector
      */
     private function milestoneDates(array $fields, array $rows, array $row): array
     {
+        [$start, $end] = $this->milestoneDateRange($fields, $rows, $row);
+
+        return [$start->formatDateForUser(), $end->formatDateForUser()];
+    }
+
+    /**
+     * The due date an epic's milestone will get (see milestoneDates()), for the check step's
+     * preview, in the database's format. Not exposed over JSON-RPC.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  The review's fields, with the file's key column.
+     * @param  array<int|string, array<string, mixed>>  $rows  The reviewed rows.
+     * @param  array<string, mixed>  $row  The milestone's reviewed row.
+     */
+    public function milestoneDueDate(array $fields, array $rows, array $row): string
+    {
+        // An epic the file updates without dates of its own keeps its milestone's (see importTickets()).
+        $idColumn = $this->columnFor($fields, 'id');
+        $id = $idColumn !== '' ? trim((string) ($row[$idColumn] ?? '')) : '';
+        if ($this->isWholeId($id) && ! $this->hasOwnMilestoneDates($fields, $row)) {
+            $stored = $this->ticketService->getTicket((int) $id);
+
+            return $stored ? (string) ($stored->editTo ?? $stored->dateToFinish ?? '') : '';
+        }
+
+        return $this->milestoneDateRange($fields, array_values($rows), $row)[1]->formatDateTimeForDb();
+    }
+
+    /**
+     * Whether an epic's row has a start or end date of its own that can be read.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<string, mixed>  $row
+     */
+    private function hasOwnMilestoneDates(array $fields, array $row): bool
+    {
+        foreach (['editFrom', 'date', 'dateToFinish', 'editTo'] as $field) {
+            $column = $this->columnFor($fields, $field);
+            $cell = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
+            if ($cell === '') {
+                continue;
+            }
+            try {
+                $this->parseImportDate($cell);
+
+                return true;
+            } catch (\Exception) {
+                continue;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A milestone's start and end, see milestoneDates().
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
+     * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
+     * @param  array<string, mixed>  $row  The milestone's row.
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function milestoneDateRange(array $fields, array $rows, array $row): array
+    {
         $read = function (array $source, array $columns): ?CarbonImmutable {
             foreach (array_filter($columns) as $column) {
                 $cell = trim((string) ($source[$column] ?? ''));
@@ -1540,7 +1687,7 @@ class Connector
         $start ??= $end ?? dtHelper()->userNow();
         $end = $end !== null && $end->gte($start) ? $end : $start;
 
-        return [$start->formatDateForUser(), $end->formatDateForUser()];
+        return [$start, $end];
     }
 
     /**
@@ -1746,6 +1893,27 @@ class Connector
     }
 
     /**
+     * An update's empty date cells left out, so the item keeps its dates, as its empty person or
+     * project does (and as the check step shows: "Stays as it is"). A new item keeps them as given.
+     *
+     * @param  array<string, mixed>  $ticket  The values to save.
+     * @return array<string, mixed>
+     */
+    private function withoutEmptyUpdateDates(array $ticket): array
+    {
+        if (! $this->hasId($ticket['id'] ?? null)) {
+            return $ticket;
+        }
+        foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
+            if (array_key_exists($dateField, $ticket) && trim((string) $ticket[$dateField]) === '') {
+                unset($ticket[$dateField]);
+            }
+        }
+
+        return $ticket;
+    }
+
+    /**
      * Imports milestones. A row with a numeric Id updates that milestone; any other row adds one.
      *
      * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
@@ -1755,9 +1923,11 @@ class Connector
     {
         $result = new ImportResult;
         $items = [];
+        $finalValues = $this->createNewProjects($finalValues, $result);
 
         foreach ($finalValues as $index => $row) {
-            $ticket = $this->withKeptColumns($this->mapRow($finalMappings, $row));
+            $skippedFields = $this->skippedFields($finalMappings, $row);
+            $ticket = $this->withKeptColumns($this->withSkippedValuesKept($this->mapRow($finalMappings, $row), $row, $skippedFields));
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
             foreach (['editorId', 'projectId'] as $key) {
@@ -1765,6 +1935,8 @@ class Connector
                     $ticket[$key] = $row[$key];
                 }
             }
+            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
+            $ticket = $this->withoutEmptyUpdateDates($ticket);
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
             $ticket['type'] = 'milestone';
@@ -1796,6 +1968,7 @@ class Connector
             $milestoneId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
             if (! is_array($saved) && $saved !== false && $milestoneId > 0) {
                 $items[] = $this->importedItem($milestoneId, ! isset($ticket['id']), null, $finalMappings, $row);
+                $this->recordSkipped($result, $this->fieldsOf($finalMappings), $row, $ticket, $milestoneId);
             }
         }
 
@@ -2026,6 +2199,138 @@ class Connector
     }
 
     /**
+     * Keeps the file's value of each skipped column in the description ("Status: Waiting for
+     * customer"), next to the columns kept there.
+     *
+     * @param  array<string, mixed>  $mapped  The row mapped to Leantime fields.
+     * @param  array<string, mixed>  $row  The reviewed row.
+     * @param  array<string, string>  $skippedFields  From skippedFields().
+     * @return array<string, mixed>
+     */
+    private function withSkippedValuesKept(array $mapped, array $row, array $skippedFields): array
+    {
+        foreach (array_keys($skippedFields) as $column) {
+            $from = trim((string) ($row[self::SKIPPED_FROM][$column] ?? ''));
+            if ($from !== '') {
+                $mapped[self::KEEP_IN_DESCRIPTION][] = [$column, $from];
+            }
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * Skipped values: an update keeps what the to-do or milestone has (a new one gets the skip
+     * value: its project's New status, no person, …), and each gets a tag to find it by.
+     *
+     * @param  array<string, mixed>  $ticket  What will be saved.
+     * @param  array<string, string>  $skippedFields  From skippedFields().
+     * @return array<string, mixed>
+     */
+    private function withSkippedLeftOut(array $ticket, array $skippedFields): array
+    {
+        if ($skippedFields === []) {
+            return $ticket;
+        }
+        if ($this->hasId($ticket['id'] ?? null)) {
+            foreach ($skippedFields as $field) {
+                unset($ticket[$field]);
+            }
+        }
+
+        return $this->withSkippedTags($ticket, array_values($skippedFields));
+    }
+
+    /**
+     * The columns the person skipped on the check step for this row, with the Leantime field
+     * each is matched to (column => field). Only fields that can be skipped.
+     *
+     * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
+     * @param  array<string, mixed>  $row
+     * @return array<string, string>
+     */
+    private function skippedFields(array $finalMappings, array $row): array
+    {
+        $columns = self::skippedColumns($row);
+        if ($columns === []) {
+            return [];
+        }
+
+        $fields = [];
+        for ($i = 0; $i < count($finalMappings); $i = $i + 2) {
+            $column = (string) $finalMappings[$i];
+            $field = (string) $finalMappings[$i + 1];
+            if (in_array($column, $columns, true) && isset(self::SKIPPED_TAGS[$field])) {
+                $fields[$column] = $field;
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Adds a tag for each skipped value ("status to check") to the to-do's tags: the file's
+     * tags when it has a Tags column, else, for an update, the to-do's own.
+     *
+     * @param  array<string, mixed>  $ticket  A mapped row.
+     * @param  array<int, string>  $fields  The Leantime fields that were skipped.
+     * @return array<string, mixed>
+     */
+    private function withSkippedTags(array $ticket, array $fields): array
+    {
+        if (array_key_exists('tags', $ticket)) {
+            $tags = (string) $ticket['tags'];
+        } elseif ($this->hasId($ticket['id'] ?? null) && $this->isWholeId($ticket['id']) && ($stored = $this->ticketService->getTicket((int) $ticket['id']))) {
+            $tags = (string) ($stored->tags ?? '');
+        } else {
+            $tags = '';
+        }
+
+        $list = array_values(array_filter(array_map('trim', explode(',', $tags)), fn (string $tag) => $tag !== ''));
+        foreach ($fields as $field) {
+            $tag = $this->language->__(self::SKIPPED_TAGS[$field]);
+            if (! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+                $list[] = $tag;
+            }
+        }
+        $ticket['tags'] = implode(',', $list);
+
+        return $ticket;
+    }
+
+    /**
+     * Records what the person skipped on the check step for a saved row ("Skip for now"), for
+     * the Done page's "To finish" and the summary notification. An item counts once, with the
+     * fields its last row skipped: a later row that gives the value clears it.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<string, mixed>  $row  The row as reviewed.
+     * @param  array<string, mixed>  $ticket  What was saved.
+     * @param  int  $itemId  The saved to-do's or milestone's id.
+     */
+    private function recordSkipped(ImportResult $result, array $fields, array $row, array $ticket, int $itemId): void
+    {
+        if ($itemId <= 0) {
+            return;
+        }
+
+        $skipped = [];
+        foreach (self::skippedColumns($row) as $column) {
+            foreach ($fields as $match) {
+                if ($match['sourceField'] === $column) {
+                    $skipped[] = $match['leantimeField'];
+                }
+            }
+        }
+        $skipped = array_values(array_unique($skipped));
+        // An update without a project stays in the project it's in.
+        $projectId = (int) ($ticket['projectId'] ?? $row['projectId'] ?? $row[self::STORED_PROJECT] ?? 0);
+
+        $result->setSkipped($itemId, (string) ($ticket['headline'] ?? ''), $projectId, $skipped);
+        BulkNotifications::recordUnfinished($itemId, $skipped !== [] ? $projectId : 0);
+    }
+
+    /**
      * Turns a failed save's return value into a message for the person importing.
      *
      * The ticket service returns ['msg' => language key or text, 'type' => 'error'].
@@ -2221,11 +2526,12 @@ class Connector
      */
     private function statusIdFor(string $value, ?int $projectId): ?int
     {
-        if ($value === '' || $projectId === null || $projectId <= 0) {
+        if ($value === '' || $projectId === null || $projectId === 0) {
             return null;
         }
 
-        $labels = $this->statusLabelsByProject[$projectId] ??= $this->ticketService->getStatusLabels($projectId);
+        // A project the import creates (below 0) gets Leantime's default statuses.
+        $labels = $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
 
         if (str_starts_with($value, 'kind:')) {
             // The usual status of that kind (New, In Progress, Done), else the first of that kind.
@@ -2365,6 +2671,7 @@ class Connector
     {
         $this->defaultProjectId = null;
         $this->projectNames = [];
+        $this->newProjects = [];
 
         if ($projectId === null || $projectId <= 0) {
             return;
@@ -2451,6 +2758,36 @@ class Connector
         }
 
         return $message;
+    }
+
+    /**
+     * A skipped value ("Skip for now" on the check step, ReviewFixes::EMPTY) leaves the cell
+     * empty. Only the assignee keeps the marker: an empty assignee cell on a row that updates
+     * a to-do keeps its assignee, the marker clears it.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows.
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withSkippedCellsEmpty(array $fields, array $values): array
+    {
+        $columns = [];
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] !== 'editorId') {
+                $columns[] = $match['sourceField'];
+            }
+        }
+
+        foreach ($values as &$row) {
+            foreach ($columns as $column) {
+                if (($row[$column] ?? null) === ReviewFixes::EMPTY) {
+                    $row[$column] = '';
+                }
+            }
+        }
+        unset($row);
+
+        return $values;
     }
 
     /**
@@ -2699,7 +3036,7 @@ class Connector
         foreach ($values as $index => &$row) {
             // The cell is read first: the column itself may be called projectId.
             $name = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
-            unset($row['projectId']);
+            unset($row['projectId'], $row[self::NEW_PROJECT_NAME]);
 
             if ($name === '') {
                 if ($this->isUpdateRow($row, $idColumn)) {
@@ -2712,6 +3049,34 @@ class Connector
                     $flags[] = $this->cellFlag($column, 'notification.import_row_project_empty', $this->rowNumber($index));
                 } else {
                     $needsProject = true;
+                }
+
+                continue;
+            }
+
+            // "Create “Website v2”": a stand-in id until the import creates it (see NEW_PROJECT).
+            if (str_starts_with($name, self::NEW_PROJECT)) {
+                $newName = trim(substr($name, strlen(self::NEW_PROJECT)));
+                $existing = $newName !== '' ? $this->projectService->getProjectIdByName($allProjects, $newName) : false;
+                if ($existing) {
+                    $row['projectId'] = (int) $existing;
+                    $this->projectNames[(int) $existing] = $newName;
+                } elseif ($newName !== '' && $this->canCreateProjects()) {
+                    $row['projectId'] = $this->newProjectId($newName);
+                    $row[self::NEW_PROJECT_NAME] = $this->newProjects[$row['projectId']]['name'];
+                    // An update row without a person, or whose person was skipped, keeps its
+                    // assignee, who joins the new project's team with the others (else they
+                    // couldn't open their to-do).
+                    $personColumn = $this->columnFor($fields, 'editorId');
+                    $personSkipped = $personColumn !== '' && in_array($personColumn, self::skippedColumns($row), true);
+                    if ((! array_key_exists('editorId', $row) || $personSkipped) && $this->isUpdateRow($row, $idColumn)) {
+                        $stored = $this->ticketService->getTicket((int) $row[$idColumn]);
+                        if ($stored && (int) ($stored->editorId ?? 0) > 0) {
+                            $row['editorId'] = (int) $stored->editorId;
+                        }
+                    }
+                } else {
+                    $flags[] = $this->cellFlag($column, 'notification.import_row_unknown_project', $this->rowNumber($index), $newName);
                 }
 
                 continue;
@@ -2734,6 +3099,105 @@ class Connector
         }
 
         return $flags;
+    }
+
+    /**
+     * The stand-in id (below 0) of a project the import creates, the same for every row that
+     * names it, ignoring case. Counts its rows.
+     *
+     * @param  string  $name  The new project's name.
+     */
+    private function newProjectId(string $name): int
+    {
+        foreach ($this->newProjects as $id => $project) {
+            if (mb_strtolower($project['name']) === mb_strtolower($name)) {
+                $this->newProjects[$id]['rows']++;
+
+                return $id;
+            }
+        }
+
+        $id = -(count($this->newProjects) + 1);
+        $this->newProjects[$id] = ['name' => $name, 'rows' => 1];
+        $this->projectNames[$id] = $name;
+
+        return $id;
+    }
+
+    /**
+     * Whether the person importing may create projects (the import only creates them for people
+     * who could create them by hand).
+     */
+    private function canCreateProjects(): bool
+    {
+        return app()->make(PermissionService::class)->currentUserCan(ProjectsPermissions::CREATE, null, true);
+    }
+
+    /**
+     * Creates the projects the person chose to create on the check step, once per name, and
+     * puts their rows into them. Each gets Leantime's defaults for a new project, visible only to
+     * its team: the person importing and the people its rows are assigned to. Rows whose project
+     * can't be created are not imported and are listed as failed.
+     *
+     * @param  array<int, array<string, mixed>>  $values  Rows from the parse step.
+     * @param  ImportResult  $result  Gets the new projects and the rows that failed.
+     * @return array<int, array<string, mixed>> The rows to import, with their new project's id.
+     */
+    private function createNewProjects(array $values, ImportResult $result): array
+    {
+        $names = [];
+        $teams = [];
+        // Leantime adds whoever creates a project to its team; they aren't added twice.
+        $importer = (int) session('userdata.id');
+        foreach ($values as $row) {
+            $standIn = (int) ($row['projectId'] ?? 0);
+            if ($standIn >= 0) {
+                continue;
+            }
+            $names[$standIn] ??= trim((string) ($row[self::NEW_PROJECT_NAME] ?? ''));
+            $editorId = (int) ($row['editorId'] ?? 0);
+            if ($editorId > 0 && $editorId !== $importer) {
+                $teams[$standIn][$editorId] = ['id' => $editorId, 'projectRole' => ''];
+            }
+        }
+        if ($names === []) {
+            return $values;
+        }
+
+        $ids = [];
+        foreach ($names as $standIn => $name) {
+            try {
+                $id = $name !== '' ? $this->projectService->addProject([
+                    'name' => $name,
+                    'clientId' => 0,
+                    'assignedUsers' => array_values($teams[$standIn] ?? []),
+                    'psettings' => 'restricted',
+                ]) : false;
+            } catch (\Exception $e) {
+                Log::error($e);
+                $id = false;
+            }
+            if ($id !== false && $id > 0) {
+                $ids[$standIn] = (int) $id;
+                $result->projects[(int) $id] = $name;
+            }
+        }
+
+        $kept = [];
+        foreach ($values as $index => $row) {
+            $standIn = (int) ($row['projectId'] ?? 0);
+            if ($standIn < 0) {
+                if (! isset($ids[$standIn])) {
+                    $result->addFailure($this->rowNumber($index), sprintf($this->language->__('notification.import_project_not_created'), $names[$standIn] ?? ''));
+
+                    continue;
+                }
+                $row['projectId'] = $ids[$standIn];
+            }
+            $kept[$index] = $row;
+        }
+
+        return $kept;
     }
 
     /**
