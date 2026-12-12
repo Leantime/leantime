@@ -272,3 +272,14 @@ leantime.snippets = (function () {
     };
 
 })();
+
+// A form that saves itself on change (hx-trigger="change delay:…", marked data-lt-autosave, e.g. the
+// kanban's Board settings): a new change cancels a save still running. Every save sends the whole
+// form, so the newer one carries all the changes, and an earlier save's response (a board refresh)
+// can't land first and drop them. Capture phase: before htmx queues the newer save.
+document.addEventListener('change', function (e) {
+    var form = e.target && e.target.closest ? e.target.closest('form[data-lt-autosave]') : null;
+    if (form && window.htmx) {
+        window.htmx.trigger(form, 'htmx:abort');
+    }
+}, true);

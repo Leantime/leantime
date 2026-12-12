@@ -181,16 +181,12 @@
                                                     {{ format($row->editTo)->date(__('text.no_date_defined')) }}
                                                 </div>
                                                 <div class="col-md-5" style="text-align:right">
-                                                    {!! sprintf(__('text.percent_complete'), $row->percentDone) !!}
+                                                    {!! sprintf(__('text.percent_complete'), round($row->percentDone)) !!}
                                                 </div>
                                             </div>
                                             <div class="row">
                                                 <div class="col-md-12">
-                                                    <div class="progress">
-                                                        <div class="progress-bar progress-bar-success" role="progressbar" aria-valuenow="{{ $row->percentDone }}" aria-valuemin="0" aria-valuemax="100" style="width: {{ $row->percentDone }}%">
-                                                            <span class="sr-only">{!! sprintf(__('text.percent_complete'), $row->percentDone) !!}</span>
-                                                        </div>
-                                                    </div>
+                                                    <x-global::feedback.progress :value="$row->percentDone" />
                                                 </div>
                                             </div>
                                         </x-global::elements.card>
