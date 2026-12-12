@@ -37,7 +37,7 @@ class DeleteTaskTool extends Tool
                 ->required(),
             // Optional in the schema, so a call without it reaches handle() and gets the "ask first" answer.
             'confirm' => $schema->boolean()
-                ->description('true when the person has confirmed deleting this to-do. Without it, nothing is deleted.'),
+                ->description('Whether the person has confirmed deleting this to-do. Without true, nothing is deleted.'),
         ];
     }
 
