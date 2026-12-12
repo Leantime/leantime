@@ -14,6 +14,7 @@ use Leantime\Domain\Files\Services\Files as FileService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
@@ -139,7 +140,8 @@ class Clients extends BaseService
      * A client whose projects hold to-dos is not deleted. Its projects are deleted through
      * {@see ProjectService::deleteProject()}, so they are cleaned up exactly like a project deleted
      * from its settings (team memberships removed, cached project access refreshed). Deleting
-     * projects needs projects.delete as well; without it nothing is deleted.
+     * projects needs projects.delete as well; without it nothing is deleted. When it was the
+     * organization's default client for new projects, that setting is cleared.
      *
      * @param  int  $id  Id of the client to be deleted
      * @return bool Returns true on success, false when the client has to-dos or a project could not be deleted
@@ -168,7 +170,14 @@ class Clients extends BaseService
             }
         }
 
-        return $this->clientRepository->deleteClient($id);
+        $deleted = $this->clientRepository->deleteClient($id);
+
+        // New projects mustn't go under a client that no longer exists.
+        if ($deleted) {
+            app()->make(SettingService::class)->forgetDefaultClient($id);
+        }
+
+        return $deleted;
     }
 
     /**

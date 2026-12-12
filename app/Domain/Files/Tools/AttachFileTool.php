@@ -80,7 +80,11 @@ class AttachFileTool extends Tool
         $url = trim((string) ($request->get('url') ?? ''));
         $fileName = trim((string) ($request->get('fileName') ?? ''));
 
-        if (($content === '') === ($url === '')) {
+        if ($content === '' && $url === '') {
+            return Response::error('Send the file as content (base64) with a fileName, or a public link as url.');
+        }
+
+        if ($content !== '' && $url !== '') {
             return Response::error('Send either content or url, not both.');
         }
 

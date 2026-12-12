@@ -41,6 +41,10 @@ class AddCommentTool extends Tool
                 ->required(),
             'status' => $schema->string()
                 ->description('Status indicator for project updates (green, yellow, red). Only used for project comments.'),
+            // Integer or string, so whatever the client sends reaches the service, which refuses anything
+            // that isn't a whole comment id (40.9 is not comment #40).
+            'parentId' => $schema->union(['integer', 'string'])
+                ->description('To reply in a thread: the ID of the comment you\'re answering (a whole number, from getComments). Leave out to start a new comment.'),
         ];
     }
 
@@ -56,7 +60,7 @@ class AddCommentTool extends Tool
 
     public function description(): string
     {
-        return 'Adds a new comment to a specific entity.';
+        return 'Adds a comment to a to-do, project, doc, idea, goal or board item. To answer a comment, send its ID as parentId: the reply goes into that comment\'s thread. Returns the new comment\'s ID.';
     }
 
     /**
@@ -75,7 +79,8 @@ class AddCommentTool extends Tool
 
         $values = [
             'text' => (string) $arguments['text'],
-            'father' => 0,
+            // Passed as given, so the service can refuse a parent id that isn't a number.
+            'father' => $arguments['parentId'] ?? 0,
             'status' => ($arguments['status'] ?? ''),
         ];
 
@@ -90,7 +95,10 @@ class AddCommentTool extends Tool
         }
 
         if ($result) {
-            return Response::text("Comment added successfully to {$module} #{$entityId}");
+            $parentId = (int) ($arguments['parentId'] ?? 0);
+            $where = $parentId > 0 ? "a reply in the thread of comment #{$parentId} on" : 'added to';
+
+            return Response::text("Comment #{$result} is {$where} {$module} #{$entityId}.");
         }
 
         return Response::error('Failed to add comment. Please check the provided information.');
