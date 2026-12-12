@@ -2,20 +2,24 @@
      settings and the Weekly Planner's): per-user choice of which optional fields the cards show
      (#1859) and how cards are sorted within a column (#1536). These set up the board, so they're
      settings, not a view or a filter. Each click saves at once (no Save button, Gloria): the board
-     reloads because cards render server-side, which also closes the panel. Lives outside the #ticketSearch form so it never leaks into the filter query
-     string. --}}
+     reloads because cards render server-side, which also closes the panel. Lives outside the
+     #ticketSearch form so it never leaks into the filter query string. --}}
 @php
     $kanbanFields = $kanbanView['fields'] ?? [];
     $kanbanSort = $kanbanView['sort'] ?? \Leantime\Domain\Tickets\Services\KanbanViewSettings::DEFAULT_SORT;
     $kanbanSortOptions = array_keys(\Leantime\Domain\Tickets\Services\KanbanViewSettings::SORT_OPTIONS);
+    $customSort = $kanbanSort !== \Leantime\Domain\Tickets\Services\KanbanViewSettings::DEFAULT_SORT;
+    // The badge only shows that the sort isn't the default; the name says which one, so screen
+    // readers hear "Board settings: Priority (highest first)" instead of "1".
+    $settingsLabel = __('label.board_settings').($customSort ? ': '.__('label.kanban_sort_'.$kanbanSort) : '');
 @endphp
 
 {{-- keep-open: a click inside the menu doesn't close it before its change has saved. --}}
 <x-global::actions.dropdown variant="header-menu" menu-as="div" menu-class="pull-right tw-p-3" menu-style="min-width:220px;" keep-open class="kanbanViewMenu">
-    <x-slot:trigger data-tippy-content="{{ __('label.board_settings') }}" aria-label="{{ __('label.board_settings') }}">
+    <x-slot:trigger data-tippy-content="{{ $settingsLabel }}" aria-label="{{ $settingsLabel }}">
         <span class="fa fa-cog" aria-hidden="true"></span>
-        @if ($kanbanSort !== \Leantime\Domain\Tickets\Services\KanbanViewSettings::DEFAULT_SORT)
-            <span class="badge badge-primary">1</span>
+        @if ($customSort)
+            <span class="badge badge-primary" aria-hidden="true">1</span>
         @endif
     </x-slot:trigger>
     {{-- Quick clicks wait a moment, and a new change cancels a save still running (data-lt-autosave,
