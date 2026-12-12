@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Notifications\Services;
 
 use Leantime\Core\Language;
 use Leantime\Domain\Notifications\Models\Notification;
+use Leantime\Domain\Notifications\Services\AssignmentNotifier;
 use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
@@ -40,10 +41,14 @@ class BulkNotificationsTest extends TestCase
     /** @var array<int, int> People who can't open the projects. */
     private array $outsiders = [];
 
+    /** @var array<int, array{0: int, 1: int, 2: array<int, int>, 3: bool}> notifyBatch() calls: person, project, items, imported. */
+    private array $assignmentNotices = [];
+
     private function bulk(string $actor = 'Ada', ?string $projectName = null): BulkNotifications
     {
         $this->sent = [];
         $this->mentionNotices = [];
+        $this->assignmentNotices = [];
         session(['userdata.id' => 1, 'userdata.name' => $actor]);
 
         return new BulkNotifications(
@@ -76,6 +81,7 @@ class BulkNotificationsTest extends TestCase
 
                     return array_intersect_key($this->stored, array_flip($ticketIds));
                 },
+                'getTicketsAssignees' => fn (array $ticketIds) => array_map(fn (array $people) => (int) ($people[0] ?? 0), array_intersect_key($this->stored, array_flip($ticketIds))),
             ]),
             $this->make(NotificationService::class, [
                 'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId, array $itemIds = []) {
@@ -86,6 +92,11 @@ class BulkNotificationsTest extends TestCase
                     fn (array $ids) => array_values(array_intersect($ids, $itemIds)),
                     array_intersect_key($this->mentionedBefore, array_flip($userIds)),
                 ),
+            ]),
+            $this->make(AssignmentNotifier::class, [
+                'notifyBatch' => function (int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true) {
+                    $this->assignmentNotices[] = [$assigneeId, $projectId, $ticketIds, $imported];
+                },
             ]),
         );
     }
@@ -133,6 +144,73 @@ class BulkNotificationsTest extends TestCase
         $this->assertSame([7], $summary->involvedUserIds, 'the assignee of an open item is involved; the assignee of a done one is not');
         $this->assertSame([], $summary->entity['collaborators'], 'assignees go through everyone\'s preferences, including the email switch');
         $this->assertFalse(BulkNotifications::isHolding());
+    }
+
+    public function test_people_the_batch_assigned_open_items_to_get_one_notice_each(): void
+    {
+        $bulk = $this->bulk();
+        // As saved: 1 and 2 are Ben's (7), 3 is done, 4 is Ada's own, 5 ended with Cy (10),
+        // 6 was unassigned again by a later row.
+        $this->stored = [1 => [7, 1], 2 => [7, 1], 3 => [8, 1], 4 => [1, 1], 5 => [10, 1], 6 => [0, 1]];
+
+        $bulk->hold(function () {
+            foreach ([1 => 3, 2 => 4, 3 => 0, 4 => 3, 5 => 3, 6 => 3] as $id => $status) {
+                BulkNotifications::record($this->saved($id, $status));
+            }
+            BulkNotifications::recordAssignment($this->assigned(1, 7));
+            BulkNotifications::recordAssignment($this->assigned(2, 7));
+            BulkNotifications::recordAssignment($this->assigned(3, 8));
+            BulkNotifications::recordAssignment(new TicketAssigned(ticketId: 4, projectId: 9, assigneeId: 1, previousAssigneeId: null, assignedToSelf: true));
+            BulkNotifications::recordAssignment($this->assigned(5, 9));
+            BulkNotifications::recordAssignment($this->assigned(5, 10));
+            BulkNotifications::recordAssignment($this->assigned(6, 11));
+        });
+
+        $this->assertSame([[7, 9, [1, 2], true], [10, 9, [5], true]], $this->assignmentNotices, 'one notice per person for the open items still theirs; none for a done item, their own, or one taken away again');
+        $this->assertCount(1, $this->sent, 'and the summary as before');
+
+        // A batch an assistant added says so.
+        $bulk = $this->bulk();
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 3));
+            BulkNotifications::recordAssignment($this->assigned(1, 7));
+        }, BulkNotifications::ADDED);
+        $this->assertSame([[7, 9, [1], false]], $this->assignmentNotices);
+    }
+
+    public function test_the_summary_names_what_its_open_items_are(): void
+    {
+        $bulk = $this->bulk();
+        $this->stored = [];
+
+        // Two open milestones and a done to-do.
+        $bulk->hold(function () {
+            BulkNotifications::record($this->saved(1, 3, type: 'milestone'));
+            BulkNotifications::record($this->saved(2, 3, type: 'milestone'));
+            BulkNotifications::record($this->saved(3, 0));
+        });
+
+        $this->assertStringStartsWith('email_notifications.import_milestones_subject|Ada|2|', $this->sent[0]->subject, 'milestones, not to-dos: the done to-do is in the closed note');
+        $this->assertStringContainsString('email_notifications.import_closed_note_one|1', $this->sent[0]->message);
+    }
+
+    public function test_an_object_entity_is_read_and_a_notification_naming_no_item_is_sent_as_usual(): void
+    {
+        $bulk = $this->bulk();
+        $this->stored = [];
+
+        $bulk->hold(function () {
+            // A ticket model as the entity: its id is read like an array's.
+            $model = $this->saved(1, 3);
+            $model->entity = (object) ['id' => 1, 'status' => 3, 'type' => 'task', 'projectId' => 9];
+            $this->assertTrue(BulkNotifications::record($model));
+
+            // No item id: nothing to summarise, so it is sent as usual instead of lost.
+            $noItem = $this->saved(0, 3);
+            $this->assertFalse(BulkNotifications::record($noItem));
+        });
+
+        $this->assertCount(1, $this->sent, 'the summary for the object entity');
     }
 
     public function test_names_in_the_summary_carry_no_markup(): void

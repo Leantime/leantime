@@ -76,6 +76,26 @@ class BulkAddTasksToolTest extends TestCase
         $this->assertStringContainsString('Customer Service (project 124)', $text);
     }
 
+    public function test_a_task_whose_description_is_not_text_fails_alone(): void
+    {
+        $created = [];
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function ($params) use (&$created) {
+                $created[] = $params['headline'];
+
+                return is_string($params['description']) ? 42 : throw new \TypeError('description must be text');
+            },
+        ]);
+
+        $text = (string) (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [
+            ['headline' => 'Odd', 'projectId' => 9, 'description' => []],
+            ['headline' => 'Fine', 'projectId' => 9, 'description' => 'Notes'],
+        ]]))->content();
+
+        $this->assertStringContainsString('Success: 1, Failed: 1', $text, 'the batch goes on');
+        $this->assertSame(['Odd', 'Fine'], $created);
+    }
+
     public function test_an_unexpected_error_is_not_shown_to_the_ai(): void
     {
         $tickets = $this->make(Tickets::class, [
@@ -88,7 +108,7 @@ class BulkAddTasksToolTest extends TestCase
 
         $this->assertStringContainsString('Success: 0, Failed: 1', $text);
         $this->assertStringContainsString('Failed to create task', $text);
-        $this->assertStringNotContainsString('secret_column', $text, 'internal detail stays in the log');
+        $this->assertStringNotContainsString('secret_column', $text, 'internal detail stays out of the answer');
     }
 
     public function test_a_refused_task_is_reported_and_the_batch_goes_on(): void
