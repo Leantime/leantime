@@ -220,6 +220,37 @@ class ImportStepsTest extends TestCase
         $this->assertArrayNotHasKey('choose', $this->fixRequest, 'what was picked on the screen Back left isn\'t saved');
     }
 
+    public function test_answers_on_a_question_still_open_are_all_asked_again_by_back(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $zed = md5('personZed');
+        $amy = md5('personAmy');
+        $waiting = md5('statusWaiting');
+        $base = ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'];
+        $applied = fn (string $key, string $kind, string $from) => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false];
+        $open = fn (string $key, string $kind, string $from) => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false, 'skip' => null];
+
+        // People: Amy → Carol is taken, Zed → Ben is refused, so the question stays open.
+        $page = $this->steps(fixChoices: ['open' => [$open($zed, 'person', 'Zed')], 'applied' => [$applied($amy, 'person', 'Amy')]])->checkStep(
+            $base + ['choose' => [$zed => ['to' => 'ben'], $amy => ['to' => 'carol']]], $this->provider(), $this->integration());
+        $this->assertSame([], $page['asked']);
+        $this->assertSame(['person' => [$amy]], $page['answering']);
+
+        // Zed → Dan: people are done, both answers count as that question's.
+        $page = $this->steps(fixChoices: ['open' => [$open($waiting, 'status', 'Waiting')], 'applied' => [$applied($amy, 'person', 'Amy'), $applied($zed, 'person', 'Zed')]])->checkStep(
+            $base + ['answering' => ['person' => $amy], 'choose' => [$zed => ['to' => 'dan']]], $this->provider(), $this->integration());
+        $this->assertSame(['person' => [$amy, $zed]], $page['asked']);
+        $this->assertSame([], $page['answering']);
+
+        // Back from the status question asks Zed and Amy again, not only Zed.
+        $this->steps()->checkStep($base + [
+            'asked' => ['person' => $amy.','.$zed],
+            'fixes' => [$amy => ['column' => 'Owner', 'from' => 'Amy', 'to' => 'carol'], $zed => ['column' => 'Owner', 'from' => 'Zed', 'to' => 'dan']],
+            'backTo' => 'person',
+        ], $this->provider(), $this->integration());
+        $this->assertSame([], $this->fixRequest['fixes'] ?? [], 'both people answers are asked again');
+    }
+
     public function test_customize_stays_open_even_with_nothing_to_ask(): void
     {
         session(['currentImportEntity' => 'tickets']);

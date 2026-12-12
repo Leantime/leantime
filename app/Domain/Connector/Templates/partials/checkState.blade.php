@@ -1,6 +1,7 @@
 {{--
     The check step's state, sent again with every form on it: the column matching, the choices
-    made (with "Skip for now" marks) and the questions answered so far. $except leaves out the
+    made (with "Skip for now" marks), the questions answered so far and the answers given on the
+    question still open. $except leaves out the
     names a form sets itself.
 --}}
 @php
@@ -21,4 +22,7 @@
 @endforeach
 @foreach (($asked ?? []) as $kind => $keys)
     <input type="hidden" name="asked[{{ $kind }}]" value="{{ implode(',', $keys) }}" />
+@endforeach
+@foreach (($answering ?? []) as $kind => $keys)
+    <input type="hidden" name="answering[{{ $kind }}]" value="{{ implode(',', $keys) }}" />
 @endforeach

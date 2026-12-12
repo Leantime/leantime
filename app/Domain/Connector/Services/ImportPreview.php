@@ -175,7 +175,7 @@ class ImportPreview
         $points = $effortColumn !== null ? trim((string) ($row['reviewed'][$effortColumn] ?? '')) : '';
         $effort = $points !== '' ? (string) ($this->ticketService->getEffortLabels()[$points] ?? $points) : '';
         $reviewed = $row['reviewed'];
-        $projectId = (int) ($reviewed['projectId'] ?? 0);
+        $projectId = (int) ($reviewed['projectId'] ?? $reviewed[Connector::STORED_PROJECT] ?? 0);
         $statusId = $reviewed['status'] ?? null;
         $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
         $status = is_array($label) ? (string) ($label['name'] ?? '') : $cell($row['number'], 'status');

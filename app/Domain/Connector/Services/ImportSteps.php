@@ -158,14 +158,18 @@ class ImportSteps
         }
 
         // Back on a question: the answers given on the one before it are asked again.
-        $asked = $this->askedQuestions($params);
+        $asked = $this->askedQuestions($params, 'asked');
+        // Answers given on the question still open, when some of its values were refused.
+        $answering = $this->askedQuestions($params, 'answering');
         $back = (string) ($params['backTo'] ?? '');
         if ($back !== '' && isset($asked[$back])) {
-            // What was picked on the screen Back was pressed on isn't kept either.
+            // What was picked on the screen Back was pressed on isn't kept either, on an earlier
+            // try of that screen included.
             unset($params['choose']);
-            foreach ($asked[$back] as $key) {
+            foreach (array_merge($asked[$back], ...array_values($answering)) as $key) {
                 unset($params['fixes'][$key]);
             }
+            $answering = [];
             $asked = array_slice($asked, 0, (int) array_search($back, array_keys($asked), true), true);
         }
 
@@ -184,11 +188,19 @@ class ImportSteps
             }
         }
         uksort($questions, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
-        // A kind answered now joins the asked ones, so "Question 2 of 3" keeps counting.
+        // A kind answered now joins the asked ones, so "Question 2 of 3" keeps counting. While
+        // some of its values are still open (an answer was refused), the ones answered wait in
+        // "answering", so Back from the next question asks all of them again, not only the last.
         foreach ($review['fixChoices']['applied'] as $fix) {
             $kind = (string) ($fix['kind'] ?? '');
-            if (isset($params['choose'][$fix['key']]) && $kind !== '' && empty($fix['optional']) && ! isset($questions[$kind])) {
-                $asked[$kind] = array_values(array_unique(array_merge($asked[$kind] ?? [], [$fix['key']])));
+            if (isset($params['choose'][$fix['key']]) && $kind !== '' && empty($fix['optional'])) {
+                $answering[$kind] = array_values(array_unique(array_merge($answering[$kind] ?? [], [$fix['key']])));
+            }
+        }
+        foreach ($answering as $kind => $keys) {
+            if (! isset($questions[$kind])) {
+                $asked[$kind] = array_values(array_unique(array_merge($asked[$kind] ?? [], $keys)));
+                unset($answering[$kind]);
             }
         }
         // Jira's Epic and Sub-task types are what the structure turns into milestones and
@@ -209,6 +221,7 @@ class ImportSteps
             'checkView' => $view,
             'questions' => $questions,
             'asked' => $asked,
+            'answering' => $answering,
             'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
             'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints']],
             // Customize changes the choices already made: each kind's values.
@@ -278,15 +291,17 @@ class ImportSteps
 
     /**
      * The questions answered so far, in the order they were asked: kind => the keys of the
-     * choices made on it (asked[kind] in the form, the keys separated by commas).
+     * choices made on it (asked[kind] in the form, the keys separated by commas). With
+     * 'answering', the answers given on the question still open.
      *
      * @param  array<string, mixed>  $params  The posted form.
+     * @param  string  $name  The form field: 'asked' or 'answering'.
      * @return array<string, array<int, string>>
      */
-    private function askedQuestions(array $params): array
+    private function askedQuestions(array $params, string $name): array
     {
         $asked = [];
-        foreach ((array) ($params['asked'] ?? []) as $kind => $keys) {
+        foreach ((array) ($params[$name] ?? []) as $kind => $keys) {
             if (is_string($kind) && in_array($kind, self::QUESTION_ORDER, true) && is_string($keys)) {
                 $asked[$kind] = array_values(array_filter(explode(',', $keys), fn (string $key) => preg_match('/^[0-9a-f]{32}$/', $key) === 1));
             }

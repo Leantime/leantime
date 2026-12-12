@@ -98,7 +98,10 @@ class ConnectorTicketImportTest extends TestCase
             $this->make(Users::class, $userOverrides),
             $this->make(Projects::class, $projectOverrides),
             $tickets,
-            $this->make(TicketRepository::class, $ticketRepoOverrides),
+            $this->make(TicketRepository::class, array_merge([
+                // To-dos the rows update are in project 9, unless a test says otherwise.
+                'getProjectIdsOfTickets' => fn (array $ids) => array_fill_keys(array_map('intval', $ids), 9),
+            ], $ticketRepoOverrides)),
             $this->make(Goalcanvas::class, $goalOverrides),
             $this->make(Ideas::class, $ideaOverrides),
             $this->language(),
@@ -2078,6 +2081,52 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(9, array_values($result->skipped)[0]['projectId']);
         $this->assertSame(['editorId', 'status'], array_values($result->skipped)[0]['fields']);
         $this->assertGreaterThan(0, array_values($result->skipped)[0]['id']);
+    }
+
+    public function test_an_update_without_a_project_reads_its_status_in_the_project_it_is_in(): void
+    {
+        session(['userdata.id' => 5]);
+        $statusLabels = fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+        $rows = [
+            ['ID' => '12', 'Title' => 'A', 'Status' => 'In Progress'],
+            // "Skip for now" on the status question.
+            ['ID' => '13', 'Title' => 'B', 'Status' => 'kind:new'],
+        ];
+
+        $calls = [];
+        $connector = $this->connector($calls, ['getStatusLabels' => $statusLabels], ['isUserAssignedToProject' => fn () => true]);
+        $flags = $connector->parseValues($fields, $rows, 'tickets');
+
+        $this->assertSame([], $flags);
+        $this->assertArrayNotHasKey('Status', $connector->reviewProblems($flags)['fixable'], 'no question that no answer could settle');
+        $this->assertSame([4, 3], array_column($connector->reviewedValues(), 'status'), 'its own project\'s In Progress, and New for a skipped status');
+
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'tickets');
+        $this->assertSame([4, 3], [$calls[0][1]['status'], $calls[1][1]['status']]);
+        $this->assertArrayNotHasKey('projectId', $calls[0][1], 'the to-do stays in its project');
+
+        // A to-do in a project the person can't open: its statuses aren't read, as before.
+        $connector = $this->connector($calls, ['getStatusLabels' => $statusLabels], ['isUserAssignedToProject' => fn () => false]);
+        $connector->parseValues($fields, [$rows[0]], 'tickets');
+        $this->assertSame([null], array_column($connector->reviewedValues(), 'status'));
+        $this->assertArrayNotHasKey(Connector::STORED_PROJECT, $connector->reviewedValues()[0]);
+    }
+
+    public function test_a_skipped_value_on_an_update_without_a_project_counts_in_the_project_it_is_in(): void
+    {
+        $calls = [];
+        $result = $this->connector($calls)->importValues(
+            [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']],
+            [['ID' => '12', 'Title' => 'Receipts', 'Owner' => '', 'editorId' => '', Connector::STORED_PROJECT => 9, Connector::SKIPPED => 'Owner']],
+            'tickets'
+        );
+
+        $this->assertSame([[12, 9]], array_map(fn ($item) => [$item['id'], $item['projectId']], array_values($result->skipped)), 'listed under its project, and counted in that project\'s summary');
     }
 
     public function test_a_skipped_milestone_is_listed_too(): void
