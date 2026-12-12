@@ -59,7 +59,7 @@ class AddSubtaskTool extends Tool
                 ->description('Title of the subtask.')
                 ->required(),
             'description' => $schema->string()
-                ->description('Subtask description.'),
+                ->description('Subtask description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
             'editorId' => $schema->integer()
                 ->description('Assigned user ID. Must be on the project team (see getUsersAssignedToProject). Leave it out to assign the subtask to yourself.'),
             'dateToFinish' => $schema->string()
