@@ -54,4 +54,23 @@ class ArchiveDeleteTaskToolsTest extends TestCase
         $this->assertSame('This To-Do has time logged.', (string) $refused->content());
         $this->assertSame([['delete', [41]], ['delete', [42]]], $this->calls);
     }
+
+    /**
+     * confirm is optional in the schema, so a client that validates against it still reaches the
+     * "ask first" answer; a refusal the service throws comes back as a tool error.
+     */
+    public function test_delete_confirm_is_optional_and_a_thrown_refusal_is_reported(): void
+    {
+        $tickets = $this->make(Tickets::class, ['delete' => function () {
+            throw new \Leantime\Core\Exceptions\AuthorizationException('You are not allowed to delete this To-Do');
+        }]);
+        $tool = new DeleteTaskTool($tickets, $this->make(Language::class, ['__' => fn (string $key) => $key]));
+
+        $schema = new \Illuminate\JsonSchema\JsonSchemaTypeFactory;
+        $this->assertNotContains('confirm', \Illuminate\JsonSchema\JsonSchema::object($tool->schema($schema))->toArray()['required'] ?? []);
+
+        $refused = $tool->handle(new Request(['id' => 41, 'confirm' => true]));
+        $this->assertTrue($refused->isError());
+        $this->assertStringContainsString('not allowed', (string) $refused->content());
+    }
 }

@@ -105,7 +105,7 @@ class Subtasks extends HxComponent
         if ($result === true) {
             $this->tpl->setNotification($this->language->__('notifications.subtask_deleted'), 'success');
         } else {
-            $this->tpl->setNotification($this->language->__(is_array($result) ? $result['msg'] : 'notifications.subtask_delete_error'), 'error');
+            $this->tpl->setNotification($this->language->__(is_array($result) ? ($result['msg'] ?? 'notifications.subtask_delete_error') : 'notifications.subtask_delete_error'), 'error');
         }
 
         $ticket = $this->ticketService->getTicket($parentId);

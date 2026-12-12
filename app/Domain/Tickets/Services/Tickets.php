@@ -5496,7 +5496,7 @@ class Tickets extends BaseService
         $ticket = $this->getTicket($id);
 
         if (empty($ticket)) {
-            throw new \Exception('Task does not exist');
+            throw new \Exception($this->language->__('label.ticketNotFound'));
         }
 
         $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);

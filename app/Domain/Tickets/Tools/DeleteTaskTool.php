@@ -9,6 +9,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Language;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -34,9 +35,9 @@ class DeleteTaskTool extends Tool
             'id' => $schema->integer()
                 ->description('ID of the to-do to delete.')
                 ->required(),
+            // Optional in the schema, so a call without it reaches handle() and gets the "ask first" answer.
             'confirm' => $schema->boolean()
-                ->description('Must be true. Set it only after the person has confirmed they want this to-do deleted.')
-                ->required(),
+                ->description('Must be true to delete. Set it only after the person has confirmed they want this to-do deleted.'),
         ];
     }
 
@@ -66,7 +67,11 @@ class DeleteTaskTool extends Tool
             return Response::error('Nothing was deleted. Ask the person to confirm, then call deleteTask again with confirm: true.');
         }
 
-        $result = $this->ticketsService->delete((int) $request->get('id'));
+        try {
+            $result = $this->ticketsService->delete((int) $request->get('id'));
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error(ToolErrorMessage::for($e));
+        }
 
         if ($result === true) {
             return Response::text('To-do deleted.');
