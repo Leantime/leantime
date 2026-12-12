@@ -61,7 +61,7 @@
     "jquery-ui-dist": "1.13.2",
     "jquery-ui-touch-punch": "^0.2.3",
     "jstree": "^3.3.16",
-    "katex": "^0.17.0",
+    "katex": "^0.18.11",
     "leader-line": "^1.0.7",
     "lowlight": "^3.2.0",
     "luxon": "^3.4.4",
@@ -134,6 +134,9 @@
     },
     "laravel-mix": {
       "webpack-dev-server": "^6.0.0"
+    },
+    "mermaid": {
+      "katex": "$katex"
     }
   }
 }
