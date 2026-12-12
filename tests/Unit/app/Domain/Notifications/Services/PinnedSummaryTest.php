@@ -7,9 +7,9 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationRepository;
 use Leantime\Domain\Notifications\Services\Notifications;
-use Leantime\Domain\Reminders\Services\ReminderSettings;
+use Leantime\Domain\Notifications\Services\ReminderSettings;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
-use Unit\app\Domain\Reminders\ReminderDatabase;
+use Unit\app\Domain\Notifications\Reminders\ReminderDatabase;
 use Unit\TestCase;
 
 /**

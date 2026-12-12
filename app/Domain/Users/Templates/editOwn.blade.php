@@ -418,7 +418,7 @@
 
                         <br />
                         {{-- Morning summary and to-do reminders; saves on its own. --}}
-                        <x-global::hx endpoint="reminders/summarySettings/get" trigger="intersect once" wrapperId="reminderSettingsMount" />
+                        <x-global::hx endpoint="notifications/summarySettings/get" trigger="intersect once" wrapperId="reminderSettingsMount" />
                     </div>
 
                     <div id="webhooks">
