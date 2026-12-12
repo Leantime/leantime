@@ -69,8 +69,8 @@ class AccordionTest extends TestCase
     public function test_the_small_size_adds_its_class_and_the_default_does_not(): void
     {
         $small = $this->render('<x-global::elements.accordion title="Quick wins" size="sm" :count="2">Rows</x-global::elements.accordion>');
-        // Both classes on the wrapper, in any order.
-        $this->assertMatchesRegularExpression('/class="(?=[^"]*\blt-accordion\b)(?=[^"]*\blt-accordion--sm\b)[^"]*"/', $small);
+        // Both classes on the wrapper, in any order, as whole class names.
+        $this->assertTrue($this->wrapperHasClasses($small, ['lt-accordion', 'lt-accordion--sm']));
         $this->assertStringContainsString('Quick wins', $small);
 
         $default = $this->render('<x-global::elements.accordion title="Section">Body</x-global::elements.accordion>');
@@ -78,7 +78,7 @@ class AccordionTest extends TestCase
 
         $unknown = $this->render('<x-global::elements.accordion title="Section" size="xl">Body</x-global::elements.accordion>');
         $this->assertStringNotContainsString('lt-accordion--sm', $unknown, 'an unknown size is the default');
-        $this->assertMatchesRegularExpression('/class="[^"]*\blt-accordion\b/', $unknown);
+        $this->assertTrue($this->wrapperHasClasses($unknown, ['lt-accordion']));
     }
 
     public function test_the_subtitle_renders_escaped_under_the_title(): void
@@ -176,5 +176,20 @@ class AccordionTest extends TestCase
 
         $this->assertStringContainsString('--lt-accordion-title-color: #ff8800', $html);
         $this->assertStringNotContainsString('var(--dark-blue)', $html);
+    }
+
+    /**
+     * Whether the first element's class attribute holds every given class as a whole name.
+     *
+     * @param  list<string>  $classes
+     */
+    private function wrapperHasClasses(string $html, array $classes): bool
+    {
+        if (preg_match('/class="([^"]*)"/', $html, $m) !== 1) {
+            return false;
+        }
+        $present = preg_split('/\s+/', trim($m[1])) ?: [];
+
+        return array_diff($classes, $present) === [];
     }
 }
