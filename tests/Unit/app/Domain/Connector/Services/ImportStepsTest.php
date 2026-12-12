@@ -39,6 +39,7 @@ class ImportStepsTest extends TestCase
                 'getAvailableEntities' => ['tickets' => ['name' => 'To-Dos']],
                 'getEntityFields' => [],
                 'getCachedImportToken' => 'token',
+                'forgetCachedImportPayload' => null,
             ]),
             $this->make(Connector::class, [
                 'getEntityGuide' => [],
@@ -201,6 +202,27 @@ class ImportStepsTest extends TestCase
         $this->assertSame(['person', 'status', 'effort'], array_keys($page['questions']), 'people first, then statuses, then effort');
         $this->assertSame(['Zed Nobody'], array_column($page['questions']['person'], 'from'), 'filling empty cells is not a question');
         $this->assertNull($page['preview'], 'no preview while questions are open');
+    }
+
+    public function test_while_a_question_is_open_the_reviewed_rows_are_not_kept_for_import(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $forgotten = 0;
+        $integrations = ['forgetCachedImportPayload' => function () use (&$forgotten) {
+            $forgotten++;
+        }];
+        $open = ['open' => [['key' => 'k', 'kind' => 'status', 'from' => 'Waiting', 'optional' => false, 'skip' => null]], 'applied' => []];
+        $page = $this->steps($integrations, fixChoices: $open)->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertSame('', $page['importToken'], 'no token to import with');
+        $this->assertSame(1, $forgotten, 'and the stored rows are dropped, so a token fetched another way imports nothing');
+
+        // Only optional fills open: nothing to answer, the rows stay ready.
+        $forgotten = 0;
+        $optional = ['open' => [['key' => 'k', 'kind' => 'person', 'from' => '', 'optional' => true, 'skip' => null]], 'applied' => []];
+        $page = $this->steps($integrations, fixChoices: $optional)->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+        $this->assertSame('token', $page['importToken']);
+        $this->assertSame(0, $forgotten);
     }
 
     public function test_back_asks_the_question_before_again(): void

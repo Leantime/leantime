@@ -231,6 +231,14 @@ class ImportSteps
             $view = 'question';
         }
 
+        // A question still open (a status Leantime doesn't know) or the choice about rows imported
+        // before not made: the rows the review stored aren't kept, so their token can't import
+        // them past the questions (importStep() only claims what is stored).
+        $blocked = $review['undecided'] || ImportReview::needsAnswers($review);
+        if ($blocked) {
+            $this->integrationService->forgetCachedImportPayload();
+        }
+
         return [
             'entity' => $entity,
             'entityName' => $this->entityName($entity),
@@ -262,8 +270,9 @@ class ImportSteps
             'beforeChoice' => $review['beforeChoice'],
             // Epics, sub-tasks and new sprints, and what the person chose for them.
             'structure' => $review['structure'],
-            // Until the person has chosen what rows imported before do, the reviewed rows can't be imported.
-            'importToken' => $review['undecided'] ? '' : $this->integrationService->getCachedImportToken(),
+            // Until the person has answered every question and chosen what rows imported before do,
+            // the reviewed rows can't be imported (see below: they aren't kept either).
+            'importToken' => $blocked ? '' : $this->integrationService->getCachedImportToken(),
         ];
     }
 

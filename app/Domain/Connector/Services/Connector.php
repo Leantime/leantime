@@ -1362,15 +1362,7 @@ class Connector
 
             $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
 
-            // An update's empty date cell keeps the to-do's date, as its empty person or project
-            // does (and as the check step's fills leave updates alone).
-            if ($this->hasId($ticket['id'] ?? null)) {
-                foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
-                    if (array_key_exists($dateField, $ticket) && trim((string) $ticket[$dateField]) === '') {
-                        unset($ticket[$dateField]);
-                    }
-                }
-            }
+            $ticket = $this->withoutEmptyUpdateDates($ticket);
 
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
@@ -1901,6 +1893,27 @@ class Connector
     }
 
     /**
+     * An update's empty date cells left out, so the item keeps its dates, as its empty person or
+     * project does (and as the check step shows: "Stays as it is"). A new item keeps them as given.
+     *
+     * @param  array<string, mixed>  $ticket  The values to save.
+     * @return array<string, mixed>
+     */
+    private function withoutEmptyUpdateDates(array $ticket): array
+    {
+        if (! $this->hasId($ticket['id'] ?? null)) {
+            return $ticket;
+        }
+        foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
+            if (array_key_exists($dateField, $ticket) && trim((string) $ticket[$dateField]) === '') {
+                unset($ticket[$dateField]);
+            }
+        }
+
+        return $ticket;
+    }
+
+    /**
      * Imports milestones. A row with a numeric Id updates that milestone; any other row adds one.
      *
      * @param  array<int, string>  $finalMappings  Pairs of source column, Leantime field.
@@ -1923,6 +1936,7 @@ class Connector
                 }
             }
             $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
+            $ticket = $this->withoutEmptyUpdateDates($ticket);
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
             $ticket['type'] = 'milestone';

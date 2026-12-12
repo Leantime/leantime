@@ -1393,6 +1393,35 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('editorId', $calls[1][1], 'a milestone update without an Assigned To column keeps its assignee');
     }
 
+    public function test_a_milestone_update_with_an_empty_due_date_keeps_its_date(): void
+    {
+        session(['userdata.id' => 5]);
+        $calls = [];
+        $connector = $this->connector($calls, [
+            'getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone'),
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+            ['sourceField' => 'End', 'leantimeField' => 'editTo'],
+            ['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'],
+        ];
+        $flags = $connector->parseValues($fields, [
+            ['ID' => '40', 'Title' => 'Launch', 'Project' => 'Website', 'Start' => '2026-12-01', 'End' => '2026-12-05', 'Due' => ''],
+        ], 'milestones');
+        $this->assertSame([], $flags);
+        $connector->importValues($fields, (new ReviewedRows)->load()['values'], 'milestones');
+
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('dateToFinish', $calls[0][1], 'the check step says "Stays as it is", so the date is not cleared');
+    }
+
     public function test_people_are_found_by_email_or_full_name_and_an_empty_cell_leaves_a_new_row_unassigned(): void
     {
         $calls = [];
