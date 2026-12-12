@@ -422,7 +422,7 @@ a,b,c,d
         $path = $this->xlsx(['Sheet1' => [
             ['Title', 'Id', 'Phone', 'Zip', 'Amount', 'Plain'],
             ['One', ['number' => '123', 'format' => '000000'], ['number' => '1701234567', 'format' => '00000000000'], ['number' => '1234', 'format' => '00000-0000'], ['number' => '123456789.123456', 'format' => '0.000000'], ['number' => '42', 'format' => '0']],
-            ['Two', ['number' => '-7', 'format' => '[Red]0000'], ['number' => '1234567', 'format' => '000'], '', ['number' => '12.199999999999999', 'format' => '0.0'], ''],
+            ['Two', ['number' => '-7', 'format' => '[Red]0000'], ['number' => '1234567', 'format' => '000'], '', ['number' => '12.199999999999999', 'format' => '0.0'], ['number' => '-1.0000000000000001E-6', 'format' => '0.000000']],
         ]]);
 
         $rows = $this->reader()->read($path)->rows;
@@ -435,6 +435,7 @@ a,b,c,d
         $this->assertSame('42', $rows[0]['Plain']);
         $this->assertSame('123456789.123456', $rows[0]['Amount'], '15 significant digits, as Excel shows, not PHP\'s 14');
         $this->assertSame('12.2', $rows[1]['Amount'], 'the float noise past 15 digits is not shown');
+        $this->assertSame('-0.000001', $rows[1]['Plain'], 'a small number is written out, not as -1.0E-6');
     }
 
     /**

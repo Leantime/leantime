@@ -451,8 +451,19 @@ class FileReader
             return $kind === 'duration' && $number < 0 ? '-'.$text : $text;
         }
 
-        // Excel shows up to 15 significant digits; PHP's own float text stops at 14.
-        return $number == floor($number) && abs($number) < PHP_INT_MAX ? (string) (int) $number : sprintf('%.15G', $number);
+        if ($number == floor($number) && abs($number) < PHP_INT_MAX) {
+            return (string) (int) $number;
+        }
+
+        // Excel shows up to 15 significant digits; PHP's own float text stops at 14. Written out,
+        // not as 1.0E-6: 0.000001 stays a number people (and the import's number checks) read.
+        $text = sprintf('%.15G', $number);
+        if (str_contains($text, 'E') && abs($number) < 1) {
+            $decimals = min(30, 14 - (int) floor(log10(abs($number))));
+            $text = rtrim(rtrim(number_format($number, $decimals, '.', ''), '0'), '.');
+        }
+
+        return $text;
     }
 
     /**
