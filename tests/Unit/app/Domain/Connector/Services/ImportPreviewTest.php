@@ -48,6 +48,7 @@ class ImportPreviewTest extends TestCase
         ];
         $reviewed = $values;
         $reviewed[0]['Due'] = '2026-12-18 00:00:00';
+        $reviewed[0] += ['projectId' => 9];
         $reviewed[1] += ['projectId' => 9, 'status' => 3];
         $reviewed[2] += ['projectId' => 9, 'status' => 3];
         $reviewed[3] += ['projectId' => 9, 'status' => 0, Connector::NEW_SPRINT => 'Sprint 2'];
@@ -68,7 +69,7 @@ class ImportPreviewTest extends TestCase
                     ['row' => 4, 'cells' => [['value' => 'Card validation'], ['value' => 'Chloe Nguyen'], ['value' => ''], ['value' => '']]],
                 ],
             ],
-            'structure' => ['newSprints' => [['name' => 'Sprint 2', 'projectId' => 9, 'project' => 'Website', 'start' => '2026-11-21 00:00:00', 'end' => '2026-12-10 00:00:00', 'rows' => 1]]],
+            'structure' => ['newSprints' => [['name' => 'Sprint 2', 'projectId' => 9, 'project' => 'Website', 'start' => '2026-11-21', 'end' => '2026-12-10', 'rows' => 1]]],
         ];
     }
 
@@ -86,6 +87,55 @@ class ImportPreviewTest extends TestCase
         [$payment, $card] = $preview['todos'];
         $this->assertSame(['New', 'label-info', 'Ben Ortiz', 'M', false], [$payment['status'], $payment['statusClass'], $payment['person'], $payment['effort'], $payment['subtask']]);
         $this->assertSame([true, 'Payment form', 'Chloe Nguyen'], [$card['subtask'], $card['parent'], $card['person']]);
+    }
+
+    public function test_links_stay_within_a_project_and_earlier_parents_and_defaults_are_named(): void
+    {
+        $preview = new ImportPreview(
+            $this->make(Tickets::class, [
+                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
+                'getEffortLabels' => fn () => [],
+                // A parent an earlier import made: #50 in project 9.
+                'getTicket' => function ($id) {
+                    if ((int) $id !== 50) {
+                        return false;
+                    }
+                    $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
+                    $ticket->headline = 'Old story';
+                    $ticket->projectId = 9;
+
+                    return $ticket;
+                },
+            ]),
+            $this->make(ReviewTable::class, ['personName' => fn (int $id) => (string) $id]),
+            $this->make(Connector::class, ['milestoneDueDate' => fn () => '']),
+            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        );
+        $values = [
+            ['Key' => 'WEB-1', 'Summary' => 'Checkout', Connector::ROW_KEY => 2, Connector::ROW_KIND => 'milestone'],
+            // In the epic, but in another project: not shown in it (the import doesn't link it).
+            ['Key' => 'WEB-2', 'Summary' => 'Elsewhere', Connector::ROW_KEY => 3, Connector::MILESTONE_KEY => 'WEB-1'],
+            // A sub-task of a to-do an earlier import made, and no status: the project's NEW one.
+            ['Key' => 'WEB-3', 'Summary' => 'Fix', Connector::ROW_KEY => 4, Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
+        ];
+        $reviewed = $values;
+        $reviewed[0] += ['projectId' => 9];
+        $reviewed[1] += ['projectId' => 10, 'status' => 3];
+        $reviewed[2] += ['projectId' => 9];
+
+        $built = $preview->build([
+            'values' => $values,
+            'reviewedValues' => $reviewed,
+            'parseFields' => [['sourceField' => 'Key', 'leantimeField' => Connector::SOURCE_KEY.':jira']],
+            'table' => ['columns' => [['source' => 'Summary', 'field' => 'headline']], 'rows' => []],
+            'structure' => ['newSprints' => [['name' => 'Sprint 2', 'projectId' => 9, 'project' => 'Website', 'start' => '2026-11-21', 'end' => '2026-12-10', 'rows' => 0]]],
+        ]);
+
+        $this->assertSame([], $built['milestones'][0]['todos'], 'the to-do in project 10 isn\'t shown in a project 9 milestone');
+        $this->assertSame(0, $built['milestones'][0]['todoCount']);
+        $fix = $built['todos'][1];
+        $this->assertSame(['Old story', 'New', 'label-info'], [$fix['parent'], $fix['status'], $fix['statusClass']], 'the earlier parent by name; the starting status with its colour');
+        $this->assertNotSame('', $built['sprints'][0]['startLabel']);
     }
 
     public function test_new_sprints_list_the_to_dos_that_go_into_them(): void

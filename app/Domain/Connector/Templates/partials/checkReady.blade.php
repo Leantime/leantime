@@ -83,7 +83,7 @@
                     @foreach ($preview['sprints'] as $sprint)
                         <x-global::elements.list-item icon="fa-solid fa-person-running" :title="$sprint['name']">
                             {{ implode(' · ', array_filter([
-                                $sprint['start'] !== '' ? sprintf(__('text.import_ready_sprint_dates'), format($sprint['start'])->date(), format($sprint['end'])->date()) : '',
+                                ($sprint['startLabel'] ?? '') !== '' ? sprintf(__('text.import_ready_sprint_dates'), $sprint['startLabel'], $sprint['endLabel']) : '',
                                 implode(', ', $sprint['todos']).$more(count($sprint['todos']), $sprint['todoCount']),
                             ])) }}
                         </x-global::elements.list-item>

@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Connector\Services;
 
+use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -62,6 +63,9 @@ class ImportPreview
         };
 
         $titleByKey = [];
+        // The project of each keyed row: the import links a to-do to a milestone, and a subtask to
+        // its parent, only within one project (see Connector::importTickets()), so the preview does too.
+        $projectByKey = [];
         $rowsByIndex = [];
         foreach ($values as $index => $raw) {
             $rowNumber = (int) ($raw[Connector::ROW_KEY] ?? ((int) $index + 2));
@@ -69,8 +73,11 @@ class ImportPreview
             $rowsByIndex[$index] = ['number' => $rowNumber, 'title' => $title, 'raw' => $raw, 'reviewed' => $reviewed[$index] ?? $raw];
             if ($keyColumn !== null && trim((string) ($raw[$keyColumn] ?? '')) !== '') {
                 $titleByKey[trim((string) $raw[$keyColumn])] = $title;
+                $projectByKey[trim((string) $raw[$keyColumn])] = $this->connector->projectOf($rowsByIndex[$index]['reviewed']);
             }
         }
+        // Parents an earlier import made (the file names them by id, not by a row of its own).
+        $parentById = $this->parentsById($rowsByIndex);
         $keyOf = fn (array $raw): string => (string) ($raw[Connector::MILESTONE_KEY] ?? '');
 
         $todos = [];
@@ -96,6 +103,7 @@ class ImportPreview
             if ($kind === 'milestone') {
                 $milestones[] = [
                     'key' => $keyColumn !== null ? trim((string) ($raw[$keyColumn] ?? '')) : '',
+                    'project' => $this->connector->projectOf($row['reviewed']),
                     'title' => $row['title'],
                     // The due date the import will save: its own, else its to-dos' latest (see Connector).
                     'due' => $this->connector->milestoneDueDate((array) ($review['parseFields'] ?? []), $reviewed, $row['reviewed']),
@@ -104,7 +112,7 @@ class ImportPreview
                 continue;
             }
 
-            $todo = $this->todo($row, $cell, $titleByKey, $columnOf['storypoints']['source'] ?? null, $columnOf);
+            $todo = $this->todo($row, $cell, $titleByKey, $columnOf['storypoints']['source'] ?? null, $columnOf, $projectByKey, $parentById);
             $todoCount++;
             if ($todo['subtask']) {
                 $subtaskCount++;
@@ -113,7 +121,7 @@ class ImportPreview
                 $todos[] = $todo;
             }
             if ($keyOf($raw) !== '') {
-                $milestoneTodos[$keyOf($raw)][] = $todo;
+                $milestoneTodos[$keyOf($raw)][] = ['todo' => $todo, 'project' => $this->connector->projectOf($row['reviewed'])];
             }
             // Sprint names belong to a project: "Sprint 1" in two projects is two sprints.
             $sprint = (string) ($row['reviewed'][Connector::NEW_SPRINT] ?? '');
@@ -123,9 +131,11 @@ class ImportPreview
         }
 
         foreach ($milestones as &$milestone) {
-            $children = $milestoneTodos[$milestone['key']] ?? [];
+            // Only the to-dos in the milestone's own project go into it.
+            $children = array_column(array_filter($milestoneTodos[$milestone['key']] ?? [], fn (array $child) => $child['project'] !== 0 && $child['project'] === $milestone['project']), 'todo');
             $milestone['todos'] = array_slice($children, 0, self::SHOWN);
             $milestone['todoCount'] = count($children);
+            unset($milestone['project']);
         }
         unset($milestone);
 
@@ -137,6 +147,9 @@ class ImportPreview
                 'project' => (string) ($sprint['project'] ?? ''),
                 'start' => (string) ($sprint['start'] ?? ''),
                 'end' => (string) ($sprint['end'] ?? ''),
+                // Calendar days in the person's timezone (see Connector::newSprintDates()), shown as such.
+                'startLabel' => $this->calendarDay((string) ($sprint['start'] ?? '')),
+                'endLabel' => $this->calendarDay((string) ($sprint['end'] ?? '')),
                 'todos' => array_slice($titles, 0, self::SHOWN),
                 'todoCount' => count($titles),
             ];
@@ -168,9 +181,11 @@ class ImportPreview
      * @param  array<string, string>  $titleByKey  Titles of the file's rows by their key.
      * @param  string|null  $effortColumn  The column matched to Effort.
      * @param  array<string, array{source: string, position: int}>  $columnOf  The check table's column of each Leantime field.
+     * @param  array<string, int>  $projectByKey  The project of each keyed row.
+     * @param  array<int, array{title: string, projectId: int}>  $parentById  Parents an earlier import made.
      * @return array{title: string, status: string, statusClass: ?string, person: string, effort: string, subtask: bool, parent: string}
      */
-    private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn, array $columnOf = []): array
+    private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn, array $columnOf = [], array $projectByKey = [], array $parentById = []): array
     {
         // A value skipped on a row that updates a to-do: the to-do keeps its own.
         $skipped = Connector::skippedColumns($row['reviewed']);
@@ -184,8 +199,16 @@ class ImportPreview
         $reviewed = $row['reviewed'];
         $projectId = (int) ($reviewed['projectId'] ?? $reviewed[Connector::STORED_PROJECT] ?? 0);
         $statusId = $reviewed['status'] ?? null;
+        if (($statusId === null || $statusId === '') && $projectId !== 0 && ! $isUpdate) {
+            // No status: a new to-do gets its project's starting status (see Tickets::addTicket()).
+            $statusId = $this->newStatusId($projectId);
+        }
         $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
         $status = is_array($label) ? (string) ($label['name'] ?? '') : $cell($row['number'], 'status');
+        if (! is_array($label) && $isUpdate && ($reviewed['status'] ?? null) === null) {
+            // An update without a status keeps its own, also for rows past the check table's first ones.
+            $status = $this->language->__('text.import_value_keeps');
+        }
         if ($keeps('status')) {
             [$label, $status] = [null, $this->language->__('text.import_value_keeps')];
         }
@@ -193,6 +216,16 @@ class ImportPreview
             $effort = '';
         }
         $isSubtask = ($row['raw'][Connector::ROW_KIND] ?? '') === 'subtask';
+        $parent = '';
+        if ($isSubtask) {
+            $parentKey = (string) ($row['raw'][Connector::PARENT_KEY] ?? '');
+            $parentId = (int) ($row['raw'][Connector::PARENT_ID] ?? 0);
+            if ($parentKey !== '' && ($projectByKey[$parentKey] ?? null) === $projectId) {
+                $parent = (string) ($titleByKey[$parentKey] ?? '');
+            } elseif ($parentId > 0 && ($parentById[$parentId]['projectId'] ?? null) === $projectId) {
+                $parent = $parentById[$parentId]['title'];
+            }
+        }
 
         return [
             'title' => $row['title'],
@@ -201,7 +234,7 @@ class ImportPreview
             'person' => $keeps('editorId') ? $this->language->__('text.import_value_keeps') : $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
             'effort' => $effort,
             'subtask' => $isSubtask,
-            'parent' => $isSubtask ? (string) ($titleByKey[(string) ($row['raw'][Connector::PARENT_KEY] ?? '')] ?? '') : '',
+            'parent' => $parent,
         ];
     }
 
@@ -219,6 +252,67 @@ class ImportPreview
         }
 
         return $shown !== '' ? $shown : $this->language->__('text.import_value_unassigned');
+    }
+
+    /**
+     * A calendar day (Y-m-d, in the person's timezone) in the person's date format; '' when it
+     * isn't one. Read in their timezone, so it isn't moved a day as a UTC date would be.
+     */
+    private function calendarDay(string $day): string
+    {
+        if ($day === '') {
+            return '';
+        }
+        try {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $day, dtHelper()->userNow()->getTimezone());
+        } catch (\Exception) {
+            return '';
+        }
+
+        return $date instanceof CarbonImmutable ? $date->formatDateForUser() : '';
+    }
+
+    /**
+     * The status a new to-do gets in a project: the first of its NEW type, as addTicket() picks.
+     */
+    private function newStatusId(int $projectId): int|string|null
+    {
+        foreach ($this->statusLabels($projectId) as $id => $label) {
+            if (strtoupper((string) ($label['statusType'] ?? '')) === 'NEW') {
+                return $id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The parents an earlier import made that the rows name by id, each read once: their title
+     * and project. One the person can't open, or that is gone, is left out.
+     *
+     * @param  array<int|string, array{raw: array<string, mixed>}>  $rows
+     * @return array<int, array{title: string, projectId: int}>
+     */
+    private function parentsById(array $rows): array
+    {
+        $parents = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['raw'][Connector::PARENT_ID] ?? 0);
+            if ($id <= 0 || array_key_exists($id, $parents)) {
+                continue;
+            }
+            $parents[$id] = null;
+            try {
+                $ticket = $this->ticketService->getTicket($id);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (is_object($ticket)) {
+                $parents[$id] = ['title' => (string) ($ticket->headline ?? ''), 'projectId' => (int) ($ticket->projectId ?? 0)];
+            }
+        }
+
+        return array_filter($parents);
     }
 
     /**
