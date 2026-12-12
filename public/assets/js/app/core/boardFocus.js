@@ -98,7 +98,8 @@
     // A drag (a card moved with jQuery UI sortable) ends with a click where it was dropped: that
     // isn't a click on the column, so clicks that moved the pointer are ignored.
     var downAt = null;
-    document.addEventListener('mousedown', function (e) {
+    // pointerdown, not mousedown: touch and pen taps report where they started too.
+    document.addEventListener('pointerdown', function (e) {
         downAt = { x: e.clientX, y: e.clientY };
     }, true);
 
