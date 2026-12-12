@@ -92,11 +92,19 @@ leantime.menus = (function () {
         return null;
     };
 
+    // A content area narrower than this gives the menu the whole window instead (a phone, a side
+    // menu over most of the window): narrower menus wrap every item.
+    var MIN_MENU_WIDTH = 160;
+
     // Where a floating menu may sit, in viewport coordinates, keeping `edge` px of space: right of
     // the left menu (.rightpanel's left edge) and below the app's fixed top bar (.header), or the
     // window's edges where there is neither. Without them a menu slides under the side menu or,
-    // opening upward, under the top bar.
-    var contentBounds = function (edge) {
+    // opening upward, under the top bar. A menu in a dialog only keeps to the window: the dialog's
+    // backdrop covers the side menu and the top bar.
+    var contentBounds = function (edge, menu) {
+        if (menu && menu.closest('.nyroModalBg, .nyroModalCont')) {
+            return { left: edge, top: edge };
+        }
         var content = document.querySelector('.rightpanel');
         var bar = Array.prototype.find.call(document.querySelectorAll('.header'), function (el) {
             return getComputedStyle(el).position === 'fixed';
@@ -124,16 +132,17 @@ leantime.menus = (function () {
         menu.style.maxWidth = '';
         menu.style.overflowY = '';
 
-        var bounds = contentBounds(edge);
+        var bounds = contentBounds(edge, menu);
         // Never wider than the content area, so it can always stay right of the side menu. Where
-        // that area is too narrow for a menu (a phone, a side menu over most of the window), the
-        // menu may use the whole window instead of shrinking to nothing.
+        // that area is too narrow for a menu, the menu may use the whole window instead of
+        // shrinking to nothing. Setting max-width without measuring first: one that is wider than
+        // the menu changes nothing, and the menu is measured once, after.
         var widthRoom = window.innerWidth - bounds.left - edge;
-        if (widthRoom < 160) {
+        if (widthRoom < MIN_MENU_WIDTH) {
             bounds.left = edge;
             widthRoom = window.innerWidth - 2 * edge;
         }
-        if (widthRoom > 0 && menu.offsetWidth > widthRoom) {
+        if (widthRoom > 0) {
             menu.style.maxWidth = widthRoom + 'px';
         }
         var width = menu.offsetWidth;
@@ -367,7 +376,8 @@ leantime.menus = (function () {
             var toggle = toggleOf(wrapper);
             var rect = toggle ? toggle.getBoundingClientRect() : null;
             // Out of sight: off the window, or scrolled behind the fixed top bar.
-            if (!rect || rect.bottom <= barBottom || rect.top > window.innerHeight || rect.width === 0) {
+            var hiddenAbove = wrapper.closest('.nyroModalBg, .nyroModalCont') ? 0 : barBottom;
+            if (!rect || rect.bottom <= hiddenAbove || rect.top > window.innerHeight || rect.width === 0) {
                 wrapper.classList.remove('open');
                 syncExpanded();
                 return;
