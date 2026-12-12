@@ -44,6 +44,21 @@ class IntegrationsImportClaimTest extends TestCase
         $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values']);
     }
 
+    public function test_a_new_review_replaces_the_stored_rows_once_its_own_are_written(): void
+    {
+        $first = $this->storeReviewedRows();
+        $second = (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Two']], 'milestones');
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame($second, session('serImportToken'), 'the session names the new rows');
+        $this->assertFileDoesNotExist(storage_path('app/imports/reviewed-'.$first.'.json'), 'the earlier rows are removed after');
+        $loaded = (new ReviewedRows)->load();
+        $this->assertSame([['Title' => 'Two']], $loaded['values']);
+        $this->assertSame('milestones', $loaded['entity']);
+
+        (new ReviewedRows)->forget();
+    }
+
     public function test_a_confirm_that_read_the_rows_before_another_claimed_them_imports_nothing(): void
     {
         // Two Confirms arrive together. Both can read the stored rows before either claims
