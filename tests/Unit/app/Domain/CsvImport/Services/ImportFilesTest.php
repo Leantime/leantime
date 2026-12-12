@@ -2,55 +2,137 @@
 
 namespace Unit\app\Domain\CsvImport\Services;
 
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Filesystem;
+use League\Flysystem\Local\LocalFilesystemAdapter;
+use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
 use Leantime\Domain\CsvImport\Models\ImportTable;
 use Leantime\Domain\CsvImport\Services\ImportFiles;
 use Unit\TestCase;
 
 /**
- * Uploaded import files are kept on the local disk for a day.
+ * Uploaded import files are kept on the installation's file storage for a day, so every step
+ * of an import finds them, whichever server it runs on.
  */
 class ImportFilesTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake((string) config('filesystems.default'));
+    }
+
     private function table(): ImportTable
     {
         return new ImportTable(format: 'csv', headers: ['Title'], rows: [['Title' => 'Café', ImportTable::ROW_KEY => '2']], delimiter: ',', encoding: 'UTF-8');
     }
 
-    public function test_a_stored_file_and_its_table_can_be_read_back_and_removed(): void
+    private function upload(string $contents = "Title\nCafé\n"): string
     {
         $upload = tempnam(sys_get_temp_dir(), 'lt-upload');
-        file_put_contents($upload, "Title\nCafé\n");
+        file_put_contents($upload, $contents);
+
+        return $upload;
+    }
+
+    /**
+     * Swaps the default disk for one that isn't a folder on this server, as S3 isn't.
+     */
+    private function remoteDisk(): string
+    {
+        $root = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $adapter = new PathPrefixedAdapter(new LocalFilesystemAdapter($root), 'bucket');
+        Storage::set((string) config('filesystems.default'), new FilesystemAdapter(new Filesystem($adapter), $adapter));
+
+        return $root;
+    }
+
+    public function test_a_stored_file_and_its_table_are_on_the_file_storage_and_can_be_removed(): void
+    {
+        $upload = $this->upload();
         $files = new ImportFiles;
 
         $id = $files->store($upload, $this->table());
 
         $this->assertTrue(ImportFiles::isId($id));
-        $this->assertStringStartsWith(storage_path('app/imports'), $files->sourcePath($id), 'kept on the local disk, never the S3 disk');
-        $this->assertSame("Title\nCafé\n", file_get_contents($files->sourcePath($id)), 'the original is kept, to read it again');
+        $this->assertSame("Title\nCafé\n", Storage::disk()->get('imports/'.$id.'.upload'), 'on the shared file storage, so another server finds it');
+        $this->assertTrue($files->hasSource($id));
+        $this->assertSame("Title\nCafé\n", $files->withSource($id, fn (string $path) => file_get_contents($path)), 'the original is kept, to read it again');
         $this->assertSame($this->table()->toArray(), $files->table($id)?->toArray());
 
         $files->delete($id);
         $this->assertNull($files->table($id));
-        $this->assertFileDoesNotExist($files->sourcePath($id));
+        $this->assertFalse($files->hasSource($id));
+        @unlink($upload);
+    }
+
+    public function test_on_storage_that_is_not_a_local_folder_the_upload_is_read_from_a_temporary_copy(): void
+    {
+        $root = $this->remoteDisk();
+        $upload = $this->upload();
+        $files = new ImportFiles;
+
+        $id = $files->store($upload, $this->table());
+        $this->assertFileExists($root.'/bucket/imports/'.$id.'.upload');
+
+        $copy = '';
+        $read = $files->withSource($id, function (string $path) use (&$copy) {
+            $copy = $path;
+
+            return file_get_contents($path);
+        });
+
+        $this->assertSame("Title\nCafé\n", $read);
+        $this->assertStringNotContainsString($root, $copy, 'a copy on this server, not the stored file');
+        $this->assertFileDoesNotExist($copy, 'the copy is removed afterwards');
+        $this->assertSame(['Title'], $files->table($id)?->headers);
+
+        $files->delete($id);
+        $this->assertFileDoesNotExist($root.'/bucket/imports/'.$id.'.upload');
+        @unlink($upload);
+    }
+
+    public function test_the_temporary_copy_is_removed_even_when_reading_it_fails(): void
+    {
+        $this->remoteDisk();
+        $upload = $this->upload();
+        $files = new ImportFiles;
+        $id = $files->store($upload, $this->table());
+
+        $copy = '';
+        try {
+            $files->withSource($id, function (string $path) use (&$copy) {
+                $copy = $path;
+                throw new \RuntimeException('unreadable');
+            });
+            $this->fail('the reader\'s error comes through');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('unreadable', $e->getMessage());
+        }
+
+        $this->assertFileDoesNotExist($copy);
+        $files->delete($id);
         @unlink($upload);
     }
 
     public function test_a_new_table_replaces_the_file_whole_instead_of_rewriting_it(): void
     {
-        $upload = tempnam(sys_get_temp_dir(), 'lt-upload');
+        $upload = $this->upload();
         $files = new ImportFiles;
         $id = $files->store($upload, $this->table());
-        $path = storage_path('app/imports/'.$id.'.json');
+        $path = Storage::disk()->path('imports/'.$id.'.json');
 
         // A step that opened the table before another tab saves a new heading row.
         $reader = fopen($path, 'r');
         $inode = fileinode($path);
         $files->saveTable($id, new ImportTable(format: 'csv', headers: ['Name'], rows: [['Name' => 'Ada', ImportTable::ROW_KEY => '3']]));
+        clearstatcache();
 
-        $this->assertNotSame($inode, fileinode($path), 'a new file is renamed over the old one, never written in place');
+        $this->assertNotSame($inode, fileinode($path), 'on a local disk a new file is renamed over the old one, never written in place');
         $this->assertStringContainsString('Café', (string) stream_get_contents($reader), 'the earlier read still gets the whole old table');
         $this->assertSame(['Name'], $files->table($id)?->headers, 'later reads get the whole new table');
-        $this->assertSame([], glob(storage_path('app/imports/'.$id.'.json.*.tmp')) ?: [], 'nothing is left behind');
+        $this->assertSame(['imports/'.$id.'.json', 'imports/'.$id.'.upload'], Storage::disk()->files('imports'), 'nothing is left behind');
 
         fclose($reader);
         $files->delete($id);
@@ -59,29 +141,31 @@ class ImportFilesTest extends TestCase
 
     public function test_files_older_than_a_day_are_removed_by_the_cleanup(): void
     {
-        $upload = tempnam(sys_get_temp_dir(), 'lt-upload');
+        $upload = $this->upload();
         $files = new ImportFiles;
         $old = $files->store($upload, $this->table());
         $new = $files->store($upload, $this->table());
-        touch($files->sourcePath($old), time() - 25 * 3600);
-        touch(storage_path('app/imports/'.$old.'.json'), time() - 25 * 3600);
+        touch(Storage::disk()->path('imports/'.$old.'.upload'), time() - 25 * 3600);
+        touch(Storage::disk()->path('imports/'.$old.'.json'), time() - 25 * 3600);
 
-        $this->assertGreaterThanOrEqual(2, $files->deleteExpired());
+        $this->assertSame(2, $files->deleteExpired());
 
         $this->assertNull($files->table($old));
+        $this->assertFalse($files->hasSource($old));
         $this->assertNotNull($files->table($new));
         $files->delete($new);
         @unlink($upload);
     }
 
-    public function test_ids_that_are_not_uuids_never_become_paths(): void
+    public function test_ids_that_are_not_uuids_never_become_keys(): void
     {
         $files = new ImportFiles;
 
         $this->assertFalse(ImportFiles::isId('../../config/.env'));
         $this->assertNull($files->table('../../config/.env'));
+        $this->assertFalse($files->hasSource('../../config/.env'));
 
         $this->expectException(\InvalidArgumentException::class);
-        $files->sourcePath('../../config/.env');
+        $files->withSource('../../config/.env', fn (string $path) => $path);
     }
 }

@@ -277,7 +277,7 @@ class CsvImport extends Provider implements ProviderIntegration
     public function rereadUpload(int $integrationId, ?int $sheetIndex, ?int $headerRow): ImportTable
     {
         $id = session(self::SESSION_FILE);
-        if (! ImportFiles::isId($id) || ! is_file($this->importFiles->sourcePath($id))) {
+        if (! ImportFiles::isId($id) || ! $this->importFiles->hasSource($id)) {
             throw new ImportFileException(__('notification.import_file_gone'));
         }
         if (! $this->isCurrentUpload($integrationId)) {
@@ -286,7 +286,16 @@ class CsvImport extends Provider implements ProviderIntegration
 
         try {
             return Cache::lock('csvimport.table.'.$id, 120)->block(static::TABLE_LOCK_WAIT, function () use ($id, $integrationId, $sheetIndex, $headerRow): ImportTable {
-                $table = $this->fileReader->read($this->importFiles->sourcePath($id), $sheetIndex, $headerRow);
+                try {
+                    $table = $this->importFiles->withSource($id, fn (string $path) => $this->fileReader->read($path, $sheetIndex, $headerRow));
+                } catch (ImportFileException $e) {
+                    throw $e;
+                } catch (\RuntimeException $e) {
+                    // Removed (the daily cleanup) or unreadable on the file storage since the check.
+                    Log::warning('Import file '.$id.' could not be read again: '.get_class($e));
+
+                    throw new ImportFileException(__('notification.import_file_gone'));
+                }
                 // Checked before the table is saved, so the table and the headings stay a pair.
                 $fields = $this->encodeFields($table->headers);
                 $previousTable = $this->importFiles->table($id);

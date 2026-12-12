@@ -2,6 +2,12 @@
 
 namespace Unit\app\Domain\Connector\Services;
 
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Filesystem;
+use League\Flysystem\Local\LocalFilesystemAdapter;
+use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
 use Leantime\Domain\Connector\Repositories\Integrations as IntegrationsRepo;
 use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 use Leantime\Domain\Connector\Services\Integrations;
@@ -14,6 +20,20 @@ use Unit\TestCase;
 class IntegrationsImportClaimTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake((string) config('filesystems.default'));
+    }
+
+    /**
+     * The key of the stored rows of a token on the file storage.
+     */
+    private function key(string $token): string
+    {
+        return 'imports/reviewed-'.$token.'.json';
+    }
 
     private function service(): Integrations
     {
@@ -31,13 +51,12 @@ class IntegrationsImportClaimTest extends TestCase
     public function test_the_first_claim_gets_the_rows_and_a_later_one_gets_nothing(): void
     {
         $token = $this->storeReviewedRows();
-        $file = storage_path('app/imports/reviewed-'.$token.'.json');
+        $this->assertTrue(Storage::disk()->exists($this->key($token)), 'stored on the shared file storage, so the import step finds it on any server');
 
         $first = $this->service()->claimCachedImportPayload($token);
         $this->assertSame([['Title' => 'One']], $first['values']);
         $this->assertSame('tickets', $first['entity'], 'the import uses the entity that was reviewed');
-        $this->assertFileDoesNotExist($file, 'the claim removes the stored rows');
-        $this->assertSame([], glob($file.'.claimed-*'), 'and leaves no claimed copy behind');
+        $this->assertSame([], Storage::disk()->files('imports'), 'the claim removes the stored rows and leaves no claimed copy behind');
         $this->assertSame($token, session('serImportToken'), 'the claim leaves the session alone: a review another tab stored meanwhile must survive');
         $this->assertSame([], $this->service()->getCachedImportPayload()['values'], 'the token left in the session loads nothing');
 
@@ -51,7 +70,7 @@ class IntegrationsImportClaimTest extends TestCase
 
         $this->assertNotSame($first, $second);
         $this->assertSame($second, session('serImportToken'), 'the session names the new rows');
-        $this->assertFileDoesNotExist(storage_path('app/imports/reviewed-'.$first.'.json'), 'the earlier rows are removed after');
+        $this->assertFalse(Storage::disk()->exists($this->key($first)), 'the earlier rows are removed after');
         $loaded = (new ReviewedRows)->load();
         $this->assertSame([['Title' => 'Two']], $loaded['values']);
         $this->assertSame('milestones', $loaded['entity']);
@@ -106,14 +125,13 @@ class IntegrationsImportClaimTest extends TestCase
         // Tab A confirms its review while tab B reviews another file. The session is saved by
         // merging the keys a request changed: a claim that cleared the token would clear B's.
         $tokenA = $this->storeReviewedRows();
-        $fileA = storage_path('app/imports/reviewed-'.$tokenA.'.json');
         $tokenB = (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Two']], 'tickets');
-        file_put_contents($fileA, json_encode(['fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]]));
+        Storage::disk()->put($this->key($tokenA), json_encode(['fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]]));
 
         // A's request read its own token before B stored; the claim only takes A's file.
         $this->assertSame([['Title' => 'One']], (new ReviewedRows)->claim($tokenA)['values']);
 
-        $this->assertFileDoesNotExist($fileA);
+        $this->assertFalse(Storage::disk()->exists($this->key($tokenA)));
         $this->assertSame($tokenB, session('serImportToken'));
         $this->assertSame([['Title' => 'Two']], $this->service()->claimCachedImportPayload($tokenB)['values'], 'tab B can still confirm its review');
     }
@@ -125,8 +143,8 @@ class IntegrationsImportClaimTest extends TestCase
         $tokenA = $this->storeReviewedRows();
         (new ReviewedRows)->store([['sourceField' => 'Title', 'leantimeField' => 'headline']], [['Title' => 'Launch']], 'milestones');
         // In one process B's store removed A's file; in two requests it stays. Put it back.
-        file_put_contents(
-            storage_path('app/imports/reviewed-'.$tokenA.'.json'),
+        Storage::disk()->put(
+            $this->key($tokenA),
             json_encode(['entity' => 'tickets', 'fields' => [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'values' => [['Title' => 'One']]])
         );
         session(['serImportToken' => $tokenA]);
@@ -135,5 +153,35 @@ class IntegrationsImportClaimTest extends TestCase
 
         $this->assertSame('tickets', $claimed['entity'], 'to-dos are imported as to-dos');
         $this->assertSame([['Title' => 'One']], $claimed['values']);
+    }
+
+    public function test_on_storage_that_is_not_a_local_folder_the_rows_are_claimed_once(): void
+    {
+        // S3: no atomic rename, so the claim lock keeps a second Confirm out.
+        $root = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $adapter = new PathPrefixedAdapter(new LocalFilesystemAdapter($root), 'bucket');
+        Storage::set((string) config('filesystems.default'), new FilesystemAdapter(new Filesystem($adapter), $adapter));
+        $token = $this->storeReviewedRows();
+        $this->assertFileExists($root.'/bucket/'.$this->key($token));
+
+        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($token)['values']);
+        $this->assertFileDoesNotExist($root.'/bucket/'.$this->key($token), 'taken and removed');
+        $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values'], 'a later claim gets nothing');
+    }
+
+    public function test_a_claim_while_another_claim_of_the_same_rows_runs_gets_nothing(): void
+    {
+        $token = $this->storeReviewedRows();
+        $lock = Cache::lock('import-claim:'.$token, 30);
+        $this->assertTrue($lock->get(), 'the other Confirm is claiming them');
+
+        try {
+            $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values']);
+            $this->assertTrue(Storage::disk()->exists($this->key($token)), 'the rows stay for the claim that holds them');
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertSame([['Title' => 'One']], $this->service()->claimCachedImportPayload($token)['values']);
     }
 }
