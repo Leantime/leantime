@@ -13,8 +13,8 @@
  *   opener  [data-lt-add-open=panel id]: something that only opens a panel, e.g. a menu item
  *           ("Add subtask" in a to-do's ⋮). Its click doesn't count as a click outside.
  *   close   [data-lt-add-close] inside a panel (its Cancel): closes and clears the panel, and
- *           puts focus back on its toggle when it has one (a panel opened only by a
- *           data-lt-add-open menu item has none). No inline onclick needed.
+ *           puts focus back on its toggle, or for a panel opened by a data-lt-add-open item, on
+ *           that item (or the trigger of the menu it sat in, now closed). No inline onclick needed.
  *
  * Hover scopes: a reveal="hover" toggle shows while you point at its [data-lt-add-scope] area. Areas
  * with the same non-empty value count as one (a kanban column's header and its body are separate
@@ -74,15 +74,31 @@ leantime.addToggle = (function () {
             if (options.clear) {
                 panel.querySelectorAll(TEXT_FIELDS).forEach(function (field) { field.value = ''; });
             }
-            if (options.returnFocus && toggle) {
-                toggle.focus();
+            var back = toggle || openerFocusTarget(panel);
+            if (options.returnFocus && back) {
+                back.focus();
             }
+            panel.ltOpener = null;
         }
 
         panel.dispatchEvent(new CustomEvent(open ? 'lt:add:opened' : 'lt:add:closed', {
             bubbles: true,
             detail: { panel: panel, toggle: toggle }
         }));
+    }
+
+    // Where focus goes back to for a panel opened by a data-lt-add-open item: the item itself if it
+    // can still be seen, otherwise the trigger of the menu it sat in (the menu closed on the click).
+    function openerFocusTarget(panel) {
+        var opener = panel.ltOpener;
+        if (!opener || !document.contains(opener)) {
+            return null;
+        }
+        if (opener.offsetParent !== null) {
+            return opener;
+        }
+        var menu = opener.closest('[data-lt-dropdown-float], .dropdown, .btn-group, .inlineDropDownContainer');
+        return menu ? menu.querySelector('[data-toggle="dropdown"]') : null;
     }
 
     function open(panel) {
@@ -161,6 +177,7 @@ leantime.addToggle = (function () {
             }
         } else if (opener && ownPanel) {
             e.preventDefault();
+            ownPanel.ltOpener = opener;
             set(ownPanel, true);
         }
     });

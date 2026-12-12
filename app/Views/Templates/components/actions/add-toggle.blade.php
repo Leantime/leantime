@@ -37,8 +37,8 @@
 
     Without a toggle: data-lt-add-open="{panel id}" on any element opens that panel (a menu item,
     e.g. "Add Subtask" in a to-do's ⋮), and data-lt-add-close on a button inside a panel is its
-    Cancel (closes, clears, and puts focus back on the toggle when the panel has one). Neither
-    needs an inline onclick.
+    Cancel (closes, clears, and puts focus back on the toggle, or on the opener item or the
+    trigger of its menu). Neither needs an inline onclick.
 --}}
 @php
     $label ??= __('links.add_todo_no_icon');
