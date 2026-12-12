@@ -69,9 +69,11 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./public/assets/js/app/core/datePickers.js",
         "./public/assets/js/app/core/dateHelper.js",
         "./public/assets/js/app/core/accessibility.js",
+        "./public/assets/js/app/core/menus.js",
         "./public/assets/js/app/core/selects.js",
         "./public/assets/js/app/core/chips.js",
         "./public/assets/js/app/core/contentBox.js",
+        "./public/assets/js/app/core/sectionTabs.js",
 
         ...glob.sync("./app/Domain/**/*.js").map(f => `./${f}`)
     ], `public/dist/js/compiled-app.${version}.min.js`)
@@ -111,9 +113,10 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./node_modules/leader-line/leader-line.min.js",
         "./public/assets/js/libs/simple-color-picker-master/jquery.simple-color-picker.js",
         "./public/assets/js/libs/emojipicker/vanillaEmojiPicker.js",
-        "./node_modules/mermaid/dist/mermaid.min.js",
         "./node_modules/marked/marked.min.js",
     ], `public/dist/js/compiled-global-component.${version}.min.js`)
+    // Use the ESM entry: the prebuilt UMD file embeds its own DOMPurify and KaTeX.
+    .js('./public/assets/js/app/mermaid.js', `public/dist/js/compiled-mermaid.${version}.min.js`)
     .combine([
         "./node_modules/ical.js/build/ical.min.js",
         "./node_modules/fullcalendar/index.global.min.js",
@@ -179,7 +182,20 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         }
     })
     .webpackConfig({
-        devtool: 'inline-source-map',
+        // Keep existing inline maps, but do not ship a multi-megabyte source map
+        // inside the production vendor bundle that replaces mermaid.min.js.
+        devtool: false,
+        plugins: [new (require('webpack').SourceMapDevToolPlugin)({
+            filename: null,
+            exclude: mix.inProduction() ? /compiled-mermaid[.]/ : []
+        })],
+        // Keep Mermaid self-contained like the old script, including on subpath installs.
+        module: {
+            rules: [{
+                include: path.resolve(__dirname, 'node_modules/mermaid/dist'),
+                parser: { dynamicImportMode: 'eager' }
+            }]
+        },
         resolve: {
             alias: {
                 'images': path.resolve(__dirname, 'public/assets/images'),

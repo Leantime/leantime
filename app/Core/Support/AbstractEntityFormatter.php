@@ -2,7 +2,6 @@
 
 namespace Leantime\Core\Support;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -174,9 +173,14 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
     }
 
     /**
-     * Format a date value in a human-readable format.
+     * Formats a stored date as ISO 8601 in the signed-in person's timezone, with its offset.
      *
-     * @param  mixed  $date
+     * Dates are stored in UTC. Returning them in UTC made a to-do due Friday 17:00 in New York
+     * read as Saturday 01:00 (+00:00), so assistants named the wrong day.
+     *
+     * @param  mixed  $date  A UTC database date ('Y-m-d H:i:s').
+     * @return string The ISO 8601 date with the person's offset, "Not set", or the sanitized
+     *                input when it isn't a date.
      */
     protected function formatDate($date): string
     {
@@ -185,9 +189,7 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
         }
 
         try {
-            $dateTime = CarbonImmutable::parse($date, 'UTC'); // DB values are UTC
-
-            return $dateTime->toIso8601String();
+            return dtHelper()->parseDbDateTime((string) $date)->setToUserTimezone()->toIso8601String();
         } catch (\Exception $e) {
             return $this->sanitizeValue($date);
         }
@@ -201,10 +203,11 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
     protected function formatPriority($priority): string
     {
         return match (strtolower((string) $priority)) {
-            '1', 'low' => '🔵 Low',
-            '2', 'medium', 'normal' => '🟡 Medium',
-            '3', 'high' => '🟠 High',
-            '4', 'urgent', 'critical' => '🔴 Urgent',
+            '1', 'critical', 'urgent' => '🔴 Critical',
+            '2', 'high' => '🟠 High',
+            '3', 'medium', 'normal' => '🟡 Medium',
+            '4', 'low' => '🔵 Low',
+            '5', 'lowest' => '⚪ Lowest',
             default => $this->sanitizeValue($priority) ?: 'Not set'
         };
     }

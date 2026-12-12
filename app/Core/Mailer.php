@@ -60,6 +60,16 @@ class Mailer
 
     private bool $hideWrapper = false;
 
+    /**
+     * Greeting above the content; null uses the standard "Hi," greeting.
+     */
+    private ?string $headline = null;
+
+    /**
+     * HTML under the message; null uses the standard "unsubscribe" line.
+     */
+    private ?string $footer = null;
+
     public bool $nl2br = true;
 
     /**
@@ -245,6 +255,23 @@ class Mailer
     }
 
     /**
+     * Replaces the standard "Hi," greeting with this HTML (escape any user data first).
+     */
+    public function setHeadline(?string $headline): void
+    {
+        $this->headline = $headline;
+    }
+
+    /**
+     * Replaces the standard "unsubscribe" line under the message with this HTML, for emails
+     * that explain their own settings (escape any user data first).
+     */
+    public function setFooter(?string $footer): void
+    {
+        $this->footer = $footer;
+    }
+
+    /**
      * setSubject - set mail subject
      */
     public function setSubject($subject): void
@@ -355,18 +382,22 @@ class Mailer
             (string) ($this->context ?? 'email')
         );
 
+        $headline = $this->headline ?? $this->language->__('email_notifications.hi');
+        $footer = $this->footer ?? sprintf($this->language->__('email_notifications.unsubscribe'), $profileUrl);
+
         $mailBody = $this->hideWrapper ? $this->html : app('blade.compiler')::render(
-            $this->dispatchMailerFilter('bodyTemplate', '<table width="100%" style="background:#fefefe; padding:15px; ">
+            $this->dispatchMailerFilter('bodyTemplate', '<table role="presentation" width="100%" style="width:100%; background:#fefefe; padding:15px 8px; ">
                 <tr>
                     <td align="center" valign="top">
-                        <table width="600"  style="width:600px; background-color:#ffffff; border:1px solid #ccc; border-radius:5px;">
+                        <!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+                        <table role="presentation" width="100%" style="width:100%; max-width:600px; background-color:#ffffff; border:1px solid #ccc; border-radius:5px;">
                             <tr>
                                 <td style="padding:20px 10px; text-align:center;">
                                    <img alt="Logo" src="{!! $inlineLogoContent !!}" width="150" style="width:150px;">
                                 </td>
                             </tr>
                             <tr>
-                                <td style=\'padding:10px; font-family:"Lato","Helvetica Neue",helvetica,sans-serif; color:#666; font-size:16px; line-height:1.7;\'>
+                                <td style=\'padding:10px; font-family:"Lato","Helvetica Neue",helvetica,sans-serif; color:#666; font-size:16px; line-height:1.7; overflow-wrap:anywhere; word-break:break-word;\'>
                                     {!! $headline !!}
                                     <br/>
                                     {!! $content !!}
@@ -374,10 +405,11 @@ class Mailer
                                 </td>
                             </tr>
                         </table>
+                        <!--[if mso]></td></tr></table><![endif]-->
                     </td>
                 </tr>
                 <tr>
-                    <td align="center" style=\'padding:10px; font-family:"Lato","Helvetica Neue",helvetica,sans-serif; color:#666; font-size:14px; line-height:1.7;\'>
+                    <td align="center" style=\'padding:10px; font-family:"Lato","Helvetica Neue",helvetica,sans-serif; color:#666; font-size:14px; line-height:1.7; overflow-wrap:anywhere; word-break:break-word;\'>
                         {!! $unsub_link !!}
                     </td>
                 </tr>
@@ -386,9 +418,9 @@ class Mailer
                 'mailBodyParams',
                 [
                     'inlineLogoContent' => $inlineLogoContent,
-                    'headline' => $this->language->__('email_notifications.hi'),
+                    'headline' => $headline,
                     'content' => $this->nl2br ? nl2br($this->html) : $this->html,
-                    'unsub_link' => sprintf($this->language->__('email_notifications.unsubscribe'), $profileUrl),
+                    'unsub_link' => $footer,
                 ]
             )
         );
@@ -400,9 +432,9 @@ class Mailer
                 [
                     'companyColor' => $this->companyColor,
                     'logoUrl' => $inlineLogoContent,
-                    'languageHiText' => $this->language->__('email_notifications.hi'),
+                    'languageHiText' => $headline,
                     'emailContentsHtml' => nl2br($this->html),
-                    'unsubLink' => sprintf($this->language->__('email_notifications.unsubscribe'), $profileUrl),
+                    'unsubLink' => $footer,
                 ],
             ]
         );

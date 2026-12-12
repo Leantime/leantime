@@ -2,9 +2,9 @@
 
 namespace Leantime\Domain\Queue\Workers;
 
-use Leantime\Core\Language;
 use Leantime\Core\Mailer;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationsRepository;
+use Leantime\Domain\Notifications\Services\EmailDigest;
 use Leantime\Domain\Queue\Repositories\Queue;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Users\Repositories\Users;
@@ -18,6 +18,9 @@ use Leantime\Domain\Users\Repositories\Users;
  * since. One quiet line each, no link. A digest with nothing new is not sent at all; the seen
  * rows wait for the next digest that has news, and are dropped after {@see MAX_AGE_DAYS} like any
  * other row. Rows queued without an entity (module / moduleId) are always new.
+ *
+ * What the email says, and how it looks, is {@see EmailDigest}'s job; this worker decides who gets
+ * one, when, and with which rows.
  *
  * How often a person gets a digest is their own setting. The company setting is the shortest wait
  * between two digests for everyone: it fills in for a person who chose nothing, and it wins over a
@@ -45,8 +48,8 @@ class EmailWorker
         private Setting $settingsRepo,
         private Mailer $mailer,
         private Queue $queue,
-        private Language $language,
-        private NotificationsRepository $notifications
+        private NotificationsRepository $notifications,
+        private EmailDigest $digest,
     ) {}
 
     /**
@@ -55,6 +58,7 @@ class EmailWorker
     public function handleQueue($messages): void
     {
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->digest->reset();
 
         $messagesByUser = [];
         $expiredHashes = [];
@@ -76,6 +80,7 @@ class EmailWorker
                 'projectId' => $message['projectId'],
                 'module' => $message['module'] ?? null,
                 'moduleId' => $message['moduleId'] ?? null,
+                'summary' => self::summary($message['summary'] ?? null),
             ];
         }
 
@@ -92,7 +97,8 @@ class EmailWorker
 
             $recipient = $theuser['username'];
 
-            $lastMessageDate = strtotime((string) $this->settingsRepo->getSetting('usersettings.'.$theuser['id'].'.lastMessageDate'));
+            $lastSentAt = (string) $this->settingsRepo->getSetting('usersettings.'.$theuser['id'].'.lastMessageDate');
+            $lastMessageDate = strtotime($lastSentAt);
             $timeSince = abs(time() - (int) $lastMessageDate);
 
             if ($timeSince < $this->frequencyFor((int) $theuser['id'])) {
@@ -107,13 +113,13 @@ class EmailWorker
                 continue;
             }
 
+            $email = $this->digest->compose($new, $seen, $theuser, $lastSentAt);
             $this->mailer->setContext('latest_updates');
-            if (count($new) == 1) {
-                $this->mailer->setSubject(current($new)['subject']);
-            } else {
-                $this->mailer->setSubject($this->language->__('email_notifications.latest_updates_subject'));
-            }
-            $this->mailer->setHtml($this->doFormatMail($new, $seen));
+            $this->mailer->setSubject($email['subject']);
+            $this->mailer->setHeadline($email['headline']);
+            $this->mailer->setFooter($email['footer']);
+            $this->mailer->setHtml($email['html']);
+            $this->mailer->setText($email['text']);
 
             $this->mailer->sendMail([$recipient], 'Leantime System');
 
@@ -229,41 +235,39 @@ class EmailWorker
     }
 
     /**
-     * The digest body: the new items in full, then, when there are any, the seen items as one
-     * line each.
+     * A queued row's summary, decoded; null when it has none or it is unusable.
      *
-     * @param  array<string, array<string, mixed>>  $new
-     * @param  array<string, array<string, mixed>>  $seen
+     * @return array{group: string, title: string, line: string, quote: string, detail: string, url: string, actor: string, actorId: int, comment: bool}|null
      */
-    private function doFormatMail(array $new, array $seen): string
+    private static function summary(mixed $json): ?array
     {
-        $outputHTML = $this->language->__('text.here_are_news')."<br/>\n";
-
-        if ($seen !== []) {
-            $outputHTML .= '<h3 style="margin: 12px 0 3px 3px; font-size: 14px;">'.$this->language->__('email_notifications.digest_new_heading').'</h3>';
+        if (! is_string($json) || $json === '') {
+            return null;
         }
 
-        foreach ($new as $chunk) {
-            $outputHTML .= '<div style="border-top: 1px solid #ddd; margin: 3px; padding: 3px;">';
-            $outputHTML .= '<div style="margin: 0px; padding: 0px; float : right">'.$chunk['thedate'].'</div>';
-            $outputHTML .= '<div><p><em>'.$chunk['subject'].'</em></p>';
-            $outputHTML .= $chunk['message'].'</div>';
-            $outputHTML .= '</div>';
+        $data = json_decode($json, true);
+        if (! is_array($data) || ! is_string($data['group'] ?? null) || ! is_string($data['title'] ?? null) || ! is_string($data['line'] ?? null)) {
+            return null;
+        }
+        if ($data['group'] === '' || $data['title'] === '' || $data['line'] === '') {
+            return null;
         }
 
-        if ($seen !== []) {
-            $outputHTML .= '<h3 style="margin: 18px 0 0 3px; font-size: 14px; color: #666;">'.$this->language->__('email_notifications.digest_seen_heading').'</h3>';
-            $outputHTML .= '<p style="margin: 0 3px 3px 3px; color: #888; font-size: 12px;">'.$this->language->__('email_notifications.digest_seen_hint').'</p>';
-            foreach ($seen as $chunk) {
-                // One quiet line: when, and what it was about. The subject is plain text; the
-                // body, with its link, stays out.
-                $outputHTML .= '<div style="border-top: 1px solid #eee; margin: 3px; padding: 3px; color: #888; font-size: 12px;">';
-                $outputHTML .= '<span style="float: right;">'.$chunk['thedate'].'</span>';
-                $outputHTML .= htmlspecialchars(strip_tags((string) $chunk['subject']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $outputHTML .= '</div>';
-            }
-        }
-
-        return $outputHTML;
+        return [
+            'group' => $data['group'],
+            'title' => $data['title'],
+            'line' => $data['line'],
+            'quote' => is_string($data['quote'] ?? null) ? $data['quote'] : '',
+            'detail' => is_string($data['detail'] ?? null) ? $data['detail'] : '',
+            'url' => is_string($data['url'] ?? null) ? $data['url'] : '',
+            // Who did it, so the digest can set the name apart and join a comment with the
+            // change that came with it. Rows queued before it existed have none.
+            'actor' => is_string($data['actor'] ?? null) ? $data['actor'] : '',
+            // The name is only a first name; the id decides whether two lines are the same person's.
+            'actorId' => is_int($data['actorId'] ?? null) ? $data['actorId'] : 0,
+            // Whether the row is a comment. Rows queued before it existed: a comment is the one
+            // with a quote.
+            'comment' => is_bool($data['comment'] ?? null) ? $data['comment'] : (is_string($data['quote'] ?? null) && $data['quote'] !== ''),
+        ];
     }
 }

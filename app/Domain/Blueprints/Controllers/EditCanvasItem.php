@@ -144,7 +144,7 @@ class EditCanvasItem
         $this->tpl->assign('relatesLabels', $relatesLabels);
         $this->tpl->assign('canvasTypes', $canvasTypes);
         $this->tpl->assign('statusLabels', $statusLabels);
-        $this->tpl->assign('dataLabels', $this->blueprintsService->getTranslatedDataLabels($this->template));
+        $this->tpl->assign('dataLabels', $this->blueprintsService->getTranslatedDataLabels($this->template, (string) ($canvasItem['box'] ?? '')));
 
         return $this->tpl->displayPartial('blueprints.canvasDialog');
     }
@@ -316,6 +316,10 @@ class EditCanvasItem
                     // CREATE there (the board must exist and belong to a project the user can
                     // create in) before inserting.
                     $id = $this->blueprintsService->createCanvasItem($canvasItem, $canvasType);
+
+                    // The board need not be in the session's project: notify the project the new
+                    // item actually landed in.
+                    $savedItem = $this->blueprintsService->getCanvasItem((int) $id, $canvasType);
                     $canvasTypes = $this->blueprintsService->getTranslatedBoxes($this->template);
 
                     $this->tpl->setNotification(
@@ -337,15 +341,18 @@ class EditCanvasItem
                         'url' => $actualLink,
                         'text' => $this->language->__('email_notifications.canvas_item_update_cta'),
                     ];
-                    $notification->entity = $canvasItem;
+                    // With the new id, so the digest can group the item's later changes and comments with it.
+                    $notification->entity = $canvasItem + ['id' => (int) $id];
                     $notification->module = $this->canvasSlug.'canvas';
                     $notification->action = 'created';
-                    $notification->projectId = session('currentProject');
+                    $notification->projectId = (int) ($savedItem['projectId'] ?? 0);
                     $notification->subject = $subject;
                     $notification->authorId = session('userdata.id');
                     $notification->message = $message;
 
-                    $this->projectService->notifyProjectUsers($notification);
+                    if ($notification->projectId > 0) {
+                        $this->projectService->notifyProjectUsers($notification);
+                    }
 
                     $this->tpl->setNotification($this->language->__('notification.element_created'), 'success');
 
@@ -413,7 +420,6 @@ class EditCanvasItem
         $this->tpl->assign('canvasTypes', $this->blueprintsService->getTranslatedBoxes($this->template));
         $this->tpl->assign('statusLabels', $statusLabels);
         $this->tpl->assign('relatesLabels', $relatesLabels);
-        $this->tpl->assign('dataLabels', $this->blueprintsService->getTranslatedDataLabels($this->template));
         if (isset($data['id'])) {
             $canvasItemId = (int) $data['id'];
             $comments = $this->commentsRepo->getComments($commentModule, $canvasItemId);
@@ -436,6 +442,10 @@ class EditCanvasItem
             $comments = [];
             $this->tpl->assign('canvasItem', $value);
         }
+        $this->tpl->assign('dataLabels', $this->blueprintsService->getTranslatedDataLabels(
+            $this->template,
+            is_array($value) ? (string) ($value['box'] ?? '') : ''
+        ));
         $this->tpl->assign('comments', $comments);
         $this->tpl->assign('milestones', $this->ticketService->getAllMilestones([
             'sprint' => '',

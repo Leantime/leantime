@@ -84,7 +84,8 @@ class GetAllProjectsTool extends Tool
             if ($includeProgressDetails) {
                 try {
                     $progress = $this->projectService->getProjectProgress($project['id']);
-                    $projectComments = $this->commentsService->getComments('project', $project['id'], 1);
+                    // Newest first, so [0] is the latest update.
+                    $projectComments = $this->commentsService->getComments('project', $project['id'], 0);
 
                     $result['progressPercent'] = isset($progress['percent']) ? round($progress['percent']).'%' : 'Not calculated';
                     $result['estimatedCompletion'] = isset($progress['estimatedCompletionDate']) ? strip_tags($progress['estimatedCompletionDate']) : 'Not set';
@@ -97,7 +98,7 @@ class GetAllProjectsTool extends Tool
                         $result['lastUpdate'] = [
                             'date' => $latestComment['date'],
                             'status' => $this->formatRagStatus($latestComment['status'] ?? ''),
-                            'message' => Str::sanitizeForLLM($latestComment['comment'] ?? ''),
+                            'message' => Str::sanitizeForLLM(strip_tags((string) ($latestComment['text'] ?? ''))),
                             'author' => $latestComment['firstname'].' '.$latestComment['lastname'],
                         ];
                     } else {

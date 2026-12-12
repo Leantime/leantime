@@ -20,6 +20,9 @@ class Tickets
 {
     use EventhelperCore;
 
+    /** Length of zp_tickethistory.changeValue (varchar(150)); longer values are cut to fit. */
+    public const HISTORY_VALUE_MAX_LENGTH = 150;
+
     public ?object $result = null;
 
     public ?object $tickets = null;
@@ -293,30 +296,6 @@ class Tickets
         }
 
         return [];
-    }
-
-    /**
-     * Union the status keys matching a semantic type ("done" / "not_done") across every
-     * project in scope. Keys are deduped so a cross-project board can filter correctly
-     * even when projects define different custom status label sets.
-     *
-     * @param  int[]  $projectIds
-     * @return int[]
-     */
-    private function collectStatusKeysByType(array $projectIds, string $filter): array
-    {
-        $statusKeys = [];
-
-        foreach ($projectIds as $projectId) {
-            foreach ($this->getStateLabels($projectId) as $key => $status) {
-                $isDone = ($status['statusType'] ?? '') === 'DONE';
-                if (($filter === 'done' && $isDone) || ($filter === 'not_done' && ! $isDone)) {
-                    $statusKeys[$key] = true;
-                }
-            }
-        }
-
-        return array_keys($statusKeys);
     }
 
     /**
@@ -643,21 +622,34 @@ class Tickets
     /**
      * getAllBySearchCriteria - get Tickets by search criteria array
      *
-     * @param  null  $limit
-     */
-    /**
-     * getAllBySearchCriteria - get Tickets by search criteria array
+     * The project-access scope (which projects' tickets the result may contain) is the session
+     * user/client. Search criteria can arrive from JSON-RPC, so a caller-supplied
+     * currentUser/currentClient in $searchCriteria never widens it.
      *
+     * $scopeUserId/$scopeClientId replace the session user/client for in-process callers that
+     * have already authenticated a user WITHOUT a session, e.g. the hash-authenticated iCal
+     * feed (#4018). Repositories are not reachable over JSON-RPC, so these can't be spoofed by
+     * a request; never pass request input to them.
+     *
+     * @param  array  $searchCriteria  Filters (currentProject, projects, users, status, type, ...)
      * @param  string  $sort  One of standard, kanbansort, duedate, priority, date, effort, title.
-     * @param  null  $limit
+     * @param  int|null  $limit  Maximum number of rows, null for all
+     * @param  bool  $includeCounts  Include comment/file/subtask counts
+     * @param  int|null  $offset  Rows to skip (only with a limit)
+     * @param  int|null  $scopeUserId  Access-scope user instead of the session user
+     * @param  int|null  $scopeClientId  Access-scope client instead of the session client
      */
-    public function getAllBySearchCriteria(array $searchCriteria, string $sort = 'standard', ?int $limit = null, $includeCounts = true, ?int $offset = null): bool|array
+    public function getAllBySearchCriteria(array $searchCriteria, string $sort = 'standard', ?int $limit = null, $includeCounts = true, ?int $offset = null, ?int $scopeUserId = null, ?int $scopeClientId = null): bool|array
     {
         $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
-        // The project-membership scope is ALWAYS the session user/client. Search criteria can
-        // arrive from JSON-RPC, so a caller-supplied currentUser/currentClient must never widen it.
         $userId = session('userdata.id') ?? '-1';
         $clientId = session('userdata.clientId') ?? '-1';
+
+        if ($scopeUserId !== null) {
+            $requestorId = $scopeUserId;
+            $userId = $scopeUserId;
+            $clientId = $scopeClientId ?? '-1';
+        }
 
         $query = $this->connection->table('zp_tickets')
             ->select([
@@ -856,16 +848,12 @@ class Tickets
         } elseif (isset($searchCriteria['status']) && $searchCriteria['status'] != '') {
             $statusArray = explode(',', $searchCriteria['status']);
 
+            // "not_done" / "done" go through each project's own labels, so they also work
+            // without a project scope (a person's to-dos across all their projects).
             if (array_search('not_done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'not_done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'NOT_DONE');
             } elseif (array_search('done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
                 $statuses = array_map('intval', explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
@@ -900,6 +888,21 @@ class Tickets
         if (isset($searchCriteria['priority']) && $searchCriteria['priority'] != '') {
             $priorities = array_map('strtolower', explode(',', $searchCriteria['priority']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.priority)'), $priorities);
+        }
+
+        if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
+            $tags = array_values(array_filter(
+                array_map('trim', explode(',', (string) $searchCriteria['tags'])),
+                static fn ($tag) => $tag !== ''
+            ));
+            if ($tags !== []) {
+                $findTagSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
+                $query->where(function ($q) use ($tags, $findTagSql) {
+                    foreach ($tags as $tag) {
+                        $q->orWhereRaw($findTagSql, [$tag]);
+                    }
+                });
+            }
         }
 
         if (isset($searchCriteria['term']) && $searchCriteria['term'] != '') {
@@ -1666,16 +1669,12 @@ class Tickets
         } elseif (isset($searchCriteria['status']) && $searchCriteria['status'] != '') {
             $statusArray = explode(',', $searchCriteria['status']);
 
+            // "not_done" / "done" go through each project's own labels, so they also work
+            // without a project scope (a person's to-dos across all their projects).
             if (array_search('not_done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'not_done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'NOT_DONE');
             } elseif (array_search('done', $statusArray) !== false) {
-                $statusList = $this->collectStatusKeysByType($scopedProjectIds, 'done');
-                if (! empty($statusList)) {
-                    $query->whereIn('zp_tickets.status', $statusList);
-                }
+                $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
                 $statuses = array_map('intval', explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
@@ -2315,6 +2314,8 @@ class Tickets
     /**
      * Records ticket field changes in the history table.
      * Uses a single batch insert instead of individual inserts per changed field.
+     * Values longer than the changeValue column (e.g. a description) are cut to fit:
+     * strict databases such as PostgreSQL reject an over-long value instead of truncating it.
      *
      * @param  int  $userId  The user making the change.
      * @param  int  $ticketId  The ticket being changed.
@@ -2375,7 +2376,7 @@ class Tickets
                     'userId' => $userId,
                     'ticketId' => $ticketId,
                     'changeType' => $enum,
-                    'changeValue' => $values[$dbTable],
+                    'changeValue' => $this->fitHistoryValue($values[$dbTable]),
                     'dateModified' => $now,
                 ];
             }
@@ -2388,12 +2389,30 @@ class Tickets
     }
 
     /**
+     * Cuts a history value to the length of the changeValue column, counting characters (not
+     * bytes) so a multibyte character is never split. Non-string values (ids, numbers) are short
+     * and pass through unchanged.
+     *
+     * @param  mixed  $value  The new value of a tracked field.
+     * @return mixed The value, at most HISTORY_VALUE_MAX_LENGTH characters when it is a string.
+     */
+    private function fitHistoryValue(mixed $value): mixed
+    {
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        return mb_substr($value, 0, self::HISTORY_VALUE_MAX_LENGTH);
+    }
+
+    /**
      * Status-change history events for a set of tickets within a date range.
      *
      * A general reporting primitive. Every time a ticket's status changes,
      * addTicketChange() writes a zp_tickethistory row (changeType 'status',
-     * changeValue = the new status id, dateModified = timestamp). This returns
-     * those rows for the given tickets over [fromDate, toDate], newest first.
+     * changeValue = the new status id, userId = who made the change,
+     * dateModified = UTC timestamp). This returns those rows for the given
+     * tickets over [fromDate, toDate], newest first.
      *
      * Deliberately status-config-agnostic: callers resolve changeValue against
      * their project's status labels to decide which changes count as "to DONE",
@@ -2402,9 +2421,9 @@ class Tickets
      * progress rollups.
      *
      * @param  int[]  $ticketIds
-     * @param  string  $fromDate  inclusive, 'Y-m-d'
-     * @param  string  $toDate  inclusive, 'Y-m-d'
-     * @return array<int, array{ticketId:int, changeValue:string, dateModified:string}>
+     * @param  string  $fromDate  inclusive, UTC: 'Y-m-d' (from the start of that day) or 'Y-m-d H:i:s'
+     * @param  string  $toDate  inclusive, UTC: 'Y-m-d' (to the end of that day) or 'Y-m-d H:i:s'
+     * @return array<int, array{ticketId:int, changeValue:string, userId:int, dateModified:string}>
      */
     public function getStatusChangeEvents(array $ticketIds, string $fromDate, string $toDate): array
     {
@@ -2412,11 +2431,15 @@ class Tickets
             return [];
         }
 
+        // A bare date covers the whole day; a full timestamp is used as given.
+        $from = strlen($fromDate) === 10 ? $fromDate.' 00:00:00' : $fromDate;
+        $to = strlen($toDate) === 10 ? $toDate.' 23:59:59' : $toDate;
+
         $rows = $this->connection->table('zp_tickethistory')
-            ->select('ticketId', 'changeValue', 'dateModified')
+            ->select('ticketId', 'changeValue', 'userId', 'dateModified')
             ->where('changeType', 'status')
             ->whereIn('ticketId', $ticketIds)
-            ->whereBetween('dateModified', [$fromDate.' 00:00:00', $toDate.' 23:59:59'])
+            ->whereBetween('dateModified', [$from, $to])
             ->orderBy('dateModified', 'desc')
             ->get();
 

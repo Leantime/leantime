@@ -41,7 +41,8 @@ class AddTaskTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds a new task quickly based on the provided parameters.';
+        return 'Adds a new task quickly based on the provided parameters.'.
+            ' The assignee (editorId) must be on the project team: pick one with getUsersAssignedToProject. Leave editorId out to assign the task to yourself.';
     }
 
     /**
@@ -56,11 +57,19 @@ class AddTaskTool extends Tool
                 ->description('Title of the task.')
                 ->required(),
             'description' => $schema->string()
-                ->description('Task description.'),
+                ->description('Task description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
+            'tags' => $schema->string()
+                ->description('Comma-separated tags, like "agent,urgent".'),
+            'collaborators' => $schema->array()->items($schema->integer())
+                ->description('User IDs of collaborators. Like the assignee, they must be on the project team (see getUsersAssignedToProject).'),
+            'priority' => $schema->integer()
+                ->description('Priority (1 is highest, 5 is lowest).'),
+            'storypoints' => $schema->number()
+                ->description('Effort in story points.'),
             'projectId' => $schema->integer()
                 ->description('Project ID.'),
             'editorId' => $schema->integer()
-                ->description('Assigned user ID.'),
+                ->description('Assigned user ID. Must be on the project team (see getUsersAssignedToProject).'),
             'userId' => $schema->integer()
                 ->description('Creator user ID.'),
             'dateToFinish' => $schema->string()
@@ -87,7 +96,11 @@ class AddTaskTool extends Tool
 
         $params = [
             'headline' => $arguments['headline'],
-            'description' => ($arguments['description'] ?? ''),
+            'description' => (string) ($arguments['description'] ?? ''),
+            'tags' => ($arguments['tags'] ?? ''),
+            'collaborators' => ($arguments['collaborators'] ?? []),
+            'priority' => ($arguments['priority'] ?? null),
+            'storypoints' => ($arguments['storypoints'] ?? null),
             'projectId' => ($arguments['projectId'] ?? null),
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),
@@ -104,7 +117,7 @@ class AddTaskTool extends Tool
             $params['origin'] = 'mcp';
             $result = $this->ticketsService->quickAddTicket($params);
         } catch (LeantimeExceptionInterface $e) {
-            return Response::error($e->getClientMessage());
+            return Response::error(ToolErrorMessage::for($e));
         }
 
         if (is_array($result)) {

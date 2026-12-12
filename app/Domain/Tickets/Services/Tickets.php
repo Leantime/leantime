@@ -40,6 +40,7 @@ use Leantime\Domain\Tickets\Events\TicketListFilter;
 use Leantime\Domain\Tickets\Events\TicketScheduled;
 use Leantime\Domain\Tickets\Events\TicketUpdated;
 use Leantime\Domain\Tickets\Events\TodoWidgetTasksFilter;
+use Leantime\Domain\Tickets\Exceptions\AssigneeCannotSeeProjectException;
 use Leantime\Domain\Tickets\Models\BoardSummary;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
@@ -47,6 +48,7 @@ use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
+use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
  * @api
@@ -472,6 +474,7 @@ class Tickets extends BaseService
      *                                      the ticket's last modification (creation date if never modified).
      *                                      - 'statusType': comma list of NEW, INPROGRESS, DONE, NOT_DONE,
      *                                      resolved against each ticket's own project status labels.
+     *                                      - 'tags': comma-separated whole tags, matching any tag case-insensitively.
      * @return array|false An array of tickets matching the search criteria, or false on failure.
      *
      * @throws ValidationException When modifiedAfter/modifiedBefore is not a date or statusType is unknown.
@@ -1920,11 +1923,24 @@ class Tickets extends BaseService
             throw new EntryNotFoundException("Can't find milestone");
         }
 
-        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId, 'currentSprint' => '']);
+        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId]);
+        $prepareSearchParams['sprint'] = '';
+
         $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
 
-        $statusLabels = $this->getStatusLabels($milestone->projectId);
+        return self::progressOf($tickets ?: [], $this->getStatusLabels($milestone->projectId));
+    }
 
+    /**
+     * Percent done (0-100) of a set of to-dos: each to-do weighs its effort (default 3) times a
+     * priority factor (priority 1 weighs 2, 5 weighs 1), and the done ones' share of the total is
+     * the progress. Milestone progress uses it.
+     *
+     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status.
+     * @param  array<int|string, array<string, mixed>>  $statusLabels  The project's status labels, with statusType.
+     */
+    public static function progressOf(iterable $tickets, array $statusLabels): float
+    {
         $defaultEffort = 3;
         $defaultPriority = 3; // low number high priority high priority 1-5 low priority
 
@@ -1939,7 +1955,6 @@ class Tickets extends BaseService
 
         $totalScore = 0;
         $doneScore = 0;
-        $inProgressScore = 0;
 
         foreach ($tickets as $ticket) {
             $effort = empty($ticket['storypoints']) ? $defaultEffort : $ticket['storypoints'];
@@ -1954,15 +1969,6 @@ class Tickets extends BaseService
                 && $statusLabels[$ticket['status']]['statusType'] == 'DONE'
             ) {
                 $doneScore += $ticketScore;
-
-                continue;
-            }
-
-            if (
-                isset($statusLabels[$ticket['status']])
-                && $statusLabels[$ticket['status']]['statusType'] == 'INPROGRESS'
-            ) {
-                $inProgressScore += $ticketScore;
             }
         }
 
@@ -1970,9 +1976,7 @@ class Tickets extends BaseService
             return (float) 0;
         }
 
-        $percentDone = $doneScore / $totalScore * 100;
-
-        return (float) $percentDone;
+        return (float) ($doneScore / $totalScore * 100);
     }
 
     public function getBulkMilestoneProgress(array $milestones)
@@ -2142,6 +2146,30 @@ class Tickets extends BaseService
     }
 
     /**
+     * Tags as stored: comma-separated, each trimmed, empty ones dropped.
+     *
+     * @param  mixed  $tags  A comma-separated string, or a list of tag strings.
+     *
+     * @throws ValidationException When $tags is neither, so a batch reports it instead of stopping.
+     */
+    private static function tagList(mixed $tags): string
+    {
+        if ($tags === null) {
+            return '';
+        }
+
+        if (is_string($tags)) {
+            $tags = explode(',', $tags);
+        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
+            $message = 'tags must be a comma-separated string or a list of strings.';
+
+            throw new ValidationException(['tags' => [$message]], $message);
+        }
+
+        return implode(',', array_values(array_filter(array_map('trim', $tags), fn ($tag) => $tag !== '')));
+    }
+
+    /**
      * Adds a new ticket quickly based on the provided parameters.
      *
      * @param  array  $params  An associative array of ticket details which may include:
@@ -2156,8 +2184,11 @@ class Tickets extends BaseService
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
      *                         - milestone (int)          : The ID of the associated milestone.
-     * @return array|bool Returns an array with ticket details if successful or false on failure.
-     *                    If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
+     *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
+     *                         - priority (int)           : The priority of the ticket.
+     *                         - storypoints (float)      : The effort of the ticket.
+     * @return array|bool|int Returns the ticket ID on success or false on failure.
+     *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
      * @api
      */
@@ -2176,23 +2207,26 @@ class Tickets extends BaseService
         $status = $this->resolveStatusInput($params['status'] ?? null, (int) $projectId, fallBackOnUnknownId: true)
             ?? $this->defaultNewStatus((int) $projectId);
 
+        $tags = self::tagList($params['tags'] ?? '');
+
         $values = [
             'headline' => $params['headline'],
             'type' => $params['type'] ?? 'task',
-            'description' => $params['description'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+            'description' => Str::textToHtml($params['description'] ?? ''),
             'projectId' => $projectId,
             'editorId' => $params['editorId'] ?? session('userdata.id'),
             'userId' => session('userdata.id') ?? $params['userId'] ?? null,
             'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
             'dateToFinish' => isset($params['dateToFinish']) ? strip_tags($params['dateToFinish']) : '',
             'status' => $status,
-            'storypoints' => isset($params['storypoints']) ? (int) $params['storypoints'] : '',
+            'storypoints' => isset($params['storypoints']) ? (float) $params['storypoints'] : '',
             'hourRemaining' => '',
             'planHours' => isset($params['planHours']) ? (int) $params['planHours'] : '',
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
-            'tags' => '',
+            'tags' => $tags,
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
             'milestoneid' => isset($params['milestone']) ? (int) $params['milestone'] : '',
@@ -2204,6 +2238,8 @@ class Tickets extends BaseService
         if ($values['headline'] == '') {
             return ['status' => 'error', 'message' => 'Headline Missing'];
         }
+
+        $values['collaborators'] = $this->assertAssigneesCanSeeProject((int) $projectId, $values['editorId'], $values['collaborators']) ?? [];
 
         $values = $this->prepareTicketDates($values);
 
@@ -2284,6 +2320,8 @@ class Tickets extends BaseService
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
         ];
+
+        $this->assertAssigneesCanSeeProject((int) $projectId, $values['editorId'], null);
 
         $values = $this->prepareTicketDates($values);
 
@@ -2380,6 +2418,8 @@ class Tickets extends BaseService
         $this->authorize(TicketsPermissions::CREATE, (int) $values['projectId']);
 
         $this->assertParentTicketIsVisible($values['dependingTicketId'], (int) $values['projectId']);
+
+        $values['collaborators'] = $this->assertAssigneesCanSeeProject((int) $values['projectId'], $values['editorId'], $values['collaborators']) ?? [];
 
         // New work defaults to the project's NEW status; label names and status types are
         // resolved, unknown strings are rejected instead of becoming 0 (= Done) (#3702).
@@ -2550,6 +2590,16 @@ class Tickets extends BaseService
             $this->assertParentTicketIsVisible($submittedValues['dependingTicketId'], (int) $values['projectId']);
         }
 
+        $collaborators = $this->assertAssigneesCanSeeProject(
+            (int) $values['projectId'],
+            $submittedValues['editorId'] ?? null,
+            array_key_exists('collaborators', $submittedValues) ? ($submittedValues['collaborators'] ?? []) : null,
+            $currentTicket,
+        );
+        if ($collaborators !== null) {
+            $values['collaborators'] = $collaborators;
+        }
+
         // On a move, links that belong to the old project (parent, milestone, sprint) are cleared
         // unless the caller set them; explicitly set milestone/sprint must belong to the target.
         foreach ($this->clearForeignProjectLinksOnMove($currentTicket, (int) $values['projectId'], $submittedValues) as $field => $clearedValue) {
@@ -2572,6 +2622,9 @@ class Tickets extends BaseService
             $submittedValues['status'] = $values['status'];
         }
 
+        // Read before prepareTicketDates() turns the date into a stored datetime.
+        $dueDateIsCalendarDate = self::isCalendarDateInput($values);
+
         $values = $this->prepareTicketDates($values);
 
         $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues, $currentTicket);
@@ -2580,7 +2633,18 @@ class Tickets extends BaseService
         if ($this->ticketRepository->updateTicket($values, $values['id']) === true) {
             $subject = sprintf($this->language->__('email_notifications.todo_update_subject'), $values['id'], strip_tags($values['headline']));
             $actual_link = BASE_URL.'/dashboard/home#/tickets/showTicket/'.$values['id'];
-            $message = sprintf($this->language->__('email_notifications.todo_update_message'), session('userdata.name'), strip_tags($values['headline']));
+            [$dueDateChanged, $newDueDate] = $this->dueDateChange($currentTicket, $values);
+            $updateLine = fn (bool $forPush): string => $this->ticketUpdateMessage(
+                (string) $values['headline'],
+                (int) $values['projectId'],
+                $currentTicket->status,
+                array_key_exists('status', $submittedValues) ? $values['status'] : null,
+                $dueDateChanged,
+                $newDueDate,
+                $dueDateIsCalendarDate,
+                forPush: $forPush,
+            );
+            $message = $updateLine(false);
 
             $notification = new NotificationModel;
             $notification->url = [
@@ -2594,13 +2658,16 @@ class Tickets extends BaseService
             $notification->subject = $subject;
             $notification->authorId = session('userdata.id') ?? -1;
             $notification->message = $message;
+            $notification->pushBody = $updateLine(true);
+
+            // Change events first, as patch() does: an assignment pushes "assigned to you", and
+            // the project notification below then skips the assignee's phone (Push::markAssigned).
+            $this->dispatchTicketChangeEvents((int) $values['id'], $currentTicket, $values);
 
             $this->projectService->notifyProjectUsers($notification);
 
             TicketUpdated::dispatch(ticketId: (int) $values['id'], legacyHook: __FUNCTION__);
             $this->dispatchSubtasksUpdatedForParents($currentTicket->dependingTicketId ?? 0, $values['dependingTicketId'] ?? 0);
-
-            $this->dispatchTicketChangeEvents((int) $values['id'], $currentTicket, $values);
 
             // Only a status change can stop the timer; an omitted status is the stored one (#3701).
             if (array_key_exists('status', $submittedValues)) {
@@ -2721,7 +2788,9 @@ class Tickets extends BaseService
 
     /**
      * A stored UTC datetime ('Y-m-d H:i:s') as a CarbonImmutable, or null for empty, zero
-     * ('0000-00-00 ...') or unparseable values.
+     * ('0000-00-00 ...'), the legacy no-date value ('1969-12-31 00:00:00') or unparseable values.
+     * The no-date values match {@see \Leantime\Core\Support\DateTimeHelper::isValidDateString()},
+     * which is what the to-do form uses to show an empty date.
      *
      * @param  mixed  $value  The stored value.
      */
@@ -2731,7 +2800,7 @@ class Tickets extends BaseService
             return CarbonImmutable::instance($value)->setTimezone('UTC');
         }
 
-        if (! is_string($value) || trim($value) === '' || str_starts_with($value, '0000-00-00')) {
+        if (! is_string($value) || trim($value) === '' || str_starts_with($value, '0000-00-00') || trim($value) === '1969-12-31 00:00:00') {
             return null;
         }
 
@@ -2885,6 +2954,115 @@ class Tickets extends BaseService
     private function normalizedDbDateTime(mixed $value): ?string
     {
         return $this->parseDbDateTimeOrNull($value)?->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Whether a write changed the due date, and the new one (normalised DB format, null when it
+     * was removed). Only a dateToFinish present in $written counts.
+     *
+     * @param  TicketModel  $ticketBefore  The ticket as read before the write.
+     * @param  array<string, mixed>  $written  The field => value pairs that were written (DB format).
+     * @return array{0: bool, 1: string|null} [changed, new due date]
+     */
+    private function dueDateChange(TicketModel $ticketBefore, array $written): array
+    {
+        if (! array_key_exists('dateToFinish', $written)) {
+            return [false, null];
+        }
+
+        $previous = $this->normalizedDbDateTime($ticketBefore->dateToFinish);
+        $new = $this->normalizedDbDateTime($written['dateToFinish']);
+
+        return [$previous !== $new, $new];
+    }
+
+    /**
+     * The notification line for a ticket write. Says what changed when it is something people
+     * act on: "Sam moved 'X' to Approved" for a status change, "Sam changed the due date of 'X'
+     * to <date>" for a due date. Anything else, or a status whose label can't be found, keeps
+     * the generic "Sam updated the To-Do: 'X'". A status change wins when both changed.
+     *
+     * A timed due date is shown in the author's timezone and date format: the line is built once
+     * for every recipient, so it can't follow each recipient's settings. A calendar date (a date
+     * without a time, like the mobile app sends) is stored as that day's midnight without timezone
+     * conversion, so it is shown as that same day, never shifted into the author's timezone.
+     *
+     * @param  string  $headline  The ticket headline.
+     * @param  int  $projectId  The ticket's project after the write (status ids are per project).
+     * @param  mixed  $previousStatus  The status before the write.
+     * @param  mixed  $newStatus  The status after the write, or null when the write didn't set one.
+     * @param  bool  $dueDateChanged  Whether the due date changed.
+     * @param  string|null  $newDueDate  The new due date (DB format, UTC), null when removed.
+     * @param  bool  $dueDateIsCalendarDate  Whether the due date was written as a calendar date (no time).
+     */
+    private function ticketUpdateMessage(string $headline, int $projectId, mixed $previousStatus = null, mixed $newStatus = null, bool $dueDateChanged = false, ?string $newDueDate = null, bool $dueDateIsCalendarDate = false, bool $forPush = false): string
+    {
+        // The push line names the task in its title, so its wording says "this" instead.
+        $key = static fn (string $email, string $push): string => $forPush ? 'notification.'.$push : 'email_notifications.'.$email;
+        $actor = (string) session('userdata.name');
+        $headline = strip_tags($headline);
+
+        if ($newStatus !== null && $newStatus !== '' && (string) $newStatus !== (string) $previousStatus) {
+            $label = $this->statusLabelName($projectId, $newStatus);
+            if ($label !== null) {
+                return sprintf($this->language->__($key('todo_status_message', 'push_task_status')), $actor, $headline, $label);
+            }
+        }
+
+        if ($dueDateChanged) {
+            if ($newDueDate === null) {
+                return sprintf($this->language->__($key('todo_due_date_removed_message', 'push_task_due_date_removed')), $actor, $headline);
+            }
+
+            try {
+                $day = $dueDateIsCalendarDate
+                    // The same calendar day, placed in the author's timezone so formatting doesn't shift it.
+                    ? CarbonImmutable::createFromFormat('!Y-m-d', substr($newDueDate, 0, 10), dtHelper()->userNow()->getTimezone())
+                    // A timed due date, stored in UTC; the macros show it in the author's timezone.
+                    : dtHelper()->parseDbDateTime($newDueDate);
+                // The push and the digest say the day the way people do ("Fri, Nov 28"); the
+                // email keeps the date format the author chose.
+                $dueDate = $forPush ? $day->formatFriendlyDateForUser() : $day->formatDateForUser();
+            } catch (\Throwable) {
+                $dueDate = '';
+            }
+
+            if ($dueDate !== '') {
+                return sprintf($this->language->__($key('todo_due_date_message', 'push_task_due_date')), $actor, $headline, $dueDate);
+            }
+        }
+
+        return sprintf($this->language->__($key('todo_update_message', 'push_task_updated')), $actor, $headline);
+    }
+
+    /**
+     * The display name of a project's status, or null when the project has no such status.
+     * A name that is a language key (the protected Archived status is re-added to saved custom
+     * labels as 'status.archived') is translated; a custom name stays as it is.
+     *
+     * @param  int  $projectId  The project the status belongs to.
+     * @param  mixed  $status  The status id.
+     */
+    private function statusLabelName(int $projectId, mixed $status): ?string
+    {
+        if (! is_numeric($status)) {
+            return null;
+        }
+
+        try {
+            $labels = $this->ticketRepository->getStateLabels($projectId);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $name = $labels[(int) $status]['name'] ?? null;
+        if (! is_string($name) || trim($name) === '') {
+            return null;
+        }
+
+        $name = trim(strip_tags($this->language->__($name, $name)));
+
+        return $name !== '' ? $name : null;
     }
 
     /**
@@ -3282,6 +3460,131 @@ class Tickets extends BaseService
     }
 
     /**
+     * Refuses an assignee or collaborator who can't see the task's project.
+     *
+     * Someone outside the project team can't open a task assigned to them, and is never told
+     * about it. Only people this write ADDS are checked: an unchanged assignee and collaborators
+     * already on the task stay, so older tasks that predate this check still save. Unassigning
+     * (0, '0', '' or null) is always allowed. Anything that isn't a whole, non-negative user id
+     * (true, 2.5, -3, 'abc') is refused rather than cast, because the repository writes the value
+     * as sent.
+     *
+     * @param  int  $projectId  The project the task is in after the write.
+     * @param  mixed  $assignee  The editorId being written; null when the write doesn't set it.
+     * @param  mixed  $collaborators  The collaborator ids being written; null when the write doesn't set them.
+     * @param  TicketModel|null  $currentTicket  The task before the write; null on create.
+     * @return array<int, int>|null The collaborator ids to write (a comma list becomes an array), or
+     *                              null when the write doesn't set collaborators.
+     *
+     * @throws AssigneeCannotSeeProjectException When a new assignee or collaborator can't see the project.
+     * @throws ValidationException When a user id is malformed or doesn't exist.
+     */
+    private function assertAssigneesCanSeeProject(int $projectId, mixed $assignee, mixed $collaborators, ?TicketModel $currentTicket = null): ?array
+    {
+        $assigneeId = $this->userIdOrFail('editorId', $assignee);
+        $assigneeWasChecked = false;
+        if ($assigneeId > 0 && $assigneeId !== (int) ($currentTicket->editorId ?? 0)) {
+            $this->assertUserCanSeeProject('editorId', $assigneeId, $projectId);
+            $assigneeWasChecked = true;
+        }
+
+        if ($collaborators === null) {
+            return null;
+        }
+
+        $collaboratorIds = match (true) {
+            is_array($collaborators) => $collaborators,
+            is_string($collaborators) => array_map('trim', explode(',', $collaborators)),
+            default => [$collaborators],
+        };
+        $currentCollaborators = array_map('intval', $currentTicket->collaborators ?? []);
+
+        $userIds = array_values(array_unique(array_filter(
+            array_map(fn ($userId) => $this->userIdOrFail('collaborators', $userId), $collaboratorIds),
+            fn (int $userId) => $userId > 0,
+        )));
+        foreach ($userIds as $userId) {
+            if (in_array($userId, $currentCollaborators, true)) {
+                continue;
+            }
+
+            // An unchanged assignee wasn't checked above (it may predate this check), so adding
+            // them as a collaborator is a new relationship and is checked like anyone else.
+            if ($assigneeWasChecked && $userId === $assigneeId) {
+                continue;
+            }
+
+            $this->assertUserCanSeeProject('collaborators', $userId, $projectId);
+        }
+
+        return $userIds;
+    }
+
+    /**
+     * A user id as written to a task: a non-negative whole number or digit string; null, '' and
+     * 0 mean nobody. Everything else is refused. The assignee is stored as sent, so a digit
+     * string with a leading zero ('02') is refused too: the id checked must be the id stored.
+     *
+     * @param  string  $field  'editorId' or 'collaborators', for the error.
+     *
+     * @throws ValidationException
+     */
+    private function userIdOrFail(string $field, mixed $value): int
+    {
+        if ($value === null || $value === '') {
+            return 0;
+        }
+
+        if (is_int($value) && $value >= 0) {
+            return $value;
+        }
+
+        if (is_string($value) && ctype_digit($value) && ($value === '0' || $value[0] !== '0')) {
+            return (int) $value;
+        }
+
+        $shown = is_string($value) ? $value : (is_scalar($value) ? json_encode($value) : gettype($value));
+        $message = sprintf($this->language->__('notifications.ticket_user_id_invalid'), $shown);
+
+        throw new ValidationException([$field => [$message]], $message);
+    }
+
+    /**
+     * @param  string  $field  'editorId' or 'collaborators', for the error and its wording.
+     *
+     * @throws AssigneeCannotSeeProjectException
+     * @throws ValidationException
+     */
+    private function assertUserCanSeeProject(string $field, int $userId, int $projectId): void
+    {
+        if ($this->projectService->isUserAssignedToProject($userId, $projectId)) {
+            return;
+        }
+
+        $user = app()->make(UserRepository::class)->getUser($userId);
+        if (! is_array($user)) {
+            $message = sprintf($this->language->__('notifications.ticket_user_not_found'), $userId);
+
+            throw new ValidationException([$field => [$message]], $message);
+        }
+
+        $userName = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? '')) ?: (string) ($user['username'] ?? "User {$userId}");
+        $project = $this->projectService->getProject($projectId);
+        $projectName = is_array($project) && ($project['name'] ?? '') !== '' ? (string) $project['name'] : "#{$projectId}";
+
+        $key = $field === 'editorId' ? 'notifications.assignee_not_on_project_team' : 'notifications.collaborator_not_on_project_team';
+
+        throw new AssigneeCannotSeeProjectException(
+            field: $field,
+            userId: $userId,
+            userName: $userName,
+            projectId: $projectId,
+            projectName: $projectName,
+            message: sprintf($this->language->__($key), $userName, $projectName),
+        );
+    }
+
+    /**
      * Partial-update semantics for full-row ticket writes (#3701).
      *
      * updateTicket() and the upsertSubtask() update branch rebuild the whole zp_tickets row, so a
@@ -3427,7 +3730,8 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::VIEW)]
     public function getMyClosedTicketsForDate(?int $userId = null, ?string $date = null): array
     {
-        $date = $date ?: dtHelper()->userNow()->format('Y-m-d');
+        // Only an omitted date means today; a supplied one is validated by the range form.
+        $date ??= dtHelper()->userNow()->format('Y-m-d');
 
         return $this->getMyClosedTicketsForRange($userId, $date, $date);
     }
@@ -3447,13 +3751,23 @@ class Tickets extends BaseService
      * ticket completed more than once in the range is included once, keyed to
      * its latest completion (events are newest-first).
      *
-     * Bounds: an omitted $from or $to defaults to today; the range is then
+     * "The user's" tasks: a task assigned to the user counts whoever closed it; a task the user
+     * only collaborates on counts only when the user closed it. Without this, every collaborator
+     * task a teammate finished showed up in the user's own "done" count.
+     *
+     * Dates are days in the user's timezone; they are converted to the UTC span they cover
+     * before matching history timestamps.
+     *
+     * Bounds: an omitted (null) $from or $to defaults to today; any supplied value,
+     * including an empty string, must be a real date. The range is then
      * normalized so the earlier date is the lower bound (a reversed range is
      * swapped rather than returning nothing). So passing only one bound yields
      * the span between that date and today, in date order.
      *
      * Without projects.viewAll a caller may only read their OWN closures: a caller-supplied $userId
      * for someone else is forced back to the session user (IDOR guard).
+     *
+     * @throws ValidationException When $from or $to is not a real 'Y-m-d' date.
      */
     #[RequiresPermission(TicketsPermissions::VIEW)]
     public function getMyClosedTicketsForRange(?int $userId = null, ?string $from = null, ?string $to = null): array
@@ -3470,12 +3784,14 @@ class Tickets extends BaseService
 
         // Resolve "today" once (in the USER's calendar, not the server's) so a run
         // across midnight can't disagree on bounds.
-        $today = dtHelper()->userNow()->format('Y-m-d');
-        $from = $from ?: $today;
-        $to = $to ?: $today;
+        $userNow = dtHelper()->userNow();
+        $today = $userNow->format('Y-m-d');
+        // Only an omitted bound means today. A supplied one, even "" or "0", must be a real date.
+        $fromDay = $this->parseUserDay($from ?? $today, 'from', $userNow->getTimezone());
+        $toDay = $this->parseUserDay($to ?? $today, 'to', $userNow->getTimezone());
         // Tolerate a reversed range rather than returning nothing.
-        if ($from > $to) {
-            [$from, $to] = [$to, $from];
+        if ($fromDay > $toDay) {
+            [$fromDay, $toDay] = [$toDay, $fromDay];
         }
 
         // Candidates: the user's currently-DONE tickets (statusType resolved).
@@ -3489,13 +3805,28 @@ class Tickets extends BaseService
             $byId[$ticket['id']] = $ticket;
         }
 
-        $events = $this->ticketRepository->getStatusChangeEvents(array_keys($byId), $from, $to);
+        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
+        // Query the UTC span those days cover, so work finished in the user's evening isn't
+        // counted on the next day (or the previous one, east of UTC).
+        $events = $this->ticketRepository->getStatusChangeEvents(
+            array_keys($byId),
+            $fromDay->startOfDay()->utc()->format('Y-m-d H:i:s'),
+            $toDay->endOfDay()->utc()->format('Y-m-d H:i:s')
+        );
 
         $closed = [];
         foreach ($events as $event) {
             $ticketId = (int) $event['ticketId'];
             $ticket = $byId[$ticketId] ?? null;
             if ($ticket === null || isset($closed[$ticketId])) {
+                continue;
+            }
+
+            // Candidates include tasks the user only collaborates on. Those count when the user
+            // closed them; a task assigned to the user counts whoever closed it.
+            $closedByUser = (int) $event['userId'] === $userId;
+            $assignedToUser = (int) ($ticket['editorId'] ?? 0) === $userId;
+            if (! $closedByUser && ! $assignedToUser) {
                 continue;
             }
 
@@ -3509,6 +3840,28 @@ class Tickets extends BaseService
         }
 
         return array_values($closed);
+    }
+
+    /**
+     * Parses a 'Y-m-d' day in the user's timezone. Rejects anything that isn't a real calendar
+     * day: createFromFormat would otherwise roll 2026-02-31 over into March.
+     *
+     * @throws ValidationException When $day is not a real 'Y-m-d' date.
+     */
+    private function parseUserDay(string $day, string $field, \DateTimeZone $timezone): CarbonImmutable
+    {
+        try {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $day, $timezone);
+        } catch (\Throwable) {
+            $parsed = false;
+        }
+        if ($parsed === false || $parsed === null || $parsed->format('Y-m-d') !== $day) {
+            $message = "{$field} must be a date in Y-m-d format (e.g. 2026-07-27).";
+
+            throw new ValidationException([$field => [$message]], $message);
+        }
+
+        return $parsed;
     }
 
     /**
@@ -3856,6 +4209,12 @@ class Tickets extends BaseService
         // here on, so every check below sees the fields exactly as they will be written.
         $params = $this->canonicalPatchFields($params);
 
+        // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+        // After canonicalPatchFields(), so "Description" or "DESCRIPTION" is converted too.
+        if (isset($params['description']) && is_string($params['description'])) {
+            $params['description'] = Str::textToHtml($params['description']);
+        }
+
         $ticket = $this->getTicket($id);
 
         if (! $ticket) {
@@ -3879,6 +4238,16 @@ class Tickets extends BaseService
         // A newly set parent must be a ticket the caller can see, like on create (#3702).
         if (array_key_exists('dependingTicketId', $params) && (int) $params['dependingTicketId'] !== (int) $ticket->dependingTicketId) {
             $this->assertParentTicketIsVisible($params['dependingTicketId'], (int) ($params['projectId'] ?? $ticket->projectId));
+        }
+
+        $collaborators = $this->assertAssigneesCanSeeProject(
+            (int) ($params['projectId'] ?? $ticket->projectId),
+            $params['editorId'] ?? null,
+            array_key_exists('collaborators', $params) ? ($params['collaborators'] ?? []) : null,
+            $ticket,
+        );
+        if ($collaborators !== null) {
+            $params['collaborators'] = $collaborators;
         }
 
         // On a move, links that belong to the old project (parent, milestone, sprint) are cleared
@@ -3915,6 +4284,9 @@ class Tickets extends BaseService
             unset($params['collaborators']);
         }
 
+        // Read before prepareTicketDates() turns the date into a stored datetime.
+        $dueDateIsCalendarDate = self::isCalendarDateInput($params);
+
         $params = $this->prepareTicketDates($params);
 
         $return = $this->ticketRepository->patchTicket($id, $params);
@@ -3933,8 +4305,11 @@ class Tickets extends BaseService
             $this->dispatchTicketChangeEvents((int) $id, $ticketBefore, $params);
         }
 
+        $statusSet = isset($params['status']);
+        [$dueDateChanged, $newDueDate] = $return ? $this->dueDateChange($ticketBefore, $params) : [false, null];
+
         // Todo: create events and move notification logic to notification module
-        if (isset($params['status'])) {
+        if ($statusSet) {
             $this->dispatchTicketCompletedOnTransition(
                 (int) $id,
                 $previousStatus,
@@ -3943,17 +4318,34 @@ class Tickets extends BaseService
                 (int) ($params['projectId'] ?? $previousProjectId),
                 $ticketBefore
             );
+        }
 
+        // A status write notifies as before; a due-date change now does too (it used to reach nobody).
+        if ($statusSet || $dueDateChanged) {
             $ticket = $this->getTicket($id);
             if (! $ticket) {
                 return true;
             }
 
-            $this->stopTimerWhenTicketIsDone((int) $id, $params['status'], (int) $ticket->projectId);
+            if ($statusSet) {
+                $this->stopTimerWhenTicketIsDone((int) $id, $params['status'], (int) $ticket->projectId);
+            }
+
+            $statusChanged = $statusSet && (string) $params['status'] !== (string) $previousStatus;
 
             $subject = sprintf($this->language->__('email_notifications.todo_update_subject'), $id, strip_tags($ticket->headline));
             $actual_link = BASE_URL.'/dashboard/home#/tickets/showTicket/'.$id;
-            $message = sprintf($this->language->__('email_notifications.todo_update_message'), session('userdata.name'), strip_tags($ticket->headline));
+            $updateLine = fn (bool $forPush): string => $this->ticketUpdateMessage(
+                (string) $ticket->headline,
+                (int) $ticket->projectId,
+                $previousStatus,
+                $statusSet ? $params['status'] : null,
+                $dueDateChanged,
+                $newDueDate,
+                $dueDateIsCalendarDate,
+                forPush: $forPush,
+            );
+            $message = $updateLine(false);
 
             $notification = app()->make(NotificationModel::class);
             $notification->url = [
@@ -3962,11 +4354,12 @@ class Tickets extends BaseService
             ];
             $notification->entity = $ticket;
             $notification->module = 'tickets';
-            $notification->action = 'status_changed';
+            $notification->action = $statusChanged || ! $dueDateChanged ? 'status_changed' : 'due_date_changed';
             $notification->projectId = $ticket->projectId ?? session('currentProject') ?? -1;
             $notification->subject = $subject;
             $notification->authorId = session('userdata.id');
             $notification->message = $message;
+            $notification->pushBody = $updateLine(true);
 
             $this->projectService->notifyProjectUsers($notification);
         }
@@ -4052,6 +4445,8 @@ class Tickets extends BaseService
         // posts projectId via a <select>. Fall back to the milestone's current
         // project when callers (e.g. inline kanban edits) don't supply one.
         $targetProjectId = (int) ($params['projectId'] ?? $currentProjectId);
+
+        $this->assertAssigneesCanSeeProject($targetProjectId, $params['editorId'] ?? null, null, $existingMilestone);
 
         if ($targetProjectId !== $currentProjectId) {
             // The projectId is caller-supplied: require tickets.edit in the target
@@ -4207,7 +4602,9 @@ class Tickets extends BaseService
         $notification->entity = $values;
         $notification->module = 'comments';
         $notification->action = 'commented';
-        $notification->projectId = session('currentProject');
+        // The milestone's own project, not the session's: it can be opened from another project.
+        $milestoneProjectId = is_object($milestone) ? (int) ($milestone->projectId ?? 0) : 0;
+        $notification->projectId = $milestoneProjectId > 0 ? $milestoneProjectId : session('currentProject');
         $notification->subject = $subject;
         $notification->authorId = session('userdata.id');
         $notification->message = $message;
@@ -4423,7 +4820,12 @@ class Tickets extends BaseService
             }
         }
 
-        $result = $this->quickAddTicket($formParams);
+        try {
+            $result = $this->quickAddTicket($formParams);
+        } catch (ValidationException $e) {
+            // e.g. adding to the swimlane of someone who has since left the project team
+            $result = ['status' => 'error', 'message' => $e->getClientMessage()];
+        }
 
         if (is_array($result) && isset($result['status']) && $result['status'] === 'error') {
             session()->flash('quickadd_reopen', [
@@ -4926,7 +5328,15 @@ class Tickets extends BaseService
             if ($ticket) {
                 $subject = sprintf($this->language->__('email_notifications.todo_update_subject'), $id, strip_tags($ticket->headline));
                 $actual_link = BASE_URL.'/dashboard/home#/tickets/showTicket/'.$id;
-                $message = sprintf($this->language->__('email_notifications.todo_update_message'), session('userdata.name'), strip_tags($ticket->headline));
+                // Only a card whose column changed says where it went; a re-sort keeps the generic line.
+                $updateLine = fn (bool $forPush): string => $this->ticketUpdateMessage(
+                    (string) $ticket->headline,
+                    (int) $ticket->projectId,
+                    $previousStatusByTicket[(int) $id] ?? null,
+                    $newStatusByTicket[(int) $id] ?? null,
+                    forPush: $forPush,
+                );
+                $message = $updateLine(false);
 
                 $notification = app()->make(NotificationModel::class);
                 $notification->url = [
@@ -4940,6 +5350,7 @@ class Tickets extends BaseService
                 $notification->subject = $subject;
                 $notification->authorId = session('userdata.id') ?? -1;
                 $notification->message = $message;
+                $notification->pushBody = $updateLine(true);
 
                 $this->projectService->notifyProjectUsers($notification);
             }
@@ -6325,6 +6736,21 @@ class Tickets extends BaseService
      * @param  array  $values  The values of the ticket fields.
      * @return array The values of the ticket fields after preparing the dates.
      */
+    /**
+     * Whether the values carry the due date as a calendar date: 'YYYY-MM-DD' with no time
+     * (what the mobile app sends). {@see prepareTicketDates()} stores such a date as midnight
+     * without timezone conversion.
+     *
+     * @param  array<string, mixed>  $values  The submitted ticket values, before prepareTicketDates().
+     */
+    private static function isCalendarDateInput(array $values): bool
+    {
+        return isset($values['dateToFinish'])
+            && is_string($values['dateToFinish'])
+            && empty($values['timeToFinish'])
+            && preg_match('/^\d{4}-\d{2}-\d{2}$/', $values['dateToFinish']) === 1;
+    }
+
     public function prepareTicketDates(&$values)
     {
         // Prepare dates for db
@@ -6333,11 +6759,7 @@ class Tickets extends BaseService
             try {
                 if ($values['dateToFinish'] instanceof CarbonImmutable) {
                     $values['dateToFinish'] = $values['dateToFinish']->formatDateTimeForDb();
-                } elseif (
-                    is_string($values['dateToFinish'])
-                    && empty($values['timeToFinish'])
-                    && preg_match('/^\d{4}-\d{2}-\d{2}$/', $values['dateToFinish'])
-                ) {
+                } elseif (self::isCalendarDateInput($values)) {
                     // Calendar-date input (e.g. "2026-05-21" from mobile) — store as
                     // midnight without any timezone conversion.
                     //

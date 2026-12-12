@@ -31,6 +31,7 @@ use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\Messengers;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Notifications\Services\PushPreferences;
+use Leantime\Domain\Notifications\Services\PushText;
 use Leantime\Domain\Notifications\Services\Webhooks;
 use Leantime\Domain\Projects\Events\ProjectArchived;
 use Leantime\Domain\Projects\Events\ProjectCreated;
@@ -361,6 +362,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         /** @var Notification $notification */
         $notification = EventCore::dispatch_filter('notificationFilter', $notification);
 
+        $this->addStoredPeople($notification);
+
         // The link goes out by email, messenger and push: point it at the trusted app URL
         // rather than the host of the request that triggered the notification.
         if (is_array($notification->url) && isset($notification->url['url']) && is_string($notification->url['url'])) {
@@ -422,17 +425,35 @@ class Projects extends BaseService implements ChecksProjectAccess
         $users = $this->addBypassRecipients($users, $mentionedUserIds, $notification->authorId);
         $users = $this->addBypassRecipients($users, $collaboratorIds, $notification->authorId);
 
-        // Push: the same two layers and bypasses, then the user's own push switch, which is final.
+        // Push: the same two layers, then only the people the notification involves (see
+        // filterPushToInvolved), then the bypasses, then the user's own push switch, which is final.
         $pushRecipients = $this->filterUsersByProjectRelevance($pushCandidates, $notification, $preloadedSettings);
         $pushRecipients = $this->filterUsersByEventType($pushRecipients, $notification->module, $preloadedSettings);
-        $pushRecipients = $this->addBypassRecipients($pushRecipients, $mentionedUserIds, $notification->authorId);
-        $pushRecipients = $this->addBypassRecipients($pushRecipients, $collaboratorIds, $notification->authorId);
+        $pushRecipients = $this->filterPushToInvolved($pushRecipients, $notification);
+        // A push carries the text and link to a phone straight away, so its bypasses reach only
+        // people who can still see the project: a mention left in an item, or a collaborator
+        // kept on a task, must not reach someone removed from it. (Webhooks check the same at
+        // posting time; email keeps its own policy.)
+        $pushBypass = $this->withProjectAccess(array_merge($mentionedUserIds, $collaboratorIds), (int) $notification->projectId);
+        $pushRecipients = $this->addBypassRecipients($pushRecipients, $pushBypass, $notification->authorId);
         $pushRecipients = PushPreferences::filter($pushRecipients, $preloadedSettings);
 
         $emailMessage = $notification->message;
+        $emailUrl = null;
         if ($notification->url !== false) {
             $emailUrl = Mailer::notificationEmailUrl((string) $notification->url['url'], (string) $notification->module);
             $emailMessage .= " <a href='".$emailUrl."'>".$notification->url['text'].'</a>';
+        }
+
+        // The digest's wording, the push's in parts: the digest shows changes to one item together.
+        // Never in the way of the email itself: without it the digest shows subject and message.
+        try {
+            $emailSummary = app()->make(PushText::class)->forEmail($notification);
+        } catch (\Throwable) {
+            $emailSummary = null;
+        }
+        if ($emailSummary !== null && $emailUrl !== null) {
+            $emailSummary['url'] = $emailUrl;
         }
 
         // The entity the notification is about, in the inbox's terms, so the digest can tell an
@@ -538,7 +559,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         // the inbox to tell an already-read email from a new one, so a queued row must never be
         // visible before the unread inbox row of the same event. (The listener runs in-process.)
         $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId);
+        $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId, $emailSummary);
 
         // Personal webhooks go last, filtered like email (relevance, category, mentions,
         // collaborators) but from their own candidates: see personalWebhookCandidates(). This
@@ -643,6 +664,73 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * Names the people the notification's item belongs to, as stored, in involvedUserIds.
+     *
+     * Producers build the entity from what they have: a form's fields (no creator), the
+     * editor as a board item's "author", or a comment instead of the item it's on. So
+     * "My work" and push read the item itself: a task or milestone's creator and assignee,
+     * a board item's author and goal assignee. The item is the entity for a task, milestone
+     * or board notification, and the comment's host (module + moduleId) for a comment.
+     */
+    private function addStoredPeople(Notification $notification): void
+    {
+        $entity = is_object($notification->entity) ? (array) $notification->entity : $notification->entity;
+        if (! is_array($entity)) {
+            return;
+        }
+
+        $module = (string) $notification->module;
+        $people = [];
+        if ($module === 'tickets') {
+            $people = $this->projectRepository->getTicketPeopleIds((int) ($entity['id'] ?? 0));
+        } elseif ($module === 'ideas' || str_ends_with($module, 'canvas')) {
+            // A board's own comment notifications point at their item with moduleId.
+            $itemId = $notification->action === 'commented'
+                ? (int) ($entity['moduleId'] ?? 0)
+                : (int) ($entity['itemId'] ?? $entity['id'] ?? 0);
+            $people = $this->projectRepository->getBoardItemPeopleIds($itemId);
+        } elseif ($module === 'comments') {
+            $host = (string) ($entity['module'] ?? '');
+            $hostId = (int) ($entity['moduleId'] ?? 0);
+            if ($host === 'ticket' || $host === 'milestone') {
+                $people = $this->projectRepository->getTicketPeopleIds($hostId);
+            } elseif ($host === 'idea' || $host === 'article' || str_ends_with($host, 'canvasitem')) {
+                $people = $this->projectRepository->getBoardItemPeopleIds($hostId);
+            }
+        }
+
+        $known = array_map('intval', $notification->involvedUserIds);
+        foreach ($people as $userId) {
+            if (! in_array($userId, $known, true)) {
+                $notification->involvedUserIds[] = $userId;
+                $known[] = $userId;
+            }
+        }
+    }
+
+    /**
+     * Push only reaches people the notification involves: the assignee, creator and
+     * collaborators of the item, the people a comment names (involvedUserIds) and a board
+     * item's author. "All activity" on a project still means every update in the inbox and
+     * the email digest; on the phone it means the things that are about you, so a busy
+     * project doesn't fill the notification list. Mentions and collaborators are added back
+     * as bypasses after this, as on every channel.
+     *
+     * A later "follow this project" would add its followers here.
+     *
+     * @param  array<int>  $userIds  Push candidates left after the relevance and category layers.
+     * @param  Notification  $notification  The notification being dispatched.
+     * @return array<int> The candidates the notification involves.
+     */
+    private function filterPushToInvolved(array $userIds, Notification $notification): array
+    {
+        return array_values(array_filter(
+            $userIds,
+            fn (int $userId) => $this->isUserInvolvedInNotification($userId, $notification)
+        ));
+    }
+
+    /**
      * Checks whether a user is directly involved in the entity being notified about.
      *
      * A user is considered "involved" if they are the assignee (editorId),
@@ -654,6 +742,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function isUserInvolvedInNotification(int $userId, Notification $notification): bool
     {
+        // People the notification names apart from its entity (e.g. a ticket comment's ticket people).
+        if (in_array($userId, array_map('intval', $notification->involvedUserIds), true)) {
+            return true;
+        }
+
         $entity = $notification->entity;
 
         if (is_array($entity)) {
@@ -667,8 +760,11 @@ class Projects extends BaseService implements ChecksProjectAccess
             if (isset($entity['userId']) && (int) $entity['userId'] === $userId) {
                 return true;
             }
-            // Canvas items: author field
+            // Canvas items: author field; goals also have an assignee
             if (isset($entity['author']) && (int) $entity['author'] === $userId) {
+                return true;
+            }
+            if (isset($entity['assignedTo']) && (int) $entity['assignedTo'] === $userId) {
                 return true;
             }
         } elseif (is_object($entity)) {
@@ -682,6 +778,9 @@ class Projects extends BaseService implements ChecksProjectAccess
                 return true;
             }
             if (isset($entity->author) && (int) $entity->author === $userId) {
+                return true;
+            }
+            if (isset($entity->assignedTo) && (int) $entity->assignedTo === $userId) {
                 return true;
             }
         }
@@ -756,28 +855,19 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function extractMentionedUserIds(Notification $notification): array
     {
-        $mentionFields = [
-            'comments' => ['text'],
-            'projects' => ['details'],
-            'tickets' => ['description'],
-            'canvas' => ['description', 'data', 'conclusion', 'assumptions'],
-        ];
+        $fields = self::mentionFields((string) $notification->module);
 
         $contentToCheck = '';
         if (isset($notification->entity) && is_array($notification->entity)) {
-            if (isset($mentionFields[$notification->module])) {
-                foreach ($mentionFields[$notification->module] as $field) {
-                    if (isset($notification->entity[$field])) {
-                        $contentToCheck .= $notification->entity[$field];
-                    }
+            foreach ($fields as $field) {
+                if (isset($notification->entity[$field])) {
+                    $contentToCheck .= $notification->entity[$field];
                 }
             }
         } elseif (isset($notification->entity) && is_object($notification->entity)) {
-            if (isset($mentionFields[$notification->module])) {
-                foreach ($mentionFields[$notification->module] as $field) {
-                    if (isset($notification->entity->$field)) {
-                        $contentToCheck .= $notification->entity->$field;
-                    }
+            foreach ($fields as $field) {
+                if (isset($notification->entity->$field)) {
+                    $contentToCheck .= $notification->entity->$field;
                 }
             }
         }
@@ -799,6 +889,26 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         return array_unique($userIds);
+    }
+
+    /**
+     * The entity fields a module's mentions can sit in. Boards notify under their own module
+     * (leancanvas, goalcanvas, …) and ideas under 'ideas'; for both the entity is the item, or
+     * on a board's own comment notification the comment, so its text is read too.
+     *
+     * @return array<string>
+     */
+    private static function mentionFields(string $module): array
+    {
+        if ($module === 'ideas' || str_ends_with($module, 'canvas')) {
+            return ['description', 'data', 'conclusion', 'assumptions', 'text'];
+        }
+
+        return [
+            'comments' => ['text'],
+            'projects' => ['details'],
+            'tickets' => ['description'],
+        ][$module] ?? [];
     }
 
     /**
@@ -856,6 +966,33 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         return array_values(array_unique($candidates));
+    }
+
+    /**
+     * The users who may receive this project's pushes right now: an existing, active account
+     * with access to the project (assigned, or through the project's or role's visibility).
+     * The same test personal webhooks apply before posting.
+     *
+     * @param  array<int, int>  $userIds  Candidate user ids.
+     * @param  int  $projectId  The notification's project.
+     * @return array<int, int>
+     */
+    private function withProjectAccess(array $userIds, int $projectId): array
+    {
+        // Roles that see every project pass isUserAssignedToProject() for any id, so the
+        // project itself has to exist.
+        if ($userIds === [] || $projectId <= 0 || $this->projectRepository->getProject($projectId) === false) {
+            return [];
+        }
+
+        return array_values(array_filter(array_unique(array_map('intval', $userIds)), function (int $userId) use ($projectId): bool {
+            $user = $this->userRepo->getUser($userId);
+            if ($user === false || strtolower((string) ($user['status'] ?? '')) !== 'a') {
+                return false;
+            }
+
+            return $this->projectRepository->isUserAssignedToProject($userId, $projectId);
+        }));
     }
 
     /**
@@ -1584,10 +1721,10 @@ class Projects extends BaseService implements ChecksProjectAccess
 
                 session(['currentProjectClient' => $project['clientName']]);
 
-                session(['userdata.projectRole' => '']);
-                if ($projectRole != '') {
-                    session(['userdata.projectRole' => Roles::getRoleString($projectRole)]);
-                }
+                // Stored as a role key, or as a role name on legacy rows; unknown values inherit ('').
+                // AuthenticateSession refreshes this value on every request the same way.
+                $projectRoleKey = Roles::getRoleKey($projectRole);
+                session(['userdata.projectRole' => $projectRoleKey === false ? '' : (string) Roles::getRoleString($projectRoleKey)]);
 
                 session(['currentSprint' => '']);
                 session(['currentIdeaCanvas' => '']);
@@ -1831,17 +1968,27 @@ class Projects extends BaseService implements ChecksProjectAccess
             'start' => $values['start'] ?? null,
             'end' => $values['end'] ?? null,
         ];
+        // User dates arrive in the user's timezone; the database stores UTC.
         if ($values['start'] != null) {
-            $values['start'] = format(value: $values['start'], fromFormat: FromFormat::UserDateStartOfDay)->isoDateTime();
+            $values['start'] = format(value: $values['start'], fromFormat: FromFormat::UserDateStartOfDay)->isoDateTimeUTC();
         }
         if ($values['end'] != null) {
-            $values['end'] = format($values['end'], fromFormat: FromFormat::UserDateEndOfDay)->isoDateTime();
+            $values['end'] = format($values['end'], fromFormat: FromFormat::UserDateEndOfDay)->isoDateTimeUTC();
         }
 
         $projectId = $this->projectRepository->addProject($values);
 
         if ($projectId !== false && $projectId > 0) {
             ProjectCreated::dispatch(projectId: $projectId, type: $values['type']);
+
+            // The team it was created with (the creator is added too, but isn't told). Only
+            // members the repository actually saved: it skips entries without a projectRole.
+            foreach (is_array($values['assignedUsers']) ? $values['assignedUsers'] : [] as $user) {
+                $userId = is_array($user) && isset($user['projectRole']) ? (int) ($user['id'] ?? 0) : 0;
+                if ($userId > 0) {
+                    ProjectMemberAdded::dispatch(projectId: (int) $projectId, userId: $userId);
+                }
+            }
         }
 
         return $projectId;
@@ -1994,31 +2141,41 @@ class Projects extends BaseService implements ChecksProjectAccess
             $ticketIdList[$ticket->id] = $newTicketId;
         }
 
-        // Iterate through all and update relationships
+        // Point each copy at the copies of its milestone and parent. The originals are never
+        // touched: patching $ticket->id here used to move the source project's To-Dos onto the
+        // new project's milestones and left the copies without any.
         foreach ($allTickets as $ticket) {
+
+            $copiedTicketId = $ticketIdList[$ticket->id] ?? null;
+
+            if (empty($copiedTicketId)) {
+                continue;
+            }
 
             $values = [];
 
             if (! empty($ticket->milestoneid)) {
-                $values['milestoneId'] = $ticketIdList[$ticket->milestoneid] ?? null;
+                $copiedMilestoneId = $ticketIdList[$ticket->milestoneid] ?? null;
 
-                if ($values['milestoneId'] === null) {
+                if ($copiedMilestoneId === null) {
                     Log::warning('Issue copying project. New Milestone was not found.');
+                } else {
+                    $values['milestoneid'] = $copiedMilestoneId;
                 }
             }
 
             if (! empty($ticket->dependingTicketId)) {
-                $values['dependingTicketId'] = $ticketIdList[$ticket->dependingTicketId] ?? null;
+                $copiedParentId = $ticketIdList[$ticket->dependingTicketId] ?? null;
 
-                if ($values['dependingTicketId'] === null) {
+                if ($copiedParentId === null) {
                     Log::warning('Issue copying project. New ticket dependency was not found.');
+                } else {
+                    $values['dependingTicketId'] = $copiedParentId;
                 }
             }
 
-            $newTicketId = $ticketIdList[$ticket->id] ?? null;
-
-            if ($newTicketId && ! empty($values)) {
-                $this->ticketRepository->patchTicket($ticket->id, $values);
+            if (! empty($values)) {
+                $this->ticketRepository->patchTicket($copiedTicketId, $values);
             }
         }
 
@@ -2765,6 +2922,29 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * Removes one user from one project's team, leaving their other projects alone.
+     *
+     * The counterpart of addUserToProject(), with the same permission.
+     *
+     * @param  int  $userId  The user to remove.
+     * @param  int  $projectId  The project to remove them from.
+     * @return bool True when a membership was removed; false when they weren't on the team (or the ids were invalid).
+     *
+     * @api
+     */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
+    public function removeUserFromProject(int $userId, int $projectId): bool
+    {
+        if ($userId <= 0 || $projectId <= 0 || ! $this->projectRepository->isUserMemberOfProject($userId, $projectId)) {
+            return false;
+        }
+
+        $this->projectRepository->deleteProjectRelation($userId, $projectId);
+
+        return true;
+    }
+
+    /**
      * Removes all project relations for a given user.
      *
      * @param  int  $userId  The user ID
@@ -3200,11 +3380,12 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * @param  int  $userId  The ID of the user.
      * @param  int  $clientId  The ID of the client.
+     * @param  bool  $showClosedProjects  (optional) Set to false to leave out closed projects.
      * @return array The projects for the client manager.
      *
      *  @api
      */
-    public function getClientManagerProjects(int $userId, int $clientId): array
+    public function getClientManagerProjects(int $userId, int $clientId, bool $showClosedProjects = true): array
     {
         $userId = $this->resolveScopedUserId($userId);
 
@@ -3212,21 +3393,22 @@ class Projects extends BaseService implements ChecksProjectAccess
             $clientId = (int) session('userdata.clientId');
         }
 
-        $clientProjects = $this->projectRepository->getClientProjects($clientId);
-        $userProjects = $this->projectRepository->getUserProjects($userId);
+        $clientProjects = $this->projectRepository->getClientProjects($clientId) ?: [];
+        $userProjects = $this->projectRepository->getUserProjects($userId) ?: [];
 
         $allProjects = [];
 
-        foreach ($clientProjects as $project) {
-            if (isset($allProjects[$project['id']]) === false) {
-                $allProjects[$project['id']] = $project;
+        foreach ([...$clientProjects, ...$userProjects] as $project) {
+            if (isset($allProjects[$project['id']])) {
+                continue;
             }
-        }
 
-        foreach ($userProjects as $project) {
-            if (isset($allProjects[$project['id']]) === false) {
-                $allProjects[$project['id']] = $project;
+            $projectIsClosed = (int) ($project['state'] ?? 0) === -1;
+            if ($projectIsClosed && ! $showClosedProjects) {
+                continue;
             }
+
+            $allProjects[$project['id']] = $project;
         }
 
         return $allProjects;
@@ -3243,9 +3425,13 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     public function getAll(bool $showClosedProjects = false): array
     {
-        return $this->projectRepository->getUserProjects(userId: session('userdata.id'),
+        $projectStatus = $showClosedProjects ? 'all' : 'open';
+
+        return $this->projectRepository->getUserProjects(
+            userId: session('userdata.id'),
+            projectStatus: $projectStatus,
             accessStatus: 'all',
-            projectTypes: 'project');
+            projectTypes: 'project') ?: [];
     }
 
     /**
@@ -3268,8 +3454,6 @@ class Projects extends BaseService implements ChecksProjectAccess
 
             if (Str::contains($projects[$key]['name'], $term, ignoreCase: true) || $term == '') {
                 $projects[$key] = $this->prepareDatesForApiResponse($project);
-                $projects[$key]['id'] = $project['id'].'-'.$project['modified'];
-
                 $filteredProjects[] = $projects[$key];
             }
         }
@@ -3844,7 +4028,8 @@ class Projects extends BaseService implements ChecksProjectAccess
             'url' => $currentUrl,
             'text' => $this->language->__('email_notifications.project_update_cta'),
         ];
-        $notification->entity = $project;
+        // The project as saved, so a rename is told with its new name.
+        $notification->entity = array_merge($project, $values, ['id' => $projectId]);
         $notification->module = 'projects';
         $notification->action = 'updated';
         $notification->projectId = session('currentProject');

@@ -59,11 +59,11 @@ class AddSubtaskTool extends Tool
                 ->description('Title of the subtask.')
                 ->required(),
             'description' => $schema->string()
-                ->description('Subtask description.'),
+                ->description('Subtask description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
             'projectId' => $schema->integer()
                 ->description('Project ID.'),
             'editorId' => $schema->integer()
-                ->description('Assigned user ID.'),
+                ->description('Assigned user ID. Must be on the project team (see getUsersAssignedToProject).'),
             'userId' => $schema->integer()
                 ->description('Creator user ID.'),
             'dateToFinish' => $schema->string()
@@ -92,7 +92,7 @@ class AddSubtaskTool extends Tool
 
         $params = [
             'headline' => $arguments['headline'],
-            'description' => ($arguments['description'] ?? ''),
+            'description' => (string) ($arguments['description'] ?? ''),
             'projectId' => ($arguments['projectId'] ?? null),
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),
@@ -113,7 +113,7 @@ class AddSubtaskTool extends Tool
             $params['origin'] = 'mcp';
             $result = $this->ticketsService->quickAddTicket($params);
         } catch (LeantimeExceptionInterface $e) {
-            return Response::error($e->getClientMessage());
+            return Response::error(ToolErrorMessage::for($e));
         }
 
         if (is_array($result)) {
