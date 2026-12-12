@@ -53,19 +53,15 @@ class AddSubtaskTool extends Tool
     {
         return [
             'parentTicket' => $schema->integer()
-                ->description('ID of the parent ticket.')
+                ->description('ID of the parent ticket. The subtask goes in its project, sprint and milestone.')
                 ->required(),
             'headline' => $schema->string()
                 ->description('Title of the subtask.')
                 ->required(),
             'description' => $schema->string()
                 ->description('Subtask description: HTML, or plain text (line breaks and "- " bullet lines are kept).'),
-            'projectId' => $schema->integer()
-                ->description('Project ID.'),
             'editorId' => $schema->integer()
-                ->description('Assigned user ID. Must be on the project team (see getUsersAssignedToProject).'),
-            'userId' => $schema->integer()
-                ->description('Creator user ID.'),
+                ->description('Assigned user ID. Must be on the project team (see getUsersAssignedToProject). Leave it out to assign the subtask to yourself.'),
             'dateToFinish' => $schema->string()
                 ->description('Due date in ISO8601 format.'),
             'status' => $schema->union(['integer', 'string'])
@@ -90,40 +86,16 @@ class AddSubtaskTool extends Tool
     {
         $arguments = $request->all();
 
-        $params = [
-            'headline' => $arguments['headline'],
-            'description' => (string) ($arguments['description'] ?? ''),
-            'projectId' => ($arguments['projectId'] ?? null),
-            'editorId' => ($arguments['editorId'] ?? null),
-            'userId' => ($arguments['userId'] ?? null),
-            'dateToFinish' => ($arguments['dateToFinish'] ?? null),
-            'status' => ($arguments['status'] ?? null),
-            'sprint' => null,
-            'editFrom' => ($arguments['editFrom'] ?? null),
-            'editTo' => ($arguments['editTo'] ?? null),
-            'milestone' => null,
-            'type' => 'subtask',
-            'dependingTicketId' => (int) ($arguments['parentTicket'] ?? 0),
-            'storypoints' => (int) ($arguments['effort'] ?? 3),
-            'priority' => (int) ($arguments['priority'] ?? 3),
-            'planHours' => (int) ($arguments['planHours'] ?? 0),
-        ];
-
         try {
-            $params['origin'] = 'mcp';
-            $result = $this->ticketsService->quickAddTicket($params);
+            $result = $this->ticketsService->addSubtask((int) ($arguments['parentTicket'] ?? 0), SubtaskValues::from($arguments));
         } catch (LeantimeExceptionInterface $e) {
             return Response::error(ToolErrorMessage::for($e));
         }
 
-        if (is_array($result)) {
-            return Response::error((string) ($result['message'] ?? $result['msg'] ?? 'Failed to create the task.'));
+        if ($result === false) {
+            return Response::error('The parent task could not be found, or the subtask could not be saved.');
         }
 
-        if ($result) {
-            return Response::text("Subtask created successfully. ID: {$result}");
-        }
-
-        return Response::error('Failed to create subtask.');
+        return Response::text("Subtask created successfully. ID: {$result}");
     }
 }
