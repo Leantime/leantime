@@ -31,7 +31,7 @@ class AddCommentTool extends Tool
     {
         return [
             'text' => $schema->string()
-                ->description('Comment text.')
+                ->description('Comment text: HTML, or plain text (line breaks and "- " bullet lines are kept).')
                 ->required(),
             'module' => $schema->string()
                 ->description('Module type: ticket, project, article (wiki), idea, goal or {type}canvasitem.')
@@ -76,7 +76,7 @@ class AddCommentTool extends Tool
         }
 
         $values = [
-            'text' => $arguments['text'],
+            'text' => (string) $arguments['text'],
             // Passed as given, so the service can refuse a parent id that isn't a number.
             'father' => $arguments['parentId'] ?? 0,
             'status' => ($arguments['status'] ?? ''),

@@ -129,6 +129,32 @@ class CommentsServiceTest extends TestCase
     }
 
     /**
+     * Plain text from JSON-RPC, MCP or the mobile app keeps its line breaks once stored as HTML;
+     * a comment from the editor is stored as it came.
+     */
+    public function test_add_comment_keeps_line_breaks_of_plain_text(): void
+    {
+        session(['userdata.id' => self::SESSION_USER, 'userdata.name' => 'Tester', 'currentProject' => 9]);
+
+        $written = [];
+        $repo = $this->make(CommentRepository::class, [
+            'resolveModuleProjectId' => fn () => 9,
+            'addComment' => function ($mapper) use (&$written) {
+                $written[] = $mapper['text'];
+
+                return '501';
+            },
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, null, $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]));
+
+        $service->addComment(['text' => "Blocked on:\n- the venue\n- the budget"], 'idea', 140);
+        $service->addComment(['text' => '<p>From the <b>editor</b></p>'], 'idea', 140);
+
+        $this->assertSame('<p>Blocked on:</p><ul><li>the venue</li><li>the budget</li></ul>', preg_replace('/>\s+</', '><', $written[0]));
+        $this->assertSame('<p>From the <b>editor</b></p>', $written[1]);
+    }
+
+    /**
      * #3067 / #2164: over JSON-RPC the entity arrives as an array (or a string), and the ticket
      * notification path read ->type off it ("Attempt to read property on string/array"). The
      * real ticket must be loaded instead of trusting the caller-supplied shape.

@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Comments\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\NotFoundException;
@@ -364,7 +365,8 @@ class Comments extends BaseService
 
         if (isset($values['text']) && $values['text'] != '' && isset($entity)) {
             $mapper = [
-                'text' => $values['text'],
+                // Plain text from JSON-RPC, MCP or the mobile app keeps its line breaks; editor HTML passes through.
+                'text' => Str::textToHtml((string) $values['text']),
                 'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
                 'userId' => (session('userdata.id')),
                 'moduleId' => $entityId,
