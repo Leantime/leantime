@@ -74,14 +74,14 @@
         {!! $tpl->displayNotification() !!}
 
         @if (count($allCanvas) > 0)
-            <div id="sortableIdeaKanban" class="sortableTicketList">
+            <div id="sortableIdeaKanban" class="sortableTicketList" data-lt-board="ideas-{{ (int) ($currentCanvas ?? 0) }}">
 
                 <div class="row-fluid">
 
                     @foreach ($canvasLabels as $key => $statusRow)
                     <div class="column" style="width:{{ $size }}%;">
 
-                        <x-global::elements.board-column-header>
+                        <x-global::elements.board-column-header :column="(string) $key" focusable>
                             @can('projectsettings.labels.manage')
                                 <x-slot:actions>
                                     <a href="#/setting/editBoxLabel?module=idealabels&label={{ $key }}"
@@ -91,7 +91,7 @@
                             {{ $statusRow['name'] }}
                         </x-global::elements.board-column-header>
 
-                        <div class="contentInner status_{{ $key }}">
+                        <div class="contentInner status_{{ $key }}" data-lt-column="{{ $key }}">
 
                             @foreach ($canvasItems as $row)
                                 @if ($row['box'] == $key)
