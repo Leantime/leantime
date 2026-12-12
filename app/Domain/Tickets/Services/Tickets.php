@@ -474,6 +474,7 @@ class Tickets extends BaseService
      *                                      the ticket's last modification (creation date if never modified).
      *                                      - 'statusType': comma list of NEW, INPROGRESS, DONE, NOT_DONE,
      *                                      resolved against each ticket's own project status labels.
+     *                                      - 'tags': comma-separated whole tags, matching any tag case-insensitively.
      * @return array|false An array of tickets matching the search criteria, or false on failure.
      *
      * @throws ValidationException When modifiedAfter/modifiedBefore is not a date or statusType is unknown.
@@ -1925,8 +1926,19 @@ class Tickets extends BaseService
         $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId, 'currentSprint' => '']);
         $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
 
-        $statusLabels = $this->getStatusLabels($milestone->projectId);
+        return self::progressOf($tickets ?: [], $this->getStatusLabels($milestone->projectId));
+    }
 
+    /**
+     * Percent done (0-100) of a set of to-dos: each to-do weighs its effort (default 3) times a
+     * priority factor (priority 1 weighs 2, 5 weighs 1), and the done ones' share of the total is
+     * the progress. Milestone progress uses it.
+     *
+     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status.
+     * @param  array<int|string, array<string, mixed>>  $statusLabels  The project's status labels, with statusType.
+     */
+    public static function progressOf(iterable $tickets, array $statusLabels): float
+    {
         $defaultEffort = 3;
         $defaultPriority = 3; // low number high priority high priority 1-5 low priority
 
@@ -1941,7 +1953,6 @@ class Tickets extends BaseService
 
         $totalScore = 0;
         $doneScore = 0;
-        $inProgressScore = 0;
 
         foreach ($tickets as $ticket) {
             $effort = empty($ticket['storypoints']) ? $defaultEffort : $ticket['storypoints'];
@@ -1956,15 +1967,6 @@ class Tickets extends BaseService
                 && $statusLabels[$ticket['status']]['statusType'] == 'DONE'
             ) {
                 $doneScore += $ticketScore;
-
-                continue;
-            }
-
-            if (
-                isset($statusLabels[$ticket['status']])
-                && $statusLabels[$ticket['status']]['statusType'] == 'INPROGRESS'
-            ) {
-                $inProgressScore += $ticketScore;
             }
         }
 
@@ -1972,9 +1974,7 @@ class Tickets extends BaseService
             return (float) 0;
         }
 
-        $percentDone = $doneScore / $totalScore * 100;
-
-        return (float) $percentDone;
+        return (float) ($doneScore / $totalScore * 100);
     }
 
     public function getBulkMilestoneProgress(array $milestones)
@@ -2144,6 +2144,30 @@ class Tickets extends BaseService
     }
 
     /**
+     * Tags as stored: comma-separated, each trimmed, empty ones dropped.
+     *
+     * @param  mixed  $tags  A comma-separated string, or a list of tag strings.
+     *
+     * @throws ValidationException When $tags is neither, so a batch reports it instead of stopping.
+     */
+    private static function tagList(mixed $tags): string
+    {
+        if ($tags === null) {
+            return '';
+        }
+
+        if (is_string($tags)) {
+            $tags = explode(',', $tags);
+        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
+            $message = 'tags must be a comma-separated string or a list of strings.';
+
+            throw new ValidationException(['tags' => [$message]], $message);
+        }
+
+        return implode(',', array_values(array_filter(array_map('trim', $tags), fn ($tag) => $tag !== '')));
+    }
+
+    /**
      * Adds a new ticket quickly based on the provided parameters.
      *
      * @param  array  $params  An associative array of ticket details which may include:
@@ -2158,8 +2182,11 @@ class Tickets extends BaseService
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
      *                         - milestone (int)          : The ID of the associated milestone.
-     * @return array|bool Returns an array with ticket details if successful or false on failure.
-     *                    If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
+     *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
+     *                         - priority (int)           : The priority of the ticket.
+     *                         - storypoints (float)      : The effort of the ticket.
+     * @return array|bool|int Returns the ticket ID on success or false on failure.
+     *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
      * @api
      */
@@ -2178,23 +2205,26 @@ class Tickets extends BaseService
         $status = $this->resolveStatusInput($params['status'] ?? null, (int) $projectId, fallBackOnUnknownId: true)
             ?? $this->defaultNewStatus((int) $projectId);
 
+        $tags = self::tagList($params['tags'] ?? '');
+
         $values = [
             'headline' => $params['headline'],
             'type' => $params['type'] ?? 'task',
-            'description' => $params['description'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+            'description' => Str::textToHtml($params['description'] ?? ''),
             'projectId' => $projectId,
             'editorId' => $params['editorId'] ?? session('userdata.id'),
             'userId' => session('userdata.id') ?? $params['userId'] ?? null,
             'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
             'dateToFinish' => isset($params['dateToFinish']) ? strip_tags($params['dateToFinish']) : '',
             'status' => $status,
-            'storypoints' => isset($params['storypoints']) ? (int) $params['storypoints'] : '',
+            'storypoints' => isset($params['storypoints']) ? (float) $params['storypoints'] : '',
             'hourRemaining' => '',
             'planHours' => isset($params['planHours']) ? (int) $params['planHours'] : '',
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
-            'tags' => '',
+            'tags' => $tags,
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
             'milestoneid' => isset($params['milestone']) ? (int) $params['milestone'] : '',
@@ -2983,10 +3013,14 @@ class Tickets extends BaseService
             }
 
             try {
-                $dueDate = $dueDateIsCalendarDate
+                $day = $dueDateIsCalendarDate
                     // The same calendar day, placed in the author's timezone so formatting doesn't shift it.
-                    ? CarbonImmutable::createFromFormat('!Y-m-d', substr($newDueDate, 0, 10), dtHelper()->userNow()->getTimezone())->formatDateForUser()
-                    : dtHelper()->parseDbDateTime($newDueDate)->formatDateForUser();
+                    ? CarbonImmutable::createFromFormat('!Y-m-d', substr($newDueDate, 0, 10), dtHelper()->userNow()->getTimezone())
+                    // A timed due date, stored in UTC; the macros show it in the author's timezone.
+                    : dtHelper()->parseDbDateTime($newDueDate);
+                // The push and the digest say the day the way people do ("Fri, Nov 28"); the
+                // email keeps the date format the author chose.
+                $dueDate = $forPush ? $day->formatFriendlyDateForUser() : $day->formatDateForUser();
             } catch (\Throwable) {
                 $dueDate = '';
             }
@@ -4172,6 +4206,12 @@ class Tickets extends BaseService
         // The repository matches field names case-insensitively. Use its canonical names from
         // here on, so every check below sees the fields exactly as they will be written.
         $params = $this->canonicalPatchFields($params);
+
+        // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
+        // After canonicalPatchFields(), so "Description" or "DESCRIPTION" is converted too.
+        if (isset($params['description']) && is_string($params['description'])) {
+            $params['description'] = Str::textToHtml($params['description']);
+        }
 
         $ticket = $this->getTicket($id);
 

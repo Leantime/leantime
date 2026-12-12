@@ -7,6 +7,11 @@ DOCS_REPO:= git@github.com:Leantime/docs.git
 RUNNING_DOCKER_CONTAINERS:= $(shell docker ps -a -q)
 RUNNING_DOCKER_VOLUMES:= $(shell docker volume ls -q)
 
+# The unit suite runs as this many separate processes. In one process it runs out of memory
+# under CI's 1 GB PHP limit as it grows (#4167). Every shard runs; the target fails if any did.
+# Must be a whole number from 1 to 99 (see check-unit-shards).
+UNIT_SHARDS ?= 3
+
 install-deps-dev:
 	npm install
 	composer install
@@ -119,10 +124,21 @@ acceptance-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --steps
 
-unit-test: build-dev
+# The shard check runs before the build, also under make -j: build-dev starts from the recipe.
+unit-test: check-unit-shards
+	$(MAKE) build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
-	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Unit --steps
+	status=0; shard=1; while [ $$shard -le $(UNIT_SHARDS) ]; do \
+		echo "Unit tests, shard $$shard of $(UNIT_SHARDS)"; \
+		docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Unit --steps --shard $$shard/$(UNIT_SHARDS) || status=1; \
+		shard=$$((shard + 1)); \
+	done; exit $$status
+
+# Fails unless UNIT_SHARDS is a whole number from 1 to 99, so a bad value can't skip every test.
+# A pattern, not a numeric comparison: an out-of-range number can't make the test error out.
+check-unit-shards:
+	@case "$(UNIT_SHARDS)" in [1-9]|[1-9][0-9]) ;; *) echo "UNIT_SHARDS must be a whole number from 1 to 99, not '$(UNIT_SHARDS)'."; exit 1;; esac
 
 api-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
@@ -175,4 +191,4 @@ clear-cache:
 	find ./storage/framework/views -type d -empty -delete
 
 
-.PHONY: install-deps build-js build package clean run-dev
+.PHONY: install-deps build-js build package clean run-dev check-unit-shards
