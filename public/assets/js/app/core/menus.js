@@ -119,7 +119,13 @@ leantime.menus = (function () {
         }
 
         // Worked out in viewport coordinates, then moved into the containing block's, if any.
-        var left = Math.max(edge, Math.min(anchor.right - width, window.innerWidth - width - edge));
+        var content = document.querySelector('.rightpanel');
+        var minLeft = content ? Math.max(edge, content.getBoundingClientRect().left + edge) : edge;
+        var left = anchor.right - width;
+        if (left < minLeft && anchor.left + width <= window.innerWidth - edge) {
+            left = anchor.left;
+        }
+        left = Math.min(Math.max(left, minLeft), Math.max(edge, window.innerWidth - width - edge));
         var top = openUp ? anchor.top - gap - height : anchor.bottom + gap;
         var block = containingBlock(menu);
         if (block) {

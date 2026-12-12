@@ -16,8 +16,8 @@ class LLMStringSanitizer
     /**
      * Sanitize a string for safe use with LLM APIs.
      *
-     * Removes potential prompt injection patterns and problematic characters
-     * that could interfere with JSON serialization or system prompts.
+     * Removes potential prompt injection patterns and control characters while
+     * preserving user content.
      *
      * @param  mixed  $input  The value to sanitize
      * @param  bool  $removeNewlines  Whether to strip newlines from the result
