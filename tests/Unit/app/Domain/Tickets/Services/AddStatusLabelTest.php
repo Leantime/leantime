@@ -63,6 +63,12 @@ class AddStatusLabelTest extends TestCase
 
                     return $this->labels();
                 },
+                'saveStateLabels' => function (int $projectId, array $labels) {
+                    $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
+                    $this->saved[] = ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)];
+
+                    return true;
+                },
                 'withStatusLabelsLock' => function (int $projectId, callable $work) {
                     $this->locked[] = $projectId;
                     $this->insideLock = true;
@@ -74,12 +80,7 @@ class AddStatusLabelTest extends TestCase
                 },
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
-            settingsRepo: $this->make(SettingRepository::class, ['saveSetting' => function ($key, $value) {
-                $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
-                $this->saved[] = [$key, $value];
-
-                return true;
-            }]),
+            settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),

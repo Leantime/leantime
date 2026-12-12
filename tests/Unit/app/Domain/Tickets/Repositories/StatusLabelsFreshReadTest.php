@@ -37,4 +37,31 @@ class StatusLabelsFreshReadTest extends TestCase
 
         Cache::forget('projectsettings.12.ticketlabels');
     }
+
+    /**
+     * saveStateLabels() is where adding, renaming and the settings form write a project's
+     * statuses: it stores the list and drops the cached copy, so the next read sees it.
+     */
+    public function test_saving_stores_the_list_and_drops_the_cached_copy(): void
+    {
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_settings (key TEXT PRIMARY KEY, value TEXT)');
+
+        $tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($tickets, $connection);
+
+        Cache::put('projectsettings.12.ticketlabels', ['stale'], 60);
+        $labels = [3 => ['name' => 'Submitted', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1]];
+
+        $this->assertTrue($tickets->saveStateLabels(12, $labels));
+        $this->assertFalse(Cache::has('projectsettings.12.ticketlabels'));
+        $this->assertSame('Submitted', $tickets->getStateLabels(12)[3]['name']);
+
+        $labels[3]['name'] = 'Applied';
+        $tickets->saveStateLabels(12, $labels);
+        $this->assertSame(1, $connection->table('zp_settings')->count(), 'saving again updates the one row');
+        $this->assertSame('Applied', $tickets->getStateLabels(12, fresh: true)[3]['name']);
+
+        Cache::forget('projectsettings.12.ticketlabels');
+    }
 }

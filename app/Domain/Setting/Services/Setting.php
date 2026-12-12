@@ -3,7 +3,6 @@
 namespace Leantime\Domain\Setting\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
@@ -291,12 +290,7 @@ class Setting extends BaseService
 
                 $currentStateLabels[$statusId]['name'] = $newLabel;
 
-                $this->settingsRepo->saveSetting(
-                    'projectsettings.'.$projectId.'.ticketlabels',
-                    serialize($currentStateLabels)
-                );
-
-                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+                $this->ticketsRepo->saveStateLabels($projectId, $currentStateLabels);
 
                 return true;
             });

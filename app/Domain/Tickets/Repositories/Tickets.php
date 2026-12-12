@@ -195,6 +195,27 @@ class Tickets
     }
 
     /**
+     * Stores a project's statuses, the list getStateLabels() reads, and drops the cached copy.
+     * The one place they are written: adding a status, renaming one and the settings form all
+     * come here, inside withStatusLabelsLock().
+     *
+     * @param  int  $projectId  The project.
+     * @param  array<int, array<string, mixed>>  $labels  The whole list, keyed by status id.
+     * @return bool Whether the database reported a write.
+     */
+    public function saveStateLabels(int $projectId, array $labels): bool
+    {
+        $saved = $this->connection->table('zp_settings')->updateOrInsert(
+            ['key' => 'projectsettings.'.$projectId.'.ticketlabels'],
+            ['value' => serialize($labels)]
+        );
+
+        Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+        return (bool) $saved;
+    }
+
+    /**
      * Runs $work while holding the lock for one project's to-do statuses, so writers that change
      * them (adding, renaming, the project settings form) can't overwrite each other's changes.
      * Inside $work, read with getStateLabels($projectId, fresh: true): the cache can hold an

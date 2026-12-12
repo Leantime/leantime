@@ -60,12 +60,12 @@ class SettingServiceTest extends TestCase
             -1 => ['name' => 'Archived', 'class' => 'label-default', 'statusType' => 'DONE', 'kanbanCol' => false, 'sortKey' => 3],
         ];
         $service = $this->makeService(
-            settingsRepo: $this->make(SettingRepository::class, ['saveSetting' => function ($key, $value) use ($log) {
-                $log['saved'] = [...$log['saved'], [$key, $value]];
-
-                return true;
-            }]),
             ticketsRepo: $this->make(TicketRepository::class, [
+                'saveStateLabels' => function (int $projectId, array $labels) use ($log) {
+                    $log['saved'] = [...$log['saved'], ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)]];
+
+                    return true;
+                },
                 'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels) {
                     $log['readFor'] = [...$log['readFor'], $projectId];
                     $log['fresh'] = [...($log['fresh'] ?? []), $fresh];

@@ -7,7 +7,6 @@ use Carbon\CarbonInterface;
 use DateTime;
 use Illuminate\Container\EntryNotFoundException;
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
@@ -244,10 +243,7 @@ class Tickets extends BaseService
                     throw new ValidationException(['labelsRevision' => [$message]], $message);
                 }
 
-                $saved = $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($statusArray));
-                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
-
-                return (bool) $saved;
+                return $this->ticketRepository->saveStateLabels($projectId, $statusArray);
             });
         }
 
@@ -377,8 +373,7 @@ class Tickets extends BaseService
             'sortKey' => $sortKey,
         ];
 
-        $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
-        Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+        $this->ticketRepository->saveStateLabels($projectId, $labels);
 
         StatusLabelsUpdated::dispatch(projectId: $projectId);
 
