@@ -1590,7 +1590,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $this->texts = ['text.import_kept_heading' => 'From the import file'];
         $stored = $this->ticket(12, 'task');
-        $stored->description = '<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Old</p>';
+        $stored->description = '<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Old</p><p>Added after the import</p><p><strong>Decision:</strong> keep</p>';
         $calls = [];
         $connector = $this->connector($calls, ['getTicket' => fn ($id) => (int) $id === 12 ? $stored : false], [
             'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
@@ -1615,9 +1615,10 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('<p><strong>From the import file</strong></p><p><strong>Team:</strong> R&amp;D &lt;b&gt;core&lt;/b&gt;</p><p><strong>Sprint:</strong> Sprint 4</p>', $calls[0][1]['description']);
         $this->assertArrayNotHasKey(Connector::KEEP_IN_DESCRIPTION, $calls[0][1]);
 
-        // An update keeps what was written in Leantime and replaces the lines a former import added.
+        // An update replaces only the lines a former import added: what was written in Leantime
+        // before and after them stays, a bold line of the person's own included.
         $this->assertSame('update', $calls[1][0]);
-        $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p>', $calls[1][1]['description']);
+        $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p><p>Added after the import</p><p><strong>Decision:</strong> keep</p>', $calls[1][1]['description']);
     }
 
     public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void

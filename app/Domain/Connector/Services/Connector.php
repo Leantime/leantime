@@ -1899,7 +1899,7 @@ class Connector
      * Adds the values of the columns kept in the description to the end of it, under "From the
      * import file", one line per column ("Team: Platform"). An update without a Description
      * column adds them to the stored description, and a re-import replaces the lines it added
-     * before instead of adding them twice.
+     * before instead of adding them twice, keeping what the person wrote around them.
      *
      * @param  array<string, mixed>  $ticket  A mapped row; its kept columns are removed.
      * @return array<string, mixed>
@@ -1914,10 +1914,12 @@ class Connector
 
         $heading = '<p><strong>'.e($this->language->__('text.import_kept_heading')).'</strong></p>';
         $lines = '';
+        $names = [];
         foreach ($kept as [$column, $value]) {
             // Jira names its custom fields "Custom field (Team)": the line says "Team".
             $name = preg_replace('/^custom field \((.+)\)$/i', '$1', trim((string) $column)) ?? (string) $column;
             $lines .= '<p><strong>'.e($name).':</strong> '.e((string) $value).'</p>';
+            $names[] = preg_quote(e($name), '/');
         }
 
         if (array_key_exists('description', $ticket)) {
@@ -1928,11 +1930,16 @@ class Connector
             $description = '';
         }
 
-        $previous = strpos($description, $heading);
-        if ($previous !== false) {
-            $description = substr($description, 0, $previous);
+        // A re-import replaces the block it added before: the heading and the lines right under
+        // it that name these columns. Anything else, before or after it, is the person's own
+        // text (or a line they changed) and stays.
+        $block = '/'.preg_quote($heading, '/').'(?:\s*<p><strong>(?:'.implode('|', $names).'):<\/strong>[^<]*<\/p>)*/u';
+        if (preg_match($block, $description, $previous, PREG_OFFSET_CAPTURE) === 1) {
+            $at = (int) $previous[0][1];
+            $ticket['description'] = substr($description, 0, $at).$heading.$lines.substr($description, $at + strlen($previous[0][0]));
+        } else {
+            $ticket['description'] = rtrim($description).$heading.$lines;
         }
-        $ticket['description'] = rtrim($description).$heading.$lines;
 
         return $ticket;
     }
