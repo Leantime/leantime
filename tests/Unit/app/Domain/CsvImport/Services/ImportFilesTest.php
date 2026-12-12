@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
+use Leantime\Domain\Connector\Services\ImportStorage;
 use Leantime\Domain\CsvImport\Models\ImportTable;
 use Leantime\Domain\CsvImport\Services\ImportFiles;
 use Unit\TestCase;
@@ -215,5 +216,30 @@ class ImportFilesTest extends TestCase
         }
 
         $this->assertSame([], Storage::disk()->files('imports'));
+    }
+
+    public function test_an_upload_whose_table_cannot_be_written_is_not_half_stored(): void
+    {
+        $failingTable = new class extends ImportStorage
+        {
+            public function write(string $key, $contents): void
+            {
+                if (str_ends_with($key, '.json')) {
+                    throw new \RuntimeException('Could not write the import file.');
+                }
+                parent::write($key, $contents);
+            }
+        };
+        $upload = $this->upload();
+
+        try {
+            (new ImportFiles($failingTable))->store($upload, $this->table());
+            $this->fail('refused');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Could not store the import file.', $e->getMessage(), 'the same message however storing fails');
+        }
+
+        $this->assertSame([], Storage::disk()->files('imports'), 'the upload written before the table is removed');
+        @unlink($upload);
     }
 }

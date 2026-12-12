@@ -158,7 +158,21 @@ class ReviewedRows
 
                 return self::NOTHING;
             }
-            $disk->delete($key);
+
+            // Taken only once removed: on S3 the stored key is the rows themselves, and rows still
+            // there after this claim could be imported again by the next Confirm. (A local claimed
+            // copy has a name of its own, so no other claim can reach it; the cleanup removes it.)
+            try {
+                $removed = $disk->delete($key);
+            } catch (\Throwable $e) {
+                Log::error('Reviewed import rows could not be removed', ['exception' => $e]);
+                $removed = false;
+            }
+            if (! $removed && $key === $stored) {
+                Log::error('Reviewed import rows '.$token.' not handed out: they could not be removed');
+
+                return self::NOTHING;
+            }
 
             return $rows;
         } finally {
@@ -167,8 +181,9 @@ class ReviewedRows
     }
 
     /**
-     * The rows, mappings and entity in a stored file; null when it is missing, empty when it is
-     * unreadable.
+     * The rows, mappings and entity in a stored file; null when it is missing or the storage
+     * can't read it (worth another try), empty when it isn't valid JSON (it never will be, so a
+     * claim removes it).
      *
      * @return array{values: array, fields: array, entity: string}|null
      */

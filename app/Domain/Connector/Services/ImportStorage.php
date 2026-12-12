@@ -7,6 +7,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Local\LocalFilesystemAdapter;
+use League\Flysystem\UnableToReadFile;
 
 /**
  * Where an import keeps its files between steps: the installation's file storage (S3 when it
@@ -30,6 +31,11 @@ class ImportStorage
 
     /**
      * Whether the disk is a folder on this server (renames are atomic and files have a path).
+     *
+     * Read from the adapter the disk really uses, not the configured driver: a disk swapped at
+     * runtime (a fake, Storage::set) keeps its configured driver, and path() on a disk that isn't
+     * a folder gives a path that doesn't exist. Leantime's local disk is a plain
+     * LocalFilesystemAdapter; a wrapped one counts as remote, which is slower but still correct.
      */
     public function isLocal(): bool
     {
@@ -80,13 +86,12 @@ class ImportStorage
      */
     public function read(string $key): ?string
     {
+        // One request: get() returns null for a missing file on a disk that doesn't throw
+        // (Leantime's), and throws UnableToReadFile on one that does.
         try {
-            $disk = $this->disk();
-            if (! $disk->exists($key)) {
-                return null;
-            }
-
-            $contents = $disk->get($key);
+            $contents = $this->disk()->get($key);
+        } catch (UnableToReadFile) {
+            return null;
         } catch (\Throwable $e) {
             Log::warning('Import file '.basename($key).' could not be read', ['exception' => $e]);
 

@@ -213,4 +213,32 @@ class IntegrationsImportClaimTest extends TestCase
 
         $this->assertSame([['Title' => 'One']], (new ReviewedRows)->claim($token)['values'], 'the next Confirm still gets them');
     }
+
+    public function test_on_storage_that_is_not_a_local_folder_rows_that_cannot_be_removed_are_not_handed_out(): void
+    {
+        // Rows handed out but still stored could be imported again by the next Confirm.
+        $root = $this->remoteRoots[] = sys_get_temp_dir().'/lt-remote-'.bin2hex(random_bytes(4));
+        $adapter = new PathPrefixedAdapter(new LocalFilesystemAdapter($root), 'bucket');
+        Storage::set((string) config('filesystems.default'), new class(new Filesystem($adapter), $adapter) extends FilesystemAdapter
+        {
+            public function delete($paths)
+            {
+                return false;
+            }
+        });
+        $token = $this->storeReviewedRows();
+
+        $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values']);
+        $this->assertFileExists($root.'/bucket/'.$this->key($token), 'still stored, and not imported');
+    }
+
+    public function test_rows_that_are_not_valid_json_are_removed_by_the_claim(): void
+    {
+        // They will never parse, so they aren't kept for another try.
+        $token = $this->storeReviewedRows();
+        Storage::disk()->put($this->key($token), '{not json');
+
+        $this->assertSame([], $this->service()->claimCachedImportPayload($token)['values']);
+        $this->assertSame([], Storage::disk()->files('imports'));
+    }
 }

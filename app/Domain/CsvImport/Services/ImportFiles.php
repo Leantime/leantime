@@ -51,12 +51,18 @@ class ImportFiles
         }
         try {
             $this->storage->write($this->sourceKey($id), $stream);
+            $this->saveTable($id, $table);
+        } catch (\RuntimeException $e) {
+            // Nothing half-stored: an upload without its table (or a cut-off one) is no use.
+            Log::error('Import upload could not be stored', ['exception' => $e]);
+            $this->delete($id);
+
+            throw new \RuntimeException('Could not store the import file.', 0, $e);
         } finally {
             if (is_resource($stream)) {
                 fclose($stream);
             }
         }
-        $this->saveTable($id, $table);
 
         return $id;
     }
