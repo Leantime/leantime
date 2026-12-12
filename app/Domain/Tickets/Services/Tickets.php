@@ -617,6 +617,185 @@ class Tickets extends BaseService
     }
 
     /**
+     * What to work on next: open to-dos in a fixed order, built only from what Leantime already
+     * holds. To-dos in a milestone that is in progress come first, then to-dos that are
+     * themselves in progress, then the rest; within each, by priority (Critical first), effort
+     * (smallest first) and due date (soonest first). Done to-dos and to-dos whose Work Start date
+     * is still ahead are left out. To-dos in the "Blocked" status go last: in a project with the
+     * default statuses that is the default Blocked status whatever the language; in a project
+     * with its own statuses, the one named Blocked.
+     *
+     * Due dates come back like TicketFormatter's: a plain calendar date as YYYY-MM-DD, a date with
+     * a time as ISO 8601 in the caller's timezone.
+     *
+     * Results stay limited to projects the caller can access (the search behind it scopes them),
+     * and to projects where the caller has tickets.view: a named project is checked up front,
+     * otherwise each project's to-dos are checked as they're read (no session-project fallback).
+     * Every open to-do in scope is read before filtering and ordering, so the total is exact.
+     *
+     * @param  int|null  $projectId  Limit to one project; null for every project the caller can access.
+     * @param  string|null  $tag  Only to-dos with this tag (one tag, or several comma-separated: any of them),
+     *                            matched as a whole tag, ignoring case. An agent's tag is its queue.
+     * @param  int|null  $userId  Only to-dos assigned to this user (the assignee, not collaborators); 0 for the caller.
+     * @param  int  $limit  How many to return (1-50, default 10).
+     * @return array{items: array<int, array<string, mixed>>, total: int}
+     *
+     * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not view the project.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::VIEW, entityScoped: true)]
+    public function getNextWork(?int $projectId = null, ?string $tag = null, ?int $userId = null, int $limit = 10): array
+    {
+        $projectId = $projectId !== null && $projectId > 0 ? $projectId : null;
+        if ($projectId !== null) {
+            // MCP tools call services directly, so authorize in-body as well.
+            $this->authorize(TicketsPermissions::VIEW, $projectId);
+        }
+
+        $limit = max(1, min(50, $limit));
+        $scope = $projectId !== null ? ['currentProject' => $projectId] : [];
+
+        // Which milestones are in progress, whoever they are assigned to. Every candidate is read
+        // before filtering and ordering, so nothing older drops out and the total is exact.
+        $milestonesInProgress = [];
+        foreach ($this->getAll($scope + ['type' => 'milestone', 'statusType' => 'INPROGRESS']) ?: [] as $milestone) {
+            $milestonesInProgress[(int) $milestone['id']] = true;
+        }
+
+        $criteria = $scope + ['statusType' => 'NOT_DONE', 'excludeType' => 'milestone'];
+        if ($userId !== null) {
+            $criteria['users'] = (string) ($userId === 0 ? session('userdata.id') : $userId);
+        }
+
+        // The repository matches whole tags, any of them, ignoring case (the findTasks filter).
+        $tags = self::tagList($tag);
+        if ($tags !== '') {
+            $criteria['tags'] = $tags;
+        }
+
+        $now = dtHelper()->dbNow();
+        $labels = [];
+        $work = [];
+
+        // Projects with their own saved statuses are matched by name; the rest by the default
+        // Blocked status's id, since cached default names are translated in whichever language
+        // read them first.
+        $blockedNames = ['status.blocked', $this->language->__('status.blocked')];
+        $defaultBlocked = array_keys(array_filter($this->ticketRepository->statusListSeed, fn (array $status): bool => $status['name'] === 'status.blocked'));
+        $ownStatuses = [];
+
+        $canView = [];
+
+        foreach ($this->getAll($criteria) ?: [] as $row) {
+            // The users filter also matches collaborators; this filter means the assignee.
+            if ($userId !== null && (string) ($row['editorId'] ?? '') !== $criteria['users']) {
+                continue;
+            }
+
+            // getAll() checks project access, not this permission: without a projectId, each
+            // project's to-dos still need tickets.view there, like a call that names the project.
+            $rowProjectId = (int) $row['projectId'];
+            $canView[$rowProjectId] ??= $projectId !== null || $this->can(TicketsPermissions::VIEW, $rowProjectId);
+            if (! $canView[$rowProjectId]) {
+                continue;
+            }
+
+            $labels[$rowProjectId] ??= $this->ticketRepository->getStateLabels($rowProjectId);
+            $ownStatuses[$rowProjectId] ??= $this->ticketRepository->hasStoredStateLabels($rowProjectId);
+            $label = $labels[$rowProjectId][(int) $row['status']] ?? [];
+            $statusType = strtoupper((string) ($label['statusType'] ?? 'NEW'));
+
+            $start = (string) ($row['editFrom'] ?? '');
+            if ($statusType === 'DONE' || (dtHelper()->isValidDateString($start) && dtHelper()->parseDbDateTime($start)->greaterThan($now))) {
+                continue;
+            }
+
+            $milestoneId = (int) ($row['milestoneid'] ?? 0);
+            $due = (string) ($row['dateToFinish'] ?? '');
+            $item = [
+                'id' => (int) $row['id'],
+                'headline' => (string) $row['headline'],
+                'projectId' => $rowProjectId,
+                'projectName' => (string) ($row['projectName'] ?? ''),
+                'status' => $this->language->__((string) ($label['name'] ?? '')),
+                'statusType' => $statusType,
+                'blocked' => $ownStatuses[$rowProjectId]
+                    ? in_array($label['name'] ?? '', $blockedNames, true)
+                    : in_array((int) $row['status'], $defaultBlocked, true),
+                'milestone' => $milestoneId > 0 ? [
+                    'id' => $milestoneId,
+                    'headline' => (string) ($row['milestoneHeadline'] ?? ''),
+                    'inProgress' => isset($milestonesInProgress[$milestoneId]),
+                ] : null,
+                'priority' => (int) ($row['priority'] ?? 0) > 0 ? (int) $row['priority'] : null,
+                'effort' => (float) ($row['storypoints'] ?? 0) > 0 ? (float) $row['storypoints'] : null,
+                'dueDate' => self::nextWorkDueDate($due),
+                'tags' => self::tagList($row['tags'] ?? ''),
+            ];
+            $item['reason'] = match (true) {
+                $item['blocked'] => 'Blocked',
+                $item['milestone'] !== null && $item['milestone']['inProgress'] => 'In a milestone that is in progress',
+                $statusType === 'INPROGRESS' => 'In progress',
+                default => 'Not started',
+            };
+            $work[] = $item;
+        }
+
+        // Each item's sort key is worked out once, not on every comparison.
+        $ranked = array_map(fn (array $item): array => [self::nextWorkRank($item), $item], $work);
+        usort($ranked, fn (array $a, array $b): int => $a[0] <=> $b[0]);
+
+        return ['items' => array_slice(array_column($ranked, 1), 0, $limit), 'total' => count($ranked)];
+    }
+
+    /**
+     * A getNextWork() due date as TicketFormatter shows it: a plain calendar date (stored at
+     * 00:00, from the mobile app) as YYYY-MM-DD, so it doesn't move a day west of UTC; a date with
+     * a time as ISO 8601 in the caller's timezone.
+     *
+     * @param  string  $due  The stored dateToFinish.
+     * @return string|null The due date, or null when none is set.
+     */
+    private static function nextWorkDueDate(string $due): ?string
+    {
+        if (! dtHelper()->isValidDateString($due)) {
+            return null;
+        }
+
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T]00:00:00$/', $due, $match) === 1) {
+            return $match[1];
+        }
+
+        return dtHelper()->parseDbDateTime($due)->setToUserTimezone()->toIso8601String();
+    }
+
+    /**
+     * The sort key of one getNextWork() item: its group (in a milestone that is in progress, in
+     * progress, the rest, blocked), then priority, effort, due date and id within the group.
+     *
+     * @param  array<string, mixed>  $item  A getNextWork() item.
+     * @return array<int, int|float>
+     */
+    private static function nextWorkRank(array $item): array
+    {
+        $group = match (true) {
+            $item['blocked'] => 3,
+            $item['milestone'] !== null && $item['milestone']['inProgress'] => 0,
+            $item['statusType'] === 'INPROGRESS' => 1,
+            default => 2,
+        };
+
+        return [
+            $group,
+            $item['priority'] ?? 6,
+            $item['effort'] ?? PHP_INT_MAX,
+            $item['dueDate'] !== null ? strtotime($item['dueDate']) : PHP_INT_MAX,
+            $item['id'],
+        ];
+    }
+
+    /**
      * Validate and normalize the API watcher filters of a ticket search (#3700).
      *
      * modifiedAfter/modifiedBefore are parsed (ISO 8601, or the user's date format) and converted
