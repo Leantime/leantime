@@ -4,6 +4,8 @@ namespace Leantime\Domain\Wiki\Services;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Wiki\Events\WikiArticleCreated;
@@ -263,6 +265,17 @@ class Wiki extends BaseService
         $projectId = (int) $wiki->projectId;
         $this->authorize(WikiPermissions::CREATE, $projectId);
 
+        // A parent has to be a doc the user can see in the same notebook: the docs tree only
+        // follows parents within a notebook, so a foreign parent would hide the new doc.
+        if ((int) ($article->parent ?? 0) !== 0) {
+            $parent = $this->loadVisibleArticle((int) $article->parent);
+            if ($parent === null || (int) $parent->canvasId !== (int) $article->canvasId) {
+                $message = 'The parent doc has to be in the same notebook.';
+
+                throw new ValidationException(['parent' => [$message]], $message);
+            }
+        }
+
         $id = $this->wikiRepository->createArticle($article);
 
         if ($id !== false) {
@@ -301,16 +314,7 @@ class Wiki extends BaseService
         // unresolved project: zp_canvas_items is a shared table (one id sequence across ALL canvas
         // types), so a null here means the id is not an article — refuse rather than write a row we
         // could not authorize (a non-article id would otherwise overwrite a goal/SWOT/risk item).
-        $projectId = $this->wikiRepository->getArticleProjectId((int) $article->id);
-        if ($projectId === null) {
-            return false;
-        }
-
-        $this->authorize(WikiPermissions::EDIT, $projectId);
-
-        // Another user's draft is not found for this user (getArticle()), so it cannot be
-        // overwritten either, whatever the caller sends.
-        if ($this->loadVisibleArticle((int) $article->id) === null) {
+        if ($this->editableArticle((int) $article->id) === null) {
             return false;
         }
 
@@ -321,6 +325,63 @@ class Wiki extends BaseService
         }
 
         return $result;
+    }
+
+    /**
+     * Adds content to the end of an article, keeping what's there (a guest list, a packing list).
+     * The same checks as updateArticle(): edit rights in the article's real project, and another
+     * person's draft can't be changed. The change is recorded in the article's history.
+     *
+     * @param  int  $articleId  The article.
+     * @param  string  $content  HTML to add at the end.
+     * @return bool False when the article can't be found or seen, or the content is empty.
+     *
+     * @api
+     */
+    #[RequiresPermission(WikiPermissions::EDIT, entityScoped: true)]
+    public function appendToArticle(int $articleId, string $content): bool
+    {
+        if (trim($content) === '') {
+            return false;
+        }
+
+        $existing = $this->editableArticle($articleId);
+        if ($existing === null) {
+            return false;
+        }
+
+        // One UPDATE that only adds to the description: appends running at the same time both
+        // land, and a title or status change made meanwhile isn't overwritten.
+        if (! $this->wikiRepository->appendToArticleDescription($articleId, $content)) {
+            return false;
+        }
+
+        $updated = clone $existing;
+        $updated->description = (string) ($existing->description ?? '').$content;
+        $this->recordArticleChanges($existing, $updated);
+
+        return true;
+    }
+
+    /**
+     * The article, when the current user may edit it: edit rights in its real project, and not
+     * another person's draft. Null otherwise (fail closed: an unresolved project means the id is
+     * not an article in the shared canvas-items table).
+     *
+     * @throws AuthorizationException When the user may not edit in the article's project.
+     */
+    private function editableArticle(int $articleId): ?Article
+    {
+        $projectId = $this->wikiRepository->getArticleProjectId($articleId);
+        if ($projectId === null) {
+            return null;
+        }
+
+        $this->authorize(WikiPermissions::EDIT, $projectId);
+
+        // Another user's draft is not found for this user (getArticle()), so it can't be changed
+        // either, whatever the caller sends.
+        return $this->loadVisibleArticle($articleId);
     }
 
     /**
@@ -526,8 +587,9 @@ class Wiki extends BaseService
     private function recordArticleChanges(Article $existing, Article $updated): void
     {
         $userId = (int) session('userdata.id');
-        $projectId = (int) session('currentProject');
         $articleId = (int) $updated->id;
+        // The article's own project: a JSON-RPC or MCP edit has no (or another) current project.
+        $projectId = $this->wikiRepository->getArticleProjectId($articleId) ?? (int) session('currentProject');
 
         if ($updated->title !== $existing->title) {
             $this->auditRepo->storeEvent(
