@@ -1146,14 +1146,22 @@ class Tickets
 
         $from = $dateFrom->formatDateTimeForDb();
         $to = $dateTo->formatDateTimeForDb();
-        $editFromColumn = $this->dbHelper->wrapColumn('zp_tickets.editFrom');
-        $editToColumn = $this->dbHelper->wrapColumn('zp_tickets.editTo');
-        $editFrom = "CASE WHEN {$editFromColumn} < '1970-01-01 00:00:00' THEN NULL ELSE {$editFromColumn} END";
-        $editTo = "CASE WHEN {$editToColumn} < '1970-01-01 00:00:00' THEN NULL ELSE {$editToColumn} END";
+        $unsetDateCutoff = '1970-01-01 00:00:00';
 
-        $query->where(function ($q) use ($from, $to, $editFrom, $editTo) {
-            $q->whereRaw('('.$editFrom.') <= ?', [$to])
-                ->whereRaw('COALESCE(('.$editTo.'), ('.$editFrom.')) >= ?', [$from]);
+        $query->where(function ($q) use ($from, $to, $unsetDateCutoff) {
+            $q->where('zp_tickets.editFrom', '>=', $unsetDateCutoff)
+                ->where('zp_tickets.editFrom', '<=', $to)
+                ->where(function ($q2) use ($from, $unsetDateCutoff) {
+                    $q2->where(function ($q3) use ($from, $unsetDateCutoff) {
+                        $q3->where('zp_tickets.editTo', '>=', $unsetDateCutoff)
+                            ->where('zp_tickets.editTo', '>=', $from);
+                    })->orWhere(function ($q3) use ($from, $unsetDateCutoff) {
+                        $q3->where(function ($q4) use ($unsetDateCutoff) {
+                            $q4->whereNull('zp_tickets.editTo')
+                                ->orWhere('zp_tickets.editTo', '<', $unsetDateCutoff);
+                        })->where('zp_tickets.editFrom', '>=', $from);
+                    });
+                });
         });
 
         $results = $query->get();
