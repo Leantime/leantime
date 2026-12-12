@@ -36,6 +36,11 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
  * People mentioned in the items count as involved in the summary, and each gets one "mentioned
  * you" notice for the batch (Notifications::notifyBatchMention()) instead of one per item.
  *
+ * People the batch assigned open to-dos to get one notice too, instead of "assigned to you" per
+ * to-do: "Ada added you to 12 imported to-dos in Website Redesign" (AssignmentNotifier::
+ * notifyBatch()). It reaches people who can open the project without being on its team, whom
+ * the summary doesn't, and tells them to ask for a place on it.
+ *
  * Used by the import, and by the MCP bulkAddTasks tool when an assistant adds a batch of to-dos.
  * Nothing else holds notifications: edits in the app, bulk edits and single changes send theirs
  * as before.
@@ -69,6 +74,14 @@ class BulkNotifications
     private static array $items = [];
 
     /**
+     * Who the batch assigned each item to (item id => person), from TicketAssigned. Checked
+     * against the item as saved when the batch ends: a later row can reassign or unassign it.
+     *
+     * @var array<int, int>
+     */
+    private static array $assigned = [];
+
+    /**
      * The services are only needed to send a summary, so they are resolved then: holding
      * notifications around an import that sends none needs no project, ticket or language
      * services (or a database). Tests pass stubs.
@@ -79,6 +92,7 @@ class BulkNotifications
         private ?LanguageCore $language = null,
         private ?ProjectRepository $projectRepository = null,
         private ?NotificationService $notificationService = null,
+        private ?AssignmentNotifier $assignmentNotifier = null,
     ) {}
 
     /**
@@ -166,15 +180,25 @@ class BulkNotifications
     }
 
     /**
-     * Holds back "assigned to you" for an item saved in the batch. The summary reaches the
-     * person the item ends up assigned to, as saved, so nothing about the assignment is kept:
-     * a later row can still reassign or unassign it, or move it to another project.
+     * Holds back "assigned to you" for an item saved in the batch, and notes who it went to:
+     * when the batch ends, each person gets one notice for the items still assigned to them as
+     * saved (a later row can reassign or unassign an item, or move it to another project).
      *
      * @return bool True when it is held (don't send it), false when nothing is held.
      */
     public static function recordAssignment(TicketAssigned $event): bool
     {
-        return self::isHolding();
+        if (! self::isHolding()) {
+            return false;
+        }
+
+        if ($event->assignedToSelf) {
+            unset(self::$assigned[$event->ticketId]);
+        } elseif ($event->ticketId > 0 && $event->assigneeId > 0) {
+            self::$assigned[$event->ticketId] = $event->assigneeId;
+        }
+
+        return true;
     }
 
     /**
@@ -183,7 +207,9 @@ class BulkNotifications
     private function sendSummaries(): void
     {
         $items = self::$items;
+        $assigned = self::$assigned;
         self::$items = [];
+        self::$assigned = [];
 
         if ($items === []) {
             return;
@@ -194,6 +220,7 @@ class BulkNotifications
         $this->ticketRepository ??= app()->make(TicketRepository::class);
         $this->language ??= app()->make(LanguageCore::class);
         $this->notificationService ??= app()->make(NotificationService::class);
+        $this->assignmentNotifier ??= app()->make(AssignmentNotifier::class);
 
         $byProject = [];
         foreach ($items as $itemId => $item) {
@@ -202,7 +229,7 @@ class BulkNotifications
 
         foreach ($byProject as $projectId => $projectItems) {
             try {
-                $this->sendSummary($projectId, $projectItems);
+                $this->sendSummary($projectId, $projectItems, $assigned);
             } catch (\Throwable $e) {
                 // The rows are saved; a failed summary must not turn the import into an error.
                 Log::warning('Import summary notification failed for project #'.$projectId.' ('.get_class($e).')');
@@ -214,8 +241,9 @@ class BulkNotifications
      * Sends the summary for one project, unless every item is in a done status.
      *
      * @param  array<int, array{projectId: int, action: string, status: mixed, type: string, collaborators: array<int, int>, mentioned: array<int, int>}>  $projectItems
+     * @param  array<int, int>  $assigned  Who the batch assigned items to, by item id.
      */
-    private function sendSummary(int $projectId, array $projectItems): void
+    private function sendSummary(int $projectId, array $projectItems, array $assigned = []): void
     {
         // Done means a DONE status type (Done, Archived). Everything else is open, as in the
         // "not done" to-do filter: "Don't report" statuses too.
@@ -262,6 +290,10 @@ class BulkNotifications
         if ($open === 0) {
             return;
         }
+
+        // Assigned is personal, like a mention: one notice per person for the open items the
+        // batch assigned to them and that are still theirs as saved.
+        $this->sendAssignmentNotices($projectId, $openItems, $assigned, $projectName);
 
         // Assignee and creator of the open items as saved, in one go: the rows may have changed
         // them more than once, and an update's row has no creator.
@@ -362,6 +394,40 @@ class BulkNotifications
                 );
             } catch (\Throwable $e) {
                 Log::warning('Import mention notice failed for user #'.$userId.' ('.get_class($e).')');
+            }
+        }
+    }
+
+    /**
+     * Sends each person the batch assigned open items to one notice for them. Not to the
+     * person who imported (assigning yourself is no news). A failed notice never stops the
+     * others or the summary.
+     *
+     * @param  array<int, array<string, mixed>>  $openItems  The project's open items, by id.
+     * @param  array<int, int>  $assigned  Who the batch assigned items to, by item id.
+     */
+    private function sendAssignmentNotices(int $projectId, array $openItems, array $assigned, string $projectName): void
+    {
+        $assigned = array_intersect_key($assigned, $openItems);
+        if ($assigned === []) {
+            return;
+        }
+
+        $authorId = (int) (session('userdata.id') ?? 0);
+        $saved = $this->projectRepository->getTicketsAssignees(array_keys($assigned));
+        $byPerson = [];
+        foreach ($assigned as $itemId => $userId) {
+            if ($userId !== $authorId && ($saved[$itemId] ?? 0) === $userId) {
+                $byPerson[$userId][] = $itemId;
+            }
+        }
+
+        $actor = strip_tags((string) session('userdata.name'));
+        foreach ($byPerson as $userId => $itemIds) {
+            try {
+                $this->assignmentNotifier->notifyBatch($userId, $projectId, $itemIds, $actor, $projectName, self::$reason !== self::ADDED);
+            } catch (\Throwable $e) {
+                Log::warning('Import assignment notice failed for user #'.$userId.' ('.get_class($e).')');
             }
         }
     }

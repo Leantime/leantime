@@ -235,6 +235,26 @@ class Projects implements StoresProjectModules
     }
 
     /**
+     * The assignee of many tasks or milestones at once, as stored, read in batches.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, int> Ticket id => assignee id (0 when unassigned); tickets that don't exist are left out.
+     */
+    public function getTicketsAssignees(array $ticketIds): array
+    {
+        $assignees = [];
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
+                $assignees[(int) $row->id] = (int) ($row->editorId ?? 0);
+            }
+        }
+
+        return $assignees;
+    }
+
+    /**
      * The people a board item belongs to, as stored: its author and, for goals, its
      * assignee. Items of every board (ideas, goals, blueprints) live in zp_canvas_items.
      *

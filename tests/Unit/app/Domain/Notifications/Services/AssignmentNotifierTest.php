@@ -38,6 +38,11 @@ class AssignmentNotifierTest extends TestCase
         'notification.push_assigned_body' => '%s assigned this to you',
         'notification.push_due' => 'Due %s',
         'label.someone' => 'Someone',
+        'email_notifications.import_assigned' => '%1$s added you to %2$s imported to-dos in %3$s.',
+        'email_notifications.import_assigned_one' => '%1$s added you to an imported to-do in %3$s.',
+        'email_notifications.bulk_added_assigned' => '%1$s added you to %2$s new to-dos in %3$s.',
+        'email_notifications.bulk_added_assigned_one' => '%1$s added you to a new to-do in %3$s.',
+        'email_notifications.import_assigned_not_on_team' => 'You\'re not on the %1$s team yet. Ask %2$s to add you so you get its updates.',
         // Deliberately NOT a real format: the assignee's fallback must come from the language files, never the translator (which reads the assigner's session).
         'language.dateformat' => 'STUB-FORMAT',
     ];
@@ -62,6 +67,9 @@ class AssignmentNotifierTest extends TestCase
     /** @var array<int, string> Explicit project role (zp_relationuserproject.projectRole) by user id. */
     private array $projectRoles = [];
 
+    /** @var array<int, int>|null Who is on project 5's team; null = everyone who can open it. */
+    private ?array $members = null;
+
     private array $dispatcherSnapshot = [];
 
     protected function setUp(): void
@@ -84,6 +92,7 @@ class AssignmentNotifierTest extends TestCase
         ];
         $this->rolesWithView = ['readonly', 'commenter', 'editor', 'manager', 'admin', 'owner'];
         $this->projectRoles = [];
+        $this->members = null;
         $this->pushes = [];
         $this->emails = [];
         $this->inbox = [];
@@ -117,6 +126,7 @@ class AssignmentNotifierTest extends TestCase
             $this->make(ProjectRepository::class, [
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 5 && ($usersWithAccess === null || in_array((int) $userId, $usersWithAccess, true)),
                 'getUserProjectRelation' => fn ($userId, $projectId = null) => isset($this->projectRoles[(int) $userId]) ? [['projectRole' => $this->projectRoles[(int) $userId]]] : [],
+                'isUserMemberOfProject' => fn ($userId, $projectId) => $this->members === null || in_array((int) $userId, $this->members, true),
             ]),
             $this->make(NotificationService::class, [
                 'addNotifications' => function (array $rows) {
@@ -160,6 +170,40 @@ class AssignmentNotifierTest extends TestCase
     private function assigned(int $assigneeId = 2, bool $toSelf = false, ?int $previous = null): TicketAssigned
     {
         return new TicketAssigned(ticketId: 42, projectId: 5, assigneeId: $assigneeId, previousAssigneeId: $previous, assignedToSelf: $toSelf);
+    }
+
+    public function test_a_batch_tells_each_person_once_how_many_to_dos_they_were_given(): void
+    {
+        $this->notifier(false)->notifyBatch(2, 5, [42, 43, 44], 'Sam', 'Website');
+
+        $this->assertCount(1, $this->inbox);
+        $this->assertSame([2, 'assigned', 'tickets', null], [$this->inbox[0]['userId'], $this->inbox[0]['type'], $this->inbox[0]['module'], $this->inbox[0]['moduleId']], 'about several to-dos, so no single one');
+        $this->assertSame('Sam added you to 3 imported to-dos in Website.', $this->inbox[0]['message']);
+        $this->assertStringEndsWith('/projects/changeCurrentProject/5', $this->inbox[0]['url']);
+        $this->assertSame([[2], 'Sam added you to 3 imported to-dos in Website.'], [$this->emails[0]['recipients'], $this->emails[0]['subject']]);
+        $this->assertSame(['Website', 'Sam added you to 3 imported to-dos in Website.', Push::TIER_DIRECT], [$this->pushes[0]['title'], $this->pushes[0]['body'], $this->pushes[0]['data']['tier']]);
+
+        // A batch an assistant added, of one to-do.
+        $this->inbox = [];
+        $this->notifier(false)->notifyBatch(2, 5, [42], 'Sam', 'Website', imported: false);
+        $this->assertSame('Sam added you to a new to-do in Website.', $this->inbox[0]['message']);
+    }
+
+    public function test_someone_who_can_open_the_project_without_being_on_its_team_is_told_to_ask_for_a_place(): void
+    {
+        $this->members = [1];
+        $this->notifier(false)->notifyBatch(2, 5, [42, 43], 'Sam', 'Website');
+
+        $this->assertSame("Sam added you to 2 imported to-dos in Website. You're not on the Website team yet. Ask Sam to add you so you get its updates.", $this->inbox[0]['message']);
+    }
+
+    public function test_a_batch_notice_goes_to_no_one_who_cant_open_the_project_or_assigned_themselves(): void
+    {
+        $this->notifier(false, [], [1])->notifyBatch(2, 5, [42], 'Sam', 'Website');
+        $this->notifier(false)->notifyBatch(1, 5, [42], 'Sam', 'Website');
+        $this->notifier(false)->notifyBatch(3, 5, [42], 'Sam', 'Website');
+
+        $this->assertSame([[], [], []], [$this->inbox, $this->emails, $this->pushes], 'no access, the person importing, a deactivated account');
     }
 
     public function test_the_assignee_gets_an_inbox_row_a_queued_email_and_a_push(): void
