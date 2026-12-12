@@ -76,7 +76,8 @@
             throw new \InvalidArgumentException('periodpicker: the calendar variant needs `calendarUrl`.');
         }
         // Month names in the user's language: a date parsed here has no locale of its own.
-        $userLocale = rescue(fn () => dtHelper()->userNow()->locale(), app()->getLocale(), false);
+        // Carbon names locales with an underscore (de_DE); the app may use a dash (de-DE).
+        $userLocale = str_replace('-', '_', (string) rescue(fn () => dtHelper()->userNow()->locale(), app()->getLocale(), false));
         $toDate = fn ($value) => ($value instanceof \Carbon\CarbonInterface ? \Carbon\CarbonImmutable::instance($value) : \Carbon\CarbonImmutable::parse((string) $value))->locale($userLocale);
         $fromDate = $toDate($from);
         $toDateValue = $toDate($to);
@@ -99,7 +100,7 @@
             @if ($prevUrl)
                 <a href="{{ $prevUrl }}" class="lt-periodpicker-step" aria-label="{{ __('label.period_prev_'.$unit) }}" data-tippy-content="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></a>
             @else
-                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link" aria-label="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></span>
+                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link" tabindex="-1" aria-label="{{ __('label.period_prev_'.$unit) }}"><i class="fa fa-chevron-left" aria-hidden="true"></i></span>
             @endif
             @if ($hasCalendar)
                 <button type="button" class="lt-periodpicker-btn lt-periodpicker-btn--bare" aria-haspopup="true" aria-expanded="false">{{ $rangeLabel }}</button>
@@ -109,7 +110,7 @@
             @if ($nextUrl)
                 <a href="{{ $nextUrl }}" class="lt-periodpicker-step" aria-label="{{ __('label.period_next_'.$unit) }}" data-tippy-content="{{ __('label.period_next_'.$unit) }}"><i class="fa fa-chevron-right" aria-hidden="true"></i></a>
             @else
-                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link" aria-label="{{ __('label.period_next_'.$unit) }}"><i class="fa fa-chevron-right" aria-hidden="true"></i></span>
+                <span class="lt-periodpicker-step is-disabled" aria-disabled="true" role="link" tabindex="-1" aria-label="{{ __('label.period_next_'.$unit) }}"><i class="fa fa-chevron-right" aria-hidden="true"></i></span>
             @endif
         @else
             <button type="button" class="lt-periodpicker-btn" aria-haspopup="true" aria-expanded="false">
