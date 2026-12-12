@@ -97,12 +97,13 @@ class ImportPreviewTest extends TestCase
                 'getEffortLabels' => fn () => [],
                 // A parent an earlier import made: #50 in project 9.
                 'getTicket' => function ($id) {
-                    if ((int) $id !== 50) {
+                    // #50, a story an earlier import made, in project 9; #60, an epic's milestone in project 10.
+                    $stored = [50 => ['Old story', 9], 60 => ['Old epic', 10]][(int) $id] ?? null;
+                    if ($stored === null) {
                         return false;
                     }
                     $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
-                    $ticket->headline = 'Old story';
-                    $ticket->projectId = 9;
+                    [$ticket->headline, $ticket->projectId] = $stored;
 
                     return $ticket;
                 },
@@ -117,11 +118,14 @@ class ImportPreviewTest extends TestCase
             ['Key' => 'WEB-2', 'Summary' => 'Elsewhere', Connector::ROW_KEY => 3, Connector::MILESTONE_KEY => 'WEB-1'],
             // A sub-task of a to-do an earlier import made, and no status: the project's NEW one.
             ['Key' => 'WEB-3', 'Summary' => 'Fix', Connector::ROW_KEY => 4, Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
+            // In an epic an earlier import made, whose milestone is in project 10: left out too.
+            ['Key' => 'WEB-4', 'Summary' => 'Receipts', Connector::ROW_KEY => 5, Connector::MILESTONE_ID => '60'],
         ];
         $reviewed = $values;
         $reviewed[0] += ['projectId' => 9];
         $reviewed[1] += ['projectId' => 10, 'status' => 3];
         $reviewed[2] += ['projectId' => 9];
+        $reviewed[3] += ['projectId' => 9, 'status' => 3];
 
         $built = $preview->build([
             'values' => $values,
@@ -133,7 +137,7 @@ class ImportPreviewTest extends TestCase
 
         $this->assertSame([], $built['milestones'][0]['todos'], 'the to-do in project 10 isn\'t shown in a project 9 milestone');
         $this->assertSame(0, $built['milestones'][0]['todoCount']);
-        $this->assertSame(1, $built['linksLeftOut'], 'Ready warns about the link the import leaves out');
+        $this->assertSame(2, $built['linksLeftOut'], 'Ready warns about the links the import leaves out, also to an epic an earlier import made');
         $fix = $built['todos'][1];
         $this->assertSame(['Old story', 'New', 'label-info'], [$fix['parent'], $fix['status'], $fix['statusClass']], 'the earlier parent by name; the starting status with its colour');
         $this->assertNotSame('', $built['sprints'][0]['startLabel']);
