@@ -433,12 +433,15 @@ class FileReader
         return (string) preg_replace_callback(
             '/_x(D[89AB][0-9A-F]{2})__x(D[C-F][0-9A-F]{2})_|_x([0-9A-F]{4})_/i',
             function (array $match): string {
-                $codepoint = ($match[1] ?? '') !== ''
+                $codepoint = (int) ($match[1] !== ''
                     ? 0x10000 + ((hexdec($match[1]) - 0xD800) << 10) + (hexdec($match[2]) - 0xDC00)
-                    : hexdec($match[3]);
-                $character = mb_chr((int) $codepoint, 'UTF-8');
+                    : hexdec($match[3]));
+                // Half a surrogate pair is no character.
+                if ($codepoint >= 0xD800 && $codepoint <= 0xDFFF) {
+                    return $match[0];
+                }
 
-                return $character === false ? $match[0] : $character;
+                return (string) mb_chr($codepoint, 'UTF-8');
             },
             $text
         );
