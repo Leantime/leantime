@@ -41,7 +41,9 @@ class GetClientsToolTest extends TestCase
 
     public function test_the_wrapped_method_needs_clients_view(): void
     {
-        $attribute = (new \ReflectionMethod(Clients::class, 'getAll'))->getAttributes(RequiresPermission::class)[0]->newInstance();
+        $attributes = (new \ReflectionMethod(Clients::class, 'getAll'))->getAttributes(RequiresPermission::class);
+        $this->assertCount(1, $attributes, 'Clients::getAll() needs exactly one RequiresPermission attribute.');
+        $attribute = $attributes[0]->newInstance();
 
         $this->assertSame(ClientsPermissions::VIEW, $attribute->permission);
     }
