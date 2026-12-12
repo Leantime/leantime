@@ -63,7 +63,8 @@
         </x-global::subjectSwitcher>
     </x-slot:switcher>
 
-    {{-- Right cluster: board stats + (for a real sprint view only) the sprint edit/delete ⋮ menu. --}}
+    {{-- Right cluster: board stats, the kanban's Board settings gear, and (for a real sprint view
+         only) the sprint edit/delete ⋮ menu. --}}
     <x-slot:actions>
         @isset($boardSummary)
             @php
@@ -81,6 +82,9 @@
                 }
             @endphp
             <div class="pageheader-meta">{{ implode(' · ', $summaryParts) }}</div>
+        @endisset
+        @isset($kanbanView)
+            @include('tickets::partials.kanbanViewMenu')
         @endisset
         @if (
             ($currentSprint !== false)

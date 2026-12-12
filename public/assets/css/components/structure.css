@@ -528,6 +528,8 @@ body {
 /* Sprint edit/delete ⋮ menu — a subtle icon button inline in the right cluster
    (only rendered for a real sprint view). */
 .pageheader-right .headerEditDropdown {
+    /* The header's gap spaces it; the old .headerEditDropdown margin-left: 10px came on top. */
+    margin-left: 0;
     padding: 0;
     line-height: 1;
 }
@@ -536,7 +538,7 @@ body {
     opacity: .5;
     border: none;
     background: transparent;
-    padding: 4px 8px;
+    padding: 4px 6px;
     box-shadow: none;
 }
 .pageheader-right .headerEditDropdown > .btn-transparent:hover {

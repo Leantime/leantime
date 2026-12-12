@@ -90,22 +90,14 @@ class NewUser extends Controller
                 }
             }
 
-            $result = $this->userService->inviteNewUser($_POST, session('userdata.clientId'), $staysInOwnClient);
+            $result = $this->userService->inviteUser($_POST);
 
-            if ($result === 'enter_email') {
-                $this->tpl->setNotification($this->language->__('notification.enter_email'), 'error');
-            } elseif ($result === 'no_valid_email') {
-                $this->tpl->setNotification($this->language->__('notification.no_valid_email'), 'error');
-            } elseif ($result === 'user_exists') {
-                $this->tpl->setNotification($this->language->__('notification.user_exists'), 'error');
-            } elseif ($result === 'role_not_allowed') {
-                $this->tpl->setNotification($this->language->__('notification.role_not_allowed'), 'error');
-            } elseif ($result === 'invite_failed') {
-                $this->tpl->setNotification($this->language->__('notification.invite_failed'), 'error');
-            } elseif ($result === 'invite_email_failed') {
-                $this->tpl->setNotification($this->language->__('notification.invite_email_failed'), 'error');
-            } else {
+            // Every other status has its message under notification.<status> (enter_email,
+            // user_exists, role_not_allowed, invite_project_not_found, ...).
+            if ($result === 'success') {
                 $this->tpl->setNotification('notification.user_invited_successfully', 'success', 'user_invited');
+            } else {
+                $this->tpl->setNotification($this->language->__('notification.'.$result), 'error');
             }
         }
 
