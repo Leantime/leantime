@@ -6,7 +6,8 @@
  *   scrolling box can't clip them. They open below the trigger, or above when there is more
  *   room there, right-aligned to it, and stay inside the content area (right of the side menu,
  *   below the fixed top bar: contentBounds()). They follow the trigger when the page or a box
- *   around it scrolls, and close once it is out of sight (or the window is resized).
+ *   around it scrolls, and close once it is out of sight, behind the top bar included (or the
+ *   window is resized).
  * - Escape on a dropdown trigger closes its open menu; on a closed one it closes the dialog the
  *   trigger is in (Bootstrap 2 would open the menu instead).
  * - In-place drill-down: a [data-lt-drill-open] item (aria-controls → its panel) swaps the menu
@@ -125,7 +126,10 @@ leantime.menus = (function () {
         var width = menu.offsetWidth;
         var height = menu.offsetHeight;
         var bounds = contentBounds(edge);
-        var below = window.innerHeight - anchor.bottom - gap - edge;
+        // Opening downward starts below the trigger, but never under the top bar (a trigger
+        // partly scrolled behind it).
+        var downTop = Math.max(anchor.bottom + gap, bounds.top);
+        var below = window.innerHeight - downTop - edge;
         var above = anchor.top - gap - bounds.top;
         var openUp = height > below && above > below;
         var room = openUp ? above : below;
@@ -141,7 +145,7 @@ leantime.menus = (function () {
             left = anchor.left;
         }
         left = Math.min(Math.max(left, bounds.left), Math.max(edge, window.innerWidth - width - edge));
-        var top = openUp ? anchor.top - gap - height : anchor.bottom + gap;
+        var top = openUp ? anchor.top - gap - height : downTop;
         var block = containingBlock(menu);
         if (block) {
             var box = block.getBoundingClientRect();
@@ -349,7 +353,8 @@ leantime.menus = (function () {
         document.querySelectorAll('[data-lt-dropdown-float].open').forEach(function (wrapper) {
             var toggle = toggleOf(wrapper);
             var rect = toggle ? toggle.getBoundingClientRect() : null;
-            if (!rect || rect.bottom < 0 || rect.top > window.innerHeight || rect.width === 0) {
+            // Out of sight: off the window, or scrolled behind the fixed top bar.
+            if (!rect || rect.bottom <= contentBounds(0).top || rect.top > window.innerHeight || rect.width === 0) {
                 wrapper.classList.remove('open');
                 syncExpanded();
                 return;
