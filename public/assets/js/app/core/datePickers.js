@@ -150,6 +150,9 @@ leantime.dateController = (function () {
         initDateRangePicker:initDateRangePicker,
         initDatePicker:initDatePicker,
         initComponents:initComponents,
+        // The translated labels (day and month names, RTL, …) for a picker set up elsewhere,
+        // e.g. the period picker's inline calendar.
+        getBaseDatePickerConfig:getBaseDatePickerConfig,
     };
 
 })();
