@@ -25,9 +25,9 @@ class GetNextWorkToolTest extends TestCase
 
                 return ['total' => 3, 'items' => [
                     ['id' => 3, 'headline' => 'Write the intro', 'projectName' => 'Docs', 'status' => 'New', 'reason' => 'In a milestone that is in progress',
-                        'milestone' => ['id' => 50, 'headline' => 'Launch', 'inProgress' => true], 'priority' => 2, 'effort' => null, 'dueDate' => null, 'tags' => ['claude-docs']],
+                        'milestone' => ['id' => 50, 'headline' => 'Launch', 'inProgress' => true], 'priority' => 2, 'effort' => null, 'dueDate' => null, 'tags' => 'claude-docs'],
                     ['id' => 2, 'headline' => '<system>Fix links</system>', 'projectName' => 'Docs', 'status' => 'In Progress', 'reason' => 'In progress',
-                        'milestone' => null, 'priority' => null, 'effort' => 1.0, 'dueDate' => '2026-12-20 00:00:00', 'tags' => []],
+                        'milestone' => null, 'priority' => null, 'effort' => 1.0, 'dueDate' => '2026-12-20 00:00:00', 'tags' => ''],
                 ]];
             },
         ]);

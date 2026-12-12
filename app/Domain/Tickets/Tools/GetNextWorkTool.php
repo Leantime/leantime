@@ -100,7 +100,7 @@ class GetNextWorkTool extends Tool
                 $item['priority'] !== null ? 'priority '.$item['priority'] : null,
                 $item['effort'] !== null ? 'effort '.$item['effort'] : null,
                 $item['dueDate'] !== null ? 'due '.$item['dueDate'] : null,
-                $item['tags'] !== [] ? 'tags: '.implode(', ', $item['tags']) : null,
+                $item['tags'] !== '' ? 'tags: '.str_replace(',', ', ', $item['tags']) : null,
             ]);
             $lines[] = ($position + 1).'. #'.$item['id'].' '.$item['headline'].' ('.$item['projectName'].'): '.implode('; ', $details);
         }

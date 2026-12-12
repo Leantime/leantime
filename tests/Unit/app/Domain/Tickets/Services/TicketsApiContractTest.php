@@ -526,7 +526,7 @@ class TicketsApiContractTest extends TestCase
     /**
      * getNextWork orders open to-dos from data that already exists: in-progress milestones first,
      * then in-progress to-dos, then priority, effort and due date. Done to-dos, to-dos that start
-     * later and (with a tag) to-dos without it are left out; blocked ones go last.
+     * later are left out, the tag filter goes to the repository; blocked ones go last.
      */
     public function test_next_work_follows_the_focus_order(): void
     {
@@ -549,7 +549,6 @@ class TicketsApiContractTest extends TestCase
                         $row(4, ['status' => 1, 'priority' => '1']),
                         $row(5, ['editFrom' => '2099-01-01 09:00:00']),
                         $row(6, ['status' => 0]),
-                        $row(7, ['tags' => 'claude-mcp']),
                         $row(8, ['priority' => '1', 'storypoints' => '2']),
                         $row(9, ['priority' => '1', 'storypoints' => '2', 'dateToFinish' => '2026-12-20 00:00:00']),
                     ];
@@ -560,7 +559,10 @@ class TicketsApiContractTest extends TestCase
         $next = $service->getNextWork(projectId: 9, tag: 'Claude-Docs', limit: 5);
 
         $this->assertSame([3, 2, 9, 8, 1], array_column($next['items'], 'id'));
-        $this->assertSame(6, $next['total'], 'done, later and other-tag to-dos are left out; the blocked one is counted');
+        $this->assertSame(6, $next['total'], 'done and later to-dos are left out; the blocked one is counted');
+        $this->assertSame('Claude-Docs', $searches[1]['tags'], 'the repository matches tags, ignoring case');
+        $this->assertArrayNotHasKey('tags', $searches[0], 'milestones in progress are read whatever their tags');
+        $this->assertSame('claude-docs', $next['items'][0]['tags']);
         $this->assertSame('In a milestone that is in progress', $next['items'][0]['reason']);
         $this->assertSame(['id' => 50, 'headline' => 'Launch', 'inProgress' => true], $next['items'][0]['milestone']);
         $this->assertSame(9, $searches[1]['currentProject']);

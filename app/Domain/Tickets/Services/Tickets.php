@@ -661,7 +661,12 @@ class Tickets extends BaseService
             $criteria['users'] = (string) ($userId === 0 ? session('userdata.id') : $userId);
         }
 
-        $wantedTags = array_map('mb_strtolower', self::nextWorkTags($tag));
+        // The repository matches whole tags, any of them, ignoring case (the findTasks filter).
+        $tags = self::tagList($tag);
+        if ($tags !== '') {
+            $criteria['tags'] = $tags;
+        }
+
         $now = dtHelper()->dbNow();
         $labels = [];
         $work = [];
@@ -693,10 +698,6 @@ class Tickets extends BaseService
                 continue;
             }
 
-            if ($wantedTags !== [] && array_intersect($wantedTags, array_map('mb_strtolower', self::nextWorkTags($row['tags'] ?? ''))) === []) {
-                continue;
-            }
-
             $milestoneId = (int) ($row['milestoneid'] ?? 0);
             $due = (string) ($row['dateToFinish'] ?? '');
             $item = [
@@ -716,7 +717,7 @@ class Tickets extends BaseService
                 'priority' => (int) ($row['priority'] ?? 0) > 0 ? (int) $row['priority'] : null,
                 'effort' => (float) ($row['storypoints'] ?? 0) > 0 ? (float) $row['storypoints'] : null,
                 'dueDate' => dtHelper()->isValidDateString($due) ? $due : null,
-                'tags' => self::nextWorkTags($row['tags'] ?? ''),
+                'tags' => self::tagList($row['tags'] ?? ''),
             ];
             $item['reason'] = match (true) {
                 $item['blocked'] => 'Blocked',
@@ -755,20 +756,6 @@ class Tickets extends BaseService
             $item['dueDate'] !== null ? strtotime($item['dueDate']) : PHP_INT_MAX,
             $item['id'],
         ];
-    }
-
-    /**
-     * Tag names from a comma-separated string: trimmed, empty ones dropped.
-     *
-     * @return array<int, string>
-     */
-    private static function nextWorkTags(mixed $tags): array
-    {
-        if (! is_string($tags) || trim($tags) === '') {
-            return [];
-        }
-
-        return array_values(array_filter(array_map('trim', explode(',', $tags)), fn (string $tag): bool => $tag !== ''));
     }
 
     /**
