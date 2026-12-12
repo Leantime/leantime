@@ -30,7 +30,9 @@ class ScheduledTasksOverlapTest extends TestCase
         session(['userdata' => ['id' => self::USER_ID, 'clientId' => 0]]);
         CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
 
-        $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:', null, null, [
+            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+        ]));
         $this->createSchema($this->connection);
         $this->seedTickets($this->connection);
 
