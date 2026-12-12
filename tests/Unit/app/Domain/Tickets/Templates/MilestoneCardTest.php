@@ -65,8 +65,9 @@ class MilestoneCardTest extends TestCase
 
     public function test_the_percent_is_a_whole_number(): void
     {
-        $this->assertStringContainsString('0% Complete', $this->render('<x-tickets::milestone-progress :percentDone="0" />'));
-        $this->assertStringNotContainsString('0.00%', $this->render('<x-tickets::milestone-progress :percentDone="0" />'));
+        $none = $this->render('<x-tickets::milestone-progress :percentDone="0" />');
+        $this->assertStringContainsString('0% Complete', $none);
+        $this->assertStringNotContainsString('0.00%', $none);
         $this->assertStringContainsString('33% Complete', $this->render('<x-tickets::milestone-progress :percentDone="33.333" />'));
         $this->assertStringContainsString('67% Complete', $this->render('<x-tickets::milestone-progress :percentDone="66.7" />'));
     }
