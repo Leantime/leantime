@@ -312,4 +312,115 @@ class Comments
 
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
+
+    /**
+     * Top-level comments on one entity posted within a period, newest first.
+     *
+     * Access-agnostic: callers must authorize the entity first.
+     *
+     * @param  string  $module  The stored comment module (ticket, project, ...)
+     * @param  int  $moduleId  The entity id
+     * @param  string  $fromDb  Period start, UTC database format (Y-m-d H:i:s), inclusive
+     * @param  string  $untilDb  Period end, UTC database format (Y-m-d H:i:s), inclusive
+     * @return array<int, array<string, mixed>> Comment rows with the author's first and last name
+     */
+    public function getCommentsBetween(string $module, int $moduleId, string $fromDb, string $untilDb): array
+    {
+        $results = $this->db->table('zp_comment as comment')
+            ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
+            ->select(
+                'comment.id',
+                'comment.module',
+                'comment.text',
+                'comment.date',
+                'comment.moduleId',
+                'comment.userId',
+                'comment.status',
+                'user.firstname',
+                'user.lastname'
+            )
+            ->where('comment.moduleId', $moduleId)
+            ->where('comment.module', $module)
+            ->where('comment.commentParent', 0)
+            ->whereBetween('comment.date', [$fromDb, $untilDb])
+            ->orderBy('comment.date', 'desc')
+            ->orderBy('comment.id', 'desc')
+            ->get()
+            // Exact module match, as in getComments(): the collation may compare loosely.
+            ->filter(fn ($row) => $row->module === $module)
+            ->values();
+
+        return array_map(fn ($row) => (array) $row, $results->toArray());
+    }
+
+    /**
+     * The latest comment (top level or reply) on each of a set of entities, keyed by entity id.
+     *
+     * Access-agnostic: callers must authorize the entities first.
+     *
+     * @param  string  $module  The stored comment module (ticket, project, ...)
+     * @param  array<int, int>  $moduleIds  The entity ids
+     * @return array<int, array<string, mixed>> Comment rows (id, moduleId, text, date, userId,
+     *                                          firstname, lastname) keyed by moduleId
+     */
+    public function getLatestComments(string $module, array $moduleIds): array
+    {
+        $moduleIds = array_values(array_unique(array_filter(array_map('intval', $moduleIds))));
+
+        if ($moduleIds === []) {
+            return [];
+        }
+
+        // The newest comment per entity, picked in SQL (MAX(id) per entity), then checked against
+        // the exact module as in getComments(): the collation may compare loosely, so a 'TICKET'
+        // row must not stand in for the real latest 'ticket' comment. A winner with the wrong
+        // module is excluded and that entity is asked again, so the common case is two queries
+        // and no entity's full comment history is loaded.
+        $latest = [];
+        $pending = $moduleIds;
+        $excluded = [];
+
+        while ($pending !== []) {
+            $winners = $this->db->table('zp_comment')
+                ->selectRaw('MAX(id) AS id')
+                ->where('module', $module)
+                ->whereIn('moduleId', $pending)
+                ->when($excluded !== [], fn ($query) => $query->whereNotIn('id', $excluded))
+                ->groupBy('moduleId')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            if ($winners === []) {
+                break;
+            }
+
+            $rows = $this->db->table('zp_comment as comment')
+                ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
+                ->select(
+                    'comment.id',
+                    'comment.moduleId',
+                    'comment.module',
+                    'comment.text',
+                    'comment.date',
+                    'comment.userId',
+                    'user.firstname',
+                    'user.lastname'
+                )
+                ->whereIn('comment.id', $winners)
+                ->get();
+
+            $pending = [];
+            foreach ($rows as $row) {
+                if ($row->module === $module) {
+                    $latest[(int) $row->moduleId] = (array) $row;
+                } else {
+                    $excluded[] = (int) $row->id;
+                    $pending[] = (int) $row->moduleId;
+                }
+            }
+        }
+
+        return $latest;
+    }
 }
