@@ -1,40 +1,10 @@
 leantime.kanbanController = (function () {
 
     /**
-     * Toggle quick-add form visibility
-     * @param {HTMLElement} triggerElement - The link element that triggered the toggle
-     */
-    var toggleQuickAdd = function(triggerElement) {
-        var container = triggerElement.closest('.quickaddContainer');
-        var form = container.querySelector('[data-quickadd-form]');
-        var input = form.querySelector('[data-quickadd-input]');
-        var link = container.querySelector('.quickAddLink');
-
-        var isVisible = form.classList.contains('active');
-
-        if (isVisible) {
-            // Hide form, show link
-            form.classList.remove('active');
-            form.style.display = 'none';
-            form.dataset.submitting = 'false';
-            link.style.display = '';
-            link.setAttribute('aria-expanded', 'false');
-        } else {
-            // Show form, hide link
-            form.classList.add('active');
-            form.style.display = 'block';
-            form.dataset.submitting = 'false';
-            link.style.display = 'none';
-            link.setAttribute('aria-expanded', 'true');
-            input.focus();
-        }
-    };
-
-    /**
      * Initialize keyboard interactions for quick-add forms
-     * - Enter: Save and stay open
-     * - Shift+Enter: Save and close
-     * - Escape: Cancel
+     * - Enter: Save and close
+     * - Shift+Enter: Save and add another (the form re-opens after the save)
+     * Escape (cancel) is the add panel's own (core/addToggle.js).
      */
     var initQuickAddKeyboard = function() {
         document.addEventListener('keydown', function(e) {
@@ -54,60 +24,54 @@ leantime.kanbanController = (function () {
             // Enter: Save and close
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                form.dataset.submitting = 'true';
                 stayOpenInput.value = '0';
-                form.submit();
+                form.requestSubmit();
             }
 
             // Shift+Enter: Save and stay open
             if (e.key === 'Enter' && e.shiftKey) {
                 e.preventDefault();
-                form.dataset.submitting = 'true';
                 stayOpenInput.value = '1';
-                form.submit();
+                form.requestSubmit();
             }
 
-            // Escape: Cancel
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                var container = form.closest('.quickaddContainer');
-                var link = container.querySelector('.quickAddLink');
-                toggleQuickAdd(link);
-                input.value = '';
-            }
         });
     };
 
     /**
-     * Initialize click outside behavior
-     * - If form has text: save and close
-     * - If form is empty: just close
+     * Click outside an open quick-add form with text in it: save it. (An empty one just closes:
+     * core/addToggle.js.)
      */
     var initClickOutsideSave = function() {
+        // requestSubmit() and the Save button go through the browser's checks (the program board's
+        // required project); a form only counts as submitting once it really submits.
+        document.addEventListener('submit', function(e) {
+            if (e.target.matches && e.target.matches('[data-quickadd-form]')) {
+                e.target.dataset.submitting = 'true';
+            }
+        });
+
+        // A cancelled form drops the error of a failed save, so it doesn't show on the next open.
+        document.addEventListener('lt:add:closed', function(e) {
+            var panel = e.detail.panel;
+            panel.querySelectorAll('[data-quickadd-form]').forEach(function(form) { form.dataset.submitting = 'false'; });
+            panel.querySelectorAll('.error-message').forEach(function(message) { message.remove(); });
+            panel.querySelectorAll('.quickAddInput.error').forEach(function(input) { input.classList.remove('error'); });
+        });
+
         document.addEventListener('click', function(e) {
-            var forms = document.querySelectorAll('[data-quickadd-form].active');
-
-            forms.forEach(function(form) {
-                var container = form.closest('.quickaddContainer');
-                var link = container.querySelector('.quickAddLink');
+            document.querySelectorAll('[data-lt-add-panel]:not([hidden]) [data-quickadd-form]').forEach(function(form) {
+                var panel = form.closest('[data-lt-add-panel]');
                 var input = form.querySelector('[data-quickadd-input]');
-                var isClickInside = form.contains(e.target) || link.contains(e.target);
+                var isClickInside = panel.contains(e.target)
+                    || (e.target.closest && e.target.closest('[aria-controls="' + CSS.escape(panel.id) + '"]'));
 
-                // Prevent action if already submitting
-                if (form.dataset.submitting === 'true') {
+                if (isClickInside || form.dataset.submitting === 'true' || input.value.trim() === '') {
                     return;
                 }
 
-                if (!isClickInside && input.value.trim() !== '') {
-                    // Save if there's text
-                    var stayOpenInput = form.querySelector('[data-stay-open-input]');
-                    stayOpenInput.value = '0';
-                    form.dataset.submitting = 'true';
-                    form.submit();
-                } else if (!isClickInside) {
-                    // Just close if empty
-                    toggleQuickAdd(link);
-                }
+                form.querySelector('[data-stay-open-input]').value = '0';
+                form.requestSubmit();
             });
         });
     };
@@ -382,7 +346,6 @@ leantime.kanbanController = (function () {
 
     // Make public what you want to have public, everything else is private
     return {
-        toggleQuickAdd: toggleQuickAdd,
         initQuickAddKeyboard: initQuickAddKeyboard,
         initClickOutsideSave: initClickOutsideSave,
         toggleSwimlane: toggleSwimlane,

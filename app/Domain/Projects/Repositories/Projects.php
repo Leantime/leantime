@@ -947,16 +947,20 @@ class Projects implements StoresProjectModules
             $endDate = $values['end'];
         }
 
+        // A field that is sent is saved as sent, NULL included (Projects::editProject() fills the
+        // fields not sent from the stored project); a missing one keeps the old empty default.
+        $field = fn (string $key): mixed => array_key_exists($key, $values) ? $values[$key] : '';
+
         $this->connection->table('zp_projects')
             ->where('id', $id)
             ->update([
                 'name' => $values['name'],
-                'details' => $values['details'] ?? '',
-                'clientId' => $values['clientId'] ?? '',
-                'state' => $values['state'] ?? '',
-                'hourBudget' => $values['hourBudget'] ?? '',
-                'dollarBudget' => $values['dollarBudget'] ?? '',
-                'psettings' => $values['psettings'] ?? '',
+                'details' => $field('details'),
+                'clientId' => $field('clientId'),
+                'state' => $field('state'),
+                'hourBudget' => $field('hourBudget'),
+                'dollarBudget' => $field('dollarBudget'),
+                'psettings' => $field('psettings'),
                 'type' => $values['type'] ?? 'project',
                 'parent' => $values['parent'] ?? null,
                 'start' => $startDate,
