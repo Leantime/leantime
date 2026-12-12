@@ -7,14 +7,20 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Update multiple tasks in a single operation.
  */
+#[IsReadOnly(false)]
+#[IsDestructive(true)]
 #[IsIdempotent]
+#[IsOpenWorld(true)]
 class BulkEditTasksTool extends Tool
 {
     public function __construct(

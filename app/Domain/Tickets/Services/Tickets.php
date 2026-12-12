@@ -60,6 +60,9 @@ class Tickets extends BaseService
     /** Most to-dos bulkAddTickets() adds in one call (as many as one import file has rows). */
     public const MAX_BULK_TICKETS = 5000;
 
+    /** The most planned hours a to-do can have (the column is a single-precision FLOAT). */
+    private const MAX_PLAN_HOURS = 100000;
+
     use DispatchesEvents;
 
     /**
@@ -887,9 +890,15 @@ class Tickets extends BaseService
             $sortId = null; // Custom sort ID, defaults to groupedFieldValue if null
 
             if (isset($ticket[$searchCriteria['groupBy']])
-                || ($searchCriteria['groupBy'] === 'dependingTicketId' && array_key_exists('dependingTicketId', $ticket))
+                || (in_array($searchCriteria['groupBy'], ['dependingTicketId', 'priority', 'storypoints'], true)
+                    && array_key_exists($searchCriteria['groupBy'], $ticket))
             ) {
                 $groupedFieldValue = strtolower((string) ($ticket[$searchCriteria['groupBy']] ?? '0'));
+                // Imports and older records use both empty strings and zero for unset values.
+                // Normalize the grouping key as well as the label/id, without changing the ticket.
+                if (in_array($searchCriteria['groupBy'], ['priority', 'storypoints'], true) && $groupedFieldValue === '') {
+                    $groupedFieldValue = '0';
+                }
 
                 if (isset($ticketGroups[$groupedFieldValue])) {
                     $ticketGroups[$groupedFieldValue]['items'][] = $ticket;
@@ -1277,7 +1286,7 @@ class Tickets extends BaseService
             $hasOverdue = false;
             $hasDueSoon = false;
             $allStale = true;
-            $now = CarbonImmutable::now();
+            $now = CarbonImmutable::now('UTC');
 
             foreach ($group['items'] as $ticket) {
                 // $statusField is 'statusType' on the program (cross-project) kanban, where
@@ -1290,21 +1299,21 @@ class Tickets extends BaseService
 
                 // Time alert logic
                 // Check for overdue (highest priority)
-                if (isset($ticket['dateToFinish']) && ! empty($ticket['dateToFinish'])) {
-                    $dueDate = CarbonImmutable::parse($ticket['dateToFinish']);
+                // The legacy no-date values ('0000-00-00 ...', '1969-12-31 00:00:00') mean "no deadline", not a past date.
+                $dueDate = $this->parseDbDateTimeOrNull($ticket['dateToFinish'] ?? null);
+                if ($dueDate !== null) {
                     if ($dueDate->isPast()) {
                         $hasOverdue = true;
-                    } elseif ($dueDate->diffInDays($now) <= 3) {
+                    } elseif ($now->diffInDays($dueDate) <= 3) {
                         $hasDueSoon = true;
                     }
                 }
 
                 // Check for stale (no activity for 14+ days)
-                if (isset($ticket['editedDate']) && ! empty($ticket['editedDate'])) {
-                    $lastActivity = CarbonImmutable::parse($ticket['editedDate']);
-                    if ($lastActivity->diffInDays($now) < 14) {
-                        $allStale = false;
-                    }
+                $lastActivity = $this->parseDbDateTimeOrNull($ticket['modified'] ?? null)
+                    ?? $this->parseDbDateTimeOrNull($ticket['date'] ?? null);
+                if ($lastActivity === null || $lastActivity->diffInDays($now) < 14) {
+                    $allStale = false;
                 }
             }
 
@@ -2151,6 +2160,34 @@ class Tickets extends BaseService
     }
 
     /**
+     * Planned hours as given by a caller, fractions kept: 0.25 is 15 minutes. The column is a
+     * float; the old (int) cast stored 0.5 as 0. Empty means "not set".
+     *
+     * @param  mixed  $value  A number or numeric string, or null/'' for not set.
+     * @return float|string The hours, or '' when not set.
+     *
+     * @throws ValidationException When the value isn't a number of hours from 0 to 100,000.
+     */
+    private function planHoursFromInput(mixed $value): float|string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        // The column is a single-precision FLOAT: "1e39" (or "1e309", which PHP reads as INF) would
+        // fail in the database. No plan needs more than 100,000 hours, so anything above is refused.
+        // is_finite() also rules out NAN, which a PHP caller can pass and which compares false both ways.
+        $hours = is_numeric($value) ? (float) $value : NAN;
+        if (! is_finite($hours) || $hours < 0 || $hours > self::MAX_PLAN_HOURS) {
+            $message = 'planHours must be a number of hours from 0 to '.self::MAX_PLAN_HOURS.' (for example 0.5 for 30 minutes).';
+
+            throw new ValidationException(['planHours' => [$message]], $message);
+        }
+
+        return $hours;
+    }
+
+    /**
      * Tags as stored: comma-separated, each trimmed, empty ones dropped.
      *
      * @param  mixed  $tags  A comma-separated string, or a list of tag strings.
@@ -2192,6 +2229,7 @@ class Tickets extends BaseService
      *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
      *                         - priority (int)           : The priority of the ticket.
      *                         - storypoints (float)      : The effort of the ticket.
+     *                         - planHours (float)        : Planned hours; fractions are kept (0.5 = 30 minutes).
      * @return array|bool|int Returns the ticket ID on success or false on failure.
      *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
@@ -2227,7 +2265,7 @@ class Tickets extends BaseService
             'status' => $status,
             'storypoints' => isset($params['storypoints']) ? (float) $params['storypoints'] : '',
             'hourRemaining' => '',
-            'planHours' => isset($params['planHours']) ? (int) $params['planHours'] : '',
+            'planHours' => $this->planHoursFromInput($params['planHours'] ?? null),
             'sprint' => isset($params['sprint']) ? (int) $params['sprint'] : '',
             'acceptanceCriteria' => '',
             'priority' => isset($params['priority']) ? (int) $params['priority'] : '',
@@ -3747,7 +3785,17 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::VIEW)]
     public function getAllDoneUserTickets(?int $userId = null, ?int $project = null): array
     {
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project);
+        return $this->doneTickets($userId, $project);
+    }
+
+    /**
+     * The person's DONE to-dos (see {@see getAllDoneUserTickets()}).
+     *
+     * @param  int|null  $requestorId  Whose project access applies; null for the signed-in user's.
+     */
+    private function doneTickets(?int $userId, ?int $project, ?int $requestorId = null, ?array $ticketIds = null): array
+    {
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, requestorId: $requestorId, ticketIds: $ticketIds);
 
         $ticketArray = [];
         if (is_array($tickets)) {
@@ -3814,9 +3862,10 @@ class Tickets extends BaseService
      * ticket completed more than once in the range is included once, keyed to
      * its latest completion (events are newest-first).
      *
-     * "The user's" tasks: a task assigned to the user counts whoever closed it; a task the user
-     * only collaborates on counts only when the user closed it. Without this, every collaborator
-     * task a teammate finished showed up in the user's own "done" count.
+     * "The user's" tasks: a task assigned to the user counts whoever closed it; any other task
+     * (one they collaborate on, someone else's, or unassigned) counts when the user closed it.
+     * So a teammate finishing a shared task doesn't land in the user's own "done" count, and an
+     * unassigned task the user finished does.
      *
      * Dates are days in the user's timezone; they are converted to the UTC span they cover
      * before matching history timestamps.
@@ -3857,25 +3906,49 @@ class Tickets extends BaseService
             [$fromDay, $toDay] = [$toDay, $fromDay];
         }
 
-        // Candidates: the user's currently-DONE tickets (statusType resolved).
-        $doneTickets = $this->getAllDoneUserTickets($userId);
-        if (empty($doneTickets)) {
+        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
+        // Query the UTC span those days cover, so work finished in the user's evening isn't
+        // counted on the next day (or the previous one, east of UTC).
+        return $this->closedTicketsBetween($userId, $fromDay->startOfDay()->utc(), $toDay->endOfDay()->utc());
+    }
+
+    /**
+     * The person's to-dos closed between two UTC times, newest first, each with `dateClosed` (its
+     * latest completion in the range) and `closedBy` (the user id who closed it). The rule behind
+     * {@see getMyClosedTicketsForRange()}: the to-do is DONE now and was moved to that status in
+     * the range; a to-do assigned to the person counts whoever closed it, any other one (shared,
+     * someone else's or unassigned) counts when they closed it.
+     *
+     * Not exposed over JSON-RPC (no @api): it takes any user id and doesn't check permissions.
+     * Callers without a session (the weekly summary) pass $withTheirAccess, so the person's own
+     * project access applies instead of the signed-in user's, and check what they may see.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function closedTicketsBetween(int $userId, CarbonImmutable $fromUtc, CarbonImmutable $toUtc, bool $withTheirAccess = false): array
+    {
+        $from = $fromUtc->utc()->format('Y-m-d H:i:s');
+        $to = $toUtc->utc()->format('Y-m-d H:i:s');
+        $requestorId = $withTheirAccess ? $userId : null;
+
+        // Candidates come from history, not from the person's whole backlog: only tickets whose
+        // status changed in the range and that are assigned to them or that they changed (the
+        // only ones the rule below can count). They are loaded through the access-scoped query,
+        // which keeps the ones currently DONE in projects the requestor can see.
+        $candidateIds = $this->ticketRepository->getTicketIdsWithStatusChangesFor($userId, $from, $to);
+        if ($candidateIds === []) {
             return [];
         }
 
         $byId = [];
-        foreach ($doneTickets as $ticket) {
+        foreach ($this->doneTickets(null, null, $requestorId, $candidateIds) as $ticket) {
             $byId[$ticket['id']] = $ticket;
         }
+        if ($byId === []) {
+            return [];
+        }
 
-        // History timestamps are stored in UTC, but $from/$to are days in the user's calendar.
-        // Query the UTC span those days cover, so work finished in the user's evening isn't
-        // counted on the next day (or the previous one, east of UTC).
-        $events = $this->ticketRepository->getStatusChangeEvents(
-            array_keys($byId),
-            $fromDay->startOfDay()->utc()->format('Y-m-d H:i:s'),
-            $toDay->endOfDay()->utc()->format('Y-m-d H:i:s')
-        );
+        $events = $this->ticketRepository->getStatusChangeEvents(array_keys($byId), $from, $to);
 
         $closed = [];
         foreach ($events as $event) {
@@ -3885,8 +3958,8 @@ class Tickets extends BaseService
                 continue;
             }
 
-            // Candidates include tasks the user only collaborates on. Those count when the user
-            // closed them; a task assigned to the user counts whoever closed it.
+            // A task assigned to the user counts whoever closed it; any other task counts when
+            // the user closed it.
             $closedByUser = (int) $event['userId'] === $userId;
             $assignedToUser = (int) ($ticket['editorId'] ?? 0) === $userId;
             if (! $closedByUser && ! $assignedToUser) {
@@ -3898,6 +3971,7 @@ class Tickets extends BaseService
             // are newest-first, so the first match keeps the latest completion.
             if ((string) $event['changeValue'] === (string) $ticket['status']) {
                 $ticket['dateClosed'] = $event['dateModified'];
+                $ticket['closedBy'] = (int) $event['userId'];
                 $closed[$ticketId] = $ticket;
             }
         }
@@ -4955,6 +5029,7 @@ class Tickets extends BaseService
      * tickets.create for a new subtask, tickets.edit for an update. An update additionally
      * requires that the target really is a subtask of that parent in the same project, so a
      * caller cannot overwrite an arbitrary ticket by id or move it into another project.
+     * Creating goes through addSubtask().
      *
      * @param  mixed  $values  Subtask fields (headline, status, ...); `subtaskId` selects an update. Any non-array is rejected.
      * @param  TicketModel|array|int|string|false|null  $parentTicket  The parent ticket (or its id).
@@ -4976,6 +5051,16 @@ class Tickets extends BaseService
             return false;
         }
 
+        $subtaskId = $values['subtaskId'] ?? 'new';
+        if ($subtaskId === 'new' || $subtaskId === '') {
+            // The form shows its "couldn't save" message instead of creating a nameless subtask.
+            if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
+                return false;
+            }
+
+            return $this->addSubtask($parentTicketId, $values) !== false;
+        }
+
         // Reload the parent so its project comes from the database, never from the caller.
         $parentTicket = $this->ticketRepository->getTicket($parentTicketId);
         if (! $parentTicket || empty($parentTicket->projectId)) {
@@ -4984,48 +5069,162 @@ class Tickets extends BaseService
 
         $parentProjectId = (int) $parentTicket->projectId;
 
-        $subtaskId = $values['subtaskId'] ?? 'new';
-        $isNewSubtask = $subtaskId === 'new' || $subtaskId === '';
-        $existingSubtask = null;
-        $submittedValues = $values;
-
-        if ($isNewSubtask) {
-            $this->authorize(TicketsPermissions::CREATE, $parentProjectId);
-        } else {
-            $subtaskId = $this->resolveTicketId($subtaskId);
-            if ($subtaskId === null) {
-                return false;
-            }
-
-            $this->authorize(TicketsPermissions::EDIT, $parentProjectId);
-
-            // Only an existing subtask of THIS parent, in the parent's project, may be overwritten.
-            $existingSubtask = $this->ticketRepository->getTicket($subtaskId);
-            $isChildOfParent = $existingSubtask
-                && (int) $existingSubtask->dependingTicketId === $parentTicketId
-                && (int) $existingSubtask->projectId === $parentProjectId;
-
-            if (! $isChildOfParent) {
-                return false;
-            }
+        $subtaskId = $this->resolveTicketId($subtaskId);
+        if ($subtaskId === null) {
+            return false;
         }
 
-        $values = [
+        $this->authorize(TicketsPermissions::EDIT, $parentProjectId);
+
+        // Only an existing subtask of THIS parent, in the parent's project, may be overwritten.
+        $existingSubtask = $this->ticketRepository->getTicket($subtaskId);
+        $isChildOfParent = $existingSubtask
+            && (int) $existingSubtask->dependingTicketId === $parentTicketId
+            && (int) $existingSubtask->projectId === $parentProjectId;
+
+        if (! $isChildOfParent) {
+            return false;
+        }
+
+        $submittedValues = $values;
+        $values = $this->subtaskRow($values, $parentTicket, isNew: false);
+
+        // An omitted/empty status keeps the stored one (it used to be written as null/'' = Done) (#3702).
+        if ($values['status'] === null) {
+            unset($submittedValues['status']);
+        }
+
+        $values = $this->prepareTicketDates($values);
+
+        // Updating an existing subtask only changes the fields the caller sent (#3701). The
+        // parent link, project and subtask type are always set from the parent, never preserved.
+        if ($existingSubtask instanceof TicketModel) {
+            unset($submittedValues['sprint']);
+            $forcedFields = ['type' => true, 'projectId' => true, 'dependingTicketId' => true];
+            $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues + $forcedFields, $existingSubtask);
+        }
+
+        if (! $this->ticketRepository->updateTicket($values, $subtaskId)) {
+            return false;
+        }
+
+        TicketUpdated::dispatch(ticketId: (int) $subtaskId, legacyHook: __FUNCTION__);
+
+        if ($existingSubtask instanceof TicketModel) {
+            $this->dispatchTicketChangeEvents((int) $subtaskId, $existingSubtask, $values);
+        }
+
+        if (array_key_exists('status', $submittedValues) && $existingSubtask instanceof TicketModel) {
+            $this->dispatchTicketCompletedOnTransition(
+                (int) $subtaskId,
+                $existingSubtask->status,
+                $parentProjectId,
+                $values['status'],
+                $parentProjectId,
+                $existingSubtask
+            );
+        }
+
+        SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
+
+        return true;
+    }
+
+    /**
+     * Adds a subtask under a to-do and returns its id. The one way subtasks are created: the
+     * subtask form, the dashboard, the mobile app (all through upsertSubtask()), JSON-RPC and the
+     * MCP tools.
+     *
+     * The parent is reloaded by id and the subtask goes in the parent's project, sprint and
+     * milestone; tickets.create is checked against that project. It's assigned to the person
+     * adding it unless editorId names someone on the project team (0: nobody). Status defaults to
+     * the project's NEW status.
+     *
+     * @param  int  $parentTicketId  The parent to-do.
+     * @param  array<string, mixed>  $values  headline (required), description, status, editorId, dateToFinish,
+     *                                        editFrom, editTo, priority, storypoints, planHours, hourRemaining, and
+     *                                        origin (for analytics, e.g. "mcp"; defaults to "subtask").
+     * @return int|false The new subtask's id, or false when the parent can't be found or the write fails.
+     *
+     * @throws AuthorizationException When the caller may not create in the parent's project.
+     * @throws AssigneeCannotSeeProjectException When editorId isn't on the project team.
+     * @throws ValidationException When the headline is missing or editorId isn't a user id.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
+    public function addSubtask(int $parentTicketId, array $values): int|false
+    {
+        $parentTicket = $this->ticketRepository->getTicket($parentTicketId);
+        if (! $parentTicket || empty($parentTicket->projectId)) {
+            return false;
+        }
+
+        $parentProjectId = (int) $parentTicket->projectId;
+        $this->authorize(TicketsPermissions::CREATE, $parentProjectId);
+
+        if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
+            $message = 'A subtask needs a headline.';
+
+            throw new ValidationException(['headline' => [$message]], $message);
+        }
+
+        $row = $this->subtaskRow($values, $parentTicket, isNew: true);
+
+        // Left out, the subtask is the caller's. Given, it's checked as in quick add: malformed ids
+        // (1.5, true, "01") are refused, 0 means nobody, anyone else must be on the team.
+        $rawEditorId = $values['editorId'] ?? null;
+        if ($rawEditorId !== null && $rawEditorId !== '') {
+            $editorId = $this->userIdOrFail('editorId', $rawEditorId);
+            if ($editorId > 0 && $editorId !== (int) session('userdata.id')) {
+                $this->assertAssigneesCanSeeProject($parentProjectId, $editorId, []);
+            }
+            $row['editorId'] = $editorId;
+        }
+
+        $row['status'] ??= $this->defaultNewStatus($parentProjectId);
+        $row = $this->prepareTicketDates($row);
+
+        $newSubtaskId = $this->ticketRepository->addTicket($row);
+        if (! $newSubtaskId) {
+            return false;
+        }
+
+        // Legacy listeners know this event under upsertSubtask, where subtasks used to be created.
+        $this->dispatchTicketCreated($newSubtaskId, $row, $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask'), 'upsertSubtask');
+
+        SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
+
+        return (int) $newSubtaskId;
+    }
+
+    /**
+     * The zp_tickets row for a subtask of $parentTicket, from the caller's values. Project, parent
+     * link, type and milestone always come from the parent; a new subtask also takes its sprint.
+     * Status is null when none (or an unknown one, on update) was given.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function subtaskRow(array $values, TicketModel $parentTicket, bool $isNew): array
+    {
+        return [
             'headline' => $values['headline'] ?? '',
             'type' => 'subtask',
-            'description' => $values['description'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks, as in quick add; HTML is kept.
+            'description' => Str::textToHtml($values['description'] ?? ''),
             'projectId' => $parentTicket->projectId,
             'editorId' => session('userdata.id'),
             'userId' => session('userdata.id'),
             'date' => $this->dateTimeHelper->userNow()->formatDateTimeForDb(),
             'dateToFinish' => $values['dateToFinish'] ?? '',
             'priority' => $values['priority'] ?? 3,
-            'status' => $this->resolveStatusInput($values['status'] ?? null, $parentProjectId, fallBackOnUnknownId: $isNewSubtask),
+            'status' => $this->resolveStatusInput($values['status'] ?? null, (int) $parentTicket->projectId, fallBackOnUnknownId: $isNew),
             'storypoints' => $values['storypoints'] ?? '',
             'hourRemaining' => $values['hourRemaining'] ?? 0,
             'planHours' => $values['planHours'] ?? 0,
             // A new subtask lives in its parent's sprint (#2078); updates keep the stored sprint.
-            'sprint' => $isNewSubtask ? ($parentTicket->sprint ?? '') : '',
+            'sprint' => $isNew ? ($parentTicket->sprint ?? '') : '',
             'acceptanceCriteria' => '',
             'tags' => '',
             'editFrom' => $values['editFrom'] ?? '',
@@ -5033,63 +5232,6 @@ class Tickets extends BaseService
             'dependingTicketId' => $parentTicket->id,
             'milestoneid' => $parentTicket->milestoneid,
         ];
-
-        // An omitted/empty status keeps the stored one on update and is the project's NEW status
-        // on create (it used to be written as null/'' = Done) (#3702).
-        if ($values['status'] === null) {
-            unset($submittedValues['status']);
-            if ($isNewSubtask) {
-                $values['status'] = $this->defaultNewStatus($parentProjectId);
-            }
-        }
-
-        $values = $this->prepareTicketDates($values);
-
-        // Updating an existing subtask only changes the fields the caller sent (#3701). The
-        // parent link, project and subtask type are always set from the parent, never preserved.
-        if (! $isNewSubtask && $existingSubtask instanceof TicketModel) {
-            unset($submittedValues['sprint']);
-            $forcedFields = ['type' => true, 'projectId' => true, 'dependingTicketId' => true];
-            $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues + $forcedFields, $existingSubtask);
-        }
-
-        if ($isNewSubtask) {
-            // New Ticket
-            $newSubtaskId = $this->ticketRepository->addTicket($values);
-            if (! $newSubtaskId) {
-                return false;
-            }
-
-            $this->dispatchTicketCreated($newSubtaskId, $values, 'subtask', __FUNCTION__);
-
-        } else {
-            // Update Ticket
-
-            if (! $this->ticketRepository->updateTicket($values, $subtaskId)) {
-                return false;
-            }
-
-            TicketUpdated::dispatch(ticketId: (int) $subtaskId, legacyHook: __FUNCTION__);
-
-            if ($existingSubtask instanceof TicketModel) {
-                $this->dispatchTicketChangeEvents((int) $subtaskId, $existingSubtask, $values);
-            }
-
-            if (array_key_exists('status', $submittedValues) && $existingSubtask instanceof TicketModel) {
-                $this->dispatchTicketCompletedOnTransition(
-                    (int) $subtaskId,
-                    $existingSubtask->status,
-                    $parentProjectId,
-                    $values['status'],
-                    $parentProjectId,
-                    $existingSubtask
-                );
-            }
-        }
-
-        SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
-
-        return true;
     }
 
     /**
@@ -5426,7 +5568,11 @@ class Tickets extends BaseService
 
     // Delete
     /**
-     * @return bool|string[]
+     * Deletes a to-do (a milestone goes through deleteMilestone()). Needs delete rights in its
+     * project. A to-do with logged time isn't deleted: its time entries would lose their to-do.
+     *
+     * @return bool|string[] True when deleted; otherwise false, or ['msg' => language key, 'type' => 'error']
+     *                       when it can't be found or has time logged.
      *
      * @throws BindingResolutionException
      *
@@ -5453,6 +5599,13 @@ class Tickets extends BaseService
         // Editor+ in the ticket's project AND access to it (was access-only, no role gate).
         $this->authorize(TicketsPermissions::DELETE, (int) $ticket->projectId);
 
+        // The same check as the delete screen (canDelete()), so it holds for JSON-RPC, MCP and
+        // the subtask list too.
+        $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
+        if ($refusal !== null) {
+            return ['msg' => $refusal, 'type' => 'error'];
+        }
+
         // Collaborator relationship rows are cleaned up inside the repository's delticket().
         if ($this->ticketRepository->delticket($id)) {
 
@@ -5467,27 +5620,58 @@ class Tickets extends BaseService
         return false;
     }
 
-    public function canDelete($id)
+    /**
+     * Whether the delete screen may offer to delete a to-do. Uses the same check as delete().
+     *
+     * @param  int|string  $id  To-do id.
+     * @return bool True when it can be deleted.
+     *
+     * @throws \Exception With the reason to show when it can't be found or can't be deleted.
+     */
+    public function canDelete($id): bool
     {
-
         $ticket = $this->getTicket($id);
 
         if (empty($ticket)) {
-            throw new \Exception('Task does not exist');
+            throw new \Exception($this->language->__('label.ticketNotFound'));
         }
 
-        $hasLoggedHours = $this->timesheetsRepo->getTimesheetsByTicket($id);
-
-        if ($hasLoggedHours) {
-            throw new \Exception('Task has timesheets attached, delete all timesheets first or consider archiving the task');
+        $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
+        if ($refusal !== null) {
+            throw new \Exception($this->language->__($refusal));
         }
 
         return true;
-
     }
 
     /**
-     * @return bool|string[]
+     * Why the caller can't delete a to-do, or null when they can: they need delete rights in its
+     * project, and a to-do with logged time stays (its time entries would lose their to-do). The
+     * one decision behind delete() and canDelete(), and for anything that deletes several to-dos.
+     *
+     * @param  int  $ticketId  To-do id.
+     * @param  int  $projectId  The to-do's project.
+     * @return string|null Language key of the reason, or null when it can be deleted.
+     */
+    private function deleteRefusal(int $ticketId, int $projectId): ?string
+    {
+        if (! $this->can(TicketsPermissions::DELETE, $projectId)) {
+            return 'notifications.ticket_delete_error';
+        }
+
+        if ($this->timesheetsRepo->hasTimeOnTicket($ticketId)) {
+            return 'notifications.ticket_delete_has_time';
+        }
+
+        return null;
+    }
+
+    /**
+     * Delete a milestone, its goal links included. An id that isn't a milestone is deleted
+     * through delete(), with that method's checks.
+     *
+     * @param  int|string  $id  Milestone id.
+     * @return bool|string[] True when deleted, or a notification array when refused.
      *
      * @throws BindingResolutionException
      *
@@ -5501,6 +5685,12 @@ class Tickets extends BaseService
 
         if (! $ticket) {
             return ['msg' => 'notifications.milestone_delete_error', 'type' => 'error'];
+        }
+
+        // Not a milestone: delete it as the to-do it is, so its checks (logged time) and its
+        // events hold here too. delete() routes milestones back here the same way.
+        if (($ticket->type ?? '') !== 'milestone') {
+            return $this->delete($id);
         }
 
         // Editor+ in the milestone's project AND access to it (was access-only, no role gate).

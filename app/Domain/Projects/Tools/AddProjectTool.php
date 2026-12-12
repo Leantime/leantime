@@ -7,13 +7,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Creates a new project with the specified details.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class AddProjectTool extends Tool
 {
     public function __construct(
@@ -41,6 +45,8 @@ class AddProjectTool extends Tool
                 ->description('End date in ISO 8601 format.'),
             'hourBudget' => $schema->integer()
                 ->description('Hour budget for the project.'),
+            'dollarBudget' => $schema->integer()
+                ->description('Money budget for the project, as a whole number (the app calls it Budget Cost).'),
             'parent' => $schema->integer()
                 ->description('ID of the parent program or plan (only works if PgmPro plugin is active).'),
         ];
@@ -73,6 +79,7 @@ class AddProjectTool extends Tool
             'details' => ($arguments['details'] ?? ''),
             'clientId' => (int) ($arguments['clientId'] ?? 0),
             'hourBudget' => ($arguments['hourBudget'] ?? null),
+            'dollarBudget' => ($arguments['dollarBudget'] ?? null),
             'start' => ($arguments['start'] ?? null),
             'end' => ($arguments['end'] ?? null),
         ];

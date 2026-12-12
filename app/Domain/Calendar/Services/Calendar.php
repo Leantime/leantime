@@ -11,6 +11,7 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Core\Exceptions\NotFoundException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\OutboundHttpClient;
 use Leantime\Domain\Calendar\Events\CalendarConnected;
@@ -92,6 +93,9 @@ class Calendar extends BaseService
      * dropped, so a patch can neither re-target another row nor reassign the event's owner.
      */
     private const PATCHABLE_EVENT_COLUMNS = ['dateFrom', 'dateTo', 'description', 'allDay'];
+
+    /** planInFreeTime() plans at most this many days after its start; a later end is moved back. */
+    public const MAX_PLAN_DAYS = 60;
 
     /**
      * Patches calendar event.
@@ -227,12 +231,14 @@ class Calendar extends BaseService
     }
 
     /**
-     * edits an event on the user's calendar
+     * Edits an event on the user's calendar.
      * Important: Time needs to come in as user formatted time value.
      *
+     * Fields left out (description, dateFrom, dateTo) keep their stored value. allDay is read as
+     * a true/false value ("on", "true", true / "false", false); left out it means not all day, as
+     * an unticked checkbox sends nothing, and null keeps the stored setting.
      *
-     * @params array $values array of event values
-     *
+     * @param  array  $values  Event values: id (required), description, dateFrom, dateTo, timeFrom, timeTo, allDay.
      * @return bool returns true on success, false on failure
      *
      * @api
@@ -250,13 +256,13 @@ class Calendar extends BaseService
                 return false;
             }
 
-            if (isset($values['allDay']) === true) {
-                $allDay = 'true';
+            if (array_key_exists('allDay', $values) && $values['allDay'] === null) {
+                $allDay = filter_var($row['allDay'] ?? false, FILTER_VALIDATE_BOOLEAN);
             } else {
-                $allDay = 'false';
+                $allDay = filter_var($values['allDay'] ?? false, FILTER_VALIDATE_BOOLEAN);
             }
 
-            $values['allDay'] = $allDay;
+            $values['allDay'] = $allDay ? 'true' : 'false';
 
             if (isset($values['dateFrom'])) {
                 try {
@@ -282,13 +288,32 @@ class Calendar extends BaseService
                 }
             }
 
-            if ($values['description'] !== '') {
-                $this->calendarRepo->editEvent($values, $id);
+            // An event needs a title, so sending an empty one is refused. Leaving it out keeps the
+            // stored one, even an empty one from an older event, so its dates can still change.
+            $clearsTitle = array_key_exists('description', $values) && $values['description'] !== null && trim((string) $values['description']) === '';
 
-                CalendarEventUpdated::dispatch(eventId: (int) $id);
-
-                return true;
+            // Partial updates (JSON-RPC, MCP) keep what they don't send. The stored dates are
+            // already in database format, so they're filled in after the conversion above.
+            foreach (['description', 'dateFrom', 'dateTo'] as $field) {
+                if (! array_key_exists($field, $values) || $values[$field] === null) {
+                    $values[$field] = $row[$field] ?? '';
+                }
             }
+
+            // A partial update can move the start past the stored end (or the end before the start).
+            if ($values['dateFrom'] !== '' && $values['dateTo'] !== '' && strcmp((string) $values['dateTo'], (string) $values['dateFrom']) < 0) {
+                return false;
+            }
+
+            if ($clearsTitle) {
+                return false;
+            }
+
+            $this->calendarRepo->editEvent($values, $id);
+
+            CalendarEventUpdated::dispatch(eventId: (int) $id);
+
+            return true;
         }
 
         return false;
@@ -843,6 +868,245 @@ class Calendar extends BaseService
         }
 
         return $this->getCalendar($userId, $from, $until);
+    }
+
+    /**
+     * Fits items into the authenticated user's free time, starting at $from, working hours only.
+     * It only plans: nothing is written. MCP's breakdownTask and scheduleDay use it, then save
+     * the times themselves.
+     *
+     * With $keepOrder the items are a sequence (the steps of one task): each one starts after the
+     * one before it ends, and a step that doesn't fit in what's left of a day moves to the next
+     * day with every step after it. Without it the items are independent (a day plan): higher
+     * priority first, then longer first, each in the first free slot it fits.
+     *
+     * Busy time is the user's calendar (events, scheduled to-dos) in that window. The window is at
+     * most MAX_PLAN_DAYS (60) days: a later $until is moved back to 60 days after $from. An item
+     * longer than the working day is reported as unscheduled straight away.
+     *
+     * @param  array<int, mixed>  $items  Arrays, each with 'duration' in minutes (default 30) and, without
+     *                                    $keepOrder, an optional 'priority' (higher first, default 3).
+     *                                    Other keys are passed through.
+     * @param  CarbonImmutable|string  $from  Earliest start, user timezone ISO 8601. Its time counts: 14:00 starts at 14:00.
+     * @param  CarbonImmutable|string|null  $until  Last day to use. Defaults to 7 days after $from; at most 60 days after it.
+     * @param  bool  $keepOrder  Keep the items in the given order (see above).
+     * @param  string  $workdayStart  Start of working hours, HH:MM (24-hour).
+     * @param  string  $workdayEnd  End of working hours, HH:MM (24-hour), after $workdayStart.
+     * @return array{scheduled: array<int, array<string, mixed>>, unscheduled: array<int, array<string, mixed>>}
+     *                                                                                                           Scheduled items gain 'dateFrom' and 'dateTo' (ISO 8601, in $from's timezone).
+     *
+     * @throws ValidationException When a duration isn't a whole number of minutes, or the working hours aren't HH:MM with the end after the start.
+     *
+     * @api
+     */
+    #[RequiresPermission(CalendarPermissions::VIEW)]
+    public function planInFreeTime(
+        array $items,
+        CarbonImmutable|string $from,
+        CarbonImmutable|string|null $until = null,
+        bool $keepOrder = false,
+        string $workdayStart = '09:00',
+        string $workdayEnd = '18:00',
+    ): array {
+        $from = is_string($from) ? dtHelper()->parseUserDateTime($from) : $from;
+        $until = is_string($until) && $until !== '' ? dtHelper()->parseUserDateTime($until) : ($until instanceof CarbonImmutable ? $until : $from->addDays(7));
+        // Each day costs two calendar reads, so the window is capped.
+        $until = min($until, $from->addDays(self::MAX_PLAN_DAYS));
+
+        $workdayMinutes = $this->workdayMinutes($workdayStart, $workdayEnd);
+
+        $pending = array_values($items);
+
+        // A zero, negative, fractional or non-numeric duration would move a slot or the cursor
+        // backwards, or be cut short.
+        $invalid = array_keys(array_filter($pending, fn ($item) => ! is_array($item)
+            || (array_key_exists('duration', $item) && (filter_var($item['duration'], FILTER_VALIDATE_INT) === false || (int) $item['duration'] <= 0))));
+        if ($invalid !== []) {
+            $message = 'Each item needs a duration of at least 1 whole minute (item '.implode(', ', array_map(fn (int $i) => $i + 1, $invalid)).').';
+
+            throw new ValidationException(['duration' => [$message]], $message);
+        }
+
+        // An item longer than the working day never fits. Independent items report it now rather
+        // than looking for a day it fits in; a sequence stops at it below.
+        $tooLong = [];
+        if (! $keepOrder) {
+            $tooLong = array_values(array_filter($pending, fn (array $item) => (int) ($item['duration'] ?? 30) > $workdayMinutes));
+            $pending = array_values(array_filter($pending, fn (array $item) => (int) ($item['duration'] ?? 30) <= $workdayMinutes));
+        }
+
+        if (! $keepOrder) {
+            // Stable sort: equal items keep their given order.
+            usort($pending, fn (array $a, array $b) => [(int) ($b['priority'] ?? 3), (int) ($b['duration'] ?? 30)] <=> [(int) ($a['priority'] ?? 3), (int) ($a['duration'] ?? 30)]);
+        }
+
+        $scheduled = [];
+
+        for ($day = $from->startOfDay(); $day <= $until && $pending !== []; $day = $day->addDay()) {
+            $workStart = $this->timeOn($day, $workdayStart);
+            $workEnd = $this->timeOn($day, $workdayEnd);
+            $cursor = max($workStart, $from);
+
+            if ($cursor >= $workEnd) {
+                continue;
+            }
+
+            $slots = $this->freeSlots($cursor, $workEnd);
+
+            if ($keepOrder) {
+                // A step longer than a whole working day can never be placed, and the steps after
+                // it must not go ahead of it: stop here and report them all.
+                if ((int) ($pending[0]['duration'] ?? 30) * 60 > $workEnd->getTimestamp() - $workStart->getTimestamp()) {
+                    break;
+                }
+
+                while ($pending !== []) {
+                    $minutes = (int) ($pending[0]['duration'] ?? 30);
+                    $placed = null;
+
+                    foreach ($slots as $slot) {
+                        $start = max($slot['start'], $cursor);
+                        if ($slot['end']->getTimestamp() - $start->getTimestamp() >= $minutes * 60) {
+                            $placed = $start;
+                            break;
+                        }
+                    }
+
+                    if ($placed === null) {
+                        break;
+                    }
+
+                    $cursor = $placed->addMinutes($minutes);
+                    // The planned times win over any dateFrom/dateTo the item came with.
+                    $scheduled[] = ['dateFrom' => $placed->toIso8601String(), 'dateTo' => $cursor->toIso8601String()] + array_shift($pending);
+                }
+
+                continue;
+            }
+
+            $left = [];
+            foreach ($pending as $item) {
+                $minutes = (int) ($item['duration'] ?? 30);
+                $placed = false;
+
+                foreach ($slots as $key => $slot) {
+                    if ($slot['end']->getTimestamp() - $slot['start']->getTimestamp() >= $minutes * 60) {
+                        $end = $slot['start']->addMinutes($minutes);
+                        $scheduled[] = ['dateFrom' => $slot['start']->toIso8601String(), 'dateTo' => $end->toIso8601String()] + $item;
+                        $slots[$key]['start'] = $end;
+
+                        // Leftovers under 15 minutes aren't worth offering.
+                        if ($slots[$key]['end']->getTimestamp() - $end->getTimestamp() < 900) {
+                            unset($slots[$key]);
+                        }
+
+                        $placed = true;
+                        break;
+                    }
+                }
+
+                if (! $placed) {
+                    $left[] = $item;
+                }
+            }
+            $pending = $left;
+        }
+
+        return ['scheduled' => $scheduled, 'unscheduled' => array_merge($pending, $tooLong)];
+    }
+
+    /**
+     * Minutes between the start and end of the working day.
+     *
+     * @throws ValidationException When either isn't HH:MM (24-hour) or the end isn't after the start.
+     */
+    private function workdayMinutes(string $workdayStart, string $workdayEnd): int
+    {
+        $minutes = [];
+        foreach ([$workdayStart, $workdayEnd] as $time) {
+            if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $time, $match) !== 1) {
+                $message = "Working hours must be HH:MM, 24-hour (for example 09:00); got \"{$time}\".";
+
+                throw new ValidationException(['workday' => [$message]], $message);
+            }
+            $minutes[] = (int) $match[1] * 60 + (int) $match[2];
+        }
+
+        if ($minutes[1] <= $minutes[0]) {
+            $message = "The working day must end after it starts ({$workdayStart} to {$workdayEnd}).";
+
+            throw new ValidationException(['workday' => [$message]], $message);
+        }
+
+        return $minutes[1] - $minutes[0];
+    }
+
+    /**
+     * The given HH:MM on $day, in $day's timezone.
+     */
+    private function timeOn(CarbonImmutable $day, string $time): CarbonImmutable
+    {
+        $parts = explode(':', $time);
+
+        return $day->setTime((int) $parts[0], (int) ($parts[1] ?? 0));
+    }
+
+    /**
+     * The authenticated user's free time between $start and $end (same day): the gaps between
+     * their calendar entries and scheduled to-dos, sorted.
+     *
+     * @return array<int, array{start: CarbonImmutable, end: CarbonImmutable}>
+     */
+    private function freeSlots(CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $dayFrom = $start->startOfDay();
+        $dayTo = $start->endOfDay();
+        $busy = [];
+
+        foreach ($this->getMyCalendar($dayFrom, $dayTo) as $entry) {
+            try {
+                $busy[] = ['start' => dtHelper()->parseDbDateTime($entry['dateFrom'] ?? ''), 'end' => dtHelper()->parseDbDateTime($entry['dateTo'] ?? '')];
+            } catch (\Exception) {
+                continue;
+            }
+        }
+
+        // Scheduled to-dos are read on their own too: the calendar feed leaves out a time box that
+        // crosses midnight or whose to-do is due outside this day. Overlaps merge below.
+        $tasks = app()->make(Tickets::class)->getScheduledTasks($dayFrom, $dayTo, $this->currentUserId());
+        foreach ($tasks['totalTasks'] ?? [] as $task) {
+            if (! empty($task['editFrom']) && ! empty($task['editTo'])) {
+                $busy[] = ['start' => dtHelper()->parseDbDateTime($task['editFrom']), 'end' => dtHelper()->parseDbDateTime($task['editTo'])];
+            }
+        }
+
+        // Stored times are UTC: show the plan in the timezone it was asked in.
+        $busy = array_map(fn (array $period) => [
+            'start' => $period['start']->setTimezone($start->getTimezone()),
+            'end' => $period['end']->setTimezone($start->getTimezone()),
+        ], $busy);
+        usort($busy, fn (array $a, array $b) => $a['start'] <=> $b['start']);
+
+        $slots = [];
+        $cursor = $start;
+
+        foreach ($busy as $period) {
+            if ($period['end'] <= $cursor || $period['start'] >= $end) {
+                continue;
+            }
+
+            if ($period['start'] > $cursor) {
+                $slots[] = ['start' => $cursor, 'end' => min($period['start'], $end)];
+            }
+
+            $cursor = max($cursor, $period['end']);
+        }
+
+        if ($cursor < $end) {
+            $slots[] = ['start' => $cursor, 'end' => $end];
+        }
+
+        return $slots;
     }
 
     /**

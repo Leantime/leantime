@@ -1,0 +1,92 @@
+<?php
+
+namespace Unit\app\Domain\Users\Controllers;
+
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Http\IncomingRequest;
+use Leantime\Core\Language;
+use Leantime\Core\Plugins\Plugins;
+use Leantime\Core\UI\Template;
+use Leantime\Domain\Clients\Services\Clients as ClientService;
+use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Users\Controllers\NewUser;
+use Leantime\Domain\Users\Services\Users as UserService;
+use Symfony\Component\HttpFoundation\Response;
+use Unit\TestCase;
+
+/**
+ * The invite screen shows the message for whatever inviteUser() reports, so a refusal (a
+ * project that's gone, a role above your own) is never shown as a successful invite.
+ */
+class NewUserTest extends TestCase
+{
+    /** @var list<array{0: string, 1: string}> */
+    private array $notifications = [];
+
+    private array $originalPost = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! defined('BASE_URL')) {
+            define('BASE_URL', 'http://localhost');
+        }
+
+        $plugins = $this->createMock(Plugins::class);
+        $plugins->method('getEnabledPluginPaths')->willReturn([]);
+        app()->instance(Plugins::class, $plugins);
+
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturn(true);
+        app()->instance(PermissionService::class, $permissions);
+
+        $this->originalPost = $_POST;
+        $this->notifications = [];
+    }
+
+    protected function tearDown(): void
+    {
+        $_POST = $this->originalPost;
+
+        parent::tearDown();
+    }
+
+    public function test_each_status_shows_its_own_message(): void
+    {
+        foreach (['invite_project_not_found', 'user_exists', 'role_not_allowed'] as $status) {
+            $this->submitInvite($status);
+        }
+        $this->submitInvite('success');
+
+        $this->assertSame([
+            ['notification.invite_project_not_found', 'error'],
+            ['notification.user_exists', 'error'],
+            ['notification.role_not_allowed', 'error'],
+            ['notification.user_invited_successfully', 'success'],
+        ], $this->notifications);
+    }
+
+    private function submitInvite(string $status): void
+    {
+        $users = $this->createMock(UserService::class);
+        $users->method('inviteUser')->willReturn($status);
+        $users->method('invitesStayInOwnClient')->willReturn(true);
+        app()->instance(UserService::class, $users);
+        app()->instance(ProjectService::class, $this->createMock(ProjectService::class));
+        app()->instance(ClientService::class, $this->createMock(ClientService::class));
+
+        $tpl = $this->createMock(Template::class);
+        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type) {
+            $this->notifications[] = [$message, $type];
+        });
+        $tpl->method('displayPartial')->willReturn(new Response(''));
+
+        $language = $this->createMock(Language::class);
+        $language->method('__')->willReturnArgument(0);
+
+        $_POST = ['save' => '1', 'firstname' => 'Sam', 'lastname' => '', 'user' => 'sam@example.com', 'phone' => '', 'role' => '20', 'jobTitle' => '', 'jobLevel' => '', 'department' => '', 'client' => ''];
+
+        (new NewUser($this->createMock(IncomingRequest::class), $tpl, $language))->post([]);
+    }
+}
