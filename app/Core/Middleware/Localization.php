@@ -8,6 +8,7 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\Support\CarbonMacros;
+use Leantime\Core\Support\UserLocales;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -17,7 +18,10 @@ class Localization
         private readonly SettingRepository $settingsRepo,
         private readonly Environment $config,
         private readonly Language $language,
-    ) {}
+        private ?UserLocales $locales = null,
+    ) {
+        $this->locales ??= new UserLocales($settingsRepo, $config);
+    }
 
     /**
      * Handle the incoming request.
@@ -45,26 +49,14 @@ class Localization
             return $next($request);
         }
 
-        // First request in session: batch-fetch all localization settings at once
-        $userId = session('userdata.id') ?? false;
+        // First request in session: the language and timezone fallbacks are UserLocales' (the same
+        // ones emails and notifications use for a reader): the person's language, else the
+        // company's, else the instance default; their timezone, else the instance default.
+        $userId = (int) (session('userdata.id') ?? 0);
 
-        $settingKeys = ['companysettings.language'];
-        if ($userId) {
-            $settingKeys = array_merge($settingKeys, [
-                "usersettings.$userId.language",
-                "usersettings.$userId.timezone",
-                "usersettings.$userId.date_format",
-                "usersettings.$userId.time_format",
-            ]);
-        }
+        session()->put('companysettings.language', $this->locales->forUser(0)->language);
 
-        // Single batch query instead of 5 individual queries
-        $settings = $this->settingsRepo->getSettingsForKeys($settingKeys);
-
-        $companyLanguage = $settings['companysettings.language'] ?? $this->config->language;
-        session()->put('companysettings.language', $companyLanguage ?: $this->config->language);
-
-        if (! $userId) {
+        if ($userId <= 0) {
             CarbonImmutable::mixin(new CarbonMacros(
                 $this->config->defaultTimezone,
                 str_replace('-', '_', session('companysettings.language')),
@@ -77,18 +69,18 @@ class Localization
             return $next($request);
         }
 
-        session()->put('usersettings.language', ($settings["usersettings.$userId.language"] ?? false) ?: session('companysettings.language'));
-        session()->put('usersettings.timezone', ($settings["usersettings.$userId.timezone"] ?? false) ?: $this->config->defaultTimezone);
+        $locale = $this->locales->forUser($userId);
+        session()->put('usersettings.language', $locale->language);
+        session()->put('usersettings.timezone', $locale->timezone);
 
         // Only the formats the user chose go into the session. Without a choice the session holds null
         // and Language::__('language.timeformat') answers with the default of the language loaded for
         // that request. Storing the language default here instead froze it: Language::__ prefers the
         // session value, so the next recompute (e.g. after the language changed to French) read the
         // old English "h:i A" back and kept it for the rest of the session (#3877).
-        $userDateFormat = ($settings["usersettings.$userId.date_format"] ?? null) ?: null;
-        $userTimeFormat = ($settings["usersettings.$userId.time_format"] ?? null) ?: null;
-        session()->put('usersettings.date_format', $userDateFormat);
-        session()->put('usersettings.time_format', $userTimeFormat);
+        $chosen = $this->locales->chosenFormats($userId);
+        session()->put('usersettings.date_format', $chosen['date']);
+        session()->put('usersettings.time_format', $chosen['time']);
 
         // Set macros for CarbonImmutable date handling
         CarbonImmutable::mixin(new CarbonMacros(
