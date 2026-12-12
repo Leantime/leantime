@@ -278,6 +278,38 @@ class WeeklySummaryDispatcherTest extends TestCase
         $this->assertSame([], $this->sent);
     }
 
+    public function test_a_failed_inbox_write_leaves_nothing_for_the_next_delivery(): void
+    {
+        $delivered = [];
+        $notifier = $this->make(ReminderNotifier::class, [
+            'recordWeekly' => function () {
+                throw new \RuntimeException('inbox write failed');
+            },
+            'deliverWeekly' => function (array $user, array $week) use (&$delivered) {
+                $delivered[] = $week['sections'];
+            },
+        ]);
+        $dispatcher = new WeeklySummaryDispatcher(
+            $this->repository(),
+            $this->makeEmpty(ReminderSettings::class),
+            $this->makeEmpty(WeeklySummaryBuilder::class),
+            $this->makeEmpty(SummaryBuilder::class),
+            $notifier,
+            new ScheduledSummaries,
+        );
+        $user = ['id' => 7];
+        $failed = ['today' => null, 'sections' => [['kind' => 'failed']]];
+
+        try {
+            $dispatcher->record($user, $failed, CarbonImmutable::parse('2026-11-23 08:00:00', 'UTC'));
+            $this->fail('the write error reaches the job, which retries');
+        } catch (\RuntimeException) {
+        }
+
+        $dispatcher->deliver($user, ['today' => null, 'sections' => [['kind' => 'retried']]], ['weeklyDay' => 1, 'weeklyTime' => '08:00']);
+        $this->assertSame([[['kind' => 'retried']]], $delivered, 'the retry delivers its own summary, not the failed one');
+    }
+
     public function test_due_since_is_the_local_monday_and_respects_the_last_run(): void
     {
         $mine = ['weekly' => true, 'weeklyDay' => 4, 'weeklyTime' => '23:58', 'timezone' => 'Europe/Berlin'];

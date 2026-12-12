@@ -174,8 +174,9 @@ class WeeklySummaryDispatcher implements ScheduledSummary
             $summary = self::withoutToday($summary);
         }
 
-        $this->recorded[$userId] = $summary;
+        // Kept for deliver() only once the row is written: a failed write leaves nothing behind.
         $this->notifier->recordWeekly($user, $summary, $sendNowUtc);
+        $this->recorded[$userId] = $summary;
     }
 
     /** Email and push of the summary as it was recorded (maybe without Today). */
