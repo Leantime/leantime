@@ -32,6 +32,9 @@ class PlanInFreeTimeTest extends TestCase
     /** @var array<int, array<string, string>> Scheduled to-dos, stored in UTC. */
     private array $scheduledTasks = [];
 
+    /** Calendar reads so far: one per day the planner looks at. */
+    private int $calendarReads = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -132,7 +135,7 @@ class PlanInFreeTimeTest extends TestCase
 
     public function test_durations_must_be_at_least_a_minute(): void
     {
-        foreach ([-60, 0, 'an hour'] as $duration) {
+        foreach ([-60, 0, 'an hour', 1.5, '1.9'] as $duration) {
             try {
                 $this->service()->planInFreeTime([['id' => 1, 'duration' => 30], ['id' => 2, 'duration' => $duration]], self::DAY.'T09:00:00-08:00', keepOrder: true);
                 $this->fail('Expected duration '.var_export($duration, true).' to be refused.');
@@ -140,6 +143,48 @@ class PlanInFreeTimeTest extends TestCase
                 $this->assertStringContainsString('item 2', $e->getMessage());
             }
         }
+    }
+
+    /**
+     * By priority, an item longer than the working day can never be placed: it's reported without
+     * looking through the window for a day it fits in.
+     */
+    public function test_an_item_longer_than_the_working_day_is_reported_without_walking_the_window(): void
+    {
+        $plan = $this->service()->planInFreeTime(
+            [['id' => 1, 'duration' => 600], ['id' => 2, 'duration' => 30]],
+            self::DAY.'T09:00:00-08:00',
+            '2027-02-01T18:00:00-08:00'
+        );
+
+        $this->assertSame([[2, '09:00', '09:30']], $this->times($plan['scheduled']));
+        $this->assertSame([1], array_column($plan['unscheduled'], 'id'));
+        $this->assertSame(1, $this->calendarReads, 'only the first day is read');
+    }
+
+    public function test_a_far_future_end_is_moved_back_to_60_days_after_the_start(): void
+    {
+        $fullDays = array_map(fn (int $i) => ['id' => $i, 'duration' => 540], range(1, 100));
+
+        $plan = $this->service()->planInFreeTime($fullDays, self::DAY.'T09:00:00-08:00', '2999-12-31T18:00:00-08:00');
+
+        $this->assertCount(Calendar::MAX_PLAN_DAYS + 1, $plan['scheduled'], 'one full-day item per day, from the start day to day 60');
+        $this->assertStringStartsWith('2027-02-10', end($plan['scheduled'])['dateFrom']);
+        $this->assertCount(100 - Calendar::MAX_PLAN_DAYS - 1, $plan['unscheduled']);
+        $this->assertSame(Calendar::MAX_PLAN_DAYS + 1, $this->calendarReads);
+    }
+
+    public function test_working_hours_must_be_hh_mm_with_the_end_after_the_start(): void
+    {
+        foreach ([['9:00', '18:00'], ['09:00', '24:00'], ['09:00', 'evening'], ['18:00', '09:00'], ['09:00', '09:00']] as [$start, $end]) {
+            try {
+                $this->service()->planInFreeTime([['id' => 1, 'duration' => 30]], self::DAY.'T09:00:00-08:00', null, false, $start, $end);
+                $this->fail("Expected working hours {$start} to {$end} to be refused.");
+            } catch (ValidationException) {
+            }
+        }
+
+        $this->assertSame(0, $this->calendarReads);
     }
 
     public function test_the_planned_times_replace_any_the_item_came_with(): void
@@ -175,7 +220,11 @@ class PlanInFreeTimeTest extends TestCase
     private function service(): Calendar
     {
         $service = new Calendar(
-            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn () => $this->events]),
+            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => function () {
+                $this->calendarReads++;
+
+                return $this->events;
+            }]),
             language: $this->make(Language::class),
             settingsRepo: $this->make(Setting::class, ['getSetting' => '']),
             config: $this->make(Environment::class),

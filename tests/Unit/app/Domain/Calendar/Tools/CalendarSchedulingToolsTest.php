@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Calendar\Tools;
 
 use Laravel\Mcp\Request;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Calendar\Tools\BreakdownTaskTool;
 use Leantime\Domain\Calendar\Tools\BulkEditCalendarEventsTool;
@@ -43,7 +44,7 @@ class CalendarSchedulingToolsTest extends TestCase
         $nextId = 100;
         $tickets = $this->make(Tickets::class, [
             'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
-            'quickAddTicket' => function () use (&$nextId) {
+            'addSubtask' => function () use (&$nextId) {
                 return $nextId++;
             },
             'patch' => function ($id, array $values) {
@@ -85,7 +86,7 @@ class CalendarSchedulingToolsTest extends TestCase
         $created = 0;
         $tickets = $this->make(Tickets::class, [
             'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
-            'quickAddTicket' => function () use (&$created) {
+            'addSubtask' => function () use (&$created) {
                 return 100 + $created++;
             },
         ]);
@@ -109,7 +110,7 @@ class CalendarSchedulingToolsTest extends TestCase
         $tickets = $this->make(Tickets::class, [
             'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
             // The first step has no title, so quick add refuses it.
-            'quickAddTicket' => fn ($params) => $params['headline'] === '' ? ['status' => 'error', 'message' => 'Headline Missing'] : $nextId++,
+            'addSubtask' => fn ($parentId, $values) => $values['headline'] === '' ? throw new ValidationException(['headline' => ['Headline Missing']], 'Headline Missing') : $nextId++,
             'patch' => fn () => true,
         ]);
         $calendar = $this->calendar(fn (array $items) => ['scheduled' => array_map(fn ($i) => $i + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T09:30:00-08:00'], $items), 'unscheduled' => []]);

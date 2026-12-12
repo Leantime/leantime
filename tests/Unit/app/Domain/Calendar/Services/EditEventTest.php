@@ -75,11 +75,28 @@ class EditEventTest extends TestCase
         $this->assertSame([], $this->saved);
     }
 
-    private function service(): Calendar
+    /**
+     * Sending an empty title is refused; leaving it out keeps the stored one, even when an older
+     * event has none, so its dates can still be moved.
+     */
+    public function test_an_empty_title_is_refused_but_a_missing_one_keeps_the_stored_title(): void
+    {
+        $this->assertFalse($this->service()->editEvent(['id' => 5, 'allDay' => null, 'description' => ' ']));
+        $this->assertSame([], $this->saved);
+
+        $this->assertTrue($this->service(['description' => ''] + self::STORED)->editEvent(['id' => 5, 'allDay' => null, 'dateFrom' => '2026-12-12 16:00:00']));
+        $this->assertSame('2026-12-12 16:00:00', $this->saved[0]['dateFrom']);
+        $this->assertSame('', $this->saved[0]['description']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $stored  The event as stored.
+     */
+    private function service(array $stored = self::STORED): Calendar
     {
         $service = new Calendar(
             calendarRepo: $this->make(CalendarRepository::class, [
-                'getEvent' => fn () => self::STORED,
+                'getEvent' => fn () => $stored,
                 'editEvent' => function (array $values) {
                     $this->saved[] = $values;
                 },

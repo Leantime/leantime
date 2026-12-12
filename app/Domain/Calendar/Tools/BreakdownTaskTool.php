@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -42,7 +43,7 @@ class BreakdownTaskTool extends Tool
                 ->description('When to start scheduling, in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00). The time counts: nothing is scheduled before it.')
                 ->required(),
             'endDate' => $schema->string()
-                ->description('Last day to schedule on, in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00). Defaults to 7 days after startDate.'),
+                ->description('Last day to schedule on, in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00). Defaults to 7 days after startDate; at most 60 days after it (a later date is moved back).'),
         ];
     }
 
@@ -94,28 +95,25 @@ class BreakdownTaskTool extends Tool
         $subtaskIds = [];
 
         foreach ($subtasks as $step => $subtaskDef) {
-            $result = $this->ticketService->quickAddTicket([
-                'headline' => $subtaskDef['title'],
-                'description' => $subtaskDef['description'] ?? '',
-                'projectId' => $task->projectId,
-                'editorId' => session('userdata.id'),
-                'userId' => session('userdata.id'),
-                'type' => 'subtask',
-                'dependingTicketId' => $taskId,
-                'status' => 3,
-                'origin' => 'mcp',
-            ]);
+            // addSubtask() puts it in the parent's project, assigns it to the caller and starts it
+            // in the project's NEW status. A refused or invalid step is reported, and the rest go on.
+            try {
+                $result = $this->ticketService->addSubtask($taskId, [
+                    'headline' => (string) ($subtaskDef['title'] ?? ''),
+                    'description' => $subtaskDef['description'] ?? '',
+                    'origin' => 'mcp',
+                ]);
+                $error = $result === false ? 'Failed to create subtask' : null;
+            } catch (LeantimeExceptionInterface $e) {
+                $result = false;
+                $error = $e->getClientMessage();
+            }
 
-            // quickAddTicket() reports a refused or invalid subtask as an array.
-            if (is_int($result) && $result > 0) {
+            if ($error === null) {
                 $subtaskResults[] = ['headline' => $subtaskDef['title'], 'status' => 'success', 'id' => $result];
                 $subtaskIds[$step] = $result;
             } else {
-                $subtaskResults[] = [
-                    'headline' => $subtaskDef['title'],
-                    'status' => 'error',
-                    'message' => is_array($result) ? (string) ($result['message'] ?? 'Failed to create subtask') : 'Failed to create subtask',
-                ];
+                $subtaskResults[] = ['headline' => $subtaskDef['title'] ?? '', 'status' => 'error', 'message' => $error];
             }
         }
 
