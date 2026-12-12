@@ -136,8 +136,8 @@ class BulkNotifications
     /**
      * Records a to-do notification instead of sending it.
      *
-     * @return bool True when it was recorded (don't send it), false when nothing is held or it
-     *              isn't a to-do notification (send it as usual).
+     * @return bool True when it was recorded (don't send it), false when nothing is held, it
+     *              isn't a to-do notification, or it names no item or project (send it as usual).
      */
     public static function record(Notification $notification): bool
     {
@@ -145,13 +145,15 @@ class BulkNotifications
             return false;
         }
 
-        $entity = (array) $notification->entity;
+        // The entity is an array or an object (a ticket model): its public values either way.
+        $entity = is_object($notification->entity) ? get_object_vars($notification->entity) : (array) $notification->entity;
         $itemId = (int) ($entity['id'] ?? 0);
         $projectId = (int) $notification->projectId;
 
-        // Without an item id or project there is nothing to summarise; the notification is dropped.
+        // Without an item id or project there is nothing to summarise: it is sent as usual
+        // rather than lost.
         if ($itemId <= 0 || $projectId <= 0) {
-            return true;
+            return false;
         }
 
         $known = self::$items[$itemId] ?? null;

@@ -194,6 +194,25 @@ class BulkNotificationsTest extends TestCase
         $this->assertStringContainsString('email_notifications.import_closed_note_one|1', $this->sent[0]->message);
     }
 
+    public function test_an_object_entity_is_read_and_a_notification_naming_no_item_is_sent_as_usual(): void
+    {
+        $bulk = $this->bulk();
+        $this->stored = [];
+
+        $bulk->hold(function () {
+            // A ticket model as the entity: its id is read like an array's.
+            $model = $this->saved(1, 3);
+            $model->entity = (object) ['id' => 1, 'status' => 3, 'type' => 'task', 'projectId' => 9];
+            $this->assertTrue(BulkNotifications::record($model));
+
+            // No item id: nothing to summarise, so it is sent as usual instead of lost.
+            $noItem = $this->saved(0, 3);
+            $this->assertFalse(BulkNotifications::record($noItem));
+        });
+
+        $this->assertCount(1, $this->sent, 'the summary for the object entity');
+    }
+
     public function test_names_in_the_summary_carry_no_markup(): void
     {
         // The email puts the message into its HTML as it is, so a name with a link or image in it
