@@ -150,9 +150,12 @@ class ImportReview extends BaseService
         }
         $this->connector->withChoices(['newSprints' => $sprintChoice]);
 
-        // The key goes along as a field of its own, so the import remembers it with each to-do.
+        // The key goes along as a field of its own, so the import remembers it with each to-do and
+        // links epics and sub-tasks by it. Also when the file's own Id column is matched: that
+        // says which to-do a row updates, the key still says which epic or parent it belongs to.
         $parseFields = $fields;
-        if ($keyColumn !== null && ! $idMatched) {
+        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
+        if ($keyColumn !== null && ! in_array($keyColumn, $idColumns, true)) {
             $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']];
             if ($refColumn !== null) {
                 $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.$recognised['id']];

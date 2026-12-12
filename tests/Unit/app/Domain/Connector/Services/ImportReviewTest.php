@@ -59,6 +59,39 @@ class ImportReviewTest extends TestCase
         $this->assertContains(['sourceField' => 'Issue id', 'leantimeField' => Connector::SOURCE_REF.':jira'], $fields);
     }
 
+    public function test_with_the_files_own_id_matched_the_key_still_goes_along_for_links_and_re_imports(): void
+    {
+        $parsed = [];
+        $connector = $this->make(Connector::class, [
+            'parseValues' => function ($fields) use (&$parsed) {
+                $parsed = $fields;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'importedParents' => fn () => [],
+            'newSprints' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        );
+
+        $jira = ['Summary' => 'A', 'Issue Type' => 'Task', 'Status' => 'To Do', 'Priority' => 'High', 'Assignee' => '', 'Reporter' => '', 'Created' => '', 'Leantime Id' => '12'];
+        $review->review([['Issue key' => 'WEB-1', 'Issue id' => '10001'] + $jira], [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Leantime Id', 'leantimeField' => 'id'],
+        ], 'tickets', 9, [], '');
+
+        $this->assertContains(['sourceField' => 'Issue key', 'leantimeField' => Connector::SOURCE_KEY.':jira'], $parsed, 'epics and parents are linked by it, and the next import finds the to-do');
+        $this->assertContains(['sourceField' => 'Issue id', 'leantimeField' => Connector::SOURCE_REF.':jira'], $parsed);
+    }
+
     /**
      * A review whose parse step records the rows it gets, with parents an earlier import made.
      *
