@@ -26,4 +26,14 @@ class AssigneeCannotSeeProjectException extends ValidationException
     ) {
         parent::__construct([$field => [$message]], $message);
     }
+
+    /**
+     * Who isn't on which team, as data: for callers that report the failure rather than throw it.
+     *
+     * @return array{userId: int, userName: string, projectId: int, projectName: string}
+     */
+    public function details(): array
+    {
+        return ['userId' => $this->userId, 'userName' => $this->userName, 'projectId' => $this->projectId, 'projectName' => $this->projectName];
+    }
 }

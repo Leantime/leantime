@@ -10,6 +10,11 @@
  *           .lt-add-toggle--inline hides itself while its panel is open; --icon stays, pressed.
  *   panel   [data-lt-add-panel]#id, `hidden` while closed.
  *   focus   the panel's [data-lt-add-focus], else its first text field.
+ *   opener  [data-lt-add-open=panel id]: something that only opens a panel, e.g. a menu item
+ *           ("Add subtask" in a to-do's ⋮). Its click doesn't count as a click outside.
+ *   close   [data-lt-add-close] inside a panel (its Cancel): closes and clears the panel, and
+ *           puts focus back on its toggle, or for a panel opened by a data-lt-add-open item, on
+ *           that item (or the trigger of the menu it sat in, now closed). No inline onclick needed.
  *
  * Hover scopes: a reveal="hover" toggle shows while you point at its [data-lt-add-scope] area. Areas
  * with the same non-empty value count as one (a kanban column's header and its body are separate
@@ -69,15 +74,31 @@ leantime.addToggle = (function () {
             if (options.clear) {
                 panel.querySelectorAll(TEXT_FIELDS).forEach(function (field) { field.value = ''; });
             }
-            if (options.returnFocus && toggle) {
-                toggle.focus();
+            var back = toggle || openerFocusTarget(panel);
+            if (options.returnFocus && back) {
+                back.focus();
             }
+            panel.ltOpener = null;
         }
 
         panel.dispatchEvent(new CustomEvent(open ? 'lt:add:opened' : 'lt:add:closed', {
             bubbles: true,
             detail: { panel: panel, toggle: toggle }
         }));
+    }
+
+    // Where focus goes back to for a panel opened by a data-lt-add-open item: the item itself if it
+    // can still be seen, otherwise the trigger of the menu it sat in (the menu closed on the click).
+    function openerFocusTarget(panel) {
+        var opener = panel.ltOpener;
+        if (!opener || !document.contains(opener)) {
+            return null;
+        }
+        if (opener.offsetParent !== null) {
+            return opener;
+        }
+        var menu = opener.closest('[data-lt-dropdown-float], .dropdown, .btn-group, .inlineDropDownContainer');
+        return menu ? menu.querySelector('[data-toggle="dropdown"]') : null;
     }
 
     function open(panel) {
@@ -129,7 +150,9 @@ leantime.addToggle = (function () {
 
     document.addEventListener('click', function (e) {
         var toggle = e.target.closest && e.target.closest('[data-lt-add-toggle]');
-        var ownPanel = toggle ? document.getElementById(toggle.getAttribute('aria-controls')) : null;
+        var opener = !toggle && e.target.closest ? e.target.closest('[data-lt-add-open]') : null;
+        var ownPanel = toggle ? document.getElementById(toggle.getAttribute('aria-controls'))
+            : (opener ? document.getElementById(opener.getAttribute('data-lt-add-open')) : null);
 
         // A click outside an open panel (including on another panel's toggle) closes it when
         // nothing was typed. (What happens to typed text is the page's call: the kanban saves it.)
@@ -139,11 +162,23 @@ leantime.addToggle = (function () {
             }
         });
 
+        var closer = e.target.closest ? e.target.closest('[data-lt-add-close]') : null;
+        var closerPanel = closer ? closer.closest('[data-lt-add-panel]') : null;
+        if (closerPanel) {
+            e.preventDefault();
+            close(closerPanel, { returnFocus: true, clear: true });
+            return;
+        }
+
         if (toggle) {
             e.preventDefault();
             if (ownPanel) {
                 set(ownPanel, ownPanel.hidden, { returnFocus: true });
             }
+        } else if (opener && ownPanel) {
+            e.preventDefault();
+            ownPanel.ltOpener = opener;
+            set(ownPanel, true);
         }
     });
 

@@ -13,15 +13,56 @@ class ImportResult
     /** Rows that were saved. */
     public int $imported = 0;
 
+    /** Of the saved rows, those that updated an existing item. */
+    public int $updated = 0;
+
+    /** Rows saved as milestones (a Jira epic imported as a milestone), not counted in $imported. */
+    public int $milestones = 0;
+
+    /** Of the milestones, those that updated an existing milestone (an epic imported again). */
+    public int $milestonesUpdated = 0;
+
+    /** Sprints the import created for sprint names the projects didn't have yet. */
+    public int $sprints = 0;
+
     /** @var array<int, array{row: int, message: string}> Rows that were not saved. */
     public array $failures = [];
 
+    /** @var array<int, string> What plugins did with the import, for the Done page (see ItemsImported::addNote()). */
+    public array $notes = [];
+
     /**
      * Records a row that was saved.
+     *
+     * @param  bool  $update  Whether the row updated an existing item rather than adding one.
      */
-    public function addImported(): void
+    public function addImported(bool $update = false): void
     {
         $this->imported++;
+        if ($update) {
+            $this->updated++;
+        }
+    }
+
+    /**
+     * Records a row that was saved as a milestone.
+     *
+     * @param  bool  $update  Whether the row updated an existing milestone rather than adding one.
+     */
+    public function addMilestone(bool $update = false): void
+    {
+        $this->milestones++;
+        if ($update) {
+            $this->milestonesUpdated++;
+        }
+    }
+
+    /**
+     * Records a sprint the import created.
+     */
+    public function addSprint(): void
+    {
+        $this->sprints++;
     }
 
     /**
@@ -41,6 +82,14 @@ class ImportResult
     public function isSuccessful(): bool
     {
         return $this->failures === [];
+    }
+
+    /**
+     * Number of rows that were saved: to-dos (or other items) and milestones.
+     */
+    public function savedCount(): int
+    {
+        return $this->imported + $this->milestones;
     }
 
     /**

@@ -31,7 +31,7 @@ class CreateIdeaTool extends Tool
     {
         return [
             'boardId' => $schema->integer()
-                ->description('Idea board ID (see getIdeaBoards).')
+                ->description('ID of the idea board the idea goes on.')
                 ->required(),
             'title' => $schema->string()
                 ->description('The idea, in a few words.')

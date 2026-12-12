@@ -16,6 +16,7 @@ use Leantime\Core\Events\DispatchesEvents as EventhelperCore;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 class Projects implements StoresProjectModules
@@ -106,6 +107,7 @@ class Projects implements StoresProjectModules
                 ->select('moduleId', 'status', 'date')
                 ->where('module', 'project')
                 ->whereIn('moduleId', $projectIds)
+                ->where(fn ($query) => CommentKind::excludeFrom($query, 'status'))
                 ->orderByDesc('date')
                 ->get();
 
@@ -180,6 +182,7 @@ class Projects implements StoresProjectModules
                 ->select('moduleId', 'status', 'date')
                 ->where('module', 'project')
                 ->whereIn('moduleId', $projectIds)
+                ->where(fn ($query) => CommentKind::excludeFrom($query, 'status'))
                 ->orderByDesc('date')
                 ->get();
 
@@ -210,6 +213,48 @@ class Projects implements StoresProjectModules
         $row = $this->connection->table('zp_tickets')->where('id', $ticketId)->first(['userId', 'editorId']);
 
         return $row ? self::peopleIds([$row->userId ?? null, $row->editorId ?? null]) : [];
+    }
+
+    /**
+     * The stored people of many tasks or milestones at once (creator and assignee), read in
+     * batches, so a summary of a large import doesn't query once per item.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, array<int>> Ticket id => people; tickets that don't exist are left out.
+     */
+    public function getTicketsPeopleIds(array $ticketIds): array
+    {
+        $people = [];
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            $rows = $this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'userId', 'editorId']);
+            foreach ($rows as $row) {
+                $people[(int) $row->id] = self::peopleIds([$row->userId ?? null, $row->editorId ?? null]);
+            }
+        }
+
+        return $people;
+    }
+
+    /**
+     * The assignee of many tasks or milestones at once, as stored, read in batches.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, int> Ticket id => assignee id (0 when unassigned); tickets that don't exist are left out.
+     */
+    public function getTicketsAssignees(array $ticketIds): array
+    {
+        $assignees = [];
+        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
+                $assignees[(int) $row->id] = (int) ($row->editorId ?? 0);
+            }
+        }
+
+        return $assignees;
     }
 
     /**

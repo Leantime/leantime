@@ -30,7 +30,7 @@ class AppendToDocTool extends Tool
     {
         return [
             'id' => $schema->integer()
-                ->description('Doc ID (see getDocs).')
+                ->description('ID of the doc to add to.')
                 ->required(),
             'content' => $schema->string()
                 ->description('Content to add at the end, as HTML.')

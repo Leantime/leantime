@@ -7,6 +7,8 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\UI\Theme;
 use Leantime\Domain\Api\Services\Api as ApiService;
+use Leantime\Domain\Clients\Permissions\ClientsPermissions;
+use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\Push as PushService;
 use Leantime\Domain\Notifications\Services\PushRelay;
@@ -25,6 +27,8 @@ class EditCompanySettings extends Controller
 
     private PushRelay $pushRelay;
 
+    private ClientService $clientService;
+
     /**
      * init - initialize private variables
      */
@@ -34,12 +38,14 @@ class EditCompanySettings extends Controller
         Theme $theme,
         PushService $pushService,
         PushRelay $pushRelay,
+        ClientService $clientService,
     ): void {
         $this->APIService = $APIService;
         $this->settingsSvc = $settingsSvc;
         $this->theme = $theme;
         $this->pushService = $pushService;
         $this->pushRelay = $pushRelay;
+        $this->clientService = $clientService;
     }
 
     /**
@@ -68,6 +74,9 @@ class EditCompanySettings extends Controller
         $this->tpl->assign('apiKeys', $apiKeys);
         $this->tpl->assign('languageList', $this->language->getLanguageList());
         $this->tpl->assign('companySettings', $companySettingsView['companySettings']);
+        // The default client for new projects is picked from the client list; without access to
+        // it the field isn't shown (and so isn't saved).
+        $this->tpl->assign('clients', can(ClientsPermissions::VIEW) ? $this->clientService->getAll() : null);
         $this->tpl->assign('notificationCategories', Notification::NOTIFICATION_CATEGORIES);
         $this->tpl->assign('defaultNotificationTypes', $companySettingsView['defaultNotificationTypes']);
         $this->tpl->assign('defaultRelevance', $companySettingsView['defaultRelevance']);
