@@ -14,6 +14,7 @@ use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Events\EventDispatcher as EventCore;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
@@ -40,6 +41,7 @@ use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -1912,7 +1914,10 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  array  $values  The project data.
      *                         - name: string (required) The name of the project.
      *                         - details: string (optional) Additional details about the project.
-     *                         - clientId: int (required) The ID of the client associated with the project.
+     *                         - clientId: int (optional) The ID of the client associated with the project.
+     *                         Left out or 0, the project goes under the organization's default client
+     *                         (Company settings), or no client when none is set or it was deleted.
+     *                         An id no client has is refused.
      *                         - hourBudget: int (optional) The hour budget for the project (defaults to 0).
      *                         - assignedUsers: string (optional) The list of assigned users (defaults to an empty string).
      *                         - dollarBudget: int (optional) The dollar budget for the project (defaults to 0).
@@ -1924,6 +1929,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - end: string|null The end date of the project in user format or null.
      * @return int|false The ID of the added project, or false if the project could not be added.
      *
+     * @throws ValidationException When clientId names no client.
+     *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::CREATE, global: true)]
@@ -1932,7 +1939,50 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::CREATE, null, true);
 
+        if (empty($values['clientId'])) {
+            $values['clientId'] = $this->defaultClientId();
+        } else {
+            $values['clientId'] = $this->knownClientId($values['clientId']);
+        }
+
         return $this->createProject($values);
+    }
+
+    /**
+     * The client id as a number, when a client has it. A guessed or mistyped id would otherwise
+     * save a project that shows no client and, set to "everyone in the client", is seen by
+     * everyone without one. Only a whole number (or a string of digits) counts as an id, so the
+     * value checked is the value saved: "1oops" or [99] are refused, not read as 1 or 99.
+     *
+     * @param  mixed  $clientId  The id given for the project's client.
+     * @return int The client's id.
+     *
+     * @throws ValidationException When the value isn't an id or no client has it.
+     */
+    private function knownClientId(mixed $clientId): int
+    {
+        $isId = is_int($clientId) || (is_string($clientId) && ctype_digit($clientId));
+        if ($isId && $this->clientRepo->getClient((int) $clientId) !== false) {
+            return (int) $clientId;
+        }
+
+        $shown = is_scalar($clientId) ? (string) $clientId : (json_encode($clientId) ?: '(not an id)');
+        $message = sprintf($this->language->__('notification.client_id_not_found'), $shown);
+
+        throw new ValidationException(['clientId' => [$message]], $message);
+    }
+
+    /**
+     * The client a project goes under when none is given: the default client set in Company
+     * settings, while that client exists. Otherwise 0, no client.
+     *
+     * @return int The client id, or 0 for none.
+     */
+    private function defaultClientId(): int
+    {
+        $clientId = app()->make(SettingService::class)->getDefaultClientId();
+
+        return $clientId > 0 && $this->clientRepo->getClient($clientId) !== false ? $clientId : 0;
     }
 
     /**
@@ -3065,6 +3115,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  int  $id  The ID of the project to be edited.
      * @return void
      *
+     * @throws ValidationException When clientId names no client.
+     *
      *  @api
      */
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
@@ -3074,6 +3126,10 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $values = $this->rejectCyclicParent((int) $id, $values);
+        // 0 stays allowed: projects saved without a client before keep saving.
+        if (! empty($values['clientId'])) {
+            $values['clientId'] = $this->knownClientId($values['clientId']);
+        }
 
         $previousProject = $this->projectRepository->getProject((int) $id);
 

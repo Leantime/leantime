@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -41,7 +42,7 @@ class EditProjectTool extends Tool
             'details' => $schema->string()
                 ->description('Project description.'),
             'clientId' => $schema->integer()
-                ->description('ID of the client for this project.'),
+                ->description('ID of an existing client for this project. Never guess it: an ID no client has is refused.'),
             'start' => $schema->string()
                 ->description('Start date in ISO8601 format.'),
             'end' => $schema->string()
@@ -106,7 +107,12 @@ class EditProjectTool extends Tool
             return Response::text('No changes provided for the project.');
         }
 
-        $this->projectService->editProject($values, $id);
+        // A client id no client has is refused with a message the assistant can act on.
+        try {
+            $this->projectService->editProject($values, $id);
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         return Response::text('Project updated successfully.');
     }

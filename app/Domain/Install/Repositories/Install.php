@@ -110,6 +110,7 @@ class Install
         30535,
         30536,
         30537,
+        30539,
     ];
 
     /**
@@ -848,6 +849,7 @@ class Install
 
                 INSERT INTO zp_settings (`key`, `value`) VALUES ('db-version', :dbVersion);
                 INSERT INTO zp_settings (`key`, `value`) VALUES ('companysettings.telemetry.active', 'true');
+                INSERT INTO zp_settings (`key`, `value`) VALUES ('companysettings.defaultClientId', '1');
 
                 CREATE TABLE `zp_audit` (
                     `id` INT NOT NULL AUTO_INCREMENT,
@@ -3789,6 +3791,46 @@ class Install
             Log::error('Migration 30537: '.$e->getMessage());
 
             return ['Migration 30537 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30539 — the default client for new projects becomes a setting.
+     *
+     * A project created without a client (JSON-RPC, MCP, imports) goes under the default client
+     * chosen in Company settings (`companysettings.defaultClientId`). Installs that still have
+     * client 1, the client the installer creates with the company's name, get it as the default
+     * when nothing is set yet. Without it, new projects get no client until an admin picks one.
+     *
+     * (30538 is left for the open migrations that already use it.)
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30539(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_clients') || ! $schema->hasTable('zp_settings')) {
+                Log::info('Migration 30539 skipped: zp_clients or zp_settings missing (partial install?)');
+
+                return true;
+            }
+
+            $hasClientOne = $connection->table('zp_clients')->where('id', 1)->exists();
+            $isSet = $connection->table('zp_settings')->where('key', 'companysettings.defaultClientId')->exists();
+
+            if ($hasClientOne && ! $isSet) {
+                $connection->table('zp_settings')->insert(['key' => 'companysettings.defaultClientId', 'value' => '1']);
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30539: '.$e->getMessage());
+
+            return ['Migration 30539 failed: '.$e->getMessage()];
         }
 
         return true;
