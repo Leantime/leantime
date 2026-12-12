@@ -22,12 +22,19 @@ class ScheduledTasksOverlapTest extends TestCase
 
     private SQLiteConnection $connection;
 
+    /** @var callable|null */
+    private $previousFormatDateTimeForDbMacro;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         session(['userdata' => ['id' => self::USER_ID, 'clientId' => 0]]);
-        CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
+        $this->previousFormatDateTimeForDbMacro = CarbonImmutable::getMacro('formatDateTimeForDb');
+        CarbonImmutable::macro(
+            'formatDateTimeForDb',
+            (new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'))->formatDateTimeForDb()
+        );
 
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:', null, null, [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
@@ -41,6 +48,7 @@ class ScheduledTasksOverlapTest extends TestCase
 
     protected function tearDown(): void
     {
+        CarbonImmutable::macro('formatDateTimeForDb', $this->previousFormatDateTimeForDbMacro);
         session()->forget('userdata');
 
         parent::tearDown();
