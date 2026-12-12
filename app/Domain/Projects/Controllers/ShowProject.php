@@ -5,6 +5,7 @@ namespace Leantime\Domain\Projects\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
@@ -155,10 +156,14 @@ class ShowProject extends Controller
         // Handle status label settings
         if (isset($_POST['submitSettings'])) {
             if (isset($_POST['labelKeys']) && is_array($_POST['labelKeys']) && count($_POST['labelKeys']) > 0) {
-                if ($this->ticketService->saveStatusLabels($_POST)) {
-                    $this->tpl->setNotification($this->language->__('notification.new_status_saved'), 'success');
-                } else {
-                    $this->tpl->setNotification($this->language->__('notification.error_saving_status'), 'error');
+                try {
+                    if ($this->ticketService->saveStatusLabels($_POST)) {
+                        $this->tpl->setNotification($this->language->__('notification.new_status_saved'), 'success');
+                    } else {
+                        $this->tpl->setNotification($this->language->__('notification.error_saving_status'), 'error');
+                    }
+                } catch (ValidationException $e) {
+                    $this->tpl->setNotification($e->getClientMessage(), 'error');
                 }
             } else {
                 $this->tpl->setNotification($this->language->__('notification.at_least_one_status'), 'error');
@@ -239,7 +244,9 @@ class ShowProject extends Controller
     {
         $this->tpl->assign('availableUsers', $this->projectService->getAllUsers());
         $this->tpl->assign('clients', $this->clientService->getAll());
-        $this->tpl->assign('todoStatus', $this->ticketService->getStatusLabels());
+        $todoStatus = $this->ticketService->getStatusLabels();
+        $this->tpl->assign('todoStatus', $todoStatus);
+        $this->tpl->assign('todoStatusRevision', TicketService::statusLabelsRevision($todoStatus));
         $this->tpl->assign('employees', $this->projectService->getEmployees());
         $this->tpl->assign('project', $project);
         $this->tpl->assign('projectTypes', $this->projectService->getProjectTypes());

@@ -3,19 +3,21 @@
 namespace Leantime\Domain\Setting\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
-use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushRelay;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Tickets\Events\StatusLabelsUpdated;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -23,10 +25,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 /**
  * @api
  */
-class Setting
+class Setting extends BaseService
 {
-    use DispatchesEvents;
-
     /** Whether the text editor suggests emojis when people type ":". On unless stored as '0'. */
     public const SETTING_EMOJI_SUGGESTIONS = 'companysettings.editor.emojiSuggestions';
 
@@ -44,6 +44,7 @@ class Setting
         FileManagerInterface $fileManager,
         TicketRepository $ticketsRepo,
         IdeaRepository $ideaRepo,
+        private ProjectRepository $projectRepo,
         private ClientRepository $clientRepo,
     ) {
         $this->fileManager = $fileManager;
@@ -208,7 +209,7 @@ class Setting
     public function getProjectLabel(string $module, int|string $labelKey, int $projectId): string
     {
         if ($module === 'ticketlabels') {
-            $stateLabels = $this->ticketsRepo->getStateLabels();
+            $stateLabels = $this->ticketsRepo->getStateLabels($projectId);
             if (isset($stateLabels[$labelKey]['name'])) {
                 return $stateLabels[$labelKey]['name'];
             }
@@ -231,36 +232,78 @@ class Setting
     /**
      * Persist a renamed project label for a given module/label key.
      *
-     * Fetches the source label set, updates the requested label, serializes the
+     * Fetches the project's label set, updates the requested label, serializes the
      * result, and writes it back under the project's settings key. Also handles
      * the per-module cache/session invalidation and (for idea labels) the
-     * normalization of the label array shape.
+     * normalization of the label array shape. The name is stored as plain text
+     * (tags removed); every place that shows a label escapes it.
      *
      * @param  string  $module  The label module (ticketlabels|idealabels).
-     * @param  int  $labelKey  The label key within the module's label set.
-     * @param  string  $newLabel  The new (already sanitized) label value.
+     * @param  int|string  $labelKey  The label key: a whole-number status id for ticketlabels ("2" works,
+     *                                "2.5" is refused), the canvas key for idealabels.
+     * @param  string  $newLabel  The new label name, 1 to 100 characters.
      * @param  int  $projectId  The project the labels belong to.
+     * @return bool True when a label was renamed; false for an unknown module or idea label.
+     *
+     * @throws ValidationException When the name is empty or too long, or the project has no such status (or it is Archived).
+     * @throws NotFoundException When the project doesn't exist (to-do statuses).
      *
      * @api
      */
     #[RequiresPermission(SettingPermissions::PROJECT_LABELS, projectIdParam: 'projectId')]
-    public function saveProjectLabel(string $module, int|string $labelKey, string $newLabel, int $projectId): void
+    public function saveProjectLabel(string $module, int|string $labelKey, string $newLabel, int $projectId): bool
     {
+        // MCP tools call services directly, so authorize in-body as well.
+        $this->authorize(SettingPermissions::PROJECT_LABELS, $projectId);
+
+        // Stored as plain text: every place that shows a label escapes it.
+        $newLabel = trim(strip_tags($newLabel));
+        if ($newLabel === '' || mb_strlen($newLabel) > 100) {
+            $message = 'A label needs a name of 1 to 100 characters.';
+
+            throw new ValidationException(['newLabel' => [$message]], $message);
+        }
+
         if ($module === 'ticketlabels') {
-            $currentStateLabels = $this->ticketsRepo->getStateLabels();
+            // Status ids are whole numbers: "not-a-status" must not be read as 0 (Done).
+            $statusId = filter_var($labelKey, FILTER_VALIDATE_INT);
+            if ($statusId === false) {
+                $message = "This project has no status with ID {$labelKey}. getStatusLabels lists its statuses.";
 
-            if (isset($currentStateLabels[$labelKey]) && is_array($currentStateLabels[$labelKey])) {
-                $currentStateLabels[$labelKey]['name'] = $newLabel;
-
-                $this->settingsRepo->saveSetting(
-                    'projectsettings.'.$projectId.'.ticketlabels',
-                    serialize($currentStateLabels)
-                );
-
-                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+                throw new ValidationException(['labelKey' => [$message]], $message);
             }
 
-            return;
+            if ($statusId === -1) {
+                $message = 'Archived is built in and can\'t be renamed.';
+
+                throw new ValidationException(['labelKey' => [$message]], $message);
+            }
+
+            // Admins pass the access check for any id, so make sure the project exists.
+            if ($projectId <= 0 || ! $this->projectRepo->getProject($projectId)) {
+                throw new NotFoundException("Project {$projectId} was not found.");
+            }
+
+            // The named project's statuses, not the ones of the project open in the app (#4217),
+            // read and written under the same lock as adding a status.
+            return $this->ticketsRepo->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $newLabel): bool {
+                $currentStateLabels = $this->ticketsRepo->getStateLabels($projectId, fresh: true);
+
+                if (! isset($currentStateLabels[$statusId]) || ! is_array($currentStateLabels[$statusId])) {
+                    $message = "This project has no status with ID {$statusId}. getStatusLabels lists its statuses.";
+
+                    throw new ValidationException(['labelKey' => [$message]], $message);
+                }
+
+                $currentStateLabels[$statusId]['name'] = $newLabel;
+
+                $this->ticketsRepo->saveStateLabels($projectId, $currentStateLabels);
+
+                // Same event as adding a status, for listeners that keep status lists.
+                StatusLabelsUpdated::dispatch(projectId: $projectId);
+
+                return true;
+            });
         }
 
         if ($module === 'idealabels') {
@@ -270,7 +313,7 @@ class Setting
             // above. Writing an unknown key persisted junk into the project setting, which is
             // how the board ended up permanently broken (#3685).
             if (! isset($stateLabels[$labelKey])) {
-                return;
+                return false;
             }
 
             $newStateLabels = [];
@@ -284,7 +327,11 @@ class Setting
                 'projectsettings.'.$projectId.'.idealabels',
                 serialize($newStateLabels)
             );
+
+            return true;
         }
+
+        return false;
     }
 
     /**

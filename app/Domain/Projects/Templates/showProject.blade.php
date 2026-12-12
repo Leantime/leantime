@@ -297,6 +297,7 @@
 
             <div id="todosettings">
                 <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#todosettings" method="post">
+                    <input type="hidden" name="labelsRevision" value="{{ $todoStatusRevision ?? '' }}" />
                     <ul class="sortableTicketList" id="todoStatusList">
                         @foreach ($todoStatus as $key => $ticketStatus)
                             <li>

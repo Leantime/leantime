@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Repositories;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
@@ -10,9 +11,11 @@ use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Events\DispatchesEvents as EventhelperCore;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\EntityRelationshipEnum;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Events\TicketStatusUpdated;
 use Leantime\Domain\Users\Services\Users;
 
@@ -111,7 +114,7 @@ class Tickets
      *
      * @return void
      */
-    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper, private SettingRepository $settingsRepo)
     {
         $this->db = $db;
         $this->connection = $db->getConnection();
@@ -122,10 +125,15 @@ class Tickets
     /**
      * @api
      * Get Ticket Status List
+     *
+     * @param  int|null  $projectId  The project; the one open in the app when null.
+     * @param  bool  $fresh  Read the stored statuses, not the cache. Writers use this inside
+     *                       withStatusLabelsLock(): a reader outside the lock can put an older
+     *                       list back into the cache at any time.
      */
-    public function getStateLabels($projectId = null): array
+    public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
+        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
             return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
         }
 
@@ -185,6 +193,54 @@ class Tickets
         Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
 
         return $statusList;
+    }
+
+    /**
+     * Stores a project's statuses, the list getStateLabels() reads, and drops the cached copy.
+     * The one place they are written: adding a status, renaming one and the settings form all
+     * come here, inside withStatusLabelsLock(). It writes through the settings repository, so the
+     * settings cache that other readers use (duplicateProject() copies statuses from it) holds the
+     * new list too, not an older one for up to an hour.
+     *
+     * @param  int  $projectId  The project.
+     * @param  array<int, array<string, mixed>>  $labels  The whole list, keyed by status id.
+     * @return bool Whether the settings repository stored it.
+     */
+    public function saveStateLabels(int $projectId, array $labels): bool
+    {
+        $saved = $this->settingsRepo->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
+
+        Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+        return $saved;
+    }
+
+    /**
+     * Runs $work while holding the lock for one project's to-do statuses, so writers that change
+     * them (adding, renaming, the project settings form) can't overwrite each other's changes.
+     * Inside $work, read with getStateLabels($projectId, fresh: true): the cache can hold an
+     * older list that a reader outside the lock put back.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     *
+     * @throws ValidationException When another change to this project's statuses takes longer than a few seconds.
+     */
+    public function withStatusLabelsLock(int $projectId, callable $work): mixed
+    {
+        try {
+            return Cache::lock('projectsettings.'.$projectId.'.ticketlabels.lock', 10)->block(5, function () use ($projectId, $work) {
+                Cache::forget('projectsettings.'.$projectId.'.ticketlabels');
+
+                return $work();
+            });
+        } catch (LockTimeoutException) {
+            $message = 'Someone is changing this project\'s statuses right now. Try again in a moment.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
     }
 
     /**
