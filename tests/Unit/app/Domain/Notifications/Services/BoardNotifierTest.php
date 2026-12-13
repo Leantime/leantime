@@ -65,7 +65,8 @@ class BoardNotifierTest extends TestCase
         $this->notifier(['1', 2, '3'])->notify('Program ideas', 5, 'email_notifications.idea_board_created_message', 'email_notifications.idea_board_created_subject', 'idea_board_created');
 
         $this->assertCount(1, $this->queued);
-        $this->assertSame([2, '3'], $this->queued[0]['recipients']);
+        // ...and go to the queue as ints, which is all it accepts besides email addresses.
+        $this->assertSame([2, 3], $this->queued[0]['recipients']);
         $this->assertSame(5, $this->queued[0]['projectId']);
     }
 

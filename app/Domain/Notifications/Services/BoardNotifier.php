@@ -43,10 +43,12 @@ class BoardNotifier
      */
     public function notify(string $title, int $projectId, string $messageKey, string $subjectKey, string $linkContext = 'board_created'): void
     {
+        // Whole-number ids: the queue skips anything that isn't an int or an email address, so an
+        // id read back as a string would be dropped without a word.
         $actorId = (int) session('userdata.id');
         $recipients = array_values(array_filter(
-            $this->projectService->getUsersToNotify($projectId),
-            fn ($id) => (int) $id !== $actorId
+            array_map('intval', $this->projectService->getUsersToNotify($projectId)),
+            fn (int $id) => $id > 0 && $id !== $actorId
         ));
         if ($recipients === []) {
             return;
