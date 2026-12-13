@@ -64,9 +64,14 @@ values:
     Done: done
     Closed: done
     Resolved: done
-  # Only what Leantime doesn't read already: High, Medium, Low, Lowest and Story, Bug, Task are its own.
+  # Only what Leantime doesn't read already: Critical, High, Medium, Low, Lowest and Story, Bug,
+  # Task are its own. Highest is Jira Cloud's; Blocker, Major, Minor and Trivial are Data Center's.
   priority:
     Highest: 1
+    Blocker: 1
+    Major: 3
+    Minor: 4
+    Trivial: 5
   # Every sub-task name in structure.subtasks is here too: a sub-task whose parent isn't in the
   # file comes in as a to-do.
   type:
@@ -76,6 +81,10 @@ values:
     Subtarea: task
     Unteraufgabe: task
     Epic: task
+    # Data Center's other standard types: closest to a story (new value for users), or a task.
+    Improvement: story
+    New Feature: story
+    Test: task
 
 # Columns Jira exports that the import doesn't use yet, so the matching step can say why.
 leftovers: [Reporter, Creator, Updated, Resolved, Time Spent, Comment, Watchers, Attachment, Parent summary, Fix versions, Custom field (Rank)]
