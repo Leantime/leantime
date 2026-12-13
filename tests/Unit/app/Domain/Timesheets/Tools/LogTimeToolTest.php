@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Timesheets\Tools;
 
+use Carbon\Exceptions\InvalidDateException;
 use Carbon\Exceptions\InvalidFormatException;
 use Laravel\Mcp\Request;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -48,7 +49,7 @@ class LogTimeToolTest extends TestCase
         $result = (new LogTimeTool($timesheets))->handle(new Request(['ticketId' => 7, 'hours' => 1, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
 
         $this->assertTrue($result->isError());
-        $this->assertStringNotContainsString('Please try again', (string) $result->content());
+        $this->assertStringContainsString("You can't log time on this to-do.", (string) $result->content());
     }
 
     public function test_an_unreadable_date_says_which_formats_work(): void
@@ -60,6 +61,20 @@ class LogTimeToolTest extends TestCase
         ]);
 
         $result = (new LogTimeTool($timesheets))->handle(new Request(['ticketId' => 7, 'hours' => 1, 'date' => 'next Tuesday', 'kind' => 'GENERAL_BILLABLE']));
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString('Use YYYY-MM-DD', (string) $result->content());
+    }
+
+    public function test_a_date_that_is_no_date_says_which_formats_work(): void
+    {
+        $timesheets = $this->make(Timesheets::class, [
+            'logTime' => function () {
+                throw new InvalidDateException('date', '0000-00-00 00:00:00');
+            },
+        ]);
+
+        $result = (new LogTimeTool($timesheets))->handle(new Request(['ticketId' => 7, 'hours' => 1, 'date' => '0000-00-00 00:00:00', 'kind' => 'GENERAL_BILLABLE']));
 
         $this->assertTrue($result->isError());
         $this->assertStringContainsString('Use YYYY-MM-DD', (string) $result->content());

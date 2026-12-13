@@ -2,7 +2,7 @@
 
 namespace Leantime\Domain\Timesheets\Tools;
 
-use Carbon\Exceptions\InvalidFormatException;
+use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Request;
@@ -93,7 +93,8 @@ class LogTimeTool extends Tool
             // Missing date, hours or kind, no access to the to-do, time tracking off for its
             // project: the service's own message says which.
             return Response::error($e->getClientMessage());
-        } catch (InvalidFormatException) {
+        } catch (UnreadableDate) {
+            // Carbon's InvalidFormatException and InvalidDateException both implement this.
             return Response::error('The date could not be read. Use YYYY-MM-DD, or a date and time like 2026-12-10T09:00:00.');
         } catch (\Exception $e) {
             Log::error('Error logging time: '.$e->getMessage());

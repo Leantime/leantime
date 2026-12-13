@@ -160,7 +160,7 @@ class CreateGoalTool extends Tool
         }
 
         if (! self::hasText($arguments['description'] ?? null)) {
-            return 'Give description: what you\'re tracking, e.g. "Screenings at clinic walk-ins". It must differ from the title.';
+            return 'Give description: what you\'re tracking, e.g. "Screenings at clinic walk-ins".';
         }
 
         return null;
