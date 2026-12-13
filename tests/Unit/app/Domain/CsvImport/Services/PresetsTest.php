@@ -108,6 +108,30 @@ class PresetsTest extends TestCase
         $this->assertNotContains('Story', array_column($choices, 'from'));
     }
 
+    public function test_jira_data_center_priorities_and_types_are_translated_too(): void
+    {
+        $presets = new Presets;
+        $fields = [
+            ['sourceField' => 'Priority', 'leantimeField' => 'priority'],
+            ['sourceField' => 'Issue Type', 'leantimeField' => 'type'],
+        ];
+        // A Data Center export (Apache's public Jira): its own priority and type names.
+        $rows = [
+            ['Priority' => 'Blocker', 'Issue Type' => 'Improvement'],
+            ['Priority' => 'Major', 'Issue Type' => 'New Feature'],
+            ['Priority' => 'Minor', 'Issue Type' => 'Test'],
+            ['Priority' => 'Trivial', 'Issue Type' => 'Bug'],
+            ['Priority' => 'Critical', 'Issue Type' => 'Task'],
+        ];
+
+        $choices = $presets->valueChoices($presets->all()['jira'], $fields, $rows);
+        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn ($c) => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
+
+        $this->assertSame(['1', '3', '4', '5'], [$to('Priority', 'Blocker'), $to('Priority', 'Major'), $to('Priority', 'Minor'), $to('Priority', 'Trivial')], 'Critical, Medium, Low, Lowest');
+        $this->assertSame(['story', 'story', 'task'], [$to('Issue Type', 'Improvement'), $to('Issue Type', 'New Feature'), $to('Issue Type', 'Test')]);
+        $this->assertNull($to('Priority', 'Critical'), 'Leantime reads Critical already');
+    }
+
     public function test_a_sub_task_in_any_language_becomes_a_to_do_when_its_parent_is_missing(): void
     {
         $presets = new Presets;
