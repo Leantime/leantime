@@ -48,6 +48,18 @@ trait InteractsWithFilters
     }
 
     /**
+     * Construct a list filter and let each listener add to it on its own (see
+     * EventDispatcher::collect_class_filter()): a failing listener is skipped, and none can
+     * remove what others added. Arguments are forwarded to the constructor.
+     *
+     * @return array<int, mixed>
+     */
+    public static function collect(mixed ...$args): array
+    {
+        return EventDispatcher::collect_class_filter(new static(...$args));
+    }
+
+    /**
      * Run the pipeline for an already-constructed filter, returning the filtered payload.
      */
     public function apply(): mixed

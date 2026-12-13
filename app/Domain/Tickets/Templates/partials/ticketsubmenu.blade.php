@@ -15,7 +15,8 @@
         <li><a href="#/tickets/moveTicket/{{ $ticket["id"] }}" class=""><i class="fa-solid fa-arrow-right-arrow-left"></i> {{  __("links.move_todo") }}</a></li>
         @endcan
         @if($allowSubtaskCreation && \Illuminate\Support\Facades\Gate::allows('tickets.create', $ticket['projectId'] ?? null))
-        <li><a  href="javascript:void(0);" onclick="jQuery('#subtask-form-{{$ticket['id']}}').toggle();"
+        {{-- Opens the to-do's subtask form where there is one (My ToDos: core/addToggle.js). --}}
+        <li><a href="javascript:void(0);" data-lt-add-open="subtask-form-{{ $ticket['id'] }}"
                 class="add-subtask-link">
               <i class="fa-solid fa-diagram-predecessor"></i> {{ __('label.addSubtask', 'Add Subtask') }}</a></li>
         @endif

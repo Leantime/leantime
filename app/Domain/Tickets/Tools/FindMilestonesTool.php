@@ -3,16 +3,21 @@
 namespace Leantime\Domain\Tickets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Search for milestones in a project.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class FindMilestonesTool extends Tool
 {
     public function __construct(
@@ -40,7 +45,7 @@ class FindMilestonesTool extends Tool
      */
     public function description(): string
     {
-        return 'Gets all milestones from the database given search criteria array. All dates are returned in the format YYYY-MM-DD hh:mm:ss in the UTC timezone';
+        return 'Gets the milestones of a project, each with its ID, dates, colour and progress. Use the ID to link a milestone to a goal (linkGoalToMilestone) or a to-do. All dates are returned in the format YYYY-MM-DD hh:mm:ss in the UTC timezone.';
     }
 
     /**
@@ -77,11 +82,13 @@ class FindMilestonesTool extends Tool
 
         foreach ($milestones as $milestone) {
             $progress = $this->ticketsService->getMilestoneProgress($milestone->id);
-            $results .= 'Title: '.$milestone->headline."\n";
+            $results .= 'ID: '.$milestone->id."\n";
+            // Text people typed is cleaned before it reaches the assistant, as the other read tools do.
+            $results .= 'Title: '.Str::sanitizeForLLM((string) $milestone->headline)."\n";
             $results .= 'Start Date: '.$milestone->editFrom."\n";
             $results .= 'End Date: '.$milestone->editTo."\n";
-            $results .= 'Color: '.$milestone->tags."\n";
-            $results .= 'Progress: '.$progress."% completed\n";
+            $results .= 'Color: '.Str::sanitizeForLLM((string) $milestone->tags)."\n";
+            $results .= 'Progress: '.$progress."% completed\n\n";
         }
 
         return Response::text($results);

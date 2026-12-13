@@ -6,12 +6,10 @@ use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
-use Leantime\Core\Http\TrustedAppUrl;
-use Leantime\Core\Mailer as MailerCore;
 use Leantime\Domain\Blueprints\Permissions\BlueprintsPermissions;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
+use Leantime\Domain\Notifications\Services\BoardNotifier;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
-use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -181,28 +179,11 @@ class BoardDialog extends Controller
     }
 
     /**
-     * Sends board creation notifications to project users.
+     * Emails the project's team (not the person who did it) that a board was created.
      */
     private function notifyBoardCreated(string $title): void
     {
-        $mailer = app()->make(MailerCore::class);
-        $users = $this->projectService->getUsersToNotify(session('currentProject'));
-
-        $mailer->setSubject($this->language->__('notification.board_created'));
-        $message = sprintf(
-            $this->language->__('email_notifications.canvas_created_message'),
-            session('userdata.name'),
-            "<a href='".\Leantime\Core\Mailer::notificationEmailUrl(app()->make(TrustedAppUrl::class)->rebase(CURRENT_URL), 'board_created')."'>".strip_tags($title).'</a>'
-        );
-        $mailer->setHtml($message);
-
-        $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers(
-            $users,
-            $message,
-            $this->language->__('notification.board_created'),
-            session('currentProject')
-        );
+        app()->make(BoardNotifier::class)->notify($title, (int) session('currentProject'), 'email_notifications.canvas_created_message', 'email_notifications.board_created_subject');
     }
 
     /**

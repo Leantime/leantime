@@ -6,13 +6,19 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Edit an existing calendar event.
  */
+#[IsReadOnly(false)]
+#[IsDestructive(true)]
 #[IsIdempotent]
+#[IsOpenWorld(false)]
 class EditCalendarEventTool extends Tool
 {
     public function __construct(
@@ -38,7 +44,7 @@ class EditCalendarEventTool extends Tool
                 ->description('End date in user timezone format ISO8601 (example: 2024-04-30T15:00:00-04:00).')
                 ->required(),
             'allDay' => $schema->boolean()
-                ->description('Whether this is an all-day event.'),
+                ->description('Whether this is an all-day event. Leave it out to keep the current setting.'),
         ];
     }
 
@@ -69,7 +75,8 @@ class EditCalendarEventTool extends Tool
             'description' => $arguments['eventTitle'],
             'dateFrom' => $arguments['dateFrom'],
             'dateTo' => $arguments['dateTo'],
-            'allDay' => $arguments['allDay'] ?? false,
+            // Left out: the event keeps its all-day setting.
+            'allDay' => $arguments['allDay'] ?? null,
         ]);
 
         if ($result) {

@@ -6,6 +6,8 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Calendar\Support\CalendarEventFormatter;
@@ -13,9 +15,14 @@ use Leantime\Domain\Calendar\Support\CalendarEventFormatter;
 /**
  * Get all calendar events for the current user.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(true)]
 class GetCalendarTool extends Tool
 {
+    /** The most events an answer lists. */
+    public const MAX_EVENTS = 100;
+
     public function __construct(
         private Calendar $calendarService,
     ) {}
@@ -61,41 +68,51 @@ class GetCalendarTool extends Tool
         $until = $arguments['until'];
 
         $events = $this->calendarService->getCalendar(session('userdata.id'), $from, $until);
+        $externalEvents = $this->calendarService->getExternalCalendarEvents($from, $until);
 
-        $maxEvents = 100;
-        $numEvents = 0;
+        // The answer stays a readable size: at most MAX_EVENTS events across both lists. When
+        // there are more, it says so, so the assistant knows it hasn't seen them all.
+        $total = count($events) + count($externalEvents);
+        $shown = 0;
 
         $response = "## Calendar Events (tasks, and events)\n";
-        foreach ($events as $event) {
-            if ($numEvents < $maxEvents) {
-                $enhancedEvent = $event;
-                $enhancedEvent['dateFrom'] = dtHelper()->parseDbDateTime($event['dateFrom'])->setToUserTimezone()->toIso8601String();
-                $enhancedEvent['dateTo'] = dtHelper()->parseDbDateTime($event['dateTo'])->setToUserTimezone()->toIso8601String();
+        $response .= $this->formatEvents($events, $shown);
 
-                $formatter = new CalendarEventFormatter($enhancedEvent);
-                $response .= $formatter->format()."\n\n";
-                $numEvents++;
-            }
-        }
-
-        $externalEvents = $this->calendarService->getExternalCalendarEvents($from, $until);
         $response .= "\n## External Calendar Events (ICAL imports)\n";
-        foreach ($externalEvents as $event) {
-            if ($numEvents < $maxEvents) {
-                $enhancedEvent = $event;
-                $enhancedEvent['dateFrom'] = dtHelper()->parseDbDateTime($event['dateFrom'])->setToUserTimezone()->toIso8601String();
-                $enhancedEvent['dateTo'] = dtHelper()->parseDbDateTime($event['dateTo'])->setToUserTimezone()->toIso8601String();
+        $response .= $this->formatEvents($externalEvents, $shown);
 
-                $formatter = new CalendarEventFormatter($enhancedEvent);
-                $response .= $formatter->format()."\n\n";
-                $numEvents++;
-            }
-        }
-
-        if ($numEvents === 0) {
+        if ($shown === 0) {
             return Response::text('No calendar events found for the specified date range.');
         }
 
+        if ($total > $shown) {
+            $response .= "Showing the first {$shown} of {$total} events. Ask for fewer days to see the rest.\n";
+        }
+
         return Response::text($response);
+    }
+
+    /**
+     * Formats events in the person's timezone until MAX_EVENTS have been shown in this answer.
+     *
+     * @param  array<int, array<string, mixed>>  $events  Events with dateFrom and dateTo stored in UTC.
+     * @param  int  $shown  How many events this answer lists so far; increased for each one added.
+     */
+    private function formatEvents(array $events, int &$shown): string
+    {
+        $text = '';
+        foreach ($events as $event) {
+            if ($shown >= self::MAX_EVENTS) {
+                break;
+            }
+
+            $event['dateFrom'] = dtHelper()->parseDbDateTime($event['dateFrom'])->setToUserTimezone()->toIso8601String();
+            $event['dateTo'] = dtHelper()->parseDbDateTime($event['dateTo'])->setToUserTimezone()->toIso8601String();
+
+            $text .= (new CalendarEventFormatter($event))->format()."\n\n";
+            $shown++;
+        }
+
+        return $text;
     }
 }

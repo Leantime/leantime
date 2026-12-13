@@ -5,13 +5,11 @@ namespace Leantime\Domain\Goalcanvas\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
-use Leantime\Core\Http\TrustedAppUrl;
-use Leantime\Core\Mailer;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
+use Leantime\Domain\Notifications\Services\BoardNotifier;
 use Leantime\Domain\Projects\Services\Projects;
-use Leantime\Domain\Queue\Repositories\Queue as QueueRepo;
 use Symfony\Component\HttpFoundation\Response;
 
 class ShowCanvas extends Controller
@@ -216,7 +214,7 @@ class ShowCanvas extends Controller
         $currentCanvasId = $this->goalService->createGoalboard($values);
         $allCanvas = $this->canvasRepo->getAllCanvas(session('currentProject'));
 
-        $this->notifyBoardCreated($values['title'], 'notification.board_created', 'email_notifications.canvas_created_message');
+        $this->notifyBoardCreated($values['title'], 'email_notifications.board_created_subject', 'email_notifications.canvas_created_message');
 
         $this->tpl->setNotification($this->language->__('notification.board_created'), 'success');
         session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
@@ -357,7 +355,7 @@ class ShowCanvas extends Controller
         $canvas = $this->goalService->getSingleCanvas($currentCanvasId);
         $this->notifyBoardCreated(
             strip_tags($canvas !== false ? ($canvas['title'] ?? '') : ''),
-            'notification.board_imported',
+            'email_notifications.board_imported_subject',
             'email_notifications.canvas_imported_message'
         );
 
@@ -367,28 +365,11 @@ class ShowCanvas extends Controller
     }
 
     /**
-     * Sends board creation/import notifications to project users.
+     * Emails the project's team (not the person who did it) that a board was created or imported.
      */
     private function notifyBoardCreated(string $title, string $subjectKey, string $messageKey): void
     {
-        $mailer = app()->make(Mailer::class);
-        $users = $this->projectService->getUsersToNotify(session('currentProject'));
-
-        $mailer->setSubject($this->language->__($subjectKey));
-        $message = sprintf(
-            $this->language->__($messageKey),
-            session('userdata.name'),
-            "<a href='".\Leantime\Core\Mailer::notificationEmailUrl(app()->make(TrustedAppUrl::class)->rebase(CURRENT_URL), 'board_created')."'>".strip_tags($title).'</a>'
-        );
-        $mailer->setHtml($message);
-
-        $queue = app()->make(QueueRepo::class);
-        $queue->queueMessageToUsers(
-            $users,
-            $message,
-            $this->language->__($subjectKey),
-            session('currentProject')
-        );
+        app()->make(BoardNotifier::class)->notify($title, (int) session('currentProject'), $messageKey, $subjectKey);
     }
 
     /**

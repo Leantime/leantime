@@ -42,8 +42,8 @@ class Notifications
     }
 
     /**
-     * The bell's list: the person's notifications, newest first, with today's morning summary
-     * pinned on top. Not exposed via JSON-RPC: it accepts an arbitrary $userId.
+     * The bell's list: the person's notifications, newest first, with today's summary (morning
+     * or weekly) pinned on top. Not exposed via JSON-RPC: it accepts an arbitrary $userId.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -53,8 +53,9 @@ class Notifications
     }
 
     /**
-     * Marks today's morning summary with pinned = true and every other row with pinned = false.
-     * "Today" is the person's own day: the summary written at or after their local midnight. Its
+     * Marks today's summary with pinned = true and every other row with pinned = false: the newest
+     * morning or weekly summary written at or after the person's local midnight (on a day with
+     * both, the later one). Its
      * read state is untouched, so reading it clears the unread highlight but not the pin; from
      * the next local midnight it sorts by date like any other row.
      *
@@ -68,7 +69,7 @@ class Notifications
     {
         $timezone = app()->make(ReminderSettings::class)->forUser($userId)['timezone'];
         $sinceUtc = ($nowUtc ?? CarbonImmutable::now('UTC'))->setTimezone($timezone)->startOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
-        $today = $this->notificationsRepo->newestOfTypeSince($userId, ReminderNotifier::TYPE_SUMMARY, $sinceUtc);
+        $today = $this->notificationsRepo->newestOfTypesSince($userId, [ReminderNotifier::TYPE_SUMMARY, ReminderNotifier::TYPE_WEEKLY], $sinceUtc);
         $pinnedId = $today === null ? null : (int) $today['id'];
 
         $rows = array_map(fn (array $row) => ['pinned' => $pinnedId !== null && (int) ($row['id'] ?? 0) === $pinnedId] + $row, $rows);
@@ -391,6 +392,94 @@ class Notifications
     }
 
     /**
+     * Tells one person they were mentioned in several to-dos at once (an import, or a batch an
+     * assistant added): one inbox notification, one email and the mention event, instead of
+     * one per to-do. The message says how many ("Ada mentioned you in 3 imported to-dos in
+     * Website Redesign") and the link opens the project.
+     *
+     * @param  int  $userId  The mentioned person.
+     * @param  string  $message  What the notice says.
+     * @param  string  $url  Where it leads (the project).
+     * @param  int  $authorId  Who imported or added the to-dos.
+     * @param  int  $projectId  The project of the to-dos.
+     * @param  array<int, int>  $itemIds  The to-dos the notice is about: each gets a mention record, so
+     *                                    a later import or edit doesn't tell the person again.
+     */
+    public function notifyBatchMention(int $userId, string $message, string $url, int $authorId, int $projectId, array $itemIds = []): void
+    {
+        $user = $this->userRepository->getUser($userId);
+        // Only active people, like the summary's own recipients.
+        if (! is_array($user) || strtolower((string) ($user['status'] ?? '')) !== 'a') {
+            return;
+        }
+
+        // The url is emailed: point it at the trusted app URL, not the request host.
+        $url = app()->make(TrustedAppUrl::class)->rebase($url);
+
+        // The notice and its records go in together (one transaction), so a notice is never
+        // saved without the records that keep a later import or edit from telling them again.
+        $rows = [[
+            'userId' => $userId,
+            'read' => '0',
+            'type' => 'mention',
+            'module' => 'tickets',
+            // About several to-dos, so no single one: the inbox and digest never take it for one.
+            'moduleId' => null,
+            'message' => $message,
+            'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
+            'url' => $url,
+            'authorId' => $authorId,
+        ]];
+
+        // One record per to-do, read and out of the inbox: what the ordinary mention check finds.
+        foreach (array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)) as $itemId) {
+            $rows[] = [
+                'userId' => $userId,
+                'read' => '1',
+                'type' => NotificationRepository::MENTION_RECORD,
+                'module' => 'tickets',
+                'moduleId' => $itemId,
+                // A marker only: the batch notice itself carries the message.
+                'message' => '',
+                'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(),
+                'url' => $url,
+                'authorId' => $authorId,
+            ];
+        }
+        $this->addNotifications($rows);
+
+        if (! empty($user['username'])) {
+            $mailer = app()->make(MailerCore::class);
+            $mailer->setContext('notify_project_users');
+            $mailer->setSubject($message);
+            $mailer->setHtml(htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').' <a href="'.MailerCore::notificationEmailUrl($url, 'mention').'">'.$this->language->__('text.click_here').'</a>');
+            $mailer->sendMail([$user['username']], 'Leantime');
+        }
+
+        UserMentioned::dispatch(
+            mentionedUserId: $userId,
+            module: 'tickets',
+            moduleId: null,
+            projectId: $projectId > 0 ? $projectId : null,
+        );
+    }
+
+    /**
+     * The to-dos (or other items) each person was already notified of being mentioned in.
+     *
+     * Not exposed over JSON-RPC: it reads other people's notifications.
+     *
+     * @param  string  $module  The module of the items, e.g. "tickets".
+     * @param  array<int, int>  $userIds  The people.
+     * @param  array<int, int>  $moduleIds  The items.
+     * @return array<int, array<int, int>> Person => ids of the items they were notified about.
+     */
+    public function mentionedItems(string $module, array $userIds, array $moduleIds): array
+    {
+        return $this->notificationsRepo->mentionedItems($module, $userIds, $moduleIds);
+    }
+
+    /**
      * @internal Not exposed over JSON-RPC: the author id, target users (data-tagged-user-id in
      *           $content) and URL are all caller-supplied, so an RPC caller could forge mention
      *           notifications and emails to any user. Called by the comment/status-update flows only.
@@ -422,6 +511,18 @@ class Notifications
 
         $authorName = htmlspecialchars(NameSanitizer::clean($author['firstname'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
+        // Batch notices that already covered this item, for every tagged person in one query.
+        $taggedIds = [];
+        for ($i = 0; $i < $links->count(); $i++) {
+            $tagged = $links->item($i)->getAttribute('data-tagged-user-id');
+            if ($tagged !== '' && is_numeric($tagged)) {
+                $taggedIds[] = (int) $tagged;
+            }
+        }
+        $recorded = $taggedIds !== [] && $moduleId > 0
+            ? $this->notificationsRepo->mentionedItems($module, array_values(array_unique($taggedIds)), [$moduleId])
+            : [];
+
         for ($i = 0; $i < $links->count(); $i++) {
             $taggedUser = $links->item($i)->getAttribute('data-tagged-user-id');
 
@@ -435,7 +536,14 @@ class Notifications
                     ['type' => 'mention', 'module' => $module, 'moduleId' => $moduleId]
                 );
 
-                if ($userMentions === false || count($userMentions) == 0) {
+                $alreadyNotified = $userMentions !== false && count($userMentions) > 0;
+
+                // Or a batch notice covered this item (a mention record).
+                if (! $alreadyNotified) {
+                    $alreadyNotified = in_array($moduleId, $recorded[(int) $taggedUser] ?? [], true);
+                }
+
+                if (! $alreadyNotified) {
                     $notification = [
                         'userId' => $taggedUser,
                         'read' => '0',

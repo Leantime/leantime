@@ -33,6 +33,8 @@ class CalendarGetAllTest extends TestCase
             ['id' => 2, 'userId' => 3, 'dateFrom' => '2026-11-10 11:00:00', 'dateTo' => '2026-11-10 12:00:00', 'description' => 'Higher id: doctor appointment', 'allDay' => 'false'],
             ['id' => 3, 'userId' => 1, 'dateFrom' => '2026-11-10 13:00:00', 'dateTo' => '2026-11-10 14:00:00', 'description' => 'Lower id', 'allDay' => 'false'],
             ['id' => 4, 'userId' => 2, 'dateFrom' => null, 'dateTo' => null, 'description' => 'No date', 'allDay' => 'false'],
+            ['id' => 5, 'userId' => 2, 'dateFrom' => '2026-11-09 23:00:00', 'dateTo' => '2026-11-10 10:00:00', 'description' => 'Overnight', 'allDay' => 'false'],
+            ['id' => 6, 'userId' => 2, 'dateFrom' => '2026-11-11 08:00:00', 'dateTo' => '2026-11-11 09:00:00', 'description' => 'Next day', 'allDay' => 'false'],
         ]);
 
         $this->calendar = (new \ReflectionClass(Calendar::class))->newInstanceWithoutConstructor();
@@ -43,7 +45,7 @@ class CalendarGetAllTest extends TestCase
     {
         $events = $this->calendar->getAll(2, null, null);
 
-        $this->assertSame([1], array_map('intval', array_column($events, 'id')));
+        $this->assertSame([5, 1, 6], array_map('intval', array_column($events, 'id')));
     }
 
     public function test_never_returns_events_of_users_with_a_higher_id(): void
@@ -57,5 +59,13 @@ class CalendarGetAllTest extends TestCase
     {
         $this->assertSame([], $this->calendar->getAll(null, null, null));
         $this->assertSame([], $this->calendar->getAll(0, null, null));
+    }
+
+    public function test_a_window_returns_events_that_overlap_it(): void
+    {
+        // 10 Nov: the overnight event that ends at 10:00 counts; the next day's doesn't.
+        $events = $this->calendar->getAll(2, new \Carbon\CarbonImmutable('2026-11-10 00:00:00', 'UTC'), new \Carbon\CarbonImmutable('2026-11-10 23:59:59', 'UTC'));
+
+        $this->assertSame([5, 1], array_map('intval', array_column($events, 'id')));
     }
 }

@@ -40,6 +40,14 @@ class PushDataTest extends TestCase
         ], $data);
     }
 
+    public function test_a_to_do_notification_about_no_single_to_do_carries_no_task_buttons(): void
+    {
+        // A batch summary: "Ada imported 12 open to-dos into Website".
+        $data = Push::buildData($this->notification('tickets', ['id' => null, 'projectId' => 7, 'batchId' => 'b1'], 'imported'));
+
+        $this->assertSame([Push::CATEGORY_NONE, ''], [$data['category'], $data['moduleId']], 'task actions would have no to-do to act on');
+    }
+
     public function test_comment_on_a_task_carries_the_task_id(): void
     {
         $entity = ['id' => 456, 'module' => 'ticket', 'moduleId' => 123, 'text' => 'hi'];

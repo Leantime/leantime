@@ -44,8 +44,8 @@ class ArticleActivity extends HtmxController
 
         $activity = $this->wikiService->getArticleActivity($articleId, 20);
 
-        // Always append the article's created date as the final entry
-        if ($article && ! empty($article->created)) {
+        // Append the article's created date only when no creation audit event is present
+        if ($article && ! empty($article->created) && ! in_array('article.create', array_column($activity, 'action'), true)) {
             $activity[] = [
                 'type' => 'baseline',
                 'action' => 'article.create',

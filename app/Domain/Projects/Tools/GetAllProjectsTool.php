@@ -7,14 +7,19 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Gets all projects the current user has access to with comprehensive progress information.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetAllProjectsTool extends Tool
 {
     public function __construct(
@@ -84,16 +89,15 @@ class GetAllProjectsTool extends Tool
             if ($includeProgressDetails) {
                 try {
                     $progress = $this->projectService->getProjectProgress($project['id']);
-                    // Newest first, so [0] is the latest update.
-                    $projectComments = $this->commentsService->getComments('project', $project['id'], 0);
+                    // Newest first; decisions and summaries show in the feed but aren't status updates.
+                    $latestComment = CommentKind::latestStatusUpdate($this->commentsService->getComments('project', $project['id'], 0) ?: []);
 
                     $result['progressPercent'] = isset($progress['percent']) ? round($progress['percent']).'%' : 'Not calculated';
                     $result['estimatedCompletion'] = isset($progress['estimatedCompletionDate']) ? strip_tags($progress['estimatedCompletionDate']) : 'Not set';
                     $result['plannedCompletion'] = $progress['plannedCompletionDate'] ?? 'Not set';
 
                     // Add RAG status and latest update
-                    if (! empty($projectComments)) {
-                        $latestComment = $projectComments[0];
+                    if ($latestComment !== null) {
                         $result['ragStatus'] = $this->formatRagStatus($latestComment['status'] ?? '');
                         $result['lastUpdate'] = [
                             'date' => $latestComment['date'],

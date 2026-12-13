@@ -3,8 +3,9 @@
 
 <ul class="sortableTicketList" style="margin-bottom:120px;">
     <li class="">
-        <a href="javascript:void(0);" class="quickAddLink" id="subticket_new_link" onclick="jQuery('#subticket_new').toggle('fast', function() {jQuery(this).find('input[name=headline]').focus();}); jQuery(this).toggle('fast');"><i class="fas fa-plus-circle"></i> {!! __('links.quick_add_todo') !!}</a>
-        <x-global::elements.card compact class="ticketBox hideOnLoad" id="subticket_new">
+        <x-global::actions.add-toggle for="subticket_new" :label="__('label.addSubtask')" />
+        <x-global::actions.add-panel id="subticket_new">
+        <x-global::elements.card compact class="ticketBox">
 
             <form method="post" class="form-group formModal" action="{{ BASE_URL }}/tickets/showTicket/{{ $ticket->id }}#substasks">
                 <input type="hidden" value="new" name="subtaskId" />
@@ -14,13 +15,14 @@
                 <input type="hidden" name="dateToFinish" id="dateToFinish" value="" />
                 <input type="hidden" name="status" value="3" />
                 <input type="hidden" name="sprint" value="{{ session('currentSprint') }}" />
-                <x-global::forms.button tag="a" link="javascript:void(0);" onclick="jQuery('#subticket_new').toggle('fast'); jQuery('#subticket_new_link').toggle('fast');" contentRole="tertiary">
+                <x-global::forms.button inputType="button" data-lt-add-close contentRole="tertiary">
                     {!! __('links.cancel') !!}
                 </x-global::forms.button>
             </form>
 
             <div class="clearfix"></div>
         </x-global::elements.card>
+        </x-global::actions.add-panel>
     </li>
 
 

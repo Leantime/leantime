@@ -14,6 +14,7 @@ use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Events\EventDispatcher as EventCore;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
@@ -23,11 +24,13 @@ use Leantime\Core\Support\OutboundUrlGuard;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Files\Services\Files;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvaRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
 use Leantime\Domain\Notifications\Models\Notification;
+use Leantime\Domain\Notifications\Services\BulkNotifications;
 use Leantime\Domain\Notifications\Services\Messengers;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Notifications\Services\PushPreferences;
@@ -40,6 +43,7 @@ use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -66,6 +70,11 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Projects extends BaseService implements ChecksProjectAccess
 {
+    /**
+     * The fields editProject() saves, so fields that aren't sent keep their stored value.
+     */
+    private const EDIT_PROJECT_FIELDS = ['name', 'details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'];
+
     /**
      * Request-scoped memo for getProjectsAssignedToUser(), keyed by
      * "userId|status|clientId|projectTypes".
@@ -341,9 +350,20 @@ class Projects extends BaseService implements ChecksProjectAccess
      * The id the inbox records a notification under: the entity's id when the notification
      * carries an entity, else the project's. The same value goes on the queued email, so the
      * digest can match it against the inbox row.
+     *
+     * A notification about no single item (an import summary) says so with an explicit null
+     * id and gets none: under the project's id it would share its inbox identity with the
+     * to-do that has that id, and reading one would mark the other's email as seen.
      */
-    private function notificationEntityId(Notification $notification): int
+    private function notificationEntityId(Notification $notification): ?int
     {
+        // Array or object (a ticket model) alike.
+        $entity = $notification->entity ?? null;
+        if ((is_array($entity) && array_key_exists('id', $entity) && $entity['id'] === null)
+            || (is_object($entity) && property_exists($entity, 'id') && $entity->id === null)) {
+            return null;
+        }
+
         if (isset($notification->entity) && is_array($notification->entity) && isset($notification->entity['id'])) {
             return (int) $notification->entity['id'];
         }
@@ -357,6 +377,10 @@ class Projects extends BaseService implements ChecksProjectAccess
 
     public function notifyProjectUsers(Notification $notification): void
     {
+        // During an import, to-do notifications are collected and sent as one summary per project.
+        if (BulkNotifications::record($notification)) {
+            return;
+        }
 
         // Filter notifications (dispatch_filter returns mixed; the filter preserves the entity)
         /** @var Notification $notification */
@@ -559,7 +583,14 @@ class Projects extends BaseService implements ChecksProjectAccess
         // the inbox to tell an already-read email from a new one, so a queued row must never be
         // visible before the unread inbox row of the same event. (The listener runs in-process.)
         $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId, $emailSummary);
+        // A batch summary carries its batch: two equal imports in one second are two emails.
+        // Array or object entity alike, as notificationEntityId() reads them.
+        $batchId = match (true) {
+            is_array($notification->entity) => $notification->entity['batchId'] ?? null,
+            is_object($notification->entity) => $notification->entity->batchId ?? null,
+            default => null,
+        };
+        $queue->queueMessageToUsers($users, $emailMessage, $notification->subject, $notification->projectId, $notification->module, $entityId, $emailSummary, is_string($batchId) && $batchId !== '' ? $batchId : null);
 
         // Personal webhooks go last, filtered like email (relevance, category, mentions,
         // collaborators) but from their own candidates: see personalWebhookCandidates(). This
@@ -855,6 +886,19 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function extractMentionedUserIds(Notification $notification): array
     {
+        return self::mentionedUserIds($notification);
+    }
+
+    /**
+     * The people mentioned in a notification's item (its description, or a comment's text):
+     * the same rule for a notification sent now and for one held during an import
+     * (BulkNotifications).
+     *
+     * @param  Notification  $notification  The notification to scan for mentions.
+     * @return array<int> Mentioned user ids.
+     */
+    public static function mentionedUserIds(Notification $notification): array
+    {
         $fields = self::mentionFields((string) $notification->module);
 
         $contentToCheck = '';
@@ -888,7 +932,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        return array_unique($userIds);
+        return array_values(array_unique($userIds));
     }
 
     /**
@@ -969,15 +1013,16 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
-     * The users who may receive this project's pushes right now: an existing, active account
-     * with access to the project (assigned, or through the project's or role's visibility).
-     * The same test personal webhooks apply before posting.
+     * The users who can open this project right now: an existing, active account with access
+     * to the project (assigned, or through the project's or role's visibility). The test for
+     * a push's bypass recipients, for the people a batch summary mentions (BulkNotifications),
+     * and the one personal webhooks apply before posting.
      *
      * @param  array<int, int>  $userIds  Candidate user ids.
-     * @param  int  $projectId  The notification's project.
+     * @param  int  $projectId  The project.
      * @return array<int, int>
      */
-    private function withProjectAccess(array $userIds, int $projectId): array
+    public function withProjectAccess(array $userIds, int $projectId): array
     {
         // Roles that see every project pass isUserAssignedToProject() for any id, so the
         // project itself has to exist.
@@ -1907,7 +1952,10 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  array  $values  The project data.
      *                         - name: string (required) The name of the project.
      *                         - details: string (optional) Additional details about the project.
-     *                         - clientId: int (required) The ID of the client associated with the project.
+     *                         - clientId: int (optional) The ID of the client associated with the project.
+     *                         Left out or 0, the project goes under the organization's default client
+     *                         (Company settings), or no client when none is set or it was deleted.
+     *                         An id no client has is refused.
      *                         - hourBudget: int (optional) The hour budget for the project (defaults to 0).
      *                         - assignedUsers: string (optional) The list of assigned users (defaults to an empty string).
      *                         - dollarBudget: int (optional) The dollar budget for the project (defaults to 0).
@@ -1919,6 +1967,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - end: string|null The end date of the project in user format or null.
      * @return int|false The ID of the added project, or false if the project could not be added.
      *
+     * @throws ValidationException When clientId names no client.
+     *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::CREATE, global: true)]
@@ -1927,7 +1977,50 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::CREATE, null, true);
 
+        if (empty($values['clientId'])) {
+            $values['clientId'] = $this->defaultClientId();
+        } else {
+            $values['clientId'] = $this->knownClientId($values['clientId']);
+        }
+
         return $this->createProject($values);
+    }
+
+    /**
+     * The client id as a number, when a client has it. A guessed or mistyped id would otherwise
+     * save a project that shows no client and, set to "everyone in the client", is seen by
+     * everyone without one. Only a whole number (or a string of digits) counts as an id, so the
+     * value checked is the value saved: "1oops" or [99] are refused, not read as 1 or 99.
+     *
+     * @param  mixed  $clientId  The id given for the project's client.
+     * @return int The client's id.
+     *
+     * @throws ValidationException When the value isn't an id or no client has it.
+     */
+    private function knownClientId(mixed $clientId): int
+    {
+        $isId = is_int($clientId) || (is_string($clientId) && ctype_digit($clientId));
+        if ($isId && $this->clientRepo->getClient((int) $clientId) !== false) {
+            return (int) $clientId;
+        }
+
+        $shown = is_scalar($clientId) ? (string) $clientId : (json_encode($clientId) ?: '(not an id)');
+        $message = sprintf($this->language->__('notification.client_id_not_found'), $shown);
+
+        throw new ValidationException(['clientId' => [$message]], $message);
+    }
+
+    /**
+     * The client a project goes under when none is given: the default client set in Company
+     * settings, while that client exists. Otherwise 0, no client.
+     *
+     * @return int The client id, or 0 for none.
+     */
+    private function defaultClientId(): int
+    {
+        $clientId = app()->make(SettingService::class)->getDefaultClientId();
+
+        return $clientId > 0 && $this->clientRepo->getClient($clientId) !== false ? $clientId : 0;
     }
 
     /**
@@ -3052,14 +3145,15 @@ class Projects extends BaseService implements ChecksProjectAccess
     /**
      * Edits a project.
      *
-     * IMPORTANT: If 'type' is not provided in $values, it will be preserved from the existing project.
-     * To change the type, explicitly include it in $values.
-     *
-     * For partial updates that only modify specified fields, consider using patch() instead.
+     * Every field is saved at once. A field that isn't in $values keeps its stored value; a field
+     * sent empty is saved empty. So the web form (which sends every field) can clear a field,
+     * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends.
      *
      * @param  mixed  $values  The values to be updated in the project.
      * @param  int  $id  The ID of the project to be edited.
      * @return void
+     *
+     * @throws ValidationException When clientId names no client.
      *
      *  @api
      */
@@ -3070,13 +3164,19 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $values = $this->rejectCyclicParent((int) $id, $values);
+        // 0 stays allowed: projects saved without a client before keep saving.
+        if (! empty($values['clientId'])) {
+            $values['clientId'] = $this->knownClientId($values['clientId']);
+        }
 
         $previousProject = $this->projectRepository->getProject((int) $id);
 
-        // Preserve existing type if not provided
-        if (! isset($values['type'])) {
-            $values['type'] = is_array($previousProject) ? ($previousProject['type'] ?? 'project') : 'project';
+        // The repository saves a missing field as empty, so fill the fields not sent from the
+        // stored project: a rename must not clear the client, budgets, dates, settings or parent.
+        if (is_array($previousProject)) {
+            $values += array_intersect_key($previousProject, array_flip(self::EDIT_PROJECT_FIELDS));
         }
+        $values['type'] ??= 'project';
 
         $this->projectRepository->editProject($values, $id);
 
@@ -3749,11 +3849,12 @@ class Projects extends BaseService implements ChecksProjectAccess
         $project['progress'] = $this->getProjectProgress($projectId);
         $project['team'] = $this->getUsersAssignedToProject($projectId);
 
-        $projectComments = $this->commentRepo->getComments('project', $projectId);
+        // Decisions and summaries show in the feed but don't set the project's status.
+        $lastUpdate = CommentKind::latestStatusUpdate($this->commentRepo->getComments('project', $projectId) ?: []);
 
-        if (is_array($projectComments) && count($projectComments) > 0) {
-            $project['lastUpdate'] = $projectComments[0];
-            $project['status'] = $projectComments[0]['status'];
+        if ($lastUpdate !== null) {
+            $project['lastUpdate'] = $lastUpdate;
+            $project['status'] = $lastUpdate['status'];
         } else {
             $project['lastUpdate'] = false;
             $project['status'] = '';

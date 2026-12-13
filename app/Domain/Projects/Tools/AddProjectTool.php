@@ -7,13 +7,18 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
 /**
  * Creates a new project with the specified details.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class AddProjectTool extends Tool
 {
     public function __construct(
@@ -31,8 +36,7 @@ class AddProjectTool extends Tool
                 ->description('Name of the project.')
                 ->required(),
             'clientId' => $schema->integer()
-                ->description('ID of the client for this project.')
-                ->required(),
+                ->description('ID of an existing client for this project. Never guess it: an ID no client has is refused. Leave it out to use the organization\'s default client (set in Company settings; no client if none is set).'),
             'details' => $schema->string()
                 ->description('Project description.'),
             'start' => $schema->string()
@@ -41,6 +45,8 @@ class AddProjectTool extends Tool
                 ->description('End date in ISO 8601 format.'),
             'hourBudget' => $schema->integer()
                 ->description('Hour budget for the project.'),
+            'dollarBudget' => $schema->integer()
+                ->description('Money budget for the project, as a whole number (the app calls it Budget Cost).'),
             'parent' => $schema->integer()
                 ->description('ID of the parent program or plan (only works if PgmPro plugin is active).'),
         ];
@@ -58,7 +64,9 @@ class AddProjectTool extends Tool
 
     public function description(): string
     {
-        return 'Creates a new project with the specified details.';
+        return 'Creates a new project with the specified details.'.
+            ' Before creating it, ask the person whether the project is for a client. If it is, pass that client\'s ID.'.
+            ' If not, leave clientId out: the project goes under the organization\'s default client, or no client if none is set.';
     }
 
     /**
@@ -71,8 +79,10 @@ class AddProjectTool extends Tool
         $values = [
             'name' => $arguments['name'],
             'details' => ($arguments['details'] ?? ''),
-            'clientId' => (int) ($arguments['clientId'] ?? 0),
+            // Passed as given so the service can check it; left out, addProject() uses the default client.
+            'clientId' => $arguments['clientId'] ?? null,
             'hourBudget' => ($arguments['hourBudget'] ?? null),
+            'dollarBudget' => ($arguments['dollarBudget'] ?? null),
             'start' => ($arguments['start'] ?? null),
             'end' => ($arguments['end'] ?? null),
         ];
@@ -83,7 +93,12 @@ class AddProjectTool extends Tool
             $values['parent'] = $parent;
         }
 
-        $projectId = $this->projectService->addProject($values);
+        // A client id no client has is refused with a message the assistant can act on.
+        try {
+            $projectId = $this->projectService->addProject($values);
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if ($projectId) {
             return Response::text("Project created successfully with ID: $projectId");

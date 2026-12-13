@@ -7,13 +7,19 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Calendar\Services\Calendar;
 
 /**
  * Update multiple calendar events in a single operation.
  */
+#[IsReadOnly(false)]
+#[IsDestructive(true)]
 #[IsIdempotent]
+#[IsOpenWorld(false)]
 class BulkEditCalendarEventsTool extends Tool
 {
     public function __construct(
@@ -27,7 +33,7 @@ class BulkEditCalendarEventsTool extends Tool
     {
         return [
             'updates' => $schema->array()->items($schema->object())
-                ->description('Array of updates. Each element must have id and the fields to update.')
+                ->description('Array of updates. Each element must have id and the fields to update (eventTitle, dateFrom, dateTo, allDay). Fields left out keep their current value.')
                 ->required(),
         ];
     }
@@ -103,9 +109,11 @@ class BulkEditCalendarEventsTool extends Tool
                 'allDay' => $update['allDay'] ?? null,
             ];
 
+            // Fields left out keep their stored value; null allDay keeps the event's setting.
             $eventData = array_filter($eventData, function ($value) {
                 return $value !== null;
             });
+            $eventData['allDay'] = $update['allDay'] ?? null;
 
             if ($this->calendarService->editEvent($eventData)) {
                 $successCount++;

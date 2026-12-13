@@ -119,6 +119,8 @@ class SchemaBuilder
         DB::table('zp_settings')->insert([
             ['key' => 'db-version', 'value' => $this->appSettings->dbVersion],
             ['key' => 'companysettings.telemetry.active', 'value' => 'true'],
+            // New projects without a client go under the client created above (Company settings).
+            ['key' => 'companysettings.defaultClientId', 'value' => '1'],
         ]);
 
         // zp_clients and zp_user are seeded with explicit id = 1 above. MySQL
@@ -460,6 +462,11 @@ class SchemaBuilder
             $table->dateTime('dateModified')->nullable();
 
             $table->index(['ticketId'], 'idx_tickethistory_ticketId');
+            // A to-do's changes in a period (status events, the closed to-dos rule). Upgraded
+            // installs got it from an earlier migration; fresh installs didn't until now.
+            $table->index(['ticketId', 'dateModified'], 'idx_tickethistory_ticketId_dateModified');
+            // "Which to-dos did this person change the status of, and when" (the closed to-dos rule).
+            $table->index(['userId', 'changeType', 'dateModified'], 'idx_tickethistory_userId_changeType_dateModified');
         });
     }
 

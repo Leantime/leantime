@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Search\Models\SearchResult;
 use Leantime\Domain\Search\Services\Search;
@@ -18,7 +20,9 @@ use Leantime\Domain\Search\Services\Search;
  * header search. Results carry an "open" URL that goes through /search/open, so the link
  * works from any project context.
  */
-#[IsReadOnly]
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class SearchTool extends Tool
 {
     private const DEFAULT_LIMIT = 10;
@@ -40,9 +44,9 @@ class SearchTool extends Tool
     public function description(): string
     {
         return 'Global search across to-dos, projects, docs (wiki), ideas, goals, blueprints, comments, files and people (and plugin types such as notes). '
-            .'Use this first when you do not know what kind of entity you are looking for, or to find anything by keyword. '
+            .'Finds anything by keyword, whatever kind of item it is. '
             .'Closed projects and archived to-dos are never returned. Results respect the current user\'s project access. '
-            .'Returns results grouped by type with ids you can pass to the type-specific tools (findTasks, getTask, getProject, …).';
+            .'Returns results grouped by type, each with its id.';
     }
 
     /**

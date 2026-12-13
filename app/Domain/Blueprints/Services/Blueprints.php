@@ -139,6 +139,26 @@ class Blueprints extends BaseService
     }
 
     /**
+     * List a project's boards of one canvas type, authorized for VIEW on that project. A project
+     * the caller can't view gives the same empty list as a project without boards.
+     *
+     * @param  int  $projectId  Project id
+     * @param  string  $canvasType  Board type (e.g. "swotcanvas", "whiteboardscanvas")
+     * @return array<int, array<string, mixed>> Boards (id, title, author, created, description,
+     *                                          boxItems = number of items), ordered by title
+     */
+    public function getBoards(int $projectId, string $canvasType): array
+    {
+        if ($projectId <= 0 || ! $this->can(BlueprintsPermissions::VIEW, $projectId)) {
+            return [];
+        }
+
+        $boards = $this->blueprintsRepo->getAllCanvas($projectId, $canvasType);
+
+        return is_array($boards) ? $boards : [];
+    }
+
+    /**
      * Create a canvas item, authorized for CREATE against the target board's real project.
      *
      * @param  array<string, mixed>  $values  Item values (must include `canvasId`)
@@ -255,6 +275,42 @@ class Blueprints extends BaseService
         }
 
         return $patched;
+    }
+
+    /**
+     * Change one column of a canvas item, starting from what is stored now, authorized for EDIT
+     * against the item's real project. $change gets the stored value and returns the new one.
+     * The row is locked while it runs, so two changes at the same time can't overwrite each
+     * other (for example two "add these notes" calls on one whiteboard).
+     *
+     * @param  int  $id  Canvas item id
+     * @param  string  $field  A patchable column (see the repository's allowlist)
+     * @param  callable(?string): string  $change  Gets the stored value, returns the new one
+     * @param  string  $canvasType  Board type the item must belong to
+     * @return bool True when the new value is stored (or was already stored), false when the
+     *              item no longer exists
+     *
+     * @throws AuthorizationException When the item is unknown/foreign or EDIT is denied.
+     * @throws \InvalidArgumentException When $field isn't a patchable column.
+     */
+    public function changeCanvasItemField(int $id, string $field, callable $change, string $canvasType): bool
+    {
+        $projectId = $this->blueprintsRepo->getCanvasItemProjectId($id, $canvasType);
+        if ($projectId === null) {
+            throw new AuthorizationException;
+        }
+        $this->authorize(BlueprintsPermissions::EDIT, $projectId);
+
+        $changed = $this->blueprintsRepo->changeCanvasItemField($id, $field, $change);
+        if ($changed === null) {
+            return false;
+        }
+
+        if ($changed) {
+            CanvasItemUpdated::dispatch(canvasItemId: $id, changedFields: [$field]);
+        }
+
+        return true;
     }
 
     /**
