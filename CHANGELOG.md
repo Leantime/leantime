@@ -9,7 +9,9 @@ Bringing work into Leantime is now a guided, forgiving flow.
 - **Behind the scenes:** import files live on shared storage so each step works behind a load balancer, and each project gets one summary instead of a notification per row (#4220, #4140).
 
 ### Weekly summaries
-A new weekly summary joins the morning summary, delivered through Laravel's queue so scheduled summaries go out reliably. Standups and weekly summaries are also available over MCP (#4133, #4160).
+One calm message a week to start the week: what's coming up in the next seven days (to-dos due, milestones and project ends) and a gentle look back at what you finished. It never lists what was missed or grades the week.
+- **On by default, Monday 08:00** in each person's timezone, at most once a week and only when there's something to show. People can change or switch it off in their settings.
+- **Scheduled summaries run on Laravel's queue;** the morning summary moved there too. Standups and weekly summaries are also available over MCP (#4133, #4160).
 
 ### MCP tools for AI assistants
 This release adds a broad set of MCP tools so an assistant can work across Leantime: creating, archiving and deleting to-dos; reading and writing wiki docs, idea boards and ideas; checking in on goals and linking milestones; finding clients; inviting users; attaching files; and recording decision logs and work summaries as marked comments. Every tool now carries explicit read, destructive and open-world hints (#4184, #4183, #4182, #4205, #4157, #4179, #4186, #4187, #4213, #4207, #4139, #4209).
@@ -68,18 +70,24 @@ This release adds a broad set of MCP tools so an assistant can work across Leant
 
 ## Security
 - **Permission checks everywhere** - Service methods check their own permission at every entry point (JSON-RPC, MCP) (#4159)
+- **Patched DOMPurify and KaTeX** - The versions bundled in Mermaid and the editor are patched (#4216)
+- **Board emails** - The board title is escaped in the email (#4234)
 
 ## Dependency Updates
-- Bundled plugins bumped to the 2026-12-13 releases, including CustomRoles 1.0.0 (#4237, #4223)
-- Patched DOMPurify and KaTeX shipped in Mermaid and the editor (#4216)
+- Bundled plugins bumped to the 2026-12-13 releases: CustomRoles 1.0.0 and Weekly Planner 1.0.0 (new), CalDAV 1.1.1, McpServer 2.2.0, PgmPro 1.7.0, StrategyPro 1.7.0, Whiteboardscanvas 1.6.0, RecurringTasks 1.5.0, CustomFields 1.7.0, AdvancedAuth 1.6.0 (#4237, #4223)
+- Removed the unused `prism-php/prism` package; added the `ai` queue channel for the AI plugin (#4134)
 - Helm chart uses autoscaling/v2 for the HPA on Kubernetes 1.23+ (#4153)
 
+## Upgrade Notes
+- **Database changes** (dbVersion 3.5.37 → 3.5.39): an index on `zp_tickethistory` for the weekly summary (migration 30538) and the default-client company setting (migration 30539). `system:update` does not run migrations: open the update screen once, or run `php bin/leantime db:migrate`.
+- **Weekly summary is on by default** (Monday 08:00, each person's timezone). People change or switch it off in their settings.
+- **The scheduler runs Laravel's job queue:** every minute it works through queued jobs (such as scheduled summaries) for up to four minutes. Keep `php bin/leantime schedule:run` in cron (or run `schedule:work`). New optional setting `LEAN_QUEUE_FAILED_DRIVER` (see `config/sample.env`).
+- **Marketplace CalDAV installs:** update to CalDAV 1.1.1. Earlier marketplace packages never loaded.
+- **McpServer:** update to 2.2.0 for the new tools and prompts and permission-checked tool calls.
+- **Programs and strategies:** with PgmPro / StrategyPro 1.7.0, creating them needs permission to create projects (managers and up by default, adjustable with Custom Roles).
+- **AdvancedAuth 1.6.0** (SSO credentials in Authentication Settings, custom OpenID Connect) needs Leantime 3.18.0.
+
 ---
-
-# Unreleased
-
-## Fixes
-- Kanban swimlanes merge empty and zero priority/effort values, restore saved collapsed states, and display the correct overdue, due-soon and stale indicators (#4135).
 
 # Version: 3.17.0
 
