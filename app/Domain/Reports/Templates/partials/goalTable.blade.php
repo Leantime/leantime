@@ -21,7 +21,6 @@
             break;
         }
     }
-    $fmt = fn ($n) => \Leantime\Core\Support\Format::number((float) $n, 1);
 @endphp
 
 @if (count($goals) === 0)
@@ -57,7 +56,10 @@
                         <td class="tw-opacity-70">{{ $tpl->escape($goal->boardProjectName ?? $goal->projectName ?? '') }}</td>
                     @endif
                     <td class="numCol">
-                        <strong>{{ $fmt($goal->currentValue) }}</strong> <span class="tw-opacity-60">of {{ $fmt($goal->endValue) }} {{ $tpl->escape($goal->metricType ?? '') }}</span>
+                        @php
+                            $metricType = (string) ($goal->metricType ?? '');
+                        @endphp
+                        <strong><x-reports::goal-value :value="$goal->currentValue" :metricType="$metricType" /></strong> <span class="tw-opacity-60">of <x-reports::goal-value :value="$goal->endValue" :metricType="$metricType" :showMetricType="true" /></span>
                     </td>
                     <td>
                         <div class="tw-flex tw-items-center tw-gap-2">

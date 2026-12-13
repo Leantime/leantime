@@ -39,7 +39,7 @@
             @foreach ($needsAttention['goalsAtRisk'] as $goal)
                 <x-global::elements.list-item icon="fa fa-bullseye" tone="warning" :title="$goal->title">
                     {{ $goal->status === 'status_miss' ? __('text.attention_goal_missed') : __('text.attention_goal_at_risk') }}
-                    ({{ \Leantime\Core\Support\Format::number((float) $goal->currentValue, 1) }} of {{ \Leantime\Core\Support\Format::number((float) $goal->endValue, 1) }} {{ $goal->metricType ?? '' }})
+                    (<x-reports::goal-value :value="$goal->currentValue" :metricType="$goal->metricType ?? ''" /> of <x-reports::goal-value :value="$goal->endValue" :metricType="$goal->metricType ?? ''" :showMetricType="true" />)
                 </x-global::elements.list-item>
             @endforeach
 
