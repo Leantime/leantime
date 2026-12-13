@@ -1,3 +1,81 @@
+# Version: 3.18.0
+
+## Highlights
+### Import from Jira and spreadsheets, without the clean-up
+Bringing work into Leantime is now a guided, forgiving flow.
+- **Jira:** Cloud and Data Center exports import without hand-editing, with priorities and types translated and no duplicates, and the whole import can run through MCP (#4146, #4236).
+- **Spreadsheets and CSVs:** Leantime reads the files people actually have - Excel, semicolon separators, varied encodings and repeated headings - and CSV imports no longer rewrite every to-do on each row (#4141, #4136).
+- **A clearer path:** every step shows where each value comes from, the check step asks one question at a time and then previews how the import will look, and you can fix several rows at once (#4196, #4144, #4231).
+- **Behind the scenes:** import files live on shared storage so each step works behind a load balancer, and each project gets one summary instead of a notification per row (#4220, #4140).
+
+### Weekly summaries
+A new weekly summary joins the morning summary, delivered through Laravel's queue so scheduled summaries go out reliably. Standups and weekly summaries are also available over MCP (#4133, #4160).
+
+### MCP tools for AI assistants
+This release adds a broad set of MCP tools so an assistant can work across Leantime: creating, archiving and deleting to-dos; reading and writing wiki docs, idea boards and ideas; checking in on goals and linking milestones; finding clients; inviting users; attaching files; and recording decision logs and work summaries as marked comments. Every tool now carries explicit read, destructive and open-world hints (#4184, #4183, #4182, #4205, #4157, #4179, #4186, #4187, #4213, #4207, #4139, #4209).
+
+## New Features
+- **Delete subtasks with a to-do** - Deleting a to-do now offers to delete its subtasks at the same time (#4032)
+- **Manage board statuses** - Add and rename a project's to-do statuses, including over MCP (addStatus, renameStatus) (#4218)
+- **Next work in order** - getNextWork lists your open to-dos in the order to work on them (#4212)
+- **Column focus on boards** - Focus a single column on the To-Do kanban and the idea board (#4190)
+- **Board settings menu** - The kanban's Cards menu becomes Board settings, behind the settings gear in the page header (#4189)
+- **Attach files flexibly** - Attach a file from its contents or from a link, including an MCP attachFile tool (#4187)
+- **Milestone card component** - A reusable milestone card with status-coloured dots and list-row previews (#4194)
+- **Company pages in the header** - Plugins can add company pages to the header's Company link (#4129)
+- **Turn off emoji suggestions** - Admins can switch off emoji suggestions in the editor (#4126)
+- **Pluggable OIDC settings** - OidcConfig and OidcConfigFilter let a plugin supply OIDC settings (#4131)
+- **Blueprint boards** - List a project's boards of one type and change an item field under a row lock (#4200)
+- **Standups over MCP** - getStandup and getProjectUpdates expose standups and weekly summaries (#4160)
+- **Projects without a client** - addProject works without a client, falling back to a default client from Company settings (#4177)
+- **Plugin list filters** - Plugins can add to list filters, where one failing listener can't stop the rest (#4180)
+- **Create to-dos with detail over MCP** - Set tags, priority, effort and collaborators on create, with plain-text line breaks kept (#4139)
+
+## Bug Fixes
+- **Report metric units** - Reports render goal metric units (#4219)
+- **Reactions on direct links** - Reaction widgets initialize when a to-do is opened by direct link (#4232)
+- **Jira time estimates** - Skipping a value on a Jira file with time estimates no longer fails (#4235)
+- **Board emails** - Board emails skip the person who added the board, name the project and end the sentence cleanly (#4234)
+- **List rows on phones** - A list row's trailing text or date field now moves under the text (#4233)
+- **Calendar completeness** - getCalendar says when it leaves events out (#4228)
+- **MCP invite and attach** - inviteUser passes project IDs as given, and attachFile says what to send when nothing was (#4227)
+- **Milestone percentages** - Milestone cards show whole percents instead of "0.00% Complete" (#4222)
+- **Scheduled tasks** - Overlapping scheduled tasks are included (#4172)
+- **Task breakdown and events** - breakdownTask keeps the step order and start time, and editEvent keeps all-day (#4178)
+- **Planned hours** - Planned hours keep fractions of an hour (#4206)
+- **Wiki activity** - Article creation activity is no longer duplicated (#4198)
+- **Delivery Metrics** - Milestone progress is rounded on Delivery Metrics (#4215)
+- **Kanban swimlanes** - Consistent swimlane grouping, collapse state and time alerts (#4148)
+- **Resource names** - The line under a person's name wraps instead of overlapping (#4210)
+- **editProject scope** - editProject changes only the fields it is given, and a money budget can be set on addProject and editProject (#4214)
+- **Hour totals** - To-Do table hour totals show two decimals, not float noise (#4208)
+- **Milestone progress** - All sprints count toward milestone progress (#4175)
+- **Reminder menu** - The kanban reminder menu stays inside the content area (#4174)
+- **Timesheets** - The All Timesheets Save button stays when a column is hidden (#4149)
+- **Closed today** - "Closed today" counts only your own work, on your own day (#4142)
+- **Unscheduled to-dos** - A to-do with no Work Start no longer shows as scheduled (#4118)
+- **MCP timezones** - getTask, findTasks and getCalendar return dates in the person's timezone (#4162)
+- **Status filter** - The "not done" / "done" filter works without a project selected (#4150, #4151)
+- **LLM sanitizer** - User content is preserved in the LLM sanitizer (#4154)
+- **SMTP config** - sample.env notes that SMTP security values must be lowercase tls or ssl (#4163)
+- **UI polish** - Whole-word list titles, menus clear the top bar, and no hover underline in Coming up (#4195)
+
+## Improvements
+- **Calmer update digest** - The update digest email is easier to scan (#4120)
+- **Period picker** - New stepper and calendar variants of the period picker (#4192)
+- **Shared add button** - My ToDos and subtasks use the shared add "+", moved into the To-Do kanban's column header (#4226, #4211)
+- **Form and tab components** - forms.field on the to-do, project, timesheet and settings pages, section tabs replacing jQuery-UI tab sets, a compact accordion size, and a flex-based app shell (#4127, #4132, #4188, #4130)
+
+## Security
+- **Permission checks everywhere** - Service methods check their own permission at every entry point (JSON-RPC, MCP) (#4159)
+
+## Dependency Updates
+- Bundled plugins bumped to the 2026-12-13 releases, including CustomRoles 1.0.0 (#4237, #4223)
+- Patched DOMPurify and KaTeX shipped in Mermaid and the editor (#4216)
+- Helm chart uses autoscaling/v2 for the HPA on Kubernetes 1.23+ (#4153)
+
+---
+
 # Unreleased
 
 ## Fixes
