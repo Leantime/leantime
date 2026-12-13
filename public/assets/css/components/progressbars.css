@@ -303,23 +303,37 @@
     height: 4px;
 }
 
+/* The loader is only visible while it carries .htmx-request, so it only animates
+   then: the to-do widget keeps an idle (opacity 0) loader in every to-do item, and
+   with an always-on animation each of them ran style, layout and paint on every
+   frame. It moves with transform (no layout or paint) because the fixed variant
+   sits over the header, where repainting strips under its backdrop-filter showed
+   as flickering vertical stripes. translateX(%) is relative to the bar's own
+   width (70% of the loader): -100% starts it just off the left edge like the old
+   left:-70%, and 142.857% (100 / 0.7) ends it just past the right edge like left:100%. */
 .full-width-loader .indeterminate::before {
     content: '';
     position: absolute;
+    top: 0;
+    left: 0;
     height: 100%;
-    background: var(--element-gradient);
-    animation: indeterminate 1.5s infinite ease-in-out;
     width: 70%;
-    left: -70%;
+    transform: translateX(-100%);
+    background: var(--element-gradient);
     box-shadow: var(--regular-shadow);
+}
+
+.full-width-loader.htmx-request .indeterminate::before {
+    will-change: transform;
+    animation: indeterminate 1.5s infinite ease-in-out;
 }
 
 @keyframes indeterminate {
     0% {
-        left: -70%;
+        transform: translateX(-100%);
     }
     100% {
-        left: 100%;
+        transform: translateX(142.857%);
     }
 }
 
@@ -347,20 +361,37 @@
     opacity: 1;
 }
 
+/* The bar moves with transform only, so the compositor animates it without any
+   layout or paint. Animating left/width repainted a strip at the top of the page
+   on every frame; the header's backdrop-filter blur was then recomputed for just
+   that strip and came out lighter, showing as flickering vertical stripes across
+   the header. translateX(%) is relative to the bar's own (full) width, and with
+   transform-origin at the left edge scaleX sets the visible width, so the bar
+   covers the same span as the old left/width keyframes. */
 #lt-htmx-progress .bar {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 40%;
-    left: -40%;
+    left: 0;
+    width: 100%;
+    transform-origin: left center;
+    transform: translateX(-40%) scaleX(0.4);
+    will-change: transform;
     background: var(--element-gradient, var(--accent1, #006d9f));
     animation: lt-htmx-progress-slide 1.1s infinite ease-in-out;
 }
 
+/* The bar stays in the page at opacity 0 between requests. Pausing (rather than
+   removing) the animation stops it producing frames while idle, and keeps the bar
+   where it is during the 150ms fade-out instead of jumping back to the start. */
+#lt-htmx-progress:not(.active) .bar {
+    animation-play-state: paused;
+}
+
 @keyframes lt-htmx-progress-slide {
-    0%   { left: -40%; width: 40%; }
-    50%  { left: 30%;  width: 55%; }
-    100% { left: 100%; width: 40%; }
+    0%   { transform: translateX(-40%) scaleX(0.4); }
+    50%  { transform: translateX(30%)  scaleX(0.55); }
+    100% { transform: translateX(100%) scaleX(0.4); }
 }
 
 /* ----------------------------------------------
