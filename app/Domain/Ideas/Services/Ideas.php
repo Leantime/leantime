@@ -4,9 +4,8 @@ namespace Leantime\Domain\Ideas\Services;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
-use Leantime\Core\Http\TrustedAppUrl;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
-use Leantime\Core\Mailer as MailerCore;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Blueprints\Events\CanvasCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemCreated;
@@ -16,8 +15,8 @@ use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeasRepository;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
+use Leantime\Domain\Notifications\Services\BoardNotifier;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
-use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 
 /**
@@ -174,6 +173,10 @@ class Ideas extends BaseService
         // JSON-RPC caller could otherwise patch canvasId to move the item to another board/project
         // (bypassing the project scoping just authorized) or rewrite its id/author.
         unset($params['canvasId'], $params['id'], $params['author']);
+
+        if (array_key_exists('box', $params)) {
+            $this->assertStage($params['box']);
+        }
 
         return $this->ideasRepository->patchCanvasItem($id, $params);
     }
@@ -364,6 +367,13 @@ class Ideas extends BaseService
         // A board belongs directly to $projectId; authorize CREATE there before writing.
         $this->authorize(IdeasPermissions::CREATE, $projectId);
 
+        // Admins pass the check for any id, so make sure the project exists: no orphan boards.
+        if ($this->projectService->getProject($projectId) === false) {
+            $message = 'There is no project with that ID.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
+
         $values = [
             'title' => $title,
             'author' => $authorId,
@@ -473,59 +483,36 @@ class Ideas extends BaseService
     }
 
     /**
-     * Sends (queues) a board-creation notification to project users.
+     * Emails the project's team (not the person who did it) that an idea board was created.
      *
      * @param  string  $title  Board title.
      * @param  int  $projectId  Project id.
      */
     private function notifyBoardCreated(string $title, int $projectId): void
     {
-        $mailer = app()->make(MailerCore::class);
-        $mailer->setContext('idea_board_created');
-        $users = $this->projectService->getUsersToNotify($projectId);
-
-        $mailer->setSubject($this->language->__('email_notifications.idea_board_created_subject'));
-        $message = sprintf(
-            $this->language->__('email_notifications.idea_board_created_message'),
-            session('userdata.name'),
-            "<a href='".\Leantime\Core\Mailer::notificationEmailUrl(app()->make(TrustedAppUrl::class)->rebase(CURRENT_URL), 'idea_board_created')."'>".strip_tags($title).'</a>.<br />'
-        );
-        $mailer->setHtml($message);
-
-        $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers(
-            $users,
-            $message,
-            $this->language->__('email_notifications.idea_board_created_subject'),
-            $projectId
+        app()->make(BoardNotifier::class)->notify(
+            $title,
+            $projectId,
+            'email_notifications.idea_board_created_message',
+            'email_notifications.idea_board_created_subject',
+            'idea_board_created'
         );
     }
 
     /**
-     * Sends (queues) the board-dialog-specific board-creation notification to project users.
+     * The board dialog's version of {@see notifyBoardCreated()}: same email, canvas wording.
      *
      * @param  string  $title  Board title.
      * @param  int  $projectId  Project id.
      */
     private function notifyBoardCreatedFromDialog(string $title, int $projectId): void
     {
-        $mailer = app()->make(MailerCore::class);
-        $users = $this->projectService->getUsersToNotify($projectId);
-
-        $mailer->setSubject($this->language->__('notification.board_created'));
-        $message = sprintf(
-            $this->language->__('email_notifications.canvas_created_message'),
-            session('userdata.name'),
-            "<a href='".\Leantime\Core\Mailer::notificationEmailUrl(app()->make(TrustedAppUrl::class)->rebase(CURRENT_URL), 'idea_board_created')."'>".strip_tags($title).'</a>'
-        );
-        $mailer->setHtml($message);
-
-        $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers(
-            $users,
-            $message,
-            $this->language->__('notification.board_created'),
-            $projectId
+        app()->make(BoardNotifier::class)->notify(
+            $title,
+            $projectId,
+            'email_notifications.canvas_created_message',
+            'email_notifications.board_created_subject',
+            'idea_board_created'
         );
     }
 
@@ -644,6 +631,8 @@ class Ideas extends BaseService
             return 0;
         }
         $this->authorize(IdeasPermissions::CREATE, $boardProjectId);
+
+        $this->assertStage($input['box'] ?? null);
 
         // Normalize to the resolved board project so the notification below targets the correct
         // project's users even if a mismatched/forged projectId was supplied.
@@ -1042,5 +1031,33 @@ class Ideas extends BaseService
         $this->ideasRepository->delCanvasItem($id);
 
         return true;
+    }
+
+    /**
+     * The stages an idea can be in (its board column, the "box"): idea, research, prototype,
+     * validation, implemented, deferred. Projects can rename them, not add to them.
+     *
+     * @return array<int, string>
+     *
+     * @api
+     */
+    #[RequiresPermission(IdeasPermissions::VIEW)]
+    public function getStages(): array
+    {
+        return array_keys($this->ideasRepository->canvasTypes);
+    }
+
+    /**
+     * Refuses a stage that isn't one of getStages(): it would put the idea in no column.
+     *
+     * @throws ValidationException
+     */
+    private function assertStage(mixed $stage): void
+    {
+        if (! is_string($stage) || ! array_key_exists($stage, $this->ideasRepository->canvasTypes)) {
+            $message = 'Unknown idea stage. Use one of: '.implode(', ', array_keys($this->ideasRepository->canvasTypes)).'.';
+
+            throw new ValidationException(['box' => [$message]], $message);
+        }
     }
 }

@@ -933,6 +933,33 @@ class TicketsServiceTest extends TestCase
         $this->assertSame(12, $updatedId);
     }
 
+    public function test_an_import_keeps_the_creation_date_of_the_file(): void
+    {
+        $service = (new \ReflectionClass(TicketsService::class))->newInstanceWithoutConstructor();
+        $createdOn = new \ReflectionMethod(TicketsService::class, 'createdOn');
+        $created = fn (array $values, string $via = 'import') => $createdOn->invoke($service, $values, $via);
+
+        // "Now" is checked from both sides, so a date that is merely later than now (2099) fails.
+        $isNow = function (array $values, string $via, string $message) use ($created): void {
+            $before = gmdate('Y-m-d H:i:s');
+            $value = $created($values, $via);
+            $after = gmdate('Y-m-d H:i:s');
+
+            $this->assertGreaterThanOrEqual($before, $value, $message);
+            $this->assertLessThanOrEqual($after, $value, $message);
+        };
+
+        $this->assertSame('2024-03-15 09:30:00', $created(['date' => '2024-03-15 09:30:00']), 'a to-do made years ago keeps that date');
+        $isNow(['date' => '2099-01-01 00:00:00'], 'import', 'a creation date in the future is now');
+        $isNow([], 'import', 'without one, the import day');
+        $isNow(['date' => '2024-03-15'], 'import', 'only the stored format is taken');
+        foreach (['2024-02-31 09:30:00', '2024-01-01 25:00:00', '2023-02-29 00:00:00', '2024-13-01 00:00:00', '0000-00-00 00:00:00', '1969-12-31 23:59:59'] as $impossible) {
+            $isNow(['date' => $impossible], 'import', $impossible.' is no creation date');
+        }
+        $this->assertSame('2024-02-29 23:59:59', $created(['date' => '2024-02-29 23:59:59']), 'a leap day is one');
+        $isNow(['date' => '2024-03-15 09:30:00'], 'modal', 'other ways of adding a to-do always use now');
+    }
+
     public function test_upsert_subtask_new_subtask_inherits_the_parent_sprint(): void
     {
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentSprint' => 99]);
@@ -1206,6 +1233,7 @@ class TicketsServiceTest extends TestCase
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
                 3 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [10, 20],
             'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo) {
                 $capturedFrom = $from;
                 $capturedTo = $to;
@@ -1234,8 +1262,8 @@ class TicketsServiceTest extends TestCase
     }
 
     /**
-     * getMyClosedTicketsForRange: a task the user only collaborates on counts only when the user
-     * closed it; a task assigned to the user counts whoever closed it.
+     * getMyClosedTicketsForRange: a task assigned to the user counts whoever closed it; any other
+     * task (shared or unassigned) counts only when the user closed it.
      */
     public function test_closed_tickets_range_skips_collaborator_tasks_closed_by_someone_else(): void
     {
@@ -1253,6 +1281,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [10, 20, 30],
             'getStatusChangeEvents' => fn (...$args) => [
                 ['ticketId' => 10, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 12:00:00'],
                 ['ticketId' => 20, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 11:00:00'],
@@ -1264,6 +1293,85 @@ class TicketsServiceTest extends TestCase
         $result = $service->getMyClosedTicketsForRange(1, '2026-07-10', '2026-07-10');
 
         $this->assertSame([20, 30], array_column($result, 'id'));
+    }
+
+    /**
+     * getMyClosedTicketsForRange: an unassigned task the user closed counts, even though it isn't
+     * theirs or shared with them. It is loaded by id through the same access-scoped query.
+     */
+    public function test_closed_tickets_range_counts_an_unassigned_task_the_user_closed(): void
+    {
+        $this->useUserTimezone('UTC');
+
+        $queries = [];
+        $ticketRepository = $this->make(TicketRepository::class, [
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries) {
+                $queries[] = [$userId, $ticketIds];
+
+                return [
+                    ['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1],
+                    // Unassigned, closed by the user.
+                    ['id' => 40, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => ''],
+                    // Someone else's, the user changed it but a teammate closed it.
+                    ['id' => 50, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 7],
+                ];
+            },
+            'getStateLabels' => fn (...$args) => [
+                0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
+            ],
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [30, 40, 50],
+            'getStatusChangeEvents' => fn (...$args) => [
+                ['ticketId' => 50, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 12:00:00'],
+                ['ticketId' => 40, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 11:00:00'],
+                ['ticketId' => 30, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 10:00:00'],
+            ],
+        ]);
+
+        $service = $this->buildServiceWithTicketRepository($ticketRepository);
+        $result = $service->getMyClosedTicketsForRange(1, '2026-07-10', '2026-07-10');
+
+        $this->assertSame([40, 30], array_column($result, 'id'));
+        $this->assertSame([[null, [30, 40, 50]]], $queries, 'only the tickets history names are loaded, through the access-scoped query');
+    }
+
+    /**
+     * closedTicketsBetween: the scheduler's entry point (no session). With $withTheirAccess the
+     * person's own project access applies, the UTC times are used as given, and each row says
+     * who closed it.
+     */
+    public function test_closed_tickets_between_uses_the_person_s_access_and_utc_times(): void
+    {
+        $queries = [];
+        $ranges = [];
+        $ticketRepository = $this->make(TicketRepository::class, [
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries) {
+                $queries[] = [$userId, $requestorId, $ticketIds];
+
+                return [['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 4]];
+            },
+            'getStateLabels' => fn (...$args) => [
+                0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
+            ],
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [30],
+            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$ranges) {
+                $ranges[] = [$from, $to];
+
+                return [['ticketId' => 30, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-11-20 10:00:00']];
+            },
+        ]);
+
+        $service = $this->buildServiceWithTicketRepository($ticketRepository);
+        $from = CarbonImmutable::parse('2026-11-16 00:00:00', 'UTC');
+        $to = CarbonImmutable::parse('2026-11-22 23:59:59', 'UTC');
+
+        $result = $service->closedTicketsBetween(4, $from, $to, withTheirAccess: true);
+        $service->closedTicketsBetween(4, $from, $to);
+
+        $this->assertSame([[null, 4, [30]], [null, null, [30]]], $queries, 'their access, or the signed-in user\'s');
+        $this->assertSame(['2026-11-16 00:00:00', '2026-11-22 23:59:59'], $ranges[0]);
+        $this->assertSame([30], array_column($result, 'id'));
+        $this->assertSame(7, $result[0]['closedBy']);
+        $this->assertSame('2026-11-20 10:00:00', $result[0]['dateClosed']);
     }
 
     /**
@@ -1283,6 +1391,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [10],
             'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo) {
                 $capturedFrom = $from;
                 $capturedTo = $to;
@@ -1315,6 +1424,7 @@ class TicketsServiceTest extends TestCase
             'getStateLabels' => fn (...$args) => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [],
             'getStatusChangeEvents' => function () use (&$queried) {
                 $queried = true;
 
@@ -1358,13 +1468,14 @@ class TicketsServiceTest extends TestCase
     {
         // Non-admin session user (no admin role granted).
         session(['userdata' => ['id' => 1]]);
-        $capturedUserId = 'unset';
+        $historyUserId = 'unset';
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function (...$args) use (&$capturedUserId) {
-                $capturedUserId = $args[0] ?? null;
+            'simpleTicketQuery' => fn (...$args) => [],
+            'getTicketIdsWithStatusChangesFor' => function (int $userId) use (&$historyUserId) {
+                $historyUserId = $userId;
 
-                return []; // no done tickets — the asserted-on value is the userId
+                return [];
             },
             'getStateLabels' => fn (...$args) => [],
         ]);
@@ -1376,7 +1487,7 @@ class TicketsServiceTest extends TestCase
         // to the session user before any query runs.
         $service->getMyClosedTicketsForRange(999, '2026-07-01', '2026-07-10');
 
-        $this->assertSame(1, $capturedUserId, 'a non-admin must not read another user\'s closures — userId is forced to the session user');
+        $this->assertSame(1, $historyUserId, 'a non-admin must not read another user\'s closures — userId is forced to the session user');
     }
 
     /**
@@ -1386,11 +1497,12 @@ class TicketsServiceTest extends TestCase
     public function test_closed_tickets_range_reads_another_user_with_projects_view_all(): void
     {
         session(['userdata' => ['id' => 1, 'role' => 'editor']]);
-        $capturedUserId = 'unset';
+        $historyUserId = 'unset';
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function (...$args) use (&$capturedUserId) {
-                $capturedUserId = $args[0] ?? null;
+            'simpleTicketQuery' => fn (...$args) => [],
+            'getTicketIdsWithStatusChangesFor' => function (int $userId) use (&$historyUserId) {
+                $historyUserId = $userId;
 
                 return [];
             },
@@ -1402,7 +1514,36 @@ class TicketsServiceTest extends TestCase
 
         $service->getMyClosedTicketsForRange(999, '2026-07-01', '2026-07-10');
 
-        $this->assertSame(999, $capturedUserId);
+        $this->assertSame(999, $historyUserId);
+    }
+
+    /**
+     * closedTicketsBetween: a week with no status changes loads no tickets at all. The weekly
+     * summary runs this for every recipient, so it must not depend on the size of their backlog.
+     */
+    public function test_closed_tickets_between_loads_nothing_for_an_empty_week(): void
+    {
+        $loaded = false;
+        $ticketRepository = $this->make(TicketRepository::class, [
+            'simpleTicketQuery' => function () use (&$loaded) {
+                $loaded = true;
+
+                return [];
+            },
+            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [],
+            'getStatusChangeEvents' => function () use (&$loaded) {
+                $loaded = true;
+
+                return [];
+            },
+            'getStateLabels' => fn (...$args) => [],
+        ]);
+
+        $service = $this->buildServiceWithTicketRepository($ticketRepository);
+        $result = $service->closedTicketsBetween(4, CarbonImmutable::parse('2026-11-16', 'UTC'), CarbonImmutable::parse('2026-11-22 23:59:59', 'UTC'), withTheirAccess: true);
+
+        $this->assertSame([], $result);
+        $this->assertFalse($loaded, 'no ticket or event query for an empty week');
     }
 
     /**

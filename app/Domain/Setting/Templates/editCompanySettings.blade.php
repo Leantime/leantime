@@ -70,6 +70,17 @@
                                             <option value="604800" @if ($companySettings['messageFrequency'] == '604800') selected @endif>{!! __('label.1w') !!}</option>
                                         </x-global::forms.select>
                                     </x-global::forms.field>
+                                    {{-- Only shown when the client list could be loaded: an empty list would save "None". --}}
+                                    @if ($clients !== null)
+                                        <x-global::forms.field layout="inline" for="defaultClientId" :label="__('label.default_client')" :help="__('text.default_client_helper')">
+                                            <x-global::forms.select name="defaultClientId" id="defaultClientId" aria-describedby="defaultClientId-help">
+                                                <option value="0">{{ __('label.none') }}</option>
+                                                @foreach ($clients as $client)
+                                                    <option value="{{ (int) $client['id'] }}" @selected((int) $companySettings['defaultClientId'] === (int) $client['id'])>{{ $client['name'] }}</option>
+                                                @endforeach
+                                            </x-global::forms.select>
+                                        </x-global::forms.field>
+                                    @endif
                                     <br />
                                     <x-global::elements.section-header icon="fa fa-bell">{!! __('label.default_notification_types') !!}</x-global::elements.section-header>
                                     <p>{!! __('label.default_notification_types_description') !!}</p>

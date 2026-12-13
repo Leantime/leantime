@@ -24,6 +24,7 @@ use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 use Unit\TestCase;
@@ -43,6 +44,9 @@ class DeleteClientTest extends TestCase
     /** How often the permission engine was told that project access changed. */
     private int $accessChangedSignals = 0;
 
+    /** @var array<int, int> Clients the default-client setting was told about. */
+    private array $forgottenDefaults = [];
+
     /** @var array<int, string> Permission keys the current user holds. */
     private array $grantedPermissions = [ProjectsPermissions::DELETE];
 
@@ -51,6 +55,10 @@ class DeleteClientTest extends TestCase
         parent::setUp();
 
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
+
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['forgetDefaultClient' => function (int $clientId) {
+            $this->forgottenDefaults[] = $clientId;
+        }]));
 
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $this->connection->statement('CREATE TABLE zp_clients (id INTEGER PRIMARY KEY, name VARCHAR(200))');
@@ -190,6 +198,16 @@ class DeleteClientTest extends TestCase
         $this->assertSame([50, 51, 60], $this->projectIds());
     }
 
+    /**
+     * New projects mustn't go under a client that's gone: deleting a client clears the default
+     * client setting when it pointed there (the Setting service checks which client it holds).
+     */
+    public function test_deleting_a_client_clears_it_as_the_default_client(): void
+    {
+        $this->assertTrue($this->makeClientService()->delete(5));
+        $this->assertSame([5], $this->forgottenDefaults);
+    }
+
     public function test_a_client_with_to_dos_is_not_deleted(): void
     {
         $this->connection->table('zp_tickets')->insert(['id' => 1, 'projectId' => 51, 'type' => 'task']);
@@ -198,6 +216,7 @@ class DeleteClientTest extends TestCase
 
         $this->assertFalse($deleted);
         $this->assertTrue($this->connection->table('zp_clients')->where('id', 5)->exists());
+        $this->assertSame([], $this->forgottenDefaults, 'a client that stays keeps its setting');
         $this->assertSame([50, 51, 60], $this->projectIds());
         $this->assertSame([50, 50, 51, 60], $this->membershipProjectIds());
     }

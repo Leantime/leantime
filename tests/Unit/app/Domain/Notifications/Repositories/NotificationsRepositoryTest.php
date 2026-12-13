@@ -144,4 +144,46 @@ class NotificationsRepositoryTest extends TestCase
         $this->assertCount(1, $this->connection->getQueryLog());
         $this->assertSame(1, substr_count($this->connection->getQueryLog()[0]['query'], '"moduleId" = ?'), 'one pair in the WHERE, not two');
     }
+
+    public function test_mention_records_stay_out_of_the_inbox_its_count_and_the_digest_but_stop_a_second_notice(): void
+    {
+        $this->connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY, firstname VARCHAR(100) NULL, lastname VARCHAR(100) NULL, profileId VARCHAR(100) NULL, modified DATETIME NULL)');
+        $this->repo->addNotifications([
+            // The batch notice Eve sees.
+            ['userId' => 2, 'read' => '0', 'type' => 'mention', 'module' => 'tickets', 'moduleId' => null, 'message' => 'Ada mentioned you in 2 imported to-dos', 'datetime' => '2026-11-30 10:00:00', 'url' => 'u', 'authorId' => 9],
+            // A record per to-do, read from the start.
+            ['userId' => 2, 'read' => '1', 'type' => NotificationsRepository::MENTION_RECORD, 'module' => 'tickets', 'moduleId' => 12, 'message' => 'm', 'datetime' => '2026-11-30 10:00:00', 'url' => 'u', 'authorId' => 9],
+            ['userId' => 2, 'read' => '1', 'type' => NotificationsRepository::MENTION_RECORD, 'module' => 'tickets', 'moduleId' => 13, 'message' => 'm', 'datetime' => '2026-11-30 10:00:00', 'url' => 'u', 'authorId' => 9],
+        ]);
+        // An ordinary mention of to-do 14, unread.
+        $this->repo->addNotifications([['userId' => 2, 'read' => '0', 'type' => 'mention', 'module' => 'tickets', 'moduleId' => 14, 'message' => 'Ada mentioned you', 'datetime' => '2026-11-30 11:00:00', 'url' => 'u', 'authorId' => 9]]);
+
+        $inbox = $this->repo->getAllNotifications(2);
+        $this->assertSame(['mention', 'mention'], array_column($inbox, 'type'), 'the inbox shows the notice and the ordinary mention only');
+        $this->assertSame(2, $this->repo->getUnreadCount(2));
+        $this->assertSame([], $this->repo->latestByEntity(2, [['module' => 'tickets', 'moduleId' => 12]]), 'a record says nothing about what Eve has seen: her digest keeps to-do 12');
+
+        $mentioned = $this->repo->mentionedItems('tickets', [2, 3], [12, 13, 14, 15]);
+        sort($mentioned[2]);
+        $this->assertSame([2 => [12, 13, 14]], $mentioned, 'records and ordinary mentions both count as told');
+    }
+
+    public function test_a_batch_of_10000_notifications_is_saved_in_bounded_inserts(): void
+    {
+        $notifications = [];
+        for ($i = 1; $i <= 10000; $i++) {
+            $notifications[] = ['userId' => 2, 'read' => '1', 'type' => NotificationsRepository::MENTION_RECORD, 'module' => 'tickets', 'moduleId' => $i, 'message' => 'm', 'datetime' => '2026-11-30 10:00:00', 'url' => 'u', 'authorId' => 9];
+        }
+        $this->connection->enableQueryLog();
+
+        $this->assertTrue($this->repo->addNotifications($notifications));
+
+        // One INSERT would need 90,000 placeholders: more than SQLite (32,766), MySQL or PostgreSQL (65,535) take.
+        $inserts = array_filter($this->connection->getQueryLog(), fn (array $q) => str_starts_with(strtolower($q['query']), 'insert'));
+        $this->assertCount(intdiv(10000, NotificationsRepository::INSERT_CHUNK), $inserts);
+        foreach ($inserts as $insert) {
+            $this->assertLessThanOrEqual(NotificationsRepository::INSERT_CHUNK * 9, count($insert['bindings']));
+        }
+        $this->assertSame(10000, $this->connection->table('zp_notifications')->count());
+    }
 }

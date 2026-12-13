@@ -198,8 +198,9 @@
 
     </x-global::elements.card>
 
-    <!-- Subtask Form -->
-    <x-global::elements.card compact id="subtask-form-{{ $ticket['id'] }}" class="subtask-form ticketBox" style="display:none; margin:10px; margin-left:40px;">
+    {{-- Subtask form: opened by "Add Subtask" in the to-do's ⋮ menu (data-lt-add-open). --}}
+    <x-global::actions.add-panel :id="'subtask-form-'.$ticket['id']">
+    <x-global::elements.card compact class="subtask-form ticketBox" style="margin:10px; margin-left:40px;">
         <form class="form-group"
               hx-post="{{ BASE_URL }}/widgets/myToDos/addSubtask?ticketId={{$ticket['id']}}"
               hx-target="#yourToDoContainer"
@@ -217,13 +218,12 @@
                 <div>
                     <input type="hidden" name="status" value="3"/>
                     <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.save') }}</x-global::forms.button>
-                    <x-global::forms.button tag="a" link="javascript:void(0);"
-                       onclick="jQuery('#subtask-form-{{$ticket['id']}}').toggle();">{{ __('buttons.cancel') }}</x-global::forms.button>
+                    <x-global::forms.button inputType="button" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
                 </div>
             </div>
         </form>
     </x-global::elements.card>
-    <!-- End Subtask Form -->
+    </x-global::actions.add-panel>
 
     <div id="accordion_content-{{ $accordionId }}"
          style="{{ $accordionState =='closed' ? 'display:none;' : '' }}"
@@ -236,8 +236,9 @@
 
         @if($level == 0 && $ticket['type'] === "milestone")
 
-            <!-- Subtask Form -->
-            <x-global::elements.card compact id="task-add-form-{{ $groupKey }}-{{ $ticket['id'] }}" class="subtask-form ticketBox" style="display:none; margin:5px 0px;">
+            {{-- A new to-do in this milestone: the "+ Add To-Do" link under its to-dos opens it. --}}
+            <x-global::actions.add-panel :id="'task-add-form-'.$groupKey.'-'.$ticket['id']">
+            <x-global::elements.card compact class="subtask-form ticketBox" style="margin:5px 0px;">
                 <form class="form-group"
                       id="task-add-form-{{ $groupKey }}-{{$ticket['id']}}-form"
                       hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
@@ -273,17 +274,14 @@
                         <div>
                             <input type="hidden" name="status" value="3"/>
                             <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.save') }}</x-global::forms.button>
-                            <x-global::forms.button tag="a" link="javascript:void(0);"
-                               onclick="jQuery('#task-add-form-{{ $groupKey }}-{{$ticket['id']}}').toggle(); jQuery('#task-add-form-{{ $groupKey }}-{{$ticket['id']}}-handler').toggle();">{{ __('buttons.cancel') }}</x-global::forms.button>
+                            <x-global::forms.button inputType="button" data-lt-add-close>{{ __('buttons.cancel') }}</x-global::forms.button>
                         </div>
                     </div>
                 </form>
             </x-global::elements.card>
-            <!-- End Subtask Form -->
+            </x-global::actions.add-panel>
 
-            <a href="javascript:void(0);" id="task-add-form-{{ $groupKey }}-{{$ticket['id']}}-handler"
-               onclick="jQuery(this).toggle(); jQuery('#task-add-form-{{ $groupKey }}-{{$ticket['id']}}').toggle(); "><i
-                    class="fa fa-plus-circle"></i> {{ __('links.add_task') }}</a>
+            <x-global::actions.add-toggle :for="'task-add-form-'.$groupKey.'-'.$ticket['id']" />
         @endif
 
     </div>

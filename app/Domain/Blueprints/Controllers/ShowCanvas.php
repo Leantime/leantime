@@ -7,17 +7,15 @@ namespace Leantime\Domain\Blueprints\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Http\IncomingRequest;
-use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language;
-use Leantime\Core\Mailer as MailerCore;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Blueprints\Models\CanvasTemplate;
 use Leantime\Domain\Blueprints\Permissions\BlueprintsPermissions;
 use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
+use Leantime\Domain\Notifications\Services\BoardNotifier;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
-use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -131,7 +129,7 @@ class ShowCanvas
 
                     $this->notifyBoardChange(
                         'email_notifications.canvas_created_message',
-                        'notification.board_created',
+                        'email_notifications.board_created_subject',
                         $values['title']
                     );
 
@@ -243,7 +241,7 @@ class ShowCanvas
 
                 $this->notifyBoardChange(
                     'email_notifications.canvas_imported_message',
-                    'notification.board_imported',
+                    'email_notifications.board_imported_subject',
                     $canvas !== false ? ($canvas[0]['title'] ?? '') : ''
                 );
 
@@ -360,32 +358,14 @@ class ShowCanvas
     }
 
     /**
-     * notifyBoardChange - email + queue notify project users about a board change.
+     * notifyBoardChange - email the project's team (not the person who did it) about a new board.
      *
      * @param  string  $messageKey  i18n key for the email body (sprintf: user name, board link/title)
-     * @param  string  $subjectKey  i18n key for the subject/queue title
+     * @param  string  $subjectKey  i18n key for the email subject (sprintf: project name)
      * @param  string  $boardTitle  Board title
      */
     private function notifyBoardChange(string $messageKey, string $subjectKey, string $boardTitle): void
     {
-        $mailer = app()->make(MailerCore::class);
-        $users = $this->projectService->getUsersToNotify(session('currentProject'));
-
-        $mailer->setSubject($this->language->__($subjectKey));
-
-        $message = sprintf(
-            $this->language->__($messageKey),
-            session('userdata.name'),
-            "<a href='".\Leantime\Core\Mailer::notificationEmailUrl(app()->make(TrustedAppUrl::class)->rebase(CURRENT_URL), 'board_created')."'>".strip_tags($boardTitle).'</a>'
-        );
-        $mailer->setHtml($message);
-
-        $queue = app()->make(QueueRepository::class);
-        $queue->queueMessageToUsers(
-            $users,
-            $message,
-            $this->language->__($subjectKey),
-            session('currentProject')
-        );
+        app()->make(BoardNotifier::class)->notify($boardTitle, (int) session('currentProject'), $messageKey, $subjectKey);
     }
 }

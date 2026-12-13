@@ -16,6 +16,7 @@ use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
+use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Tickets as TicketsService;
@@ -62,7 +63,7 @@ class TicketsApiContractTest extends TestCase
     {
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
-            ticketRepository: $this->make(TicketRepository::class, $ticketRepoStubs + ['getStateLabels' => fn () => $this->seedLabels()]),
+            ticketRepository: $this->make(TicketRepository::class, $ticketRepoStubs + ['getStateLabels' => fn () => $this->seedLabels(), 'hasStoredStateLabels' => fn () => false]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
@@ -520,6 +521,187 @@ class TicketsApiContractTest extends TestCase
         $this->assertSame(3, $summary['active'][1]['commentCount']);
         $this->assertSame(5, $summary['activeTotal']);
         $this->assertTrue($summary['activeTruncated']);
+    }
+
+    /**
+     * getNextWork orders open to-dos from data that already exists: in-progress milestones first,
+     * then in-progress to-dos, then priority, effort and due date. Done to-dos, to-dos that start
+     * later are left out, the tag filter goes to the repository; blocked ones go last.
+     */
+    public function test_next_work_follows_the_focus_order(): void
+    {
+        $row = fn (int $id, array $fields = []): array => $fields + [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => 9, 'projectName' => 'Site', 'status' => 3,
+            'type' => 'task', 'milestoneid' => 0, 'milestoneHeadline' => null, 'priority' => '', 'storypoints' => '',
+            'dateToFinish' => null, 'editFrom' => null, 'tags' => 'claude-docs',
+        ];
+        $searches = [];
+        $service = $this->service([
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$searches, $row) {
+                $searches[] = $searchCriteria;
+
+                return ($searchCriteria['type'] ?? '') === 'milestone'
+                    ? [$row(50, ['type' => 'milestone', 'status' => 4])]
+                    : [
+                        $row(1, ['priority' => '1']),
+                        $row(2, ['status' => 4]),
+                        $row(3, ['milestoneid' => 50, 'milestoneHeadline' => 'Launch', 'priority' => '3']),
+                        $row(4, ['status' => 1, 'priority' => '1']),
+                        $row(5, ['editFrom' => '2099-01-01 09:00:00']),
+                        $row(6, ['status' => 0]),
+                        $row(8, ['priority' => '1', 'storypoints' => '2']),
+                        $row(9, ['priority' => '1', 'storypoints' => '2', 'dateToFinish' => '2026-12-20 00:00:00']),
+                    ];
+            },
+            'getStateLabels' => fn () => $this->seedLabels() + [1 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
+        ]);
+
+        $next = $service->getNextWork(projectId: 9, tag: 'Claude-Docs', limit: 5);
+
+        $this->assertSame([3, 2, 9, 8, 1], array_column($next['items'], 'id'));
+        $this->assertSame(6, $next['total'], 'done and later to-dos are left out; the blocked one is counted');
+        $this->assertSame('Claude-Docs', $searches[1]['tags'], 'the repository matches tags, ignoring case');
+        $this->assertArrayNotHasKey('tags', $searches[0], 'milestones in progress are read whatever their tags');
+        $this->assertSame('claude-docs', $next['items'][0]['tags']);
+        $this->assertSame('In a milestone that is in progress', $next['items'][0]['reason']);
+        $this->assertSame(['id' => 50, 'headline' => 'Launch', 'inProgress' => true], $next['items'][0]['milestone']);
+        $this->assertSame(9, $searches[1]['currentProject']);
+        $this->assertSame('milestone', $searches[1]['excludeType']);
+
+        $all = $service->getNextWork(projectId: 9, tag: 'claude-docs', limit: 10);
+        $this->assertSame(4, end($all['items'])['id'], 'blocked comes last');
+        $this->assertTrue(end($all['items'])['blocked']);
+    }
+
+    /**
+     * Review follow-ups: every candidate is read (no cap), the assignee filter means the assignee,
+     * a translated default "Blocked" still goes last, and within a focused milestone priority
+     * decides, not whether a to-do is already in progress.
+     */
+    public function test_next_work_groups_assignee_and_translated_blocked(): void
+    {
+        $row = fn (int $id, array $fields = []): array => $fields + [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => 9, 'projectName' => 'Site', 'status' => 3, 'type' => 'task',
+            'milestoneid' => 50, 'milestoneHeadline' => 'Launch', 'priority' => '', 'storypoints' => '', 'dateToFinish' => null,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $limits = [];
+        $service = $this->service([
+            'getAllBySearchCriteria' => function ($searchCriteria, $sort = 'standard', $limit = null) use (&$limits, $row) {
+                $limits[] = $limit;
+
+                return ($searchCriteria['type'] ?? '') === 'milestone'
+                    ? [$row(50, ['type' => 'milestone', 'status' => 4])]
+                    : [
+                        $row(1, ['status' => 4, 'priority' => '5']),
+                        $row(2, ['priority' => '1']),
+                        $row(3, ['status' => 1, 'priority' => '1']),
+                        $row(4, ['priority' => '1', 'editorId' => '8']),
+                    ];
+            },
+            // Default labels come back translated, like the repository does for default statuses.
+            'getStateLabels' => fn () => $this->seedLabels() + [1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
+        ]);
+        $translated = new \ReflectionProperty($service, 'language');
+        $translated->setValue($service, $this->make(LanguageCore::class, ['__' => fn ($key) => $key === 'status.blocked' ? 'Blocked' : $key]));
+
+        $next = $service->getNextWork(projectId: 9, userId: 7);
+
+        $this->assertSame([null, null], $limits, 'no cap before filtering and ordering');
+        $this->assertSame([2, 1, 3], array_column($next['items'], 'id'), 'Critical new before Lowest in progress in the same milestone; blocked last; #4 is assigned to someone else');
+        $this->assertTrue($next['items'][2]['blocked']);
+    }
+
+    /**
+     * "Blocked" doesn't depend on the language the labels were cached in: with the default
+     * statuses it's the default Blocked status by id; with a project's own statuses it's the one
+     * named Blocked.
+     */
+    public function test_next_work_finds_blocked_whatever_language_the_labels_were_cached_in(): void
+    {
+        $row = fn (int $id, int $projectId, int $status): array => [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => $projectId, 'projectName' => "P{$projectId}", 'status' => $status, 'type' => 'task',
+            'milestoneid' => 0, 'milestoneHeadline' => '', 'priority' => '', 'storypoints' => '', 'dateToFinish' => null,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $service = $this->service([
+            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+                ? []
+                : [$row(1, 11, 1), $row(2, 11, 3), $row(3, 12, 1), $row(4, 12, 8)],
+            // Project 11: default statuses, cached by someone reading in German.
+            // Project 12: its own statuses, where 1 is no longer Blocked and 8 is.
+            'getStateLabels' => fn ($projectId) => $projectId === 11
+                ? $this->seedLabels() + [1 => ['name' => 'Blockiert', 'statusType' => 'INPROGRESS', 'sortKey' => 2]]
+                : $this->seedLabels() + [1 => ['name' => 'Waiting on vendor', 'statusType' => 'INPROGRESS', 'sortKey' => 2], 8 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 5]],
+            'hasStoredStateLabels' => fn (int $projectId) => $projectId === 12,
+        ]);
+
+        $blocked = array_column($service->getNextWork()['items'], 'blocked', 'id');
+
+        $this->assertSame([1 => true, 2 => false, 3 => false, 4 => true], array_replace([1 => null, 2 => null, 3 => null, 4 => null], $blocked));
+    }
+
+    /**
+     * Due dates come back as TicketFormatter shows them: a plain calendar date stays that date; a
+     * date with a time is shown in the caller's timezone.
+     */
+    public function test_next_work_due_dates_are_in_the_callers_timezone(): void
+    {
+        CarbonImmutable::mixin(new CarbonMacros('America/Los_Angeles', 'en-US', 'm/d/Y', 'h:i A'));
+
+        $row = fn (int $id, ?string $due): array => [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => 9, 'projectName' => 'Site', 'status' => 3, 'type' => 'task',
+            'milestoneid' => 0, 'milestoneHeadline' => '', 'priority' => '', 'storypoints' => '', 'dateToFinish' => $due,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $service = $this->service([
+            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+                ? []
+                : [$row(1, '2026-12-20 00:00:00'), $row(2, '2026-12-20 17:00:00'), $row(3, null)],
+        ]);
+
+        try {
+            $due = array_column($service->getNextWork(projectId: 9)['items'], 'dueDate', 'id');
+        } finally {
+            CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
+        }
+
+        $this->assertSame('2026-12-20', $due[1], 'a calendar date does not move a day west of UTC');
+        $this->assertSame('2026-12-20T09:00:00-08:00', $due[2]);
+        $this->assertNull($due[3]);
+    }
+
+    /**
+     * Without a projectId, a project where the caller's role lacks tickets.view is left out of
+     * the items and the total, like a call that names that project is refused.
+     */
+    public function test_next_work_without_a_project_skips_projects_the_caller_cannot_view(): void
+    {
+        $row = fn (int $id, int $projectId): array => [
+            'id' => $id, 'headline' => "T{$id}", 'projectId' => $projectId, 'projectName' => "P{$projectId}", 'status' => 3, 'type' => 'task',
+            'milestoneid' => 0, 'milestoneHeadline' => '', 'priority' => '', 'storypoints' => '', 'dateToFinish' => null,
+            'editFrom' => null, 'tags' => '', 'editorId' => '7',
+        ];
+        $checked = [];
+        $permissions = $this->make(PermissionService::class, [
+            'currentUserCan' => function ($permission, $projectId = null) use (&$checked) {
+                $checked[] = [$permission, $projectId];
+
+                return $projectId !== 12;
+            },
+        ]);
+        $service = $this->service([
+            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+                ? []
+                : [$row(1, 11), $row(2, 12), $row(3, 11)],
+            'getStateLabels' => fn () => $this->seedLabels(),
+        ], $permissions);
+
+        $next = $service->getNextWork();
+
+        $this->assertSame([1, 3], array_column($next['items'], 'id'));
+        $this->assertSame(2, $next['total']);
+        $this->assertContains([TicketsPermissions::VIEW, 12], $checked);
     }
 
     public function test_status_summary_authorizes_an_explicit_project(): void

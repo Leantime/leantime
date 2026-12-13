@@ -7,13 +7,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Create a new task.
  */
+#[IsReadOnly(false)]
 #[IsDestructive(false)]
+#[IsOpenWorld(true)]
 class AddTaskTool extends Tool
 {
     public function __construct(
@@ -41,7 +45,7 @@ class AddTaskTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds a new task quickly based on the provided parameters.'.
+        return 'Adds one new task quickly based on the provided parameters. To add more than one task, use bulkAddTasks with all of them in one call instead: the project team gets one summary rather than a notification per task.'.
             ' The assignee (editorId) must be on the project team: pick one with getUsersAssignedToProject. Leave editorId out to assign the task to yourself.';
     }
 

@@ -119,7 +119,7 @@ class DeleteSubtasksTest extends TestCase
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class, [
-                'getTimesheetsByTicket' => fn ($id) => in_array((int) $id, $ticketsWithTimesheets, true) ? [['id' => 1]] : [],
+                'hasTimeOnTicket' => fn ($id) => in_array((int) $id, $ticketsWithTimesheets, true),
             ]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn () => true]),

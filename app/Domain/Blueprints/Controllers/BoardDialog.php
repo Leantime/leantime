@@ -7,17 +7,15 @@ namespace Leantime\Domain\Blueprints\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Http\IncomingRequest;
-use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language;
-use Leantime\Core\Mailer as MailerCore;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Blueprints\Models\CanvasTemplate;
 use Leantime\Domain\Blueprints\Permissions\BlueprintsPermissions;
 use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
+use Leantime\Domain\Notifications\Services\BoardNotifier;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
-use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -126,24 +124,11 @@ class BoardDialog
                     // createBoard authorizes CREATE against the target (current) project.
                     $currentCanvasId = $this->blueprintsService->createBoard($values, $canvasType);
 
-                    $mailer = app()->make(MailerCore::class);
-                    $users = $this->projectService->getUsersToNotify(session('currentProject'));
-
-                    $mailer->setSubject($this->language->__('notification.board_created'));
-
-                    $message = sprintf(
-                        $this->language->__('email_notifications.canvas_created_message'),
-                        session('userdata.name'),
-                        "<a href='".\Leantime\Core\Mailer::notificationEmailUrl(app()->make(TrustedAppUrl::class)->rebase(CURRENT_URL), 'board_created')."'>".strip_tags($values['title']).'</a>'
-                    );
-                    $mailer->setHtml($message);
-
-                    $queue = app()->make(QueueRepository::class);
-                    $queue->queueMessageToUsers(
-                        $users,
-                        $message,
-                        $this->language->__('notification.board_created'),
-                        session('currentProject')
+                    app()->make(BoardNotifier::class)->notify(
+                        (string) $values['title'],
+                        (int) session('currentProject'),
+                        'email_notifications.canvas_created_message',
+                        'email_notifications.board_created_subject'
                     );
 
                     $this->tpl->setNotification(

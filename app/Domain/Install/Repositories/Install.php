@@ -110,6 +110,8 @@ class Install
         30535,
         30536,
         30537,
+        30538,
+        30539,
     ];
 
     /**
@@ -444,563 +446,6 @@ class Install
         $patch = intval(substr($versionString, -2));
 
         return $major.'.'.$minor.'.'.$patch;
-    }
-
-    /**
-     * sqlPrep - returns all the create table statements
-     */
-    private function sqlPrep(): string
-    {
-
-        $sql = "
-                CREATE TABLE `zp_calendar` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `userId` int(11) DEFAULT NULL,
-                    `dateFrom` datetime DEFAULT NULL,
-                    `dateTo` datetime DEFAULT NULL,
-                    `description` text,
-                    `kind` varchar(255) DEFAULT NULL,
-                    `allDay` varchar(10) DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `idx_calendar_userId_dateFrom_dateTo` (`userId`, `dateFrom`, `dateTo`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_canvas` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `title` varchar(255) DEFAULT NULL,
-                    `author` int(10) DEFAULT NULL,
-                    `created` datetime DEFAULT NULL,
-                    `projectId` INT NULL,
-                    `type` VARCHAR(45) NULL,
-                    `description` TEXT,
-                    `color` VARCHAR(50) DEFAULT 'ocean',
-                    `modified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `ProjectIdType` (`projectId` ASC, `type` ASC),
-                    KEY `idx_canvas_type_id` (`type`, `id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_canvas_items` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `description` MEDIUMTEXT,
-                    `assumptions` text,
-                    `data` MEDIUMTEXT,
-                    `conclusion` text,
-                    `why_this_matters` text,
-                    `starting_picture` text,
-                    `box` varchar(255) DEFAULT NULL,
-                    `author` int(11) DEFAULT NULL,
-                    `created` datetime DEFAULT NULL,
-                    `modified` datetime DEFAULT NULL,
-                    `canvasId` int(11) DEFAULT NULL,
-                    `sortindex` int(11) DEFAULT NULL,
-                    `status` varchar(255) DEFAULT NULL,
-                    `relates` varchar(255) DEFAULT NULL,
-                    `milestoneId` VARCHAR(255) NULL,
-                    `title` varchar(255) NULL,
-                    `parent` int NULL,
-                    `featured` int NULL,
-                    `tags` text NULL,
-                    `kpi` INT NULL DEFAULT NULL,
-                    `data1` MEDIUMTEXT NULL DEFAULT NULL,
-                    `data2` MEDIUMTEXT NULL DEFAULT NULL,
-                    `data3` MEDIUMTEXT NULL DEFAULT NULL,
-                    `data4` MEDIUMTEXT NULL DEFAULT NULL,
-                    `data5` MEDIUMTEXT NULL DEFAULT NULL,
-                    `startDate` DATETIME NULL DEFAULT NULL,
-                    `endDate` DATETIME NULL DEFAULT NULL,
-                    `setting` TEXT NULL DEFAULT NULL,
-                    `metricType` VARCHAR(45) DEFAULT NULL,
-                    `startValue` double(10,2) NULL DEFAULT NULL,
-                    `currentValue` double(10,2) NULL DEFAULT NULL,
-                    `endValue` double(10,2) NULL DEFAULT NULL,
-                    `impact` INT NULL DEFAULT NULL,
-                    `effort` INT NULL DEFAULT NULL,
-                    `probability` INT NULL DEFAULT NULL,
-                    `action` TEXT NULL DEFAULT NULL,
-                    `assignedTo` INT NULL DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `CanvasLookUp` (`canvasId` ASC, `box` ASC),
-                    KEY `idx_canvas_items_box_milestoneId` (`box`, `milestoneId`),
-                    KEY `idx_canvas_items_box_status_author` (`box`, `status`, `author`),
-                    KEY `idx_canvas_items_parent_title` (`parent`, `title`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_approvals` (
-                    `id` int auto_increment,
-                    `module` varchar(100) NULL,
-                    `entityId` int NULL,
-                    `requestorId` int NULL,
-                    `approverId` int NULL,
-                    `approvalStatus` int NULL,
-                    `requestedOn` datetime NULL,
-                    `lastStatusChange` datetime NULL,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_clients` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `name` varchar(200) DEFAULT NULL,
-                    `street` varchar(200) DEFAULT NULL,
-                    `zip` int(10) DEFAULT NULL,
-                    `city` varchar(50) DEFAULT NULL,
-                    `state` varchar(50) DEFAULT NULL,
-                    `country` varchar(50) DEFAULT NULL,
-                    `phone` varchar(50) DEFAULT NULL,
-                    `internet` varchar(200) DEFAULT NULL,
-                    `published` int(1) DEFAULT NULL,
-                    `age` int(3) DEFAULT NULL,
-                    `email` varchar(255) DEFAULT NULL,
-                    `modified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                INSERT INTO `zp_clients`(`id`,`name`,`street`,`zip`,`city`,`state`,`country`,`phone`,`internet`,`published`,`age`,`email`) VALUES (1,:company,'',0,'','','','','',NULL,NULL,'');
-
-                CREATE TABLE `zp_comment` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `module` varchar(200) DEFAULT NULL,
-                    `userId` int(11) DEFAULT NULL,
-                    `commentParent` int(11) DEFAULT NULL,
-                    `date` datetime DEFAULT NULL,
-                    `moduleId` int(11) DEFAULT NULL,
-                    `text` text,
-                    `status` varchar(50) null,
-                    PRIMARY KEY (`id`),
-                    KEY `idx_comment_moduleId_module_commentParent` (`moduleId`, `module`, `commentParent`),
-                    KEY `idx_comment_userId_module` (`userId`, `module`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_file` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `module` enum('project','ticket','client','user','lead','export','private') DEFAULT NULL,
-                    `moduleId` int(11) DEFAULT NULL,
-                    `userId` int(11) DEFAULT NULL,
-                    `extension` varchar(10) DEFAULT NULL,
-                    `encName` varchar(255) DEFAULT NULL,
-                    `realName` varchar(255) DEFAULT NULL,
-                    `date` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `idx_file_module_moduleId_userId` (`module`, `moduleId`, `userId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_gcallinks` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `userId` int(255) DEFAULT NULL,
-                    `url` text,
-                    `name` varchar(255) DEFAULT NULL,
-                    `colorClass` varchar(100) DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `idx_gcallinks_userId` (`userId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_note` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `userId` int(11) DEFAULT NULL,
-                    `title` varchar(255) DEFAULT NULL,
-                    `description` text,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_projects` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `name` varchar(100) DEFAULT NULL,
-                    `clientId` int(100) DEFAULT NULL,
-                    `details` text,
-                    `state` int(2) DEFAULT NULL,
-                    `hourBudget` varchar(255) NOT NULL,
-                    `dollarBudget` int(11) DEFAULT NULL,
-                    `active` int(11) DEFAULT NULL,
-                    `menuType` MEDIUMTEXT DEFAULT NULL,
-                    `psettings` MEDIUMTEXT NULL,
-                    `metadata` TEXT NULL,
-                    `parent` INT(11) NULL,
-                    `type` VARCHAR(45) NULL,
-                    `start` DATETIME NULL,
-                    `end` DATETIME NULL,
-                    `created` DATETIME NULL,
-                    `modified` DATETIME NULL,
-                    `avatar` MEDIUMTEXT NULL ,
-                    `cover` MEDIUMTEXT NULL,
-                    `sortIndex` INT(11) NULL,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_punch_clock` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `userId` int(11) NOT NULL,
-                    `minutes` int(11) DEFAULT NULL,
-                    `hours` int(11) DEFAULT NULL,
-                    `punchIn` int(11) DEFAULT NULL,
-                    PRIMARY KEY (`id`,`userId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_read` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `module` enum('ticket','message') DEFAULT NULL,
-                    `moduleId` int(11) DEFAULT NULL,
-                    `userId` int(11) DEFAULT NULL,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_relationuserproject` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `userId` int(11) DEFAULT NULL,
-                    `projectId` int(11) DEFAULT NULL,
-                    `wage` int(11) DEFAULT NULL,
-                    `projectRole` varchar(20),
-                    PRIMARY KEY (`id`),
-                    KEY zp_relationuserproject_projectId_index (`projectId`),
-                    KEY zp_relationuserproject_userId_index  (`userId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_tickethistory` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `userId` int(11) DEFAULT NULL,
-                    `ticketId` int(11) DEFAULT NULL,
-                    `changeType` varchar(255) DEFAULT NULL,
-                    `changeValue` varchar(150) DEFAULT NULL,
-                    `dateModified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_goal_history` (
-                    `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                    `itemId` int(11) NOT NULL,
-                    `value` double DEFAULT NULL,
-                    `userId` int(11) DEFAULT NULL,
-                    `dateRecorded` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `idx_goal_history_item_date` (`itemId`,`dateRecorded`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_tickets` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `projectId` int(11) DEFAULT NULL,
-                    `headline` varchar(255) DEFAULT NULL,
-                    `description` text,
-                    `acceptanceCriteria` text,
-                    `outcomeImpact` text,
-                    `date` datetime DEFAULT NULL,
-                    `dateToFinish` datetime DEFAULT NULL,
-                    `priority` varchar(60) DEFAULT NULL,
-                    `status` int(2) DEFAULT NULL,
-                    `userId` int(11) DEFAULT NULL,
-                    `os` varchar(30) DEFAULT NULL,
-                    `browser` varchar(30) DEFAULT NULL,
-                    `resolution` varchar(30) DEFAULT NULL,
-                    `component` varchar(100) DEFAULT NULL,
-                    `version` varchar(20) DEFAULT NULL,
-                    `url` varchar(100) DEFAULT NULL,
-                    `dependingTicketId` int(100) DEFAULT NULL,
-                    `editFrom` datetime DEFAULT NULL,
-                    `editTo` datetime DEFAULT NULL,
-                    `editorId` varchar(75) DEFAULT NULL,
-                    `planHours` float DEFAULT NULL,
-                    `hourRemaining` float DEFAULT NULL,
-                    `type` varchar(255) DEFAULT NULL,
-                    `production` int(1) DEFAULT '0',
-                    `staging` int(1) DEFAULT '0',
-                    `storypoints` float DEFAULT NULL,
-                    `sprint` int(100) DEFAULT NULL,
-                    `sortindex` bigint(20) DEFAULT NULL,
-                    `kanbanSortIndex` bigint(20) DEFAULT NULL,
-                    `tags` varchar(255) DEFAULT NULL,
-                    `milestoneid` INT NULL,
-                    `leancanvasitemid` INT NULL,
-                    `retrospectiveid` INT NULL,
-                    `ideaid` INT NULL,
-                    `zp_ticketscol` VARCHAR(45) NULL,
-                    `modified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `ProjectUserId` (`projectId`,`userId`),
-                    KEY `StatusSprint` (`status`,`sprint`),
-                    KEY `Sorting` (`sortindex`),
-                    KEY `idx_tickets_editorId` (`editorId`),
-                    KEY `idx_tickets_milestoneid` (`milestoneid`),
-                    KEY `idx_tickets_editFrom` (`editFrom`),
-                    KEY `idx_tickets_editTo` (`editTo`),
-                    KEY `idx_tickets_dateToFinish` (`dateToFinish`),
-                    KEY `idx_tickets_modified` (`modified`),
-                    KEY `idx_tickets_projectId_status` (`projectId`, `status`),
-                    KEY `idx_tickets_projectId_type` (`projectId`, `type`),
-                    KEY `idx_tickets_status_type` (`status`, `type`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_timesheets` (
-                    `id` int(255) NOT NULL AUTO_INCREMENT,
-                    `userId` int(11) DEFAULT NULL,
-                    `ticketId` int(11) DEFAULT NULL,
-                    `workDate` datetime DEFAULT NULL,
-                    `hours` float DEFAULT NULL,
-                    `description` text,
-                    `kind` varchar(175) DEFAULT NULL,
-                    `invoicedEmpl` int(2) DEFAULT NULL,
-                    `invoicedComp` int(2) DEFAULT NULL,
-                    `invoicedEmplDate` datetime DEFAULT NULL,
-                    `invoicedCompDate` datetime DEFAULT NULL,
-                    `rate` varchar(255) DEFAULT NULL,
-                    `paid` int(2) DEFAULT NULL,
-                    `paidDate` datetime DEFAULT NULL,
-                    `modified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    UNIQUE KEY `Unique` (`userId`,`ticketId`,`workDate`,`kind`),
-                    KEY `idx_timesheets_ticketId` (`ticketId`),
-                    KEY `idx_timesheets_userId_workDate` (`userId`, `workDate`),
-                    KEY `idx_timesheets_ticketId_workDate` (`ticketId`, `workDate`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_user` (
-                    `id` int(11) NOT NULL AUTO_INCREMENT,
-                    `username` varchar(175) NOT NULL,
-                    `password` varchar(255) NOT NULL DEFAULT '',
-                    `firstname` varchar(100) NOT NULL,
-                    `lastname` varchar(100) NOT NULL,
-                    `phone` varchar(25) NOT NULL,
-                    `profileId` varchar(100) NOT NULL DEFAULT '',
-                    `lastlogin` datetime DEFAULT NULL,
-                    `status` varchar(1) NOT NULL DEFAULT 'A',
-                    `expires` DATETIME DEFAULT NULL,
-                    `role` varchar(200) NOT NULL,
-                    `session` varchar(100) DEFAULT NULL,
-                    `sessiontime` varchar(50) DEFAULT NULL,
-                    `wage` int(11) DEFAULT NULL,
-                    `hours` int(11) DEFAULT NULL,
-                    `weekly_hours` int(11) DEFAULT NULL,
-                    `employment_type` varchar(20) DEFAULT NULL,
-                    `description` text,
-                    `clientId` int(11) DEFAULT NULL,
-                    `notifications` int(2) DEFAULT NULL,
-                    `pwReset` varchar(100) DEFAULT NULL,
-                    `pwResetExpiration` datetime DEFAULT NULL,
-                    `pwResetCount` INT(5) DEFAULT NULL,
-                    `forcePwReset` TINYINT DEFAULT NULL,
-                    `lastpwd_change` DATETIME DEFAULT NULL,
-                    `settings` TEXT NULL,
-                    `twoFAEnabled` tinyint(1) DEFAULT '0',
-                    `twoFASecret` varchar(200) DEFAULT NULL,
-                    `createdOn` DATETIME DEFAULT NULL,
-                    `source` varchar(200) DEFAULT NULL,
-                    `jobTitle` VARCHAR(200) NULL,
-                    `jobLevel` VARCHAR(50) NULL,
-                    `department` VARCHAR(200) NULL,
-                    `modified` DATETIME DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    UNIQUE KEY `username` (`username`),
-                    KEY `idx_user_clientId` (`clientId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                INSERT INTO `zp_user`(`id`,`username`,`firstname`,`lastname`,`phone`,`profileId`,`lastlogin`,`lastpwd_change`,`status`,`expires`,`role`,`session`,`sessiontime`,`wage`,`hours`,`description`,`clientId`, `notifications`, `createdOn`, `pwReset`)
-                VALUES (1,:email,:firstname,:lastname,'','',NULL,0,'i',NULL,'50','','',0,0,NULL,0,1, :createdOn, :pwReset);
-
-                CREATE TABLE `zp_sprints` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `projectId` INT NULL,
-                    `name` VARCHAR(45) NULL,
-                    `startDate` DATETIME NULL,
-                    `endDate` DATETIME NULL,
-                    `modified` datetime DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `idx_sprints_projectId_startDate_endDate` (`projectId`, `startDate`, `endDate`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_stats` (
-                    `sprintId` INT NULL,
-                    `projectId` INT NULL,
-                    `date` DATETIME NULL,
-                    `sum_todos` INT NULL,
-                    `sum_open_todos` INT NULL,
-                    `sum_progres_todos` INT NULL,
-                    `sum_closed_todos` INT NULL,
-                    `sum_planned_hours` FLOAT NULL,
-                    `sum_estremaining_hours` FLOAT NULL,
-                    `sum_logged_hours` FLOAT NULL,
-                    `sum_points` INT NULL,
-                    `sum_points_done` INT NULL,
-                    `sum_points_progress` INT NULL,
-                    `sum_points_open` INT NULL,
-                    `sum_todos_xs` INT NULL,
-                    `sum_todos_s` INT NULL,
-                    `sum_todos_m` INT NULL,
-                    `sum_todos_l` INT NULL,
-                    `sum_todos_xl` INT NULL,
-                    `sum_todos_xxl` INT NULL,
-                    `sum_todos_none` INT NULL,
-                    `tickets` TEXT NULL,
-                    `daily_avg_hours_booked_todo` FLOAT NULL,
-                    `daily_avg_hours_booked_point` FLOAT NULL,
-                    `daily_avg_hours_planned_todo` FLOAT NULL,
-                    `daily_avg_hours_planned_point` FLOAT NULL,
-                    `daily_avg_hours_remaining_point` FLOAT NULL,
-                    `daily_avg_hours_remaining_todo` FLOAT NULL,
-                    `sum_teammembers` INT NULL,
-                    INDEX `projectId` (`projectId` ASC, `sprintId` ASC),
-                    KEY `idx_stats_projectId_sprintId_date` (`projectId`, `sprintId`, `date`),
-                    KEY `idx_stats_sprintId_date` (`sprintId`, `date`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_settings` (
-                    `key` VARCHAR(175) NOT NULL,
-                    `value` MEDIUMTEXT NULL,
-                    PRIMARY KEY (`key`),
-                    KEY `idx_settings_key` (`key`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                INSERT INTO zp_settings (`key`, `value`) VALUES ('db-version', :dbVersion);
-                INSERT INTO zp_settings (`key`, `value`) VALUES ('companysettings.telemetry.active', 'true');
-
-                CREATE TABLE `zp_audit` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `userId` INT NULL,
-                    `projectId` INT NULL,
-                    `action` VARCHAR(45) NULL,
-                    `entity` VARCHAR(45) NULL,
-                    `entityId` INT NULL,
-                    `values` TEXT NULL,
-                    `date` DATETIME NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `projectId` (`projectId` ASC),
-                    KEY `projectAction` (`projectId` ASC, `action` ASC),
-                    KEY `projectEntityEntityId` (`projectId` ASC, `entity` ASC, `entityId` ASC)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_queue` (
-                    `msghash` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `channel` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-                    `userId` int(11) NOT NULL,
-                    `subject` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-                    `message` text COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `thedate` datetime NOT NULL,
-                    `projectId` int(11) NOT NULL,
-                    PRIMARY KEY (`msghash`),
-                    KEY `projectId` (`projectId`),
-                    KEY `userId` (`userId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_plugins` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `name` VARCHAR(45) NULL,
-                    `enabled` TINYINT NULL,
-                    `description` VARCHAR(255) NULL,
-                    `version` VARCHAR(45) NULL,
-                    `installdate` DATETIME NULL,
-                    `foldername` VARCHAR(45),
-                    `homepage` VARCHAR(255) NULL,
-                    `authors` VARCHAR(255) NULL,
-                    `license` TEXT NULL DEFAULT NULL,
-                    `format` VARCHAR(45) NULL DEFAULT NULL,
-                    PRIMARY KEY (`id`)
-                  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_notifications` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `userId` INT NOT NULL,
-                    `read` INT NULL,
-                    `type` VARCHAR(45) NULL,
-                    `module` VARCHAR(45) NULL,
-                    `moduleId` INT NULL,
-                    `datetime` DATETIME NULL,
-                    `url` VARCHAR(255) NULL,
-                    `authorId` INT NULL,
-                    `message` TEXT NULL,
-                    PRIMARY KEY (`id`),
-                    INDEX `userId` (`userId` ASC),
-                    INDEX `userId,datetime` (`userId` ASC, `datetime` DESC),
-                    INDEX `userId,read` (`userId` ASC, `read` DESC)
-                  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_entity_relationship` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `entityA` INT NULL,
-                    `entityAType` VARCHAR(45) NULL,
-                    `entityB` INT NULL,
-                    `entityBType` VARCHAR(45) NULL,
-                    `relationship` VARCHAR(45) NULL,
-                    `createdOn` DATETIME NULL,
-                    `createdBy` INT NULL,
-                    `meta` TEXT NULL,
-                    PRIMARY KEY (`id`),
-                    INDEX `entityA` (`entityA` ASC, `entityAType` ASC, `relationship` ASC),
-                    INDEX `entityB` (`entityB` ASC, `entityBType` ASC, `relationship` ASC)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_integration` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `providerId` VARCHAR(45) NULL,
-                    `method` VARCHAR(45) NULL,
-                    `entity` VARCHAR(45) NULL,
-                    `fields` TEXT NULL,
-                    `schedule` VARCHAR(45) NULL,
-                    `notes` VARCHAR(45) NULL,
-                    `auth` TEXT NULL,
-                    `meta` VARCHAR(45) NULL,
-                    `createdOn` DATETIME NULL,
-                    `createdBy` INT NULL,
-                    `lastSync` VARCHAR(45) NULL,
-                    PRIMARY KEY (`id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_reactions` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `userId` INT NULL,
-                    `moduleId` INT NULL,
-                    `module` VARCHAR(45) NULL,
-                    `reaction` VARCHAR(45) NULL,
-                    `date` DATETIME NULL,
-                    PRIMARY KEY (`id`),
-                    INDEX `entity` (`moduleId` ASC, `module` ASC, `reaction` ASC),
-                    INDEX `user` (`userId` ASC, `moduleId` ASC, `module` ASC, `reaction` ASC)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_access_tokens` (
-                    `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-                    `tokenable_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `tokenable_id` bigint unsigned NOT NULL,
-                    `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `token` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `abilities` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-                    `last_used_at` timestamp NULL DEFAULT NULL,
-                    `expires_at` timestamp NULL DEFAULT NULL,
-                    `created_at` timestamp NULL DEFAULT NULL,
-                    `updated_at` timestamp NULL DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    UNIQUE KEY `personal_access_tokens_token_unique` (`token`),
-                    KEY `personal_access_tokens_tokenable_type_tokenable_id_index` (`tokenable_type`,`tokenable_id`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE `zp_jobs` (
-                    `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-                    `queue` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `attempts` tinyint unsigned NOT NULL,
-                    `reserved_at` int unsigned DEFAULT NULL,
-                    `available_at` int unsigned NOT NULL,
-                    `created_at` int unsigned NOT NULL,
-                    PRIMARY KEY (`id`),
-                    KEY `zp_jobs_queue_index` (`queue`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-                CREATE TABLE IF NOT EXISTS `zp_recurring_patterns` (
-                    `id` INT NOT NULL AUTO_INCREMENT,
-                    `entityId` INT NOT NULL,
-                    `module` VARCHAR(50) NOT NULL,
-                    `type` VARCHAR(50) NOT NULL,
-                    `trigger` VARCHAR(50) NOT NULL,
-                    `interval` INT NOT NULL DEFAULT 1,
-                    `weekDays` TEXT NULL,
-                    `monthDay` INT NULL,
-                    `months` TEXT NULL,
-                    `action` VARCHAR(20) NOT NULL DEFAULT 'reset',
-                    `lastProcessed` DATETIME NULL,
-                    `nextProcessingDate` DATETIME NULL,
-                    `enabled` TINYINT(1) NOT NULL DEFAULT 1,
-                    PRIMARY KEY (`id`),
-                    INDEX `entityId` (`entityId`)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-            ";
-
-        return $sql;
     }
 
     /**
@@ -3789,6 +3234,105 @@ class Install
             Log::error('Migration 30537: '.$e->getMessage());
 
             return ['Migration 30537 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30538 — an index on zp_tickethistory (userId, changeType, dateModified).
+     *
+     * The closed to-dos rule ({@see \Leantime\Domain\Tickets\Services\Tickets::closedTicketsBetween()})
+     * looks up the to-dos whose status a person changed in a period. The existing history indexes
+     * start with ticketId, so without this one that lookup scans the history table, once per
+     * person for every weekly summary. Fresh installs get it from
+     * {@see \Leantime\Domain\Install\Services\SchemaBuilder}.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30538(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+            $indexName = 'idx_tickethistory_userId_changeType_dateModified';
+
+            if (! $schema->hasTable('zp_tickethistory')) {
+                Log::info('Migration 30538 skipped: zp_tickethistory table missing (partial install?)');
+
+                return true;
+            }
+
+            // Checked by columns: index names come back lower-cased on some drivers.
+            $columns = ['userId', 'changeType', 'dateModified'];
+            if ($schema->hasIndex('zp_tickethistory', $columns)) {
+                return true;
+            }
+
+            // changeType (varchar(255), utf8mb4) needs 1020 bytes of key: too long for MyISAM (1000
+            // per key) and for InnoDB's COMPACT and REDUNDANT row formats (767 per column), which
+            // an old table keeps across server upgrades. As in update_sql_30527, rebuild such a
+            // table as InnoDB DYNAMIC (3072 bytes) first; the rebuild keeps every row. Other drivers
+            // and InnoDB tables already in DYNAMIC or COMPRESSED are left as they are.
+            if (in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+                $historyTableStatus = $connection->selectOne(
+                    'select engine as table_engine, row_format as table_row_format from information_schema.tables where table_schema = ? and table_name = ?',
+                    [$connection->getDatabaseName(), $connection->getTablePrefix().'zp_tickethistory']
+                );
+
+                if ($historyTableStatus !== null
+                    && (strcasecmp((string) $historyTableStatus->table_engine, 'InnoDB') !== 0
+                        || in_array(strtolower((string) $historyTableStatus->table_row_format), ['compact', 'redundant'], true))) {
+                    $connection->statement('alter table '.$connection->getQueryGrammar()->wrapTable('zp_tickethistory').' engine = InnoDB, row_format = dynamic');
+                }
+            }
+
+            $schema->table('zp_tickethistory', function (Blueprint $table) use ($columns, $indexName): void {
+                $table->index($columns, $indexName);
+            });
+        } catch (\Exception $e) {
+            Log::error('Migration 30538: '.$e->getMessage());
+
+            return ['Migration 30538 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30539 — the default client for new projects becomes a setting.
+     *
+     * A project created without a client (JSON-RPC, MCP, imports) goes under the default client
+     * chosen in Company settings (`companysettings.defaultClientId`). Installs that still have
+     * client 1, the client the installer creates with the company's name, get it as the default
+     * when nothing is set yet. Without it, new projects get no client until an admin picks one.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30539(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_clients') || ! $schema->hasTable('zp_settings')) {
+                Log::info('Migration 30539 skipped: zp_clients or zp_settings missing (partial install?)');
+
+                return true;
+            }
+
+            $hasClientOne = $connection->table('zp_clients')->where('id', 1)->exists();
+            $isSet = $connection->table('zp_settings')->where('key', 'companysettings.defaultClientId')->exists();
+
+            if ($hasClientOne && ! $isSet) {
+                $connection->table('zp_settings')->insert(['key' => 'companysettings.defaultClientId', 'value' => '1']);
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30539: '.$e->getMessage());
+
+            return ['Migration 30539 failed: '.$e->getMessage()];
         }
 
         return true;

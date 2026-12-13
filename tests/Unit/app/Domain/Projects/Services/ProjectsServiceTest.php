@@ -9,6 +9,7 @@ use Leantime\Core\Auth\Permissions\DefaultRolePermissions;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Core\Support\CarbonMacros;
@@ -29,6 +30,7 @@ use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Queue\Workers\Workers;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -225,9 +227,10 @@ class ProjectsServiceTest extends TestCase
 
         // Email rows and the webhook rows share the zp_queue table; the email queue is resolved from the container.
         $this->fakeQueueRepo = $this->make(QueueRepository::class, [
-            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null) use (&$seen) {
+            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null, $summary = null, $batchId = null) use (&$seen) {
                 $seen['emailRecipients'] = array_values($recipients);
                 $seen['emailEntity'] = ['module' => $module, 'moduleId' => $moduleId];
+                $seen['emailBatch'] = $batchId;
                 $seen['order'][] = 'email';
             },
             'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0) {
@@ -385,6 +388,32 @@ class ProjectsServiceTest extends TestCase
             $this->assertSame(['tickets', 42], [$row['module'], $row['moduleId']]);
         }
         $this->assertSame(['inbox', 'email'], $seen['order'], 'the unread inbox row exists before the queued email, so a digest run in between can never take the email for an already-read one');
+    }
+
+    public function test_a_notification_about_no_single_item_gets_no_entity_and_one_without_an_id_keeps_the_project(): void
+    {
+        // An import summary: under the project's id (5) it would share its identity with to-do #5.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = ['id' => null, 'projectId' => 5];
+        });
+
+        $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+        foreach ($seen['inAppNotifications'] as $row) {
+            $this->assertNull($row['moduleId']);
+        }
+
+        // The same as an object entity, whose batch id reaches the email too.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = (object) ['id' => null, 'projectId' => 5, 'batchId' => 'b-7'];
+        });
+        $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
+        $this->assertSame('b-7', $seen['emailBatch'], 'two batch emails in one second stay two');
+
+        // Without an id at all, the project's id is still used, as before.
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+            $notification->entity = ['projectId' => 5];
+        });
+        $this->assertSame(['module' => 'tickets', 'moduleId' => 5], $seen['emailEntity']);
     }
 
     /**
@@ -2354,5 +2383,160 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame('Pricing launch', $captured->entity['name']);
         $this->assertSame(9, $captured->entity['id']);
         $this->assertSame(3, $captured->entity['clientId'], 'fields the edit left alone stay');
+    }
+
+    /**
+     * addProject() (JSON-RPC, MCP, imports) puts a project with no client under the default client
+     * from Company settings, while that client exists; otherwise the project has no client (0). A
+     * client that's given is kept.
+     */
+    public function test_add_project_without_a_client_uses_the_default_client_setting(): void
+    {
+        $saved = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'addProject' => function (array $values) use (&$saved) {
+                $saved[] = $values['clientId'];
+
+                return 50;
+            },
+        ]);
+        // Clients 3 and 7 exist; 4 was deleted after it was set as the default.
+        $clientRepo = $this->make(ClientRepository::class, [
+            'getClient' => fn ($id) => in_array((int) $id, [3, 7], true) ? ['id' => (int) $id, 'name' => 'Acme'] : false,
+        ]);
+        $add = function (int $default, array $values) use ($projectRepo, $clientRepo): void {
+            app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn () => $default]));
+            $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo);
+            $service->setPermissionService($this->projectPermissions([], true));
+            $service->addProject($values);
+        };
+
+        $add(3, ['name' => 'Bathroom refresh']);
+        $add(3, ['name' => 'Wedding', 'clientId' => 0]);
+        $add(3, ['name' => 'Website', 'clientId' => 7]);
+        $add(0, ['name' => 'Garden']);
+        $add(4, ['name' => 'Garage']);
+
+        $this->assertSame([3, 3, 7, 0, 0], $saved, 'default; default; given; none set; default deleted');
+    }
+
+    /**
+     * A client id no client has (a guess, a typo) is refused when adding or editing a project,
+     * instead of saving a project with no client. Editing keeps allowing 0 for older projects.
+     */
+    public function test_a_client_id_no_client_has_is_refused(): void
+    {
+        $saved = 0;
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'addProject' => function () use (&$saved) {
+                $saved++;
+
+                return 50;
+            },
+            'editProject' => function () use (&$saved) {
+                $saved++;
+            },
+            'getProject' => fn () => ['id' => 9, 'type' => 'project', 'state' => 0],
+        ]);
+        $clientRepo = $this->make(ClientRepository::class, [
+            'getClient' => fn ($id) => in_array((int) $id, [1, 7], true) ? ['id' => (int) $id, 'name' => 'Acme'] : false,
+        ]);
+        $service = $this->makeService(projectRepo: $projectRepo, clientRepo: $clientRepo);
+        $service->setPermissionService($this->projectPermissions([], true));
+
+        $refused = [
+            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => 99]),
+            fn () => $service->editProject(['clientId' => 99], 9),
+            // Not ids: read as 1 or 7 they would pass the check and save the raw value.
+            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => '1oops']),
+            fn () => $service->editProject(['clientId' => [7]], 9),
+            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => '7.0']),
+        ];
+        foreach ($refused as $save) {
+            try {
+                $save();
+                $this->fail('a client id no client has is refused');
+            } catch (ValidationException $e) {
+                $this->assertSame(['clientId' => ['notification.client_id_not_found']], $e->getErrorData());
+            }
+        }
+        $this->assertSame(0, $saved, 'nothing is saved');
+
+        $service->addProject(['name' => 'Website', 'clientId' => 7]);
+        $service->editProject(['clientId' => '7'], 9);
+        $service->editProject(['clientId' => 0, 'name' => 'Old project'], 9);
+        $this->assertSame(3, $saved);
+    }
+
+    /**
+     * editProject() saves every field at once. A field that isn't sent keeps its stored value
+     * (MCP, JSON-RPC and import edits send only what changes); a field sent empty is saved empty
+     * (the web form sends every field and can clear one).
+     */
+    public function test_edit_project_keeps_the_fields_it_is_not_given(): void
+    {
+        $stored = [
+            'id' => 9, 'name' => 'Grant A', 'details' => 'Two years', 'clientId' => 3, 'state' => 0, 'hourBudget' => 400,
+            'dollarBudget' => 50000, 'psettings' => 'restricted', 'avatar' => 'a.png', 'type' => 'program', 'parent' => 12,
+            'start' => '2026-01-01 00:00:00', 'end' => '2027-12-31 00:00:00',
+        ];
+        $saved = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn () => $stored,
+            'editProject' => function ($values) use (&$saved) {
+                $saved[] = $values;
+            },
+        ]);
+        $service = $this->makeService(projectRepo: $projectRepo);
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $service->editProject(['name' => 'Grant A (renewed)'], 9);
+        $service->editProject(['name' => 'Grant A', 'details' => '', 'parent' => ''], 9);
+
+        $this->assertSame('Grant A (renewed)', $saved[0]['name']);
+        foreach (['details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'] as $kept) {
+            $this->assertSame($stored[$kept], $saved[0][$kept], "{$kept} is kept");
+        }
+        $this->assertArrayNotHasKey('avatar', $saved[0], 'only the fields editProject saves are filled in');
+        $this->assertSame('', $saved[1]['details'], 'a field sent empty is cleared');
+        $this->assertSame('', $saved[1]['parent']);
+        $this->assertSame(50000, $saved[1]['dollarBudget']);
+    }
+
+    /**
+     * The same edit through the real repository: fields stored as NULL (a new project's state,
+     * no client, no budget) stay NULL when an edit leaves them out.
+     */
+    public function test_edit_project_keeps_stored_nulls_in_the_database(): void
+    {
+        session(['userdata.id' => 1]);
+        $connection = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->statement('CREATE TABLE zp_projects (id INTEGER PRIMARY KEY, name TEXT, clientId INTEGER NULL, details TEXT NULL, state INTEGER NULL, hourBudget INTEGER NULL, dollarBudget INTEGER NULL, psettings TEXT NULL, avatar TEXT NULL, cover TEXT NULL, type TEXT NULL, parent INTEGER NULL, modified TEXT NULL, start TEXT NULL, "end" TEXT NULL)');
+        $connection->statement('CREATE TABLE zp_clients (id INTEGER PRIMARY KEY, name TEXT)');
+        $connection->statement('CREATE TABLE zp_reactions (id INTEGER PRIMARY KEY, module TEXT, moduleId INTEGER, reaction TEXT, userId INTEGER)');
+        $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY)');
+        $connection->table('zp_projects')->insert([
+            'id' => 9, 'name' => 'Grant A', 'clientId' => null, 'details' => 'Two years', 'state' => null, 'hourBudget' => null,
+            'dollarBudget' => null, 'psettings' => 'restricted', 'type' => 'project', 'parent' => 12, 'start' => null, 'end' => null,
+        ]);
+        $repo = new ProjectRepository(
+            $this->make(\Leantime\Core\Configuration\Environment::class),
+            $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn () => $connection]),
+            $this->make(Avatarcreator::class),
+            $this->make(\Leantime\Core\Db\DatabaseHelper::class, ['wrapColumn' => fn (string $column) => '"'.$column.'"']),
+        );
+        $service = $this->makeService(projectRepo: $repo);
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $service->editProject(['dollarBudget' => 25000], 9);
+
+        $row = (array) $connection->table('zp_projects')->where('id', 9)->first();
+        $this->assertSame(25000, (int) $row['dollarBudget']);
+        $this->assertSame('Grant A', $row['name']);
+        $this->assertSame('restricted', $row['psettings']);
+        $this->assertSame(12, (int) $row['parent']);
+        foreach (['clientId', 'state', 'hourBudget', 'start', 'end'] as $null) {
+            $this->assertNull($row[$null], "{$null} stays NULL");
+        }
     }
 }

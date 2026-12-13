@@ -34,4 +34,13 @@ enum EntityRelationshipEnum: string
      * goal can hold many milestones.
      */
     case TrackedBy = 'tracked_by';
+
+    /**
+     * An item made by an import, and where it came from. Direction convention: entityA = the
+     * item (e.g. Ticket), entityB = 0, entityBType = "{source}:{key}" (e.g. "jira:WEB-1", indexed
+     * for lookups); meta holds the key, the item's id there (Jira's Issue id) and the values of
+     * the file's columns that weren't imported. A later import of the same file updates the item
+     * instead of adding it again. See Connector\Repositories\ImportedItems.
+     */
+    case ImportedFrom = 'imported_from';
 }

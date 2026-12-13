@@ -4,8 +4,10 @@
  * - aria-expanded on every trigger that declares it follows its menu.
  * - [data-lt-dropdown-float] menus are positioned against the window, so a dialog or a
  *   scrolling box can't clip them. They open below the trigger, or above when there is more
- *   room there, right-aligned to it, follow it when the page or a box around it scrolls, and
- *   close once it is out of sight (or the window is resized).
+ *   room there, right-aligned to it, and stay inside the content area (right of the side menu,
+ *   below the fixed top bar: contentBounds()). They follow the trigger when the page or a box
+ *   around it scrolls, and close once it is out of sight, behind the top bar included (or the
+ *   window is resized).
  * - Escape on a dropdown trigger closes its open menu; on a closed one it closes the dialog the
  *   trigger is in (Bootstrap 2 would open the menu instead).
  * - In-place drill-down: a [data-lt-drill-open] item (aria-controls → its panel) swaps the menu
@@ -90,6 +92,29 @@ leantime.menus = (function () {
         return null;
     };
 
+    // A content area narrower than this gives the menu the whole window instead (a phone, a side
+    // menu over most of the window): narrower menus wrap every item.
+    var MIN_MENU_WIDTH = 160;
+
+    // Where a floating menu may sit, in viewport coordinates, keeping `edge` px of space: right of
+    // the left menu (.rightpanel's left edge) and below the app's fixed top bar (.header), or the
+    // window's edges where there is neither. Without them a menu slides under the side menu or,
+    // opening upward, under the top bar. A menu in a dialog only keeps to the window: the dialog's
+    // backdrop covers the side menu and the top bar.
+    var contentBounds = function (edge, menu) {
+        if (menu && menu.closest('.nyroModalBg, .nyroModalCont')) {
+            return { left: edge, top: edge };
+        }
+        var content = document.querySelector('.rightpanel');
+        var bar = Array.prototype.find.call(document.querySelectorAll('.header'), function (el) {
+            return getComputedStyle(el).position === 'fixed';
+        });
+        return {
+            left: content ? Math.max(edge, content.getBoundingClientRect().left + edge) : edge,
+            top: bar ? Math.max(0, bar.getBoundingClientRect().bottom) + edge : edge,
+        };
+    };
+
     var place = function (wrapper) {
         var toggle = toggleOf(wrapper);
         var menu = menuOf(wrapper);
@@ -104,12 +129,29 @@ leantime.menus = (function () {
         menu.style.right = 'auto';
         menu.style.bottom = 'auto';
         menu.style.maxHeight = '';
+        menu.style.maxWidth = '';
         menu.style.overflowY = '';
 
+        var bounds = contentBounds(edge, menu);
+        // Never wider than the content area, so it can always stay right of the side menu. Where
+        // that area is too narrow for a menu, the menu may use the whole window instead of
+        // shrinking to nothing. Setting max-width without measuring first: one that is wider than
+        // the menu changes nothing, and the menu is measured once, after.
+        var widthRoom = window.innerWidth - bounds.left - edge;
+        if (widthRoom < MIN_MENU_WIDTH) {
+            bounds.left = edge;
+            widthRoom = window.innerWidth - 2 * edge;
+        }
+        if (widthRoom > 0) {
+            menu.style.maxWidth = widthRoom + 'px';
+        }
         var width = menu.offsetWidth;
         var height = menu.offsetHeight;
-        var below = window.innerHeight - anchor.bottom - gap - edge;
-        var above = anchor.top - gap - edge;
+        // Opening downward starts below the trigger, but never under the top bar (a trigger
+        // partly scrolled behind it).
+        var downTop = Math.max(anchor.bottom + gap, bounds.top);
+        var below = window.innerHeight - downTop - edge;
+        var above = anchor.top - gap - bounds.top;
         var openUp = height > below && above > below;
         var room = openUp ? above : below;
         if (height > room) {
@@ -119,14 +161,12 @@ leantime.menus = (function () {
         }
 
         // Worked out in viewport coordinates, then moved into the containing block's, if any.
-        var content = document.querySelector('.rightpanel');
-        var minLeft = content ? Math.max(edge, content.getBoundingClientRect().left + edge) : edge;
         var left = anchor.right - width;
-        if (left < minLeft && anchor.left + width <= window.innerWidth - edge) {
+        if (left < bounds.left && anchor.left + width <= window.innerWidth - edge) {
             left = anchor.left;
         }
-        left = Math.min(Math.max(left, minLeft), Math.max(edge, window.innerWidth - width - edge));
-        var top = openUp ? anchor.top - gap - height : anchor.bottom + gap;
+        left = Math.min(Math.max(left, bounds.left), Math.max(bounds.left, window.innerWidth - width - edge));
+        var top = openUp ? anchor.top - gap - height : downTop;
         var block = containingBlock(menu);
         if (block) {
             var box = block.getBoundingClientRect();
@@ -331,10 +371,13 @@ leantime.menus = (function () {
     var following = false;
     var follow = function () {
         following = false;
+        var barBottom = contentBounds(0).top;
         document.querySelectorAll('[data-lt-dropdown-float].open').forEach(function (wrapper) {
             var toggle = toggleOf(wrapper);
             var rect = toggle ? toggle.getBoundingClientRect() : null;
-            if (!rect || rect.bottom < 0 || rect.top > window.innerHeight || rect.width === 0) {
+            // Out of sight: off the window, or scrolled behind the fixed top bar.
+            var hiddenAbove = wrapper.closest('.nyroModalBg, .nyroModalCont') ? 0 : barBottom;
+            if (!rect || rect.bottom <= hiddenAbove || rect.top > window.innerHeight || rect.width === 0) {
                 wrapper.classList.remove('open');
                 syncExpanded();
                 return;

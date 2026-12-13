@@ -120,6 +120,9 @@ run-dev: build-dev
 
 acceptance-test: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
+	# The checkout belongs to the host's user; the web server (www-data) writes uploads and
+	# import files to userfiles/ (the default disk when S3 is off), so it gets that folder.
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec -u root leantime-dev sh -c 'mkdir -p userfiles && chown -R www-data:www-data userfiles'
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept clean
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --steps
@@ -147,6 +150,9 @@ api-test: build-dev
 
 acceptance-test-ci: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
+	# The checkout belongs to the host's user; the web server (www-data) writes uploads and
+	# import files to userfiles/ (the default disk when S3 is off), so it gets that folder.
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec -u root leantime-dev sh -c 'mkdir -p userfiles && chown -R www-data:www-data userfiles'
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --steps
 

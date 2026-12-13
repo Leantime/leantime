@@ -208,7 +208,10 @@ ol.lt-list {
     font-size: var(--base-font-size);
     font-weight: var(--font-weight-semibold);
     line-height: 20px;
-    overflow-wrap: anywhere;
+    /* break-word, not anywhere: words wrap whole and only a word too long for the row is split.
+       `anywhere` also lowers the min-content width, so in narrow columns (the Weekly Planner's days)
+       titles split mid-word ("photogr-apher") even where the word would fit on the next line. */
+    overflow-wrap: break-word;
 }
 
 .lt-list-item-meta {
@@ -224,6 +227,36 @@ ol.lt-list {
     gap: 8px;
 
     min-height: 20px;
+}
+
+/* A badge next to the title ("Card validation  Sub-task") sits on the 20px title line. */
+.lt-list-item-title .lt-badge {
+    margin-left: 6px;
+    vertical-align: top;
+}
+
+/* Phones: a trailing control (a select, a text or date field, a button) moves under the text, lined up with it, so the
+   title keeps the row's width instead of wrapping word by word. Badges and numbers stay on the right. */
+@media (max-width: 575px) {
+    .lt-list-item:has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) {
+        flex-wrap: wrap;
+    }
+
+    .lt-list-item:has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-main {
+        flex-basis: 0;
+    }
+
+    .lt-list-item:has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-trail {
+        flex-basis: 100%;
+    }
+
+    .lt-list-item:has(> .lt-list-item-lead):has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-trail {
+        padding-left: 30px;
+    }
+
+    .lt-list-item-trail :is(select, input:not([type=hidden])) {
+        width: 100%;
+    }
 }
 
 /* elements.avatar — round profile picture; .lt-avatar-stack overlaps a row of them.
@@ -549,6 +582,52 @@ dl.lt-details--inline {
     min-height: 40px;
 }
 
+/* size="sm": a group inside a narrow panel or sidebar, not a page section. Base size, semibold,
+   tighter rows; the chevron, count and actions stay as they are. Only this accordion's own
+   summary and body (`> :where(details) >`, same specificity as the card rules): an accordion
+   nested in its body keeps its own size. */
+.lt-accordion--sm > :where(details) > .lt-accordion-summary {
+    min-height: 28px;
+    /* Top and bottom only: the sides stay the base summary's, so the room kept for an actions
+       slot (.lt-accordion-summary--actions padding-right) isn't reset. */
+    padding-top: 2px;
+    padding-bottom: 2px;
+    font-size: var(--base-font-size);
+    font-weight: 600;
+}
+
+.lt-accordion--sm > :where(details) > .lt-accordion-summary--actions {
+    /* The measured height is the whole row; min-height excludes the 2px + 2px padding. */
+    min-height: calc(var(--lt-accordion-actions-h, 32px) - 4px);
+}
+
+/* The actions box sets the measured row height (core/snippets.js): 32px here, not the base 40px. */
+.lt-accordion--sm > .lt-accordion-actions {
+    min-height: 32px;
+}
+
+.lt-accordion--sm > :where(details) > .lt-accordion-body {
+    padding: 4px 0 8px;
+}
+
+/* card + size="sm": the card's 16px sides with compact rows. */
+.lt-accordion--card.lt-accordion--sm > :where(details) > .lt-accordion-summary {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.lt-accordion--card.lt-accordion--sm > :where(details) > .lt-accordion-summary--actions {
+    min-height: calc(var(--lt-accordion-actions-h, 36px) - 8px);
+}
+
+.lt-accordion--card.lt-accordion--sm > .lt-accordion-actions {
+    min-height: 36px;
+}
+
+.lt-accordion--card.lt-accordion--sm > :where(details) > .lt-accordion-body {
+    padding: 0 16px 8px;
+}
+
 .lt-accordion--on-page .lt-accordion-summary {
     color: var(--lt-accordion-title-color, var(--main-titles-color));
 }
@@ -598,4 +677,85 @@ dl.lt-details--inline {
     .lt-accordion-summary--actions {
         padding-right: 0 !important;
     }
+}
+
+/* actions.add-toggle + actions.add-panel (core/addToggle.js) — the "add one here" control of a
+   list or board column, and the form it opens at the top of the list. A closed panel takes no
+   room, so a list starts right under its header. */
+[data-lt-add-panel][hidden],
+[data-lt-add-toggle][hidden] {
+    /* Beats display rules on the toggle's own classes (.quickAddLink is display: block). */
+    display: none;
+}
+
+.lt-add-panel {
+    animation: lt-add-panel-in 0.2s ease;
+    /* The same gap as between cards, so an open form sits apart from the first item. */
+    margin-bottom: 10px;
+}
+
+@keyframes lt-add-panel-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-add-panel {
+        animation: none;
+    }
+}
+
+/* reveal="hover": shown while you point at its [data-lt-add-scope] area (a column, a day; areas
+   sharing a value count as one, marked .lt-add-scope--hover by core/addToggle.js), while it has
+   focus or its panel is open. Always shown on touch screens. */
+@media (hover: hover) {
+    .lt-add-toggle--reveal {
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+
+    [data-lt-add-scope]:hover .lt-add-toggle--reveal,
+    .lt-add-scope--hover .lt-add-toggle--reveal,
+    .lt-add-toggle--reveal:focus-visible,
+    .lt-add-toggle--reveal[aria-expanded="true"] {
+        opacity: 1;
+    }
+}
+
+/* The icon "+" is as quiet as the ⋮ beside it: no button chrome, a faint tint when you point at
+   it, accent while its panel is open. */
+body .btn.lt-add-toggle--icon,
+body .btn.lt-add-toggle--icon:hover,
+body .btn.lt-add-toggle--icon:focus {
+    text-decoration: none;
+}
+
+body .btn.lt-add-toggle--icon {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--primary-font-color);
+}
+
+body .btn.lt-add-toggle--icon:hover,
+body .btn.lt-add-toggle--icon:focus-visible,
+body .btn.lt-add-toggle--icon[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
+    color: var(--accent1);
+}
+
+/* In a board column's title bar, floated right with the column's ⋮ (which comes first, so it
+   stays rightmost), centred on the title's line: the 24px button overhangs the 17px line by the
+   same amount above and below, without making the bar taller. */
+.board-column-header .lt-add-toggle {
+    float: right;
+    margin-top: -4px;
+    margin-bottom: -4px;
+}
+
+/* Grouped To-Do kanban: the "+" of a swimlane's column, at its top right. */
+.quickaddToggleRow {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
 }
