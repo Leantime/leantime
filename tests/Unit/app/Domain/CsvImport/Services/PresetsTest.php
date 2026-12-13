@@ -147,6 +147,20 @@ class PresetsTest extends TestCase
         $this->assertSame(['28800', '5400', '2'], [$rows[0]['Original Estimate'], $rows[0]['Remaining Estimate'], $rows[0]['Remaining Estimate (2)']], 'only the columns matched to an hours field are converted');
     }
 
+    public function test_estimates_are_read_as_hours_in_rows_that_carry_skipped_values(): void
+    {
+        $presets = new Presets;
+        $jira = $presets->recognise(array_merge(self::JIRA, ['Original Estimate']));
+        $hours = [['sourceField' => 'Original Estimate', 'leantimeField' => 'planHours']];
+        // After "Skip for now", a row carries the skipped values as a list (Connector::SKIPPED_FROM).
+        $row = ['Original Estimate' => '7200', 'Assignee' => '', \Leantime\Domain\Connector\Services\Connector::SKIPPED_FROM => ['Assignee' => 'Sam Rivera']];
+
+        $rows = $presets->inHours($jira, [$row], $hours);
+
+        $this->assertSame('2', $rows[0]['Original Estimate']);
+        $this->assertSame(['Assignee' => 'Sam Rivera'], $rows[0][\Leantime\Domain\Connector\Services\Connector::SKIPPED_FROM], 'left as it is');
+    }
+
     public function test_the_key_column_is_found_in_a_jira_file(): void
     {
         $presets = new Presets;

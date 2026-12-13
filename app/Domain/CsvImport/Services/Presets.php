@@ -224,9 +224,12 @@ class Presets
         }
 
         foreach ($rows as &$row) {
-            foreach ($row as $heading => $value) {
-                $cell = trim((string) $value);
-                if ($cell === '' || ! is_numeric($cell) || ! isset($toHours[(string) $heading])) {
+            // Only the estimate columns: a row also carries values the check step sets, such as the
+            // list of values skipped for now, which aren't text.
+            foreach (array_keys($toHours) as $heading) {
+                $value = $row[$heading] ?? null;
+                $cell = is_scalar($value) ? trim((string) $value) : '';
+                if ($cell === '' || ! is_numeric($cell)) {
                     continue;
                 }
                 $row[$heading] = rtrim(rtrim(number_format((float) $cell / 3600, 2, '.', ''), '0'), '.');
