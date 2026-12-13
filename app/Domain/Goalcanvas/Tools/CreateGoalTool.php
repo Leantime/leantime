@@ -88,6 +88,11 @@ class CreateGoalTool extends Tool
     {
         $arguments = $request->all();
 
+        $missing = self::missingText($arguments);
+        if ($missing !== null) {
+            return Response::error($missing);
+        }
+
         $values = [
             'title' => $arguments['title'],
             'description' => $arguments['description'],
@@ -140,5 +145,32 @@ class CreateGoalTool extends Tool
         }
 
         return Response::error('Failed to create goal. Please check the provided information.');
+    }
+
+    /**
+     * The refusal for a missing or empty title or description, or null when both are given.
+     * Both are required: the title is the goal and the description is what it tracks.
+     *
+     * @param  array<string, mixed>  $arguments  The tool arguments.
+     */
+    private static function missingText(array $arguments): ?string
+    {
+        if (! self::hasText($arguments['title'] ?? null)) {
+            return 'Give title: the goal as an outcome, e.g. "Increase early-detection screenings".';
+        }
+
+        if (! self::hasText($arguments['description'] ?? null)) {
+            return 'Give description: what you\'re tracking, e.g. "Screenings at clinic walk-ins".';
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a value is a string with something other than whitespace in it.
+     */
+    private static function hasText(mixed $value): bool
+    {
+        return is_string($value) && trim($value) !== '';
     }
 }
