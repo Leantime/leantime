@@ -36,6 +36,10 @@ class SummaryEmailBlocks
 
     private const GREEN = '#0a7d5f';
 
+    public const BADGE_TODAY = 'today';
+
+    public const BADGE_TOMORROW = 'tomorrow';
+
     /** The priority word's color on the panel grey, by priority (1 Critical … 5 Lowest). */
     private const PRIORITY_TEXT = [1 => '#821219', 2 => '#a50e0e', 3 => '#8a5300', 4 => '#2e6b0c', 5 => '#5f6368'];
 
@@ -99,12 +103,26 @@ class SummaryEmailBlocks
         $this->text[] = '';
     }
 
-    public function openPanel(string $heading): void
+    /**
+     * A panel with a heading. Today and Tomorrow get a day badge instead (filled for today,
+     * outlined for tomorrow, as in the This week day column), with $aside ("Monday") next to it,
+     * so the two panels never look alike.
+     *
+     * @param  self::BADGE_*|null  $badge
+     */
+    public function openPanel(string $heading, ?string $badge = null, ?string $aside = null): void
     {
         $this->closePanel();
-        $this->html .= $this->panelStart(null)
-            .'<p style="margin: 0 0 4px; font-size: 17px; font-weight: bold; line-height: 1.4; color: '.self::TEXT.';">'.$this->escape($heading).'</p>';
-        $this->text[] = $heading;
+        $this->html .= $this->panelStart(null);
+        if ($badge !== null) {
+            $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-bottom: 4px;"><tr>'
+                .$this->badgeCell($heading, $badge === self::BADGE_TODAY, 14)
+                .($aside !== null ? '<td style="padding-left: 10px; font-size: 14px; line-height: 1.4; color: '.self::META.';">'.$this->escape($aside).'</td>' : '')
+                .'</tr></table>';
+        } else {
+            $this->html .= '<p style="margin: 0 0 4px; font-size: 17px; font-weight: bold; line-height: 1.4; color: '.self::TEXT.';">'.$this->escape($heading).'</p>';
+        }
+        $this->text[] = $heading.($aside !== null ? ' · '.$aside : '');
         $this->inPanel = true;
         $this->rowsInPanel = 0;
     }
@@ -139,8 +157,9 @@ class SummaryEmailBlocks
 
         $dayCell = '';
         if ($day !== null) {
+            // Tomorrow's badge is outlined, as on the Tomorrow panel; today's rows sit above.
             $dayHtml = $dayIsPill
-                ? '<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: '.self::BLUE.'; color: #ffffff; font-size: 12px; font-weight: bold; line-height: 1.5;">'.$this->escape($day).'</span>'
+                ? '<span style="display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid '.self::BLUE.'; color: '.self::BLUE.'; font-size: 12px; font-weight: bold; line-height: 1.5;">'.$this->escape($day).'</span>'
                 : $this->escape($day);
             $dayCell = '<td width="84" valign="top" style="width: 84px; padding: 9px 6px 9px 0; font-size: 14px; font-weight: bold; line-height: 1.5; color: '.self::BLUE.';">'.$dayHtml.'</td>';
         }
@@ -229,6 +248,16 @@ class SummaryEmailBlocks
 
         return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.self::PANEL.'" style="width: 100%; border-collapse: separate; background-color: '.self::PANEL.'; border: 1px solid '.self::OUTLINE.'; border-radius: 8px; margin-bottom: 16px;'.$edge.'">'
             .'<tr><td style="padding: 14px 16px;">';
+    }
+
+    /** A day badge as a table cell: filled blue for today, outlined for tomorrow. */
+    private function badgeCell(string $label, bool $filled, int $size): string
+    {
+        $style = $filled
+            ? 'background-color: '.self::BLUE.'; color: #ffffff; border: 1px solid '.self::BLUE.';'
+            : 'background-color: '.self::PANEL.'; color: '.self::BLUE.'; border: 1px solid '.self::BLUE.';';
+
+        return '<td'.($filled ? ' bgcolor="'.self::BLUE.'"' : '').' style="'.$style.' border-radius: 999px; padding: 2px 12px; font-size: '.$size.'px; font-weight: bold; line-height: 1.5;">'.$this->escape($label).'</td>';
     }
 
     private function panelEnd(): string

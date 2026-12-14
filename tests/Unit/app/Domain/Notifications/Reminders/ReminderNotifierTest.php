@@ -134,7 +134,8 @@ class ReminderNotifierTest extends TestCase
         $this->assertSame(['sam@example.test'], $this->emails[0]['to']);
         $this->assertSame('Coming up: 2 due today, 1 due tomorrow, 3 coming up', $this->emails[0]['subject']);
         $this->assertStringContainsString('Call &lt;Ada&gt;', $this->emails[0]['html'], 'titles are escaped');
-        $this->assertStringContainsString('Due tomorrow · Website', $this->emails[0]['html']);
+        $this->assertStringContainsString('>Tomorrow</td><td style="padding-left: 10px; font-size: 14px; line-height: 1.4; color: #5f6368;">Monday</td>', $this->emails[0]['html'], 'the Tomorrow badge names the day');
+        $this->assertStringNotContainsString('Due tomorrow', $this->emails[0]['html'], 'under the Tomorrow heading the row shows only its project');
         $this->assertStringContainsString('Ends in 7 days', $this->emails[0]['html']);
         $this->assertStringContainsString('And 2 more', $this->emails[0]['html']);
         $this->assertStringContainsString('3 still open from earlier', $this->emails[0]['html']);
@@ -185,7 +186,10 @@ class ReminderNotifierTest extends TestCase
         $text = $email['text'];
         $this->assertStringStartsWith("Morning summary\nHi Sam <B>,\n\nHere is what's coming up for you.", $text);
         $this->assertStringContainsString("First up today: Send the invoice (Due today · Website): https://pm.example.test/x/1\nOpen my day: https://pm.example.test/dashboard/home", $text);
-        $this->assertStringContainsString("Today\nRoutine tasks today: 1", $text);
+        $this->assertStringContainsString("Today · Sunday\nRoutine tasks today: 1", $text);
+        $this->assertStringContainsString("Tomorrow · Monday\n- Call <Ada> (Website): https://pm.example.test/x/2", $text);
+        $this->assertMatchesRegularExpression('#<td bgcolor="\#006d9f"[^>]*>Today</td>#', $html, 'Today: a filled badge');
+        $this->assertMatchesRegularExpression('#<td style="background-color: \#f1f3f4; color: \#006d9f; border: 1px solid \#006d9f;[^>]*>Tomorrow</td>#', $html, 'Tomorrow: an outlined one');
         $this->assertStringContainsString("Coming up this week\n- Beta (Ends in 7 days · Website): https://pm.example.test/x/3", $text);
         $this->assertStringContainsString('3 still open from earlier', $text);
         $this->assertStringContainsString("See what's coming up: https://pm.example.test/dashboard/home#/notifications/comingUp", $text);

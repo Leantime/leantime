@@ -369,9 +369,9 @@ class ReminderNotifier
 
         $rest = array_values(array_filter($items, fn (array $item) => ! isset($shown[$this->itemKey($item)])));
         if ($rest !== [] || $today['routine']['count'] > 0) {
-            $blocks->openPanel($this->language->__('reminders.email_today'));
+            $blocks->openPanel($this->language->__('reminders.email_today'), SummaryEmailBlocks::BADGE_TODAY, $this->weekdayOf($today['date'], 0));
             foreach ($rest as $item) {
-                $blocks->row($item, $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil'])), $this->itemContext($item));
+                $blocks->row($item, $this->dayGroupDetail($item), $this->itemContext($item));
                 $shown[$this->itemKey($item)] = true;
             }
             if ($today['routine']['count'] > 0) {
@@ -420,6 +420,25 @@ class ReminderNotifier
             'project' => $this->language->__('reminders.email_project_ends'),
             default => $item['projectName'],
         };
+    }
+
+    /**
+     * A row's detail under the Today or Tomorrow heading: a to-do's project (the heading says
+     * when it's due); for a milestone or project, what ends ("Ends today · Website").
+     */
+    private function dayGroupDetail(array $item): string
+    {
+        return $item['kind'] === 'task' ? $item['projectName'] : $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil']));
+    }
+
+    /** "Monday": the weekday $offset days after $date ('Y-m-d'), or null without a date. */
+    private function weekdayOf(?string $date, int $offset): ?string
+    {
+        if ($date === null || $date === '') {
+            return null;
+        }
+
+        return $this->dayName((int) CarbonImmutable::parse($date)->addDays($offset)->dayOfWeekIso, false);
     }
 
     /** Where "Open my day" leads: the web home, with the person's to-dos. */
@@ -616,9 +635,16 @@ class ReminderNotifier
                 continue;
             }
 
-            $blocks->openPanel($group['heading']);
+            $badge = match ($key) {
+                'today' => SummaryEmailBlocks::BADGE_TODAY,
+                'tomorrow' => SummaryEmailBlocks::BADGE_TOMORROW,
+                default => null,
+            };
+            $blocks->openPanel($group['heading'], $badge, $badge !== null ? $this->weekdayOf($summary['date'], $key === 'today' ? 0 : 1) : null);
             foreach ($group['items'] as $item) {
-                $blocks->row($item, $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil'])), $this->itemContext($item));
+                // Under Today and Tomorrow the heading already says when a to-do is due.
+                $detail = $badge !== null ? $this->dayGroupDetail($item) : $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil']));
+                $blocks->row($item, $detail, $this->itemContext($item));
             }
             if ($routine !== null) {
                 $blocks->note($routine);
