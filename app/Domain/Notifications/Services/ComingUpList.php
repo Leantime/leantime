@@ -62,12 +62,13 @@ class ComingUpList
 
     /**
      * The "Your week" panel's content, from {@see WeeklySummaryBuilder::buildWeek()} with limit 0:
-     * This week (rows, then the routine, planned-day and "still open" lines), Last week (the
-     * count and the named to-dos), then plugin sections (their lines and link).
+     * This week grouped by day (each day's rows and its planned count; then the routine and
+     * "still open" lines), Last week (the count and the named to-dos), then plugin sections
+     * (their lines and link).
      *
      * @param  array<string, mixed>  $week
      * @return array{
-     *     sections: array<int, array{key: string, label: string, items: array<int, array<string, mixed>>, notes: array<int, string>, link: array{url: string, label: string}|null}>,
+     *     sections: array<int, array{key: string, label: string, items: array<int, array<string, mixed>>, days: array<int, array{key: string, label: string, items: array<int, array<string, mixed>>, planned: string|null}>, notes: array<int, string>, link: array{url: string, label: string}|null}>,
      *     isEmpty: bool
      * }
      */
@@ -76,19 +77,18 @@ class ComingUpList
         $sections = [];
         $ahead = $week['ahead'];
 
+        // Grouped by day (Today, Tomorrow, the weekday, then Later), with each day's planned
+        // count under it, so nothing repeats "Due Wednesday" row after row.
+        $days = $this->weekDays($ahead, $timezone);
         $notes = [];
         if ($ahead['routine']['count'] > 0) {
             $notes[] = sprintf($this->language->__('reminders.weekly_routine'), $ahead['routine']['count']);
         }
-        foreach ($ahead['planned'] as $day) {
-            $notes[] = WeeklyLines::planned($this->language, $day);
-        }
         if ($ahead['overdueCount'] > 0) {
             $notes[] = sprintf($this->language->__('reminders.still_open'), $ahead['overdueCount']);
         }
-        $aheadRows = array_map(fn (array $item) => $this->row($item, $timezone), $ahead['items']);
-        if ($aheadRows !== [] || $notes !== []) {
-            $sections[] = ['key' => 'ahead', 'label' => $this->language->__('reminders.weekly_email_this_week'), 'items' => $aheadRows, 'notes' => $notes, 'link' => null];
+        if ($days !== [] || $notes !== []) {
+            $sections[] = ['key' => 'ahead', 'label' => $this->language->__('reminders.weekly_email_this_week'), 'items' => [], 'days' => $days, 'notes' => $notes, 'link' => null];
         }
 
         if (($week['lookBack'] ?? null) !== null) {
@@ -110,6 +110,7 @@ class ComingUpList
                 'key' => 'lookBack',
                 'label' => $this->language->__('reminders.weekly_email_last_week'),
                 'items' => $rows,
+                'days' => [],
                 'notes' => [WeeklyLines::finished($this->language, $week['lookBack']['count'])],
                 'link' => null,
             ];
@@ -123,12 +124,87 @@ class ComingUpList
                 'key' => str_replace(['plugin:', '.'], ['plugin-', '-'], (string) $section['kind']),
                 'label' => $section['title'],
                 'items' => [],
+                'days' => [],
                 'notes' => $section['lines'],
                 'link' => $section['url'] !== null ? ['url' => $section['url'], 'label' => $section['title']] : null,
             ];
         }
 
         return ['sections' => $sections, 'isEmpty' => $sections === []];
+    }
+
+    /**
+     * This week's rows and planned days, one group per day in date order: "Today" (and anything
+     * already due), "Tomorrow", the weekday, then "Later" for anything a week or more away.
+     *
+     * @param  array<string, mixed>  $ahead
+     * @return array<int, array{key: string, label: string, items: array<int, array<string, mixed>>, planned: string|null}>
+     */
+    private function weekDays(array $ahead, string $timezone): array
+    {
+        $today = CarbonImmutable::now($timezone)->startOfDay();
+        $groups = [];
+        $group = function (int $offset) use (&$groups, $today): string {
+            $offset = max(0, $offset);
+            $key = $offset >= 7 ? 'later' : $today->addDays($offset)->toDateString();
+            $groups[$key] ??= ['key' => $key, 'offset' => min($offset, 7), 'items' => [], 'planned' => null];
+
+            return $key;
+        };
+
+        foreach ($ahead['items'] as $item) {
+            $groups[$group((int) $item['daysUntil'])]['items'][] = $this->dayRow($item);
+        }
+        foreach ($ahead['planned'] as $day) {
+            $offset = (int) $today->diffInDays(CarbonImmutable::parse($day['date'], $timezone)->startOfDay(), false);
+            $line = sprintf($this->language->__('reminders.weekly_panel_planned_count'), $day['count']);
+            $groups[$group($offset)]['planned'] = $day['timeBoxed'] > 0
+                ? $line.' ('.sprintf($this->language->__('reminders.weekly_planned_time'), $day['timeBoxed']).')'
+                : $line;
+        }
+
+        uasort($groups, fn (array $a, array $b) => [$a['offset'], $a['key']] <=> [$b['offset'], $b['key']]);
+
+        return array_values(array_map(fn (array $g) => [
+            'key' => $g['key'],
+            'label' => match (true) {
+                $g['key'] === 'later' => $this->language->__('reminders.panel_later'),
+                $g['offset'] === 0 => $this->language->__('reminders.panel_today'),
+                $g['offset'] === 1 => $this->language->__('reminders.panel_tomorrow'),
+                default => WeeklyLines::dayName($this->language, CarbonImmutable::parse($g['key'], $timezone)->dayOfWeekIso, false),
+            },
+            'items' => $g['items'],
+            'planned' => $g['planned'],
+        ], $groups));
+    }
+
+    /**
+     * A row under its day: the day is the group's heading, so the line under the title is only
+     * what it is (a milestone or project ending) and its project, or "You asked to be reminded".
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function dayRow(array $item): array
+    {
+        $parts = [];
+        if ($item['kind'] !== 'task') {
+            $parts[] = $this->language->__('reminders.weekly_panel_ends_'.$item['kind']);
+        }
+        if (($item['isYours'] ?? true) === false) {
+            $parts[] = $this->language->__('reminders.panel_asked');
+        } elseif ($item['kind'] !== 'project' && $item['projectName'] !== '') {
+            $parts[] = $item['projectName'];
+        }
+
+        return [
+            'kind' => $item['kind'],
+            'id' => $item['id'],
+            'title' => $item['title'],
+            'href' => self::inPageLink((string) $item['url']),
+            'why' => implode(' · ', $parts),
+            'isYours' => $item['isYours'] ?? true,
+        ];
     }
 
     /**
