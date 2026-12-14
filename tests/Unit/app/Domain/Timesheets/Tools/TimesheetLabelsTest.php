@@ -4,7 +4,6 @@ namespace Unit\app\Domain\Timesheets\Tools;
 
 use Carbon\CarbonImmutable;
 use Laravel\Mcp\Request;
-use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 use Leantime\Core\Support\CarbonMacros;
@@ -30,10 +29,9 @@ class TimesheetLabelsTest extends TestCase
             'getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable'],
         ]);
         $projects = $this->make(Projects::class, ['getProject' => fn () => ['name' => 'Project']]);
-        $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn () => true]);
         $dates = ['dateFrom' => '2026-11-01', 'dateTo' => '2026-11-30'];
 
-        $project = (new GetProjectTimesheetsTool($timesheets, $projects, $permissions))->handle(new Request($dates + ['projectId' => 1]));
+        $project = (new GetProjectTimesheetsTool($timesheets, $projects))->handle(new Request($dates + ['projectId' => 1]));
         $summary = (new GetTimesheetSummaryTool($timesheets))->handle(new Request($dates + ['groupBy' => 'kind']));
 
         foreach ([$project, $summary] as $response) {
