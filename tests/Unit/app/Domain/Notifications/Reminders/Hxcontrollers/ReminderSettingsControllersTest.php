@@ -10,6 +10,7 @@ use Leantime\Core\UI\Template;
 use Leantime\Domain\Notifications\Hxcontrollers\SummarySettings;
 use Leantime\Domain\Notifications\Hxcontrollers\WorkspaceReminders;
 use Leantime\Domain\Notifications\Services\Reminders;
+use Leantime\Domain\Notifications\Services\ReminderSettings;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
@@ -93,7 +94,11 @@ class ReminderSettingsControllersTest extends TestCase
             $reflection = new \ReflectionProperty($class, $property);
             $reflection->setValue($controller, $value);
         }
-        $controller->init($this->reminders());
+        if ($class === SummarySettings::class) {
+            $controller->init($this->reminders(), $this->make(ReminderSettings::class, ['timeFormat' => fn (int $userId) => 'h:i A']));
+        } else {
+            $controller->init($this->reminders());
+        }
 
         return $controller;
     }
@@ -108,9 +113,11 @@ class ReminderSettingsControllersTest extends TestCase
 
     public function test_saving_your_summary_settings_passes_the_form_values(): void
     {
-        $fragment = $this->controller(SummarySettings::class, 'POST', ['summary' => '0', 'summaryTime' => '07:30', 'taskPreset' => 'less'])->save();
+        $fragment = $this->controller(SummarySettings::class, 'POST', ['summary' => '0', 'summaryTime' => '07:30', 'taskPreset' => 'less', 'section' => 'reminders'])->save();
 
-        $this->assertSame('form', $fragment);
+        $this->assertSame('saved', $fragment, 'only the status lines come back, so the fields keep focus');
+        $this->assertSame('reminders', $this->assigned['section'], 'the section that changed gets the status line');
+        $this->assertSame('8:00 AM', $this->assigned['morningTime'], 'for the weekly "with your morning summary" note');
         $this->assertSame([['saveSettings', false, '07:30', 'less']], $this->changes);
         $this->assertSame('reminders.settings_saved', $this->assigned['savedMessage']);
         $this->assertSame('America/New_York', $this->assigned['settings']['timezone'], 'the form shows the timezone');
@@ -181,24 +188,57 @@ class ReminderSettingsControllersTest extends TestCase
         $this->assertFalse($this->assigned['showSchedulerWarning']);
     }
 
-    public function test_the_time_field_takes_any_minute(): void
+    /** @param  array<string, mixed>  $extra */
+    private function renderSettings(string $fragment, array $extra = []): string
     {
         $plugins = $this->createMock(\Leantime\Core\Plugins\Plugins::class);
         $plugins->method('getEnabledPluginPaths')->willReturn([]);
         app()->instance(\Leantime\Core\Plugins\Plugins::class, $plugins);
 
-        $html = view('notifications::partials.summarySettings', [
+        return view('notifications::partials.summarySettings', $extra + [
             'settings' => ['summary' => true, 'summaryTime' => '08:02', 'taskPreset' => 'default', 'timezone' => 'UTC',
                 'weekly' => true, 'weeklyDay' => 5, 'weeklyTime' => '16:47', 'weeklyLookBack' => false, 'workspaceEnabled' => true],
             'presets' => ['default', 'more', 'less', 'off'],
             'weekDays' => [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'],
             'showSchedulerWarning' => false,
-        ])->fragment('form');
+            'morningTime' => '8:02 AM',
+        ])->fragment($fragment);
+    }
+
+    public function test_the_time_field_takes_any_minute(): void
+    {
+        $html = $this->renderSettings('form');
 
         $this->assertMatchesRegularExpression('/<input type="time"[^>]*value="08:02"[^>]*step="60"/', $html, 'the server takes any HH:MM, so the field does too');
         $this->assertMatchesRegularExpression('/<input type="time" name="weeklyTime"[^>]*value="16:47"[^>]*step="60"/', $html);
         $this->assertMatchesRegularExpression('/<option value="5"\s+selected[^>]*>Friday<\/option>/', $html, 'the weekly day is selected');
         $this->assertMatchesRegularExpression('/<input type="hidden" name="weeklyLookBack" value="0"/', $html, 'unticking the look-back still sends a value');
+    }
+
+    public function test_each_section_saves_on_change_without_a_save_button(): void
+    {
+        $html = $this->renderSettings('form');
+
+        $this->assertSame(3, preg_match_all('/hx-trigger="change" hx-swap="none"/', $html), 'morning, weekly and to-do reminders each save on change, without replacing the fields');
+        foreach (['morning', 'weekly', 'reminders'] as $section) {
+            $this->assertStringContainsString('hx-vals=\'{"section": "'.$section.'"}\'', $html);
+        }
+        $this->assertStringNotContainsString('type="submit"', $html, 'no second Save under the notifications form');
+        $this->assertSame(3, preg_match_all('/class="lt-summary-status"[^>]*role="status"/', $html), 'a status line per section');
+        $this->assertMatchesRegularExpression('/id="reminderWeeklyWithMorning">[^<]*8:02 AM/', $html, 'the note names the morning time the week comes with');
+    }
+
+    public function test_the_saved_reply_fills_only_the_changed_section_s_status(): void
+    {
+        $html = $this->renderSettings('saved', ['section' => 'weekly', 'savedMessage' => 'Saved.']);
+
+        $this->assertMatchesRegularExpression('/<p id="reminderStatusWeekly" hx-swap-oob="innerHTML">\s*Saved\.\s*<\/p>/', $html);
+        $this->assertMatchesRegularExpression('/<p id="reminderStatusMorning" hx-swap-oob="innerHTML">\s*<\/p>/', $html, 'the other sections are cleared');
+        $this->assertMatchesRegularExpression('/<p id="reminderWeeklyWithMorning" hx-swap-oob="innerHTML">/', $html);
+        $this->assertStringNotContainsString('<input', $html, 'no fields come back');
+
+        $error = $this->renderSettings('saved', ['section' => 'morning', 'errorMessage' => 'Not saved.']);
+        $this->assertMatchesRegularExpression('/<p id="reminderStatusMorning" hx-swap-oob="innerHTML"><span class="lt-summary-status-error">Not saved\.<\/span>/', $error);
     }
 
     public function test_viewers_get_the_open_to_do_s_menu_for_their_reminders_and_nothing_more(): void

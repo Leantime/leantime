@@ -126,13 +126,16 @@ class ThisWeekPanelTest extends TestCase
 
     public function test_the_panel_asks_for_the_whole_week_and_names_the_day_and_time(): void
     {
-        $assigned = $this->openPanel(['weeklyDay' => 5, 'weeklyTime' => '16:30']);
+        $assigned = $this->openPanel(['weeklyDay' => 5, 'weeklyTime' => '16:30', 'summary' => false]);
 
         $this->assertSame('notifications.thisWeek', $assigned['__response']->getContent());
         $this->assertSame([false, 0], $assigned['__args'], 'everything, without today folded in');
         $this->assertTrue($assigned['weeklyOn']);
         $this->assertSame('Friday', $assigned['weeklyDay']);
-        $this->assertSame('04:30 PM', $assigned['weeklyTime']);
+        $this->assertSame('4:30 PM', $assigned['weeklyTime'], 'its own time while the morning summary is off');
+
+        $withMorning = $this->openPanel(['weeklyDay' => 5, 'weeklyTime' => '16:30']);
+        $this->assertSame('8:00 AM', $withMorning['weeklyTime'], 'the morning summary\'s time while that is on');
 
         $this->assertFalse($this->openPanel(['weekly' => false])['weeklyOn']);
         $this->assertFalse($this->openPanel(['workspaceEnabled' => false])['weeklyOn']);

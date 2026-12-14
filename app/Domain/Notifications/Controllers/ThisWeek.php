@@ -36,7 +36,7 @@ class ThisWeek extends Controller
         $this->tpl->assign('panel', $this->list->presentWeek($this->reminders->getWeeklySummary(false, 0), $settings['timezone']));
         $this->tpl->assign('weeklyOn', $settings['weekly'] && $settings['workspaceEnabled']);
         $this->tpl->assign('weeklyDay', WeeklyLines::dayName($this->language, $settings['weeklyDay'], false));
-        $this->tpl->assign('weeklyTime', ReminderSettings::formatTime($settings['weeklyTime'], $this->settings->timeFormat((int) session('userdata.id'))));
+        $this->tpl->assign('weeklyTime', ReminderSettings::formatTime(ReminderSettings::weeklySendTime($settings), $this->settings->timeFormat((int) session('userdata.id'))));
 
         return $this->tpl->displayPartial('notifications.thisWeek');
     }

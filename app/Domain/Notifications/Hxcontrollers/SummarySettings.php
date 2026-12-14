@@ -9,9 +9,13 @@ use Leantime\Domain\Notifications\Services\ReminderSettings;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * "Morning summary" and "Weekly summary" in the Notifications tab of your own settings: each on
- * or off with its time (in your timezone), the weekly day and look-back, and how often to-dos
- * remind you by default. Saves for the signed-in person only.
+ * "Morning summary", "Weekly summary" and "To-do reminders" in the Notifications tab of your own
+ * settings: each summary on or off with its time (in your timezone), the weekly day and look-back,
+ * and how often to-dos remind you by default. Saves for the signed-in person only.
+ *
+ * Each section saves on change and gets back fragment "saved": its own "Saved." (or what went
+ * wrong) and the weekly "with your morning summary" note, swapped out of band so the fields the
+ * person is in are never replaced.
  * People who can see company settings also get the scheduler warning here when reminders
  * aren't going out.
  *
@@ -22,11 +26,17 @@ class SummarySettings extends HtmxController
 {
     protected static string $view = 'notifications::partials.summarySettings';
 
+    /** Sections of the form; the one that changed gets the status line. */
+    private const SECTIONS = ['morning', 'weekly', 'reminders'];
+
     private ReminderService $reminders;
 
-    public function init(ReminderService $reminders): void
+    private ReminderSettings $settings;
+
+    public function init(ReminderService $reminders, ReminderSettings $settings): void
     {
         $this->reminders = $reminders;
+        $this->settings = $settings;
     }
 
     public function get(): void
@@ -41,6 +51,8 @@ class SummarySettings extends HtmxController
         }
 
         $request = $this->incomingRequest->request;
+        $section = (string) $request->get('section', '');
+        $this->tpl->assign('section', in_array($section, self::SECTIONS, true) ? $section : 'morning');
 
         try {
             // This form always sends the weekly fields. A post without them (a settings page still
@@ -63,12 +75,14 @@ class SummarySettings extends HtmxController
 
         $this->assignVariables();
 
-        return 'form';
+        return 'saved';
     }
 
     private function assignVariables(): void
     {
-        $this->tpl->assign('settings', $this->reminders->getSettings());
+        $settings = $this->reminders->getSettings();
+        $this->tpl->assign('settings', $settings);
+        $this->tpl->assign('morningTime', ReminderSettings::formatTime($settings['summaryTime'], $this->settings->timeFormat((int) session('userdata.id'))));
         $this->tpl->assign('presets', ReminderSettings::PRESETS);
         $dayNames = explode(',', (string) $this->language->__('language.dayNames'));
         $this->tpl->assign('weekDays', array_combine(range(1, 7), array_map(fn (int $day): string => trim($dayNames[$day % 7] ?? (string) $day), range(1, 7))));

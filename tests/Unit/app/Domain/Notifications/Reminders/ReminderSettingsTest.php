@@ -109,4 +109,11 @@ class ReminderSettingsTest extends TestCase
         $this->assertFalse($isManager('20', '20'), 'editor in this project too');
         $this->assertFalse($isManager('10', '50'), 'owner is not a project role');
     }
+
+    public function test_the_weekly_summary_comes_at_the_morning_time_while_that_is_on(): void
+    {
+        $this->assertSame('07:15', ReminderSettings::weeklySendTime(['summary' => true, 'summaryTime' => '07:15', 'weeklyTime' => '17:00']));
+        $this->assertSame('17:00', ReminderSettings::weeklySendTime(['summary' => false, 'summaryTime' => '07:15', 'weeklyTime' => '17:00']));
+        $this->assertSame('17:00', ReminderSettings::weeklySendTime(['weeklyTime' => '17:00']), 'without the morning settings, its own time');
+    }
 }
