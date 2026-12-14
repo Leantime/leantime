@@ -117,10 +117,12 @@ class SummaryEmailBlocks
         // Only Today is filled grey; every other panel is a white outline, so today comes first.
         $this->html .= $this->panelStart($badge === self::BADGE_TODAY);
         if ($badge !== null) {
-            $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-bottom: 4px;"><tr>'
+            // A spacer row, not a margin: Gmail drops margins on tables.
+            $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate;"><tr>'
                 .$this->badgeCell($heading, $badge === self::BADGE_TODAY, 14)
                 .($aside !== null ? '<td style="padding-left: 10px; font-size: 14px; line-height: 1.4; color: '.self::META.';">'.$this->escape($aside).'</td>' : '')
-                .'</tr></table>';
+                .'</tr></table>'
+                .'<div style="height: 12px; line-height: 12px; font-size: 1px;">&nbsp;</div>';
         } else {
             $this->html .= '<p style="margin: 0 0 4px; font-size: 17px; font-weight: bold; line-height: 1.4; color: '.self::TEXT.';">'.$this->escape($heading).'</p>';
         }
