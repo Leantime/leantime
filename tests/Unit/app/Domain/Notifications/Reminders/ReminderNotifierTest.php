@@ -169,7 +169,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertNotFalse($today);
         $this->assertTrue($firstUp < strpos($html, 'Send the invoice') && strpos($html, 'Send the invoice') < $today, 'today\'s first to-do is First up');
         $this->assertSame(1, substr_count($html, 'Send the invoice'), 'and is not listed again under Today');
-        $this->assertStringContainsString('href="https://pm.example.test/dashboard/home">Open my day<', str_replace(' style="display: inline-block; padding: 8px 14px; border-radius: 6px; background: #006d9f; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 14px; line-height: 1.4;"', '', $html));
+        $this->assertMatchesRegularExpression('#<a href="https://pm.example.test/dashboard/home" [^>]*>Open my day</a>#', $html, 'Open my day leads to the web home');
         $this->assertTrue($tomorrow < strpos($html, 'Call &lt;Ada&gt;') && strpos($html, 'Call &lt;Ada&gt;') < $week, 'tomorrow\'s to-do sits under Tomorrow');
         $this->assertTrue($week < strpos($html, 'Beta'), 'the milestone sits under Coming up this week');
         $this->assertTrue($today < strpos($html, 'Routine tasks today: 1') && strpos($html, 'Routine tasks today: 1') < $tomorrow, 'the routine line belongs to Today');

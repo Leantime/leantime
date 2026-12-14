@@ -28,6 +28,12 @@ class SummaryEmailBlocks
 
     private const RULE = '#dadce0';
 
+    /**
+     * The panel outline. Gmail's dark mode turns the white page and the grey panel into the same
+     * dark grey, so the outline is what keeps each block visible there.
+     */
+    private const OUTLINE = '#c4c7c5';
+
     private const GREEN = '#0a7d5f';
 
     /** The priority word's color on the panel grey, by priority (1 Critical … 5 Lowest). */
@@ -78,12 +84,15 @@ class SummaryEmailBlocks
         $button = MailerCore::notificationEmailUrl($buttonUrl, 'reminders');
         $label = $this->language->__('reminders.email_first_up');
 
-        $this->html .= '<div style="background: '.self::PANEL.'; border-radius: 8px; padding: 14px 16px; margin: 0 0 16px;'.$this->edgeStyle($priority).'">'
+        $this->html .= $this->panelStart($priority)
             .'<p style="margin: 0 0 4px; font-size: 13px; font-weight: bold; line-height: 1.4; color: '.self::BLUE.';">'.$this->escape($label).'</p>'
             .'<p style="margin: 0; font-size: 17px; font-weight: bold; line-height: 1.35;"><a href="'.$this->escape($link).'" style="color: '.self::TEXT.'; text-decoration: none;">'.$this->escape($item['title']).'</a></p>'
             .'<p style="margin: 3px 0 0; font-size: 14px; line-height: 1.4; color: '.self::META.';">'.$this->detailHtml($priority, $detail).'</p>'
-            .'<p style="margin: 12px 0 0;"><a href="'.$this->escape($button).'" style="display: inline-block; padding: 8px 14px; border-radius: 6px; background: '.self::BLUE.'; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 14px; line-height: 1.4;">'.$this->escape($buttonLabel).'</a></p>'
-            .'</div>';
+            .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-top: 12px;"><tr>'
+            .'<td bgcolor="'.self::BLUE.'" style="background-color: '.self::BLUE.'; border-radius: 6px;">'
+            .'<a href="'.$this->escape($button).'" style="display: inline-block; padding: 8px 14px; border-radius: 6px; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 14px; line-height: 1.4;">'.$this->escape($buttonLabel).'</a>'
+            .'</td></tr></table>'
+            .$this->panelEnd();
 
         $this->text[] = $label.': '.$item['title'].' ('.$this->detailText($priority, $detail).'): '.$link;
         $this->text[] = $buttonLabel.': '.$button;
@@ -93,7 +102,7 @@ class SummaryEmailBlocks
     public function openPanel(string $heading): void
     {
         $this->closePanel();
-        $this->html .= '<div style="background: '.self::PANEL.'; border-radius: 8px; padding: 14px 16px; margin: 0 0 16px;">'
+        $this->html .= $this->panelStart(null)
             .'<p style="margin: 0 0 4px; font-size: 17px; font-weight: bold; line-height: 1.4; color: '.self::TEXT.';">'.$this->escape($heading).'</p>';
         $this->text[] = $heading;
         $this->inPanel = true;
@@ -105,7 +114,7 @@ class SummaryEmailBlocks
         if (! $this->inPanel) {
             return;
         }
-        $this->html .= '</div>';
+        $this->html .= $this->panelEnd();
         $this->text[] = '';
         $this->inPanel = false;
     }
@@ -176,7 +185,10 @@ class SummaryEmailBlocks
     {
         $this->closePanel();
         $link = MailerCore::notificationEmailUrl($url, 'reminders');
-        $this->html .= '<p style="margin: 20px 0 0;"><a href="'.$this->escape($link).'" style="display: inline-block; padding: 9px 16px; border-radius: 6px; border: 1px solid '.self::BLUE.'; background: #ffffff; color: '.self::BLUE.'; text-decoration: none; font-weight: bold; font-size: 15px; line-height: 1.4;">'.$this->escape($label).'</a></p>';
+        $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-top: 20px;"><tr>'
+            .'<td bgcolor="#ffffff" style="background-color: #ffffff; border: 1px solid '.self::BLUE.'; border-radius: 6px;">'
+            .'<a href="'.$this->escape($link).'" style="display: inline-block; padding: 9px 16px; border-radius: 6px; color: '.self::BLUE.'; text-decoration: none; font-weight: bold; font-size: 15px; line-height: 1.4;">'.$this->escape($label).'</a>'
+            .'</td></tr></table>';
         $this->text[] = '';
         $this->text[] = $label.': '.$link;
     }
@@ -207,9 +219,21 @@ class SummaryEmailBlocks
         return $this->language->__('reminders.priority_'.$priority);
     }
 
-    private function edgeStyle(?int $priority): string
+    /**
+     * A grey, outlined block: a table with bgcolor, which mail apps keep more reliably than a
+     * div's background. With a priority, its left edge takes the priority color.
+     */
+    private function panelStart(?int $priority): string
     {
-        return $priority !== null ? ' border-left: 3px solid '.self::PRIORITY_EDGE[$priority].';' : '';
+        $edge = $priority !== null ? ' border-left: 3px solid '.self::PRIORITY_EDGE[$priority].';' : '';
+
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.self::PANEL.'" style="width: 100%; border-collapse: separate; background-color: '.self::PANEL.'; border: 1px solid '.self::OUTLINE.'; border-radius: 8px; margin-bottom: 16px;'.$edge.'">'
+            .'<tr><td style="padding: 14px 16px;">';
+    }
+
+    private function panelEnd(): string
+    {
+        return '</td></tr></table>';
     }
 
     private function detailHtml(?int $priority, string $detail): string
