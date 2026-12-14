@@ -338,6 +338,7 @@ class WikiServiceTest extends TestCase
             wikiRepo: $this->make(WikiRepository::class, [
                 'getArticleProjectId' => fn () => 9,
                 'getArticle' => fn () => $this->article(42, 'published', 3),
+                'hasSubArticles' => fn () => false,
                 'delArticle' => function ($id) use (&$deletedId): void {
                     $deletedId = $id;
                 },
@@ -603,5 +604,165 @@ class WikiServiceTest extends TestCase
         $this->assertTrue($visibility($this->article(42, 'published', 3)), 'published');
         $this->assertTrue($visibility($templateArticle), 'no status (created from a template)');
         $this->assertFalse($visibility(null), 'unknown id');
+    }
+
+    /**
+     * A doc with sub-docs isn't deleted: they'd be left without a parent, outside the docs tree.
+     */
+    public function test_delete_article_refuses_a_doc_with_sub_docs(): void
+    {
+        $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
+            'getArticleProjectId' => fn () => 9,
+            'getArticle' => fn () => $this->article(42, 'published', 3),
+            'hasSubArticles' => fn () => true,
+            'delArticle' => fn () => $this->fail('a doc with sub-docs must not be deleted'),
+        ]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        try {
+            $service->deleteArticle(42);
+            $this->fail('Expected the delete to be refused');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('id', $e->getErrorData());
+        }
+    }
+
+    /**
+     * editArticle() changes only the given fields, keeps the rest, records the change, and has
+     * updateArticle()'s checks.
+     */
+    public function test_edit_article_changes_only_the_given_fields(): void
+    {
+        session(['userdata.id' => 7]);
+        $existing = $this->docIn(42, canvasId: 3, parent: 0, title: 'Guest list', description: '<p>Ana</p>', tags: 'wedding');
+        $saved = [];
+        $history = [];
+        $service = $this->makeService(
+            wikiRepo: $this->make(WikiRepository::class, [
+                'getArticleProjectId' => fn (int $id) => $id === 42 ? 9 : null,
+                'getArticle' => fn (int $id) => $id === 42 ? $existing : false,
+                'updateArticle' => fn () => $this->fail('the whole row must not be rewritten'),
+                'updateArticleFields' => function (int $id, array $fields) use (&$saved): bool {
+                    $saved[] = $fields;
+
+                    return true;
+                },
+            ]),
+            auditRepo: $this->make(AuditRepository::class, [
+                'storeEvent' => function (string $action, ...$rest) use (&$history) {
+                    $history[] = $action;
+                },
+            ]),
+        );
+        $service->setPermissionService($this->allowingPermissions());
+
+        $this->assertTrue($service->editArticle(42, ['title' => ' Guests ', 'status' => 'draft']));
+        $this->assertSame(['title' => 'Guests', 'status' => 'draft'], $saved[0], 'only the given columns are written');
+        $this->assertSame(['article.title', 'article.status'], $history, 'no false history for empty icon or tags');
+        $this->assertSame('Guest list', $existing->title, 'the loaded article is not changed in place');
+
+        $this->assertFalse($service->editArticle(99, ['title' => 'Nope']), 'unknown id');
+
+        foreach ([['title' => '  '], ['status' => 'archived']] as $bad) {
+            try {
+                $service->editArticle(42, $bad);
+                $this->fail('Expected '.json_encode($bad).' to be refused');
+            } catch (ValidationException $e) {
+                $this->assertNotSame([], $e->getErrorData());
+            }
+        }
+        $this->assertCount(1, $saved);
+
+        $existing->status = 'draft';
+        $existing->author = 3;
+        $this->assertFalse($service->editArticle(42, ['title' => 'Mine now']), 'another user\'s draft');
+    }
+
+    /**
+     * A doc can move to the top level or under another doc in its notebook, never into another
+     * notebook or below itself.
+     */
+    public function test_edit_article_moves_only_within_its_notebook_and_not_below_itself(): void
+    {
+        session(['userdata.id' => 7]);
+        $docs = [
+            42 => $this->docIn(42, canvasId: 3, parent: 0),
+            43 => $this->docIn(43, canvasId: 3, parent: 42),
+            44 => $this->docIn(44, canvasId: 3, parent: 0),
+            50 => $this->docIn(50, canvasId: 8, parent: 0),
+        ];
+        $parents = [];
+        $service = $this->makeService(
+            wikiRepo: $this->make(WikiRepository::class, [
+                'getArticleProjectId' => fn (int $id) => isset($docs[$id]) ? 9 : null,
+                'getArticle' => fn (int $id) => $docs[$id] ?? false,
+                'updateArticleFields' => function (int $id, array $fields) use (&$parents): bool {
+                    $parents[] = $fields['parent'];
+
+                    return true;
+                },
+            ]),
+            auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => null]),
+        );
+        $service->setPermissionService($this->allowingPermissions());
+
+        $this->assertTrue($service->editArticle(42, ['parent' => 44]));
+        $this->assertTrue($service->editArticle(43, ['parent' => 0]));
+        $this->assertSame([44, 0], $parents);
+
+        foreach ([[42, 50, 'another notebook'], [42, 43, 'its own sub-doc'], [42, 42, 'itself'], [42, 999, 'unknown doc']] as [$id, $parent, $case]) {
+            try {
+                $service->editArticle($id, ['parent' => $parent]);
+                $this->fail("Expected a move under {$case} to be refused");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('parent', $e->getErrorData(), $case);
+            }
+        }
+        $this->assertCount(2, $parents);
+    }
+
+    /**
+     * editArticle() is @api: values of the wrong kind, unknown fields and an empty change are
+     * refused before anything is read or written.
+     */
+    public function test_edit_article_refuses_values_of_the_wrong_kind(): void
+    {
+        session(['userdata.id' => 7]);
+        $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
+            'getArticleProjectId' => fn () => 9,
+            'getArticle' => fn () => $this->docIn(42, canvasId: 3, parent: 0),
+            'updateArticleFields' => fn () => $this->fail('nothing may be written'),
+        ]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        foreach ([
+            [['parent' => 'abc'], 'parent'],
+            [['parent' => null], 'parent'],
+            [['parent' => '12.9'], 'parent'],
+            [['parent' => -1], 'parent'],
+            [['title' => ['Guests']], 'title'],
+            [['description' => 42], 'description'],
+            [['content' => '<p>x</p>'], 'changes'],
+            [[], 'changes'],
+        ] as [$changes, $key]) {
+            try {
+                $service->editArticle(42, $changes);
+                $this->fail('Expected '.json_encode($changes).' to be refused');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey($key, $e->getErrorData(), json_encode($changes));
+            }
+        }
+    }
+
+    private function docIn(int $id, int $canvasId, int $parent, string $title = 'Doc', string $description = '', string $tags = ''): Article
+    {
+        $doc = $this->article($id, 'published', 7);
+        $doc->canvasId = $canvasId;
+        $doc->parent = $parent;
+        $doc->title = $title;
+        $doc->description = $description;
+        $doc->tags = $tags;
+
+        return $doc;
     }
 }

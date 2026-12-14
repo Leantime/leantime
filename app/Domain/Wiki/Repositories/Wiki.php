@@ -290,6 +290,39 @@ class Wiki extends Blueprints
         return true;
     }
 
+    /**
+     * Writes only the given columns of an article (title, description, tags, status, parent) and
+     * its modified time, in one UPDATE.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    public function updateArticleFields(int $id, array $fields): bool
+    {
+        $fields = array_intersect_key($fields, array_flip(['title', 'description', 'tags', 'status', 'parent']));
+        if ($fields === []) {
+            return false;
+        }
+
+        // box guard: zp_canvas_items is shared across all canvas types (one id sequence).
+        $this->dbConnection->table('zp_canvas_items')
+            ->where('id', $id)
+            ->where('box', 'article')
+            ->update($fields + ['modified' => dtHelper()->dbNow()->formatDateTimeForDb()]);
+
+        return true;
+    }
+
+    /**
+     * Whether any doc sits directly below this one.
+     */
+    public function hasSubArticles(int $id): bool
+    {
+        return $this->dbConnection->table('zp_canvas_items')
+            ->where('parent', $id)
+            ->where('box', 'article')
+            ->exists();
+    }
+
     public function delArticle(int $id): void
     {
         // box guard (shared zp_canvas_items): only ever delete an article row by this id.

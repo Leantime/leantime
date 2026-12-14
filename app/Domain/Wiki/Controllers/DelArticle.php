@@ -6,6 +6,7 @@ use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
 use Leantime\Domain\Wiki\Services\Wiki as WikiService;
 use Symfony\Component\HttpFoundation\Response;
@@ -58,7 +59,14 @@ class DelArticle extends Controller
         $id = (int) ($params['id'] ?? $_GET['id'] ?? 0);
 
         if (isset($_POST['del']) && $id > 0) {
-            $this->wikiService->deleteArticle($id);
+            try {
+                $this->wikiService->deleteArticle($id);
+            } catch (ValidationException $e) {
+                // It has sub-docs: say so and stay on the doc.
+                $this->tpl->setNotification($e->getClientMessage(), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.'/wiki/show/'.$id);
+            }
 
             $this->tpl->setNotification($this->language->__('notification.article_deleted'), 'success', 'article_deleted');
 
