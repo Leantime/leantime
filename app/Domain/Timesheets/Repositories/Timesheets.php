@@ -107,7 +107,8 @@ class Timesheets extends Repository
         if ($invEmpl == '1') {
             $query->where('zp_timesheets.invoicedEmpl', 1);
         } elseif ($invEmpl == '0') {
-            $query->where('zp_timesheets.invoicedEmpl', 0);
+            // Time from the timer is saved without the flag (NULL): that is not invoiced either.
+            $query->where(fn ($query) => $query->where('zp_timesheets.invoicedEmpl', 0)->orWhereNull('zp_timesheets.invoicedEmpl'));
         }
 
         if ($paid == '1') {
@@ -1037,6 +1038,43 @@ class Timesheets extends Repository
         }
 
         return true;
+    }
+
+    /**
+     * Writes only the given columns of a time entry (hours, workDate, kind, description) and its
+     * modified time, in one UPDATE.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    public function patchTime(int $id, array $fields): bool
+    {
+        $fields = array_intersect_key($fields, array_flip(['hours', 'workDate', 'kind', 'description']));
+        if ($fields === []) {
+            return false;
+        }
+
+        $this->db->table('zp_timesheets')
+            ->where('id', $id)
+            ->update($fields + ['modified' => date('Y-m-d H:i:s')]);
+
+        return true;
+    }
+
+    /**
+     * The given time entries with their invoiced and paid flags and their to-do's project.
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, array{id: int, invoicedEmpl: int|null, paid: int|null, projectId: int}>
+     */
+    public function getEntriesForInvoicing(array $ids): array
+    {
+        return $this->db->table('zp_timesheets')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_timesheets.ticketId')
+            ->whereIn('zp_timesheets.id', $ids)
+            ->select('zp_timesheets.id', 'zp_timesheets.invoicedEmpl', 'zp_timesheets.paid', 'zp_tickets.projectId')
+            ->get()
+            ->map(fn ($row): array => (array) $row)
+            ->all();
     }
 
     public function deleteTime(int $id): void

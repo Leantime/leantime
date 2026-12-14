@@ -3,10 +3,12 @@
 namespace Unit\app\Domain\Timesheets\Services;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Modules\Module;
@@ -999,5 +1001,203 @@ class TimesheetsServiceTest extends TestCase
 
         $this->assertTrue($service->deleteTime(7));
         $this->assertSame([7], $deleted);
+    }
+
+    /**
+     * patchTime() writes only the given columns (the date as logTime() stores it) and keeps the
+     * rest; an invoiced or paid entry and bad values are refused before anything is written.
+     */
+    public function test_patch_time_writes_only_the_given_fields(): void
+    {
+        $entries = [
+            50 => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+            51 => ['id' => 51, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 1, 'paid' => 0],
+            52 => ['id' => 52, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 1],
+        ];
+        $saved = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn ($id) => $entries[(int) $id] ?? false,
+            'updateTime' => fn () => $this->fail('the whole row must not be rewritten'),
+            'patchTime' => function (int $id, array $fields) use (&$saved): bool {
+                $saved[] = [$id, $fields];
+
+                return true;
+            },
+        ]);
+        $ticketRepo = $this->make(TicketRepository::class, [
+            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
+
+        $this->assertTrue($service->patchTime(50, ['hours' => '1.5', 'date' => '2026-12-10']));
+        $this->assertSame([[50, ['hours' => 1.5, 'workDate' => '2026-12-10 00:00:00']]], $saved);
+
+        $this->assertFalse($service->patchTime(99, ['hours' => 2]));
+
+        foreach ([
+            [51, ['hours' => 2], 'id'],
+            [52, ['description' => 'Fixed'], 'id'],
+            [50, ['hours' => 0], 'hours'],
+            [50, ['hours' => 'two'], 'hours'],
+            [50, ['date' => 'last week'], 'date'],
+            [50, ['kind' => 'NAPPING'], 'kind'],
+            [50, ['description' => ['x']], 'description'],
+            [50, ['ticketId' => 9], 'params'],
+            [50, [], 'params'],
+        ] as [$id, $params, $key]) {
+            try {
+                $service->patchTime($id, $params);
+                $this->fail('Expected '.json_encode([$id => $params]).' to be refused');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey($key, $e->getErrorData(), json_encode([$id => $params]));
+            }
+        }
+        $this->assertCount(1, $saved);
+    }
+
+    public function test_patch_time_leaves_another_users_entry_to_managers(): void
+    {
+        $repo = $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => ['id' => 50, 'userId' => 2, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+            'patchTime' => fn () => $this->fail('an editor must not change another user\'s time'),
+        ]);
+        $ticketRepo = $this->make(TicketRepository::class, [
+            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
+        ]);
+        $editorKeys = array_merge(self::EDITOR_KEYS, ['tickets.view']);
+        $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting($editorKeys));
+
+        $this->assertFalse($service->patchTime(50, ['hours' => 2]));
+    }
+
+    /**
+     * The assistant's delete keeps invoiced and paid entries; the app's delete is unchanged.
+     */
+    public function test_delete_time_can_keep_invoiced_entries(): void
+    {
+        $deleted = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn ($id) => ['id' => (int) $id, 'userId' => 1, 'invoicedEmpl' => (int) $id === 51 ? 1 : 0, 'paid' => 0],
+            'deleteTime' => function ($id) use (&$deleted) {
+                $deleted[] = $id;
+            },
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo);
+
+        try {
+            $service->deleteTime(51, keepInvoiced: true);
+            $this->fail('Expected an invoiced entry to be kept');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('id', $e->getErrorData());
+        }
+
+        $this->assertTrue($service->deleteTime(50, keepInvoiced: true));
+        $this->assertTrue($service->deleteTime(51), 'without the flag, as in the app');
+        $this->assertSame([50, 51], $deleted);
+    }
+
+    /**
+     * A day is the user's own day, in their date format: in New York with m/d/Y, Dec 10 is
+     * stored as 05:00 UTC that day (local midnight), never as local noon.
+     */
+    public function test_patch_time_stores_the_users_day_as_its_midnight(): void
+    {
+        session(['usersettings.timezone' => 'America/New_York', 'usersettings.date_format' => 'm/d/Y']);
+        app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+
+        try {
+            $saved = [];
+            $repo = $this->make(TimesheetRepository::class, [
+                'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+                'patchTime' => function (int $id, array $fields) use (&$saved): bool {
+                    $saved[] = $fields['workDate'];
+
+                    return true;
+                },
+            ]);
+            $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
+            $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
+
+            $service->patchTime(50, ['date' => '2026-12-10']);
+            $service->patchTime(50, ['date' => '12/10/2026']);
+            $this->assertSame(['2026-12-10 05:00:00', '2026-12-10 05:00:00'], $saved);
+        } finally {
+            session(['usersettings.timezone' => 'UTC', 'usersettings.date_format' => 'Y-m-d']);
+            app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+        }
+    }
+
+    /**
+     * Moving an entry onto a day (or type of work) that already has one for the same to-do is
+     * refused with a message, not a database error.
+     */
+    public function test_patch_time_refuses_an_edit_that_collides_with_another_entry(): void
+    {
+        $repo = $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+            'patchTime' => fn () => throw new QueryException('mysql', 'update zp_timesheets', [], new \PDOException('Duplicate entry', 23000)),
+        ]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
+        $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
+
+        try {
+            $service->patchTime(50, ['date' => '2026-12-09']);
+            $this->fail('Expected the collision to be refused');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('date', $e->getErrorData());
+        }
+    }
+
+    /**
+     * markInvoiced() keeps the date of entries already invoiced, reports unknown ids, and needs
+     * access to every entry's project.
+     */
+    public function test_mark_invoiced_keeps_existing_invoice_dates_and_reports_unknown_ids(): void
+    {
+        $updates = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'getEntriesForInvoicing' => fn (array $ids) => array_values(array_filter([
+                ['id' => 7, 'invoicedEmpl' => null, 'paid' => null, 'projectId' => 1],
+                ['id' => 8, 'invoicedEmpl' => 1, 'paid' => 0, 'projectId' => 1],
+            ], fn ($row) => in_array($row['id'], $ids, true))),
+            'updateInvoices' => function (array $invEmpl, array $invComp = [], array $paid = []) use (&$updates) {
+                $updates[] = [$invEmpl, $invComp, $paid];
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo);
+
+        $this->assertSame(['invoiced' => 1, 'paid' => 2, 'alreadyInvoiced' => 1, 'unknown' => [99]], $service->markInvoiced([7, '8', 99, 7], paid: true));
+        $this->assertSame([[[7], [], [7, 8]]], $updates, 'entry 8 keeps its invoice date');
+
+        foreach ([[], ['seven'], [0]] as $bad) {
+            try {
+                $service->markInvoiced($bad);
+                $this->fail('Expected '.json_encode($bad).' to be refused');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('ids', $e->getErrorData());
+            }
+        }
+    }
+
+    public function test_mark_invoiced_needs_access_to_each_entrys_project(): void
+    {
+        $repo = $this->make(TimesheetRepository::class, [
+            'getEntriesForInvoicing' => fn () => [['id' => 7, 'invoicedEmpl' => 0, 'paid' => 0, 'projectId' => 9]],
+            'updateInvoices' => fn () => $this->fail('nothing may be marked in a project the caller can\'t open'),
+        ]);
+        $perms = $this->make(PermissionService::class, [
+            'authorize' => function (string $key, ?int $projectId = null): void {
+                if ($key === 'tickets.view' && $projectId === 9) {
+                    throw new AuthorizationException;
+                }
+            },
+            'currentUserCan' => fn () => true,
+        ]);
+
+        $this->expectException(AuthorizationException::class);
+
+        $this->makeService(timesheetsRepo: $repo, perms: $perms)->markInvoiced([7]);
     }
 }
