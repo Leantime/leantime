@@ -12,6 +12,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Language;
 use Leantime\Domain\Reports\Repositories\Reports as ReportRepository;
 use Leantime\Domain\Sprints\Events\SprintCreated;
 use Leantime\Domain\Sprints\Models;
@@ -325,13 +326,13 @@ class Sprints extends BaseService
             }
         }
 
-        self::assertSprintFits(
-            $fields['name'] ?? (string) $sprint->name,
-            $fields['startDate'] ?? (string) $sprint->startDate,
-            $fields['endDate'] ?? (string) $sprint->endDate,
+        // The repository re-reads the row under a lock and checks the merged sprint there, so two
+        // edits at once (one moving the first day, one the last) can't leave it backwards.
+        return $this->sprintRepository->patchSprint(
+            $id,
+            $fields,
+            fn (array $merged) => self::assertSprintFits((string) $merged['name'], $merged['startDate'], $merged['endDate']),
         );
-
-        return $this->sprintRepository->patchSprint($id, $fields);
     }
 
     /**
@@ -342,7 +343,7 @@ class Sprints extends BaseService
     private static function dbDay(string $value, string $field, string $edge): string
     {
         try {
-            if (! dtHelper()->isValidDateString($value)) {
+            if (! dtHelper()->isValidDateString($value) || self::isImpossibleDay($value)) {
                 throw new InvalidFormatException('Not a date');
             }
             $day = dtHelper()->parseUserDateTime($value);
@@ -351,6 +352,22 @@ class Sprints extends BaseService
         }
 
         return ($edge === 'start' ? $day->startOfDay() : $day->endOfDay())->formatDateTimeForDb();
+    }
+
+    /**
+     * Whether a date in YYYY-MM-DD or the user's date format names a day that doesn't exist, such
+     * as Feb 30. The parser would otherwise roll it over into the next month.
+     */
+    private static function isImpossibleDay(string $value): bool
+    {
+        $value = trim($value);
+        $format = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1
+            ? 'Y-m-d'
+            : (session('usersettings.date_format') ?: app(Language::class)->__('language.dateformat'));
+        $parsed = date_parse_from_format((string) $format, $value);
+
+        // Only a value that fits the format but names no real day; other values go to the parser.
+        return $parsed['error_count'] === 0 && $parsed['warning_count'] > 0;
     }
 
     /**

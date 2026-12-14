@@ -321,7 +321,9 @@ class SprintsServiceTest extends TestCase
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn (int $id) => $id === 42 ? clone $stored : false,
             'editSprint' => fn () => $this->fail('the whole row must not be rewritten'),
-            'patchSprint' => function (int $id, array $fields) use (&$saved): bool {
+            // Like the repository: merge into the stored row, run the check, then write.
+            'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$saved, $stored): bool {
+                $check($fields + ['name' => $stored->name, 'startDate' => $stored->startDate, 'endDate' => $stored->endDate]);
                 $saved[] = $fields;
 
                 return true;
@@ -338,6 +340,7 @@ class SprintsServiceTest extends TestCase
             [['name' => ' '], 'name'],
             [['startDate' => 'soon'], 'startDate'],
             [['endDate' => '2026-12-01'], 'endDate'],
+            [['endDate' => '2026-02-30'], 'endDate'],
             [['name' => ['x']], 'name'],
             [['projectId' => '3'], 'params'],
             [[], 'params'],
@@ -365,7 +368,7 @@ class SprintsServiceTest extends TestCase
             $saved = [];
             $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
                 'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9, 'name' => 'Sprint 1', 'startDate' => '2026-12-14 05:00:00', 'endDate' => '2026-12-21 04:59:59']),
-                'patchSprint' => function (int $id, array $fields) use (&$saved): bool {
+                'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$saved): bool {
                     $saved = $fields;
 
                     return true;
@@ -395,6 +398,30 @@ class SprintsServiceTest extends TestCase
     }
 
     /**
+     * The order check runs on the stored row as it is when the update runs: after one edit moved
+     * the last day to Dec 10, moving the first day to Dec 18 is refused.
+     */
+    public function test_patch_checks_the_row_as_it_is_when_saving(): void
+    {
+        $row = ['name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59'];
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9] + $row),
+            'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$row): bool {
+                $check($fields + $row);
+                $row = $fields + $row;
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+        $this->assertTrue($service->patch(42, ['endDate' => '2026-12-10']));
+
+        $this->expectException(ValidationException::class);
+        $service->patch(42, ['startDate' => '2026-12-18']);
+    }
+
+    /**
      * addSprint() refuses an empty name, an unreadable date and a last day before the first,
      * for the New Sprint screen as for the API.
      */
@@ -409,6 +436,7 @@ class SprintsServiceTest extends TestCase
             [['name' => '', 'startDate' => '2026-12-21', 'endDate' => '2026-12-31'], 'name'],
             [['name' => 'Backwards', 'startDate' => '2026-12-21', 'endDate' => '2026-12-01'], 'endDate'],
             [['name' => 'Vague', 'startDate' => 'soon', 'endDate' => '2026-12-31'], 'startDate'],
+            [['name' => 'Leap', 'startDate' => '2026-02-30', 'endDate' => '2026-03-31'], 'startDate'],
         ] as [$params, $key]) {
             try {
                 $service->addSprint($params + ['projectId' => 9]);

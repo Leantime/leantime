@@ -97,6 +97,14 @@ class SprintToolsTest extends TestCase
         $this->assertSame('There is no daily snapshot for this sprint yet, so there is no burndown.', SprintText::progress($running, $noSnapshot));
         $this->assertSame('There is no daily snapshot for this sprint yet, so there is no burndown.', SprintText::progress($running, []));
 
+        // A finished sprint with work left is behind, whatever its last chart point says.
+        $finished = $this->sprint(1, 'Done', $this->days(-3), $this->days(-2));
+        $lastRows = [
+            ['date' => dtHelper()->dbNow()->subDays(3)->format('Y-m-d'), 'plannedNum' => 10, 'actualNum' => 10],
+            ['date' => dtHelper()->dbNow()->subDays(2)->format('Y-m-d'), 'plannedNum' => 5, 'actualNum' => 1],
+        ];
+        $this->assertStringEndsWith('an even pace would have 0 open: behind by 1 to-dos.', SprintText::progress($finished, $lastRows));
+
         $upcoming = $this->sprint(3, 'Next', $this->days(10), $this->days(20));
         $this->assertSame('Starts on '.SprintText::day($upcoming->startDate).'.', SprintText::progress($upcoming, $noSnapshot));
     }

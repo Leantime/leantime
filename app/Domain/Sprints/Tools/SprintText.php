@@ -90,7 +90,8 @@ final class SprintText
         }
 
         $open = (int) round((float) $latest['actualNum']);
-        $expected = (int) ceil((float) $latest['plannedNum']);
+        // A finished sprint should have nothing left, whatever its last chart point says.
+        $expected = self::state($sprint) === 'finished' ? 0 : (int) ceil((float) $latest['plannedNum']);
         $verdict = $open <= $expected ? 'on track' : 'behind by '.($open - $expected).' to-dos';
 
         return 'Started with '.(int) $start.' to-dos. '.$open.' still open, where an even pace would have '.$expected.' open: '.$verdict.'.';
