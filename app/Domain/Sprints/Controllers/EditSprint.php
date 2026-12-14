@@ -5,6 +5,7 @@ namespace Leantime\Domain\Sprints\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Exceptions\MissingParameterException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Sprints\Permissions\SprintsPermissions;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
@@ -111,7 +112,7 @@ class EditSprint extends Controller
                     $this->tpl->setNotification($this->language->__('notification.sprint_save_problem'), 'error');
                 }
             }
-        } catch (MissingParameterException $e) {
+        } catch (MissingParameterException|ValidationException $e) {
             $this->tpl->setNotification($e->getMessage(), 'error');
             $this->assignProjectChoices($contextProjectId);
             $this->tpl->assign('sprint', (object) $submittedValues);

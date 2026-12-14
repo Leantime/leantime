@@ -216,6 +216,26 @@ class Sprints
         return true;
     }
 
+    /**
+     * Writes only the given columns of a sprint (name, startDate, endDate) and its modified time,
+     * in one UPDATE.
+     *
+     * @param  array<string, string>  $fields
+     */
+    public function patchSprint(int $id, array $fields): bool
+    {
+        $fields = array_intersect_key($fields, array_flip(['name', 'startDate', 'endDate']));
+        if ($fields === []) {
+            return false;
+        }
+
+        $this->db->table('zp_sprints')
+            ->where('id', $id)
+            ->update($fields + ['modified' => dtHelper()->dbNow()->formatDateTimeForDb()]);
+
+        return true;
+    }
+
     public function delSprint(int|string $id): void
     {
         // Clear sprint from tickets
