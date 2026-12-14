@@ -362,14 +362,13 @@ class ReminderNotifier
         $shown = [];
 
         $first = $this->firstUp($items);
-        if ($first !== null) {
-            $blocks->firstUp($first, $this->itemDetail($first, $this->whenText($first['kind'], $first['daysUntil'])), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
-            $shown[$this->itemKey($first)] = true;
-        }
-
-        $rest = array_values(array_filter($items, fn (array $item) => ! isset($shown[$this->itemKey($item)])));
-        if ($rest !== [] || $today['routine']['count'] > 0) {
+        $rest = array_values(array_filter($items, fn (array $item) => $first === null || $this->itemKey($item) !== $this->itemKey($first)));
+        if ($first !== null || $rest !== [] || $today['routine']['count'] > 0) {
             $blocks->openPanel($this->language->__('reminders.email_today'), SummaryEmailBlocks::BADGE_TODAY, $this->weekdayOf($today['date'], 0));
+            if ($first !== null) {
+                $blocks->firstUp($first, $this->dayGroupDetail($first), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
+                $shown[$this->itemKey($first)] = true;
+            }
             foreach ($rest as $item) {
                 $blocks->row($item, $this->dayGroupDetail($item), $this->itemContext($item));
                 $shown[$this->itemKey($item)] = true;
@@ -603,9 +602,6 @@ class ReminderNotifier
         $blocks->intro($this->language->__('reminders.email_intro'));
 
         $first = $this->firstUp($summary['items']);
-        if ($first !== null) {
-            $blocks->firstUp($first, $this->itemDetail($first, $this->whenText($first['kind'], $first['daysUntil'])), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
-        }
 
         $groups = [
             'today' => ['heading' => $this->language->__('reminders.email_today'), 'items' => []],
@@ -631,7 +627,8 @@ class ReminderNotifier
             $routine = $key === 'today' && $summary['routine']['count'] > 0
                 ? sprintf($this->language->__('reminders.routine'), $summary['routine']['count'])
                 : null;
-            if ($group['items'] === [] && $routine === null) {
+            $hasFirst = $key === 'today' && $first !== null;
+            if ($group['items'] === [] && $routine === null && ! $hasFirst) {
                 continue;
             }
 
@@ -641,6 +638,9 @@ class ReminderNotifier
                 default => null,
             };
             $blocks->openPanel($group['heading'], $badge, $badge !== null ? $this->weekdayOf($summary['date'], $key === 'today' ? 0 : 1) : null);
+            if ($hasFirst) {
+                $blocks->firstUp($first, $this->dayGroupDetail($first), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
+            }
             foreach ($group['items'] as $item) {
                 // Under Today and Tomorrow the heading already says when a to-do is due.
                 $detail = $badge !== null ? $this->dayGroupDetail($item) : $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil']));

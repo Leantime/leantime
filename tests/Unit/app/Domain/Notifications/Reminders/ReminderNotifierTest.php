@@ -162,13 +162,13 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringContainsString('>Morning summary</span>', $email['headline'], 'it says which summary it is');
 
         $html = $email['html'];
-        $firstUp = strpos($html, '>First up today<');
+        $firstUp = strpos($html, '>First up<');
         $today = strpos($html, '>Today<');
         $tomorrow = strpos($html, '>Tomorrow<');
         $week = strpos($html, '>Coming up this week<');
         $this->assertNotFalse($firstUp);
         $this->assertNotFalse($today);
-        $this->assertTrue($firstUp < strpos($html, 'Send the invoice') && strpos($html, 'Send the invoice') < $today, 'today\'s first to-do is First up');
+        $this->assertTrue($today < $firstUp && $firstUp < strpos($html, 'Send the invoice') && strpos($html, 'Send the invoice') < $tomorrow, 'today\'s first to-do is First up, inside Today');
         $this->assertSame(1, substr_count($html, 'Send the invoice'), 'and is not listed again under Today');
         $this->assertMatchesRegularExpression('#<a href="https://pm.example.test/dashboard/home" [^>]*>Open my day</a>#', $html, 'Open my day leads to the web home');
         $this->assertTrue($tomorrow < strpos($html, 'Call &lt;Ada&gt;') && strpos($html, 'Call &lt;Ada&gt;') < $week, 'tomorrow\'s to-do sits under Tomorrow');
@@ -185,11 +185,11 @@ class ReminderNotifierTest extends TestCase
 
         $text = $email['text'];
         $this->assertStringStartsWith("Morning summary\nHi Sam <B>,\n\nHere is what's coming up for you.", $text);
-        $this->assertStringContainsString("First up today: Send the invoice (Due today · Website): https://pm.example.test/x/1\nOpen my day: https://pm.example.test/dashboard/home", $text);
-        $this->assertStringContainsString("Today · Sunday\nRoutine tasks today: 1", $text);
+        $this->assertStringContainsString("Today · Sunday\nFirst up: Send the invoice (Website): https://pm.example.test/x/1\nOpen my day: https://pm.example.test/dashboard/home\nRoutine tasks today: 1", $text);
         $this->assertStringContainsString("Tomorrow · Monday\n- Call <Ada> (Website): https://pm.example.test/x/2", $text);
         $this->assertMatchesRegularExpression('#<td bgcolor="\#006d9f"[^>]*>Today</td>#', $html, 'Today: a filled badge');
-        $this->assertMatchesRegularExpression('#<td style="background-color: \#f1f3f4; color: \#006d9f; border: 1px solid \#006d9f;[^>]*>Tomorrow</td>#', $html, 'Tomorrow: an outlined one');
+        $this->assertSame(1, substr_count($html, 'bgcolor="#f1f3f4"'), 'only the Today panel is filled');
+        $this->assertMatchesRegularExpression('#<td style="background-color: \#ffffff; color: \#006d9f; border: 1px solid \#006d9f;[^>]*>Tomorrow</td>#', $html, 'Tomorrow: an outlined one');
         $this->assertStringContainsString("Coming up this week\n- Beta (Ends in 7 days · Website): https://pm.example.test/x/3", $text);
         $this->assertStringContainsString('3 still open from earlier', $text);
         $this->assertStringContainsString("See what's coming up: https://pm.example.test/dashboard/home#/notifications/comingUp", $text);
@@ -431,12 +431,12 @@ class ReminderNotifierTest extends TestCase
 
         $this->assertStringContainsString('Here is today and your week.', $html);
         $this->assertStringContainsString('Your morning summary is part of this email today.', $html);
-        $this->assertLessThan(strpos($html, '>This week<'), strpos($html, '>First up today<'));
+        $this->assertLessThan(strpos($html, '>This week<'), strpos($html, '>First up<'));
         $this->assertSame(1, substr_count($html, 'Send the invoice'), 'First up today, not again under This week');
         $this->assertSame(1, substr_count($html, 'Call &lt;Ada&gt;'), 'tomorrow\'s to-do is left to This week');
         $this->assertSame(1, substr_count($html, '>Beta<'));
         $this->assertStringNotContainsString('And 2 more</p></div><div', substr($html, 0, (int) strpos($html, '>This week<')), 'the morning part has no "more" line of its own');
-        $this->assertStringContainsString('First up today: Send the invoice (Due today · Website)', $email['text']);
+        $this->assertStringContainsString('First up: Send the invoice (Website)', $email['text']);
         $this->assertStringStartsWith("Weekly summary\nHi Sam,", $email['text']);
     }
 
@@ -451,7 +451,7 @@ class ReminderNotifierTest extends TestCase
         $html = $email['html'];
 
         $this->assertStringContainsString('border-left: 3px solid #fdab3d;', $html, 'First up: Medium edge');
-        $this->assertStringContainsString('<strong style="color: #8a5300;">Medium</strong> · Due today · Website', $html);
+        $this->assertStringContainsString('<strong style="color: #8a5300;">Medium</strong> · Website', $html);
         $this->assertStringNotContainsString('>Low<', $html, 'Low is left out of the list');
         $this->assertStringNotContainsString('#75BB1B', $html);
         $this->assertStringContainsString('border-left: 3px solid #BB1B25;', $html, 'High gets an edge in the list');

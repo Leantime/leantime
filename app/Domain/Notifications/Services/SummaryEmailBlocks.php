@@ -76,8 +76,8 @@ class SummaryEmailBlocks
     }
 
     /**
-     * Today's first to-do in its own grey block, with its priority (any level) as edge and word,
-     * and a button to the person's day.
+     * Today's first to-do, as the first and largest item in the open Today panel: its priority
+     * (any level) as edge and word, and a button to the person's day.
      *
      * @param  array<string, mixed>  $item
      */
@@ -88,19 +88,20 @@ class SummaryEmailBlocks
         $button = MailerCore::notificationEmailUrl($buttonUrl, 'reminders');
         $label = $this->language->__('reminders.email_first_up');
 
-        $this->html .= $this->panelStart($priority)
-            .'<p style="margin: 0 0 4px; font-size: 13px; font-weight: bold; line-height: 1.4; color: '.self::BLUE.';">'.$this->escape($label).'</p>'
-            .'<p style="margin: 0; font-size: 17px; font-weight: bold; line-height: 1.35;"><a href="'.$this->escape($link).'" style="color: '.self::TEXT.'; text-decoration: none;">'.$this->escape($item['title']).'</a></p>'
+        $this->html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;"><tr>'
+            .'<td valign="top" style="padding-top: 6px; padding-bottom: 12px; '.$this->edge($priority).'">'
+            .'<p style="margin: 0 0 2px; font-size: 13px; font-weight: bold; line-height: 1.4; color: '.self::BLUE.';">'.$this->escape($label).'</p>'
+            .'<p style="margin: 0; font-size: 18px; font-weight: bold; line-height: 1.35;"><a href="'.$this->escape($link).'" style="color: '.self::TEXT.'; text-decoration: none;">'.$this->escape($item['title']).'</a></p>'
             .'<p style="margin: 3px 0 0; font-size: 14px; line-height: 1.4; color: '.self::META.';">'.$this->detailHtml($priority, $detail).'</p>'
             .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-top: 12px;"><tr>'
             .'<td bgcolor="'.self::BLUE.'" style="background-color: '.self::BLUE.'; border-radius: 6px;">'
             .'<a href="'.$this->escape($button).'" style="display: inline-block; padding: 8px 14px; border-radius: 6px; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 14px; line-height: 1.4;">'.$this->escape($buttonLabel).'</a>'
             .'</td></tr></table>'
-            .$this->panelEnd();
+            .'</td></tr></table>';
 
         $this->text[] = $label.': '.$item['title'].' ('.$this->detailText($priority, $detail).'): '.$link;
         $this->text[] = $buttonLabel.': '.$button;
-        $this->text[] = '';
+        $this->rowsInPanel++;
     }
 
     /**
@@ -113,7 +114,8 @@ class SummaryEmailBlocks
     public function openPanel(string $heading, ?string $badge = null, ?string $aside = null): void
     {
         $this->closePanel();
-        $this->html .= $this->panelStart(null);
+        // Only Today is filled grey; every other panel is a white outline, so today comes first.
+        $this->html .= $this->panelStart($badge === self::BADGE_TODAY);
         if ($badge !== null) {
             $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-bottom: 4px;"><tr>'
                 .$this->badgeCell($heading, $badge === self::BADGE_TODAY, 14)
@@ -149,8 +151,7 @@ class SummaryEmailBlocks
         $priority = $this->priority($item, 2);
         $link = MailerCore::notificationEmailUrl($item['url'], $context);
         $rule = $this->rowsInPanel > 0 ? ' border-top: 1px solid '.self::RULE.';' : '';
-        // No priority: no border at all (a panel-colored one would cut the row rule), same indent.
-        $edge = $priority !== null ? 'padding-left: 10px; border-left: 3px solid '.self::PRIORITY_EDGE[$priority].';' : 'padding-left: 13px;';
+        $edge = $this->edge($priority);
 
         $body = '<a href="'.$this->escape($link).'" style="color: '.self::TEXT.'; font-weight: bold; text-decoration: none; font-size: 15px; line-height: 1.35;">'.$this->escape($item['title']).'</a>'
             .($detail !== '' || $priority !== null ? '<br/><span style="font-size: 14px; line-height: 1.4; color: '.self::META.';">'.$this->detailHtml($priority, $detail).'</span>' : '');
@@ -242,12 +243,21 @@ class SummaryEmailBlocks
      * A grey, outlined block: a table with bgcolor, which mail apps keep more reliably than a
      * div's background. With a priority, its left edge takes the priority color.
      */
-    private function panelStart(?int $priority): string
+    private function panelStart(bool $filled): string
     {
-        $edge = $priority !== null ? ' border-left: 3px solid '.self::PRIORITY_EDGE[$priority].';' : '';
+        $background = $filled ? self::PANEL : '#ffffff';
 
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.self::PANEL.'" style="width: 100%; border-collapse: separate; background-color: '.self::PANEL.'; border: 1px solid '.self::OUTLINE.'; border-radius: 8px; margin-bottom: 16px;'.$edge.'">'
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.$background.'" style="width: 100%; border-collapse: separate; background-color: '.$background.'; border: 1px solid '.self::OUTLINE.'; border-radius: 8px; margin-bottom: 16px;">'
             .'<tr><td style="padding: 14px 16px;">';
+    }
+
+    /**
+     * A row's left edge: the priority color with its padding, or the same indent without a
+     * border (a background-colored one would cut the row rule).
+     */
+    private function edge(?int $priority): string
+    {
+        return $priority !== null ? 'padding-left: 10px; border-left: 3px solid '.self::PRIORITY_EDGE[$priority].';' : 'padding-left: 13px;';
     }
 
     /** A day badge as a table cell: filled blue for today, outlined for tomorrow. */
@@ -255,7 +265,7 @@ class SummaryEmailBlocks
     {
         $style = $filled
             ? 'background-color: '.self::BLUE.'; color: #ffffff; border: 1px solid '.self::BLUE.';'
-            : 'background-color: '.self::PANEL.'; color: '.self::BLUE.'; border: 1px solid '.self::BLUE.';';
+            : 'background-color: #ffffff; color: '.self::BLUE.'; border: 1px solid '.self::BLUE.';';
 
         return '<td'.($filled ? ' bgcolor="'.self::BLUE.'"' : '').' style="'.$style.' border-radius: 999px; padding: 2px 12px; font-size: '.$size.'px; font-weight: bold; line-height: 1.5;">'.$this->escape($label).'</td>';
     }
