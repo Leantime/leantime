@@ -454,10 +454,17 @@ class Wiki extends BaseService
         }
 
         $message = 'The parent doc has to be another doc in the same notebook, not one of this doc\'s sub-docs.';
+        $seen = [];
         $current = $parentId;
-        // Walk up from the new parent: reaching the article itself means it would sit below itself.
-        for ($depth = 0; $current !== 0 && $depth < 100; $depth++) {
-            $doc = $current === (int) $article->id ? null : $this->loadVisibleArticle($current);
+        // Walk up from the new parent to the top level: reaching the doc itself means it would sit
+        // below itself, and a loop already in the data is refused too.
+        while ($current !== 0) {
+            if ($current === (int) $article->id || isset($seen[$current])) {
+                self::refuse('parent', $message);
+            }
+            $seen[$current] = true;
+
+            $doc = $this->loadVisibleArticle($current);
             if ($doc === null || (int) $doc->canvasId !== (int) $article->canvasId) {
                 self::refuse('parent', $message);
             }

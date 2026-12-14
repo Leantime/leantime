@@ -303,13 +303,12 @@ class Wiki extends Blueprints
             return false;
         }
 
-        // box guard: zp_canvas_items is shared across all canvas types (one id sequence).
-        $this->dbConnection->table('zp_canvas_items')
+        // box guard: zp_canvas_items is shared across all canvas types (one id sequence). The
+        // modified time always changes, so a row that still exists is always counted.
+        return $this->dbConnection->table('zp_canvas_items')
             ->where('id', $id)
             ->where('box', 'article')
-            ->update($fields + ['modified' => dtHelper()->dbNow()->formatDateTimeForDb()]);
-
-        return true;
+            ->update($fields + ['modified' => dtHelper()->dbNow()->formatDateTimeForDb()]) > 0;
     }
 
     /**

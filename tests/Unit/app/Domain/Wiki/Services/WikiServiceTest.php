@@ -722,6 +722,52 @@ class WikiServiceTest extends TestCase
     }
 
     /**
+     * The cycle check walks all the way up: a sub-doc 150 levels down is still refused, and a
+     * loop already in the data doesn't hang the walk.
+     */
+    public function test_edit_article_refuses_a_deep_descendant_and_a_loop_in_the_data(): void
+    {
+        session(['userdata.id' => 7]);
+        $docs = [42 => $this->docIn(42, canvasId: 3, parent: 0)];
+        for ($id = 43; $id < 193; $id++) {
+            $docs[$id] = $this->docIn($id, canvasId: 3, parent: $id - 1);
+        }
+        $docs[300] = $this->docIn(300, canvasId: 3, parent: 301);
+        $docs[301] = $this->docIn(301, canvasId: 3, parent: 300);
+        $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
+            'getArticleProjectId' => fn (int $id) => isset($docs[$id]) ? 9 : null,
+            'getArticle' => fn (int $id) => $docs[$id] ?? false,
+            'updateArticleFields' => fn () => $this->fail('no cycle may be saved'),
+        ]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        foreach ([192, 300] as $parent) {
+            try {
+                $service->editArticle(42, ['parent' => $parent]);
+                $this->fail("Expected a move under {$parent} to be refused");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('parent', $e->getErrorData());
+            }
+        }
+    }
+
+    public function test_edit_article_returns_false_when_the_doc_was_deleted_meanwhile(): void
+    {
+        session(['userdata.id' => 7]);
+        $service = $this->makeService(
+            wikiRepo: $this->make(WikiRepository::class, [
+                'getArticleProjectId' => fn () => 9,
+                'getArticle' => fn () => $this->docIn(42, canvasId: 3, parent: 0),
+                'updateArticleFields' => fn () => false,
+            ]),
+            auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => $this->fail('no history for a doc that is gone')]),
+        );
+        $service->setPermissionService($this->allowingPermissions());
+
+        $this->assertFalse($service->editArticle(42, ['title' => 'Guests']));
+    }
+
+    /**
      * editArticle() is @api: values of the wrong kind, unknown fields and an empty change are
      * refused before anything is read or written.
      */
