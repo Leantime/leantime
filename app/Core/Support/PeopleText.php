@@ -27,16 +27,32 @@ final class PeopleText
     {
         $text = (string) $text;
 
-        for ($i = 0; $i < 20; $i++) {
-            $next = (string) preg_replace('/people[\s_-]*text/i', 'people text', Str::sanitizeForLLM($text));
+        // Each pass that changes anything removes characters or turns a separator into a space,
+        // so this settles within the text's length. If it ever doesn't, the brackets go: without
+        // them no marker can exist.
+        $stable = false;
+        for ($i = 0, $passes = strlen($text) + 2; $i < $passes; $i++) {
+            $next = self::cleanOnce($text);
             if ($next === $text) {
+                $stable = true;
                 break;
             }
             $text = $next;
+        }
+        if (! $stable) {
+            $text = self::cleanOnce(str_replace(['<', '>'], '', $text));
         }
 
         $text = trim($text);
 
         return $text === '' ? '' : self::OPEN."\n".$text."\n".self::CLOSE;
+    }
+
+    /**
+     * One pass: clean, then turn every spelling of the marker word into "people text".
+     */
+    private static function cleanOnce(string $text): string
+    {
+        return (string) preg_replace('/people[\s_-]*text/i', 'people text', Str::sanitizeForLLM($text));
     }
 }
