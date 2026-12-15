@@ -7,7 +7,6 @@ use Laravel\Mcp\Request;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 use Leantime\Core\Support\CarbonMacros;
-use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 use Leantime\Domain\Timesheets\Tools\GetProjectTimesheetsTool;
 use Leantime\Domain\Timesheets\Tools\GetTimesheetSummaryTool;
@@ -28,10 +27,9 @@ class TimesheetLabelsTest extends TestCase
             'getAll' => fn () => [['hours' => 2, 'firstname' => 'A', 'lastname' => 'B', 'userId' => 1, 'ticketId' => 7, 'headline' => 'Task', 'kind' => 'GENERAL_BILLABLE']],
             'getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable'],
         ]);
-        $projects = $this->make(Projects::class, ['getProject' => fn () => ['name' => 'Project']]);
         $dates = ['dateFrom' => '2026-11-01', 'dateTo' => '2026-11-30'];
 
-        $project = (new GetProjectTimesheetsTool($timesheets, $projects))->handle(new Request($dates + ['projectId' => 1]));
+        $project = (new GetProjectTimesheetsTool($timesheets))->handle(new Request($dates + ['projectId' => 1]));
         $summary = (new GetTimesheetSummaryTool($timesheets))->handle(new Request($dates + ['groupBy' => 'kind']));
 
         foreach ([$project, $summary] as $response) {

@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Timesheets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -10,7 +11,6 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
@@ -23,7 +23,6 @@ class GetProjectTimesheetsTool extends Tool
 {
     public function __construct(
         private Timesheets $timesheetsService,
-        private Projects $projectsService,
     ) {}
 
     /**
@@ -91,9 +90,9 @@ class GetProjectTimesheetsTool extends Tool
             return Response::text('No timesheet entries found for this project in the specified date range.');
         }
 
-        $project = $this->projectsService->getProject($projectId);
-
-        $projectName = is_array($project) ? ($project['name'] ?? '') : '';
+        // The project's name comes with the entries the service allowed: reading your own time
+        // there needs no separate right to open the project.
+        $projectName = Str::sanitizeForLLM((string) ($timesheets[0]['name'] ?? ''), true);
         $response = '## Project Timesheet Summary: '.($projectName !== '' ? $projectName : 'Project #'.$projectId)."\n";
         $response .= 'From: '.$fromDate->formatDateForUser().' to '.$toDate->formatDateForUser()."\n\n";
 

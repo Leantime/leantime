@@ -8,7 +8,6 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Language;
 use Leantime\Core\Support\CarbonMacros;
-use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 use Leantime\Domain\Timesheets\Tools\GetProjectTimesheetsTool;
 use Leantime\Domain\Timesheets\Tools\GetTimesheetSummaryTool;
@@ -68,12 +67,11 @@ class TimesheetToolsFollowPermissionsTest extends TestCase
     {
         $calls = [];
         $service = $this->service(canSeeOthers: true, calls: $calls);
-        $projects = $this->make(Projects::class, ['getProject' => fn () => ['name' => 'Project']]);
         $dates = ['dateFrom' => '2026-11-01', 'dateTo' => '2026-11-30'];
 
         $this->assertFalse((new GetTimesheetSummaryTool($service))->handle(new Request($dates + ['groupBy' => 'kind', 'userId' => 2]))->isError());
         $this->assertFalse((new GetWeeklyTimesheetsTool($service))->handle(new Request(['weekStart' => '2026-11-02', 'userId' => 2]))->isError());
-        $this->assertFalse((new GetProjectTimesheetsTool($service, $projects))->handle(new Request($dates + ['projectId' => 1]))->isError());
+        $this->assertFalse((new GetProjectTimesheetsTool($service))->handle(new Request($dates + ['projectId' => 1]))->isError());
         $this->assertSame([['getAll', 2], ['getWeeklyTimesheets', 2], ['getAll', null]], $calls);
     }
 
@@ -81,19 +79,22 @@ class TimesheetToolsFollowPermissionsTest extends TestCase
     {
         $calls = [];
         $service = $this->service(canSeeOthers: false, calls: $calls);
-        $projects = $this->make(Projects::class, ['getProject' => fn () => ['name' => 'Project']]);
         $dates = ['dateFrom' => '2026-11-01', 'dateTo' => '2026-11-30'];
 
         foreach ([
             (new GetTimesheetSummaryTool($service))->handle(new Request($dates + ['groupBy' => 'kind', 'userId' => 2])),
             (new GetWeeklyTimesheetsTool($service))->handle(new Request(['weekStart' => '2026-11-02', 'userId' => 2])),
-            (new GetProjectTimesheetsTool($service, $projects))->handle(new Request($dates + ['projectId' => 1])),
+            (new GetProjectTimesheetsTool($service))->handle(new Request($dates + ['projectId' => 1])),
         ] as $response) {
             $this->assertTrue($response->isError());
             $this->assertSame("You don't have permission to do this.", (string) $response->content());
         }
 
-        // Your own time needs no more than seeing your own.
+        // Your own time needs no more than seeing your own, in a project too: the project's name
+        // comes with the entries, so no right to open the project is needed.
         $this->assertFalse((new GetTimesheetSummaryTool($service))->handle(new Request($dates + ['groupBy' => 'kind']))->isError());
+        $own = (new GetProjectTimesheetsTool($service))->handle(new Request($dates + ['projectId' => 1, 'userId' => 1]));
+        $this->assertFalse($own->isError());
+        $this->assertStringContainsString('Project Timesheet Summary: Project', (string) $own->content());
     }
 }
