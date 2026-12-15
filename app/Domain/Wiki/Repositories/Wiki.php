@@ -312,12 +312,14 @@ class Wiki extends Blueprints
     }
 
     /**
-     * Whether any doc sits directly below this one.
+     * Whether any doc in the same notebook sits directly below this one, anyone's draft included.
+     * A doc elsewhere that names it as parent isn't in its tree, so it doesn't count.
      */
-    public function hasSubArticles(int $id): bool
+    public function hasSubArticles(int $id, int $canvasId): bool
     {
         return $this->dbConnection->table('zp_canvas_items')
             ->where('parent', $id)
+            ->where('canvasId', $canvasId)
             ->where('box', 'article')
             ->exists();
     }

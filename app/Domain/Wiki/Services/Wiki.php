@@ -551,12 +551,13 @@ class Wiki extends BaseService
         $this->authorize(WikiPermissions::DELETE, $projectId);
 
         // Another user's draft is not found for this user, so it cannot be deleted either.
-        if ($this->loadVisibleArticle($id) === null) {
+        $article = $this->loadVisibleArticle($id);
+        if ($article === null) {
             return false;
         }
 
         // Deleting it would leave its sub-docs without a parent, outside the docs tree.
-        if ($this->wikiRepository->hasSubArticles($id)) {
+        if ($this->wikiRepository->hasSubArticles($id, (int) $article->canvasId)) {
             self::refuse('id', $this->language->__('notification.article_has_subdocs'));
         }
 
