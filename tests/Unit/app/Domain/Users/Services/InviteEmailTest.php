@@ -83,4 +83,11 @@ class InviteEmailTest extends TestCase
         $this->assertStringContainsString('Leantime is the project management tool your team at Corner Café uses. It keeps projects, to-dos and your plan for the week in one calm place', $email['html']);
         $this->assertLessThan(strpos($email['html'], 'This email was sent to'), strpos($email['html'], 'Leantime is the project management tool'));
     }
+
+    public function test_the_default_name_leantime_falls_back_to_the_address(): void
+    {
+        $email = $this->build('Jo', 'Leantime');
+
+        $this->assertStringContainsString('Your account on acme.example.com is ready.', $email['html']);
+    }
 }

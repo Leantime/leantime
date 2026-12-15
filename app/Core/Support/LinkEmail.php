@@ -75,7 +75,7 @@ class LinkEmail
 
     /**
      * How the email names the workspace: its name from the company settings ("Corner Café"),
-     * else the address the link points to. The settings form stores the name escaped
+     * else the address the link points to (also when the name is still the default "Leantime"). The settings form stores the name escaped
      * (htmlspecialchars + addslashes), so it is decoded here; the builder escapes it again.
      *
      * @param  mixed  $storedName  companysettings.sitename as stored, or false/null when unset.
@@ -84,7 +84,9 @@ class LinkEmail
     {
         $name = is_string($storedName) ? trim(stripslashes(html_entity_decode($storedName, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) : '';
 
-        return $name !== '' ? $name : self::host($link);
+        // "Leantime" is the default name an untouched company settings form saves; it names the
+        // product, not the workspace ("your team at Leantime"), so the address stands in.
+        return $name !== '' && strcasecmp($name, 'Leantime') !== 0 ? $name : self::host($link);
     }
 
     /**
