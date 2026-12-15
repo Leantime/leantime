@@ -2473,6 +2473,27 @@ class ProjectsServiceTest extends TestCase
      * (MCP, JSON-RPC and import edits send only what changes); a field sent empty is saved empty
      * (the web form sends every field and can clear one).
      */
+    public function test_patch_keeps_plain_text_details_formatting_and_leaves_other_fields(): void
+    {
+        $patched = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn () => ['id' => 9, 'state' => 0, 'details' => 'Two years'],
+            'patch' => function ($id, $params) use (&$patched) {
+                $patched[] = $params;
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService(projectRepo: $projectRepo);
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $service->patch(9, ['details' => "Goals:\n- Hire"]);
+        $service->patch(9, ['state' => 0]);
+
+        $this->assertStringContainsString('<li>Hire</li>', $patched[0]['details']);
+        $this->assertSame(['state' => 0], $patched[1], 'details not sent stay as stored');
+    }
+
     public function test_edit_project_keeps_the_fields_it_is_not_given(): void
     {
         $stored = [
@@ -2492,6 +2513,8 @@ class ProjectsServiceTest extends TestCase
 
         $service->editProject(['name' => 'Grant A (renewed)'], 9);
         $service->editProject(['name' => 'Grant A', 'details' => '', 'parent' => ''], 9);
+        $service->editProject(['details' => "Goals:\n- Hire\n- Launch"], 9);
+        $service->editProject(['details' => '<p>From the editor</p>'], 9);
 
         $this->assertSame('Grant A (renewed)', $saved[0]['name']);
         foreach (['details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'] as $kept) {
@@ -2501,6 +2524,9 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame('', $saved[1]['details'], 'a field sent empty is cleared');
         $this->assertSame('', $saved[1]['parent']);
         $this->assertSame(50000, $saved[1]['dollarBudget']);
+        $this->assertStringContainsString('<li>Hire</li>', $saved[2]['details'], 'plain text keeps its list');
+        $this->assertSame('<p>From the editor</p>', $saved[3]['details'], 'editor HTML is kept as is');
+        $this->assertSame('Two years', $saved[0]['details'], 'details not sent stay as stored');
     }
 
     /**
