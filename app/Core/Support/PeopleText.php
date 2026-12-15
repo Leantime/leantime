@@ -17,14 +17,25 @@ final class PeopleText
     public const CLOSE = '</people-text>';
 
     /**
-     * People's text in a marked block, or '' when there's none. Every "people-text" in the text,
-     * in any case or spelling with a space, dash or underscore, becomes "people text" first, so the
-     * text can't write or rebuild the block's markers; then it's cleaned.
+     * People's text in a marked block, or '' when there's none. The text is cleaned and every
+     * "people-text" in it (any case, spelled with a space, dash or underscore) becomes
+     * "people text", repeated until nothing changes. Cleaning removes tags such as <system>, which
+     * could otherwise join two halves into a marker, and the result stays the same when it's
+     * cleaned again later (Str::toMarkdown does), so the text can't write or rebuild the markers.
      */
     public static function wrap(?string $text): string
     {
-        $text = (string) preg_replace('/people[\s_-]*text/i', 'people text', (string) $text);
-        $text = trim(Str::sanitizeForLLM($text));
+        $text = (string) $text;
+
+        for ($i = 0; $i < 20; $i++) {
+            $next = (string) preg_replace('/people[\s_-]*text/i', 'people text', Str::sanitizeForLLM($text));
+            if ($next === $text) {
+                break;
+            }
+            $text = $next;
+        }
+
+        $text = trim($text);
 
         return $text === '' ? '' : self::OPEN."\n".$text."\n".self::CLOSE;
     }
