@@ -1081,6 +1081,11 @@ class TimesheetsServiceTest extends TestCase
             'deleteTime' => function ($id) use (&$deleted) {
                 $deleted[] = $id;
             },
+            'deleteTimeIfNotInvoiced' => function ($id) use (&$deleted) {
+                $deleted[] = $id;
+
+                return true;
+            },
         ]);
         $service = $this->makeService(timesheetsRepo: $repo);
 
@@ -1149,6 +1154,28 @@ class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * An entry invoiced between the read and the save isn't changed: the update matches nothing,
+     * and the refusal says why.
+     */
+    public function test_patch_time_refuses_an_entry_invoiced_meanwhile(): void
+    {
+        $reads = 0;
+        $repo = $this->make(TimesheetRepository::class, [
+            'getTimesheet' => function () use (&$reads) {
+                $reads++;
+
+                return ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => $reads > 1 ? 1 : 0, 'paid' => 0];
+            },
+            'patchTime' => fn () => false,
+        ]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
+
+        $this->expectException(ValidationException::class);
+
+        $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo)->patchTime(50, ['hours' => 2]);
+    }
+
+    /**
      * markInvoiced() keeps the date of entries already invoiced, reports unknown ids, and needs
      * access to every entry's project.
      */
@@ -1160,16 +1187,17 @@ class TimesheetsServiceTest extends TestCase
                 ['id' => 7, 'invoicedEmpl' => null, 'paid' => null, 'projectId' => 1],
                 ['id' => 8, 'invoicedEmpl' => 1, 'paid' => 0, 'projectId' => 1],
             ], fn ($row) => in_array($row['id'], $ids, true))),
-            'updateInvoices' => function (array $invEmpl, array $invComp = [], array $paid = []) use (&$updates) {
-                $updates[] = [$invEmpl, $invComp, $paid];
+            // Like the repository: marks only entries not marked yet and counts them.
+            'markWhereUnmarked' => function (array $ids, string $column) use (&$updates) {
+                $updates[] = [$column, $ids];
 
-                return true;
+                return ['invoicedEmpl' => 1, 'paid' => 2][$column];
             },
         ]);
         $service = $this->makeService(timesheetsRepo: $repo);
 
         $this->assertSame(['invoiced' => 1, 'paid' => 2, 'alreadyInvoiced' => 1, 'unknown' => [99]], $service->markInvoiced([7, '8', 99, 7], paid: true));
-        $this->assertSame([[[7], [], [7, 8]]], $updates, 'entry 8 keeps its invoice date');
+        $this->assertSame([['invoicedEmpl', [7, 8]], ['paid', [7, 8]]], $updates, 'the counts come from what the update changed');
 
         foreach ([[], ['seven'], [0]] as $bad) {
             try {
@@ -1185,7 +1213,7 @@ class TimesheetsServiceTest extends TestCase
     {
         $repo = $this->make(TimesheetRepository::class, [
             'getEntriesForInvoicing' => fn () => [['id' => 7, 'invoicedEmpl' => 0, 'paid' => 0, 'projectId' => 9]],
-            'updateInvoices' => fn () => $this->fail('nothing may be marked in a project the caller can\'t open'),
+            'markWhereUnmarked' => fn () => $this->fail('nothing may be marked in a project the caller can\'t open'),
         ]);
         $perms = $this->make(PermissionService::class, [
             'authorize' => function (string $key, ?int $projectId = null): void {

@@ -409,9 +409,15 @@ class Timesheets extends BaseService
             return false;
         }
 
-        // Only after the rights check, so nobody learns about entries they can't delete.
+        // Only after the rights check, so nobody learns about entries they can't delete. The delete
+        // itself only matches an entry that still isn't invoiced or paid, in case it was meanwhile.
         if ($keepInvoiced) {
             self::refuseInvoiced($timesheet);
+            if (! $this->timesheetsRepo->deleteTimeIfNotInvoiced($id)) {
+                self::refuseInvoiced(['invoicedEmpl' => 1]);
+            }
+
+            return true;
         }
 
         $this->timesheetsRepo->deleteTime($id);
@@ -494,7 +500,18 @@ class Timesheets extends BaseService
         self::refuseInvoiced($existing);
 
         try {
-            return $this->timesheetsRepo->patchTime($id, $fields);
+            // The update only matches an entry that still isn't invoiced or paid; if it was invoiced
+            // meanwhile, nothing changes and the refusal says why.
+            if ($this->timesheetsRepo->patchTime($id, $fields)) {
+                return true;
+            }
+
+            $now = $this->timesheetsRepo->getTimesheet($id);
+            if ($now) {
+                self::refuseInvoiced($now);
+            }
+
+            return false;
         } catch (QueryException $e) {
             // One entry per person, to-do, day and type of work (a unique key).
             if (! in_array((string) $e->getCode(), ['23000', '23505'], true)) {
@@ -541,25 +558,16 @@ class Timesheets extends BaseService
             $this->authorize(TicketsPermissions::VIEW, $projectId);
         }
 
-        $toInvoice = [];
-        $toPay = [];
-        foreach ($entries as $entry) {
-            if ((int) $entry['invoicedEmpl'] !== 1) {
-                $toInvoice[] = (int) $entry['id'];
-            }
-            if ($paid && (int) $entry['paid'] !== 1) {
-                $toPay[] = (int) $entry['id'];
-            }
-        }
-
-        if ($toInvoice !== [] || $toPay !== []) {
-            $this->timesheetsRepo->updateInvoices($toInvoice, [], $toPay);
-        }
+        // Each update only marks entries not marked yet, and counts what it changed: two runs at once
+        // can't both claim an entry or overwrite its invoice date.
+        $found = array_map(fn (array $entry): int => (int) $entry['id'], $entries);
+        $invoiced = $found === [] ? 0 : $this->timesheetsRepo->markWhereUnmarked($found, 'invoicedEmpl');
+        $paidCount = $paid && $found !== [] ? $this->timesheetsRepo->markWhereUnmarked($found, 'paid') : 0;
 
         return [
-            'invoiced' => count($toInvoice),
-            'paid' => count($toPay),
-            'alreadyInvoiced' => count($entries) - count($toInvoice),
+            'invoiced' => $invoiced,
+            'paid' => $paidCount,
+            'alreadyInvoiced' => count($found) - $invoiced,
             'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $entries))),
         ];
     }
