@@ -5,6 +5,7 @@ namespace Leantime\Domain\Timesheets\Repositories;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
+use Closure;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Db\Repository;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use PDO;
 
 class Timesheets extends Repository
@@ -32,7 +35,7 @@ class Timesheets extends Repository
     /**
      * Get database connection
      */
-    public function __construct(DbCore $db, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, DatabaseHelper $dbHelper, private TicketRepository $tickets)
     {
         $this->db = $db->getConnection();
         $this->dbHelper = $dbHelper;
@@ -634,6 +637,14 @@ class Timesheets extends Repository
      */
     public function addTime(array $values): bool
     {
+        return $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->addTimeToLockedTicket($values));
+    }
+
+    /**
+     * Add or accumulate an entry after locking its ticket.
+     */
+    private function addTimeToLockedTicket(array $values): bool
+    {
         $now = date('Y-m-d H:i:s');
 
         // Portable upsert on the (userId, ticketId, workDate, kind) unique key: accumulate hours
@@ -641,13 +652,12 @@ class Timesheets extends Repository
         // ON DUPLICATE KEY UPDATE so this also runs on PostgreSQL.
         if ($this->findTimesheetRow((int) $values['userId'], (int) $values['ticket'], $values['date'], $values['kind'])) {
             $this->accumulateAddTimeRow($values, $now);
-            $this->cleanUpEmptyTimesheets();
 
             return false;
         }
 
         try {
-            $this->db->table('zp_timesheets')->insert([
+            $this->db->transaction(fn () => $this->db->table('zp_timesheets')->insert([
                 'userId' => $values['userId'],
                 'ticketId' => $values['ticket'],
                 'workDate' => $values['date'],
@@ -662,7 +672,7 @@ class Timesheets extends Repository
                 'paid' => $values['paid'] ?? '',
                 'paidDate' => $values['paidDate'] ?? '',
                 'modified' => $now,
-            ]);
+            ]));
         } catch (QueryException $e) {
             // A concurrent request created the entry between our check and insert; the unique key
             // rejects this insert, so accumulate onto the row that now exists instead of 500ing.
@@ -671,12 +681,9 @@ class Timesheets extends Repository
             }
 
             $this->accumulateAddTimeRow($values, $now);
-            $this->cleanUpEmptyTimesheets();
 
             return false;
         }
-
-        $this->cleanUpEmptyTimesheets();
 
         return true;
     }
@@ -728,32 +735,20 @@ class Timesheets extends Repository
      */
     public function punchOut(int $ticketId): float|false|int
     {
-        $result = $this->db->table('zp_punch_clock')
-            ->select('*')
-            ->where('userId', session('userdata.id'))
-            ->where('id', $ticketId)
-            ->limit(1)
-            ->first();
-
-        if (! $result) {
-            return false;
-        }
-
-        $inTimestamp = $result->punchIn;
-        $outTimestamp = time();
-
-        $seconds = ($outTimestamp - $inTimestamp);
-        $totalMinutesWorked = $seconds / 60;
-        $hoursWorked = round(($totalMinutesWorked / 60), 2);
-
-        // Delete punch clock and insert timesheet in a transaction
-        // to prevent data loss if the timesheet insert fails
-        return $this->db->transaction(function () use ($ticketId, $inTimestamp, $hoursWorked) {
-
-            $this->db->table('zp_punch_clock')
+        $hoursBooked = $this->tickets->withLockedTickets([$ticketId], function () use ($ticketId) {
+            $result = $this->db->table('zp_punch_clock')
                 ->where('userId', session('userdata.id'))
                 ->where('id', $ticketId)
-                ->delete();
+                ->first();
+
+            if (! $result) {
+                return false;
+            }
+
+            $inTimestamp = $result->punchIn;
+            $hoursWorked = round((time() - $inTimestamp) / 3600, 2);
+
+            $this->discardPunch($ticketId);
 
             // At least 1 minute
             if ($hoursWorked < 0.016) {
@@ -777,6 +772,14 @@ class Timesheets extends Repository
 
             return $hoursWorked;
         });
+
+        if ($hoursBooked === null) {
+            $this->discardPunch($ticketId);
+
+            return false;
+        }
+
+        return $hoursBooked;
     }
 
     /**
@@ -789,6 +792,14 @@ class Timesheets extends Repository
      * @throws \Illuminate\Contracts\Container\BindingResolutionException
      */
     public function upsertTimesheetEntry(array $values): bool
+    {
+        return $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->upsertTimeOnLockedTicket($values));
+    }
+
+    /**
+     * Upsert an entry after locking its ticket.
+     */
+    private function upsertTimeOnLockedTicket(array $values): bool
     {
         $existedBefore = $this->findTimesheetRow((int) $values['userId'], (int) $values['ticket'], $values['date'], $values['kind']) !== null;
 
@@ -814,8 +825,6 @@ class Timesheets extends Repository
             ['userId', 'ticketId', 'workDate', 'kind'],
             ['hours'],
         );
-
-        $this->cleanUpEmptyTimesheets();
 
         return ! $existedBefore;
     }
@@ -929,7 +938,15 @@ class Timesheets extends Repository
      */
     public function updateTime(array $values): void
     {
-        $this->db->table('zp_timesheets')
+        $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->updateTimeOnLockedTicket($values));
+    }
+
+    /**
+     * Update an entry after locking its destination ticket.
+     */
+    private function updateTimeOnLockedTicket(array $values): int
+    {
+        return $this->db->table('zp_timesheets')
             ->where('id', $values['id'])
             ->update([
                 'ticketId' => $values['ticket'],
@@ -945,8 +962,26 @@ class Timesheets extends Repository
                 'paidDate' => $values['paidDate'],
                 'modified' => date('Y-m-d H:i:s'),
             ]);
+    }
+
+    /**
+     * Serialize with ticket deletion and reject a write if deletion won the race.
+     *
+     * @template T of bool|int
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function writeTimeOnTicket(int $ticketId, Closure $write): bool|int
+    {
+        $result = $this->tickets->withLockedTickets([$ticketId], $write);
+        if ($result === null) {
+            throw new AuthorizationException;
+        }
 
         $this->cleanUpEmptyTimesheets();
+
+        return $result;
     }
 
     /**
