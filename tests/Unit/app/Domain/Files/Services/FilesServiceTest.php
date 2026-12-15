@@ -678,6 +678,23 @@ class FilesServiceTest extends TestCase
         $this->assertCount(1, $reads, 'nothing is read for a refused file');
     }
 
+    /**
+     * The result is always safe to send as JSON: text is cut at a whole character, and anything
+     * that isn't UTF-8 text comes back without content.
+     */
+    public function test_get_file_start_returns_text_only(): void
+    {
+        $repo = $this->make(FileRepository::class, ['getFile' => fn () => ['id' => 12, 'realName' => 'a.txt', 'extension' => 'txt', 'encName' => 'abc', 'module' => 'project', 'moduleId' => 5, 'userId' => 2]]);
+
+        foreach ([['abé', 3, 'ab'], ["\xFF\xD8\xFF\xE0JFIF", 8, null], ["a\0b", 3, null]] as [$bytes, $max, $expected]) {
+            $fileManager = $this->make(FileManager::class, ['readStart' => fn () => ['content' => substr($bytes, 0, $max), 'size' => strlen($bytes), 'mimeType' => 'text/plain']]);
+            $start = $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileStart(12, $max);
+
+            $this->assertSame($expected, $start['content'], bin2hex($bytes));
+            $this->assertNotFalse(json_encode($start), 'JSON-safe');
+        }
+    }
+
     // ---- getFileForUser ---------------------------------------------------
 
     public function test_get_file_for_user_denies_non_member(): void

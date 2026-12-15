@@ -82,10 +82,9 @@ class GetFileTool extends Tool
 
         $name = Str::sanitizeForLLM($file['name'], true);
         $type = strtolower(trim(explode(';', $file['type'])[0]));
-        $head = mb_strcut($file['content'], 0, self::MAX_BYTES, 'UTF-8');
+        $head = $file['content'];
 
-        $isText = (str_starts_with($type, 'text/') || in_array($type, self::TEXT_TYPES, true))
-            && mb_check_encoding($head, 'UTF-8');
+        $isText = $head !== null && (str_starts_with($type, 'text/') || in_array($type, self::TEXT_TYPES, true));
         if (! $isText) {
             return Response::text("{$name} · {$type} · ".format($file['size'])->formatBytes().'. It can\'t be read as text.');
         }

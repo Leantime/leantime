@@ -84,7 +84,7 @@ class ReadFileToolsTest extends TestCase
     {
         $tool = $this->reader([
             11 => ['name' => 'Quote.pdf', 'type' => 'application/pdf', 'size' => 12, 'content' => '%PDF-1.7 ...'],
-            12 => ['name' => 'broken.txt', 'type' => 'text/plain', 'size' => 3, 'content' => "\xff\xfe\x00"],
+            12 => ['name' => 'broken.txt', 'type' => 'text/plain', 'size' => 3, 'content' => null],
         ]);
 
         $this->assertSame("Quote.pdf · application/pdf · 12 B. It can't be read as text.", (string) $tool->handle(new Request(['fileId' => 11]))->content());

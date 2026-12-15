@@ -663,11 +663,13 @@ class Files extends BaseService
 
     /**
      * The start of a file the current user may open, by its id: its name, content type, full size
-     * and at most $maxBytes bytes from the beginning. The same access check as downloading it
-     * (getFileForUser), and the rest of the file is never read.
+     * and, when it's UTF-8 text, at most $maxBytes bytes of it from the beginning (cut at a whole
+     * character). The same access check as downloading it (getFileForUser), and the rest of the
+     * file is never read. Content is null for anything that isn't UTF-8 text, so the result is
+     * always safe to send as JSON.
      *
-     * @return array{name: string, type: string, size: int, content: string}|false False when there's
-     *                                                                             no such file, or the current user can't open it.
+     * @return array{name: string, type: string, size: int, content: ?string}|false False when
+     *                                                                              there's no such file, or the current user can't open it.
      *
      * @api
      */
@@ -691,8 +693,23 @@ class Files extends BaseService
             'name' => FileManager::displayName((string) $fileRecord['realName'], (string) $fileRecord['extension']),
             'type' => $start['mimeType'],
             'size' => $start['size'],
-            'content' => $start['content'],
+            'content' => self::textStart($start['content'], $maxBytes),
         ];
+    }
+
+    /**
+     * The bytes cut at the last whole UTF-8 character, or null when they aren't UTF-8 text.
+     */
+    private static function textStart(string $bytes, int $maxBytes): ?string
+    {
+        // A read stopped at the byte limit can end inside a character: drop that partial one
+        // (at most three bytes). Anything still not UTF-8 isn't text.
+        $text = substr($bytes, 0, $maxBytes);
+        for ($i = 0; $i < 3 && $text !== '' && ! mb_check_encoding($text, 'UTF-8'); $i++) {
+            $text = substr($text, 0, -1);
+        }
+
+        return mb_check_encoding($text, 'UTF-8') && ! str_contains($text, "\0") ? $text : null;
     }
 
     /**
