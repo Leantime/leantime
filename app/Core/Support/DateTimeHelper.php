@@ -143,7 +143,15 @@ class DateTimeHelper extends CarbonImmutable
             // Try standard formats first (non timezone formats are assumed user timezone)
             $standardFormat = $this->tryParseStandardFormats($userDate, $this->userTimezone);
             if ($standardFormat !== false) {
-                $this->datetime = $standardFormat;
+                // A bare YYYY-MM-DD with 'start' or 'end' means that day's start or end here too;
+                // it would otherwise come back at noon (e.g. for an m/d/Y user) and land a day late
+                // in views that round noon up. A value with a time keeps its time.
+                $dateOnly = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($userDate)) === 1;
+                $this->datetime = match (true) {
+                    $dateOnly && $userTime === 'start' => $standardFormat->startOfDay(),
+                    $dateOnly && $userTime === 'end' => $standardFormat->endOfDay(),
+                    default => $standardFormat,
+                };
 
                 return $this->datetime;
             }
