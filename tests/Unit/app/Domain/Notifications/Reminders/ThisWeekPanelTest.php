@@ -97,6 +97,21 @@ class ThisWeekPanelTest extends TestCase
         $this->assertFalse($panel['isEmpty']);
     }
 
+    public function test_a_planned_day_stays_on_its_day_when_daylight_saving_skips_midnight(): void
+    {
+        // 2026-09-06 in Santiago starts at 01:00 (midnight is skipped).
+        \Carbon\CarbonImmutable::setTestNow('2026-09-06 15:00:00');
+        $week = $this->week();
+        $week['ahead']['items'] = [];
+        $week['ahead']['planned'] = [['date' => '2026-09-07', 'count' => 1, 'timeBoxed' => 0]];
+
+        $panel = (new ComingUpList($this->language()))->presentWeek($week, 'America/Santiago');
+        $ahead = $panel['sections'][0];
+
+        $this->assertSame(['Tomorrow'], array_column($ahead['days'], 'label'), 'Monday\'s plan is tomorrow, not today');
+        $this->assertSame('1 planned', $ahead['days'][0]['planned']);
+    }
+
     public function test_an_empty_week_says_so(): void
     {
         $week = $this->week();

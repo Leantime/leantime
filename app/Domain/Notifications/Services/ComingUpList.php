@@ -156,7 +156,9 @@ class ComingUpList
             $groups[$group((int) $item['daysUntil'])]['items'][] = $this->dayRow($item);
         }
         foreach ($ahead['planned'] as $day) {
-            $offset = (int) $today->diffInDays(CarbonImmutable::parse($day['date'], $timezone)->startOfDay(), false);
+            // Whole calendar days, never elapsed hours: where daylight saving skips midnight,
+            // today starts at 01:00 and an hour count would put tomorrow under Today.
+            $offset = SummaryBuilder::dayIndex($day['date']) - SummaryBuilder::dayIndex($today->toDateString());
             $line = sprintf($this->language->__('reminders.weekly_panel_planned_count'), $day['count']);
             $groups[$group($offset)]['planned'] = $day['timeBoxed'] > 0
                 ? $line.' ('.sprintf($this->language->__('reminders.weekly_planned_time'), $day['timeBoxed']).')'
