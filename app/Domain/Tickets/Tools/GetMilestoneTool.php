@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -76,6 +77,12 @@ class GetMilestoneTool extends Tool
             return Response::error("Milestone with ID {$id} not found.");
         }
 
-        return Response::text(Str::toMarkdown($ticket)."\n");
+        // The description is people's text: marked, like everywhere else an assistant reads it.
+        $data = is_object($ticket) ? get_object_vars($ticket) : (array) $ticket;
+        if (array_key_exists('description', $data)) {
+            $data['description'] = PeopleText::wrap($data['description']);
+        }
+
+        return Response::text(Str::toMarkdown($data)."\n");
     }
 }
