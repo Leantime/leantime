@@ -686,7 +686,9 @@ class FilesServiceTest extends TestCase
     {
         $repo = $this->make(FileRepository::class, ['getFile' => fn () => ['id' => 12, 'realName' => 'a.txt', 'extension' => 'txt', 'encName' => 'abc', 'module' => 'project', 'moduleId' => 5, 'userId' => 2]]);
 
-        foreach ([['abé', 3, 'ab'], ["\xFF\xD8\xFF\xE0JFIF", 8, null], ["a\0b", 3, null]] as [$bytes, $max, $expected]) {
+        // [file, bytes read, expected]: a character split by the limit is dropped; a whole file
+        // that isn't UTF-8 (Latin-1 "Café") is not text, and nothing is trimmed from it.
+        foreach ([['abé', 3, 'ab'], ["\xFF\xD8\xFF\xE0JFIF", 8, null], ["a\0b", 3, null], ["Caf\xE9", 10, null], ['abc€', 5, 'abc']] as [$bytes, $max, $expected]) {
             $fileManager = $this->make(FileManager::class, ['readStart' => fn () => ['content' => substr($bytes, 0, $max), 'size' => strlen($bytes), 'mimeType' => 'text/plain']]);
             $start = $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileStart(12, $max);
 

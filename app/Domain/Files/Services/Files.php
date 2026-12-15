@@ -693,20 +693,22 @@ class Files extends BaseService
             'name' => FileManager::displayName((string) $fileRecord['realName'], (string) $fileRecord['extension']),
             'type' => $start['mimeType'],
             'size' => $start['size'],
-            'content' => self::textStart($start['content'], $maxBytes),
+            'content' => self::textStart($start['content'], $maxBytes, $start['size'] > strlen($start['content'])),
         ];
     }
 
     /**
-     * The bytes cut at the last whole UTF-8 character, or null when they aren't UTF-8 text.
+     * The bytes as text, or null when they aren't UTF-8 text. When the read stopped before the end
+     * of the file ($cut), a character split by the cut is dropped; nothing else is.
      */
-    private static function textStart(string $bytes, int $maxBytes): ?string
+    private static function textStart(string $bytes, int $maxBytes, bool $cut): ?string
     {
-        // A read stopped at the byte limit can end inside a character: drop that partial one
-        // (at most three bytes). Anything still not UTF-8 isn't text.
         $text = substr($bytes, 0, $maxBytes);
-        for ($i = 0; $i < 3 && $text !== '' && ! mb_check_encoding($text, 'UTF-8'); $i++) {
-            $text = substr($text, 0, -1);
+
+        // Only a cut read can end inside a character: drop that start of a character (a lead byte
+        // and fewer continuation bytes than it needs), never other bytes.
+        if ($cut && preg_match('/(?:[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})$/', $text, $tail) === 1) {
+            $text = substr($text, 0, -strlen($tail[0]));
         }
 
         return mb_check_encoding($text, 'UTF-8') && ! str_contains($text, "\0") ? $text : null;
