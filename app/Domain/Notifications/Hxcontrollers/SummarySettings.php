@@ -59,28 +59,13 @@ class SummarySettings extends HtmxController
             // open from before the weekly summary existed) leaves the saved weekly choices alone.
             $weeklyDay = $request->get('weeklyDay');
 
-            // A time field that's hidden (its summary off, or the weekly time while the morning
-            // summary sets it) can't be corrected, so an empty or broken one keeps the saved time
-            // instead of failing the whole save. A visible one still has to be valid.
-            $summaryOn = $request->get('summary') === '1';
-            $weeklyOn = $request->has('weekly') ? $request->get('weekly') === '1' : null;
-            $stored = $this->reminders->getSettings();
-            $summaryTime = (string) $request->get('summaryTime', '');
-            if (! $summaryOn && ! ReminderSettings::isValidTime($summaryTime)) {
-                $summaryTime = $stored['summaryTime'];
-            }
-            $weeklyTime = $request->has('weeklyTime') ? (string) $request->get('weeklyTime') : null;
-            if ($weeklyTime !== null && ($summaryOn || $weeklyOn === false) && ! ReminderSettings::isValidTime($weeklyTime)) {
-                $weeklyTime = $stored['weeklyTime'];
-            }
-
-            $this->reminders->saveSettings(
-                $summaryOn,
-                $summaryTime,
+            $this->reminders->saveSettingsForm(
+                $request->get('summary') === '1',
+                (string) $request->get('summaryTime', ''),
                 (string) $request->get('taskPreset', ''),
-                $weeklyOn,
+                $request->has('weekly') ? $request->get('weekly') === '1' : null,
                 $weeklyDay === null ? null : (ReminderSettings::isValidDay((string) $weeklyDay) ? (int) $weeklyDay : 0),
-                $weeklyTime,
+                $request->has('weeklyTime') ? (string) $request->get('weeklyTime') : null,
                 $request->has('weeklyLookBack') ? $request->get('weeklyLookBack') === '1' : null,
             );
             $this->tpl->assign('savedMessage', $this->language->__('reminders.settings_saved'));
