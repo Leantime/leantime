@@ -3894,12 +3894,13 @@ class Projects extends BaseService implements ChecksProjectAccess
     /**
      * Validates and persists the Zulip webhook configuration for a project.
      *
-     * All five fields are required. The sanitized hook is returned so the
-     * caller can re-render the form with the submitted values.
+     * All five fields are required. When every field is empty, the stored hook is
+     * removed, which switches the integration off. The sanitized hook is returned so
+     * the caller can re-render the form with the submitted values.
      *
      * @param  int  $projectId  The project id.
      * @param  array  $hookData  Raw hook fields (zulipURL, zulipEmail, zulipBotKey, zulipStream, zulipTopic).
-     * @return array{hook: array, saved: bool} The sanitized hook and whether it was persisted.
+     * @return array{hook: array, saved: bool, removed: bool} The sanitized hook, whether it was persisted, and whether the integration was switched off.
      *
      * @api
      */
@@ -3914,6 +3915,13 @@ class Projects extends BaseService implements ChecksProjectAccess
             'zulipTopic' => strip_tags($hookData['zulipTopic'] ?? ''),
         ];
 
+        // Decide "cleared" from the raw input: a field that sanitizes to empty was still filled in.
+        if ($this->allFieldsEmpty($hookData, array_keys($zulipHook))) {
+            $this->settingsRepo->deleteSetting('projectsettings.'.$projectId.'.zulipHook');
+
+            return ['hook' => $zulipHook, 'saved' => true, 'removed' => true];
+        }
+
         $saved = false;
 
         if (
@@ -3927,20 +3935,21 @@ class Projects extends BaseService implements ChecksProjectAccess
             $saved = true;
         }
 
-        return ['hook' => $zulipHook, 'saved' => $saved];
+        return ['hook' => $zulipHook, 'saved' => $saved, 'removed' => false];
     }
 
     /**
      * Validates and persists the Telegram bot configuration for a project.
      *
-     * Requires a bot token. If no chat id is supplied, calls Telegram's getUpdates
+     * Requires a bot token. When every field is empty, the stored hook is removed,
+     * which switches the integration off. If no chat id is supplied, calls Telegram's getUpdates
      * API to auto-detect the most recent chat that has messaged the bot. If a chat
      * id is supplied directly (group/topic mode), it is used as-is and no API call
      * is made.
      *
      * @param  int  $projectId  The project id.
      * @param  array  $hookData  Raw hook fields (telegramBotToken, telegramChatId, telegramTopicId).
-     * @return array{hook: array, saved: bool, error: string|null}
+     * @return array{hook: array, saved: bool, removed: bool, error: string|null}
      *
      * @api
      */
@@ -3956,15 +3965,22 @@ class Projects extends BaseService implements ChecksProjectAccess
             'telegramTopicId' => $telegramTopicId,
         ];
 
+        // Decide "cleared" from the raw input: an invalid topic id normalizes to '' but was still filled in.
+        if ($this->allFieldsEmpty($hookData, array_keys($telegramHook))) {
+            $this->settingsRepo->deleteSetting('projectsettings.'.$projectId.'.telegramHook');
+
+            return ['hook' => $telegramHook, 'saved' => true, 'removed' => true, 'error' => null];
+        }
+
         if ($telegramHook['telegramBotToken'] === '') {
-            return ['hook' => $telegramHook, 'saved' => false, 'error' => 'missing_token'];
+            return ['hook' => $telegramHook, 'saved' => false, 'removed' => false, 'error' => 'missing_token'];
         }
 
         if ($telegramHook['telegramChatId'] === '') {
             $detected = $this->detectTelegramChatId($telegramHook['telegramBotToken']);
 
             if ($detected === null) {
-                return ['hook' => $telegramHook, 'saved' => false, 'error' => 'chat_not_found'];
+                return ['hook' => $telegramHook, 'saved' => false, 'removed' => false, 'error' => 'chat_not_found'];
             }
 
             $telegramHook['telegramChatId'] = $detected['chatId'];
@@ -3975,7 +3991,21 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $this->saveProjectSetting($projectId, 'telegramHook', serialize($telegramHook));
 
-        return ['hook' => $telegramHook, 'saved' => true, 'error' => null];
+        return ['hook' => $telegramHook, 'saved' => true, 'removed' => false, 'error' => null];
+    }
+
+    /**
+     * True when every listed field of the submitted form is missing or blank, before any sanitizing.
+     */
+    private function allFieldsEmpty(array $hookData, array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (trim((string) ($hookData[$key] ?? '')) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
