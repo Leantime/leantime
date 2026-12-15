@@ -23,13 +23,14 @@ class InviteEmail
      * @param  string  $link  The set-your-password link.
      * @param  string  $inviter  Who set the account up, as shown to the recipient ("Jo (jo@example.com)").
      * @param  string  $recipient  The recipient's email address.
+     * @param  mixed  $workspaceName  companysettings.sitename as stored; its address stands in without one.
      * @return array{headline: string, html: string, text: string}
      */
-    public function build(string $link, string $inviter, string $recipient): array
+    public function build(string $link, string $inviter, string $recipient, mixed $workspaceName = null): array
     {
-        // Every sentence gets the same three values (%1$s address, %2$s inviter, %3$s recipient),
+        // Every sentence gets the same three values (%1$s workspace, %2$s inviter, %3$s recipient),
         // so a translation can use any of them in any order.
-        $values = [LinkEmail::host($link), $inviter, $recipient];
+        $values = [LinkEmail::workspace($workspaceName, $link), $inviter, $recipient];
 
         return LinkEmail::build(
             $this->language->__('email_notifications.user_invite_label'),
@@ -39,6 +40,7 @@ class InviteEmail
             $link,
             $this->language->__('email_notifications.user_invite_copy_link'),
             [vsprintf($this->language->__('email_notifications.user_invite_sent_to'), $values)],
+            vsprintf($this->language->__('email_notifications.user_invite_preview'), $values),
         );
     }
 }

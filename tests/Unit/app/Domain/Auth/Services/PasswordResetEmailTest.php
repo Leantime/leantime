@@ -14,12 +14,12 @@ class PasswordResetEmailTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function build(string $recipient = 'jane@example.com'): array
+    private function build(string $recipient = 'jane@example.com', mixed $workspaceName = null): array
     {
         $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
         $language = $this->make(LanguageCore::class, ['__' => fn (string $key) => $strings[$key] ?? $key]);
 
-        return (new PasswordResetEmail($language))->build('https://acme.example.com/auth/resetPw/abc123', $recipient);
+        return (new PasswordResetEmail($language))->build('https://acme.example.com/auth/resetPw/abc123', $recipient, $workspaceName);
     }
 
     public function test_the_email_names_the_workspace_and_says_what_to_do(): void
@@ -59,5 +59,24 @@ class PasswordResetEmailTest extends TestCase
 
         $this->assertStringNotContainsString('<b>jane</b>', $email['html']);
         $this->assertStringContainsString('&lt;b&gt;jane&lt;/b&gt;@example.com', $email['html']);
+    }
+
+    public function test_it_says_how_long_the_link_works_and_previews_it_in_the_inbox(): void
+    {
+        $email = $this->build();
+
+        $this->assertStringContainsString('This link works for 1 hour.', $email['html']);
+        $this->assertStringContainsString('This link works for 1 hour.', $email['text']);
+        $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Choose a new password for acme\.example\.com\. This link works for 1 hour\./', $email['headline'], 'a hidden inbox preview comes first');
+        $this->assertStringNotContainsString('Choose a new password for acme', $email['text'], 'the preview is only for the inbox list');
+    }
+
+    public function test_the_workspace_name_is_used_when_set(): void
+    {
+        // Stored as the company settings form stores it: htmlspecialchars(addslashes(...)).
+        $email = $this->build('jane@example.com', htmlspecialchars(addslashes("Sam's Café & Co")));
+
+        $this->assertStringContainsString('your account on Sam&#039;s Café &amp; Co.', $email['html']);
+        $this->assertStringContainsString("your account on Sam's Café & Co.", $email['text']);
     }
 }

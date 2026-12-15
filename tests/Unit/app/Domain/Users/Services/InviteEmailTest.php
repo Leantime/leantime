@@ -14,7 +14,7 @@ class InviteEmailTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function build(string $inviter = 'Jo (jo@example.com)'): array
+    private function build(string $inviter = 'Jo (jo@example.com)', mixed $workspaceName = null): array
     {
         $strings = [
             'email_notifications.hi' => 'Hi, ',
@@ -23,11 +23,12 @@ class InviteEmailTest extends TestCase
             'email_notifications.user_invite_button' => 'Set your password',
             'email_notifications.user_invite_copy_link' => 'Copy this link:',
             'email_notifications.user_invite_sent_to' => 'This email was sent to %3$s.',
+            'email_notifications.user_invite_preview' => '%2$s set it up for you.',
         ];
 
         $language = $this->make(LanguageCore::class, ['__' => fn (string $key) => $strings[$key] ?? $key]);
 
-        return (new InviteEmail($language))->build('https://acme.example.com/auth/userInvite/abc', $inviter, 'new@example.com');
+        return (new InviteEmail($language))->build('https://acme.example.com/auth/userInvite/abc', $inviter, 'new@example.com', $workspaceName);
     }
 
     public function test_the_email_names_the_workspace_and_the_inviter(): void
@@ -53,5 +54,21 @@ class InviteEmailTest extends TestCase
 
         $this->assertStringNotContainsString('<b>Jo</b>', $email['html']);
         $this->assertStringContainsString('&lt;b&gt;Jo&lt;/b&gt;', $email['html']);
+    }
+
+    public function test_the_workspace_name_stands_in_for_the_address_when_set(): void
+    {
+        $email = $this->build('Jo', 'Corner Caf&eacute;');
+
+        $this->assertStringContainsString('Your account on Corner Café is ready.', $email['html']);
+        $this->assertStringNotContainsString('acme.example.com is ready', $email['html']);
+    }
+
+    public function test_the_inbox_preview_is_hidden_and_comes_first(): void
+    {
+        $email = $this->build('Jo');
+
+        $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Jo set it up for you\./', $email['headline']);
+        $this->assertStringNotContainsString('set it up for you.&', $email['text']);
     }
 }

@@ -21,13 +21,14 @@ class PasswordResetEmail
      *
      * @param  string  $link  The reset link.
      * @param  string  $recipient  The account's email address.
+     * @param  mixed  $workspaceName  companysettings.sitename as stored; its address stands in without one.
      * @return array{headline: string, html: string, text: string}
      */
-    public function build(string $link, string $recipient): array
+    public function build(string $link, string $recipient, mixed $workspaceName = null): array
     {
-        // Every sentence gets the same two values (%1$s address, %2$s recipient), so a
+        // Every sentence gets the same two values (%1$s workspace, %2$s recipient), so a
         // translation can use either of them in any order.
-        $values = [LinkEmail::host($link), $recipient];
+        $values = [LinkEmail::workspace($workspaceName, $link), $recipient];
 
         return LinkEmail::build(
             $this->language->__('email_notifications.password_reset_label'),
@@ -37,9 +38,11 @@ class PasswordResetEmail
             $link,
             $this->language->__('email_notifications.password_reset_copy_link'),
             [
+                vsprintf($this->language->__('email_notifications.password_reset_expires'), $values),
                 vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values),
                 vsprintf($this->language->__('email_notifications.password_reset_sent_to'), $values),
             ],
+            vsprintf($this->language->__('email_notifications.password_reset_preview'), $values),
         );
     }
 }

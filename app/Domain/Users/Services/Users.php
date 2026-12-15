@@ -503,7 +503,7 @@ class Users extends BaseService
         }
 
         // The builder escapes every value it puts into the HTML.
-        $email = (new InviteEmail($this->language))->build($actual_link, $inviterDisplay, $user);
+        $email = (new InviteEmail($this->language))->build($actual_link, $inviterDisplay, $user, $this->workspaceName());
 
         // An invite isn't a notification setting, so it gets no unsubscribe line.
         $footer = $this->language->__('email_notifications.user_invite_footer');
@@ -516,6 +516,19 @@ class Users extends BaseService
         $to = [$user];
 
         return $mailer->sendMail($to, 'Leantime');
+    }
+
+    /**
+     * The workspace name as stored, for the invite email to name it. A read failure only means
+     * the email names the address instead; it never stops the invite.
+     */
+    private function workspaceName(): mixed
+    {
+        try {
+            return $this->settingsService->getSetting('companysettings.sitename');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

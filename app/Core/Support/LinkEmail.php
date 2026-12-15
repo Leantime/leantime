@@ -35,11 +35,14 @@ class LinkEmail
      * @param  string  $link  Where the button and the written-out link lead.
      * @param  string  $copyLink  The line above the written-out link.
      * @param  array<int, string>  $closing  Plain-text lines after the link, in order.
+     * @param  string  $preview  The line inbox lists show next to the subject. Hidden in the email
+     *                           itself; without it they show the label and greeting.
      * @return array{headline: string, html: string, text: string}
      */
-    public static function build(string $label, string $greeting, string $intro, string $button, string $link, string $copyLink, array $closing = []): array
+    public static function build(string $label, string $greeting, string $intro, string $button, string $link, string $copyLink, array $closing = [], string $preview = ''): array
     {
-        $headline = '<span style="display: block; margin-bottom: 2px; font-size: 13px; font-weight: bold; color: '.self::BLUE.';">'.self::escape($label).'</span>'
+        $headline = ($preview !== '' ? self::previewLine($preview) : '')
+            .'<span style="display: block; margin-bottom: 2px; font-size: 13px; font-weight: bold; color: '.self::BLUE.';">'.self::escape($label).'</span>'
             .self::escape(trim($greeting));
 
         $html = '<p style="margin: 2px 0 16px; color: '.self::TEXT.';">'.self::escape($intro).'</p>'
@@ -68,6 +71,30 @@ class LinkEmail
     public static function host(string $link): string
     {
         return (string) (parse_url($link, PHP_URL_HOST) ?? '');
+    }
+
+    /**
+     * How the email names the workspace: its name from the company settings ("Corner Café"),
+     * else the address the link points to. The settings form stores the name escaped
+     * (htmlspecialchars + addslashes), so it is decoded here; the builder escapes it again.
+     *
+     * @param  mixed  $storedName  companysettings.sitename as stored, or false/null when unset.
+     */
+    public static function workspace(mixed $storedName, string $link): string
+    {
+        $name = is_string($storedName) ? trim(stripslashes(html_entity_decode($storedName, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) : '';
+
+        return $name !== '' ? $name : self::host($link);
+    }
+
+    /**
+     * The inbox preview: hidden text at the very top, padded with zero-width spaces so mail apps
+     * don't pull the next words into the preview.
+     */
+    private static function previewLine(string $preview): string
+    {
+        return '<span style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #ffffff; opacity: 0;">'
+            .self::escape($preview).str_repeat('&#8203;&nbsp;', 40).'</span>';
     }
 
     private static function escape(string $text): string
