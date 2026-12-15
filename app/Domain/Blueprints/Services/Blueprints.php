@@ -878,11 +878,12 @@ class Blueprints extends BaseService
     }
 
     /**
-     * Get canvas boards ordered by last updated item.
+     * A project's Blueprints boards, most recently changed first. Empty without a project or
+     * without view rights in it.
      *
-     * @param  int|null  $projectId  Project identifier (null for all)
-     * @param  array<int, string>  $boards  Array of database canvas types to filter by
-     * @return array<int, array<string, mixed>> List of canvas boards with modification dates
+     * @param  int|null  $projectId  The project.
+     * @param  array<int, string>  $boards  Database canvas types to include; empty means every Blueprints board type.
+     * @return array<int, array<string, mixed>> Boards with id, type, title and when they last changed.
      *
      * @throws BindingResolutionException
      *
@@ -891,7 +892,12 @@ class Blueprints extends BaseService
     #[RequiresPermission(BlueprintsPermissions::VIEW, projectIdParam: 'projectId')]
     public function getLastUpdatedCanvas(?int $projectId = null, array $boards = []): array
     {
-        return $this->blueprintsRepo->getLastUpdatedCanvas((int) $projectId, $boards);
+        // In-process callers skip the attribute, so check here too.
+        if ($projectId === null || $projectId <= 0 || ! $this->can(BlueprintsPermissions::VIEW, $projectId)) {
+            return [];
+        }
+
+        return $this->blueprintsRepo->getLastUpdatedCanvas($projectId, $boards === [] ? $this->getBoardTypes() : $boards);
     }
 
     /**
