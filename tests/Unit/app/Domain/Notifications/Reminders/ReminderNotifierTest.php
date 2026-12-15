@@ -440,6 +440,36 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringStartsWith("Weekly summary\nHi Sam,", $email['text']);
     }
 
+    public function test_with_today_folded_in_the_week_still_says_how_many_more_there_are(): void
+    {
+        $week = $this->week(withToday: true, withPlugin: false);
+        // Everything the week lists is already shown above, but more is waiting.
+        $week['ahead']['items'] = [$week['ahead']['items'][0]];
+        $week['today']['items'] = [$week['today']['items'][0]];
+        $week['ahead']['routine'] = ['count' => 0];
+        $week['ahead']['planned'] = [];
+
+        $email = $this->notifier()->weeklyEmail($week, 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
+
+        $this->assertStringContainsString('>This week<', $email['html']);
+        $this->assertStringContainsString('And 2 more', $email['html']);
+        $this->assertStringContainsString("This week\nAnd 2 more", $email['text']);
+    }
+
+    public function test_a_week_ahead_notice_from_the_morning_summary_is_kept(): void
+    {
+        $week = $this->week(withToday: true, withPlugin: false);
+        // The morning summary warns about a milestone ending in 7 days; the week covers 0-6.
+        $week['today']['items'][] = ['kind' => 'milestone', 'id' => 8, 'title' => 'Launch', 'projectId' => 1, 'projectName' => 'Website', 'due' => '', 'daysUntil' => 7, 'url' => 'https://pm.example.test/x/8'];
+
+        $email = $this->notifier()->weeklyEmail($week, 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
+
+        $this->assertSame(1, substr_count($email['html'], '>Launch<'), 'listed once, under This week');
+        $this->assertGreaterThan(strpos($email['html'], '>This week<'), strpos($email['html'], '>Launch<'));
+        $this->assertStringContainsString('>Nov 30<', $email['html'], 'a week out: the date, not a weekday');
+        $this->assertStringContainsString('- Launch (Nov 30 · Website): https://pm.example.test/x/8', $email['text']);
+    }
+
     public function test_priority_shows_on_first_up_and_only_high_or_critical_in_lists(): void
     {
         $week = $this->week(withToday: true, withPlugin: false);

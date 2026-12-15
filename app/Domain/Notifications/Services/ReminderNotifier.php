@@ -287,7 +287,23 @@ class ReminderNotifier
 
         $ahead = $week['ahead'];
         $rows = array_values(array_filter($ahead['items'], fn (array $item) => ! isset($shown[$this->itemKey($item)])));
-        if ($rows !== [] || $ahead['routine']['count'] > 0 || $ahead['planned'] !== []) {
+        // The morning summary also warns a week ahead (a milestone or project ending in
+        // 7 days), past the week's 7 days: keep what it has that the week doesn't.
+        if ($today !== null) {
+            $inWeek = [];
+            foreach ($ahead['items'] as $item) {
+                $inWeek[$this->itemKey($item)] = true;
+            }
+            foreach ($today['items'] as $item) {
+                $key = $this->itemKey($item);
+                if ($item['daysUntil'] > 0 && ! isset($inWeek[$key]) && ! isset($shown[$key])) {
+                    $rows[] = $item;
+                    $inWeek[$key] = true;
+                }
+            }
+            usort($rows, static fn (array $a, array $b) => $a['daysUntil'] <=> $b['daysUntil']);
+        }
+        if ($rows !== [] || $ahead['moreCount'] > 0 || $ahead['routine']['count'] > 0 || $ahead['planned'] !== []) {
             $blocks->openPanel($this->language->__('reminders.weekly_email_this_week'));
             foreach ($rows as $item) {
                 $day = $this->dayLabel($week, $item['daysUntil']);
@@ -499,6 +515,9 @@ class ReminderNotifier
         return match (true) {
             $daysUntil <= 0 => $this->language->__('reminders.email_today'),
             $daysUntil === 1 => $this->language->__('reminders.email_tomorrow'),
+            // A week or more away (a morning notice folded into the week): the date, so
+            // it can't be read as this week's weekday.
+            $daysUntil >= 7 => CarbonImmutable::parse($week['week']['start'])->addDays($daysUntil)->format('M j'),
             default => $this->dayName((int) CarbonImmutable::parse($week['week']['start'])->addDays($daysUntil)->dayOfWeekIso, true),
         };
     }
