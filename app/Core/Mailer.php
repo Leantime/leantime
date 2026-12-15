@@ -250,7 +250,13 @@ class Mailer
         $text = preg_replace('/<\/(p|div|tr|li|h[1-6]|table)>/i', "\n", $text) ?? $text;
         $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-        $lines = array_map('trim', preg_split('/\R/', $text) ?: []);
+        // Unicode mode, so a line break never matches a byte inside a character (0x85 is part
+        // of "ą" or "т" in UTF-8). Text that isn't valid UTF-8 splits on plain line breaks.
+        $parts = preg_split('/\R/u', $text);
+        if ($parts === false) {
+            $parts = preg_split('/\r\n|\n|\r/', $text) ?: [$text];
+        }
+        $lines = array_map('trim', $parts);
         $text = preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '';
 
         return trim($text);

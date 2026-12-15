@@ -56,6 +56,14 @@ class MailerHtmlToTextTest extends \Unit\TestCase
         );
     }
 
+    public function test_letters_outside_ascii_are_never_split(): void
+    {
+        $text = Mailer::htmlToText('<p>Anna Dąbrowski mentioned you</p><p>Чтобы отписаться от таких уведомлений</p>');
+
+        $this->assertSame("Anna Dąbrowski mentioned you\nЧтобы отписаться от таких уведомлений", $text);
+        $this->assertTrue(mb_check_encoding($text, 'UTF-8'));
+    }
+
     public function test_styles_scripts_and_comments_are_left_out(): void
     {
         $this->assertSame(
