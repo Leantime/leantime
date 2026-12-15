@@ -1217,6 +1217,28 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame(0, $deleteCalls, 'A partly filled form must not remove the stored zulipHook');
     }
 
+    public function test_save_zulip_webhook_keeps_the_stored_hook_when_a_field_holds_only_markup(): void
+    {
+        $deleteCalls = 0;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'deleteSetting' => function () use (&$deleteCalls) {
+                $deleteCalls++;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveZulipWebhook(7, [
+            'zulipURL' => '',
+            'zulipEmail' => '',
+            'zulipBotKey' => '<b></b>',
+            'zulipStream' => '',
+            'zulipTopic' => '',
+        ]);
+
+        $this->assertFalse($result['saved']);
+        $this->assertFalse($result['removed']);
+        $this->assertSame(0, $deleteCalls, 'A field that sanitizes to empty is not a cleared form');
+    }
+
     public function test_get_project_integration_settings_returns_empty_zulip_hook_when_unset(): void
     {
         $settingsRepo = $this->make(SettingRepository::class, [
@@ -1298,6 +1320,29 @@ class ProjectsServiceTest extends TestCase
         $this->assertTrue($result['saved']);
         $this->assertTrue($result['removed']);
         $this->assertNull($result['error']);
+    }
+
+    public function test_save_telegram_webhook_keeps_the_stored_hook_when_only_an_invalid_topic_is_given(): void
+    {
+        foreach (['0', '-5', 'not-a-topic'] as $topic) {
+            $deleteCalls = 0;
+            $settingsRepo = $this->make(SettingRepository::class, [
+                'deleteSetting' => function () use (&$deleteCalls) {
+                    $deleteCalls++;
+                },
+            ]);
+
+            $result = $this->makeService(settingsRepo: $settingsRepo)->saveTelegramWebhook(7, [
+                'telegramBotToken' => '',
+                'telegramChatId' => '',
+                'telegramTopicId' => $topic,
+            ]);
+
+            $this->assertSame(0, $deleteCalls, "Topic '{$topic}' must not remove the stored telegramHook");
+            $this->assertFalse($result['saved']);
+            $this->assertFalse($result['removed']);
+            $this->assertSame('missing_token', $result['error']);
+        }
     }
 
     public function test_save_telegram_webhook_auto_detects_chat_id_when_blank(): void

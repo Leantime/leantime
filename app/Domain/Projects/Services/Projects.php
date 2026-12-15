@@ -3915,7 +3915,8 @@ class Projects extends BaseService implements ChecksProjectAccess
             'zulipTopic' => strip_tags($hookData['zulipTopic'] ?? ''),
         ];
 
-        if (trim(implode('', $zulipHook)) === '') {
+        // Decide "cleared" from the raw input: a field that sanitizes to empty was still filled in.
+        if ($this->allFieldsEmpty($hookData, array_keys($zulipHook))) {
             $this->settingsRepo->deleteSetting('projectsettings.'.$projectId.'.zulipHook');
 
             return ['hook' => $zulipHook, 'saved' => true, 'removed' => true];
@@ -3964,7 +3965,8 @@ class Projects extends BaseService implements ChecksProjectAccess
             'telegramTopicId' => $telegramTopicId,
         ];
 
-        if (implode('', $telegramHook) === '') {
+        // Decide "cleared" from the raw input: an invalid topic id normalizes to '' but was still filled in.
+        if ($this->allFieldsEmpty($hookData, array_keys($telegramHook))) {
             $this->settingsRepo->deleteSetting('projectsettings.'.$projectId.'.telegramHook');
 
             return ['hook' => $telegramHook, 'saved' => true, 'removed' => true, 'error' => null];
@@ -3990,6 +3992,20 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->saveProjectSetting($projectId, 'telegramHook', serialize($telegramHook));
 
         return ['hook' => $telegramHook, 'saved' => true, 'removed' => false, 'error' => null];
+    }
+
+    /**
+     * True when every listed field of the submitted form is missing or blank, before any sanitizing.
+     */
+    private function allFieldsEmpty(array $hookData, array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (trim((string) ($hookData[$key] ?? '')) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
