@@ -222,18 +222,26 @@ class Mailer
      */
     public static function htmlToText(string $html): string
     {
+        // Parts that are never read: head, styles, scripts and comments (Outlook's
+        // conditional tables live in comments).
+        $html = preg_replace('/<(head|style|script)\b[^>]*>.*?<\/\1>|<!--.*?-->/is', '', $html) ?? $html;
+
+        // A link becomes its words and address. The result is escaped again, because the
+        // whole text is stripped and decoded once more below: decoding it twice would turn
+        // a label's "&lt;token&gt;" into a tag that strip_tags drops, or change an address.
+        $reEscape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8');
         $text = preg_replace_callback(
             '/<a\s[^>]*href\s*=\s*([\'"])(.*?)\1[^>]*>(.*?)<\/a>/is',
-            static function (array $match): string {
+            static function (array $match) use ($reEscape): string {
                 $href = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 $label = trim(html_entity_decode(strip_tags($match[3]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
                 $address = str_starts_with(strtolower($href), 'mailto:') ? substr($href, 7) : $href;
 
                 if ($label === '' || $label === $address || $label === $href) {
-                    return $address;
+                    return $reEscape($address);
                 }
 
-                return $label.': '.$address;
+                return $reEscape($label.': '.$address);
             },
             $html
         ) ?? $html;
@@ -479,10 +487,11 @@ class Mailer
         $this->mailAgent->Body = $mailBody;
 
         // A plain-text part next to the HTML one. Strict mail filters score HTML-only mail as
-        // spam, so when the caller set no text, it is built from the same content.
+        // spam, so when the caller set no text, it is built from the HTML actually sent (with or
+        // without the frame, after the body filters), so both parts say the same thing.
         $plainText = trim($this->text) !== ''
             ? $this->text
-            : self::htmlToText($headline.'<br />'.$this->html.'<br /><br />'.$footer);
+            : self::htmlToText($mailBody);
 
         $altBody = $this->dispatchMailerFilter(
             'altBody',

@@ -10,6 +10,8 @@ use Leantime\Core\Mailer;
  */
 class MailerHtmlToTextTest extends \Unit\TestCase
 {
+    use \Codeception\Test\Feature\Stub;
+
     public function test_a_button_link_keeps_its_address(): void
     {
         $html = "Click below:<br /><br /><a href='https://acme.leantime.io/auth/userInvite/abc' style='color:#fff'>Set your password</a>";
@@ -44,5 +46,50 @@ class MailerHtmlToTextTest extends \Unit\TestCase
     public function test_a_broken_line_break_tag_still_breaks_the_line(): void
     {
         $this->assertSame("One\n\nTwo", Mailer::htmlToText('One<br /<br />Two'));
+    }
+
+    public function test_escaped_text_in_a_link_is_decoded_only_once(): void
+    {
+        $this->assertSame(
+            'Review <token>: https://x.io/?name=&copy;',
+            Mailer::htmlToText('<a href="https://x.io/?name=&amp;copy;">Review &lt;token&gt;</a>')
+        );
+    }
+
+    public function test_styles_scripts_and_comments_are_left_out(): void
+    {
+        $this->assertSame(
+            'Hello',
+            Mailer::htmlToText('<head><title>T</title></head><style>p{color:red}</style><!--[if mso]><table><tr><td><![endif]--><p>Hello</p><script>x()</script>')
+        );
+    }
+
+    public function test_without_the_frame_the_plain_text_has_only_the_message(): void
+    {
+        $sent = new class extends \PHPMailer\PHPMailer\PHPMailer
+        {
+            public function send()
+            {
+                return true;
+            }
+        };
+        app()->instance(\Leantime\Core\Http\TrustedAppUrl::class, $this->make(\Leantime\Core\Http\TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']));
+
+        $mailer = (new \ReflectionClass(Mailer::class))->newInstanceWithoutConstructor();
+        $set = function (string $property, mixed $value) use ($mailer): void {
+            $reflection = new \ReflectionProperty(Mailer::class, $property);
+            $reflection->setValue($mailer, $value);
+        };
+        $set('mailAgent', $sent);
+        $set('emailDomain', 'noreply@example.test');
+        $set('language', $this->make(\Leantime\Core\Language::class, ['__' => fn (string $key) => $key === 'email_notifications.hi' ? 'Hi, ' : 'unsubscribe from these']));
+        $set('logo', 'https://example.test/logo.png');
+        $set('companyColor', '#006c9e');
+        $mailer->subject = 'Test email';
+        $mailer->context = 'test';
+        $mailer->setHtml('<p>This is a <strong>test</strong> email.</p>', true);
+
+        $this->assertTrue($mailer->sendMail(['to@example.test'], 'Leantime'));
+        $this->assertSame('This is a test email.', $sent->AltBody, 'no greeting or unsubscribe line the HTML part does not have');
     }
 }
