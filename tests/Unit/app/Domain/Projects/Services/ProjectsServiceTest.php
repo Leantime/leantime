@@ -1167,6 +1167,56 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame('', $result['hook']['zulipEmail']);
     }
 
+    public function test_save_zulip_webhook_with_every_field_empty_switches_the_integration_off(): void
+    {
+        $saveCalls = 0;
+        $deletedKey = null;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'saveSetting' => function () use (&$saveCalls) {
+                $saveCalls++;
+
+                return true;
+            },
+            'deleteSetting' => function ($key) use (&$deletedKey) {
+                $deletedKey = $key;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveZulipWebhook(7, [
+            'zulipURL' => '',
+            'zulipEmail' => '',
+            'zulipBotKey' => '',
+            'zulipStream' => '',
+            'zulipTopic' => '',
+        ]);
+
+        $this->assertSame('projectsettings.7.zulipHook', $deletedKey, 'Clearing every field must remove the stored zulipHook');
+        $this->assertSame(0, $saveCalls);
+        $this->assertTrue($result['saved']);
+        $this->assertTrue($result['removed']);
+    }
+
+    public function test_save_zulip_webhook_keeps_the_stored_hook_when_a_field_is_missing(): void
+    {
+        $deleteCalls = 0;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'deleteSetting' => function () use (&$deleteCalls) {
+                $deleteCalls++;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveZulipWebhook(7, [
+            'zulipURL' => '',
+            'zulipEmail' => '',
+            'zulipBotKey' => 'key123',
+            'zulipStream' => '',
+            'zulipTopic' => '',
+        ]);
+
+        $this->assertFalse($result['saved']);
+        $this->assertSame(0, $deleteCalls, 'A partly filled form must not remove the stored zulipHook');
+    }
+
     public function test_get_project_integration_settings_returns_empty_zulip_hook_when_unset(): void
     {
         $settingsRepo = $this->make(SettingRepository::class, [
@@ -1220,6 +1270,34 @@ class ProjectsServiceTest extends TestCase
         $this->assertFalse($result['saved']);
         $this->assertSame('missing_token', $result['error']);
         $this->assertSame(0, $saveCalls);
+    }
+
+    public function test_save_telegram_webhook_with_every_field_empty_switches_the_integration_off(): void
+    {
+        $saveCalls = 0;
+        $deletedKey = null;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'saveSetting' => function () use (&$saveCalls) {
+                $saveCalls++;
+
+                return true;
+            },
+            'deleteSetting' => function ($key) use (&$deletedKey) {
+                $deletedKey = $key;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveTelegramWebhook(7, [
+            'telegramBotToken' => '',
+            'telegramChatId' => '',
+            'telegramTopicId' => '',
+        ]);
+
+        $this->assertSame('projectsettings.7.telegramHook', $deletedKey, 'Clearing every field must remove the stored telegramHook');
+        $this->assertSame(0, $saveCalls);
+        $this->assertTrue($result['saved']);
+        $this->assertTrue($result['removed']);
+        $this->assertNull($result['error']);
     }
 
     public function test_save_telegram_webhook_auto_detects_chat_id_when_blank(): void
