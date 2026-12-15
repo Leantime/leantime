@@ -662,6 +662,40 @@ class Files extends BaseService
     }
 
     /**
+     * The start of a file the current user may open, by its id: its name, content type, full size
+     * and at most $maxBytes bytes from the beginning. The same access check as downloading it
+     * (getFileForUser), and the rest of the file is never read.
+     *
+     * @return array{name: string, type: string, size: int, content: string}|false False when there's
+     *                                                                             no such file, or the current user can't open it.
+     *
+     * @api
+     */
+    public function getFileStart(int $fileId, int $maxBytes): array|false
+    {
+        $fileRecord = $this->fileRepository->getFile($fileId);
+        if ($fileRecord === false || $maxBytes < 1) {
+            return false;
+        }
+
+        if (! $this->canViewFile(self::normalizeModule($fileRecord['module'] ?? ''), $fileRecord, $this->currentUserId())) {
+            return false;
+        }
+
+        $start = $this->fileManager->readStart($fileRecord['encName'].'.'.$fileRecord['extension'], $maxBytes);
+        if ($start === false) {
+            return false;
+        }
+
+        return [
+            'name' => FileManager::displayName((string) $fileRecord['realName'], (string) $fileRecord['extension']),
+            'type' => $start['mimeType'],
+            'size' => $start['size'],
+            'content' => $start['content'],
+        ];
+    }
+
+    /**
      * Whether the current user may view/download a stored file.
      *
      *  - project-scoped files need files.view in the owning project; an unresolvable project

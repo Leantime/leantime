@@ -647,6 +647,37 @@ class FilesServiceTest extends TestCase
         $service->upload(['file' => []], 'comments', 3);
     }
 
+    // ---- getFileStart ------------------------------------------------------
+
+    /**
+     * getFileStart() has getFileForUser()'s access check, by file id, and asks for only the start.
+     */
+    public function test_get_file_start_checks_access_and_reads_only_the_start(): void
+    {
+        $files = [
+            12 => ['id' => 12, 'realName' => 'notes.txt', 'extension' => 'txt', 'encName' => 'abc', 'module' => 'project', 'moduleId' => 5, 'userId' => 2],
+            13 => ['id' => 13, 'realName' => 'secret.txt', 'extension' => 'txt', 'encName' => 'def', 'module' => 'private', 'moduleId' => 2, 'userId' => 2],
+        ];
+        $reads = [];
+        $repo = $this->make(FileRepository::class, ['getFile' => fn (int $id) => $files[$id] ?? false]);
+        $fileManager = $this->make(FileManager::class, [
+            'readStart' => function (string $fileName, int $maxBytes) use (&$reads) {
+                $reads[] = [$fileName, $maxBytes];
+
+                return ['content' => 'hello', 'size' => 9000, 'mimeType' => 'text/plain'];
+            },
+        ]);
+
+        $start = $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileStart(12, 4096);
+        $this->assertSame(['name' => 'notes.txt', 'type' => 'text/plain', 'size' => 9000, 'content' => 'hello'], $start);
+        $this->assertSame([['abc.txt', 4096]], $reads);
+
+        $this->assertFalse($this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileStart(12, 4096), 'a non-member gets nothing');
+        $this->assertFalse($this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileStart(13, 4096), 'someone else\'s private file');
+        $this->assertFalse($this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileStart(99, 4096), 'unknown id');
+        $this->assertCount(1, $reads, 'nothing is read for a refused file');
+    }
+
     // ---- getFileForUser ---------------------------------------------------
 
     public function test_get_file_for_user_denies_non_member(): void

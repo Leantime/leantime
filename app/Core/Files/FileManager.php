@@ -266,6 +266,55 @@ class FileManager implements FileManagerInterface
     }
 
     /**
+     * The start of a stored file, without reading the rest: at most $maxBytes bytes, with the
+     * file's full size and content type. For showing a text file's beginning, e.g. to an AI
+     * assistant, without loading a large file or transferring it all from S3.
+     *
+     * @return array{content: string, size: int, mimeType: string}|false False when the file is missing or can't be read.
+     */
+    public function readStart(string $fileName, int $maxBytes, string $disk = 'default'): array|false
+    {
+        try {
+            if ($disk === 'default') {
+                $disk = $this->filesystemManager->getDefaultDriver();
+            }
+            if ($disk === 'public' && $this->config->useS3) {
+                $disk = 's3';
+            }
+
+            $storage = $this->filesystemManager->disk($disk);
+            if (! $storage->exists($fileName)) {
+                return false;
+            }
+
+            $stream = $storage->readStream($fileName);
+            if (! is_resource($stream)) {
+                return false;
+            }
+
+            $content = '';
+            while (strlen($content) < $maxBytes && ! feof($stream)) {
+                $chunk = fread($stream, $maxBytes - strlen($content));
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $content .= $chunk;
+            }
+            fclose($stream);
+
+            return [
+                'content' => $content,
+                'size' => (int) $storage->size($fileName),
+                'mimeType' => $storage->mimeType($fileName) ?: 'application/octet-stream',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('FileManager::readStart: '.$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
      * Get a file
      *
      * @param  string  $fileName  The file name (with extension)

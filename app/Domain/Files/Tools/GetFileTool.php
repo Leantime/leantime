@@ -14,8 +14,8 @@ use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Files\Services\Files;
 
 /**
- * The text of a file attached in Leantime. Wraps Files::getFileForUser(), which checks the
- * caller may see the file.
+ * The start of a text file in Leantime. Wraps Files::getFileStart(), which checks the caller may
+ * open the file and reads only the first 200 KB.
  */
 #[IsReadOnly]
 #[IsDestructive(false)]
@@ -38,8 +38,8 @@ class GetFileTool extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'fileKey' => $schema->string()
-                ->description('The file key, as the file list shows it.')
+            'fileId' => $schema->integer()
+                ->description('ID of the file, as the file list shows it.')
                 ->required(),
         ];
     }
@@ -64,55 +64,36 @@ class GetFileTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $fileKey = $request->get('fileKey');
-        // The service matches the key exactly; this only keeps out what can't be a key.
-        if (! is_string($fileKey) || $fileKey === '' || strlen($fileKey) > 255 || strpbrk($fileKey, "/\\\0") !== false) {
-            return Response::error('Give fileKey: the file key from the file list.');
+        $fileId = filter_var($request->get('fileId'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        if (is_bool($request->get('fileId')) || $fileId === null || $fileId <= 0) {
+            return Response::error('Give fileId: the file ID from the file list.');
         }
 
         try {
-            $file = $this->filesService->getFileForUser($fileKey, (int) session('userdata.id'));
+            // Only the first 200 KB is read, whatever the file's size.
+            $file = $this->filesService->getFileStart($fileId, self::MAX_BYTES);
         } catch (LeantimeExceptionInterface $e) {
             return Response::error($e->getClientMessage());
         }
 
-        if ($file->getStatusCode() !== 200) {
-            return Response::error('There is no file with that key, or you can\'t see it.');
+        if ($file === false) {
+            return Response::error('There is no file with that ID, or you can\'t see it.');
         }
 
-        $name = self::fileName((string) $file->headers->get('Content-Disposition'));
-        $type = strtolower(trim(explode(';', (string) $file->headers->get('Content-Type'))[0]));
-        $content = (string) $file->getContent();
-        $size = strlen($content);
+        $name = Str::sanitizeForLLM($file['name'], true);
+        $type = strtolower(trim(explode(';', $file['type'])[0]));
+        $head = mb_strcut($file['content'], 0, self::MAX_BYTES, 'UTF-8');
 
-        $head = mb_strcut($content, 0, self::MAX_BYTES, 'UTF-8');
         $isText = (str_starts_with($type, 'text/') || in_array($type, self::TEXT_TYPES, true))
             && mb_check_encoding($head, 'UTF-8');
         if (! $isText) {
-            return Response::text("{$name} · {$type} · ".format($size)->formatBytes().'. It can\'t be read as text.');
+            return Response::text("{$name} · {$type} · ".format($file['size'])->formatBytes().'. It can\'t be read as text.');
         }
 
-        $text = Str::sanitizeForLLM($head);
-        $header = $size > self::MAX_BYTES
-            ? "{$name} · the first ".format(self::MAX_BYTES)->formatBytes().' of '.format($size)->formatBytes().':'
-            : "{$name} · ".format($size)->formatBytes().':';
+        $header = $file['size'] > self::MAX_BYTES
+            ? "{$name} · the first ".format(self::MAX_BYTES)->formatBytes().' of '.format($file['size'])->formatBytes().':'
+            : "{$name} · ".format($file['size'])->formatBytes().':';
 
-        return Response::text($header."\n\n".$text);
-    }
-
-    /**
-     * The file's own name from its Content-Disposition header.
-     */
-    private static function fileName(string $disposition): string
-    {
-        if (preg_match("/filename\\*=UTF-8''([^;]+)/i", $disposition, $match) === 1) {
-            return Str::sanitizeForLLM(rawurldecode($match[1]), true);
-        }
-
-        if (preg_match('/filename="?([^";]+)"?/i', $disposition, $match) === 1) {
-            return Str::sanitizeForLLM($match[1], true);
-        }
-
-        return 'The file';
+        return Response::text($header."\n\n".Str::sanitizeForLLM($head));
     }
 }

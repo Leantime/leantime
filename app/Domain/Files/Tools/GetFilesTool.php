@@ -57,7 +57,7 @@ class GetFilesTool extends Tool
 
     public function description(): string
     {
-        return 'Lists the files attached to a to-do or a project: file ID, name, who added it and when, and its file key, which reading a file takes.';
+        return 'Lists the files attached to a to-do or a project: file ID, name, and who added it and when.';
     }
 
     /**
@@ -93,7 +93,7 @@ class GetFilesTool extends Tool
             $added = dtHelper()->isValidDateString((string) ($file['rawDate'] ?? ''))
                 ? dtHelper()->parseDbDateTime((string) $file['rawDate'])->setToUserTimezone()->format('Y-m-d')
                 : '?';
-            $lines[] = '- file #'.(int) $file['id'].' '.$name.' · added '.$added.($who !== '' ? ' by '.$who : '').' · file key '.$file['encName'];
+            $lines[] = '- file #'.(int) $file['id'].' '.$name.' · added '.$added.($who !== '' ? ' by '.$who : '');
         }
 
         return Response::text('Files on '.$what.":\n".implode("\n", $lines));
