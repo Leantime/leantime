@@ -502,19 +502,16 @@ class Users extends BaseService
             $inviterDisplay .= ' ('.$inviterEmail.')';
         }
 
-        // Every interpolated value is HTML-escaped with a fixed UTF-8 encoding (ENT_SUBSTITUTE
-        // replaces invalid byte sequences rather than emitting an empty string). The link sits
-        // inside a single-quoted href, so ENT_QUOTES is required even though it is system-built.
-        $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        // The builder escapes every value it puts into the HTML.
+        $email = (new InviteEmail($this->language))->build($actual_link, $inviterDisplay, $user);
 
-        $message = sprintf(
-            $this->language->__('email_notifications.user_invite_message'),
-            $escape($inviterDisplay),
-            $escape($actual_link),
-            $escape($user)
-        );
+        // An invite isn't a notification setting, so it gets no unsubscribe line.
+        $footer = $this->language->__('email_notifications.user_invite_footer');
 
-        $mailer->setHtml($message);
+        $mailer->setHeadline($email['headline']);
+        $mailer->setHtml($email['html']);
+        $mailer->setText($email['text']."\n\n".$footer);
+        $mailer->setFooter($footer);
 
         $to = [$user];
 

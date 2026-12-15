@@ -212,6 +212,43 @@ class Mailer
     }
 
     /**
+     * Turns an email's HTML into readable plain text for the plain-text part of the message.
+     *
+     * Links keep their address, so a reader of the plain-text part can still follow them:
+     * a link whose text differs from its address becomes "text: address".
+     *
+     * @param  string  $html  The HTML to convert.
+     * @return string The plain text.
+     */
+    public static function htmlToText(string $html): string
+    {
+        $text = preg_replace_callback(
+            '/<a\s[^>]*href\s*=\s*([\'"])(.*?)\1[^>]*>(.*?)<\/a>/is',
+            static function (array $match): string {
+                $href = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $label = trim(html_entity_decode(strip_tags($match[3]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $address = str_starts_with(strtolower($href), 'mailto:') ? substr($href, 7) : $href;
+
+                if ($label === '' || $label === $address || $label === $href) {
+                    return $address;
+                }
+
+                return $label.': '.$address;
+            },
+            $html
+        ) ?? $html;
+
+        $text = preg_replace('/<br\b[^<>]*>?/i', "\n", $text) ?? $text;
+        $text = preg_replace('/<\/(p|div|tr|li|h[1-6]|table)>/i', "\n", $text) ?? $text;
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $lines = array_map('trim', preg_split('/\R/', $text) ?: []);
+        $text = preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '';
+
+        return trim($text);
+    }
+
+    /**
      * Pass an app URL that goes into a notification email through the `notificationEmailUrl`
      * filter (full name: leantime.core.mailer.notificationEmailUrl), so plugins can rewrite email
      * links — e.g. append campaign parameters. Listeners receive the URL and ['type' => $type];
@@ -441,9 +478,15 @@ class Mailer
 
         $this->mailAgent->Body = $mailBody;
 
+        // A plain-text part next to the HTML one. Strict mail filters score HTML-only mail as
+        // spam, so when the caller set no text, it is built from the same content.
+        $plainText = trim($this->text) !== ''
+            ? $this->text
+            : self::htmlToText($headline.'<br />'.$this->html.'<br /><br />'.$footer);
+
         $altBody = $this->dispatchMailerFilter(
             'altBody',
-            $this->text,
+            $plainText,
             []
         );
 
