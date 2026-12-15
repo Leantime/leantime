@@ -64,6 +64,14 @@ class MailerHtmlToTextTest extends \Unit\TestCase
         $this->assertTrue(mb_check_encoding($text, 'UTF-8'));
     }
 
+    public function test_cells_side_by_side_stay_apart(): void
+    {
+        $this->assertSame(
+            "Due  Friday\nProject  Website",
+            Mailer::htmlToText('<table><tr><th>Due</th><td>Friday</td></tr><tr><td>Project</td><td>Website</td></tr></table>')
+        );
+    }
+
     public function test_styles_scripts_and_comments_are_left_out(): void
     {
         $this->assertSame(

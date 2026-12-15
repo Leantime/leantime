@@ -248,6 +248,9 @@ class Mailer
 
         $text = preg_replace('/<br\b[^<>]*>?/i', "\n", $text) ?? $text;
         $text = preg_replace('/<\/(p|div|tr|li|h[1-6]|table)>/i', "\n", $text) ?? $text;
+        // Cells side by side stay apart ("Due  Friday", not "DueFriday"); spaces at a line's
+        // end are trimmed below.
+        $text = preg_replace('/<\/t[dh]>/i', '  ', $text) ?? $text;
         $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         // Unicode mode, so a line break never matches a byte inside a character (0x85 is part
