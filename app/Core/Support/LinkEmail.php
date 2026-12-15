@@ -67,26 +67,22 @@ class LinkEmail
         return ['headline' => $headline, 'html' => $html, 'text' => $text];
     }
 
-    /** The host of a link ("acme.leantime.io"), for naming the workspace without its path. */
-    public static function host(string $link): string
-    {
-        return (string) (parse_url($link, PHP_URL_HOST) ?? '');
-    }
-
     /**
-     * How the email names the workspace: its name from the company settings ("Corner Café"),
-     * else the address the link points to (also when the name is still the default "Leantime"). The settings form stores the name escaped
-     * (htmlspecialchars + addslashes), so it is decoded here; the builder escapes it again.
+     * The workspace's own name from the company settings ("Corner Café"), or '' when it has
+     * none. Callers then use wording without a name (the link still shows the address). The
+     * settings form stores the name escaped (htmlspecialchars + addslashes), so it is decoded
+     * here; the builder escapes it again.
+     *
+     * "Leantime" counts as no name: it's the default an untouched settings form saves, and it
+     * names the product, not the workspace ("your team at Leantime").
      *
      * @param  mixed  $storedName  companysettings.sitename as stored, or false/null when unset.
      */
-    public static function workspace(mixed $storedName, string $link): string
+    public static function workspaceName(mixed $storedName): string
     {
         $name = is_string($storedName) ? trim(stripslashes(html_entity_decode($storedName, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) : '';
 
-        // "Leantime" is the default name an untouched company settings form saves; it names the
-        // product, not the workspace ("your team at Leantime"), so the address stands in.
-        return $name !== '' && strcasecmp($name, 'Leantime') !== 0 ? $name : self::host($link);
+        return strcasecmp($name, 'Leantime') === 0 ? '' : $name;
     }
 
     /**

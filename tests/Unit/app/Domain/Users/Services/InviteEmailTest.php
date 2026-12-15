@@ -24,6 +24,8 @@ class InviteEmailTest extends TestCase
             'email_notifications.user_invite_copy_link' => 'Copy this link:',
             'email_notifications.user_invite_sent_to' => 'This email was sent to %3$s.',
             'email_notifications.user_invite_preview' => '%2$s set it up for you.',
+            'email_notifications.user_invite_intro_unnamed' => 'Your Leantime account is ready. %2$s set it up for you.',
+            'email_notifications.user_invite_preview_unnamed' => '%2$s set it up for you.',
         ];
 
         $language = $this->make(LanguageCore::class, ['__' => fn (string $key) => $strings[$key] ?? $key]);
@@ -35,7 +37,7 @@ class InviteEmailTest extends TestCase
     {
         $email = $this->build();
 
-        $this->assertStringContainsString('Your account on acme.example.com is ready. Jo (jo@example.com) set it up for you.', $email['html']);
+        $this->assertStringContainsString('Your Leantime account is ready. Jo (jo@example.com) set it up for you.', $email['html']);
         $this->assertStringContainsString('This email was sent to new@example.com.', $email['html']);
     }
 
@@ -56,7 +58,7 @@ class InviteEmailTest extends TestCase
         $this->assertStringContainsString('&lt;b&gt;Jo&lt;/b&gt;', $email['html']);
     }
 
-    public function test_the_workspace_name_stands_in_for_the_address_when_set(): void
+    public function test_the_workspace_name_is_used_when_set(): void
     {
         $email = $this->build('Jo', 'Corner Caf&eacute;');
 
@@ -84,10 +86,23 @@ class InviteEmailTest extends TestCase
         $this->assertLessThan(strpos($email['html'], 'This email was sent to'), strpos($email['html'], 'Leantime is the project management tool'));
     }
 
-    public function test_the_default_name_leantime_falls_back_to_the_address(): void
+    public function test_the_default_name_leantime_counts_as_no_name(): void
     {
         $email = $this->build('Jo', 'Leantime');
 
-        $this->assertStringContainsString('Your account on acme.example.com is ready.', $email['html']);
+        $this->assertStringContainsString('Your Leantime account is ready.', $email['html'], 'the wording without a name');
+        $this->assertStringNotContainsString('on Leantime', $email['html']);
+    }
+
+    public function test_the_english_email_without_a_name_never_names_one(): void
+    {
+        $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
+        $language = $this->make(LanguageCore::class, ['__' => fn (string $key) => $strings[$key] ?? $key]);
+        $email = (new InviteEmail($language))->build('https://acme.example.com/auth/userInvite/abc', 'Jo', 'new@example.com', false);
+
+        $this->assertStringContainsString('Jo just set up your Leantime account. Set your password to sign in.', $email['html']);
+        $this->assertStringContainsString('Leantime is the project management tool your team uses.', $email['html']);
+        $this->assertStringNotContainsString('team at', $email['html']);
+        $this->assertStringContainsString('>https://acme.example.com/auth/userInvite/abc</a>', $email['html'], 'the address still shows in the link');
     }
 }

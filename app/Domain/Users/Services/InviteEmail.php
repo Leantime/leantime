@@ -30,21 +30,25 @@ class InviteEmail
     {
         // Every sentence gets the same three values (%1$s workspace, %2$s inviter, %3$s recipient),
         // so a translation can use any of them in any order.
-        $values = [LinkEmail::workspace($workspaceName, $link), $inviter, $recipient];
+        // Without a workspace name, the sentences that would name it have their own wording
+        // (the link still shows the address).
+        $name = LinkEmail::workspaceName($workspaceName);
+        $values = [$name, $inviter, $recipient];
+        $key = fn (string $part): string => 'email_notifications.user_invite_'.$part.($name === '' ? '_unnamed' : '');
 
         return LinkEmail::build(
             $this->language->__('email_notifications.user_invite_label'),
             $this->language->__('email_notifications.hi'),
-            vsprintf($this->language->__('email_notifications.user_invite_intro'), $values),
+            vsprintf($this->language->__($key('intro')), $values),
             $this->language->__('email_notifications.user_invite_button'),
             $link,
             $this->language->__('email_notifications.user_invite_copy_link'),
             [
                 // Someone a teammate invites may not know the product yet.
-                vsprintf($this->language->__('email_notifications.user_invite_about'), $values),
+                vsprintf($this->language->__($key('about')), $values),
                 vsprintf($this->language->__('email_notifications.user_invite_sent_to'), $values),
             ],
-            vsprintf($this->language->__('email_notifications.user_invite_preview'), $values),
+            vsprintf($this->language->__($key('preview')), $values),
         );
     }
 }

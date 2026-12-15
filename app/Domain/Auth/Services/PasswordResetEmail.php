@@ -28,12 +28,16 @@ class PasswordResetEmail
     {
         // Every sentence gets the same two values (%1$s workspace, %2$s recipient), so a
         // translation can use either of them in any order.
-        $values = [LinkEmail::workspace($workspaceName, $link), $recipient];
+        // Without a workspace name, the sentences that would name it have their own wording
+        // (the link still shows the address).
+        $name = LinkEmail::workspaceName($workspaceName);
+        $values = [$name, $recipient];
+        $key = fn (string $part): string => 'email_notifications.password_reset_'.$part.($name === '' ? '_unnamed' : '');
 
         return LinkEmail::build(
             $this->language->__('email_notifications.password_reset_label'),
             $this->language->__('email_notifications.hi'),
-            vsprintf($this->language->__('email_notifications.password_reset_intro'), $values),
+            vsprintf($this->language->__($key('intro')), $values),
             $this->language->__('email_notifications.password_reset_button'),
             $link,
             $this->language->__('email_notifications.password_reset_copy_link'),
@@ -42,7 +46,7 @@ class PasswordResetEmail
                 vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values),
                 vsprintf($this->language->__('email_notifications.password_reset_sent_to'), $values),
             ],
-            vsprintf($this->language->__('email_notifications.password_reset_preview'), $values),
+            vsprintf($this->language->__($key('preview')), $values),
         );
     }
 }
