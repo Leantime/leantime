@@ -331,7 +331,13 @@ class Sprints extends BaseService
         return $this->sprintRepository->patchSprint(
             $id,
             $fields,
-            fn (array $merged) => self::assertSprintFits((string) $merged['name'], $merged['startDate'], $merged['endDate']),
+            function (array $merged) use ($sprint): void {
+                // Rights were checked in the sprint's project: an edit that moved it meanwhile is refused.
+                if ((int) $merged['projectId'] !== (int) $sprint->projectId) {
+                    self::refuse('id', 'The sprint was moved to another project meanwhile. Try again.');
+                }
+                self::assertSprintFits((string) $merged['name'], $merged['startDate'], $merged['endDate']);
+            },
         );
     }
 
@@ -355,15 +361,20 @@ class Sprints extends BaseService
     }
 
     /**
-     * Whether a date in YYYY-MM-DD or the user's date format names a day that doesn't exist, such
-     * as Feb 30. The parser would otherwise roll it over into the next month.
+     * Whether a date names a day that doesn't exist, such as Feb 30: a value starting with
+     * YYYY-MM-DD (plain, ISO 8601 or a stored timestamp), or one in the user's date format. The
+     * parser would otherwise roll it over into the next month.
      */
-    private static function isImpossibleDay(string $value): bool
+    public static function isImpossibleDay(string $value): bool
     {
         $value = trim($value);
-        $format = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1
-            ? 'Y-m-d'
-            : (session('usersettings.date_format') ?: app(Language::class)->__('language.dateformat'));
+
+        // Anything that starts with a YYYY-MM-DD day (a plain date, ISO 8601 or a stored timestamp).
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $value, $day) === 1) {
+            return ! checkdate((int) $day[2], (int) $day[3], (int) $day[1]);
+        }
+
+        $format = session('usersettings.date_format') ?: app(Language::class)->__('language.dateformat');
         $parsed = date_parse_from_format((string) $format, $value);
 
         // Only a value that fits the format but names no real day; other values go to the parser.

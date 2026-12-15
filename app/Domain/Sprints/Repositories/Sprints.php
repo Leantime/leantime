@@ -222,7 +222,7 @@ class Sprints
      * result before writing, so edits at the same moment are checked one after the other.
      *
      * @param  array<string, string>  $fields
-     * @param  \Closure(array{name: string|null, startDate: string|null, endDate: string|null}): void  $check  Throws to refuse.
+     * @param  \Closure(array{name: string|null, startDate: string|null, endDate: string|null, projectId: int|string|null}): void  $check  Throws to refuse.
      * @return bool False when the sprint is gone.
      */
     public function patchSprint(int $id, array $fields, \Closure $check): bool
@@ -236,7 +236,7 @@ class Sprints
             $row = $this->db->table('zp_sprints')
                 ->where('id', $id)
                 ->lockForUpdate()
-                ->first(['name', 'startDate', 'endDate']);
+                ->first(['name', 'startDate', 'endDate', 'projectId']);
             if ($row === null) {
                 return false;
             }

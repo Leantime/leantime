@@ -119,7 +119,9 @@ class EditSprint extends Controller
             // stored dates, so fixing another field doesn't clear them.
             foreach (['startDate', 'endDate'] as $field) {
                 try {
-                    if (dtHelper()->isValidDateString((string) ($submittedValues[$field] ?? ''))) {
+                    // An impossible day (Feb 30) stays as typed: parsing it would show March 2.
+                    $typed = (string) ($submittedValues[$field] ?? '');
+                    if (dtHelper()->isValidDateString($typed) && ! SprintService::isImpossibleDay($typed)) {
                         $submittedValues[$field] = dtHelper()->parseUserDateTime((string) $submittedValues[$field])->formatDateTimeForDb();
                     }
                 } catch (UnreadableDate) {

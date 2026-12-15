@@ -323,7 +323,7 @@ class SprintsServiceTest extends TestCase
             'editSprint' => fn () => $this->fail('the whole row must not be rewritten'),
             // Like the repository: merge into the stored row, run the check, then write.
             'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$saved, $stored): bool {
-                $check($fields + ['name' => $stored->name, 'startDate' => $stored->startDate, 'endDate' => $stored->endDate]);
+                $check($fields + ['name' => $stored->name, 'startDate' => $stored->startDate, 'endDate' => $stored->endDate, 'projectId' => $stored->projectId]);
                 $saved[] = $fields;
 
                 return true;
@@ -341,6 +341,8 @@ class SprintsServiceTest extends TestCase
             [['startDate' => 'soon'], 'startDate'],
             [['endDate' => '2026-12-01'], 'endDate'],
             [['endDate' => '2026-02-30'], 'endDate'],
+            [['endDate' => '2026-02-30T00:00:00Z'], 'endDate'],
+            [['endDate' => '2026-02-30 10:00:00'], 'endDate'],
             [['name' => ['x']], 'name'],
             [['projectId' => '3'], 'params'],
             [[], 'params'],
@@ -403,7 +405,7 @@ class SprintsServiceTest extends TestCase
      */
     public function test_patch_checks_the_row_as_it_is_when_saving(): void
     {
-        $row = ['name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59'];
+        $row = ['name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59', 'projectId' => 9];
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9] + $row),
             'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$row): bool {
@@ -419,6 +421,45 @@ class SprintsServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $service->patch(42, ['startDate' => '2026-12-18']);
+    }
+
+    /**
+     * Rights are checked in the sprint's project; if another edit moved it to a different project
+     * before the locked save, the change is refused.
+     */
+    public function test_patch_refuses_a_sprint_moved_to_another_project_meanwhile(): void
+    {
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9, 'name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59']),
+            'patchSprint' => function (int $id, array $fields, \Closure $check): bool {
+                $check($fields + ['name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59', 'projectId' => 12]);
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+        try {
+            $service->patch(42, ['name' => 'Renamed']);
+            $this->fail('Expected the moved sprint to be refused');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('id', $e->getErrorData());
+        }
+    }
+
+    public function test_impossible_days_are_recognised_in_every_form(): void
+    {
+        foreach (['2026-02-30', '2026-02-30T00:00:00Z', '2026-02-30 10:00:00', '2026-13-01'] as $impossible) {
+            $this->assertTrue(SprintService::isImpossibleDay($impossible), $impossible);
+        }
+        foreach (['2026-02-28', '2028-02-29T09:00:00-05:00', '2026-12-31 23:59:59', 'soon'] as $possible) {
+            $this->assertFalse(SprintService::isImpossibleDay($possible), $possible);
+        }
+
+        session(['usersettings.date_format' => 'm/d/Y']);
+        $this->assertTrue(SprintService::isImpossibleDay('02/30/2026'));
+        $this->assertFalse(SprintService::isImpossibleDay('02/28/2026'));
+        session()->forget('usersettings.date_format');
     }
 
     /**
