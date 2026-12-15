@@ -1,0 +1,45 @@
+<?php
+
+namespace Leantime\Domain\Auth\Services;
+
+use Leantime\Core\Language as LanguageCore;
+use Leantime\Core\Support\LinkEmail;
+
+/**
+ * The password reset email: what was asked for and on which workspace, one button, the link
+ * written out, what to do if you didn't ask, and who it was sent to ({@see LinkEmail} draws it).
+ *
+ * It names the workspace's own address and no hosted-only feature, so it reads the same on
+ * Leantime Cloud and on a self-hosted install.
+ */
+class PasswordResetEmail
+{
+    public function __construct(private LanguageCore $language) {}
+
+    /**
+     * Builds the password reset email.
+     *
+     * @param  string  $link  The reset link.
+     * @param  string  $recipient  The account's email address.
+     * @return array{headline: string, html: string, text: string}
+     */
+    public function build(string $link, string $recipient): array
+    {
+        // Every sentence gets the same two values (%1$s address, %2$s recipient), so a
+        // translation can use either of them in any order.
+        $values = [LinkEmail::host($link), $recipient];
+
+        return LinkEmail::build(
+            $this->language->__('email_notifications.password_reset_label'),
+            $this->language->__('email_notifications.hi'),
+            vsprintf($this->language->__('email_notifications.password_reset_intro'), $values),
+            $this->language->__('email_notifications.password_reset_button'),
+            $link,
+            $this->language->__('email_notifications.password_reset_copy_link'),
+            [
+                vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values),
+                vsprintf($this->language->__('email_notifications.password_reset_sent_to'), $values),
+            ],
+        );
+    }
+}

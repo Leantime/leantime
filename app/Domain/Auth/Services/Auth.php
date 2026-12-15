@@ -591,7 +591,15 @@ class Auth implements Authenticatable
                     $mailer->setContext('password_reset');
                     $mailer->setSubject($this->language->__('email_notifications.password_reset_subject'));
                     $actual_link = $trustedAppUrl.'/auth/resetPw/'.$resetToken;
-                    $mailer->setHtml(sprintf($this->language->__('email_notifications.password_reset_message'), $actual_link));
+                    // The builder escapes every value it puts into the HTML, and the email carries
+                    // its own plain-text part (strict mail filters score HTML-only mail as spam).
+                    $email = (new PasswordResetEmail($this->language))->build($actual_link, $username);
+                    // A password reset isn't a notification setting, so it gets no unsubscribe line.
+                    $footer = $this->language->__('email_notifications.password_reset_footer');
+                    $mailer->setHeadline($email['headline']);
+                    $mailer->setHtml($email['html']);
+                    $mailer->setText($email['text']."\n\n".$footer);
+                    $mailer->setFooter(htmlspecialchars($footer, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
                     $to = [$username];
                     $mailer->sendMail($to, 'Leantime System');
 
