@@ -151,6 +151,34 @@ class ReminderSettingsControllersTest extends TestCase
         $this->assertArrayNotHasKey('savedMessage', $this->assigned);
     }
 
+    public function test_a_hidden_empty_time_keeps_the_saved_one_instead_of_failing_the_save(): void
+    {
+        // Morning summary switched off with its time cleared: the hidden field keeps 08:00.
+        $this->controller(SummarySettings::class, 'POST', [
+            'summary' => '0', 'summaryTime' => '', 'taskPreset' => 'default',
+            'weekly' => '1', 'weeklyDay' => '1', 'weeklyTime' => '09:00', 'weeklyLookBack' => '1',
+        ])->save();
+        // Morning summary on, so the weekly time is hidden: an empty one keeps 08:00 too.
+        $this->controller(SummarySettings::class, 'POST', [
+            'summary' => '1', 'summaryTime' => '07:00', 'taskPreset' => 'default',
+            'weekly' => '1', 'weeklyDay' => '1', 'weeklyTime' => '', 'weeklyLookBack' => '1',
+        ])->save();
+
+        $this->assertSame([
+            ['saveSettings', false, '08:00', 'default', true, 1, '09:00', true],
+            ['saveSettings', true, '07:00', 'default', true, 1, '08:00', true],
+        ], $this->changes);
+        $this->assertArrayNotHasKey('errorMessage', $this->assigned);
+    }
+
+    public function test_a_visible_empty_time_still_says_so(): void
+    {
+        $this->controller(SummarySettings::class, 'POST', ['summary' => '1', 'summaryTime' => '', 'taskPreset' => 'default'])->save();
+
+        $this->assertSame([], $this->changes);
+        $this->assertSame('reminders.settings_not_saved', $this->assigned['errorMessage']);
+    }
+
     public function test_the_scheduler_warning_shows_only_to_company_settings_people_and_only_when_stopped(): void
     {
         $this->controller(SummarySettings::class, 'GET')->get();
@@ -220,6 +248,7 @@ class ReminderSettingsControllersTest extends TestCase
         $html = $this->renderSettings('form');
 
         $this->assertSame(3, preg_match_all('/hx-trigger="change" hx-swap="none"/', $html), 'morning, weekly and to-do reminders each save on change, without replacing the fields');
+        $this->assertSame(3, preg_match_all('/hx-sync="#reminderSettingsForm:queue last"/', $html), 'the sections share one queue, so the last save carries the latest choices');
         foreach (['morning', 'weekly', 'reminders'] as $section) {
             $this->assertStringContainsString('hx-vals=\'{"section": "'.$section.'"}\'', $html);
         }

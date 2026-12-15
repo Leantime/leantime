@@ -4,6 +4,9 @@
     they have no Save of their own: each section saves as soon as something in it changes and says
     "Saved." next to itself.
 
+    Every section posts the whole form, so the three share one queue on the form (hx-sync
+    "queue last"): a quick second change waits, and the last save carries the latest choices.
+
     The fields stay as they are while saving (hx-swap="none"): only the status lines and the weekly
     "with your morning summary" note come back (fragment "saved", out-of-band), so focus and a
     half-typed time are never replaced. A switch that is off hides its fields with CSS (:has), so
@@ -20,7 +23,7 @@
     <form id="reminderSettingsForm" onsubmit="return false;">
         <hr />
         <section class="lt-summary-section"
-            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
             hx-vals='{"section": "morning"}'>
             <x-global::elements.section-header :description="__('reminders.settings_description')">
                 {{ __('reminders.settings_heading') }}
@@ -40,7 +43,7 @@
 
         <hr />
         <section class="lt-summary-section"
-            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
             hx-vals='{"section": "weekly"}'>
             <x-global::elements.section-header :description="__('reminders.weekly_settings_description')">
                 {{ __('reminders.weekly_settings_heading') }}
@@ -79,7 +82,7 @@
 
         <hr />
         <section class="lt-summary-section"
-            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
             hx-vals='{"section": "reminders"}'>
             <x-global::elements.section-header :description="__('reminders.task_reminders_description')">
                 {{ __('reminders.task_reminders_heading') }}
