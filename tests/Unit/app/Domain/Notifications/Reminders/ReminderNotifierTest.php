@@ -470,6 +470,62 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringContainsString('- Launch (Nov 30 · Website): https://pm.example.test/x/8', $email['text']);
     }
 
+    /** Whole lists, as the dispatcher builds them when Today is folded in (no limit, no "more"). */
+    private function wholeWeek(array $todayItems, array $aheadItems): array
+    {
+        $week = $this->week(withToday: true, withPlugin: false);
+        $week['today']['items'] = $todayItems;
+        $week['today']['moreCount'] = 0;
+        $week['today']['routine'] = ['count' => 0, 'items' => []];
+        $week['ahead']['items'] = $aheadItems;
+        $week['ahead']['moreCount'] = 0;
+        $week['ahead']['routine'] = ['count' => 0];
+        $week['ahead']['planned'] = [];
+        $week['ahead']['overdueCount'] = 0;
+
+        return $week;
+    }
+
+    private function item(string $kind, int $id, string $title, int $days): array
+    {
+        return ['kind' => $kind, 'id' => $id, 'title' => $title, 'projectId' => 1, 'projectName' => 'Website', 'due' => '', 'daysUntil' => $days, 'url' => 'https://pm.example.test/x/'.$id, 'priority' => null];
+    }
+
+    public function test_the_combined_email_counts_more_only_for_what_it_leaves_out(): void
+    {
+        // Five milestones end today and a to-do is due tomorrow: all six are listed, nothing "more".
+        $endingToday = array_map(fn (int $i) => $this->item('milestone', 20 + $i, 'Milestone '.$i, 0), range(1, 5));
+        $tomorrow = $this->item('task', 30, 'Call the printer', 1);
+        $email = $this->notifier()->weeklyEmail($this->wholeWeek(array_merge($endingToday, [$tomorrow]), array_merge($endingToday, [$tomorrow])), 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
+
+        foreach (range(1, 5) as $i) {
+            $this->assertSame(1, substr_count($email['html'], '>Milestone '.$i.'<'));
+        }
+        $this->assertSame(1, substr_count($email['html'], '>Call the printer<'));
+        $this->assertStringNotContainsString('more', $email['text']);
+    }
+
+    public function test_the_combined_email_says_how_many_week_ahead_notices_it_leaves_out(): void
+    {
+        // Six milestones end in seven days (morning notices past the week): five listed, "And 1 more".
+        $weekOut = array_map(fn (int $i) => $this->item('milestone', 40 + $i, 'Launch '.$i, 7), range(1, 6));
+        $email = $this->notifier()->weeklyEmail($this->wholeWeek(array_merge([$this->item('task', 1, 'Send the invoice', 0)], $weekOut), []), 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
+
+        $this->assertSame(5, preg_match_all('/>Launch \d</', $email['html']));
+        $this->assertStringContainsString('And 1 more', $email['html']);
+        $this->assertStringContainsString('And 1 more', $email['text']);
+    }
+
+    public function test_today_lists_at_most_five_and_counts_the_rest(): void
+    {
+        $dueToday = array_map(fn (int $i) => $this->item('task', 50 + $i, 'Today task '.$i, 0), range(1, 7));
+        $email = $this->notifier()->weeklyEmail($this->wholeWeek($dueToday, $dueToday), 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
+
+        $this->assertSame(5, preg_match_all('/>Today task \d</', $email['html']), 'First up and four more');
+        $this->assertStringContainsString('And 2 more', $email['html']);
+        $this->assertStringNotContainsString('>This week<', $email['html'], 'the two left out are not listed again under This week');
+    }
+
     public function test_priority_shows_on_first_up_and_only_high_or_critical_in_lists(): void
     {
         $week = $this->week(withToday: true, withPlugin: false);

@@ -127,10 +127,12 @@ class WeeklySummaryDispatcher implements ScheduledSummary
         $today = null;
         $morningSince = ReminderDispatcher::dueSince($mine, $nowUtc);
         if ($morningSince !== null && ! isset($this->reminders->summariesSentSince([$userId => $morningSince])[$userId])) {
-            $today = $this->morningBuilder->build($userId, $nowUtc, $mine['timezone'], $mine['taskPreset']);
+            // Whole lists (no limit): the email merges Today into the week and drops repeats
+            // before it applies its own limit, so its "And N more" counts what's left out.
+            $today = $this->morningBuilder->build($userId, $nowUtc, $mine['timezone'], $mine['taskPreset'], 0);
         }
 
-        $week = $this->weeklyBuilder->buildWeek($userId, $nowUtc, $mine, $today);
+        $week = $this->weeklyBuilder->buildWeek($userId, $nowUtc, $mine, $today, $today !== null ? 0 : WeeklySummaryBuilder::MAX_ITEMS);
         if ($week['isEmpty']) {
             return null;
         }

@@ -303,14 +303,18 @@ class ReminderNotifier
             }
             usort($rows, static fn (array $a, array $b) => $a['daysUntil'] <=> $b['daysUntil']);
         }
-        if ($rows !== [] || $ahead['moreCount'] > 0 || $ahead['routine']['count'] > 0 || $ahead['planned'] !== []) {
+        // The limit is applied here, after merging and dropping repeats, so "And N more" counts
+        // exactly what isn't listed. (Folding Today in, the dispatcher builds both lists whole.)
+        $hidden = max(0, count($rows) - SummaryBuilder::MAX_ITEMS) + $ahead['moreCount'];
+        $rows = array_slice($rows, 0, SummaryBuilder::MAX_ITEMS);
+        if ($rows !== [] || $hidden > 0 || $ahead['routine']['count'] > 0 || $ahead['planned'] !== []) {
             $blocks->openPanel($this->language->__('reminders.weekly_email_this_week'));
             foreach ($rows as $item) {
                 $day = $this->dayLabel($week, $item['daysUntil']);
                 $blocks->row($item, $this->rowDetail($item), $this->itemContext($item), $day, $item['daysUntil'] === 1, $this->itemDetail($item, $day));
             }
-            if ($ahead['moreCount'] > 0) {
-                $blocks->note(sprintf($this->language->__('reminders.more'), $ahead['moreCount']));
+            if ($hidden > 0) {
+                $blocks->note(sprintf($this->language->__('reminders.more'), $hidden));
             }
             if ($ahead['routine']['count'] > 0) {
                 $blocks->note(sprintf($this->language->__('reminders.weekly_routine'), $ahead['routine']['count']));
@@ -385,9 +389,18 @@ class ReminderNotifier
                 $blocks->firstUp($first, $this->dayGroupDetail($first), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
                 $shown[$this->itemKey($first)] = true;
             }
-            foreach ($rest as $item) {
+            // At most five in Today, First up included; the rest are counted, not listed
+            // again under This week.
+            $limit = SummaryBuilder::MAX_ITEMS - ($first !== null ? 1 : 0);
+            foreach (array_slice($rest, 0, $limit) as $item) {
                 $blocks->row($item, $this->dayGroupDetail($item), $this->itemContext($item));
+            }
+            foreach ($rest as $item) {
                 $shown[$this->itemKey($item)] = true;
+            }
+            $hidden = max(0, count($rest) - $limit);
+            if ($hidden > 0) {
+                $blocks->note(sprintf($this->language->__('reminders.more'), $hidden));
             }
             if ($today['routine']['count'] > 0) {
                 $blocks->note(sprintf($this->language->__('reminders.routine'), $today['routine']['count']));
