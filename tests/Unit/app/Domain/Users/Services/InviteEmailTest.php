@@ -80,7 +80,7 @@ class InviteEmailTest extends TestCase
 
         $this->assertStringContainsString('Jo just set up your account for Corner Café. Set your password to sign in.', $email['html']);
         $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Jo just set up your Leantime account for Corner Café\./', $email['headline']);
-        $this->assertStringContainsString('What is Leantime? A project management tool. Your team at Corner Café uses it to plan and track work.', $email['html']);
-        $this->assertLessThan(strpos($email['html'], 'This email was sent to'), strpos($email['html'], 'What is Leantime?'));
+        $this->assertStringContainsString('Leantime is the project management tool your team at Corner Café uses. It keeps projects, to-dos and your plan for the week in one calm place', $email['html']);
+        $this->assertLessThan(strpos($email['html'], 'This email was sent to'), strpos($email['html'], 'Leantime is the project management tool'));
     }
 }
