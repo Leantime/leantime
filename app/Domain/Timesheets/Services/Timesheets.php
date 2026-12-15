@@ -461,7 +461,7 @@ class Timesheets extends BaseService
 
         if (array_key_exists('date', $params)) {
             try {
-                if (! is_string($params['date']) || ! dtHelper()->isValidDateString($params['date'])) {
+                if (! is_string($params['date']) || ! dtHelper()->isValidDateString($params['date']) || dtHelper()->isImpossibleDay($params['date'])) {
                     throw new InvalidFormatException('Not a date');
                 }
                 $fields['workDate'] = dtHelper()->parseUserDateTime($params['date'])->startOfDay()->formatDateTimeForDb();

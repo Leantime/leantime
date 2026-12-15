@@ -141,6 +141,14 @@ class TimeEntryToolsTest extends TestCase
 
             $tool->handle(new Request(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31']));
             $this->assertSame(['2026-12-01 05:00:00 UTC', '2027-01-01 04:59:59 UTC'], $window);
+
+            // A day that doesn't exist is refused, not rolled over to the next month.
+            foreach ([['2026-02-30', '2026-03-31'], ['02/01/2026', '02/30/2026']] as [$from, $to]) {
+                $window = [];
+                $response = $tool->handle(new Request(['dateFrom' => $from, 'dateTo' => $to]));
+                $this->assertTrue($response->isError(), $from.' to '.$to);
+                $this->assertSame([], $window);
+            }
         } finally {
             session(['usersettings.timezone' => null, 'usersettings.date_format' => null]);
             app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);

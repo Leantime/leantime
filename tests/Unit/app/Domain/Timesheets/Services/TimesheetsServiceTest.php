@@ -1040,6 +1040,7 @@ class TimesheetsServiceTest extends TestCase
             [50, ['hours' => 0], 'hours'],
             [50, ['hours' => 'two'], 'hours'],
             [50, ['date' => 'last week'], 'date'],
+            [50, ['date' => '2026-02-30'], 'date'],
             [50, ['kind' => 'NAPPING'], 'kind'],
             [50, ['description' => ['x']], 'description'],
             [50, ['ticketId' => 9], 'params'],

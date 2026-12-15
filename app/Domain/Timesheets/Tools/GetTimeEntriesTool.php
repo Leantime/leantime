@@ -78,7 +78,7 @@ class GetTimeEntriesTool extends Tool
         $dateFrom = $request->get('dateFrom');
         $dateTo = $request->get('dateTo');
         try {
-            if (! is_string($dateFrom) || ! is_string($dateTo)) {
+            if (! is_string($dateFrom) || ! is_string($dateTo) || dtHelper()->isImpossibleDay($dateFrom) || dtHelper()->isImpossibleDay($dateTo)) {
                 throw new InvalidFormatException('Not a date');
             }
             // The user's whole days, as UTC: entries are stored in UTC.
