@@ -39,7 +39,11 @@ class InviteEmail
             $this->language->__('email_notifications.user_invite_button'),
             $link,
             $this->language->__('email_notifications.user_invite_copy_link'),
-            [vsprintf($this->language->__('email_notifications.user_invite_sent_to'), $values)],
+            [
+                // Someone a teammate invites may not know the product yet.
+                vsprintf($this->language->__('email_notifications.user_invite_about'), $values),
+                vsprintf($this->language->__('email_notifications.user_invite_sent_to'), $values),
+            ],
             vsprintf($this->language->__('email_notifications.user_invite_preview'), $values),
         );
     }

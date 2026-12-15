@@ -71,4 +71,16 @@ class InviteEmailTest extends TestCase
         $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Jo set it up for you\./', $email['headline']);
         $this->assertStringNotContainsString('set it up for you.&', $email['text']);
     }
+
+    public function test_the_english_email_says_who_just_set_it_up_first(): void
+    {
+        $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
+        $language = $this->make(LanguageCore::class, ['__' => fn (string $key) => $strings[$key] ?? $key]);
+        $email = (new InviteEmail($language))->build('https://acme.example.com/auth/userInvite/abc', 'Jo', 'new@example.com', 'Corner Caf&eacute;');
+
+        $this->assertStringContainsString('Jo just set up your account for Corner Café. Set your password to sign in.', $email['html']);
+        $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Jo just set up your Leantime account for Corner Café\./', $email['headline']);
+        $this->assertStringContainsString('What is Leantime? A project management tool. Your team at Corner Café uses it to plan and track work.', $email['html']);
+        $this->assertLessThan(strpos($email['html'], 'This email was sent to'), strpos($email['html'], 'What is Leantime?'));
+    }
 }
