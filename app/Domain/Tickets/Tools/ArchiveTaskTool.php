@@ -20,7 +20,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
 #[IsIdempotent]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class ArchiveTaskTool extends Tool
 {
     public function __construct(
@@ -51,7 +51,7 @@ class ArchiveTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Archives a to-do: it is hidden from boards and lists and keeps its time entries and comments. '
+        return 'Archives a to-do: it gets the Archived status, which takes it off boards and to-do lists, and keeps its time entries and comments. '
             .'An archived to-do can be restored with the status it had before.';
     }
 
@@ -60,7 +60,10 @@ class ArchiveTaskTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $id = (int) $request->get('id');
+        $id = filter_var($request->get('id'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        if (is_bool($request->get('id')) || $id === null || $id <= 0) {
+            return Response::error('Give id: the to-do\'s ID.');
+        }
 
         try {
             $headline = $this->ticketsService->archiveTicket($id);
@@ -68,6 +71,8 @@ class ArchiveTaskTool extends Tool
             return Response::error(ToolErrorMessage::for($e));
         }
 
-        return Response::text(TaskArchiveText::archived($id, $headline));
+        return $headline === false
+            ? Response::error('The to-do could not be archived.')
+            : Response::text(TaskArchiveText::archived($id, $headline));
     }
 }

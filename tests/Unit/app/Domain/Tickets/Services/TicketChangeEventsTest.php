@@ -156,7 +156,6 @@ class TicketChangeEventsTest extends TestCase
 
                 return true;
             },
-            'getStatusBeforeArchive' => fn () => $this->statusBeforeArchive,
             'addTicket' => fn () => 42,
             'updateTicket' => fn () => $this->updateTicketResult,
             'updateTicketStatus' => fn () => true,
@@ -180,7 +179,7 @@ class TicketChangeEventsTest extends TestCase
             ]),
             timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
             sprintService: $this->make(SprintService::class),
-            ticketHistoryRepo: $this->make(TicketHistory::class),
+            ticketHistoryRepo: $this->make(TicketHistory::class, ['getStatusBeforeArchive' => fn () => $this->statusBeforeArchive]),
             goalcanvasService: $this->make(Goalcanvas::class),
             dateTimeHelper: $this->make(DateTimeHelper::class, ['userNow' => fn () => CarbonImmutable::now('UTC')]),
             commentService: $this->make(CommentService::class),
@@ -219,6 +218,13 @@ class TicketChangeEventsTest extends TestCase
 
         $this->expectException(\Leantime\Core\Exceptions\ValidationException::class);
         $this->buildService([5 => 4])->restoreTicket(5);
+    }
+
+    public function test_restoring_a_finished_to_do_does_not_complete_it_again(): void
+    {
+        $this->statusBeforeArchive = 0;
+        $this->assertSame(0, $this->buildService([5 => -1])->restoreTicket(5)['status']);
+        $this->assertSame([], $this->completed, 'coming back out of Archived is not finishing it');
     }
 
     public function test_patch_from_new_to_done_fires_ticket_completed(): void

@@ -35,10 +35,15 @@ class ArchiveDeleteTaskToolsTest extends TestCase
         foreach ([new DeleteTaskTool($tickets), new ArchiveTaskTool($tickets)] as $tool) {
             $text = (string) $tool->handle(new Request(['id' => 41]))->content();
             $this->assertStringStartsWith('Archived to-do #41 (Call the venue). It is not deleted', $text, $tool->name());
+            $this->assertTrue($tool->handle(new Request(['id' => 'abc']))->isError(), 'an id that is no number');
+            $this->assertTrue($tool->handle(new Request(['id' => true]))->isError(), 'true is not ID 1');
             $this->assertStringContainsString('restoreTask brings it back', $text);
             $this->assertStringContainsString('Deleting a to-do for good is done by a person in Leantime itself.', $text);
         }
         $this->assertSame([41, 41], $archived);
+
+        $failing = $this->make(Tickets::class, ['archiveTicket' => fn () => false]);
+        $this->assertSame('The to-do could not be archived.', (string) (new DeleteTaskTool($failing))->handle(new Request(['id' => 41]))->content());
 
         $this->assertStringContainsString('instead of deleting it', (new DeleteTaskTool($tickets))->description());
     }
@@ -57,5 +62,8 @@ class ArchiveDeleteTaskToolsTest extends TestCase
         $this->assertSame('Restored to-do #41 (Call the venue) with the status In Progress.', (string) $tool->handle(new Request(['id' => 41]))->content());
         $this->assertStringContainsString('isn\'t archived', (string) $tool->handle(new Request(['id' => 42]))->content());
         $this->assertTrue($tool->handle(new Request(['id' => 43]))->isError());
+
+        $failing = new RestoreTaskTool($this->make(Tickets::class, ['restoreTicket' => fn () => false]));
+        $this->assertSame('The to-do could not be restored.', (string) $failing->handle(new Request(['id' => 41]))->content());
     }
 }

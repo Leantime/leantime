@@ -3,7 +3,7 @@
 namespace Unit\app\Domain\Tickets\Repositories;
 
 use Illuminate\Database\SQLiteConnection;
-use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Unit\TestCase;
 
 /**
@@ -19,8 +19,8 @@ class StatusBeforeArchiveTest extends TestCase
             $connection->table('zp_tickethistory')->insert(['userId' => 1, 'ticketId' => $ticket, 'changeType' => $type, 'changeValue' => $value, 'dateModified' => '2026-12-15 10:00:00']);
         }
 
-        $repository = (new \ReflectionClass(TicketRepository::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty($repository, 'connection'))->setValue($repository, $connection);
+        $repository = (new \ReflectionClass(TicketHistory::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty($repository, 'db'))->setValue($repository, $connection);
 
         $this->assertSame(2, $repository->getStatusBeforeArchive(7));
         $this->assertNull($repository->getStatusBeforeArchive(8), 'archived without an earlier recorded status');

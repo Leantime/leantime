@@ -15,9 +15,9 @@ final class TaskArchiveText
      */
     public static function archived(int $id, string $headline): string
     {
-        return 'Archived to-do #'.$id.self::name($headline).'. It is not deleted: it is hidden from boards and lists '
-            .'and keeps its time entries and comments. restoreTask brings it back. Deleting a to-do for good '
-            .'is done by a person in Leantime itself.';
+        return 'Archived to-do #'.$id.self::name($headline).'. It is not deleted: it now has the Archived status, '
+            .'which takes it off boards and to-do lists, and it keeps its time entries and comments. '
+            .'restoreTask brings it back. Deleting a to-do for good is done by a person in Leantime itself.';
     }
 
     /**

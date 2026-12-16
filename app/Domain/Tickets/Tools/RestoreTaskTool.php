@@ -17,7 +17,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
  */
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class RestoreTaskTool extends Tool
 {
     public function __construct(
@@ -48,7 +48,8 @@ class RestoreTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Brings back an archived to-do with the status it had before it was archived, or the project\'s New status when that status no longer exists.';
+        return 'Brings back an archived to-do with the newest status Leantime recorded for it before it was archived, '
+            .'or the project\'s New status when there is none or it no longer exists.';
     }
 
     /**
@@ -56,7 +57,10 @@ class RestoreTaskTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $id = (int) $request->get('id');
+        $id = filter_var($request->get('id'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        if (is_bool($request->get('id')) || $id === null || $id <= 0) {
+            return Response::error('Give id: the archived to-do\'s ID.');
+        }
 
         try {
             $restored = $this->ticketsService->restoreTicket($id);
@@ -64,6 +68,8 @@ class RestoreTaskTool extends Tool
             return Response::error(ToolErrorMessage::for($e));
         }
 
-        return Response::text(TaskArchiveText::restored($id, $restored['headline'], $restored['statusName']));
+        return $restored === false
+            ? Response::error('The to-do could not be restored.')
+            : Response::text(TaskArchiveText::restored($id, $restored['headline'], $restored['statusName']));
     }
 }

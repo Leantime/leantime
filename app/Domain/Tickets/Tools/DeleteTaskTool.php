@@ -21,7 +21,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
 #[IsIdempotent]
-#[IsOpenWorld(false)]
+#[IsOpenWorld(true)]
 class DeleteTaskTool extends Tool
 {
     public function __construct(
@@ -53,7 +53,7 @@ class DeleteTaskTool extends Tool
     public function description(): string
     {
         return 'Archives the to-do instead of deleting it: assistants can\'t delete to-dos for good. '
-            .'The to-do is hidden from boards and lists, keeps its time entries and comments, and can be restored. '
+            .'The to-do gets the Archived status, which takes it off boards and to-do lists, keeps its time entries and comments, and can be restored. '
             .'Deleting a to-do for good is done by a person in Leantime itself.';
     }
 
@@ -62,7 +62,10 @@ class DeleteTaskTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $id = (int) $request->get('id');
+        $id = filter_var($request->get('id'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        if (is_bool($request->get('id')) || $id === null || $id <= 0) {
+            return Response::error('Give id: the to-do\'s ID.');
+        }
 
         try {
             $headline = $this->ticketsService->archiveTicket($id);
@@ -70,6 +73,8 @@ class DeleteTaskTool extends Tool
             return Response::error(ToolErrorMessage::for($e));
         }
 
-        return Response::text(TaskArchiveText::archived($id, $headline));
+        return $headline === false
+            ? Response::error('The to-do could not be archived.')
+            : Response::text(TaskArchiveText::archived($id, $headline));
     }
 }
