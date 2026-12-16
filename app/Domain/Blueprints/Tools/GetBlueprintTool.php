@@ -49,7 +49,7 @@ class GetBlueprintTool extends Tool
     public function description(): string
     {
         return 'Shows one Blueprints board: its title and type, then each box with its items. '
-            .'An item has an id, its text, a status, a "relates to" label, the type\'s text fields, its author, the number of comments and when it was created and last changed (UTC). '
+            .'An item has an id, its title, a status, a "relates to" label, the type\'s text fields, its author, the number of comments and when it was created and last changed (UTC). '
             .'Boxes, statuses, "relates to" labels and text fields show their name with the key in brackets. Text fields hold the HTML people wrote.';
     }
 

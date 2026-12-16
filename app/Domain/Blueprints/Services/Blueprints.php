@@ -980,7 +980,7 @@ class Blueprints extends BaseService
      * switched off: all four read the same, so a board id says nothing about other projects.
      * That is why it checks with can() and returns false instead of throwing from authorize().
      *
-     * Items keep their stored values: `description` is the item's text, `box`, `status` and
+     * Items keep their stored values: `description` is the item's title, `box`, `status` and
      * `relates` are keys of the type, and the type's text fields (`fields`) name the columns
      * that hold the rest. Dates are UTC.
      *
