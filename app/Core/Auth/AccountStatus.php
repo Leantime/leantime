@@ -17,6 +17,13 @@ final class AccountStatus
     public const ACTIVE = 'a';
 
     /**
+     * The stored values that mean "active", for database filters. Older code and the installer
+     * save 'A', newer code saves 'a'. MySQL compares them case-insensitively, PostgreSQL does not,
+     * so a query must list both (whereIn keeps an index on status usable, LOWER() would not).
+     */
+    public const ACTIVE_VALUES = ['a', 'A'];
+
+    /**
      * Whether the given zp_user row belongs to an active account. A missing row is not active.
      *
      * @param  array<string, mixed>|false|null  $user  The zp_user row.

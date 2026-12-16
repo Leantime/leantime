@@ -5,6 +5,7 @@ namespace Leantime\Domain\Users\Repositories;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment;
@@ -141,13 +142,21 @@ class Users
         return $result ? (array) $result : false;
     }
 
+    /**
+     * Counts users.
+     *
+     * Note the second parameter's name is the opposite of what it does: true leaves API users out.
+     *
+     * @param  bool  $activeOnly  Only active users (status 'a' or 'A').
+     * @param  bool  $includeApi  True leaves API users (source 'api') out of the count.
+     */
     public function getNumberOfUsers($activeOnly = false, $includeApi = true): int
     {
         $query = $this->connection->table('zp_user')
             ->selectRaw('COUNT(id) AS '.$this->dbHelper->wrapColumn('userCount'));
 
         if ($activeOnly) {
-            $query->where('status', 'a');
+            $query->whereIn('status', AccountStatus::ACTIVE_VALUES);
         }
 
         if ($includeApi) {
@@ -214,7 +223,7 @@ class Users
             });
 
         if ($activeOnly) {
-            $query->where('status', 'like', 'a');
+            $query->whereIn('status', AccountStatus::ACTIVE_VALUES);
         }
 
         $results = $query->orderBy('lastname')->get();
