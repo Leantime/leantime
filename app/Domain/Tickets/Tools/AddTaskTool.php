@@ -77,7 +77,7 @@ class AddTaskTool extends Tool
             'userId' => $schema->integer()
                 ->description('Creator user ID.'),
             'dateToFinish' => $schema->string()
-                ->description('Due date in ISO8601 format.'),
+                ->description('Due date: YYYY-MM-DD (the end of that day in the user\'s timezone) or an ISO8601 date and time.'),
             'status' => $schema->union(['integer', 'string'])
                 ->description('Status id (see getStatusLabels), status name ("New") or status type (new, inprogress, done). Defaults to the project\'s NEW status.'),
             'sprint' => $schema->integer()

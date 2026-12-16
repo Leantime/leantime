@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 
 /**
@@ -46,9 +47,9 @@ class EditGoalTool extends Tool
             'endValue' => $schema->number()
                 ->description('Updated target value for the goal metric.'),
             'startDate' => $schema->string()
-                ->description('Updated start date in ISO8601 format.'),
+                ->description('Updated start date: YYYY-MM-DD (the start of that day in the user\'s timezone) or an ISO8601 date and time.'),
             'endDate' => $schema->string()
-                ->description('Updated end date in ISO8601 format.'),
+                ->description('Updated end date: YYYY-MM-DD (the end of that day in the user\'s timezone) or an ISO8601 date and time.'),
             'milestoneId' => $schema->integer()
                 ->description('Updated ID of a milestone to attach to this goal.'),
             'metricType' => $schema->string()
@@ -126,6 +127,8 @@ class EditGoalTool extends Tool
             // Unknown, foreign, or unauthorized goal id — one message for all three, so the
             // response does not leak whether a goal id exists in another project.
             return Response::error("Goal with ID {$id} not found.");
+        } catch (ValidationException $e) {
+            return Response::error($e->getClientMessage());
         }
 
         if ($updated) {

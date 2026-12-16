@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 
 /**
@@ -49,9 +50,9 @@ class CreateGoalTool extends Tool
                 ->description('Canvas ID this goal belongs to.')
                 ->required(),
             'startDate' => $schema->string()
-                ->description('Start date in ISO8601 format.'),
+                ->description('Start date: YYYY-MM-DD (the start of that day in the user\'s timezone) or an ISO8601 date and time.'),
             'endDate' => $schema->string()
-                ->description('End date in ISO8601 format.'),
+                ->description('End date: YYYY-MM-DD (the end of that day in the user\'s timezone) or an ISO8601 date and time.'),
             'milestoneId' => $schema->integer()
                 ->description('ID of a milestone to attach to this goal.'),
             'metricType' => $schema->string()
@@ -138,6 +139,8 @@ class CreateGoalTool extends Tool
         } catch (AuthorizationException) {
             // Unknown, foreign, or unauthorized board — one message for all three.
             return Response::error("Goal board with ID {$values['canvasId']} not found.");
+        } catch (ValidationException $e) {
+            return Response::error($e->getClientMessage());
         }
 
         if ($goalId) {

@@ -2,9 +2,11 @@
 
 namespace Leantime\Domain\Goalcanvas\Services;
 
+use Carbon\CarbonInterface;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Blueprints\Events\CanvasCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemCreated;
@@ -847,11 +849,14 @@ class Goalcanvas extends BaseService
 
     /**
      * Create a goal item, authorized for CREATE against the target board's real project.
+     * startDate and endDate are in the caller's timezone and stored in UTC
+     * (see {@see goalDatesForDb()}).
      *
      * @param  array<string, mixed>  $values  Item values (must include `canvasId`)
      * @return false|string New item id, or false on insert failure
      *
      * @throws AuthorizationException When the target board is unknown/foreign or CREATE is denied.
+     * @throws ValidationException When startDate or endDate is not a date.
      *
      * @api
      */
@@ -863,6 +868,8 @@ class Goalcanvas extends BaseService
             throw new AuthorizationException;
         }
         $this->authorize(GoalcanvasPermissions::CREATE, $projectId);
+
+        $values = self::goalDatesForDb($values);
 
         $newId = $this->goalRepository->createGoal($values);
 
@@ -997,13 +1004,15 @@ class Goalcanvas extends BaseService
 
     /**
      * Patch allowlisted columns of a goal item, authorized for EDIT against the item's real
-     * project.
+     * project. startDate and endDate are in the caller's timezone and stored in UTC
+     * (see {@see goalDatesForDb()}).
      *
      * @param  int  $id  Goal item id
      * @param  array<string, mixed>  $params  Fields to patch (allowlisted in the repository)
      * @return bool False when no allowlisted columns were present
      *
      * @throws AuthorizationException When the item is unknown/foreign or EDIT is denied.
+     * @throws ValidationException When startDate or endDate is not a date.
      *
      * @api
      */
@@ -1015,6 +1024,8 @@ class Goalcanvas extends BaseService
             throw new AuthorizationException;
         }
         $this->authorize(GoalcanvasPermissions::EDIT, $projectId);
+
+        $params = self::goalDatesForDb($params);
 
         $goalBefore = array_key_exists('currentValue', $params) ? $this->goalRepository->getSingleCanvasItem($id) : null;
 
@@ -1032,6 +1043,44 @@ class Goalcanvas extends BaseService
         }
 
         return $result;
+    }
+
+    /**
+     * Goal start and end dates as stored: in UTC. They arrive in the caller's timezone, as a
+     * plain day (a start date becomes the start of that day, an end date its end) or as a date
+     * and time, with or without an offset. An empty value clears the date and is passed on as it is.
+     *
+     * @param  array<string, mixed>  $values  Goal values that may hold startDate and endDate.
+     * @return array<string, mixed> The values with those dates in the database format.
+     *
+     * @throws ValidationException When a date can't be read.
+     */
+    private static function goalDatesForDb(array $values): array
+    {
+        foreach (['startDate' => 'start', 'endDate' => 'end'] as $field => $edge) {
+            $value = $values[$field] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            if ($value instanceof CarbonInterface) {
+                $values[$field] = $value->toImmutable()->formatDateTimeForDb();
+
+                continue;
+            }
+
+            try {
+                if (! is_string($value)) {
+                    throw new \InvalidArgumentException('Not a string.');
+                }
+                $values[$field] = dtHelper()->parseUserDateTime(trim($value), $edge)->formatDateTimeForDb();
+            } catch (\Throwable) {
+                $message = "{$field} is not a date. Use YYYY-MM-DD or ISO 8601.";
+                throw new ValidationException([$field => [$message]], $message);
+            }
+        }
+
+        return $values;
     }
 
     /**
