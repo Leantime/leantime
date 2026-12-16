@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Blueprints\Events\CanvasCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemUpdated;
@@ -52,12 +54,14 @@ class Blueprints extends BaseService
      * @param  TemplateRegistry  $templateRegistry  Canvas template registry
      * @param  LanguageCore  $language  Language service for translations
      * @param  ContentTemplateRegistry  $contentTemplates  Content templates registry — used to auto-apply a blueprint's optional startContent on board creation
+     * @param  ProjectModules  $projectModules  Per-project module switches (Blueprints can be off in a project)
      */
     public function __construct(
         BlueprintsRepository $blueprintsRepo,
         TemplateRegistry $templateRegistry,
         LanguageCore $language,
         ContentTemplateRegistry $contentTemplates,
+        private ProjectModules $projectModules,
     ) {
         $this->blueprintsRepo = $blueprintsRepo;
         $this->templateRegistry = $templateRegistry;
@@ -892,6 +896,250 @@ class Blueprints extends BaseService
     public function getLastUpdatedCanvas(?int $projectId = null, array $boards = []): array
     {
         return $this->blueprintsRepo->getLastUpdatedCanvas((int) $projectId, $boards);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Assistant and API reads (JSON-RPC, MCP). Boards are named by type slug ("swot", "lean").
+    // Only the types the Blueprints hub shows are offered; ideas, docs, goals, logic models
+    // and whiteboards have their own API. A project with the Blueprints module switched off,
+    // or one the caller can't view, reads as having no boards.
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * The board types of a project's Blueprints hub, each with its boxes, statuses, "relates
+     * to" labels and text fields, translated for the caller. Empty when the caller can't view
+     * the project or the project has Blueprints switched off.
+     *
+     * @param  int  $projectId  Project id
+     * @return list<array{type: string, name: string, description: string, boxes: array<string, string>, statuses: array<string, string>, relates: array<string, string>, fields: array<string, string>}>
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::VIEW, projectIdParam: 'projectId')]
+    public function getBlueprintTypes(int $projectId): array
+    {
+        if (! $this->blueprintsReadableIn($projectId)) {
+            return [];
+        }
+
+        return array_values(array_map($this->describeType(...), $this->assistantTypes()));
+    }
+
+    /**
+     * A project's Blueprints boards, of every type or of one type, ordered by type and title.
+     * Empty when the caller can't view the project or the project has Blueprints switched off.
+     *
+     * @param  int  $projectId  Project id
+     * @param  string  $type  A type slug from getBlueprintTypes() ("swot"), or '' for every type
+     * @return list<array{id: int, type: string, typeName: string, title: string, description: string, items: int, created: string, author: string}>
+     *
+     * @throws ValidationException When $type is not one of the hub's types.
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::VIEW, projectIdParam: 'projectId')]
+    public function getBlueprints(int $projectId, string $type = ''): array
+    {
+        $types = $this->assistantTypes();
+        $type = strtolower(trim($type));
+        if ($type !== '' && ! isset($types[$type])) {
+            throw $this->unknownType($type, $types);
+        }
+
+        if (! $this->blueprintsReadableIn($projectId)) {
+            return [];
+        }
+
+        $boards = [];
+        foreach ($type === '' ? $types : [$type => $types[$type]] as $slug => $template) {
+            $typeName = $this->language->__('label.'.$template->getDatabaseType());
+            foreach ($this->blueprintsRepo->getAllCanvas($projectId, $template->getDatabaseType()) ?: [] as $board) {
+                $boards[] = [
+                    'id' => (int) $board['id'],
+                    'type' => $slug,
+                    'typeName' => $typeName,
+                    'title' => (string) ($board['title'] ?? ''),
+                    'description' => (string) ($board['description'] ?? ''),
+                    'items' => (int) ($board['boxItems'] ?? 0),
+                    'created' => (string) ($board['created'] ?? ''),
+                    'author' => trim(($board['authorFirstname'] ?? '').' '.($board['authorLastname'] ?? '')),
+                ];
+            }
+        }
+
+        return $boards;
+    }
+
+    /**
+     * One Blueprints board with its type and items. False when the board doesn't exist, isn't
+     * one of the hub's types, or sits in a project the caller can't view or that has Blueprints
+     * switched off: all four read the same, so a board id says nothing about other projects.
+     *
+     * Items keep their stored values: `description` is the item's text, `box`, `status` and
+     * `relates` are keys of the type, and the type's text fields (`fields`) name the columns
+     * that hold the rest. Dates are UTC.
+     *
+     * @param  int  $boardId  Board id
+     * @return array{board: array{id: int, title: string, projectId: int, created: string, author: string}, type: array<string, mixed>, items: list<array<string, mixed>>}|false
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::VIEW, entityScoped: true)]
+    public function getBlueprint(int $boardId): array|false
+    {
+        $found = $this->assistantBoard($boardId);
+        if ($found === null) {
+            return false;
+        }
+        [$template, $projectId] = $found;
+
+        if (! $this->blueprintsReadableIn($projectId)) {
+            return false;
+        }
+
+        $boardRows = $this->blueprintsRepo->getSingleCanvas($boardId, $template->getDatabaseType());
+        $board = is_array($boardRows) ? ($boardRows[0] ?? null) : null;
+        if (! is_array($board)) {
+            return false;
+        }
+
+        $items = [];
+        foreach ($this->blueprintsRepo->getCanvasItemsById($boardId, $template->getCommentModule()) ?: [] as $item) {
+            $items[] = [
+                'id' => (int) $item['id'],
+                'box' => (string) ($item['box'] ?? ''),
+                'description' => (string) ($item['description'] ?? ''),
+                'status' => (string) ($item['status'] ?? ''),
+                'relates' => (string) ($item['relates'] ?? ''),
+                'conclusion' => (string) ($item['conclusion'] ?? ''),
+                'data' => (string) ($item['data'] ?? ''),
+                'assumptions' => (string) ($item['assumptions'] ?? ''),
+                'author' => trim(($item['authorFirstname'] ?? '').' '.($item['authorLastname'] ?? '')),
+                'created' => (string) ($item['created'] ?? ''),
+                'modified' => (string) ($item['modified'] ?? ''),
+                'comments' => (int) ($item['commentCount'] ?? 0),
+            ];
+        }
+
+        return [
+            'board' => [
+                'id' => (int) $board['id'],
+                'title' => (string) ($board['title'] ?? ''),
+                'projectId' => $projectId,
+                'created' => (string) ($board['created'] ?? ''),
+                'author' => trim(($board['authorFirstname'] ?? '').' '.($board['authorLastname'] ?? '')),
+            ],
+            'type' => $this->describeType($template),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * The hub's board types keyed by slug: those {@see getBoardMetadata()} doesn't hide and that
+     * have a template.
+     *
+     * @return array<string, CanvasTemplate>
+     */
+    private function assistantTypes(): array
+    {
+        $types = [];
+        foreach ($this->getBoardMetadata() as $dbType => $meta) {
+            if (($meta['visible'] ?? '1') === '0') {
+                continue;
+            }
+
+            $template = $this->templateRegistry->getByDatabaseType($dbType);
+            if ($template !== null) {
+                $types[$template->slug] = $template;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * A board's template and real project when it is one of the hub's types and the caller may
+     * view it; null otherwise.
+     *
+     * @return array{0: CanvasTemplate, 1: int}|null
+     */
+    private function assistantBoard(int $boardId): ?array
+    {
+        if ($boardId <= 0) {
+            return null;
+        }
+
+        $dbType = $this->blueprintsRepo->getCanvasType($boardId);
+        $template = null;
+        foreach ($this->assistantTypes() as $type) {
+            if ($type->getDatabaseType() === $dbType) {
+                $template = $type;
+                break;
+            }
+        }
+        if ($template === null) {
+            return null;
+        }
+
+        $projectId = $this->blueprintsRepo->getCanvasProjectId($boardId, $dbType);
+        if ($projectId === null || ! $this->can(BlueprintsPermissions::VIEW, $projectId)) {
+            return null;
+        }
+
+        return [$template, $projectId];
+    }
+
+    /**
+     * Whether the caller may view Blueprints in a project and the module is on there. MCP tools
+     * call services in-process, past the route gate, so the switch is checked here.
+     */
+    private function blueprintsReadableIn(int $projectId): bool
+    {
+        return $projectId > 0
+            && $this->can(BlueprintsPermissions::VIEW, $projectId)
+            && $this->projectModules->isEnabled('blueprints', $projectId);
+    }
+
+    /**
+     * A type as the API describes it: slug, name, description and its translated keys.
+     *
+     * @return array{type: string, name: string, description: string, boxes: array<string, string>, statuses: array<string, string>, relates: array<string, string>, fields: array<string, string>}
+     */
+    private function describeType(CanvasTemplate $template): array
+    {
+        $titles = static fn (array $labels): array => array_map(
+            static fn (array $label): string => (string) ($label['title'] ?? ''),
+            array_filter($labels, static fn (array $label): bool => (bool) ($label['active'] ?? true)),
+        );
+
+        $fields = [];
+        foreach ($this->getTranslatedDataLabels($template) as $label) {
+            if (($label['active'] ?? false) && isset($label['field'])) {
+                $fields[(string) $label['field']] = (string) $label['title'];
+            }
+        }
+
+        return [
+            'type' => $template->slug,
+            'name' => $this->language->__('label.'.$template->getDatabaseType()),
+            'description' => $this->language->__('description.'.$template->getDatabaseType()),
+            'boxes' => $titles($this->getTranslatedBoxes($template)),
+            'statuses' => $titles($this->getTranslatedStatusLabels($template)),
+            'relates' => $titles($this->getTranslatedRelatesLabels($template)),
+            'fields' => $fields,
+        ];
+    }
+
+    /**
+     * The error for a type slug the hub doesn't have.
+     *
+     * @param  array<string, CanvasTemplate>  $types  The hub's types
+     */
+    private function unknownType(string $type, array $types): ValidationException
+    {
+        $message = "There is no Blueprints type '{$type}'. Types: ".implode(', ', array_keys($types)).'.';
+
+        return new ValidationException(['type' => [$message]], $message);
     }
 
     /**

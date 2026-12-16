@@ -155,6 +155,18 @@ class Blueprints extends Repository
     }
 
     /**
+     * The type of a canvas board (e.g. "swotcanvas"), or null when the board doesn't exist.
+     *
+     * @param  int  $canvasId  Canvas board id
+     */
+    public function getCanvasType(int $canvasId): ?string
+    {
+        $type = $this->connection->table('zp_canvas')->where('id', $canvasId)->value('type');
+
+        return $type !== null ? (string) $type : null;
+    }
+
+    /**
      * @param  int  $id  Canvas board ID
      */
     public function deleteCanvas(int $id): void
