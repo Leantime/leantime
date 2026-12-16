@@ -373,6 +373,28 @@ class IdeasServiceTest extends TestCase
         $this->assertSame(9, $quickAdded['projectId'] ?? null);
     }
 
+    public function test_an_updated_idea_keeps_line_breaks_and_lists(): void
+    {
+        $edited = [];
+        $service = $this->makeService(
+            ideasRepo: $this->ideaRepoInProject9(['editCanvasItem' => function (array $item) use (&$edited) {
+                $edited[] = $item['data'];
+            }]),
+            language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
+            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+        );
+        $update = fn (string $data) => $service->updateIdeaItem(['itemId' => 5, 'box' => 'idea', 'description' => 'x', 'status' => 'idea', 'data' => $data, 'tags' => '', 'canvasId' => 3, 'milestoneId' => ''], 9, self::SESSION_USER);
+
+        $update("Monthly.\n- short\n- useful");
+        $update('<p>From the editor</p>');
+        $update('');
+
+        $this->assertStringContainsString('<li>short</li>', $edited[0]);
+        $this->assertStringContainsString('<li>useful</li>', $edited[0]);
+        $this->assertSame('<p>From the editor</p>', $edited[1], 'editor HTML is kept as is');
+        $this->assertSame('', $edited[2]);
+    }
+
     public function test_a_comment_on_someone_elses_idea_names_the_ideas_author_as_involved(): void
     {
         // The notification's entity is the comment; push and "My work" need the idea's author.

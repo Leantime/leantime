@@ -2421,6 +2421,36 @@ class ProjectsServiceTest extends TestCase
     }
 
     /**
+     * addProject() (JSON-RPC, MCP, imports) turns plain-text details into HTML that keeps their
+     * line breaks and lists; editor HTML and empty details are stored as given.
+     */
+    public function test_add_project_keeps_plain_text_details_formatting(): void
+    {
+        $saved = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'addProject' => function (array $values) use (&$saved) {
+                $saved[] = $values['details'];
+
+                return 50;
+            },
+        ]);
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn () => 0]));
+        $service = $this->makeService(projectRepo: $projectRepo);
+        $service->setPermissionService($this->projectPermissions([], true));
+
+        $service->addProject(['name' => 'Grant A', 'details' => "Goals:\n- Hire\n- Launch"]);
+        $service->addProject(['name' => 'Grant B', 'details' => '<p>From the editor</p>']);
+        $service->addProject(['name' => 'Grant C', 'details' => '']);
+        $service->addProject(['name' => 'Grant D']);
+
+        $this->assertStringContainsString('<li>Hire</li>', $saved[0]);
+        $this->assertStringContainsString('<li>Launch</li>', $saved[0]);
+        $this->assertSame('<p>From the editor</p>', $saved[1], 'editor HTML is kept as is');
+        $this->assertSame('', $saved[2]);
+        $this->assertSame('', $saved[3], 'no details stays empty');
+    }
+
+    /**
      * A client id no client has (a guess, a typo) is refused when adding or editing a project,
      * instead of saving a project with no client. Editing keeps allowing 0 for older projects.
      */
