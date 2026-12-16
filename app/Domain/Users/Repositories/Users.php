@@ -147,7 +147,7 @@ class Users
      *
      * Note the second parameter's name is the opposite of what it does: true leaves API users out.
      *
-     * @param  bool  $activeOnly  Only active users (status 'a' or 'A').
+     * @param  bool|array<int, mixed>  $activeOnly  Truthy: only active users (status 'a' or 'A'). The Users service passes its filters array here, a known mismatch.
      * @param  bool  $includeApi  True leaves API users (source 'api') out of the count.
      */
     public function getNumberOfUsers($activeOnly = false, $includeApi = true): int
