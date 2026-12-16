@@ -114,6 +114,13 @@ class GoalDatesTest extends TestCase
 
         $this->service()->patchGoalItem(7, ['startDate' => '2026-01-05T14:30:00.250-05:00']);
         $this->assertSame('2026-01-05 19:30:00', $this->written['startDate']);
+
+        // Without an offset it is the person's time (New York, UTC-5 in winter).
+        $this->service()->createGoal(['canvasId' => 3, 'title' => 'Grow', 'endDate' => '2026-12-31T17:00:00.000']);
+        $this->assertSame('2026-12-31 22:00:00', $this->written['endDate']);
+
+        $this->service()->patchGoalItem(7, ['endDate' => '2026-12-31T17:00:00.000']);
+        $this->assertSame('2026-12-31 22:00:00', $this->written['endDate']);
     }
 
     /**
