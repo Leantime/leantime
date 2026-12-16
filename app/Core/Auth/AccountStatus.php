@@ -19,7 +19,7 @@ final class AccountStatus
     /**
      * The stored values that mean "active", for database filters. Older code and the installer
      * save 'A', newer code saves 'a'. MySQL compares them case-insensitively, PostgreSQL does not,
-     * so a query must list both (whereIn keeps an index on status usable, LOWER() would not).
+     * so a query must list both. whereIn rather than LOWER(), so an index on status would stay usable.
      */
     public const ACTIVE_VALUES = ['a', 'A'];
 
