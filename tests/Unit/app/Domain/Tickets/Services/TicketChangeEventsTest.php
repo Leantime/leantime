@@ -64,6 +64,15 @@ class TicketChangeEventsTest extends TestCase
 
     private ?int $statusBeforeArchive = null;
 
+    /** @var array<int, array<string, string>> */
+    private array $stateLabels = [
+        0 => ['name' => 'Done', 'statusType' => 'DONE'],
+        3 => ['name' => 'New', 'statusType' => 'NEW'],
+        4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
+        5 => ['name' => 'Shipped', 'statusType' => 'DONE'],
+        -1 => ['name' => 'status.archived', 'statusType' => 'NONE'],
+    ];
+
     private const DISPATCHER_PROPS = [
         'eventRegistry',
         'filterRegistry',
@@ -159,13 +168,7 @@ class TicketChangeEventsTest extends TestCase
             'addTicket' => fn () => 42,
             'updateTicket' => fn () => $this->updateTicketResult,
             'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => [
-                0 => ['name' => 'Done', 'statusType' => 'DONE'],
-                3 => ['name' => 'New', 'statusType' => 'NEW'],
-                4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
-                5 => ['name' => 'Shipped', 'statusType' => 'DONE'],
-                -1 => ['name' => 'status.archived', 'statusType' => 'NONE'],
-            ],
+            'getStateLabels' => fn () => $this->stateLabels,
         ]);
 
         $service = new TicketsService(
@@ -218,6 +221,29 @@ class TicketChangeEventsTest extends TestCase
 
         $this->expectException(\Leantime\Core\Exceptions\ValidationException::class);
         $this->buildService([5 => 4])->restoreTicket(5);
+    }
+
+    public function test_restoring_without_an_earlier_status_uses_a_real_new_status_or_refuses(): void
+    {
+        // The project's New-type status isn't the seeded id 3.
+        $this->stateLabels = [
+            0 => ['name' => 'Done', 'statusType' => 'DONE'],
+            7 => ['name' => 'Inbox', 'statusType' => 'NEW'],
+            4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
+            -1 => ['name' => 'status.archived', 'statusType' => 'NONE'],
+        ];
+        $this->assertSame(['headline' => 'T5', 'status' => 7, 'statusName' => 'Inbox'], $this->buildService([5 => -1])->restoreTicket(5));
+
+        // No status of the New type at all: refused, nothing written.
+        unset($this->stateLabels[7]);
+        $this->patched = [];
+        try {
+            $this->buildService([5 => -1])->restoreTicket(5);
+            $this->fail('restoring with no New-type status must be refused');
+        } catch (\Leantime\Core\Exceptions\ValidationException $e) {
+            $this->assertStringContainsString('no status of the New type', $e->getMessage());
+        }
+        $this->assertSame([], $this->patched);
     }
 
     public function test_restoring_a_finished_to_do_does_not_complete_it_again(): void

@@ -4596,8 +4596,8 @@ class Tickets extends BaseService
 
     /**
      * Brings an archived to-do back: it gets the newest status its history recorded before it was
-     * archived, or the project's New status when Leantime has no earlier status for it (a to-do
-     * never changed before archiving) or that status no longer exists. Same rights as editing the
+     * archived, or a status of the project's New type when Leantime has no earlier status for it (a
+     * to-do never changed before archiving) or that status no longer exists. Same rights as editing the
      * to-do.
      *
      * @param  int  $id  The archived to-do.
@@ -4605,7 +4605,8 @@ class Tickets extends BaseService
      *                                                                        false when the change couldn't be saved.
      *
      * @throws NotFoundException When there is no such to-do or the caller can't see it.
-     * @throws ValidationException When the to-do isn't archived.
+     * @throws ValidationException When the to-do isn't archived, or it has no earlier status and the
+     *                             project has no status of the New type.
      * @throws AuthorizationException When the caller may not edit it.
      *
      * @api
@@ -4628,7 +4629,13 @@ class Tickets extends BaseService
         $status = $this->ticketHistoryRepo->getStatusBeforeArchive($id);
         $labels = $this->ticketRepository->getStateLabels((int) $ticket->projectId);
         if ($status === null || $status === self::ARCHIVED_STATUS || ! array_key_exists($status, $labels)) {
-            $status = $this->defaultNewStatus((int) $ticket->projectId);
+            $status = $this->resolveProjectStatusKeyForType((int) $ticket->projectId, 'NEW');
+        }
+
+        if ($status === null) {
+            $message = 'This project has no status of the New type to bring the to-do back to.';
+
+            throw new ValidationException(['id' => [$message]], $message);
         }
 
         if (! $this->patchTicket($id, ['status' => $status])) {

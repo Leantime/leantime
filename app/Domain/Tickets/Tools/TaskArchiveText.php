@@ -21,11 +21,12 @@ final class TaskArchiveText
     }
 
     /**
-     * The reply after an archived to-do was brought back.
+     * The reply after an archived to-do was brought back. Status names are written by people, so
+     * they are cleaned like the headline.
      */
     public static function restored(int $id, string $headline, string $status): string
     {
-        return 'Restored to-do #'.$id.self::name($headline).' with the status '.$status.'.';
+        return 'Restored to-do #'.$id.self::name($headline).' with the status '.trim(Str::sanitizeForLLM($status, true)).'.';
     }
 
     /**
