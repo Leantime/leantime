@@ -946,10 +946,18 @@ class Blueprints extends BaseService
             return [];
         }
 
+        // One query for every asked type; boards come back in title order and are grouped by
+        // type here, in the hub's type order.
+        $asked = $type === '' ? $types : [$type => $types[$type]];
+        $byType = [];
+        foreach ($this->blueprintsRepo->getAllCanvasOfTypes($projectId, array_values(array_map(fn ($template) => $template->getDatabaseType(), $asked))) as $board) {
+            $byType[(string) ($board['type'] ?? '')][] = $board;
+        }
+
         $boards = [];
-        foreach ($type === '' ? $types : [$type => $types[$type]] as $slug => $template) {
+        foreach ($asked as $slug => $template) {
             $typeName = $this->language->__('label.'.$template->getDatabaseType());
-            foreach ($this->getBoards($projectId, $template->getDatabaseType()) as $board) {
+            foreach ($byType[$template->getDatabaseType()] ?? [] as $board) {
                 $boards[] = [
                     'id' => (int) $board['id'],
                     'type' => $slug,
@@ -1088,10 +1096,14 @@ class Blueprints extends BaseService
             array_filter($labels, static fn (array $label): bool => (bool) ($label['active'] ?? true)),
         );
 
+        // A type may only translate its field titles per box (Project Value has
+        // label.valueCanvas.data.problem but no label.valueCanvas.data); the type-wide title then
+        // falls back to the field's generic name (label.data, "Data").
         $fields = [];
-        foreach ($this->getTranslatedDataLabels($template) as $label) {
+        foreach ($template->dataLabels as $label) {
             if (($label['active'] ?? false) && isset($label['field'])) {
-                $fields[(string) $label['field']] = (string) $label['title'];
+                $field = (string) $label['field'];
+                $fields[$field] = $this->language->__((string) ($label['title'] ?? ''), $this->language->__('label.'.$field));
             }
         }
 

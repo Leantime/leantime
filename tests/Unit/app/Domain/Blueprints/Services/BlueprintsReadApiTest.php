@@ -26,7 +26,7 @@ class BlueprintsReadApiTest extends TestCase
     use Stub;
 
     /** Project 5: viewable, Blueprints on. Project 6: viewable, Blueprints off. Project 7: not viewable. */
-    private function service(array $repoMethods = []): BlueprintsService
+    private function service(array $repoMethods = [], ?LanguageCore $language = null): BlueprintsService
     {
         $registry = new ModuleRegistry;
         $registry->register(new Module(id: 'blueprints', title: 'Blueprints', routes: ['blueprints']));
@@ -37,7 +37,7 @@ class BlueprintsReadApiTest extends TestCase
         $service = new BlueprintsService(
             $this->make(BlueprintsRepository::class, $repoMethods),
             new TemplateRegistry,
-            $this->make(LanguageCore::class, ['__' => fn (string $index, string $default = '') => 'T:'.$index]),
+            $language ?? $this->make(LanguageCore::class, ['__' => fn (string $index, string $default = '') => 'T:'.$index]),
             new ContentTemplateRegistry,
             new ProjectModules($registry, $store),
         );
@@ -68,6 +68,25 @@ class BlueprintsReadApiTest extends TestCase
         $this->assertSame(['conclusion', 'data'], array_keys($swot['fields']), 'only active text fields');
     }
 
+    public function test_field_names_come_from_the_english_language_file(): void
+    {
+        $english = parse_ini_file(dirname(__DIR__, 6).'/app/Language/en-US.ini', false, INI_SCANNER_RAW) ?: [];
+        // Language::__(): the text when the key exists, else the default, else the key.
+        $service = $this->service(language: $this->make(LanguageCore::class, [
+            '__' => fn (string $index, string $default = '') => $english[$index] ?? ($default !== '' ? $default : $index),
+        ]));
+
+        $types = array_column($service->getBlueprintTypes(5), null, 'type');
+
+        // Project Value translates its field titles only per box; the type falls back to the generic names.
+        $this->assertSame(['assumptions' => 'Assumptions', 'data' => 'Data', 'conclusion' => 'Conclusion'], $types['value']['fields']);
+        foreach ($types as $slug => $type) {
+            foreach ($type['fields'] as $field => $title) {
+                $this->assertStringNotContainsString('label.', $title, "{$slug} {$field} has a translated name");
+            }
+        }
+    }
+
     public function test_types_are_empty_where_blueprints_are_off_or_the_project_is_not_viewable(): void
     {
         $this->assertSame([], $this->service()->getBlueprintTypes(6));
@@ -78,31 +97,43 @@ class BlueprintsReadApiTest extends TestCase
     {
         $asked = [];
         $service = $this->service([
-            'getAllCanvas' => function (int $projectId, string $dbType) use (&$asked) {
-                $asked[] = [$projectId, $dbType];
+            'getAllCanvasOfTypes' => function (int $projectId, array $dbTypes) use (&$asked) {
+                $asked[] = [$projectId, $dbTypes];
 
-                return [['id' => 12, 'title' => 'Q1', 'description' => '', 'boxItems' => 3, 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']];
+                return [['id' => 12, 'type' => 'swotcanvas', 'title' => 'Q1', 'description' => '', 'boxItems' => 3, 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']];
             },
         ]);
 
         $boards = $service->getBlueprints(5, 'SWOT');
 
-        $this->assertSame([[5, 'swotcanvas']], $asked);
+        $this->assertSame([[5, ['swotcanvas']]], $asked);
         $this->assertSame([['id' => 12, 'type' => 'swot', 'typeName' => 'T:label.swotcanvas', 'title' => 'Q1', 'description' => '', 'items' => 3, 'created' => '2026-12-01 10:00:00', 'author' => 'Ana Lee']], $boards);
     }
 
-    public function test_every_type_is_listed_without_a_type(): void
+    public function test_every_type_is_listed_without_a_type_in_one_query_and_in_type_order(): void
     {
+        $calls = 0;
         $asked = [];
-        $this->service(['getAllCanvas' => function (int $projectId, string $dbType) use (&$asked) {
-            $asked[] = $dbType;
+        $boards = $this->service(['getAllCanvasOfTypes' => function (int $projectId, array $dbTypes) use (&$calls, &$asked) {
+            $calls++;
+            $asked = $dbTypes;
 
-            return [];
+            // Title order across types, as the query returns them.
+            return [
+                ['id' => 1, 'type' => 'swotcanvas', 'title' => 'A swot'],
+                ['id' => 2, 'type' => 'leancanvas', 'title' => 'B lean'],
+                ['id' => 3, 'type' => 'swotcanvas', 'title' => 'C swot'],
+            ];
         }])->getBlueprints(5);
 
+        $this->assertSame(1, $calls, 'one query for every type');
         $this->assertContains('swotcanvas', $asked);
         $this->assertNotContains('lbmcanvas', $asked);
         $this->assertNotContains('logicmodelcanvas', $asked);
+
+        $order = array_flip($asked);
+        $ids = array_column($boards, 'id');
+        $this->assertSame($order['leancanvas'] < $order['swotcanvas'] ? [2, 1, 3] : [1, 3, 2], $ids, 'grouped by type in type order, titles in order within a type');
     }
 
     public function test_an_unknown_or_hidden_type_is_refused_with_the_valid_types(): void
@@ -120,7 +151,7 @@ class BlueprintsReadApiTest extends TestCase
 
     public function test_boards_are_empty_where_blueprints_are_off_or_the_project_is_not_viewable(): void
     {
-        $service = $this->service(['getAllCanvas' => fn () => [['id' => 1, 'title' => 'x']]]);
+        $service = $this->service(['getAllCanvasOfTypes' => fn () => [['id' => 1, 'type' => 'swotcanvas', 'title' => 'x']]]);
 
         $this->assertSame([], $service->getBlueprints(6));
         $this->assertSame([], $service->getBlueprints(7));

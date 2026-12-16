@@ -66,7 +66,10 @@ class GetBlueprintTool extends Tool
         }
 
         $type = $result['type'];
-        $label = static fn (array $labels, string $key): string => $key === '' ? '' : (($labels[$key] ?? $key).' ('.$key.')');
+        // Box, status and relates keys are stored as sent (patchCanvasItem takes any string), so a
+        // key the type doesn't have is cleaned like the text people wrote, name and key together.
+        $clean = static fn (string $value): string => trim(Str::sanitizeForLLM($value, true));
+        $label = static fn (array $labels, string $key): string => $key === '' ? '' : $clean(($labels[$key] ?? $key).' ('.$key.')');
 
         $text = '# '.Str::sanitizeForLLM($result['board']['title'], true)
             .' ('.$type['name'].', type '.$type['type'].', board '.$result['board']['id'].")\n";
@@ -78,7 +81,7 @@ class GetBlueprintTool extends Tool
 
         // The type's boxes in their order, then any box the type no longer has.
         foreach (array_unique([...array_keys($type['boxes']), ...array_keys($byBox)]) as $box) {
-            $text .= "\n## ".($type['boxes'][$box] ?? $box).' ('.$box.")\n";
+            $text .= "\n## ".($label($type['boxes'], (string) $box) ?: 'No box')."\n";
             if (($byBox[$box] ?? []) === []) {
                 $text .= "No items.\n";
 
