@@ -1,0 +1,40 @@
+<?php
+
+namespace Leantime\Domain\Tickets\Tools;
+
+use Illuminate\Support\Str;
+
+/**
+ * What archiving or restoring a to-do tells the assistant, so it can pass it on: archived (not
+ * deleted), how to get it back, and that deleting for good is done in Leantime itself.
+ */
+final class TaskArchiveText
+{
+    /**
+     * The reply after a to-do was archived.
+     */
+    public static function archived(int $id, string $headline): string
+    {
+        return 'Archived to-do #'.$id.self::name($headline).'. It is not deleted: it is hidden from boards and lists '
+            .'and keeps its time entries and comments. restoreTask brings it back. Deleting a to-do for good '
+            .'is done by a person in Leantime itself.';
+    }
+
+    /**
+     * The reply after an archived to-do was brought back.
+     */
+    public static function restored(int $id, string $headline, string $status): string
+    {
+        return 'Restored to-do #'.$id.self::name($headline).' with the status '.$status.'.';
+    }
+
+    /**
+     * " (headline)", cleaned, or nothing when there's no headline.
+     */
+    private static function name(string $headline): string
+    {
+        $headline = trim(Str::sanitizeForLLM($headline, true));
+
+        return $headline === '' ? '' : ' ('.$headline.')';
+    }
+}

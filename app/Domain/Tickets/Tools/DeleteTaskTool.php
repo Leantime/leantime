@@ -7,23 +7,25 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
-use Leantime\Core\Language;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
- * Deletes a to-do for good. Wraps Tickets::delete(), which refuses a to-do with logged time.
+ * When an assistant is asked to delete a to-do, the to-do is archived instead, and the reply says
+ * so: it can be restored, and deleting for good is done by a person in Leantime itself (Gloria,
+ * 2026-12-15). Wraps Tickets::archiveTicket().
  */
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
+#[IsIdempotent]
 #[IsOpenWorld(false)]
 class DeleteTaskTool extends Tool
 {
     public function __construct(
         private Tickets $ticketsService,
-        private Language $language,
     ) {}
 
     /**
@@ -33,11 +35,8 @@ class DeleteTaskTool extends Tool
     {
         return [
             'id' => $schema->integer()
-                ->description('ID of the to-do to delete.')
+                ->description('ID of the to-do.')
                 ->required(),
-            // Optional in the schema, so a call without it reaches handle() and gets the "ask first" answer.
-            'confirm' => $schema->boolean()
-                ->description('Whether the person has confirmed deleting this to-do. Without true, nothing is deleted.'),
         ];
     }
 
@@ -53,31 +52,24 @@ class DeleteTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Deletes a to-do for good; it can\'t be undone. Nothing is deleted without confirm: true. '
-            .'A to-do with logged time can\'t be deleted. Archiving a to-do instead keeps it, with its time and comments, out of boards and lists.';
+        return 'Archives the to-do instead of deleting it: assistants can\'t delete to-dos for good. '
+            .'The to-do is hidden from boards and lists, keeps its time entries and comments, and can be restored. '
+            .'Deleting a to-do for good is done by a person in Leantime itself.';
     }
 
     /**
-     * Handle the tool request.
+     * Handle the tool request: archives the to-do, and says so.
      */
     public function handle(Request $request): Response
     {
-        if ($request->get('confirm') !== true) {
-            return Response::error('Nothing was deleted. Ask the person to confirm, then call deleteTask again with confirm: true.');
-        }
+        $id = (int) $request->get('id');
 
         try {
-            $result = $this->ticketsService->delete((int) $request->get('id'));
+            $headline = $this->ticketsService->archiveTicket($id);
         } catch (LeantimeExceptionInterface $e) {
             return Response::error(ToolErrorMessage::for($e));
         }
 
-        if ($result === true) {
-            return Response::text('To-do deleted.');
-        }
-
-        return Response::error(is_array($result) && isset($result['msg'])
-            ? (string) $this->language->__($result['msg'])
-            : 'The to-do could not be deleted.');
+        return Response::text(TaskArchiveText::archived($id, $headline));
     }
 }

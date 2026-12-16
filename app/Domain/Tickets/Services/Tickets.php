@@ -56,6 +56,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Tickets extends BaseService
 {
+    /** The protected Archived status every project has. */
+    public const ARCHIVED_STATUS = -1;
+
     /** Most to-dos bulkAddTickets() adds in one call (as many as one import file has rows). */
     public const MAX_BULK_TICKETS = 5000;
 
@@ -4555,6 +4558,78 @@ class Tickets extends BaseService
         }
 
         return $this->patch($id, ['status' => $doneStatusId]);
+    }
+
+    /**
+     * Archives a to-do (the protected Archived status): it leaves boards and lists and keeps its
+     * time entries and comments. Same rights as editing the to-do.
+     *
+     * @param  int  $id  The to-do.
+     * @return string The to-do's headline.
+     *
+     * @throws NotFoundException When there is no such to-do or the caller can't see it.
+     * @throws AuthorizationException When the caller may not edit it.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::EDIT, entityScoped: true)]
+    public function archiveTicket(int $id): string
+    {
+        $ticket = $this->getTicket($id);
+        if (! $ticket) {
+            throw new NotFoundException('There is no to-do with that ID, or you can\'t see it.');
+        }
+        $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
+
+        if ((int) $ticket->status !== self::ARCHIVED_STATUS) {
+            $this->patchTicket($id, ['status' => self::ARCHIVED_STATUS]);
+        }
+
+        return (string) $ticket->headline;
+    }
+
+    /**
+     * Brings an archived to-do back: it gets the status it had before it was archived (from its
+     * status history), or the project's New status when that status no longer exists or wasn't
+     * recorded. Same rights as editing the to-do.
+     *
+     * @param  int  $id  The archived to-do.
+     * @return array{headline: string, status: int, statusName: string} The to-do and the status it has now.
+     *
+     * @throws NotFoundException When there is no such to-do or the caller can't see it.
+     * @throws ValidationException When the to-do isn't archived.
+     * @throws AuthorizationException When the caller may not edit it.
+     *
+     * @api
+     */
+    #[RequiresPermission(TicketsPermissions::EDIT, entityScoped: true)]
+    public function restoreTicket(int $id): array
+    {
+        $ticket = $this->getTicket($id);
+        if (! $ticket) {
+            throw new NotFoundException('There is no to-do with that ID, or you can\'t see it.');
+        }
+        $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
+
+        if ((int) $ticket->status !== self::ARCHIVED_STATUS) {
+            $message = 'This to-do isn\'t archived.';
+
+            throw new ValidationException(['id' => [$message]], $message);
+        }
+
+        $status = $this->ticketRepository->getStatusBeforeArchive($id);
+        $labels = $this->ticketRepository->getStateLabels((int) $ticket->projectId);
+        if ($status === null || $status === self::ARCHIVED_STATUS || ! array_key_exists($status, $labels)) {
+            $status = $this->defaultNewStatus((int) $ticket->projectId);
+        }
+
+        $this->patchTicket($id, ['status' => $status]);
+
+        return [
+            'headline' => (string) $ticket->headline,
+            'status' => $status,
+            'statusName' => (string) ($this->statusLabelName((int) $ticket->projectId, $status) ?? $status),
+        ];
     }
 
     /**

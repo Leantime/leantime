@@ -59,6 +59,11 @@ class TicketChangeEventsTest extends TestCase
 
     private array $dispatcherSnapshot = [];
 
+    /** @var list<array{0: int, 1: array<string, mixed>}> */
+    private array $patched = [];
+
+    private ?int $statusBeforeArchive = null;
+
     private const DISPATCHER_PROPS = [
         'eventRegistry',
         'filterRegistry',
@@ -146,7 +151,12 @@ class TicketChangeEventsTest extends TestCase
                 'headline' => 'T'.$id,
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => fn () => true,
+            'patchTicket' => function ($id, $values) {
+                $this->patched[] = [(int) $id, $values];
+
+                return true;
+            },
+            'getStatusBeforeArchive' => fn () => $this->statusBeforeArchive,
             'addTicket' => fn () => 42,
             'updateTicket' => fn () => $this->updateTicketResult,
             'updateTicketStatus' => fn () => true,
@@ -155,6 +165,7 @@ class TicketChangeEventsTest extends TestCase
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
                 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
                 5 => ['name' => 'Shipped', 'statusType' => 'DONE'],
+                -1 => ['name' => 'status.archived', 'statusType' => 'NONE'],
             ],
         ]);
 
@@ -182,6 +193,32 @@ class TicketChangeEventsTest extends TestCase
         ]));
 
         return $service;
+    }
+
+    public function test_archiving_sets_the_archived_status_and_returns_the_headline(): void
+    {
+        $this->assertSame('T5', $this->buildService([5 => 3])->archiveTicket(5));
+        $this->assertSame([[5, ['status' => -1]]], $this->patched);
+
+        $this->patched = [];
+        $this->buildService([6 => -1])->archiveTicket(6);
+        $this->assertSame([], $this->patched, 'an archived to-do stays as it is');
+    }
+
+    public function test_restoring_brings_back_the_status_before_archiving(): void
+    {
+        $this->statusBeforeArchive = 4;
+        $this->assertSame(['headline' => 'T5', 'status' => 4, 'statusName' => 'In Progress'], $this->buildService([5 => -1])->restoreTicket(5));
+        $this->assertSame([[5, ['status' => 4]]], $this->patched);
+
+        foreach ([null, 9] as $before) {
+            $this->patched = [];
+            $this->statusBeforeArchive = $before;
+            $this->assertSame(3, $this->buildService([5 => -1])->restoreTicket(5)['status'], 'no recorded or a removed status: New');
+        }
+
+        $this->expectException(\Leantime\Core\Exceptions\ValidationException::class);
+        $this->buildService([5 => 4])->restoreTicket(5);
     }
 
     public function test_patch_from_new_to_done_fires_ticket_completed(): void
