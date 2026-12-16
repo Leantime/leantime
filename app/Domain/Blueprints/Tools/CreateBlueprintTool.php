@@ -38,7 +38,7 @@ class CreateBlueprintTool extends Tool
                 ->description('Board type key, such as swot or lean.')
                 ->required(),
             'title' => $schema->string()
-                ->description('Board title. Unique for this type in the project.')
+                ->description('Board title, up to 255 characters. Unique for this type in the project.')
                 ->required(),
             'description' => $schema->string()
                 ->description('Optional board description.'),
@@ -57,8 +57,7 @@ class CreateBlueprintTool extends Tool
 
     public function description(): string
     {
-        return 'Creates a Blueprints board (such as a SWOT analysis or a Lean Canvas) in a project. '
-            .'Some types start with example content, as in the app. The board starts with no items of its own.';
+        return 'Creates a Blueprints board (such as a SWOT analysis or a Lean Canvas) in a project. The board starts empty.';
     }
 
     /**
@@ -71,13 +70,15 @@ class CreateBlueprintTool extends Tool
             return Response::error('projectId must be a project ID.');
         }
 
+        $type = $request->get('type');
+        $title = $request->get('title');
+        $description = $request->get('description') ?? '';
+        if (! is_string($type) || ! is_string($title) || ! is_string($description)) {
+            return Response::error('type, title and description must be text.');
+        }
+
         try {
-            $id = $this->blueprints->createBlueprint(
-                $projectId,
-                (string) $request->get('type'),
-                (string) $request->get('title'),
-                (string) ($request->get('description') ?? ''),
-            );
+            $id = $this->blueprints->createBlueprint($projectId, $type, $title, $description);
         } catch (LeantimeExceptionInterface $e) {
             return Response::error(Str::sanitizeForLLM($e->getClientMessage(), true));
         }

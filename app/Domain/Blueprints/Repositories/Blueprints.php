@@ -327,6 +327,18 @@ class Blueprints extends Repository
     }
 
     /**
+     * Marks a canvas item as changed now, as the item dialog's save does; recent boards sort by it.
+     *
+     * @param  int  $id  Item ID
+     */
+    public function touchCanvasItem(int $id): void
+    {
+        $this->connection->table('zp_canvas_items')
+            ->where('id', $id)
+            ->update(['modified' => dtHelper()->dbNow()->formatDateTimeForDb()]);
+    }
+
+    /**
      * Change one column of a canvas item inside a transaction that locks the row, so the value
      * $change starts from is still the stored one when the new value is written.
      *
@@ -596,6 +608,24 @@ class Blueprints extends Repository
         ]);
 
         return (string) $id;
+    }
+
+    /**
+     * Adds several canvas items in one transaction: all are saved or, on a database error, none.
+     *
+     * @param  list<array<string, mixed>>  $items  Item values as addCanvasItem() takes them
+     * @return list<int> The new items' ids, in the order given.
+     */
+    public function addCanvasItems(array $items): array
+    {
+        return $this->connection->transaction(function () use ($items): array {
+            $ids = [];
+            foreach ($items as $values) {
+                $ids[] = (int) $this->addCanvasItem($values);
+            }
+
+            return $ids;
+        });
     }
 
     /**

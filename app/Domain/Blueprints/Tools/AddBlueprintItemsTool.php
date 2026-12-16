@@ -35,8 +35,8 @@ class AddBlueprintItemsTool extends Tool
                 ->description('Board ID.')
                 ->required(),
             'items' => $schema->array()->items($schema->object())
-                ->description('Items to add, up to '.Blueprints::MAX_ITEMS_PER_CALL.'. Each has box (a box key of the board\'s type) and description (the item\'s text). '
-                    .'Optional: status and relates (keys of the type; the type\'s first one when left out) and the type\'s text fields by key, as plain text or HTML.')
+                ->description('Items to add, up to '.Blueprints::MAX_ITEMS_PER_CALL.'. Each has box (a box key of the board\'s type) and description (the item\'s title, one line). '
+                    .'Optional: status and relates (keys of the type; the type\'s first one when left out) and the type\'s text fields by key, which hold longer text as plain text or HTML.')
                 ->required(),
         ];
     }

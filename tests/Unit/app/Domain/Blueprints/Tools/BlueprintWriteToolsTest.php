@@ -42,7 +42,9 @@ class BlueprintWriteToolsTest extends TestCase
         $this->assertTrue($refused->isError());
         $this->assertStringContainsString('Types: swot, lean.', (string) $refused->content());
 
-        $this->assertTrue((new CreateBlueprintTool($this->make(Blueprints::class, ['createBlueprint' => $this->mustNotRun()])))->handle(new Request(['projectId' => 'abc', 'type' => 'swot', 'title' => 'Q1']))->isError());
+        $unchecked = new CreateBlueprintTool($this->make(Blueprints::class, ['createBlueprint' => $this->mustNotRun()]));
+        $this->assertTrue($unchecked->handle(new Request(['projectId' => 'abc', 'type' => 'swot', 'title' => 'Q1']))->isError());
+        $this->assertTrue($unchecked->handle(new Request(['projectId' => 5, 'type' => 'swot', 'title' => ['Q1']]))->isError(), 'a title that isn\'t text');
     }
 
     public function test_adding_items_reports_their_ids_and_passes_refusals_on_cleaned(): void
@@ -72,7 +74,7 @@ class BlueprintWriteToolsTest extends TestCase
     {
         $tool = new EditBlueprintItemTool($this->make(Blueprints::class, ['editBlueprintItem' => fn (int $id, array $changes) => true]));
 
-        $this->assertSame('Changed item 40: box, description.', (string) $tool->handle(new Request(['id' => 40, 'changes' => ['box' => 'swot_weaknesses', 'description' => 'x']]))->content());
+        $this->assertSame('Changed item 40: box, description.', (string) $tool->handle(new Request(['id' => 40, 'changes' => ['box' => 'swot_weaknesses', 'description' => 'x', 'relates' => null]]))->content());
 
         $unchecked = new EditBlueprintItemTool($this->make(Blueprints::class, ['editBlueprintItem' => $this->mustNotRun()]));
         $this->assertTrue($unchecked->handle(new Request(['id' => 40, 'changes' => ['x', 'y']]))->isError(), 'changes must be an object');

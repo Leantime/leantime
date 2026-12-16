@@ -1047,8 +1047,8 @@ class Blueprints extends BaseService
     }
 
     /**
-     * Creates a Blueprints board of one of the hub's types, with the type's starter content when
-     * it has some. The signed-in person is its author.
+     * Creates an empty Blueprints board of one of the hub's types. The signed-in person is its
+     * author.
      *
      * @param  int  $projectId  Project id
      * @param  string  $type  A type slug from getBlueprintTypes() ("swot")
@@ -1077,6 +1077,9 @@ class Blueprints extends BaseService
         if ($title === '') {
             throw $this->invalid('title', 'A board needs a title.');
         }
+        if (mb_strlen($title) > 255) {
+            throw $this->invalid('title', 'A board title can be at most 255 characters.');
+        }
 
         $dbType = $types[$slug]->getDatabaseType();
         if ($this->blueprintsRepo->existCanvas($projectId, $title, $dbType)) {
@@ -1099,9 +1102,9 @@ class Blueprints extends BaseService
 
     /**
      * Adds items to a Blueprints board, all or none. Each item needs a box of the board's type and
-     * its text (`description`); `status` and `relates` take keys of the type (the type's first
-     * one when left out, as in the app), and the type's text fields take plain text or HTML. The
-     * signed-in person is the author.
+     * a title (`description`, one line); `status` and `relates` take keys of the type (the type's
+     * first one when left out, as in the app), and the type's text fields hold longer text, as
+     * plain text or HTML. The signed-in person is the author.
      *
      * @param  int  $boardId  Board id
      * @param  array<mixed>  $items  A list of items, each an object with box, description, and optional status, relates and
@@ -1133,7 +1136,9 @@ class Blueprints extends BaseService
             if (! is_array($item)) {
                 throw $this->invalid('items', "{$label} is not an item.");
             }
-            if (! isset($item['box']) || trim((string) $item['box']) === '') {
+            // A field sent as null counts as left out, so it gets the type's default.
+            $item = array_filter($item, static fn ($value): bool => $value !== null);
+            if (! isset($item['box']) || (is_string($item['box']) && trim($item['box']) === '')) {
                 throw $this->invalid('items', "{$label} needs a box. Boxes: ".implode(', ', array_keys($type['boxes'])).'.');
             }
 
@@ -1146,21 +1151,18 @@ class Blueprints extends BaseService
             ];
         }
 
-        $ids = [];
-        foreach ($rows as $row) {
-            $id = $this->createCanvasItem($row, $template->getDatabaseType());
-            if ($id === false || (int) $id <= 0) {
-                throw $this->invalid('items', 'Item '.(count($ids) + 1).' could not be saved; the ones before it were.');
-            }
-            $ids[] = (int) $id;
+        // One transaction: a database error saves none of them, so a retry can't duplicate any.
+        $ids = $this->blueprintsRepo->addCanvasItems($rows);
+        foreach ($ids as $id) {
+            CanvasItemCreated::dispatch(canvasItemId: $id, type: $template->getDatabaseType(), projectId: $projectId);
         }
 
         return $ids;
     }
 
     /**
-     * Changes a Blueprints item: its text, box (moves it), status, relates or the type's text
-     * fields. Only what's sent changes.
+     * Changes a Blueprints item: its title (`description`), box (moves it), status, relates or the
+     * type's text fields. Only what's sent changes; a field sent as null is left as it is.
      *
      * @param  int  $itemId  Item id
      * @param  array<string, mixed>  $changes  description, box, status, relates, or a text field of the type
@@ -1176,20 +1178,27 @@ class Blueprints extends BaseService
     {
         [$template] = $this->writableBoard($this->itemBoardId($itemId), BlueprintsPermissions::EDIT, 'item');
 
+        $changes = array_filter($changes, static fn ($value): bool => $value !== null);
         if ($changes === []) {
             throw $this->invalid('changes', 'Nothing to change.');
         }
 
         $values = $this->itemValues($this->describeType($template), $changes, 'The change', false);
 
-        return $this->patchCanvasItem($itemId, $values, $template->getDatabaseType());
+        // The item exists (checked above), so a change that matches what's stored is still a
+        // success. `modified` is set like the item dialog's save, so the board shows as updated.
+        $this->blueprintsRepo->patchCanvasItem($itemId, $values);
+        $this->blueprintsRepo->touchCanvasItem($itemId);
+        CanvasItemUpdated::dispatch(canvasItemId: $itemId, changedFields: array_keys($values), legacyHook: __FUNCTION__);
+
+        return true;
     }
 
     /**
      * Deletes one Blueprints item for good. Boards are never deleted this way.
      *
      * @param  int  $itemId  Item id
-     * @return string The deleted item's text.
+     * @return string The deleted item's title.
      *
      * @throws NotFoundException When the item doesn't exist, isn't on a hub board, or the caller can't view it.
      * @throws AuthorizationException When the caller may view but not delete it.
@@ -1244,10 +1253,10 @@ class Blueprints extends BaseService
      * @param  array<string, mixed>  $type  describeType() of the board's type
      * @param  array<string, mixed>  $values  Sent values
      * @param  string  $label  How errors name the item ("Item 2")
-     * @param  bool  $new  A new item needs its text
+     * @param  bool  $new  A new item needs a title
      * @return array<string, string>
      *
-     * @throws ValidationException When a key, box, status or relates value isn't the type's, or the text is empty.
+     * @throws ValidationException When a key, box, status or relates value isn't the type's, or the title is empty.
      */
     private function itemValues(array $type, array $values, string $label, bool $new): array
     {
@@ -1279,14 +1288,15 @@ class Blueprints extends BaseService
                 }
                 $row[$key] = $value;
             } elseif ($key === 'description') {
-                $row[$key] = $value;
+                // The item's title: one line, as the dialog's input holds it.
+                $row[$key] = trim((string) preg_replace('/\s+/u', ' ', $value));
             } else {
                 $row[$key] = (string) Str::textToHtml($value);
             }
         }
 
         if (($new || array_key_exists('description', $row)) && ($row['description'] ?? '') === '') {
-            throw $this->invalid($new ? 'items' : 'changes', "{$label} needs its text (description).");
+            throw $this->invalid($new ? 'items' : 'changes', "{$label} needs a title (description).");
         }
 
         return $row;

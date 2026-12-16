@@ -35,7 +35,7 @@ class EditBlueprintItemTool extends Tool
                 ->description('Item ID.')
                 ->required(),
             'changes' => $schema->object()
-                ->description('What to change: description (the item\'s text), box (moves the item), status, relates, or a text field of the board\'s type, by key. Text fields take plain text or HTML.')
+                ->description('What to change: description (the item\'s title, one line), box (moves the item), status, relates, or a text field of the board\'s type, by key. Text fields hold longer text as plain text or HTML.')
                 ->required(),
         ];
     }
@@ -52,7 +52,7 @@ class EditBlueprintItemTool extends Tool
 
     public function description(): string
     {
-        return 'Changes one item on a Blueprints board. Only the fields sent change; a text field sent empty is cleared. '
+        return 'Changes one item on a Blueprints board. Only the fields sent change; a text field sent empty is cleared, and a field sent as null stays as it is. '
             .'Keys are the ones the board\'s type lists.';
     }
 
@@ -77,8 +77,10 @@ class EditBlueprintItemTool extends Tool
             return Response::error(Str::sanitizeForLLM($e->getClientMessage(), true));
         }
 
+        $changed = array_keys(array_filter($changes, static fn ($value): bool => $value !== null));
+
         return $saved
-            ? Response::text('Changed item '.$id.': '.implode(', ', array_keys($changes)).'.')
+            ? Response::text('Changed item '.$id.': '.implode(', ', $changed).'.')
             : Response::error('The item could not be changed.');
     }
 }

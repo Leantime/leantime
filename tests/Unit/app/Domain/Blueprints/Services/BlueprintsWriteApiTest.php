@@ -34,6 +34,9 @@ class BlueprintsWriteApiTest extends TestCase
     private array $patched = [];
 
     /** @var list<int> */
+    private array $touched = [];
+
+    /** @var list<int> */
     private array $deleted = [];
 
     /** @var list<array<string, mixed>> */
@@ -68,15 +71,23 @@ class BlueprintsWriteApiTest extends TestCase
 
                 return '77';
             },
-            'addCanvasItem' => function (array $values) {
-                $this->added[] = $values;
+            'addCanvasItems' => function (array $rows) {
+                $ids = [];
+                foreach ($rows as $values) {
+                    $this->added[] = $values;
+                    $ids[] = 100 + count($this->added);
+                }
 
-                return (string) (100 + count($this->added));
+                return $ids;
             },
+            // Row count 0 when nothing differs from what's stored, as the database reports it.
             'patchCanvasItem' => function (int $id, array $params) {
                 $this->patched[] = [$id, $params];
 
-                return true;
+                return ($params['description'] ?? '') !== 'Same as stored';
+            },
+            'touchCanvasItem' => function (int $id) {
+                $this->touched[] = $id;
             },
             'delCanvasItem' => function (int $id) {
                 $this->deleted[] = $id;
@@ -129,6 +140,7 @@ class BlueprintsWriteApiTest extends TestCase
             'hidden type' => [fn ($s) => $s->createBlueprint(5, 'lbm', 'X'), ValidationException::class, "There is no Blueprints type 'lbm'"],
             'empty title' => [fn ($s) => $s->createBlueprint(5, 'swot', '  '), ValidationException::class, 'needs a title'],
             'title taken' => [fn ($s) => $s->createBlueprint(5, 'swot', 'Taken'), ValidationException::class, 'already'],
+            'title too long' => [fn ($s) => $s->createBlueprint(5, 'swot', str_repeat('a', 256)), ValidationException::class, 'at most 255'],
             'Blueprints off' => [fn ($s) => $s->createBlueprint(6, 'swot', 'X'), ValidationException::class, 'switched off'],
             'view only' => [fn ($s) => $s->createBlueprint(8, 'swot', 'X'), AuthorizationException::class, ''],
         ];
@@ -152,15 +164,16 @@ class BlueprintsWriteApiTest extends TestCase
         $relates = array_key_first($swot['relates']);
 
         $ids = $this->service()->addBlueprintItems(12, [
-            ['box' => $box, 'description' => 'Loyal members', 'conclusion' => "Renewals:\n- 90%"],
+            ['box' => $box, 'description' => "Loyal\nmembers", 'conclusion' => "Renewals:\n- 90%", 'relates' => null],
             ['box' => $box, 'description' => 'Strong brand', 'relates' => $relates],
         ]);
 
         $this->assertSame([101, 102], $ids);
+        $this->assertSame('Loyal members', $this->added[0]['description'], 'the title is one line');
         $this->assertSame(12, $this->added[0]['canvasId']);
         $this->assertSame(3, $this->added[0]['author']);
         $this->assertSame('', $this->added[0]['status'], 'SWOT has no statuses');
-        $this->assertSame($relates, $this->added[0]['relates'], 'the type\'s first relates key, as in the app');
+        $this->assertSame($relates, $this->added[0]['relates'], 'null or left out: the type\'s first relates key, as in the app');
         $this->assertStringContainsString('<li>90%</li>', $this->added[0]['conclusion']);
     }
 
@@ -173,7 +186,8 @@ class BlueprintsWriteApiTest extends TestCase
         $cases = [
             'unknown box' => [12, [['box' => $box, 'description' => 'Fine'], ['box' => 'pestle_political', 'description' => 'x']], "Item 2: box pestle_political isn't one of this type's. Use: ".implode(', ', array_keys($swot['boxes']))],
             'no box' => [12, [['description' => 'x']], 'Item 1 needs a box.'],
-            'no text' => [12, [['box' => $box, 'description' => ' ']], 'Item 1 needs its text'],
+            'no title' => [12, [['box' => $box, 'description' => ' ']], 'Item 1 needs a title'],
+            'box not text' => [12, [['box' => [$box], 'description' => 'x']], 'Item 1: box must be text'],
             'status on a type without' => [12, [['box' => $box, 'description' => 'x', 'status' => 'status_draft']], 'Use: none'],
             'unknown status' => [13, [['box' => array_key_first($lean['boxes']), 'description' => 'x', 'status' => 'done']], "Item 1: status done isn't one of this type's"],
             'inactive field' => [12, [['box' => $box, 'description' => 'x', 'assumptions' => 'y']], "fields this type doesn't have: assumptions"],
@@ -227,14 +241,19 @@ class BlueprintsWriteApiTest extends TestCase
         $swot = $this->type('swot');
         $boxes = array_keys($swot['boxes']);
 
-        $this->assertTrue($this->service()->editBlueprintItem(40, ['box' => $boxes[1], 'data' => "Survey:\n- 120 answers", 'description' => 'Very loyal members']));
+        $this->assertTrue($this->service()->editBlueprintItem(40, ['box' => $boxes[1], 'data' => "Survey:\n- 120 answers", 'description' => 'Very loyal members', 'relates' => null]));
         $this->assertSame(40, $this->patched[0][0]);
         $this->assertSame($boxes[1], $this->patched[0][1]['box'], 'moved to another box');
         $this->assertStringContainsString('<li>120 answers</li>', $this->patched[0][1]['data']);
+        $this->assertArrayNotHasKey('relates', $this->patched[0][1], 'null leaves a field as it is');
+        $this->assertSame([40], $this->touched, 'modified is set, as the item dialog does');
+
+        $this->assertTrue($this->service()->editBlueprintItem(40, ['description' => 'Same as stored']), 'a change matching what\'s stored still succeeds');
 
         foreach ([
             [['box' => 'nope'], "box nope isn't one of this type's"],
-            [['description' => ''], 'needs its text'],
+            [['description' => ''], 'needs a title'],
+            [['description' => null], 'Nothing to change.'],
             [['author' => 9], "fields this type doesn't have: author"],
             [[], 'Nothing to change.'],
         ] as [$changes, $message]) {
@@ -245,7 +264,7 @@ class BlueprintsWriteApiTest extends TestCase
                 $this->assertStringContainsString($message, $e->getMessage());
             }
         }
-        $this->assertCount(1, $this->patched);
+        $this->assertCount(2, $this->patched);
     }
 
     public function test_items_the_caller_cant_see_read_as_missing(): void
