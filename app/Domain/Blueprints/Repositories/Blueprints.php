@@ -173,6 +173,30 @@ class Blueprints extends Repository
     }
 
     /**
+     * The board a canvas item is on, or null when the item doesn't exist.
+     *
+     * @param  int  $itemId  Canvas item id
+     */
+    public function getCanvasItemBoardId(int $itemId): ?int
+    {
+        $canvasId = $this->connection->table('zp_canvas_items')->where('id', $itemId)->value('canvasId');
+
+        return $canvasId !== null ? (int) $canvasId : null;
+    }
+
+    /**
+     * A canvas item's text (its description column), or null when the item doesn't exist.
+     *
+     * @param  int  $itemId  Canvas item id
+     */
+    public function getCanvasItemText(int $itemId): ?string
+    {
+        $text = $this->connection->table('zp_canvas_items')->where('id', $itemId)->value('description');
+
+        return $text !== null ? (string) $text : null;
+    }
+
+    /**
      * The type of a canvas board (e.g. "swotcanvas"), or null when the board doesn't exist.
      *
      * @param  int  $canvasId  Canvas board id
