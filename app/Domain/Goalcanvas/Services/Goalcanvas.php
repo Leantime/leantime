@@ -1047,8 +1047,9 @@ class Goalcanvas extends BaseService
 
     /**
      * Goal start and end dates as stored: in UTC. They arrive in the caller's timezone, as a
-     * plain day (a start date becomes the start of that day, an end date its end) or as a date
-     * and time, with or without an offset. An empty value clears the date and is passed on as it is.
+     * plain day (that day in the caller's timezone; read as the start of the day for startDate
+     * and the end for endDate) or as a date and time, with or without an offset. An empty value
+     * clears the date and is passed on as it is.
      *
      * @param  array<string, mixed>  $values  Goal values that may hold startDate and endDate.
      * @return array<string, mixed> The values with those dates in the database format.

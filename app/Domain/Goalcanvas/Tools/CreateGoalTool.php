@@ -50,9 +50,9 @@ class CreateGoalTool extends Tool
                 ->description('Canvas ID this goal belongs to.')
                 ->required(),
             'startDate' => $schema->string()
-                ->description('Start date: YYYY-MM-DD (the start of that day in the user\'s timezone) or an ISO8601 date and time.'),
+                ->description('Start date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'endDate' => $schema->string()
-                ->description('End date: YYYY-MM-DD (the end of that day in the user\'s timezone) or an ISO8601 date and time.'),
+                ->description('End date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'milestoneId' => $schema->integer()
                 ->description('ID of a milestone to attach to this goal.'),
             'metricType' => $schema->string()

@@ -35,8 +35,10 @@ class TicketFormatterDueDateTest extends TestCase
         $ticket = new Tickets;
         $ticket->dateToFinish = $dateToFinish;
 
-        return (new \ReflectionMethod(TicketFormatter::class, 'formatDate'))
-            ->invoke(new TicketFormatter($ticket), $dateToFinish);
+        $data = (new \ReflectionMethod(TicketFormatter::class, 'prepareEntityData'))
+            ->invoke(new TicketFormatter($ticket));
+
+        return $data['dueDate'];
     }
 
     public function test_a_plain_day_is_the_end_of_that_day_in_the_persons_timezone(): void

@@ -14,7 +14,7 @@ use Unit\TestCase;
 
 /**
  * Goal start and end dates sent to createGoal and patchGoalItem are in the person's timezone and
- * stored in UTC: a plain start day is the start of that day, a plain end day its end.
+ * stored in UTC, and a plain day keeps its day in the person's timezone.
  */
 class GoalDatesTest extends TestCase
 {

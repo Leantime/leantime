@@ -47,9 +47,9 @@ class EditGoalTool extends Tool
             'endValue' => $schema->number()
                 ->description('Updated target value for the goal metric.'),
             'startDate' => $schema->string()
-                ->description('Updated start date: YYYY-MM-DD (the start of that day in the user\'s timezone) or an ISO8601 date and time.'),
+                ->description('Updated start date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'endDate' => $schema->string()
-                ->description('Updated end date: YYYY-MM-DD (the end of that day in the user\'s timezone) or an ISO8601 date and time.'),
+                ->description('Updated end date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'milestoneId' => $schema->integer()
                 ->description('Updated ID of a milestone to attach to this goal.'),
             'metricType' => $schema->string()
