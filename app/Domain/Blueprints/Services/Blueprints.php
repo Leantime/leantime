@@ -889,10 +889,11 @@ class Blueprints extends BaseService
      *
      * @api
      */
-    #[RequiresPermission(BlueprintsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(BlueprintsPermissions::VIEW, entityScoped: true)]
     public function getLastUpdatedCanvas(?int $projectId = null, array $boards = []): array
     {
-        // In-process callers skip the attribute, so check here too.
+        // The view check lives here, not in the attribute, so every caller (API, assistant or
+        // in-process) gets the same empty list for a missing project or one it can't view.
         if ($projectId === null || $projectId <= 0 || ! $this->can(BlueprintsPermissions::VIEW, $projectId)) {
             return [];
         }
