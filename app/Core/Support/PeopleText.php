@@ -17,9 +17,17 @@ final class PeopleText
     public const CLOSE = '</people-text>';
 
     /**
+     * Cleaning passes before the backstop. Ordinary text settles in one or two; only text nested
+     * on purpose needs more, and each pass reads the whole value, so the count doesn't grow with
+     * the text's length.
+     */
+    private const MAX_PASSES = 16;
+
+    /**
      * People's text in a marked block, or '' when there's none. The text is cleaned and every
      * "people-text" in it (any case, spelled with a space, dash or underscore) becomes
-     * "people text", repeated until nothing changes. Cleaning removes tags such as <system>, which
+     * "people text", repeated until nothing changes (or, for deeply nested tags, the angle brackets
+     * are dropped). Cleaning removes tags such as <system>, which
      * could otherwise join two halves into a marker, and the result stays the same when it's
      * cleaned again later (Str::toMarkdown does), so the text can't write or rebuild the markers.
      */
@@ -27,11 +35,11 @@ final class PeopleText
     {
         $text = (string) $text;
 
-        // Each pass that changes anything removes characters or turns a separator into a space,
-        // so this settles within the text's length. If it ever doesn't, the brackets go: without
-        // them no marker can exist.
+        // Clean until nothing changes, up to MAX_PASSES. Text that is still changing after that
+        // (tags nested inside tags) loses its angle brackets instead: without them no marker can
+        // exist, and the cost stays a fixed number of passes however deep the nesting goes.
         $stable = false;
-        for ($i = 0, $passes = strlen($text) + 2; $i < $passes; $i++) {
+        for ($i = 0; $i < self::MAX_PASSES; $i++) {
             $next = self::cleanOnce($text);
             if ($next === $text) {
                 $stable = true;
