@@ -898,17 +898,12 @@ class Blueprints extends BaseService
         return $this->blueprintsRepo->getLastUpdatedCanvas((int) $projectId, $boards);
     }
 
-    // ---------------------------------------------------------------------------------------
-    // Assistant and API reads (JSON-RPC, MCP). Boards are named by type slug ("swot", "lean").
-    // Only the types the Blueprints hub shows are offered; ideas, docs, goals, logic models
-    // and whiteboards have their own API. A project with the Blueprints module switched off,
-    // or one the caller can't view, reads as having no boards.
-    // ---------------------------------------------------------------------------------------
-
     /**
      * The board types of a project's Blueprints hub, each with its boxes, statuses, "relates
-     * to" labels and text fields, translated for the caller. Empty when the caller can't view
-     * the project or the project has Blueprints switched off.
+     * to" labels and text fields, translated for the caller. Types are named by slug ("swot");
+     * the types the hub hides, and ideas, docs, goals, logic models and whiteboards, are not
+     * offered. Empty when the project has Blueprints switched off. A caller without view rights
+     * is refused by the API's permission check; an in-process caller gets an empty list.
      *
      * @param  int  $projectId  Project id
      * @return list<array{type: string, name: string, description: string, boxes: array<string, string>, statuses: array<string, string>, relates: array<string, string>, fields: array<string, string>}>
@@ -927,7 +922,8 @@ class Blueprints extends BaseService
 
     /**
      * A project's Blueprints boards, of every type or of one type, ordered by type and title.
-     * Empty when the caller can't view the project or the project has Blueprints switched off.
+     * Empty when the project has none or has Blueprints switched off. A caller without view
+     * rights is refused by the API's permission check; an in-process caller gets an empty list.
      *
      * @param  int  $projectId  Project id
      * @param  string  $type  A type slug from getBlueprintTypes() ("swot"), or '' for every type
@@ -953,7 +949,7 @@ class Blueprints extends BaseService
         $boards = [];
         foreach ($type === '' ? $types : [$type => $types[$type]] as $slug => $template) {
             $typeName = $this->language->__('label.'.$template->getDatabaseType());
-            foreach ($this->blueprintsRepo->getAllCanvas($projectId, $template->getDatabaseType()) ?: [] as $board) {
+            foreach ($this->getBoards($projectId, $template->getDatabaseType()) as $board) {
                 $boards[] = [
                     'id' => (int) $board['id'],
                     'type' => $slug,
@@ -974,6 +970,7 @@ class Blueprints extends BaseService
      * One Blueprints board with its type and items. False when the board doesn't exist, isn't
      * one of the hub's types, or sits in a project the caller can't view or that has Blueprints
      * switched off: all four read the same, so a board id says nothing about other projects.
+     * That is why it checks with can() and returns false instead of throwing from authorize().
      *
      * Items keep their stored values: `description` is the item's text, `box`, `status` and
      * `relates` are keys of the type, and the type's text fields (`fields`) name the columns
@@ -987,24 +984,19 @@ class Blueprints extends BaseService
     #[RequiresPermission(BlueprintsPermissions::VIEW, entityScoped: true)]
     public function getBlueprint(int $boardId): array|false
     {
-        $found = $this->assistantBoard($boardId);
-        if ($found === null) {
-            return false;
-        }
-        [$template, $projectId] = $found;
-
-        if (! $this->blueprintsReadableIn($projectId)) {
+        $template = $this->assistantBoardType($boardId);
+        $projectId = $template !== null ? $this->blueprintsRepo->getCanvasProjectId($boardId, $template->getDatabaseType()) : null;
+        if ($template === null || $projectId === null || ! $this->blueprintsReadableIn($projectId)) {
             return false;
         }
 
-        $boardRows = $this->blueprintsRepo->getSingleCanvas($boardId, $template->getDatabaseType());
-        $board = is_array($boardRows) ? ($boardRows[0] ?? null) : null;
+        $board = ($this->getBoard($boardId, $template->getDatabaseType()) ?: [])[0] ?? null;
         if (! is_array($board)) {
             return false;
         }
 
         $items = [];
-        foreach ($this->blueprintsRepo->getCanvasItemsById($boardId, $template->getCommentModule()) ?: [] as $item) {
+        foreach ($this->getBoardItems($boardId, $template->getDatabaseType(), $template->getCommentModule()) as $item) {
             $items[] = [
                 'id' => (int) $item['id'],
                 'box' => (string) ($item['box'] ?? ''),
@@ -1058,35 +1050,19 @@ class Blueprints extends BaseService
     }
 
     /**
-     * A board's template and real project when it is one of the hub's types and the caller may
-     * view it; null otherwise.
-     *
-     * @return array{0: CanvasTemplate, 1: int}|null
+     * A board's template when the board is one of the hub's types; null otherwise (including a
+     * board that doesn't exist). Reads only the board's type, never its content.
      */
-    private function assistantBoard(int $boardId): ?array
+    private function assistantBoardType(int $boardId): ?CanvasTemplate
     {
-        if ($boardId <= 0) {
-            return null;
-        }
-
-        $dbType = $this->blueprintsRepo->getCanvasType($boardId);
-        $template = null;
-        foreach ($this->assistantTypes() as $type) {
-            if ($type->getDatabaseType() === $dbType) {
-                $template = $type;
-                break;
+        $dbType = $boardId > 0 ? $this->blueprintsRepo->getCanvasType($boardId) : null;
+        foreach ($this->assistantTypes() as $template) {
+            if ($template->getDatabaseType() === $dbType) {
+                return $template;
             }
         }
-        if ($template === null) {
-            return null;
-        }
 
-        $projectId = $this->blueprintsRepo->getCanvasProjectId($boardId, $dbType);
-        if ($projectId === null || ! $this->can(BlueprintsPermissions::VIEW, $projectId)) {
-            return null;
-        }
-
-        return [$template, $projectId];
+        return null;
     }
 
     /**

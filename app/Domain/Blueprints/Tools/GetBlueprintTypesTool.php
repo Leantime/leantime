@@ -49,9 +49,9 @@ class GetBlueprintTypesTool extends Tool
 
     public function description(): string
     {
-        return 'Lists the Blueprints board types of a project (SWOT, Lean Canvas, Empathy Map, Risks, Retrospectives and others): '
+        return 'Lists the Blueprints board types of a project (SWOT Analysis, Lean Canvas, Simple Empathy Map, Risk Analysis, Retrospectives and others): '
             .'each type\'s key, name and purpose, its boxes, its statuses, its "relates to" labels and its text fields, each with the key the board data uses. '
-            .'The list is empty when the project has Blueprints switched off or the user can\'t view it.';
+            .'A project with Blueprints switched off has no types.';
     }
 
     /**
@@ -59,10 +59,15 @@ class GetBlueprintTypesTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $types = $this->blueprints->getBlueprintTypes((int) $request->get('projectId'));
+        $projectId = filter_var($request->get('projectId'), FILTER_VALIDATE_INT);
+        if (! is_int($projectId) || $projectId <= 0) {
+            return Response::error('projectId must be a project ID.');
+        }
+
+        $types = $this->blueprints->getBlueprintTypes($projectId);
 
         if ($types === []) {
-            return Response::text('Blueprints are switched off in this project, or you can\'t view it.');
+            return Response::error('Blueprints are switched off in this project.');
         }
 
         return Response::text("## Blueprint types\n".implode('', array_map(self::describe(...), $types)));

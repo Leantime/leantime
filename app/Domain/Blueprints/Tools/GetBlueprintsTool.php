@@ -35,7 +35,7 @@ class GetBlueprintsTool extends Tool
                 ->description('Project ID.')
                 ->required(),
             'type' => $schema->string()
-                ->description('A board type key such as swot or lean. Leave it out for every type.'),
+                ->description('A board type key such as swot or lean. Left out or empty: every type.'),
         ];
     }
 
@@ -60,14 +60,20 @@ class GetBlueprintsTool extends Tool
      */
     public function handle(Request $request): Response
     {
+        $projectId = filter_var($request->get('projectId'), FILTER_VALIDATE_INT);
+        if (! is_int($projectId) || $projectId <= 0) {
+            return Response::error('projectId must be a project ID.');
+        }
+
         try {
-            $boards = $this->blueprints->getBlueprints((int) $request->get('projectId'), (string) ($request->get('type') ?? ''));
+            $boards = $this->blueprints->getBlueprints($projectId, (string) ($request->get('type') ?? ''));
         } catch (ValidationException $e) {
             return Response::error($e->getClientMessage());
         }
 
         if ($boards === []) {
-            return Response::text('There are no Blueprints boards here, Blueprints are switched off in this project, or you can\'t view it.');
+            // Not an error: a project can simply have no boards yet.
+            return Response::text('There are no Blueprints boards in this project, or Blueprints are switched off there.');
         }
 
         return Response::text("## Blueprints boards\n".implode('', array_map(
@@ -76,7 +82,7 @@ class GetBlueprintsTool extends Tool
                 'type' => $board['type'].' ('.$board['typeName'].')',
                 'title' => $board['title'],
                 'items' => $board['items'],
-                'created (UTC)' => $board['created'],
+                'created' => $board['created'].' UTC',
                 'author' => $board['author'],
             ])."\n\n",
             $boards

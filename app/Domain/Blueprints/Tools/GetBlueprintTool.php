@@ -49,8 +49,8 @@ class GetBlueprintTool extends Tool
     public function description(): string
     {
         return 'Shows one Blueprints board: its title and type, then each box with its items. '
-            .'An item has an id, its text, a status, a "relates to" label, the type\'s text fields, its author, the number of comments and its dates (UTC). '
-            .'Status and "relates to" show the name with the key in brackets.';
+            .'An item has an id, its text, a status, a "relates to" label, the type\'s text fields, its author, the number of comments and when it was created and last changed (UTC). '
+            .'Boxes, statuses, "relates to" labels and text fields show their name with the key in brackets. Text fields hold the HTML people wrote.';
     }
 
     /**
@@ -86,21 +86,18 @@ class GetBlueprintTool extends Tool
             }
 
             foreach ($byBox[$box] as $item) {
-                $entry = ['id' => $item['id'], 'text' => $item['description']];
+                $text .= '- Item '.$item['id'].': '.Str::sanitizeForLLM($item['description'], true)."\n";
                 if ($type['statuses'] !== []) {
-                    $entry['status'] = $label($type['statuses'], $item['status']);
+                    $text .= '  - Status: '.($label($type['statuses'], $item['status']) ?: 'none')."\n";
                 }
                 if ($type['relates'] !== []) {
-                    $entry['relates to'] = $label($type['relates'], $item['relates']);
+                    $text .= '  - Relates to: '.($label($type['relates'], $item['relates']) ?: 'none')."\n";
                 }
                 foreach ($type['fields'] as $field => $title) {
-                    $entry[$title] = $item[$field] ?? '';
+                    $text .= '  - '.$title.' ('.$field.'): '.Str::sanitizeForLLM($item[$field] ?? '')."\n";
                 }
-                $entry['author'] = $item['author'];
-                $entry['comments'] = $item['comments'];
-                $entry['modified (UTC)'] = $item['modified'];
-
-                $text .= Str::toMarkdown($entry)."\n\n";
+                $text .= '  - By '.Str::sanitizeForLLM($item['author'], true).', '.$item['comments'].' comments, created '
+                    .$item['created'].' UTC, changed '.$item['modified']." UTC\n";
             }
         }
 

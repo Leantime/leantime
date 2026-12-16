@@ -79,7 +79,7 @@ class BlueprintsReadApiTest extends TestCase
         $asked = [];
         $service = $this->service([
             'getAllCanvas' => function (int $projectId, string $dbType) use (&$asked) {
-                $asked[] = $dbType;
+                $asked[] = [$projectId, $dbType];
 
                 return [['id' => 12, 'title' => 'Q1', 'description' => '', 'boxItems' => 3, 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']];
             },
@@ -87,7 +87,7 @@ class BlueprintsReadApiTest extends TestCase
 
         $boards = $service->getBlueprints(5, 'SWOT');
 
-        $this->assertSame(['swotcanvas'], $asked);
+        $this->assertSame([[5, 'swotcanvas']], $asked);
         $this->assertSame([['id' => 12, 'type' => 'swot', 'typeName' => 'T:label.swotcanvas', 'title' => 'Q1', 'description' => '', 'items' => 3, 'created' => '2026-12-01 10:00:00', 'author' => 'Ana Lee']], $boards);
     }
 
@@ -126,17 +126,25 @@ class BlueprintsReadApiTest extends TestCase
         $this->assertSame([], $service->getBlueprints(7));
     }
 
-    private function boardIn(int $projectId, string $dbType): array
+    private function boardIn(int $projectId, string $dbType, bool $mayRead = true): array
     {
+        $read = function (array $rows) use ($mayRead) {
+            if (! $mayRead) {
+                throw new \RuntimeException('a refused board must not be read');
+            }
+
+            return $rows;
+        };
+
         return [
             'getCanvasType' => fn () => $dbType,
             'getCanvasProjectId' => fn (int $id, ?string $type = null) => $type === null || $type === $dbType ? $projectId : null,
-            'getSingleCanvas' => fn () => [['id' => 12, 'title' => 'Q1', 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']],
-            'getCanvasItemsById' => fn () => [[
+            'getSingleCanvas' => fn () => $read([['id' => 12, 'title' => 'Q1', 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']]),
+            'getCanvasItemsById' => fn () => $read([[
                 'id' => 40, 'box' => 'swot_strengths', 'description' => 'Loyal members', 'status' => '', 'relates' => 'relates_customers',
                 'conclusion' => 'Renewals at 90%', 'data' => '', 'assumptions' => '', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee',
                 'created' => '2026-12-01 10:00:00', 'modified' => '2026-12-02 10:00:00', 'commentCount' => 2,
-            ]],
+            ]]),
         ];
     }
 
@@ -154,10 +162,10 @@ class BlueprintsReadApiTest extends TestCase
 
     public function test_a_board_reads_as_missing_when_it_is_not_a_hub_board_or_not_visible(): void
     {
-        $this->assertFalse($this->service($this->boardIn(5, 'ideacanvas'))->getBlueprint(12), 'ideas have their own API');
-        $this->assertFalse($this->service($this->boardIn(5, 'lbmcanvas'))->getBlueprint(12), 'hidden type');
-        $this->assertFalse($this->service($this->boardIn(6, 'swotcanvas'))->getBlueprint(12), 'Blueprints off');
-        $this->assertFalse($this->service($this->boardIn(7, 'swotcanvas'))->getBlueprint(12), 'project not viewable');
+        $this->assertFalse($this->service($this->boardIn(5, 'ideacanvas', false))->getBlueprint(12), 'ideas have their own API');
+        $this->assertFalse($this->service($this->boardIn(5, 'lbmcanvas', false))->getBlueprint(12), 'hidden type');
+        $this->assertFalse($this->service($this->boardIn(6, 'swotcanvas', false))->getBlueprint(12), 'Blueprints off');
+        $this->assertFalse($this->service($this->boardIn(7, 'swotcanvas', false))->getBlueprint(12), 'project not viewable');
         $this->assertFalse($this->service(['getCanvasType' => fn () => null])->getBlueprint(12), 'no such board');
         $this->assertFalse($this->service()->getBlueprint(0));
     }

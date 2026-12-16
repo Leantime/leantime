@@ -47,9 +47,10 @@ class BlueprintReadToolsTest extends TestCase
         $this->assertFalse($result->isError());
         $this->assertStringContainsString('# Q1 review (SWOT Analysis, type swot, board 12)', $text);
         $this->assertLessThan(strpos($text, '## Weaknesses (swot_weaknesses)'), strpos($text, '## Strengths (swot_strengths)'));
-        $this->assertStringContainsString('Loyal members', $text);
-        $this->assertStringContainsString('Customers (relates_customers)', $text);
-        $this->assertStringContainsString('Renewals at 90%', $text);
+        $this->assertStringContainsString("- Item 40: Loyal members\n", $text);
+        $this->assertStringContainsString("  - Relates to: Customers (relates_customers)\n", $text);
+        $this->assertStringContainsString("  - Description (conclusion): Renewals at 90%\n", $text, 'a text field shows its key');
+        $this->assertStringContainsString('created 2026-12-01 10:00:00 UTC, changed 2026-12-02 10:00:00 UTC', $text);
         $this->assertStringNotContainsString('Status', $text, 'a type without statuses shows none');
         $this->assertStringContainsString("## Weaknesses (swot_weaknesses)\nNo items.", $text);
     }
@@ -62,6 +63,23 @@ class BlueprintReadToolsTest extends TestCase
 
         $this->assertTrue($result->isError());
         $this->assertStringContainsString('Board not found', (string) $result->content());
+    }
+
+    public function test_an_id_that_is_not_a_number_is_never_looked_up(): void
+    {
+        $blueprints = $this->make(Blueprints::class, [
+            'getBlueprint' => function () {
+                throw new \RuntimeException('must not be called');
+            },
+            'getBlueprints' => function () {
+                throw new \RuntimeException('must not be called');
+            },
+        ]);
+
+        $this->assertTrue((new GetBlueprintTool($blueprints))->handle(new Request(['id' => '12.9']))->isError());
+        $result = (new GetBlueprintsTool($blueprints))->handle(new Request(['projectId' => 'abc']));
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString('projectId must be a project ID.', (string) $result->content());
     }
 
     public function test_boards_name_their_type_key(): void
@@ -88,13 +106,14 @@ class BlueprintReadToolsTest extends TestCase
         $this->assertStringContainsString('Types: swot, lean.', (string) $result->content());
     }
 
-    public function test_no_types_says_why(): void
+    public function test_no_types_is_an_error_that_says_why(): void
     {
         $blueprints = $this->make(Blueprints::class, ['getBlueprintTypes' => fn () => []]);
 
-        $text = (string) (new GetBlueprintTypesTool($blueprints))->handle(new Request(['projectId' => 6]))->content();
+        $result = (new GetBlueprintTypesTool($blueprints))->handle(new Request(['projectId' => 6]));
 
-        $this->assertStringContainsString('switched off', $text);
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString('switched off', (string) $result->content());
     }
 
     public function test_types_list_their_keys(): void
@@ -103,7 +122,9 @@ class BlueprintReadToolsTest extends TestCase
 
         $text = (string) (new GetBlueprintTypesTool($blueprints))->handle(new Request(['projectId' => 5]))->content();
 
-        $this->assertStringContainsString('swot_strengths', $text);
-        $this->assertStringContainsString('Strengths', $text);
+        $this->assertStringContainsString('### SWOT Analysis (type swot)', $text);
+        $this->assertStringContainsString('- Boxes: Strengths (swot_strengths), Weaknesses (swot_weaknesses)', $text);
+        $this->assertStringContainsString('- Statuses: none', $text);
+        $this->assertStringContainsString('- Text fields: Description (conclusion)', $text);
     }
 }
