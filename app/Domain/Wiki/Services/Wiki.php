@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Wiki\Services;
 
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -265,6 +266,9 @@ class Wiki extends BaseService
         $projectId = (int) $wiki->projectId;
         $this->authorize(WikiPermissions::CREATE, $projectId);
 
+        // Plain text from JSON-RPC or MCP keeps its line breaks and lists; editor HTML passes through.
+        $article->description = Str::textToHtml((string) ($article->description ?? ''));
+
         // A parent has to be a doc the user can see in the same notebook: the docs tree only
         // follows parents within a notebook, so a foreign parent would hide the new doc.
         if ((int) ($article->parent ?? 0) !== 0) {
@@ -333,7 +337,7 @@ class Wiki extends BaseService
      * person's draft can't be changed. The change is recorded in the article's history.
      *
      * @param  int  $articleId  The article.
-     * @param  string  $content  HTML to add at the end.
+     * @param  string  $content  What to add at the end: HTML, or plain text (kept as paragraphs, line breaks and lists).
      * @return bool False when the article can't be found or seen, or the content is empty.
      *
      * @api
@@ -349,6 +353,9 @@ class Wiki extends BaseService
         if ($existing === null) {
             return false;
         }
+
+        // Plain text keeps its line breaks and lists, like a new doc's content.
+        $content = Str::textToHtml($content);
 
         // One UPDATE that only adds to the description: appends running at the same time both
         // land, and a title or status change made meanwhile isn't overwritten.

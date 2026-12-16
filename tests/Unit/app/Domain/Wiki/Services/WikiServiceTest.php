@@ -511,6 +511,8 @@ class WikiServiceTest extends TestCase
 
         $this->assertTrue($service->appendToArticle(42, '<p>Ben</p>'));
         $this->assertSame([[42, '<p>Ben</p>']], $appended);
+        $this->assertTrue($service->appendToArticle(42, "Cara\nDan"));
+        $this->assertSame([42, '<p>Cara<br>Dan</p>'], $appended[1], 'plain text keeps its line breaks');
         $this->assertNotSame([], $history, 'the change is recorded in the history');
         $this->assertSame([9], array_values(array_unique(array_column($history, 1))), 'under the doc\'s own project, not the session\'s');
         $this->assertSame('<p>Ana</p>', $existing->description, 'the loaded article is not changed in place');
@@ -520,13 +522,40 @@ class WikiServiceTest extends TestCase
 
         $existing->status = 'draft';
         $this->assertFalse($service->appendToArticle(42, '<p>Ben</p>'));
-        $this->assertCount(1, $appended);
+        $this->assertCount(2, $appended, 'nothing more after the refusals');
     }
 
     /**
      * The docs tree only follows parents within a notebook, so a new doc's parent has to be a doc
      * the user can see in the same notebook.
      */
+    public function test_a_new_doc_keeps_plain_text_formatting_and_editor_html(): void
+    {
+        session(['userdata.id' => 7]);
+        $created = [];
+        $repo = $this->make(WikiRepository::class, [
+            'getWiki' => fn (int $id) => $this->make(WikiModel::class, ['id' => $id, 'projectId' => 9]),
+            'createArticle' => function (Article $article) use (&$created) {
+                $created[] = $article->description;
+
+                return '50';
+            },
+        ]);
+        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => null]));
+        $service->setPermissionService($this->allowingPermissions());
+
+        foreach (["Packing list\n- tent\n- stove", '<p>From the editor</p>'] as $description) {
+            $doc = new Article;
+            $doc->canvasId = 3;
+            $doc->title = 'Trip';
+            $doc->description = $description;
+            $service->createArticle($doc);
+        }
+
+        $this->assertStringContainsString('<li>tent</li>', $created[0]);
+        $this->assertSame('<p>From the editor</p>', $created[1]);
+    }
+
     public function test_create_article_refuses_a_parent_from_another_notebook(): void
     {
         session(['userdata.id' => 7]);
