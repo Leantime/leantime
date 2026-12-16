@@ -140,6 +140,21 @@ class DateTimeHelperTest extends TestCase
         $this->assertEquals('+00:00', $parsedDate->format('P'));
     }
 
+    public function test_parse_iso8601_with_fractional_seconds(): void
+    {
+        // JavaScript's toISOString() (2025-04-16T23:59:59.000Z) and an offset with microseconds.
+        $zulu = $this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59.000Z');
+        $offset = $this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59.123456-04:00');
+
+        $this->assertSame('2025-04-16 23:59:59 +00:00', $zulu->format('Y-m-d H:i:s P'));
+        $this->assertSame('2025-04-16 23:59:59 -04:00', $offset->format('Y-m-d H:i:s P'));
+
+        // No offset: the user's own time, like the other local ISO formats.
+        $local = $this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59.000');
+        $this->assertSame('2025-04-16 23:59:59', $local->format('Y-m-d H:i:s'));
+        $this->assertSame($this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59')->getTimezone()->getName(), $local->getTimezone()->getName());
+    }
+
     public function test_parse_iso8601_without_timezone(): void
     {
         // Test ISO 8601 without timezone (2025-04-16T23:59:59)
