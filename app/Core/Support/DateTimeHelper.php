@@ -194,6 +194,7 @@ class DateTimeHelper extends CarbonImmutable
         $standardFormats = [
             "Y-m-d\TH:i:sP",     // ISO 8601 with timezone offset (e.g., 2025-04-16T00:00:00-04:00)
             "Y-m-d\TH:i:s\Z",    // ISO 8601 UTC/Zulu time (e.g., 2025-04-16T00:00:00Z)
+            "Y-m-d\TH:i:s.uP",   // ISO 8601 with fractional seconds, as JavaScript's toISOString() writes (e.g., 2025-04-16T00:00:00.000Z)
             'Y-m-d H:i:s',
             DateTime::ATOM,
             DateTime::ISO8601,

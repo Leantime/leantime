@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Goalcanvas\Services;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
@@ -1074,11 +1075,20 @@ class Goalcanvas extends BaseService
                 if (! is_string($value)) {
                     throw new \InvalidArgumentException('Not a string.');
                 }
-                $values[$field] = dtHelper()->parseUserDateTime(trim($value), $edge)->formatDateTimeForDb();
+                $parsed = dtHelper()->parseUserDateTime(trim($value), $edge);
             } catch (\Throwable) {
                 $message = "{$field} is not a date. Use YYYY-MM-DD or ISO 8601.";
                 throw new ValidationException([$field => [$message]], $message);
             }
+
+            // The parser rolls a day that doesn't exist (Feb 31) over to another day and only
+            // warns about it; refuse it rather than save a day nobody asked for.
+            if ((CarbonImmutable::getLastErrors()['warning_count'] ?? 0) > 0) {
+                $message = "{$field} is not a real day: {$value}.";
+                throw new ValidationException([$field => [$message]], $message);
+            }
+
+            $values[$field] = $parsed->formatDateTimeForDb();
         }
 
         return $values;

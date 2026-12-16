@@ -106,4 +106,44 @@ class GoalDatesTest extends TestCase
             $this->assertNull($this->written, 'nothing is written');
         }
     }
+
+    public function test_an_iso_date_with_milliseconds_is_accepted_on_both_write_paths(): void
+    {
+        $this->service()->createGoal(['canvasId' => 3, 'title' => 'Grow', 'endDate' => '2026-12-31T17:00:00.000Z']);
+        $this->assertSame('2026-12-31 17:00:00', $this->written['endDate']);
+
+        $this->service()->patchGoalItem(7, ['startDate' => '2026-01-05T14:30:00.250-05:00']);
+        $this->assertSame('2026-01-05 19:30:00', $this->written['startDate']);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function impossibleDays(): array
+    {
+        return [
+            'plain day' => ['startDate', '2026-02-31'],
+            'user format m/d/Y' => ['endDate', '02/30/2026'],
+            'ISO 8601' => ['endDate', '2026-02-30T10:00:00Z'],
+        ];
+    }
+
+    /**
+     * @dataProvider impossibleDays
+     */
+    public function test_a_day_that_does_not_exist_is_refused_on_both_write_paths(string $field, string $value): void
+    {
+        foreach (['create', 'patch'] as $path) {
+            $this->written = null;
+            try {
+                $path === 'create'
+                    ? $this->service()->createGoal(['canvasId' => 3, 'title' => 'Grow', $field => $value])
+                    : $this->service()->patchGoalItem(7, [$field => $value]);
+                $this->fail("{$path} must refuse {$value}");
+            } catch (ValidationException $e) {
+                $this->assertSame("{$field} is not a real day: {$value}.", $e->getMessage());
+                $this->assertNull($this->written, "{$path} writes nothing");
+            }
+        }
+    }
 }
