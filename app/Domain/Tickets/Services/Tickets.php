@@ -6987,9 +6987,10 @@ class Tickets extends BaseService
      * Retrieves the hierarchical assignments for the ToDoWidget.
      *
      * @param  array  $params  The parameters for filtering the assignments: projectFilter, groupBy,
-     *                         and limit/offset for one page of to-dos (no limit returns them all).
+     *                         and limit, the rows to show (no limit shows them all).
      * @return array An array containing the hierarchical assignments for the ToDoWidget, with
-     *               hasMoreTickets true when to-dos remain after this page.
+     *               hasMoreTickets true when rows remain after this page and each group's full
+     *               count of top-level items in 'total'.
      */
     public function getToDoWidgetHierarchicalAssignments($params)
     {
@@ -7017,10 +7018,9 @@ class Tickets extends BaseService
             $groupBy = 'time';
         }
 
-        // Paging: the widget asks for its first page and loads more on scroll. Without a valid
+        // Paging: the widget asks for its first rows and loads more on scroll. Without a valid
         // limit every open to-do is returned, as before.
         $limit = filter_var($params['limit'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
-        $offset = filter_var($params['offset'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) ?: 0;
 
         $userId = session('userdata.id');
         $sortingKey = "user.{$userId}.myTodosSorting";
@@ -7035,20 +7035,14 @@ class Tickets extends BaseService
             'sprint' => '',
         ]);
 
-        // One row past the page tells whether there is more to load.
+        // Every open to-do is read, so groups, the saved order and subtask nesting are built from
+        // the whole list; only the page is cut from it below (rendering is the expensive part).
         $allTickets = $this->ticketRepository->getAllBySearchCriteria(
             searchCriteria: $searchCriteria,
             sort: $groupBy === 'priority' ? 'priority' : 'duedate',
-            limit: $limit !== null ? $limit + 1 : null,
-            includeCounts: false,
-            offset: $offset
+            includeCounts: false
         );
         $allTickets = is_array($allTickets) ? $allTickets : [];
-
-        $hasMoreTickets = $limit !== null && count($allTickets) > $limit;
-        if ($hasMoreTickets) {
-            $allTickets = array_slice($allTickets, 0, $limit);
-        }
 
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
@@ -7099,6 +7093,8 @@ class Tickets extends BaseService
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
 
+        [$tickets, $hasMoreTickets] = $this->firstRowsOfTicketGroups($tickets, $limit);
+
         return [
             'tickets' => $tickets,
             'onTheClock' => $onTheClock,
@@ -7114,6 +7110,56 @@ class Tickets extends BaseService
             'groupBy' => $groupBy,
             'hasMoreTickets' => $hasMoreTickets,
         ];
+    }
+
+    /**
+     * Cut the first rows from grouped, nested to-dos, in display order. A to-do is never split
+     * from its subtasks (or a milestone from its to-dos): it is shown whole or not at all, so a
+     * saved order and parent links stay intact. Each group keeps its full count in 'total'.
+     *
+     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
+     * @param  int|null  $limit  Rows to show; null shows everything.
+     * @return array{0: array<int|string, array<string, mixed>>, 1: bool} The page, and whether rows remain.
+     */
+    private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
+    {
+        $countRows = function (array $items) use (&$countRows): int {
+            $rows = 0;
+            foreach ($items as $item) {
+                $rows += 1 + $countRows($item['children'] ?? []);
+            }
+
+            return $rows;
+        };
+
+        $shown = 0;
+        $hasMore = false;
+        foreach ($groups as $key => $group) {
+            $items = $group['tickets'] ?? [];
+            $groups[$key]['total'] = count($items);
+            if ($limit === null) {
+                continue;
+            }
+
+            $page = [];
+            foreach ($items as $item) {
+                if ($shown >= $limit) {
+                    $hasMore = true;
+                    break;
+                }
+                $page[] = $item;
+                $shown += $countRows([$item]);
+            }
+
+            if ($page === [] && $items !== []) {
+                unset($groups[$key]);
+
+                continue;
+            }
+            $groups[$key]['tickets'] = $page;
+        }
+
+        return [$groups, $hasMore];
     }
 
     /**

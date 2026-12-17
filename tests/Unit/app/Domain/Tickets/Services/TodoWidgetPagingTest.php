@@ -22,8 +22,9 @@ use Unit\TestCase;
 /**
  * My To-Dos paging and its milestones, on a real in-memory SQLite ticket query.
  *
- * User 1 has five open to-dos in one project. Three are in milestone 10, one of them done
- * elsewhere (to-do 16, assigned to user 2) so the milestone is 25% done.
+ * User 1 has five open to-dos in one project. Three are in milestone 10, which is 25% done
+ * (to-do 16, assigned to user 2, is done). Subtask 17 of to-do 14 is due last of all.
+ * Grouped by project, the saved order is 15, 14, then the milestone.
  */
 class TodoWidgetPagingTest extends TestCase
 {
@@ -36,6 +37,9 @@ class TodoWidgetPagingTest extends TestCase
     private TicketsService $ticketsService;
 
     private SQLiteConnection $connection;
+
+    /** The user's saved My To-Dos order, as the Setting repository returns it. */
+    private string|false $savedSorting = false;
 
     protected function setUp(): void
     {
@@ -65,7 +69,7 @@ class TodoWidgetPagingTest extends TestCase
             language: $language,
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
-            settingsRepo: $this->make(SettingRepository::class, ['getSetting' => false]),
+            settingsRepo: $this->make(SettingRepository::class, ['getSetting' => fn () => $this->savedSorting]),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
                 'getProjectsAssignedToUser' => fn () => [$project],
@@ -91,20 +95,27 @@ class TodoWidgetPagingTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_a_limit_returns_one_page_and_says_more_remain(): void
+    public function test_a_page_follows_the_saved_order_and_keeps_items_whole(): void
     {
-        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['limit' => 2]);
+        $this->savedSorting = json_encode([
+            ['id' => 15, 'order' => 1], ['id' => 14, 'order' => 2], ['id' => self::MILESTONE_ID, 'order' => 3],
+        ]);
 
-        $this->assertCount(2, $this->taskIds($result['tickets']));
-        $this->assertTrue($result['hasMoreTickets']);
-    }
+        $first = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 1]);
+        $this->assertSame([15], $this->rootIds($first['tickets']));
+        $this->assertTrue($first['hasMoreTickets']);
+        $this->assertSame(3, $first['tickets'][(string) self::PROJECT_ID]['total']);
 
-    public function test_the_last_page_says_nothing_remains(): void
-    {
-        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['limit' => 5]);
+        // To-do 14 comes with its subtask; the milestone (row 4) starts after the limit of 3.
+        $second = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 3]);
+        $this->assertSame([15, 14], $this->rootIds($second['tickets']));
+        $this->assertSame([17], array_map(fn ($c) => (int) $c['id'], $second['tickets'][(string) self::PROJECT_ID]['tickets'][1]['children']));
+        $this->assertTrue($second['hasMoreTickets']);
 
-        $this->assertCount(5, $this->taskIds($result['tickets']));
-        $this->assertFalse($result['hasMoreTickets']);
+        // The milestone is shown whole, with all three of its to-dos, even past the limit.
+        $third = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 4]);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds($third['tickets']));
+        $this->assertFalse($third['hasMoreTickets']);
     }
 
     public function test_without_a_limit_every_open_todo_is_returned(): void
@@ -117,7 +128,7 @@ class TodoWidgetPagingTest extends TestCase
 
     public function test_an_invalid_limit_returns_every_open_todo(): void
     {
-        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['limit' => 'abc', 'offset' => '-3']);
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['limit' => 'abc']);
 
         $this->assertCount(5, $this->taskIds($result['tickets']));
     }
@@ -151,6 +162,23 @@ class TodoWidgetPagingTest extends TestCase
         $milestones = $this->rowsOfType($result['tickets'], 'milestone');
         $this->assertCount(1, $milestones);
         $this->assertSame(25.0, (float) $milestones[0]['percentDone']);
+    }
+
+    /**
+     * Ids of the top-level items of every group, in display order.
+     *
+     * @return list<int>
+     */
+    private function rootIds(array $groups): array
+    {
+        $ids = [];
+        foreach ($groups as $group) {
+            foreach ($group['tickets'] ?? [] as $item) {
+                $ids[] = (int) $item['id'];
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -249,6 +277,7 @@ class TodoWidgetPagingTest extends TestCase
             ['id' => 14, 'headline' => 'D', 'type' => 'task', 'status' => 3, 'editorId' => '1', 'milestoneid' => 0, 'dateToFinish' => '2026-12-04 00:00:00'] + $ticket,
             ['id' => 15, 'headline' => 'E', 'type' => 'task', 'status' => 3, 'editorId' => '1', 'milestoneid' => 0, 'dateToFinish' => null] + $ticket,
             ['id' => 16, 'headline' => 'Done elsewhere', 'type' => 'task', 'status' => 0, 'editorId' => '2', 'milestoneid' => self::MILESTONE_ID, 'dateToFinish' => null] + $ticket,
+            ['id' => 17, 'headline' => 'Subtask of D', 'type' => 'subtask', 'status' => 3, 'editorId' => '1', 'milestoneid' => 0, 'dateToFinish' => '2027-06-01 00:00:00', 'dependingTicketId' => 14] + $ticket,
         ]);
     }
 }
