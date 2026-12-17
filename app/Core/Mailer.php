@@ -61,6 +61,15 @@ class Mailer
     private bool $hideWrapper = false;
 
     /**
+     * Put this in the src of an <img> in HTML sent without the frame (setHtml($html, true)):
+     * the mailer swaps it for the workspace logo, the same one the frame shows.
+     */
+    public const LOGO_SRC = '%%leantime-workspace-logo%%';
+
+    /** The logo emails show when the workspace has none of its own: the current Leantime logo. */
+    public const DEFAULT_LOGO = '/dist/images/logo_email.png';
+
+    /**
      * Greeting above the content; null uses the standard "Hi," greeting.
      */
     private ?string $headline = null;
@@ -134,7 +143,7 @@ class Mailer
             $this->mailAgent->isMail();
         }
 
-        $this->logo = ! session()->has('companysettings.logoPath') ? '/dist/images/logo_blue.png' : session('companysettings.logoPath');
+        $this->logo = ! session()->has('companysettings.logoPath') ? self::DEFAULT_LOGO : session('companysettings.logoPath');
         $this->companyColor = ! session()->has('companysettings.primarycolor') ? '#006c9e' : session('companysettings.primarycolor');
 
         $this->language = $language;
@@ -209,6 +218,60 @@ class Mailer
         }
 
         return $label.' ('.$brandName.')';
+    }
+
+    /**
+     * Turns an email's HTML into readable plain text for the plain-text part of the message.
+     *
+     * Links keep their address, so a reader of the plain-text part can still follow them:
+     * a link whose text differs from its address becomes "text: address".
+     *
+     * @param  string  $html  The HTML to convert.
+     * @return string The plain text.
+     */
+    public static function htmlToText(string $html): string
+    {
+        // Parts that are never read: head, styles, scripts and comments (Outlook's
+        // conditional tables live in comments).
+        $html = preg_replace('/<(head|style|script)\b[^>]*>.*?<\/\1>|<!--.*?-->/is', '', $html) ?? $html;
+
+        // A link becomes its words and address. The result is escaped again, because the
+        // whole text is stripped and decoded once more below: decoding it twice would turn
+        // a label's "&lt;token&gt;" into a tag that strip_tags drops, or change an address.
+        $reEscape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8');
+        $text = preg_replace_callback(
+            '/<a\s[^>]*href\s*=\s*([\'"])(.*?)\1[^>]*>(.*?)<\/a>/is',
+            static function (array $match) use ($reEscape): string {
+                $href = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $label = trim(html_entity_decode(strip_tags($match[3]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $address = str_starts_with(strtolower($href), 'mailto:') ? substr($href, 7) : $href;
+
+                if ($label === '' || $label === $address || $label === $href) {
+                    return $reEscape($address);
+                }
+
+                return $reEscape($label.': '.$address);
+            },
+            $html
+        ) ?? $html;
+
+        $text = preg_replace('/<br\b[^<>]*>?/i', "\n", $text) ?? $text;
+        $text = preg_replace('/<\/(p|div|tr|li|h[1-6]|table)>/i', "\n", $text) ?? $text;
+        // Cells side by side stay apart ("Due  Friday", not "DueFriday"); spaces at a line's
+        // end are trimmed below.
+        $text = preg_replace('/<\/t[dh]>/i', '  ', $text) ?? $text;
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        // Unicode mode, so a line break never matches a byte inside a character (0x85 is part
+        // of "ą" or "т" in UTF-8). Text that isn't valid UTF-8 splits on plain line breaks.
+        $parts = preg_split('/\R/u', $text);
+        if ($parts === false) {
+            $parts = preg_split('/\r\n|\n|\r/', $text) ?: [$text];
+        }
+        $lines = array_map('trim', $parts);
+        $text = preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '';
+
+        return trim($text);
     }
 
     /**
@@ -356,8 +419,9 @@ class Mailer
 
         $this->mailAgent->Subject = $this->subject;
 
-        if (str_contains($this->logo, 'images/logo.svg')) {
-            $this->logo = '/dist/images/logo_blue.png';
+        // The app's own logos (the white SVG and the old blue PNG) mean no logo of the workspace's own.
+        if (str_contains($this->logo, 'images/logo.svg') || str_contains($this->logo, 'images/logo_blue.png')) {
+            $this->logo = self::DEFAULT_LOGO;
         }
 
         $logoParts = parse_url($this->logo);
@@ -370,7 +434,7 @@ class Mailer
                 // Logo comes from local file system
                 $this->mailAgent->addEmbeddedImage(ROOT.''.$this->logo, 'companylogo');
             } else {
-                $this->mailAgent->addEmbeddedImage(ROOT.'/dist/images/logo_blue.png', 'companylogo');
+                $this->mailAgent->addEmbeddedImage(ROOT.self::DEFAULT_LOGO, 'companylogo');
             }
 
             $inlineLogoContent = 'cid:companylogo';
@@ -385,7 +449,7 @@ class Mailer
         $headline = $this->headline ?? $this->language->__('email_notifications.hi');
         $footer = $this->footer ?? sprintf($this->language->__('email_notifications.unsubscribe'), $profileUrl);
 
-        $mailBody = $this->hideWrapper ? $this->html : app('blade.compiler')::render(
+        $mailBody = $this->hideWrapper ? str_replace(self::LOGO_SRC, htmlspecialchars((string) $inlineLogoContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $this->html) : app('blade.compiler')::render(
             $this->dispatchMailerFilter('bodyTemplate', '<table role="presentation" width="100%" style="width:100%; background:#fefefe; padding:15px 8px; ">
                 <tr>
                     <td align="center" valign="top">
@@ -441,9 +505,16 @@ class Mailer
 
         $this->mailAgent->Body = $mailBody;
 
+        // A plain-text part next to the HTML one. Strict mail filters score HTML-only mail as
+        // spam, so when the caller set no text, it is built from the HTML actually sent (with or
+        // without the frame, after the body filters), so both parts say the same thing.
+        $plainText = trim($this->text) !== ''
+            ? $this->text
+            : self::htmlToText($mailBody);
+
         $altBody = $this->dispatchMailerFilter(
             'altBody',
-            $this->text,
+            $plainText,
             []
         );
 
