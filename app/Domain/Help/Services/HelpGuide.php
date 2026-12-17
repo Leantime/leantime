@@ -33,6 +33,7 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *          'lead' => 'myweek.guide.lead',
  *          'items' => [['title' => '…', 'text' => '…', 'href' => '#/…'], …],   // up to 3, first = main action
  *          'fits' => 'myweek.guide.fits',
+ *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
  *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
  *      ];
  *    Params: route, userId.
@@ -439,12 +440,27 @@ class HelpGuide
             ];
         }
 
+        $also = [];
+        foreach (array_slice((array) ($page['also'] ?? []), 0, 4) as $tile) {
+            if (! is_array($tile) || empty($tile['title']) || empty($tile['href'])) {
+                continue;
+            }
+            $href = (string) $tile['href'];
+            $also[] = [
+                'title' => self::text($tile['title']),
+                'text' => self::text($tile['text'] ?? ''),
+                'icon' => preg_match('/^fa-[a-z0-9-]+$/', (string) ($tile['icon'] ?? '')) === 1 ? (string) $tile['icon'] : 'fa-circle',
+                'href' => str_starts_with($href, '/') ? BASE_URL.$href : $href,
+            ];
+        }
+
         return [
             'key' => (string) $page['key'],
             'title' => self::text($page['title'] ?? ''),
             'lead' => self::text($page['lead'] ?? ''),
             'items' => $items,
             'fits' => self::text($page['fits'] ?? ''),
+            'also' => $also,
         ];
     }
 

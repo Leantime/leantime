@@ -75,7 +75,12 @@
                 <div class="lt-help-guide__view lt-help-guide__hello" data-lt-guide-panel="hello">
                     <h2 class="lt-help-guide__hi">{{ __('help.guide.hello.title') }}</h2>
                     <p class="lt-help-guide__lead">{{ __('help.guide.hello.lead') }}</p>
-                    <p class="lt-help-guide__note">{{ __('help.guide.hello.how') }}</p>
+                    {{-- The top bar, in the order it reads. --}}
+                    <ul class="lt-help-guide__note lt-help-guide__map">
+                        @foreach ([['projects', 'fa-briefcase'], ['my_work', 'fa-house-laptop'], ['search', 'fa-magnifying-glass'], ['help', 'fa-circle-question']] as [$mapKey, $mapIcon])
+                            <li><i class="fa fa-fw {{ $mapIcon }}" aria-hidden="true"></i><span><strong>{{ __('help.guide.hello.map.'.$mapKey) }}</strong> {{ __('help.guide.hello.map.'.$mapKey.'_what') }}</span></li>
+                        @endforeach
+                    </ul>
 
                     <button type="button" class="lt-help-guide__primary" data-lt-guide-view="steps">
                         @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 30, 'inverse' => true])
@@ -87,21 +92,6 @@
                             <span class="lt-help-guide__primary-meta">{{ sprintf(__('help.guide.count_done'), $ringDone, 3) }}</span>
                         @endif
                     </button>
-
-                    <h3 class="lt-help-guide__label">{{ __('help.guide.also.title') }}</h3>
-                    <ul class="lt-help-guide__also">
-                        @foreach ([
-                            ['ideas', 'fa-lightbulb', '/ideas/showBoards'],
-                            ['docs', 'fa-book', '/wiki/show'],
-                            ['files', 'fa-file', '/files/browse'],
-                            ['blueprints', 'fa-compass-drafting', '/blueprints/showBoards'],
-                        ] as [$alsoKey, $alsoIcon, $alsoHref])
-                            <li><a href="{{ BASE_URL }}{{ $alsoHref }}">
-                                <i class="fa fa-fw {{ $alsoIcon }}" aria-hidden="true"></i>
-                                <span><strong>{{ __('help.guide.also.'.$alsoKey) }}</strong>{{ __('help.guide.also.'.$alsoKey.'_what') }}</span>
-                            </a></li>
-                        @endforeach
-                    </ul>
 
                     <div class="lt-help-guide__links">
                         @if ($myWorkTourHere)
@@ -215,6 +205,21 @@
 
                     @if ($page['fits'] !== '')
                         <p class="lt-help-guide__fits"><strong>{{ __('help.guide.how_it_fits') }}</strong> {{ $page['fits'] }}</p>
+                    @endif
+
+                    @if (! empty($page['also']))
+                        {{-- How it fits introduces the tiles when there is one; otherwise they get their own label. --}}
+                        @if ($page['fits'] === '')
+                            <h3 class="lt-help-guide__label">{{ __('help.guide.also.title') }}</h3>
+                        @endif
+                        <ul class="lt-help-guide__also">
+                            @foreach ($page['also'] as $tile)
+                                <li><a href="{{ $tile['href'] }}">
+                                    <i class="fa fa-fw {{ $tile['icon'] }}" aria-hidden="true"></i>
+                                    <span><strong>{{ $tile['title'] }}</strong>{{ $tile['text'] }}</span>
+                                </a></li>
+                            @endforeach
+                        </ul>
                     @endif
                 @else
                     <h2 class="lt-help-guide__title">{{ __('help.guide.no_page.title') }}</h2>

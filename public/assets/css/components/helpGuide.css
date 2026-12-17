@@ -613,12 +613,12 @@
     display: flex;
     gap: 8px;
     height: 100%;
-    padding: 9px 10px;
+    padding: 7px 10px;
     border-radius: 10px;
     background: var(--lt-guide-faint);
     color: var(--lt-guide-soft);
     font-size: 12px;
-    line-height: 1.35;
+    line-height: 1.3;
     text-decoration: none;
 }
 
@@ -638,6 +638,32 @@
     color: var(--lt-guide-ink);
 }
 
-.lt-help-guide__hello .lt-help-guide__label {
-    margin-top: 16px;
+.lt-help-guide__page .lt-help-guide__label {
+    margin-top: 14px;
+}
+
+.lt-help-guide__fits + .lt-help-guide__also {
+    margin-top: -6px;
+    margin-bottom: 14px;
+}
+
+.lt-help-guide__map {
+    display: grid;
+    gap: 8px;
+    list-style: none;
+}
+
+.lt-help-guide__map li {
+    display: flex;
+    gap: 10px;
+    line-height: 1.35;
+}
+
+.lt-help-guide__map i {
+    margin-top: 2px;
+    color: var(--lt-guide-brand);
+}
+
+.lt-help-guide__map strong {
+    font-weight: 600;
 }

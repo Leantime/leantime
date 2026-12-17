@@ -76,11 +76,11 @@ class HelpGuideTest extends TestCase
         return (new UiState($this->db))->get($name);
     }
 
-    public function test_core_pages_cover_the_six_starting_pages_minus_the_planner_plugin(): void
+    public function test_core_pages_cover_the_starting_pages_minus_the_planner_plugin(): void
     {
         $pages = $this->guide()->pages();
 
-        $this->assertSame(['goals', 'milestones', 'my-work', 'projects', 'todos'], array_keys($pages));
+        $this->assertSame(['goals', 'milestones', 'my-work', 'project-overview', 'projects', 'todos'], array_keys($pages));
         foreach ($pages as $page) {
             $this->assertLessThanOrEqual(3, count($page['items']), $page['key'].' has more than three rows');
             $this->assertNotEmpty($page['fits']);
