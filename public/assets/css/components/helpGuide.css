@@ -639,15 +639,26 @@
     }
 }
 
+/* A quiet ×: small and see-through until hovered; the 22px box keeps it easy to hit. */
 .lt-help-coach button {
     flex: none;
-    width: 26px;
-    height: 26px;
+    align-self: flex-start;
+    width: 22px;
+    height: 22px;
+    margin: -4px -4px 0 0;
+    padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.2);
+    background: transparent;
     color: inherit;
+    font-size: 11px;
+    opacity: 0.6;
     cursor: pointer;
+}
+
+.lt-help-coach button:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.15);
 }
 
 .lt-help-coach button:focus-visible {
