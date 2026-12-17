@@ -242,8 +242,9 @@
                 @endif
 
                 <div class="lt-help-guide__links lt-help-guide__foot">
-                    @if ($page !== null && $page['fits'] !== '' && ! $fitsShown)
-                        <a href="javascript:void(0);" data-lt-guide-fits aria-controls="lt-help-guide-fits" aria-expanded="false">{{ __('help.guide.how_it_fits_link') }}</a>
+                    @if ($page !== null && $page['fits'] !== '' && (! $fitsShown || $page['mode'] === 'checklist'))
+                        {{-- On narrow screens How it fits stays behind this link (helpGuide.js). --}}
+                        <a href="javascript:void(0);" data-lt-guide-fits aria-controls="lt-help-guide-fits" aria-expanded="false" @if ($fitsShown) hidden @endif>{{ __('help.guide.how_it_fits_link') }}</a>
                     @endif
                     @if ($tour !== null)
                         <a href="javascript:void(0);" data-lt-guide-tour>{{ sprintf(__('help.guide.tour_link'), $tourStops) }}</a>

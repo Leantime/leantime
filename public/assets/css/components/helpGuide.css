@@ -96,7 +96,9 @@
     color: var(--lt-guide-ink);
     border-radius: 16px;
     padding: 14px 16px 14px;
-    box-shadow: 0 12px 36px rgba(0, 30, 50, 0.3);
+    /* A clear edge, so the card doesn't melt into a white widget behind it. */
+    border: 1px solid var(--main-border-color, rgba(0, 0, 0, 0.12));
+    box-shadow: 0 2px 6px rgba(0, 20, 40, 0.12), 0 18px 44px rgba(0, 20, 40, 0.38);
 }
 
 .lt-help-guide.is-open .lt-help-guide__card {
@@ -533,7 +535,7 @@
 
 .lt-help-guide__also i {
     margin-top: 2px;
-    color: var(--lt-guide-brand);
+    color: var(--accent1-text, var(--lt-guide-brand));
 }
 
 .lt-help-guide__also strong {
@@ -561,7 +563,7 @@
 
 .lt-help-guide__map i {
     margin-top: 2px;
-    color: var(--lt-guide-brand);
+    color: var(--accent1-text, var(--lt-guide-brand));
 }
 
 .lt-help-guide__map strong {
@@ -606,8 +608,35 @@
 
 .lt-help-coach.is-below::before {
     top: -6px;
-    left: 18px;
+    left: var(--lt-coach-arrow-x, 18px);
     margin-top: 0;
+}
+
+.lt-help-coach.is-above::before {
+    top: auto;
+    bottom: -6px;
+    left: var(--lt-coach-arrow-x, 18px);
+    margin-top: 0;
+    background: var(--accent2);
+}
+
+/* A big target (a whole widget): a ring around it and a light dim on the rest of the page. */
+.lt-help-spotlight {
+    position: fixed;
+    z-index: 88;
+    pointer-events: none;
+    border-radius: 14px;
+    box-shadow:
+        0 0 0 3px var(--accent2),
+        0 0 0 7px color-mix(in srgb, var(--accent2) 30%, transparent),
+        0 0 0 9999px rgba(15, 23, 42, 0.28);
+    transition: left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-help-spotlight {
+        transition: none;
+    }
 }
 
 .lt-help-coach button {
@@ -798,7 +827,7 @@
     height: 30px;
     border-radius: 9px;
     background: var(--lt-guide-tint);
-    color: var(--lt-guide-brand);
+    color: var(--accent1-text, var(--lt-guide-brand));
     font-size: 14px;
 }
 
@@ -831,4 +860,30 @@
 /* The hello sits under the bar's icons. */
 .lt-help-guide__hello .lt-help-guide__hi {
     padding-right: 60px;
+}
+
+/* Up to 1366px wide: a smaller card; done and remaining steps fold into the bar above. */
+@media (max-width: 1366px) {
+    .lt-help-guide__card {
+        width: min(280px, calc(100vw - 24px));
+        padding: 12px 14px;
+    }
+
+    .lt-help-guide__steps .lt-help-guide__step:not(.is-next) {
+        display: none;
+    }
+
+    .lt-help-guide__step.is-next {
+        margin-bottom: 0;
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+
+    .lt-help-guide__step.is-next .lt-help-guide__step-title {
+        font-size: 17px;
+    }
+
+    .lt-help-guide__step.is-next .lt-help-guide__step-text {
+        font-size: 13px;
+    }
 }

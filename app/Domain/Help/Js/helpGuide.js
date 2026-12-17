@@ -118,7 +118,7 @@ leantime.helpGuide = (function () {
         }
     };
 
-    var close = function () {
+    var close = function (focusLauncher) {
         var el = root();
         if (!el) {
             return;
@@ -127,7 +127,9 @@ leantime.helpGuide = (function () {
         var launch = el.querySelector('[data-lt-guide-open]');
         launch.setAttribute('aria-expanded', 'false');
         save();
-        launch.focus({ preventScroll: true });
+        if (focusLauncher !== false) {
+            launch.focus({ preventScroll: true });
+        }
     };
 
     /**
@@ -165,8 +167,38 @@ leantime.helpGuide = (function () {
         return null;
     };
 
-    // The + sits at the right edge of My ToDos, under the open guide card: the arrow goes on its
-    // left, or below it when there's no room.
+    /**
+     * A big target (a whole widget) is hard to spot from an arrow alone: it gets a ring and the
+     * rest of the page dims a little, and the words sit in clear space above or below it. A small
+     * target (the +, a button) keeps the bubble with an arrow beside it.
+     */
+    var spotlight = null;
+
+    var isLarge = function (rect) {
+        return rect.height > 140 || rect.width > 360;
+    };
+
+    var placeSpotlight = function (rect) {
+        if (!spotlight) {
+            spotlight = document.createElement('div');
+            spotlight.className = 'lt-help-spotlight';
+            spotlight.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(spotlight);
+        }
+        var pad = 6;
+        spotlight.style.left = (rect.left - pad) + 'px';
+        spotlight.style.top = (rect.top - pad) + 'px';
+        spotlight.style.width = (rect.width + pad * 2) + 'px';
+        spotlight.style.height = (rect.height + pad * 2) + 'px';
+    };
+
+    var removeSpotlight = function () {
+        if (spotlight) {
+            spotlight.remove();
+            spotlight = null;
+        }
+    };
+
     var placeCoach = function () {
         if (!coach || !coachTarget || !document.body.contains(coachTarget)) {
             return;
@@ -174,18 +206,43 @@ leantime.helpGuide = (function () {
         var rect = coachTarget.getBoundingClientRect();
         var width = coach.offsetWidth;
         var height = coach.offsetHeight;
-        var left = rect.left - 14 - width >= 8;
-        coach.classList.toggle('is-left', left);
-        coach.classList.toggle('is-below', !left);
-        if (left) {
-            // Centre on the part of the target that's on screen (a tall widget runs off the bottom).
-            var visibleTop = Math.max(rect.top, 60);
-            var visibleBottom = Math.min(rect.bottom, window.innerHeight - 20);
-            var middle = visibleBottom > visibleTop ? (visibleTop + visibleBottom) / 2 : rect.top + rect.height / 2;
+        var clampLeft = function (x) {
+            return Math.max(8, Math.min(x, window.innerWidth - width - 8));
+        };
+        coach.classList.remove('is-left', 'is-below', 'is-above');
+        coach.style.removeProperty('--lt-coach-arrow-x');
+
+        if (isLarge(rect)) {
+            placeSpotlight(rect);
+            // Above the target when there's room, else below it, else inside its top edge.
+            var left = clampLeft(rect.left);
+            var top;
+            if (rect.top - height - 18 >= 56) {
+                top = rect.top - height - 18;
+                coach.classList.add('is-above');
+            } else if (rect.bottom + 18 + height <= window.innerHeight - 8) {
+                top = rect.bottom + 18;
+                coach.classList.add('is-below');
+            } else {
+                top = Math.max(rect.top, 56) + 12;
+                left = clampLeft(rect.left + 12);
+            }
+            coach.style.left = left + 'px';
+            coach.style.top = top + 'px';
+            coach.style.setProperty('--lt-coach-arrow-x', Math.max(16, Math.min(rect.left + 28 - left, width - 24)) + 'px');
+            return;
+        }
+
+        removeSpotlight();
+        // The + sits at the right edge of My ToDos: the arrow goes on its left, or below it.
+        var onLeft = rect.left - 14 - width >= 8;
+        if (onLeft) {
+            coach.classList.add('is-left');
             coach.style.left = (rect.left - 14 - width) + 'px';
-            coach.style.top = (middle - height / 2) + 'px';
+            coach.style.top = (rect.top + rect.height / 2 - height / 2) + 'px';
         } else {
-            coach.style.left = Math.max(8, rect.left + rect.width / 2 - 24) + 'px';
+            coach.classList.add('is-below');
+            coach.style.left = clampLeft(rect.left + rect.width / 2 - 24) + 'px';
             coach.style.top = (rect.bottom + 12) + 'px';
         }
     };
@@ -200,6 +257,7 @@ leantime.helpGuide = (function () {
             if (coach) {
                 coach.hidden = true;
             }
+            removeSpotlight();
             return;
         }
         coachTarget.classList.add('lt-help-coach-target');
@@ -215,6 +273,7 @@ leantime.helpGuide = (function () {
         }
         coach.remove();
         coach = null;
+        removeSpotlight();
         if (coachTarget) {
             coachTarget.classList.remove('lt-help-coach-target');
             coachTarget = null;
@@ -295,7 +354,7 @@ leantime.helpGuide = (function () {
             startTour();
             return;
         }
-        close();
+        close(false);
         startCoach({ selector: selector, text: button.getAttribute('data-lt-guide-point') || '', close: data().closeLabel || 'Close' });
     };
 
@@ -306,6 +365,7 @@ leantime.helpGuide = (function () {
         }
         el.setAttribute('data-lt-guide-ready', '1');
         markTabs();
+        fitNarrow();
 
         var info = data();
 
@@ -342,6 +402,33 @@ leantime.helpGuide = (function () {
         event.preventDefault();
         open();
     });
+
+    // Like any popover: a click on the page outside the card puts it back in the corner.
+    document.addEventListener('pointerdown', function (event) {
+        var el = root();
+        if (!el || !isOpen() || el.contains(event.target)) {
+            return;
+        }
+        if (event.target.closest('.lt-help-coach, .shepherd-element, .nyroModalCont, .nyroModalBg, .modal, .tippy-box')) {
+            return;
+        }
+        close(false);
+    });
+
+    /**
+     * Narrow screens (up to 1366px): How it fits stays behind its link so the card stays small.
+     */
+    var fitNarrow = function () {
+        var fits = document.getElementById('lt-help-guide-fits');
+        var link = document.querySelector('#lt-help-guide [data-lt-guide-fits]');
+        if (!fits || !link || !window.matchMedia('(max-width: 1366px)').matches) {
+            return;
+        }
+        if (link.hasAttribute('hidden')) {
+            fits.setAttribute('hidden', '');
+            link.removeAttribute('hidden');
+        }
+    };
 
     jQuery(document).on('click', '[data-lt-guide-close]', function (event) {
         event.preventDefault();
