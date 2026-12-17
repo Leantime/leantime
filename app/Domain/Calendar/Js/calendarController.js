@@ -130,6 +130,16 @@ leantime.calendarController = (function () {
         return {domNodes: [frame]};
     };
 
+    // The event's hover text: its title, after its project when it has one. Narrow columns cut the
+    // title and the project on the time line, so hovering shows them in full.
+    var setEventHoverTitle = function (info) {
+        if (!info || !info.el || !info.event || !info.event.title) {
+            return;
+        }
+        var projectName = info.event.extendedProps.projectName;
+        info.el.setAttribute('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
+    };
+
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
     // which left ~0px for the title in this widget's narrow columns. Builds DOM nodes with textContent
     // only, never HTML, so a title can't be parsed as markup. Reuses FullCalendar's own
@@ -531,10 +541,7 @@ leantime.calendarController = (function () {
 
                 // Month view line-clamps long titles visually; title attribute lets sighted
                 // mouse users read the full text on hover (harmless in other views too).
-                if (info.event.title) {
-                    var projectName = info.event.extendedProps.projectName;
-                    jQuery(info.el).attr('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
-                }
+                setEventHoverTitle(info);
 
                 if (info.event.extendedProps.location != null
                     && info.event.extendedProps.location != ""
@@ -795,6 +802,7 @@ leantime.calendarController = (function () {
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,
         initWidgetCalendar:initWidgetCalendar,
-        eventContentWithProject:eventContentWithProject
+        eventContentWithProject:eventContentWithProject,
+        setEventHoverTitle:setEventHoverTitle
     };
 })();
