@@ -29,15 +29,15 @@ class LinkEmail
 
     private const TITLE = '#004766';
 
-    private const TEXT = '#1f2a30';
+    private const TEXT = '#212121';
 
     private const SOFT = '#4a5a63';
 
-    private const NOTE = '#6b7680';
+    private const NOTE = '#4c4c4c';
 
     private const BLUE = '#006c9e';
 
-    private const PLATE = '#e8f3f7';
+    private const PLATE = '#f2f8fb';
 
     private const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
@@ -62,7 +62,7 @@ class LinkEmail
     public static function build(string $label, string $greeting, string|array $intro, string $button, string $link, string $copyLink, array $closing = [], string $preview = '', array $signOff = [], ?string $place = null, string|array $after = [], string $footer = ''): array
     {
         $font = 'font-family: '.self::FONT.';';
-        $body = 'margin: 0 0 16px; font-size: 17px; line-height: 1.6; color: '.self::TEXT.';';
+        $body = 'margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: '.self::TEXT.';';
         $intro = self::paragraphs($intro);
         $after = self::paragraphs($after);
         $signOff = array_values($signOff);
@@ -70,7 +70,7 @@ class LinkEmail
         $address = self::address($link);
 
         $card = '<img src="'.Mailer::LOGO_SRC.'" alt="" style="display: block; height: 32px; width: auto; max-width: 200px; margin: 0 0 32px; border: 0;">'
-            .'<h1 style="margin: 0 0 20px; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.3px; color: '.self::TITLE.';">'.self::escape($label).'</h1>'
+            .'<h1 style="margin: 0 0 20px; font-size: 26px; line-height: 1.3; font-weight: 600; color: '.self::TITLE.';">'.self::escape($label).'</h1>'
             .'<p style="'.$body.'">'.self::escape(trim($greeting)).'</p>';
         foreach ($intro as $paragraph) {
             $card .= '<p style="'.$body.'">'.self::escape($paragraph).'</p>';
@@ -90,15 +90,15 @@ class LinkEmail
 
         $card .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin: 0 0 28px;"><tr>'
             .'<td bgcolor="'.self::BLUE.'" style="background-color: '.self::BLUE.'; border-radius: 10px;">'
-            .'<a ses:no-track href="'.self::escape($link).'" style="display: inline-block; padding: 15px 28px; border-radius: 10px; font-size: 17px; line-height: 1.2; font-weight: 600; color: #ffffff; text-decoration: none;">'.self::escape($button).'</a>'
+            .'<a ses:no-track href="'.self::escape($link).'" style="display: inline-block; padding: 14px 26px; border-radius: 10px; font-size: 16px; line-height: 1.2; font-weight: 600; color: #ffffff; text-decoration: none;">'.self::escape($button).'</a>'
             .'</td></tr></table>';
         foreach ($after as $i => $paragraph) {
             // The card's own padding ends it, so the last line before it needs no gap.
             $gap = ($i === count($after) - 1 && $signOff === []) ? '0' : '0 0 28px';
-            $card .= '<p style="margin: '.$gap.'; font-size: 17px; line-height: 1.6; color: '.self::TEXT.';">'.self::escape($paragraph).'</p>';
+            $card .= '<p style="margin: '.$gap.'; font-size: 16px; line-height: 1.6; color: '.self::TEXT.';">'.self::escape($paragraph).'</p>';
         }
         if ($signOff !== []) {
-            $card .= '<p style="margin: 0; font-size: 17px; line-height: 1.4; color: '.self::TEXT.';">'.self::escape($signOff[0]).'</p>';
+            $card .= '<p style="margin: 0; font-size: 16px; line-height: 1.4; color: '.self::TEXT.';">'.self::escape($signOff[0]).'</p>';
             foreach (array_slice($signOff, 1) as $line) {
                 $card .= '<p style="margin: 0; font-size: 14px; line-height: 1.5; color: '.self::NOTE.';">'.self::escape($line).'</p>';
             }
