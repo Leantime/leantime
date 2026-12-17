@@ -58,8 +58,8 @@ class LinkEmail
      * @param  string|array<int, string>  $after  Paragraphs after the button, plain text.
      * @param  string  $footer  The last small-print line: why the email came.
      * @param  string  $logo  Optional logo URL for the brand's own emails (the Cloud sign-up
-     *                       email), shown 140px wide like the onboarding emails. Empty uses the
-     *                       workspace logo (Mailer::LOGO_SRC).
+     *                        email), shown 140px wide like the onboarding emails. Empty uses the
+     *                        workspace logo (Mailer::LOGO_SRC).
      * @return array{headline: string, html: string, text: string}
      */
     public static function build(string $label, string $greeting, string|array $intro, string $button, string $link, string $copyLink, array $closing = [], string $preview = '', array $signOff = [], ?string $place = null, string|array $after = [], string $footer = '', string $logo = ''): array
