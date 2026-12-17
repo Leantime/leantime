@@ -2,11 +2,11 @@
 @php($inverse = $inverse ?? false)
 @php($ringGradient = 'lt-guide-ring-'.uniqid())
 <svg class="lt-help-guide__ring{{ $inverse ? ' is-inverse' : '' }}" width="{{ $size }}" height="{{ $size }}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-    {{-- The logo's gradient, from the theme's two accent colours. --}}
+    {{-- Leantime's accent gradient, following the colour scheme. --}}
     <defs>
         <linearGradient id="{{ $ringGradient }}" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" style="stop-color: var(--accent1, #0e76bc)" />
-            <stop offset="1" style="stop-color: var(--accent2, #80b1a8)" />
+            <stop offset="0" style="stop-color: var(--accent1)" />
+            <stop offset="1" style="stop-color: var(--accent2)" />
         </linearGradient>
     </defs>
     <g transform="rotate(-90 20 20)" fill="none" stroke-width="5" stroke-linecap="round">

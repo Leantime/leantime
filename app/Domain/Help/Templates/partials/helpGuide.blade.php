@@ -99,7 +99,7 @@
                         @else
                             <a href="{{ BASE_URL }}/dashboard/home?helpTour=my-work">{{ __('links.show_me_around') }}</a>
                         @endif
-                        <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }}</a>
+                        <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }} <i class="fa fa-arrow-up-right-from-square lt-help-guide__ext" aria-hidden="true"></i></a>
                         @foreach ($pluginRows as $row)
                             <a href="{{ $row['href'] !== '' ? $row['href'] : 'javascript:void(0);' }}"
                                @if ($row['target'] !== '') target="{{ $row['target'] }}" @if ($row['target'] === '_blank') rel="noopener" @endif @endif
@@ -240,7 +240,7 @@
                             <a href="#/help/showOnboardingDialog?route={{ $guide['route'] }}" data-lt-guide-close-on-click>{{ __('help.guide.more_about_page') }}</a>
                         @endif
                         @if ($page === null || $tour === null)
-                            <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }}</a>
+                            <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }} <i class="fa fa-arrow-up-right-from-square lt-help-guide__ext" aria-hidden="true"></i></a>
                         @endif
                     </div>
                 </div>

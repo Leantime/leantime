@@ -3,15 +3,15 @@
 
 .lt-help-guide {
     --lt-guide-brand: var(--main-action-bg, #006c9e);
-    --lt-guide-on-brand: var(--main-action-color, #fff);
+    --lt-guide-on-brand: var(--accent1-color, var(--main-action-color, #fff));
     --lt-guide-bg: var(--secondary-background, #fff);
     --lt-guide-ink: var(--primary-font-color, #1f2a30);
     --lt-guide-soft: color-mix(in srgb, var(--lt-guide-ink) 62%, transparent);
     --lt-guide-faint: color-mix(in srgb, var(--lt-guide-ink) 8%, transparent);
     --lt-guide-tint: color-mix(in srgb, var(--lt-guide-brand) 10%, transparent);
     --lt-guide-gap: 16px;
-    /* The logo's gradient, from the theme's two accent colours, so company colours carry through. */
-    --lt-guide-gradient: linear-gradient(135deg, var(--accent1, #0e76bc), var(--accent2, #80b1a8));
+    /* Leantime's accent gradient (as on the sign-in page): follows the colour scheme and company colours. */
+    --lt-guide-gradient: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
     position: fixed;
     right: var(--lt-help-guide-right, 20px);
     bottom: var(--lt-help-guide-bottom, 20px);
@@ -287,13 +287,20 @@
 }
 
 .lt-help-guide .lt-help-guide__links a {
-    color: var(--lt-guide-soft);
-    text-decoration: none;
+    color: var(--lt-guide-brand);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--lt-guide-brand) 35%, transparent);
+    text-underline-offset: 3px;
 }
 
 .lt-help-guide .lt-help-guide__links a:hover {
-    color: var(--lt-guide-brand);
-    text-decoration: underline;
+    text-decoration-color: currentColor;
+}
+
+.lt-help-guide__ext {
+    margin-left: 2px;
+    font-size: 10px;
 }
 
 .lt-help-guide__links:empty {
@@ -539,7 +546,7 @@
     background: var(--lt-guide-tint);
     padding: 13px 14px;
     margin-bottom: 4px;
-    background: linear-gradient(180deg, var(--accent1, #0e76bc), var(--accent2, #80b1a8)) left / 3px 100% no-repeat, var(--lt-guide-tint);
+    background: linear-gradient(180deg, var(--accent1), var(--accent2)) left / 3px 100% no-repeat, var(--lt-guide-tint);
 }
 
 .lt-help-guide__item.is-main .lt-help-guide__item-title {

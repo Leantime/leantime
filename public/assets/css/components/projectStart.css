@@ -7,8 +7,8 @@
     --lt-start-soft: color-mix(in srgb, var(--lt-start-ink) 60%, transparent);
     --lt-start-faint: color-mix(in srgb, var(--lt-start-ink) 7%, transparent);
     --lt-start-tint: color-mix(in srgb, var(--lt-start-brand) 10%, transparent);
-    /* The logo's gradient, from the theme's two accent colours. */
-    --lt-start-gradient: linear-gradient(135deg, var(--accent1, #0e76bc), var(--accent2, #80b1a8));
+    /* Leantime's accent gradient (as on the sign-in page): follows the colour scheme and company colours. */
+    --lt-start-gradient: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
     margin: 4px 0 18px;
 }
 
