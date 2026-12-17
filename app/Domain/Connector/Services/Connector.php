@@ -3056,7 +3056,8 @@ class Connector
     private function projectFlags(array $fields, array &$values, string $idColumn): array
     {
         $column = $this->columnFor($fields, 'projectName');
-        $allProjects = $column !== '' ? $this->projectService->getAllProjects() : [];
+        // A strategy or program name gets the unknown-project flag: they don't hold to-dos (#4015).
+        $allProjects = $column !== '' ? $this->projectService->todoProjects($this->projectService->getAllProjects()) : [];
         $flags = [];
         $needsProject = false;
 

@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
@@ -108,12 +109,19 @@ class ArticleDialog extends Controller
             $article->description = $params['description'];
             $article->milestoneId = $params['milestoneId'] ?? $article->milestoneId;
 
+            $milestoneError = null;
             if (isset($params['newMilestone']) && $params['newMilestone'] != '') {
                 $params['headline'] = $params['newMilestone'];
                 $params['tags'] = '#ccc';
                 $params['editFrom'] = dtHelper()->userNow()->formatDateForUser();
                 $params['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
-                $milestoneId = $this->ticketService->quickAddMilestone($params);
+                // Refused in a strategy or program (#4015): the doc still saves, and the error is shown.
+                try {
+                    $milestoneId = $this->ticketService->quickAddMilestone($params);
+                } catch (ValidationException $e) {
+                    $milestoneId = false;
+                    $milestoneError = $e->getMessage();
+                }
                 if ($milestoneId !== false) {
                     $article->milestoneId = $milestoneId;
                 }
@@ -127,6 +135,10 @@ class ArticleDialog extends Controller
 
             if ($results) {
                 $this->tpl->setNotification('notification.article_updated_successfully', 'success', 'article_updated');
+            }
+
+            if ($milestoneError !== null) {
+                $this->tpl->setNotification($milestoneError, 'error');
             }
         } else {
             // New

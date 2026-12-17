@@ -5,6 +5,7 @@ namespace Leantime\Domain\Ideas\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Services\Ideas as IdeaService;
 
@@ -113,11 +114,18 @@ class IdeaDialog extends Controller
                         'existingMilestone' => $params['existingMilestone'] ?? '',
                     ];
 
-                    $this->ideaService->updateIdeaItem(
-                        $input,
-                        (int) session('currentProject'),
-                        (int) session('userdata.id')
-                    );
+                    // A new milestone is refused in a strategy or program (#4015); nothing is saved then.
+                    try {
+                        $this->ideaService->updateIdeaItem(
+                            $input,
+                            (int) session('currentProject'),
+                            (int) session('userdata.id')
+                        );
+                    } catch (ValidationException $e) {
+                        $this->tpl->setNotification($e->getMessage(), 'error');
+
+                        return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.(int) $params['itemId']);
+                    }
 
                     $comments = $this->ideaService->getIdeaComments('leancanvasitem', (int) $params['itemId']);
                     $this->tpl->assign(

@@ -56,8 +56,13 @@ class EditMilestone extends Controller
             $comments = [];
         }
 
-        $allAssignedprojects = $this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open');
+        // Only projects hold milestones (#4015); the milestone's own project stays so saving doesn't move it.
+        $allAssignedprojects = $this->projectService->todoProjects(
+            $this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'),
+            isset($milestone->projectId) ? (int) $milestone->projectId : null,
+        );
         $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
+        $this->tpl->assign('projectHoldsTodos', empty($milestone->projectId) || $this->projectService->canHoldTodos((int) $milestone->projectId));
 
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
         $this->tpl->assign('comments', $comments);

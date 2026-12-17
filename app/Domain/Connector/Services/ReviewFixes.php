@@ -421,7 +421,8 @@ class ReviewFixes
                 asort($options, SORT_NATURAL | SORT_FLAG_CASE);
                 break;
             case 'project':
-                foreach ((array) $this->projectService->getAllProjects() as $project) {
+                // Strategies and programs don't hold to-dos or milestones (#4015).
+                foreach ($this->projectService->todoProjects($this->projectService->getAllProjects()) as $project) {
                     $options[(string) $project['name']] = (string) $project['name'];
                 }
                 uksort($options, 'strnatcasecmp');
