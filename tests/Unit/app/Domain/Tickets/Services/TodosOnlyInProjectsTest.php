@@ -191,6 +191,25 @@ class TodosOnlyInProjectsTest extends TestCase
         $this->assertTrue($projectService->canHoldTodos(404));
     }
 
+    public function test_a_saved_my_todos_filter_for_a_strategy_falls_back_to_all_projects(): void
+    {
+        // The widget no longer lists strategies or programs; a filter saved for one would keep
+        // hiding the person's other to-dos with no tab to switch it off.
+        $filter = new \ReflectionMethod(TicketsService::class, 'toDoWidgetProjectFilter');
+        $service = $this->buildService();
+        $listed = [self::PROJECTS[7], self::PROJECTS[10]];
+
+        session(['userHomeProjectFilter' => '8']);
+        $this->assertSame('', $filter->invoke($service, [], $listed));
+        $this->assertSame('', session('userHomeProjectFilter'));
+
+        session(['userHomeProjectFilter' => '7']);
+        $this->assertSame('7', $filter->invoke($service, [], $listed));
+        $this->assertSame('10', $filter->invoke($service, ['projectFilter' => '10'], $listed));
+        $this->assertSame('10', session('userHomeProjectFilter'));
+        $this->assertSame('', $filter->invoke($service, ['projectFilter' => 'all'], $listed));
+    }
+
     /**
      * Runs $write and checks it was refused with the to-do project message on projectId.
      */

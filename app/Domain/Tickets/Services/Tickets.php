@@ -6957,15 +6957,8 @@ class Tickets extends BaseService
     public function getToDoWidgetAssignments($params)
     {
 
-        $projectFilter = '';
-        if (session()->exists('userHomeProjectFilter')) {
-            $projectFilter = session('userHomeProjectFilter');
-        }
-
-        if (isset($params['projectFilter'])) {
-            $projectFilter = $params['projectFilter'] !== 'all' ? $params['projectFilter'] : '';
-            session(['userHomeProjectFilter' => $projectFilter]);
-        }
+        $todoProjects = $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'));
+        $projectFilter = $this->toDoWidgetProjectFilter($params, $todoProjects);
 
         $groupBy = '';
         if (session()->exists('userHomeGroupBy')) {
@@ -7021,10 +7014,40 @@ class Tickets extends BaseService
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
             'milestones' => $milestoneArray,
-            'allAssignedprojects' => $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open')),
+            'allAssignedprojects' => $todoProjects,
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
         ];
+    }
+
+    /**
+     * The My ToDos project filter: from the request, else the one saved in the session.
+     *
+     * A saved filter for a project the widget no longer lists (a strategy or program, #4015, or a
+     * project the person left) falls back to all projects. Otherwise it would keep hiding their
+     * other to-dos with no filter tab to switch it off.
+     *
+     * @param  array  $params  Widget request parameters; projectFilter is a project id or 'all'.
+     * @param  array  $projects  The projects the widget lists.
+     * @return string The project id to filter by, or '' for all projects.
+     */
+    private function toDoWidgetProjectFilter(array $params, array $projects): string
+    {
+        $projectFilter = (string) session('userHomeProjectFilter', '');
+
+        if (isset($params['projectFilter'])) {
+            $projectFilter = $params['projectFilter'] !== 'all' ? (string) $params['projectFilter'] : '';
+        }
+
+        if ($projectFilter !== '' && ! in_array($projectFilter, array_map('strval', array_column($projects, 'id')), true)) {
+            $projectFilter = '';
+        }
+
+        if (isset($params['projectFilter']) || session('userHomeProjectFilter', '') !== $projectFilter) {
+            session(['userHomeProjectFilter' => $projectFilter]);
+        }
+
+        return $projectFilter;
     }
 
     /**
@@ -7035,15 +7058,8 @@ class Tickets extends BaseService
      */
     public function getToDoWidgetHierarchicalAssignments($params)
     {
-        $projectFilter = '';
-        if (session()->exists('userHomeProjectFilter')) {
-            $projectFilter = session('userHomeProjectFilter');
-        }
-
-        if (isset($params['projectFilter'])) {
-            $projectFilter = $params['projectFilter'] !== 'all' ? $params['projectFilter'] : '';
-            session(['userHomeProjectFilter' => $projectFilter]);
-        }
+        $todoProjects = $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'));
+        $projectFilter = $this->toDoWidgetProjectFilter($params, $todoProjects);
 
         $groupBy = '';
         if (session()->exists('userHomeGroupBy')) {
@@ -7208,10 +7224,7 @@ class Tickets extends BaseService
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
             'milestones' => $milestoneArray,
-            'allAssignedprojects' => $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(
-                session('userdata.id'),
-                'open'
-            )),
+            'allAssignedprojects' => $todoProjects,
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
         ];

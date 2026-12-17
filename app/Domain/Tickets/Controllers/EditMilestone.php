@@ -59,7 +59,9 @@ class EditMilestone extends Controller
 
         // Only projects hold milestones (#4015); the milestone's own project stays so saving doesn't move it.
         $allAssignedprojects = $this->projectService->todoProjects(
-            $this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'),
+            // Everything the user can open, like the to-do form: a shared project the user isn't
+            // assigned to must stay listed, or saving would move the milestone out of it.
+            $this->projectService->getProjectsUserHasAccessTo(session('userdata.id')),
             isset($milestone->projectId) ? (int) $milestone->projectId : null,
         );
         $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
