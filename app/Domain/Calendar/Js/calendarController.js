@@ -57,6 +57,79 @@ leantime.calendarController = (function () {
         };
     };
 
+    // A to-do's project, as its own small line above the title (event.extendedProps.projectName,
+    // from Calendar::getCalendar()). Text only, never HTML. Null for events without a project.
+    var projectLine = function (info) {
+        var name = info && info.event && info.event.extendedProps ? info.event.extendedProps.projectName : '';
+        if (!name) {
+            return null;
+        }
+
+        var project = document.createElement('div');
+        project.className = 'lt-calendar-event-project';
+        project.textContent = name;
+
+        return project;
+    };
+
+    // FullCalendar's own event markup (time, then title), with the project line on top of the title,
+    // for every view of the widget and the Calendar page. Events without a project keep
+    // FullCalendar's default rendering (returning true). Reuses FullCalendar's classes, so the
+    // existing colours and theme CSS still apply.
+    var eventContentWithProject = function (info) {
+        var project = projectLine(info);
+        if (!project) {
+            return true;
+        }
+
+        var title = document.createElement('div');
+        title.className = 'fc-event-title';
+        title.appendChild(project);
+        title.appendChild(document.createTextNode(info.event.title || ''));
+
+        var time = null;
+        if (info.timeText) {
+            time = document.createElement('div');
+            time.className = 'fc-event-time';
+            time.textContent = info.timeText;
+        }
+
+        var viewType = (info.view && info.view.type) || '';
+
+        // List views: the title cell only.
+        if (viewType.indexOf('list') === 0) {
+            return {domNodes: [title]};
+        }
+
+        // Month grids show a timed event as a dot, its time and its title in a row.
+        var isDotEvent = !info.event.allDay && (viewType.indexOf('dayGrid') === 0 || viewType.indexOf('multiMonth') === 0);
+        if (isDotEvent) {
+            var dot = document.createElement('div');
+            dot.className = 'fc-daygrid-event-dot';
+
+            return {domNodes: time ? [dot, time, title] : [dot, title]};
+        }
+
+        var frame = document.createElement('div');
+        frame.className = 'fc-event-main-frame';
+        if (time) {
+            // A timed event in the day/week grid: the project joins the time line
+            // ("10:00 AM - 11:00 AM · Food Pantry"), so a one-hour slot still has room for the title.
+            title.removeChild(project);
+            project.className = 'lt-calendar-event-project lt-calendar-event-project--inline';
+            time.appendChild(document.createTextNode(' · '));
+            time.appendChild(project);
+            frame.appendChild(time);
+        }
+        var titleContainer = document.createElement('div');
+        titleContainer.className = 'fc-event-title-container';
+        title.classList.add('fc-sticky');
+        titleContainer.appendChild(title);
+        frame.appendChild(titleContainer);
+
+        return {domNodes: [frame]};
+    };
+
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
     // which left ~0px for the title in this widget's narrow columns. Builds DOM nodes with textContent
     // only, never HTML, so a title can't be parsed as markup. Reuses FullCalendar's own
@@ -79,6 +152,11 @@ leantime.calendarController = (function () {
             time.className = 'fc-event-time';
             time.textContent = info.timeText;
             wrapper.appendChild(time);
+        }
+
+        var project = projectLine(info);
+        if (project) {
+            wrapper.appendChild(project);
         }
 
         var title = document.createElement('span');
@@ -339,6 +417,7 @@ leantime.calendarController = (function () {
             },
             droppable: true,
             eventSources: eventSources,
+            eventContent: eventContentWithProject,
 
             editable: true,
             headerToolbar: false,
@@ -453,7 +532,8 @@ leantime.calendarController = (function () {
                 // Month view line-clamps long titles visually; title attribute lets sighted
                 // mouse users read the full text on hover (harmless in other views too).
                 if (info.event.title) {
-                    jQuery(info.el).attr('title', info.event.title);
+                    var projectName = info.event.extendedProps.projectName;
+                    jQuery(info.el).attr('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
                 }
 
                 if (info.event.extendedProps.location != null
@@ -714,6 +794,7 @@ leantime.calendarController = (function () {
         initCalendar:initCalendar,
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,
-        initWidgetCalendar:initWidgetCalendar
+        initWidgetCalendar:initWidgetCalendar,
+        eventContentWithProject:eventContentWithProject
     };
 })();
