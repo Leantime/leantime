@@ -12,6 +12,30 @@ use Symfony\Component\HttpFoundation\Response;
 
 class UserInvite extends Controller
 {
+    /**
+     * The sign-up has three screens: account (1), "Make it yours" (3) and finish (5).
+     * The numbers are kept from the old five-step flow so links and half-finished
+     * sign-ups from before still land on a real screen.
+     */
+    public const STEP_PERSONALIZE = 3;
+
+    public const STEP_FINISH = 5;
+
+    public const MOBILE_APP_GUIDE = 'https://docs.leantime.io/using-leantime/mobile-app/';
+
+    /**
+     * Maps a requested step to the screen that shows it now: the old theme step (2)
+     * goes to "Make it yours" and the old routine step (4) to the finish.
+     */
+    public static function currentStep(int $step): int
+    {
+        return match (true) {
+            $step <= 1 => 1,
+            $step <= self::STEP_PERSONALIZE => self::STEP_PERSONALIZE,
+            default => self::STEP_FINISH,
+        };
+    }
+
     private AuthService $authService;
 
     private OnboardingService $onboardingService;
@@ -66,7 +90,12 @@ class UserInvite extends Controller
             $this->tpl->assign('inviteId', $inviteId);
 
             if (isset($_GET['step']) && is_numeric($_GET['step'])) {
-                return $this->tpl->display('auth.userInvite'.$_GET['step'], 'entry');
+                $step = self::currentStep((int) $_GET['step']);
+                if ($step !== (int) $_GET['step']) {
+                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$inviteId.'?step='.$step);
+                }
+
+                return $this->tpl->display($step === 1 ? 'auth.userInvite' : 'auth.userInvite'.$step, 'entry');
             }
 
             return $this->tpl->display('auth.userInvite', 'entry');
@@ -113,7 +142,7 @@ class UserInvite extends Controller
             }
 
             if ($result === 'saved') {
-                return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step=2');
+                return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_PERSONALIZE);
             } else {
                 $this->tpl->setNotification(
                     $this->language->__('notifications.problem_updating_user'),
@@ -122,6 +151,7 @@ class UserInvite extends Controller
             }
         }
 
+        // Kept for a step-2 form that was open before the sign-up got shorter.
         if (isset($_POST['step']) && $_POST['step'] == 2) {
 
             $this->onboardingService->saveThemeChoice($userInvite, $_POST['theme'], $_POST['themeFont']);
@@ -133,13 +163,23 @@ class UserInvite extends Controller
 
             $this->onboardingService->saveColorChoice(
                 $userInvite,
-                $_POST['colormode'],
+                $_POST['colormode'] ?? 'light',
                 $_POST['colorscheme'] ?? 'themeDefault'
             );
 
-            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step=4');
+            // The "Make it yours" step also holds the font; the theme stays as it is.
+            if (isset($_POST['themeFont']) && is_string($_POST['themeFont'])) {
+                $this->onboardingService->saveThemeChoice(
+                    $userInvite,
+                    $this->themeCore->getActive(),
+                    $_POST['themeFont']
+                );
+            }
+
+            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_FINISH);
         }
 
+        // Kept for a step-4 form that was open before the sign-up got shorter.
         if (isset($_POST['step']) && $_POST['step'] == 4) {
 
             $this->onboardingService->saveSchedule(
@@ -172,6 +212,11 @@ class UserInvite extends Controller
             );
 
             $loggedIn = $this->onboardingService->completeOnboarding($userInvite);
+
+            // "Get the phone app" finishes the sign-up too, then opens the guide to the app.
+            if ($loggedIn && ($_POST['next'] ?? '') === 'app') {
+                return FrontcontrollerCore::redirect(self::MOBILE_APP_GUIDE);
+            }
 
             if ($loggedIn) {
                 return FrontcontrollerCore::redirect(BASE_URL.'/dashboard/home');

@@ -4,7 +4,7 @@
 
 <x-auth::onboardingProgress current="account" />
 
-<h2>{{ __('titles.account_details') }}</h2>
+<h2>{{ __('headlines.onboarding_set_up_account') }}</h2>
 
 <?php $tpl->dispatchTplEvent('afterPageHeaderClose'); ?>
 <div class="regcontent">
