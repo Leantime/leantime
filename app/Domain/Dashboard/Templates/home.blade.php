@@ -24,8 +24,6 @@ jQuery(document).ready(function() {
 
     leantime.widgetController.initGrid();
 
-    @php(session(["usersettings.modals.homeDashboardTour" => 1]))
-
 });
 </script>
 

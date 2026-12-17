@@ -8,52 +8,18 @@ leantime.helperController = (function () {
         }
     };
 
-    var startMyWorkDashboardTour = function () {
-        leantime.modals.setCustomModalCallback(function(){});
-        leantime.modals.closeModal();
-
-        // Use the tour factory instead
-        return leantime.tourFactory.startTour('myWorkDashboard');
-    };
-
     var closeModal = function() {
         leantime.modals.setCustomModalCallback(function(){});
         leantime.modals.closeModal();
 
     }
 
-    var startProjectDashboardTour = function () {
-        leantime.modals.setCustomModalCallback(function(){});
-        leantime.modals.closeModal();
-
-        leantime.helperRepository.updateUserModalSettings("projectDashboard");
-        return leantime.tourFactory.startTour('projectDashboard');
-    };
-
-    var startKanbanTour = function () {
-        if(jQuery.nmTop()) {
-            jQuery.nmTop().close();
-        }
-
-        leantime.helperRepository.updateUserModalSettings("kanbanBoard");
-        return leantime.tourFactory.startTour('kanbanBoard');
-    };
-
-    var startMilestoneTour = function () {
-        if(jQuery.nmTop()) {
-            jQuery.nmTop().close();
-        }
-
-        leantime.helperRepository.updateUserModalSettings("milestoneView");
-        return leantime.tourFactory.startTour('milestoneView');
-    };
-
-    var startGoalTour = function () {
-        leantime.modals.setCustomModalCallback(function(){});
-        leantime.modals.closeModal();
-
-        leantime.helperRepository.updateUserModalSettings("goals");
-        return leantime.tourFactory.startTour('goalsView');
+    /**
+     * The tour of the current page, from the help guide. Kept for older callers; the guide's
+     * "Show me around" button starts it too. Never starts on its own.
+     */
+    var startMenuTour = function () {
+        return leantime.helpGuide ? leantime.helpGuide.startTour() : null;
     };
 
     var firstLoginModal = function () {
@@ -127,11 +93,7 @@ leantime.helperController = (function () {
         hideAndKeepHidden: hideAndKeepHidden,
         setDontShowAgain: setDontShowAgain,
         closeModal:closeModal,
-        startMyWorkDashboardTour: startMyWorkDashboardTour,
-        startProjectDashboardTour:startProjectDashboardTour,
-        startKanbanTour: startKanbanTour,
-        startMilestoneTour: startMilestoneTour,
-        startGoalTour:startGoalTour,
+        startMenuTour: startMenuTour,
         firstLoginModal:firstLoginModal
     };
 })();

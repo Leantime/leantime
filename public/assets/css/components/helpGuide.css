@@ -1,0 +1,600 @@
+/* Help guide: the corner button and its card (Help/Templates/partials/helpGuide.blade.php).
+   One clear primary per view (brand fill); everything else is quieter. */
+
+.lt-help-guide {
+    --lt-guide-brand: var(--main-action-bg, #006c9e);
+    --lt-guide-on-brand: var(--main-action-color, #fff);
+    --lt-guide-bg: var(--secondary-background, #fff);
+    --lt-guide-ink: var(--primary-font-color, #1f2a30);
+    --lt-guide-soft: color-mix(in srgb, var(--lt-guide-ink) 62%, transparent);
+    --lt-guide-faint: color-mix(in srgb, var(--lt-guide-ink) 8%, transparent);
+    --lt-guide-tint: color-mix(in srgb, var(--lt-guide-brand) 10%, transparent);
+    --lt-guide-gap: 16px;
+    position: fixed;
+    right: var(--lt-help-guide-right, 20px);
+    bottom: var(--lt-help-guide-bottom, 20px);
+    /* Under modals (nyroModal 100) and tours (Shepherd 9997+), over page content. */
+    z-index: 90;
+    font-family: var(--primary-font-family);
+    color: var(--lt-guide-ink);
+}
+
+/* Closed: a pill. */
+.lt-help-guide__launch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 16px 6px 6px;
+    background: var(--lt-guide-bg);
+    color: var(--lt-guide-ink);
+    box-shadow: 0 4px 16px rgba(0, 30, 50, 0.22);
+    cursor: pointer;
+    text-align: left;
+    line-height: 1.2;
+}
+
+.lt-help-guide__launch:focus-visible,
+.lt-help-guide button:focus-visible,
+.lt-help-guide a:focus-visible {
+    outline: 2px solid var(--focus-ring-color, var(--lt-guide-brand));
+    outline-offset: 2px;
+}
+
+.lt-help-guide__launch-text strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.lt-help-guide__launch-text small {
+    display: block;
+    font-size: 12px;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__q {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--lt-guide-brand);
+    color: var(--lt-guide-on-brand);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.lt-help-guide__dot {
+    position: absolute;
+    top: 2px;
+    left: 30px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--lt-guide-brand);
+    border: 2px solid var(--lt-guide-bg);
+}
+
+.lt-help-guide.is-open .lt-help-guide__launch {
+    display: none;
+}
+
+/* Open: the card. */
+.lt-help-guide__card {
+    display: none;
+    width: min(352px, calc(100vw - 24px));
+    max-height: min(640px, calc(100vh - 90px));
+    overflow-y: auto;
+    background: var(--lt-guide-bg);
+    color: var(--lt-guide-ink);
+    border-radius: 18px;
+    padding: 12px 18px 20px;
+    box-shadow: 0 12px 36px rgba(0, 30, 50, 0.3);
+}
+
+.lt-help-guide.is-open .lt-help-guide__card {
+    display: block;
+}
+
+.lt-help-guide:not(.is-animating) .lt-help-guide__card {
+    animation: lt-help-guide-in 160ms ease-out;
+}
+
+@keyframes lt-help-guide-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-help-guide .lt-help-guide__card,
+    .lt-help-guide:not(.is-animating) .lt-help-guide__card {
+        animation: none;
+    }
+}
+
+.lt-help-guide__bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.lt-help-guide__tabs {
+    flex: 1;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__tabs button {
+    flex: 1 1 auto;
+    border: 0;
+    background: none;
+    color: var(--lt-guide-soft);
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.lt-help-guide__tabs button span {
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__tabs button.is-active {
+    background: var(--lt-guide-bg);
+    color: var(--lt-guide-ink);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.lt-help-guide__icon {
+    border: 0;
+    background: none;
+    color: var(--lt-guide-soft);
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex: none;
+}
+
+.lt-help-guide__icon:hover {
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__view {
+    display: none;
+}
+
+.lt-help-guide[data-view="hello"] [data-lt-guide-panel="hello"],
+.lt-help-guide[data-view="steps"] [data-lt-guide-panel="steps"],
+.lt-help-guide[data-view="page"] [data-lt-guide-panel="page"] {
+    display: block;
+}
+
+/* Hello has no tabs: it's the way in. */
+.lt-help-guide[data-view="hello"] .lt-help-guide__tabs {
+    display: none;
+}
+
+.lt-help-guide[data-view="hello"] .lt-help-guide__bar {
+    margin-bottom: -18px;
+}
+
+.lt-help-guide h2 {
+    margin: 0;
+    color: var(--lt-guide-ink);
+}
+
+.lt-help-guide__hi {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 8px !important;
+}
+
+.lt-help-guide__title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 4px !important;
+}
+
+.lt-help-guide__lead {
+    margin: 0 0 var(--lt-guide-gap);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__hello .lt-help-guide__lead {
+    font-size: 15px;
+    color: var(--lt-guide-ink);
+    margin-bottom: 10px;
+}
+
+.lt-help-guide__note {
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--lt-guide-faint);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+/* The one primary of a view. */
+.lt-help-guide__primary,
+.lt-help-guide__secondary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    border: 0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.lt-help-guide .lt-help-guide__primary,
+.lt-help-guide .lt-help-guide__primary:hover,
+.lt-help-guide .lt-help-guide__primary:focus,
+.lt-help-guide .lt-help-guide__primary:active {
+    background: var(--lt-guide-brand);
+    color: var(--lt-guide-on-brand);
+}
+
+.lt-help-guide .lt-help-guide__primary:hover {
+    filter: brightness(1.1);
+}
+
+.lt-help-guide .lt-help-guide__secondary,
+.lt-help-guide .lt-help-guide__secondary:hover,
+.lt-help-guide .lt-help-guide__secondary:focus,
+.lt-help-guide .lt-help-guide__secondary:active {
+    background: var(--lt-guide-faint);
+    color: var(--lt-guide-ink);
+    font-weight: 500;
+}
+
+.lt-help-guide__primary-text {
+    flex: 1;
+}
+
+.lt-help-guide__primary-meta {
+    font-size: 13px;
+    font-weight: 400;
+    opacity: 0.85;
+}
+
+.lt-help-guide__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+.lt-help-guide .lt-help-guide__links a {
+    color: var(--lt-guide-soft);
+    text-decoration: none;
+}
+
+.lt-help-guide .lt-help-guide__links a:hover {
+    color: var(--lt-guide-brand);
+    text-decoration: underline;
+}
+
+.lt-help-guide__links:empty {
+    display: none;
+}
+
+/* Ring */
+.lt-help-guide__ring {
+    flex: none;
+}
+
+.lt-help-guide__ring .is-on {
+    stroke: var(--lt-guide-brand);
+}
+
+.lt-help-guide__ring .is-off {
+    stroke: var(--lt-guide-faint);
+    stroke: color-mix(in srgb, var(--lt-guide-ink) 14%, transparent);
+}
+
+.lt-help-guide__ring.is-inverse .is-on {
+    stroke: var(--lt-guide-on-brand);
+}
+
+.lt-help-guide__ring.is-inverse .is-off {
+    stroke: color-mix(in srgb, var(--lt-guide-on-brand) 35%, transparent);
+}
+
+/* Getting started */
+.lt-help-guide__subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: -6px 0 6px;
+}
+
+.lt-help-guide__back {
+    border: 0;
+    background: none;
+    padding: 4px 0;
+    color: var(--lt-guide-soft);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.lt-help-guide__back:hover {
+    color: var(--lt-guide-brand);
+}
+
+.lt-help-guide__more {
+    position: relative;
+}
+
+.lt-help-guide__menu {
+    position: absolute;
+    right: 0;
+    top: 32px;
+    z-index: 2;
+    background: var(--lt-guide-bg);
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+    padding: 4px;
+    min-width: 150px;
+}
+
+.lt-help-guide__menu button {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: none;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--lt-guide-ink);
+    cursor: pointer;
+}
+
+.lt-help-guide__menu button:hover {
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.lt-help-guide__head h2 {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.lt-help-guide__head p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__label {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lt-help-guide .lt-help-guide__row a,
+.lt-help-guide .lt-help-guide__row a:hover,
+.lt-help-guide .lt-help-guide__row a:focus {
+    color: var(--lt-guide-ink);
+}
+
+.lt-help-guide__row a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: var(--lt-guide-ink);
+    text-decoration: none;
+}
+
+.lt-help-guide .lt-help-guide__row a:hover,
+.lt-help-guide .lt-help-guide__item a:hover {
+    text-decoration: none;
+}
+
+.lt-help-guide__row a:hover {
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__row-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.lt-help-guide__row-title {
+    display: block;
+    font-size: 14px;
+}
+
+.lt-help-guide__row-hint {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__row.is-done .lt-help-guide__row-title {
+    color: var(--lt-guide-soft);
+    text-decoration: line-through;
+}
+
+/* The next step is the strongest thing on screen. */
+.lt-help-guide__row.is-next a {
+    background: var(--lt-guide-tint);
+    padding: 14px;
+}
+
+.lt-help-guide__row.is-next .lt-help-guide__row-title {
+    font-weight: 600;
+    font-size: 15px;
+}
+
+.lt-help-guide__check,
+.lt-help-guide__go {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    flex: none;
+}
+
+.lt-help-guide__check {
+    background: var(--lt-guide-brand);
+    color: var(--lt-guide-on-brand);
+}
+
+.lt-help-guide__go {
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__row.is-next .lt-help-guide__go {
+    background: var(--lt-guide-brand);
+    color: var(--lt-guide-on-brand);
+    width: 30px;
+    height: 30px;
+}
+
+/* This page */
+.lt-help-guide__items {
+    list-style: none;
+    margin: 0 0 var(--lt-guide-gap);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lt-help-guide__item > a,
+.lt-help-guide__item > span:first-child {
+    display: block;
+}
+
+.lt-help-guide__item {
+    padding: 9px 12px;
+    border-radius: 12px;
+}
+
+.lt-help-guide__item a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.lt-help-guide__item-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.lt-help-guide__item-text {
+    display: block;
+    font-size: 13px;
+    color: var(--lt-guide-soft);
+    margin-top: 2px;
+}
+
+.lt-help-guide__item.is-main {
+    background: var(--lt-guide-tint);
+    padding: 13px 14px;
+    margin-bottom: 4px;
+    box-shadow: inset 3px 0 0 var(--lt-guide-brand);
+}
+
+.lt-help-guide__item.is-main .lt-help-guide__item-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.lt-help-guide__item.is-main a:hover .lt-help-guide__item-title {
+    color: var(--lt-guide-brand);
+}
+
+.lt-help-guide__fits {
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--lt-guide-faint);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.lt-help-guide__fits strong {
+    font-weight: 600;
+}
+
+.lt-help-guide__actions .lt-help-guide__links {
+    margin-top: 12px;
+}
+
+.lt-help-guide .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+}
+
+@media (max-width: 480px) {
+    .lt-help-guide {
+        right: 12px;
+        bottom: 12px;
+    }
+
+    .lt-help-guide__tabs button {
+        font-size: 12px;
+        padding: 6px 4px;
+    }
+}
+
+@media print {
+    .lt-help-guide {
+        display: none;
+    }
+}
+
+/* The card takes focus when it opens so keyboard users land in it; no ring around the whole card. */
+.lt-help-guide__card:focus {
+    outline: none;
+}

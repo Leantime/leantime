@@ -483,8 +483,6 @@
         leantime.ticketsController.initDueDateTimePickers();
         leantime.ticketsController.initDueDateTimePickers();
 
-
-        @php(session(["usersettings.modals.projectDashboardTour" => 1]));
     });
 
     @dispatchEvent('scripts.beforeClose')

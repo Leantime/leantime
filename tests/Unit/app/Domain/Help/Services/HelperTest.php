@@ -74,14 +74,41 @@ class HelperTest extends TestCase
         $this->assertSame(1, session('usersettings.modals.'.$expected));
     }
 
-    public function test_mark_modal_seen_for_route_resolves_template_and_records_session(): void
+    public function test_core_registers_no_page_helper_modals(): void
     {
-        session()->forget('usersettings.modals');
+        // The per-page pop-ups were replaced by the My Work banner and the opt-in menu tour.
+        $service = $this->makeService();
 
-        $template = $this->makeService()->markModalSeenForRoute('dashboard.show');
+        $this->assertFalse($service->hasHelperModalForRoute('dashboard.home'));
+        $this->assertFalse($service->hasHelperModalForRoute('tickets.showKanban'));
+        $this->assertSame('notfound', $service->getHelperModalByRoute('dashboard.show')['template']);
+    }
 
-        $this->assertSame('projectDashboard', $template);
-        $this->assertSame(1, session('usersettings.modals.projectDashboard'));
+    public function test_first_login_is_pending_until_the_user_finishes_it(): void
+    {
+        $settings = $this->make(Setting::class, [
+            'getSetting' => fn (string $key) => false,
+        ]);
+
+        $this->assertTrue((new Helper($settings))->isFirstLoginPending(5));
+    }
+
+    public function test_first_login_is_not_pending_once_finished(): void
+    {
+        $settings = $this->make(Setting::class, [
+            'getSetting' => fn (string $key) => $key === 'user.5.firstLoginCompleted' ? true : false,
+        ]);
+
+        $this->assertFalse((new Helper($settings))->isFirstLoginPending(5));
+    }
+
+    public function test_first_login_is_not_pending_on_installs_that_finished_onboarding_before(): void
+    {
+        $settings = $this->make(Setting::class, [
+            'getSetting' => fn (string $key) => $key === 'companysettings.completedOnboarding' ? 'true' : false,
+        ]);
+
+        $this->assertFalse((new Helper($settings))->isFirstLoginPending(5));
     }
 
     public function test_mark_modal_seen_for_route_unknown_route_marks_notfound(): void

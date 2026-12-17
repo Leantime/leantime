@@ -1,0 +1,528 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Leantime\Domain\Help\Services;
+
+use Illuminate\Support\Facades\Log;
+use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\UI\UiState;
+use Leantime\Domain\Plugins\Services\Plugins;
+
+/**
+ * The help guide: one button in the bottom-right corner of every page.
+ *
+ * It holds three things:
+ *  - Hello: a short welcome with the way into "Getting started". Opens by itself once, on a new
+ *    person's first visit to My Work after the first-login pop-up.
+ *  - Getting started: the three first steps and the optional extras ({@see OnboardingProgress}).
+ *  - This page: what the page is for, up to three things to do there, how it fits once you need
+ *    more, and a tour that only starts from its button.
+ *
+ * Page entries are data: one file per page in app/Domain/Help/Guide/*.php, with language keys.
+ * A small dot on the button marks a page with an entry the person has not opened the guide on yet.
+ *
+ * Plugin hooks (filters, add with EventDispatcher::add_filter_listener):
+ *
+ *  - leantime.domain.help.services.helpguide.pages
+ *    Payload: array<string, array> page entries by key. Add or replace an entry:
+ *      $pages['weekly-planner'] = [
+ *          'key' => 'weekly-planner',
+ *          'routes' => ['myweek.show'],               // FrontController routes, lower or camel case
+ *          'title' => 'myweek.guide.title',           // language key or plain text
+ *          'lead' => 'myweek.guide.lead',
+ *          'items' => [['title' => '…', 'text' => '…', 'href' => '#/…'], …],   // up to 3, first = main action
+ *          'fits' => 'myweek.guide.fits',
+ *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
+ *      ];
+ *    Params: route, userId.
+ *
+ *  - leantime.domain.help.services.helpguide.tours
+ *    Payload: array<string, array{routes: list<string>, stops: list<array>, closing?: string}> tours by key.
+ *    Add a tour for a plugin page without a page entry; the "Show me around" button of a route uses the
+ *    page entry's tour first, then the first tour that lists the route. Params: route, userId.
+ *
+ *  - leantime.domain.help.services.helpguide.sections
+ *    Payload: list of extra rows and tabs for the widget:
+ *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'href' => '…', 'target' => '_blank']
+ *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open']
+ *          (a click dispatches that CustomEvent on document, detail {key})
+ *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab']
+ *    Rows show with the quiet links on Hello. Params: route, userId.
+ *
+ * Plugin helper modals ("addHelperModal" on {@see Helper}) show as a row in This page.
+ *
+ * All state is per user (Core UiState, "usersetting.{userId}.ui.{name}") and always belongs to the
+ * signed-in user, so the JSON-RPC methods below only change the caller's own guide.
+ */
+class HelpGuide
+{
+    use DispatchesEvents;
+
+    /** Event context of the filters above. */
+    public const HOOK_CONTEXT = 'leantime.domain.help.services.helpguide';
+
+    /** UI state: "1" while the guide is open. */
+    public const STATE_OPEN = 'helpGuide.open';
+
+    /** UI state: which view the guide shows (one of VIEWS). */
+    public const STATE_VIEW = 'helpGuide.view';
+
+    /** UI state: "1" once the guide opened (by itself or by the person). It then never opens by itself. */
+    public const STATE_AUTO_OPENED = 'helpGuide.autoOpened';
+
+    /** UI state: comma-separated page keys the person opened the guide on (no dot there any more). */
+    public const STATE_SEEN = 'helpGuide.seen';
+
+    public const VIEWS = ['hello', 'page', 'steps'];
+
+    /** The page the guide opens by itself on, once. */
+    public const AUTO_OPEN_ROUTE = 'dashboard.home';
+
+    /** How many seen page keys are kept. */
+    private const MAX_SEEN = 100;
+
+    public const DOCS_URL = 'https://docs.leantime.io/';
+
+    public const APP_GUIDE_URL = 'https://docs.leantime.io/using-leantime/mobile-app/';
+
+    public const COMMUNITY_URL = 'https://discord.gg/4zMzJtAq9z';
+
+    /** Folder with the core page entries. */
+    private string $pagesPath;
+
+    public function __construct(
+        private UiState $uiState,
+        private ?OnboardingProgress $progress = null,
+        private ?Helper $helper = null,
+        ?string $pagesPath = null,
+    ) {
+        $this->pagesPath = $pagesPath ?? dirname(__DIR__).'/Guide';
+    }
+
+    /**
+     * Whether the guide opens by itself on this page load: only on My Work, only for someone who
+     * still has "Getting started" to do, never while the first-login pop-up is open, and only once.
+     */
+    public static function shouldAutoOpen(string $route, bool $autoOpened, bool $firstLoginPending, bool $hasGettingStarted): bool
+    {
+        return strtolower($route) === self::AUTO_OPEN_ROUTE
+            && ! $autoOpened
+            && ! $firstLoginPending
+            && $hasGettingStarted;
+    }
+
+    /**
+     * Whether the button shows the dot: the page has an entry, the person never opened the guide
+     * on it, and the guide is closed. One button, so one dot at most.
+     *
+     * @param  list<string>  $seen
+     */
+    public static function showDot(?string $pageKey, array $seen, bool $open): bool
+    {
+        return $pageKey !== null && ! $open && ! in_array($pageKey, $seen, true);
+    }
+
+    /**
+     * Page entries by key: the core files, then the "pages" filter.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function pages(string $route = '', int $userId = 0): array
+    {
+        $pages = [];
+        foreach (glob($this->pagesPath.'/*.php') ?: [] as $file) {
+            $entry = require $file;
+            if (is_array($entry) && isset($entry['key']) && is_string($entry['key'])) {
+                $pages[$entry['key']] = $entry;
+            }
+        }
+
+        $pages = self::dispatch_filter('pages', $pages, ['route' => $route, 'userId' => $userId], self::HOOK_CONTEXT);
+
+        return is_array($pages) ? array_filter($pages, 'is_array') : [];
+    }
+
+    /**
+     * Tours by key: each page entry's tour (under the page key), then the "tours" filter.
+     *
+     * @param  array<string, array<string, mixed>>  $pages
+     * @return array<string, array<string, mixed>>
+     */
+    public function tours(array $pages, string $route = '', int $userId = 0): array
+    {
+        $tours = [];
+        foreach ($pages as $key => $page) {
+            if (isset($page['tour']['stops']) && is_array($page['tour']['stops'])) {
+                $tours[(string) $key] = $page['tour'] + ['routes' => $page['routes'] ?? []];
+            }
+        }
+
+        $tours = self::dispatch_filter('tours', $tours, ['route' => $route, 'userId' => $userId], self::HOOK_CONTEXT);
+
+        return is_array($tours) ? array_filter($tours, 'is_array') : [];
+    }
+
+    /**
+     * The entry for a route, or null.
+     *
+     * @param  array<string, array<string, mixed>>  $pages
+     * @return array<string, mixed>|null
+     */
+    public static function pageForRoute(array $pages, string $route): ?array
+    {
+        $route = strtolower($route);
+        foreach ($pages as $key => $page) {
+            $routes = array_map(fn ($r) => strtolower((string) $r), (array) ($page['routes'] ?? []));
+            if (in_array($route, $routes, true)) {
+                return $page + ['key' => (string) $key];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The tour for a route: the page entry's own tour first, then the first tour listing the route.
+     *
+     * @param  array<string, array<string, mixed>>  $tours
+     * @return array{key: string, stops: list<array<string, mixed>>, closing: ?string}|null
+     */
+    public static function tourForRoute(array $tours, ?array $page, string $route): ?array
+    {
+        $key = null;
+        if ($page !== null && isset($tours[$page['key']])) {
+            $key = $page['key'];
+        } else {
+            $route = strtolower($route);
+            foreach ($tours as $tourKey => $tour) {
+                $routes = array_map(fn ($r) => strtolower((string) $r), (array) ($tour['routes'] ?? []));
+                if (in_array($route, $routes, true)) {
+                    $key = (string) $tourKey;
+                    break;
+                }
+            }
+        }
+
+        if ($key === null || empty($tours[$key]['stops'])) {
+            return null;
+        }
+
+        $stops = [];
+        foreach ((array) $tours[$key]['stops'] as $stop) {
+            if (! is_array($stop)) {
+                continue;
+            }
+            $attach = [];
+            foreach ((array) ($stop['attach'] ?? []) as $option) {
+                if (is_array($option) && ! empty($option['selector'])) {
+                    $attach[] = [
+                        'selector' => (string) $option['selector'],
+                        'on' => (string) ($option['on'] ?? 'bottom'),
+                        'when' => isset($option['when']) ? (string) $option['when'] : null,
+                    ];
+                }
+            }
+            $stops[] = [
+                'title' => self::text($stop['title'] ?? ''),
+                'text' => self::text($stop['text'] ?? ''),
+                'attach' => $attach,
+            ];
+        }
+
+        return [
+            'key' => $key,
+            'stops' => $stops,
+            'closing' => isset($tours[$key]['closing']) ? self::text($tours[$key]['closing']) : null,
+        ];
+    }
+
+    /**
+     * Extra rows and tabs from plugins, cleaned up.
+     *
+     * @return array{rows: list<array<string, string>>, tabs: list<array<string, string>>}
+     */
+    public function sections(string $route = '', int $userId = 0): array
+    {
+        $sections = self::dispatch_filter('sections', [], ['route' => $route, 'userId' => $userId], self::HOOK_CONTEXT);
+
+        $rows = [];
+        $tabs = [];
+        foreach (is_array($sections) ? $sections : [] as $section) {
+            if (! is_array($section) || empty($section['key']) || empty($section['label'])) {
+                continue;
+            }
+            $key = preg_replace('/[^a-z0-9_-]/i', '', (string) $section['key']);
+            if ($key === '') {
+                continue;
+            }
+            if (($section['type'] ?? 'row') === 'tab') {
+                if (! empty($section['view']) && is_string($section['view'])) {
+                    $tabs[] = ['key' => $key, 'label' => self::text($section['label']), 'view' => $section['view']];
+                }
+
+                continue;
+            }
+            $rows[] = [
+                'key' => $key,
+                'label' => self::text($section['label']),
+                'href' => isset($section['href']) ? (string) $section['href'] : '',
+                'target' => isset($section['target']) ? (string) $section['target'] : '',
+                'event' => isset($section['event']) ? preg_replace('/[^a-z0-9:._-]/i', '', (string) $section['event']) : '',
+            ];
+        }
+
+        return ['rows' => $rows, 'tabs' => $tabs];
+    }
+
+    /**
+     * Everything the widget shows on this page load.
+     *
+     * @return array<string, mixed>
+     */
+    public function forPage(int $userId, string $route, bool $firstLoginPending, ?bool $plannerEnabled = null): array
+    {
+        $pages = $this->pages($route, $userId);
+        $page = self::pageForRoute($pages, $route);
+        $tour = self::tourForRoute($this->tours($pages, $route, $userId), $page, $route);
+
+        $progress = null;
+        try {
+            $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId);
+        } catch (\Throwable $e) {
+            Log::warning('Help guide: could not read Getting started: '.$e->getMessage());
+        }
+
+        $autoOpen = self::shouldAutoOpen(
+            $route,
+            $this->uiState->get(self::STATE_AUTO_OPENED) === '1',
+            $firstLoginPending,
+            $progress !== null && $progress['stage'] === 'steps'
+        );
+
+        $open = $autoOpen || $this->uiState->get(self::STATE_OPEN) === '1';
+        $view = $autoOpen ? 'hello' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
+        if (! in_array($view, self::VIEWS, true) || ($progress === null && $view !== 'page')) {
+            $view = 'page';
+        }
+
+        $seen = $this->seen();
+        $pageHelpModal = $this->helper !== null && $this->helper->hasHelperModalForRoute($route);
+
+        return [
+            'route' => $route,
+            'open' => $open,
+            'autoOpen' => $autoOpen,
+            'view' => $view,
+            'dot' => self::showDot($page['key'] ?? null, $seen, $open),
+            'pageIsNew' => $page !== null && ! in_array($page['key'], $seen, true),
+            'page' => $page === null ? null : $this->presentPage($page),
+            'tour' => $tour,
+            'pageHelpModal' => $pageHelpModal,
+            'gettingStarted' => $progress === null ? null : $this->presentProgress($progress, $plannerEnabled ?? $this->plannerEnabled()),
+            'sections' => $this->sections($route, $userId),
+        ];
+    }
+
+    /**
+     * Saves whether the guide is open and which view it shows. Any save also means the guide never
+     * opens by itself again.
+     *
+     * @api
+     */
+    public function saveState(bool $open, string $view = 'page'): bool
+    {
+        $this->uiState->set(self::STATE_OPEN, $open ? '1' : '0');
+        if (in_array($view, self::VIEWS, true)) {
+            $this->uiState->set(self::STATE_VIEW, $view);
+        }
+        $this->uiState->set(self::STATE_AUTO_OPENED, '1');
+
+        return true;
+    }
+
+    /**
+     * Remembers that the person opened the guide on this page, so its dot goes away.
+     *
+     * @api
+     */
+    public function markSeen(string $page): bool
+    {
+        $page = strtolower(trim($page));
+        if ($page === '' || strlen($page) > 64 || preg_match('/^[a-z0-9._-]+$/', $page) !== 1) {
+            return false;
+        }
+
+        $seen = $this->seen();
+        if (! in_array($page, $seen, true)) {
+            $seen[] = $page;
+            $this->uiState->set(self::STATE_SEEN, implode(',', array_slice($seen, -self::MAX_SEEN)));
+        }
+
+        return true;
+    }
+
+    /**
+     * Hides "Getting started" for good. The rest of the guide stays.
+     *
+     * @api
+     */
+    public function hideGettingStarted(): bool
+    {
+        $this->uiState->set(OnboardingProgress::STATE_HIDDEN, '1');
+        if ($this->uiState->get(self::STATE_VIEW) !== 'page') {
+            $this->uiState->set(self::STATE_VIEW, 'page');
+        }
+
+        return true;
+    }
+
+    /**
+     * Ticks an extra that ticks on click (phone app guide, community chat, docs).
+     *
+     * @api
+     */
+    public function tickExtra(string $extra): bool
+    {
+        if (! in_array($extra, OnboardingProgress::CLICK_TICKED, true)) {
+            return false;
+        }
+
+        $this->uiState->set(OnboardingProgress::STATE_DONE.$extra, '1');
+
+        return true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function seen(): array
+    {
+        $stored = (string) $this->uiState->get(self::STATE_SEEN, '');
+
+        return $stored === '' ? [] : array_values(array_filter(explode(',', $stored), fn ($k) => $k !== ''));
+    }
+
+    /**
+     * Language key or plain text: plugins may pass either.
+     */
+    public static function text(mixed $value): string
+    {
+        $value = is_string($value) ? trim($value) : '';
+        if ($value === '') {
+            return '';
+        }
+
+        // Language keys look like "help.guide.todos.title": no spaces, at least one dot.
+        if (preg_match('/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$/', $value) === 1) {
+            return (string) __($value);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  array<string, mixed>  $page
+     * @return array<string, mixed>
+     */
+    private function presentPage(array $page): array
+    {
+        $items = [];
+        foreach (array_slice((array) ($page['items'] ?? []), 0, 3) as $item) {
+            if (! is_array($item) || empty($item['title'])) {
+                continue;
+            }
+            $items[] = [
+                'title' => self::text($item['title']),
+                'text' => self::text($item['text'] ?? ''),
+                'href' => isset($item['href']) ? (string) $item['href'] : '',
+            ];
+        }
+
+        return [
+            'key' => (string) $page['key'],
+            'title' => self::text($page['title'] ?? ''),
+            'lead' => self::text($page['lead'] ?? ''),
+            'items' => $items,
+            'fits' => self::text($page['fits'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param  array{stage: string, steps: array<string, bool>, extras: array<string, bool>}  $progress
+     * @return array<string, mixed>
+     */
+    private function presentProgress(array $progress, bool $plannerEnabled): array
+    {
+        $home = BASE_URL.'/dashboard/home';
+
+        $steps = [
+            'todo' => [
+                'label' => __('help.guide.steps.todo'),
+                'hint' => __('help.guide.steps.todo_hint'),
+                'href' => $home.'#/tickets/newTicket',
+            ],
+            'plan' => [
+                'label' => __('help.guide.steps.plan'),
+                'hint' => __($plannerEnabled ? 'help.guide.steps.plan_hint_planner' : 'help.guide.steps.plan_hint_calendar'),
+                'href' => $plannerEnabled ? BASE_URL.'/my-week/show' : $home,
+            ],
+            'timer' => [
+                'label' => __('help.guide.steps.timer'),
+                'hint' => __('help.guide.steps.timer_hint'),
+                'href' => $home,
+            ],
+        ];
+
+        $done = 0;
+        $next = null;
+        foreach ($steps as $key => &$step) {
+            $step['key'] = $key;
+            $step['done'] = (bool) ($progress['steps'][$key] ?? false);
+            if ($step['done']) {
+                $done++;
+            } elseif ($next === null) {
+                $next = $key;
+            }
+        }
+        unset($step);
+
+        $extras = [];
+        if ($progress['stage'] === 'extras') {
+            $links = [
+                'app' => [self::APP_GUIDE_URL, true],
+                'logicmodel' => [BASE_URL.'/logicmodelcanvas/showCanvas', false],
+                'community' => [self::COMMUNITY_URL, true],
+                'docs' => [self::DOCS_URL, true],
+            ];
+            foreach (OnboardingProgress::EXTRAS as $key) {
+                $extras[] = [
+                    'key' => $key,
+                    'label' => __('help.guide.extras.'.$key),
+                    'href' => $links[$key][0],
+                    'external' => $links[$key][1],
+                    'clickTicked' => in_array($key, OnboardingProgress::CLICK_TICKED, true),
+                    'done' => (bool) ($progress['extras'][$key] ?? false),
+                ];
+            }
+        }
+
+        return [
+            'stage' => $progress['stage'],
+            'done' => $done,
+            'total' => count($steps),
+            'next' => $next,
+            'steps' => array_values($steps),
+            'extras' => $extras,
+        ];
+    }
+
+    private function plannerEnabled(): bool
+    {
+        try {
+            return app(Plugins::class)->isEnabled('MyWeek');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+}
