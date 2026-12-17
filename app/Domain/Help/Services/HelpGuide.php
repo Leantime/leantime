@@ -546,10 +546,7 @@ class HelpGuide
 
             $withPlanner = (isset($item['text_planner']) || isset($item['href_planner']) || isset($item['point_planner'])) && $plannerEnabled();
             // One selector or a list tried in order; a drag step also names where it starts.
-            $targets = array_values(array_filter(array_map(
-                fn ($t) => is_string($t) ? trim($t) : '',
-                is_array($item['target'] ?? null) ? $item['target'] : [$item['target'] ?? '']
-            ), fn ($t) => $t !== ''));
+            [$targets, $targetPoints] = $this->targets($item['target'] ?? null, $projectId);
             $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
             $point = $withPlanner && isset($item['point_planner']) ? $item['point_planner'] : ($item['point'] ?? '');
             $text = $withPlanner && isset($item['text_planner']) ? $item['text_planner'] : ($item['text'] ?? '');
@@ -572,6 +569,8 @@ class HelpGuide
                 'done' => $done,
                 'tick' => $clickTicked ? $check : '',
                 'target' => implode('||', $targets),
+                // The words to use when that target is the one found ('' = the step's own).
+                'targetPoints' => implode('||', $targetPoints),
                 'source' => $source,
                 'point' => self::text($point) ?: self::text($item['title']),
                 // Ticks on the page right away when a to-do is added (the data says so on the next load).
@@ -628,6 +627,74 @@ class HelpGuide
             'fits' => self::text($page['fits'] ?? ''),
             'also' => $also,
         ];
+    }
+
+    /**
+     * A step's targets as selectors, each with its own words or ''. A target is a selector, or
+     * ['selector' => …, 'point' => …]. "{inProgressStatus}" in a selector is the project's first
+     * in-progress status that isn't Blocked; without one, that target is left out. "%s" in its
+     * words is that status's name.
+     *
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function targets(mixed $target, ?int $projectId): array
+    {
+        $selectors = [];
+        $points = [];
+        $options = is_array($target) && (! isset($target['selector'])) ? $target : [$target];
+        foreach ($options as $option) {
+            $selector = is_array($option) ? ($option['selector'] ?? '') : $option;
+            $selector = is_string($selector) ? trim($selector) : '';
+            if ($selector === '') {
+                continue;
+            }
+            $point = is_array($option) ? self::text($option['point'] ?? '') : '';
+
+            if (str_contains($selector, '{inProgressStatus}')) {
+                $status = $this->inProgressStatus($projectId);
+                if ($status === null) {
+                    continue;
+                }
+                $selector = str_replace('{inProgressStatus}', (string) $status['id'], $selector);
+                $point = str_contains($point, '%s') ? sprintf($point, $status['name']) : $point;
+            }
+
+            // "||" separates the options for the page.
+            $selectors[] = str_replace('||', '', $selector);
+            $points[] = str_replace('||', '', $point);
+        }
+
+        return [$selectors, $points];
+    }
+
+    /**
+     * The project's first in-progress status (by board order) that isn't Blocked, or null.
+     *
+     * @return array{id: int, name: string}|null
+     */
+    private function inProgressStatus(?int $projectId): ?array
+    {
+        try {
+            $labels = app(\Leantime\Domain\Tickets\Services\Tickets::class)->getStatusLabels($projectId);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $found = null;
+        foreach ($labels as $id => $label) {
+            if (! is_array($label) || ($label['statusType'] ?? '') !== 'INPROGRESS' || ($label['kanbanCol'] ?? true) === false) {
+                continue;
+            }
+            if (($label['class'] ?? '') === 'label-important' || ($label['name'] ?? '') === 'status.blocked') {
+                continue;
+            }
+            $sort = (int) ($label['sortKey'] ?? 0);
+            if ($found === null || $sort < $found['sort']) {
+                $found = ['id' => (int) $id, 'name' => self::text((string) ($label['name'] ?? '')), 'sort' => $sort];
+            }
+        }
+
+        return $found === null ? null : ['id' => $found['id'], 'name' => $found['name']];
     }
 
     /**

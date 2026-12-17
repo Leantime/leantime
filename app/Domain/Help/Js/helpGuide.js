@@ -160,7 +160,7 @@ leantime.helpGuide = (function () {
     var coachTarget = null;
 
     // A selector, or several joined by "||" tried in order: the first visible match wins.
-    var findCoachTarget = function (selector) {
+    var findOption = function (selector) {
         var options = String(selector || '').split('||');
         for (var o = 0; o < options.length; o++) {
             var found = [];
@@ -171,11 +171,16 @@ leantime.helpGuide = (function () {
             }
             for (var i = 0; i < found.length; i++) {
                 if (found[i].offsetParent !== null) {
-                    return found[i];
+                    return { el: found[i], index: o };
                 }
             }
         }
         return null;
+    };
+
+    var findCoachTarget = function (selector) {
+        var match = findOption(selector);
+        return match ? match.el : null;
     };
 
     /**
@@ -536,7 +541,11 @@ leantime.helpGuide = (function () {
             tickRow(step);
             rpc('tickItem', { check: step.getAttribute('data-lt-guide-tick-item') });
         }
-        var target = selector ? findCoachTarget(selector) : null;
+        var match = selector ? findOption(selector) : null;
+        var target = match ? match.el : null;
+        // The found target may have its own words ("Drag a card to In Progress…").
+        var points = (button.getAttribute('data-lt-guide-points') || '').split('||');
+        var point = (match && points[match.index]) || button.getAttribute('data-lt-guide-point') || '';
         var sourceSelector = button.getAttribute('data-lt-guide-source') || '';
         if (sourceSelector) {
             var source = findCoachTarget(sourceSelector);
@@ -545,7 +554,7 @@ leantime.helpGuide = (function () {
                 return;
             }
             close(false);
-            startDrag(source, target, button.getAttribute('data-lt-guide-point') || '');
+            startDrag(source, target, point);
             return;
         }
         if (!target) {
@@ -553,7 +562,7 @@ leantime.helpGuide = (function () {
             return;
         }
         close(false);
-        startCoach({ selector: selector, text: button.getAttribute('data-lt-guide-point') || '', close: data().closeLabel || 'Close' });
+        startCoach({ selector: selector, text: point, close: data().closeLabel || 'Close' });
     };
 
     var init = function () {

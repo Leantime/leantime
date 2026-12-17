@@ -419,7 +419,9 @@ class HelpGuideTest extends TestCase
         foreach ($this->guide()->pages() as $key => $page) {
             $hasTour = ! empty($page['tour']['stops']);
             foreach ((array) ($page['items'] ?? []) as $item) {
-                $targets = array_filter((array) ($item['target'] ?? []), fn ($t) => is_string($t) && trim($t) !== '');
+                $raw = $item['target'] ?? [];
+                $raw = is_array($raw) && ! isset($raw['selector']) ? $raw : [$raw];
+                $targets = array_filter($raw, fn ($t) => is_array($t) ? trim((string) ($t['selector'] ?? '')) !== '' : (is_string($t) && trim($t) !== ''));
                 $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
                 $this->assertTrue($targets !== [] || $hasTour, $key.': "'.$item['title'].'" has no target and the page has no tour');
                 // A drag step needs both ends (or the tour to fall back on).

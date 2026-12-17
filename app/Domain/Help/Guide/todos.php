@@ -13,9 +13,15 @@ return [
         ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_text', 'check' => 'todos.exists',
             'target' => '.lt-tabs-actions .btn-group.pull-left', 'point' => 'help.guide.todos.add_point'],
         ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_text', 'check' => 'todos.moved',
-            // A drag step: from the first card to the column after it.
+            // A drag step: from the first card to In Progress ({inProgressStatus}: the project's
+            // first in-progress status that isn't Blocked). Without it: the first column that isn't
+            // New, Blocked or Done, then the column after the first card.
             'source' => '.kanban-board-wrapper .contentInner .ticketBox',
-            'target' => ['.kanban-board-wrapper .row-fluid > .column:has(.ticketBox) + .column', '.kanban-board-wrapper .row-fluid > .column:nth-child(2)'],
+            'target' => [
+                ['selector' => '.kanban-board-wrapper .row-fluid > .column:has(> .contentInner.status_{inProgressStatus})', 'point' => 'help.guide.todos.move_point_inprogress'],
+                '.kanban-board-wrapper .row-fluid > .column:has(> .contentInner:not(.status_3):not(.status_1):not(.status_0):not(.status_-1))',
+                '.kanban-board-wrapper .row-fluid > .column:has(.ticketBox) + .column',
+            ],
             'point' => 'help.guide.todos.move_point'],
         // Ticks on a visit to Table or List.
         ['title' => 'help.guide.todos.views', 'text' => 'help.guide.todos.views_text', 'check' => 'todos.views',
