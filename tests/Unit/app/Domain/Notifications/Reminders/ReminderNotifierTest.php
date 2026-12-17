@@ -23,7 +23,7 @@ class ReminderNotifierTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $inbox = [];
 
-    /** @var array<int, array{to: array, subject: string, html: string, headline: ?string, footer: ?string, text: string}> */
+    /** @var array<int, array{to: array, subject: string, html: string, standalone: bool, text: string}> */
     private array $emails = [];
 
     /** @var array<int, array{userIds: array, title: string, body: string, data: array}> */
@@ -47,20 +47,15 @@ class ReminderNotifierTest extends TestCase
         $this->pushFails = false;
         $this->inboxResult = true;
 
-        $mail = ['subject' => '', 'html' => '', 'headline' => null, 'footer' => null, 'text' => ''];
+        $mail = ['subject' => '', 'html' => '', 'standalone' => false, 'text' => ''];
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
             'setContext' => fn () => null,
             'setSubject' => function ($subject) use (&$mail) {
                 $mail['subject'] = $subject;
             },
-            'setHtml' => function ($html) use (&$mail) {
+            'setHtml' => function ($html, $hideWrapper = false) use (&$mail) {
                 $mail['html'] = $html;
-            },
-            'setHeadline' => function ($headline) use (&$mail) {
-                $mail['headline'] = $headline;
-            },
-            'setFooter' => function ($footer) use (&$mail) {
-                $mail['footer'] = $footer;
+                $mail['standalone'] = $hideWrapper;
             },
             'setText' => function ($text) use (&$mail) {
                 $mail['text'] = $text;
@@ -134,7 +129,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertSame(['sam@example.test'], $this->emails[0]['to']);
         $this->assertSame('Coming up: 2 due today, 1 due tomorrow, 3 coming up', $this->emails[0]['subject']);
         $this->assertStringContainsString('Call &lt;Ada&gt;', $this->emails[0]['html'], 'titles are escaped');
-        $this->assertStringContainsString('>Tomorrow</td><td style="padding-left: 10px; font-size: 14px; line-height: 1.4; color: #5f6368;">Monday</td>', $this->emails[0]['html'], 'the Tomorrow badge names the day');
+        $this->assertStringContainsString('>Tomorrow</td><td style="padding-left: 10px; font-size: 15px; line-height: 1.4; color: #4a5a63;">Monday</td>', $this->emails[0]['html'], 'the Tomorrow badge names the day');
         $this->assertStringNotContainsString('Due tomorrow', $this->emails[0]['html'], 'under the Tomorrow heading the row shows only its project');
         $this->assertStringContainsString('Ends in 7 days', $this->emails[0]['html']);
         $this->assertStringContainsString('And 2 more', $this->emails[0]['html']);
@@ -158,10 +153,13 @@ class ReminderNotifierTest extends TestCase
         );
 
         $email = $this->emails[0];
-        $this->assertStringEndsWith('Hi Sam &lt;B&gt;,', $email['headline'], 'the name is escaped');
-        $this->assertStringContainsString('>Morning summary</span>', $email['headline'], 'it says which summary it is');
-
         $html = $email['html'];
+        $this->assertTrue($email['standalone'], 'the HTML is the whole email: the account-email frame, not the notification one');
+        $this->assertStringContainsString('>Morning summary</h1>', $html, 'it says which summary it is');
+        $this->assertStringContainsString('>Hi Sam &lt;B&gt;,</p>', $html, 'the name is escaped');
+        $this->assertStringContainsString('bgcolor="#f2f6f8"', $html, 'the account emails\' page');
+        $this->assertStringContainsString('src="'.MailerCore::LOGO_SRC.'"', $html, 'the workspace logo');
+        $this->assertLessThan(strpos($html, '>Morning summary</h1>'), strpos($html, MailerCore::LOGO_SRC));
         $firstUp = strpos($html, '>First up<');
         $today = strpos($html, '>Today<');
         $tomorrow = strpos($html, '>Tomorrow<');
@@ -179,17 +177,18 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringContainsString('href="https://pm.example.test/dashboard/home#/notifications/comingUp"', $html, 'the closing button opens the Coming up panel');
         $this->assertStringNotContainsString("\n", $html);
 
-        $this->assertStringContainsString('at 07:30 AM (your time)', $email['footer'], 'no time format of their own: the language default (h:i A)');
-        $this->assertStringContainsString("href='https://pm.example.test/users/editOwn#notifications'", $email['footer']);
-        $this->assertStringNotContainsString('unsubscribe', $email['footer']);
+        $this->assertStringContainsString('at 07:30 AM (your time)', $html, 'no time format of their own: the language default (h:i A)');
+        $this->assertStringContainsString("href='https://pm.example.test/users/editOwn#notifications'", $html);
+        $this->assertGreaterThan(strpos($html, '>See what&#039;s coming up</a>'), strpos($html, 'at 07:30 AM (your time)'), 'the settings line is small print under the card');
+        $this->assertStringNotContainsString('unsubscribe', $html);
 
         $text = $email['text'];
-        $this->assertStringStartsWith("Morning summary\nHi Sam <B>,\n\nHere is what's coming up for you.", $text);
+        $this->assertStringStartsWith("Morning summary\n\nHi Sam <B>,\n\nHere is what's coming up for you.", $text);
         $this->assertStringContainsString("Today · Sunday\nFirst up: Send the invoice (Website): https://pm.example.test/x/1\nOpen my day: https://pm.example.test/dashboard/home\nRoutine tasks today: 1", $text);
         $this->assertStringContainsString("Tomorrow · Monday\n- Call <Ada> (Website): https://pm.example.test/x/2", $text);
-        $this->assertMatchesRegularExpression('#<td bgcolor="\#006d9f"[^>]*>Today</td>#', $html, 'Today: a filled badge');
-        $this->assertSame(1, substr_count($html, 'bgcolor="#f1f3f4"'), 'only the Today panel is filled');
-        $this->assertMatchesRegularExpression('#<td style="background-color: \#ffffff; color: \#006d9f; border: 1px solid \#006d9f;[^>]*>Tomorrow</td>#', $html, 'Tomorrow: an outlined one');
+        $this->assertMatchesRegularExpression('#<td bgcolor="\#006c9e"[^>]*>Today</td>#', $html, 'Today: a filled badge');
+        $this->assertSame(1, substr_count($html, 'bgcolor="#e8f3f7"'), 'only the Today panel is tinted');
+        $this->assertMatchesRegularExpression('#<td style="background-color: \#ffffff; color: \#006c9e; border: 1px solid \#006c9e;[^>]*>Tomorrow</td>#', $html, 'Tomorrow: an outlined one');
         $this->assertStringContainsString("Coming up this week\n- Beta (Ends in 7 days · Website): https://pm.example.test/x/3", $text);
         $this->assertStringContainsString('3 still open from earlier', $text);
         $this->assertStringContainsString("See what's coming up: https://pm.example.test/dashboard/home#/notifications/comingUp", $text);
@@ -233,25 +232,26 @@ class ReminderNotifierTest extends TestCase
 
         $this->settings['usersettings.7.time_format'] = 'H:i';
         $this->notifier()->sendSummary($user, $this->summary(), $this->now(), '14:00');
-        $this->assertStringContainsString('at 14:00 (your time)', $this->emails[0]['footer'], '24-hour');
+        $this->assertStringContainsString('at 14:00 (your time)', $this->emails[0]['html'], '24-hour');
 
         $this->settings['usersettings.7.time_format'] = 'h:i A';
         $this->notifier()->sendSummary($user, $this->summary(), $this->now(), '14:00');
-        $this->assertStringContainsString('at 02:00 PM (your time)', $this->emails[1]['footer'], '12-hour');
+        $this->assertStringContainsString('at 02:00 PM (your time)', $this->emails[1]['html'], '12-hour');
         $this->assertStringContainsString('at 02:00 PM (your time). Change the time', $this->emails[1]['text']);
 
         $this->settings['usersettings.8.time_format'] = 'H:i'; // someone else's setting doesn't count
         unset($this->settings['usersettings.7.time_format']);
         $this->notifier()->sendSummary($user, $this->summary(), $this->now(), '14:00');
-        $this->assertStringContainsString('at 02:00 PM (your time)', $this->emails[2]['footer'], 'the language default');
+        $this->assertStringContainsString('at 02:00 PM (your time)', $this->emails[2]['html'], 'the language default');
     }
 
     public function test_the_email_falls_back_to_the_plain_greeting_without_a_first_name(): void
     {
         $this->notifier()->sendSummary(['id' => 7, 'notifications' => 1, 'username' => 'sam@example.test', 'firstname' => ''], $this->summary(), $this->now());
 
-        $this->assertStringEndsWith('Hi, ', $this->emails[0]['headline']);
-        $this->assertStringContainsString('at 08:00 AM (your time)', $this->emails[0]['footer'], 'the default time');
+        $this->assertStringContainsString('>Hi there,</p>', $this->emails[0]['html']);
+        $this->assertStringContainsString("Morning summary\n\nHi there,\n\n", $this->emails[0]['text']);
+        $this->assertStringContainsString('at 08:00 AM (your time)', $this->emails[0]['html'], 'the default time');
     }
 
     public function test_the_inbox_row_is_written_before_email_and_push(): void
@@ -271,8 +271,7 @@ class ReminderNotifierTest extends TestCase
             $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
         );
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
-            'setContext' => fn () => null, 'setSubject' => fn () => null, 'setHtml' => fn () => null,
-            'setHeadline' => fn () => null, 'setFooter' => fn () => null, 'setText' => fn () => null,
+            'setContext' => fn () => null, 'setSubject' => fn () => null, 'setHtml' => fn () => null, 'setText' => fn () => null,
             'sendMail' => function () use (&$order) {
                 $order[] = 'email';
 
@@ -396,8 +395,9 @@ class ReminderNotifierTest extends TestCase
         $email = $this->emails[0];
         $this->assertSame(['sam@example.test'], $email['to']);
         $this->assertSame('This week: 5 due, 3 planned', $email['subject']);
-        $this->assertStringEndsWith('Hi Sam,', $email['headline']);
-        $this->assertStringContainsString('>Weekly summary</span>', $email['headline']);
+        $this->assertTrue($email['standalone']);
+        $this->assertStringContainsString('>Weekly summary</h1>', $email['html']);
+        $this->assertStringContainsString('>Hi Sam,</p>', $email['html']);
 
         foreach (['Here is your week.', 'This week', 'Send the invoice', '>Today<', 'Beta', 'Milestone ends · Website', '>Thu<', 'Call &lt;Ada&gt;', '>Fri<', 'And 2 more', 'Routine tasks this week: 1',
             'Wed: 2 planned (1 with a set time)', 'Thu: 1 planned', '2 still open from earlier',
@@ -407,7 +407,7 @@ class ReminderNotifierTest extends TestCase
         }
         $this->assertStringNotContainsString('<Ada>', $email['html'], 'escaped');
         $this->assertStringContainsString('dashboard/home#/notifications/thisWeek', $email['html']);
-        $this->assertStringContainsString('on Friday at 04:30 PM (your time)', $email['footer'], 'the person\'s day and time format');
+        $this->assertStringContainsString('on Friday at 04:30 PM (your time)', $email['html'], 'the person\'s day and time format');
         $this->assertStringContainsString('- Call <Ada> (Fri · Website): ', $email['text'], 'the text part mirrors it');
         $this->assertStringNotContainsString('<p', $email['text']);
     }
@@ -437,7 +437,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertSame(1, substr_count($html, '>Beta<'));
         $this->assertStringNotContainsString('And 2 more</p></div><div', substr($html, 0, (int) strpos($html, '>This week<')), 'the morning part has no "more" line of its own');
         $this->assertStringContainsString('First up: Send the invoice (Website)', $email['text']);
-        $this->assertStringStartsWith("Weekly summary\nHi Sam,", $email['text']);
+        $this->assertStringStartsWith("Weekly summary\n\nHi Sam,", $email['text']);
     }
 
     public function test_with_today_folded_in_the_week_still_says_how_many_more_there_are(): void

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
+use Leantime\Core\Support\LinkEmail;
 use Leantime\Domain\Notifications\Repositories\Reminders as ReminderRepository;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
@@ -270,7 +271,7 @@ class ReminderNotifier
      * @param  array<string, mixed>  $week
      * @param  string  $dayName  The weekly day as the person reads it ("Monday").
      * @param  string  $displayTime  The weekly time as the person reads times.
-     * @return array{headline: string, html: string, text: string, footer: string}
+     * @return array{html: string, text: string}
      */
     public function weeklyEmail(array $week, string $weekUrl, string $firstname, string $dayName, string $displayTime): array
     {
@@ -476,24 +477,28 @@ class ReminderNotifier
     }
 
     /**
-     * The greeting (with "Morning summary" / "Weekly summary" above it) and the parts the mailer
-     * needs.
+     * The whole email in the account-email frame ({@see LinkEmail::frame()}): the logo, the title
+     * ("Morning summary" / "Weekly summary"), the greeting, the blocks, and the footer as small
+     * print under the card. Sent as it is, without the notification frame.
      *
      * @param  array<int, string>  $text
-     * @return array{headline: string, html: string, text: string, footer: string}
+     * @param  string  $footer  The small print's HTML, already escaped.
+     * @return array{html: string, text: string}
      */
     private function assemble(SummaryEmailBlocks $blocks, string $label, string $firstname, array $text, string $footer): array
     {
-        $greeting = $firstname !== ''
-            ? sprintf($this->language->__('reminders.email_hi_name'), $this->escape($firstname))
-            : $this->language->__('email_notifications.hi');
-        $plainGreeting = $firstname !== '' ? sprintf($this->language->__('reminders.email_hi_name'), $firstname) : trim($this->language->__('email_notifications.hi'));
+        $plainGreeting = $firstname !== ''
+            ? sprintf($this->language->__('reminders.email_hi_name'), $firstname)
+            : trim($this->language->__('email_notifications.link_email_hi'));
+
+        $card = LinkEmail::logo()
+            .LinkEmail::title($label)
+            .'<p style="margin: 0 0 20px; font-size: 17px; line-height: 1.6; color: '.LinkEmail::TEXT.';">'.$this->escape($plainGreeting).'</p>'
+            .$blocks->html();
 
         return [
-            'headline' => $blocks->label($label).$greeting,
-            'html' => $blocks->html(),
-            'text' => $label."\n".$plainGreeting."\n\n".rtrim(implode("\n", $text)),
-            'footer' => $footer,
+            'html' => LinkEmail::frame($card, $footer),
+            'text' => $label."\n\n".$plainGreeting."\n\n".rtrim(implode("\n", $text)),
         ];
     }
 
@@ -626,7 +631,7 @@ class ReminderNotifier
      *
      * @param  array<string, mixed>  $summary
      * @param  string  $displayTime  The summary time as the person reads times ("02:00 PM", "14:00").
-     * @return array{headline: string, html: string, text: string, footer: string}
+     * @return array{html: string, text: string}
      */
     public function summaryEmail(array $summary, string $homeUrl, string $firstname, string $displayTime): array
     {
@@ -703,16 +708,17 @@ class ReminderNotifier
     }
 
     /**
-     * @param  array{headline: string, html: string, text: string, footer: string}  $email
+     * Sends a summary email. The HTML is the whole email (the frame included), so the mailer
+     * sends it without its notification frame.
+     *
+     * @param  array{html: string, text: string}  $email
      */
     private function sendMail(string $to, string $subject, array $email): void
     {
         $mailer = app()->make(MailerCore::class);
         $mailer->setContext('reminders');
         $mailer->setSubject($subject);
-        $mailer->setHeadline($email['headline']);
-        $mailer->setFooter($email['footer']);
-        $mailer->setHtml($email['html']);
+        $mailer->setHtml($email['html'], true);
         $mailer->setText($email['text']);
         $mailer->sendMail([$to], 'Leantime');
     }
