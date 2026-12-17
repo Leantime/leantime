@@ -355,14 +355,11 @@ leantime.helpGuide = (function () {
     }, true);
 
     /**
-     * A drag step ("Plan two to-dos", "Move one along"): a ring on where the drag starts and on
-     * where it ends, a dashed arrow between them, and one label in clear space. Nothing is dimmed,
-     * so the to-do to grab stays plain to see. Once, a ghost of the card slides along the arrow
-     * (not with reduced motion). Ends with ×, Escape, or a press on either end.
+     * A drag step ("Plan two to-dos", "Move one along"): a ring marked 1 on where the drag starts,
+     * a ring marked 2 on where it ends, and one label in the drop zone. Nothing is dimmed or moves,
+     * so the to-do to grab stays plain to see. Ends with ×, Escape, or a press on either end.
      */
     var drag = null;
-
-    var svgNs = 'http://www.w3.org/2000/svg';
 
     // The part of an element you can actually see: clipped by any scrolling box around it (the
     // calendar's time grid is taller than the calendar) and by the window.
@@ -402,22 +399,12 @@ leantime.helpGuide = (function () {
         placeRing(drag.ringFrom, from);
         placeRing(drag.ringTo, to);
 
-        // From the side of the card facing the target, to a point near the top of the target.
-        var rightward = to.left >= from.right - 20;
-        var x1 = rightward ? from.right + 6 : from.left + from.width / 2;
-        var y1 = from.top + from.height / 2;
-        var x2 = rightward ? to.left + Math.min(40, to.width / 2) : to.left + to.width / 2;
-        var y2 = Math.min(to.top + 34, to.top + to.height / 2);
-        var bend = Math.max(40, Math.abs(x2 - x1) / 3);
-        drag.path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + bend) + ' ' + (y1 - bend) + ', ' + (x2 - bend) + ' ' + (y2 - bend) + ', ' + x2 + ' ' + y2);
-        drag.points = { x1: x1, y1: y1, x2: x2, y2: y2 };
-
-        // The label goes where the drag ends, under the arrowhead: away from the list you grab
-        // from. Above the drop zone when it's too short to hold it.
+        // The label goes in the drop zone, away from the list you grab from. Above the drop zone
+        // when it's too short to hold it.
         var label = drag.label;
         var width = label.offsetWidth;
         var height = label.offsetHeight;
-        var top = to.top + 62;
+        var top = to.top + 40;
         if (top + height > to.bottom - 8) {
             top = Math.max(56, to.top - height - 14);
         }
@@ -430,7 +417,7 @@ leantime.helpGuide = (function () {
         if (!drag) {
             return;
         }
-        [drag.ringFrom, drag.ringTo, drag.svg, drag.label, drag.ghost].forEach(function (node) {
+        [drag.ringFrom, drag.ringTo, drag.label].forEach(function (node) {
             if (node) {
                 node.remove();
             }
@@ -438,70 +425,26 @@ leantime.helpGuide = (function () {
         drag = null;
     };
 
-    var playGhost = function () {
-        if (!drag || reducedMotion() || !drag.points) {
-            return;
-        }
-        var ghost = document.createElement('div');
-        ghost.className = 'lt-help-ghost';
-        ghost.setAttribute('aria-hidden', 'true');
-        var from = visibleRect(drag.source);
-        ghost.style.width = Math.min(from.width, 220) + 'px';
-        ghost.style.height = Math.min(from.height, 56) + 'px';
-        ghost.style.left = (drag.points.x1 - 20) + 'px';
-        ghost.style.top = (drag.points.y1 - 20) + 'px';
-        document.body.appendChild(ghost);
-        drag.ghost = ghost;
-        window.requestAnimationFrame(function () {
-            window.requestAnimationFrame(function () {
-                if (!drag) {
-                    return;
-                }
-                ghost.classList.add('is-moving');
-                ghost.style.left = (drag.points.x2 - 20) + 'px';
-                ghost.style.top = (drag.points.y2 - 20) + 'px';
-            });
-        });
-        window.setTimeout(function () {
-            ghost.remove();
-        }, 1600);
-    };
-
     var startDrag = function (source, target, text) {
         endCoach();
         endDrag();
-        target.scrollIntoView && source.getBoundingClientRect().top < 56 && source.scrollIntoView({ block: 'center' });
+        if (source.getBoundingClientRect().top < 56) {
+            source.scrollIntoView({ block: 'center' });
+        }
 
-        var ringFrom = document.createElement('div');
-        ringFrom.className = 'lt-help-ring is-from';
-        var ringTo = document.createElement('div');
-        ringTo.className = 'lt-help-ring is-to';
-        [ringFrom, ringTo].forEach(function (ring) {
+        var makeRing = function (number, kind) {
+            var ring = document.createElement('div');
+            ring.className = 'lt-help-ring ' + kind;
             ring.setAttribute('aria-hidden', 'true');
+            var mark = document.createElement('span');
+            mark.className = 'lt-help-ring__number';
+            mark.textContent = number;
+            ring.appendChild(mark);
             document.body.appendChild(ring);
-        });
-
-        var svg = document.createElementNS(svgNs, 'svg');
-        svg.setAttribute('class', 'lt-help-drag-arrow');
-        svg.setAttribute('aria-hidden', 'true');
-        var defs = document.createElementNS(svgNs, 'defs');
-        var marker = document.createElementNS(svgNs, 'marker');
-        marker.setAttribute('id', 'lt-help-drag-head');
-        marker.setAttribute('viewBox', '0 0 10 10');
-        marker.setAttribute('refX', '8');
-        marker.setAttribute('refY', '5');
-        marker.setAttribute('markerWidth', '7');
-        marker.setAttribute('markerHeight', '7');
-        marker.setAttribute('orient', 'auto-start-reverse');
-        var head = document.createElementNS(svgNs, 'path');
-        head.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
-        marker.appendChild(head);
-        defs.appendChild(marker);
-        svg.appendChild(defs);
-        var path = document.createElementNS(svgNs, 'path');
-        path.setAttribute('marker-end', 'url(#lt-help-drag-head)');
-        svg.appendChild(path);
-        document.body.appendChild(svg);
+            return ring;
+        };
+        var ringFrom = makeRing('1', 'is-from');
+        var ringTo = makeRing('2', 'is-to');
 
         var label = document.createElement('div');
         label.className = 'lt-help-coach is-drag';
@@ -517,9 +460,8 @@ leantime.helpGuide = (function () {
         label.appendChild(closeButton);
         document.body.appendChild(label);
 
-        drag = { source: source, target: target, ringFrom: ringFrom, ringTo: ringTo, svg: svg, path: path, label: label, ghost: null, points: null };
+        drag = { source: source, target: target, ringFrom: ringFrom, ringTo: ringTo, label: label };
         placeDrag();
-        window.setTimeout(playGhost, 350);
     };
 
     window.addEventListener('resize', placeDrag);

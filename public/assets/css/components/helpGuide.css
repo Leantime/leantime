@@ -888,7 +888,7 @@
     }
 }
 
-/* A drag step: a ring where the drag starts and where it ends, a dashed arrow between, no dim. */
+/* A drag step: a ring marked 1 where the drag starts and 2 where it ends; no dim, no motion. */
 .lt-help-ring {
     position: fixed;
     z-index: 88;
@@ -905,50 +905,24 @@
         0 0 0 7px color-mix(in srgb, var(--accent1) 28%, transparent);
 }
 
-.lt-help-drag-arrow {
-    position: fixed;
-    inset: 0;
-    z-index: 88;
-    width: 100vw;
-    height: 100vh;
-    pointer-events: none;
-    overflow: visible;
-}
-
-.lt-help-drag-arrow path:not(marker path) {
-    fill: none;
-    stroke: var(--accent2);
-    stroke-width: 3;
-    stroke-dasharray: 8 7;
-    stroke-linecap: round;
-}
-
-.lt-help-drag-arrow marker path {
-    fill: var(--accent2);
-}
-
 .lt-help-coach.is-drag::before {
     display: none;
 }
 
-/* Once: a ghost of the card slides along the arrow. */
-.lt-help-ghost {
-    position: fixed;
-    z-index: 88;
-    pointer-events: none;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--accent1) 18%, #fff);
-    border: 2px dashed var(--accent1);
-    opacity: 0.9;
-}
-
-.lt-help-ghost.is-moving {
-    transition: left 900ms cubic-bezier(0.4, 0, 0.2, 1), top 900ms cubic-bezier(0.4, 0, 0.2, 1), opacity 900ms ease-in;
-    opacity: 0.35;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .lt-help-ghost {
-        display: none;
-    }
+.lt-help-ring__number {
+    position: absolute;
+    top: -11px;
+    left: -11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    color: var(--accent1-color, #fff);
+    font-family: var(--primary-font-family);
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 20, 40, 0.3);
 }
