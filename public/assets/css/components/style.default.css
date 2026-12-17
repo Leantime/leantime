@@ -2624,7 +2624,7 @@ h3.todaysDate {
 
 .uppy-StatusBar-actionBtn,
 .uppy-StatusBar:not(.is-waiting) .uppy-StatusBar-actionBtn--upload{
-    color:var(--primary-color-text, var(--primary-color));
+    color:var(--primary-color);
 }
 
 .uppy-StatusBar-actionBtn--done:hover {

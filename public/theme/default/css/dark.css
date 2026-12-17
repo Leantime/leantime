@@ -415,8 +415,8 @@
    buttons and fills; text gets a lighter version of the same hue that reads on the navy-slate
    surfaces (at least 4.5:1 on #334155) for every scheme, including company colours. */
 :root {
-    --accent1-text: color-mix(in srgb, var(--accent1) 35%, #f1f5f9);
-    --accent2-text: color-mix(in srgb, var(--accent2) 35%, #f1f5f9);
+    --accent1-text: color-mix(in srgb, var(--accent1) 25%, #f1f5f9);
+    --accent2-text: color-mix(in srgb, var(--accent2) 25%, #f1f5f9);
     --primary-color-text: var(--accent1-text);
     --secondary-color-text: var(--accent2-text);
 }
