@@ -57,9 +57,9 @@ class PasswordResetEmailTest extends TestCase
     {
         $email = $this->build();
 
-        $this->assertStringStartsWith("Reset your password\n\nHi,\n\nYou (or someone with your email address) just asked to reset your password for this workspace:\n\nacme.example.com", $email['text']);
+        $this->assertStringStartsWith("Reset your password\n\nHi there,\n\nYou (or someone with your email address) just asked to reset your password for this workspace:\n\nacme.example.com", $email['text']);
         $this->assertStringContainsString('Choose a new password: https://acme.example.com/auth/resetPw/abc123', $email['text']);
-        $this->assertStringContainsString("Choose a new password: https://acme.example.com/auth/resetPw/abc123\n\nIt happens. That's why this button exists.\n\nThis link works for 1 hour.\n\nDidn't ask for this?", $email['text'], 'a light line, then how long it works, right after the button');
+        $this->assertStringContainsString("Choose a new password: https://acme.example.com/auth/resetPw/abc123\n\nIt happens to everyone.\n\nThis link works for 1 hour.\n\nDidn't ask for this?", $email['text'], 'a light line, then how long it works, right after the button');
         $this->assertStringNotContainsString('<', $email['text']);
     }
 

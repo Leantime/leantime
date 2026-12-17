@@ -36,7 +36,7 @@ class PasswordResetEmail
 
         return LinkEmail::build(
             label: $this->language->__('email_notifications.password_reset_label'),
-            greeting: $this->language->__('email_notifications.hi'),
+            greeting: $this->language->__('email_notifications.link_email_hi'),
             intro: vsprintf($this->language->__($key('intro')), $values),
             button: $this->language->__('email_notifications.password_reset_button'),
             link: $link,

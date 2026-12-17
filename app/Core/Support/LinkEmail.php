@@ -74,7 +74,7 @@ class LinkEmail
 
         $card = ($logo !== ''
             ? '<img src="'.self::escape($logo).'" alt="Leantime" width="140" style="display: block; width: 140px; height: auto; margin: 0 0 32px; border: 0;">'
-            : '<img src="'.Mailer::LOGO_SRC.'" alt="" style="display: block; height: 32px; width: auto; max-width: 200px; margin: 0 0 32px; border: 0;">')
+            : '<img src="'.Mailer::LOGO_SRC.'" alt="" style="display: block; height: 36px; width: auto; max-width: 200px; margin: 0 0 32px; border: 0;">')
             .'<h1 style="margin: 0 0 20px; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.3px; color: '.self::TITLE.';">'.self::escape($label).'</h1>'
             .'<p style="'.$body.'">'.self::escape(trim($greeting)).'</p>';
         foreach ($intro as $paragraph) {
