@@ -4,6 +4,7 @@ namespace Leantime\Domain\Tickets\Controllers;
 
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -120,7 +121,14 @@ class EditMilestone extends Controller
             return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
         }
 
-        $result = $this->ticketService->createMilestoneFromDialog($params);
+        try {
+            $result = $this->ticketService->createMilestoneFromDialog($params);
+        } catch (ValidationException $e) {
+            // E.g. a strategy or program as the project (#4015).
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/');
+        }
 
         if (is_numeric($result)) {
             $this->tpl->setNotification($this->language->__('notification.milestone_created_successfully'), 'success');

@@ -501,6 +501,7 @@ class Connector
         'notification.import_row_person_ambiguous',
         'notification.import_row_assignee_not_on_team',
         'notification.import_row_unknown_project',
+        'notification.import_row_project_is_container',
         'notification.import_row_project_empty',
         'notification.import_row_invalid_priority',
         'notification.import_row_invalid_type',
@@ -3056,8 +3057,10 @@ class Connector
     private function projectFlags(array $fields, array &$values, string $idColumn): array
     {
         $column = $this->columnFor($fields, 'projectName');
-        // A strategy or program name gets the unknown-project flag: they don't hold to-dos (#4015).
-        $allProjects = $column !== '' ? $this->projectService->todoProjects($this->projectService->getAllProjects()) : [];
+        $allProjects = $column !== '' ? $this->projectService->getAllProjects() : [];
+        // Strategies and programs don't hold to-dos or milestones (#4015). New rows naming one are
+        // flagged; an update row keeps its project and the save decides.
+        $todoProjectIds = array_map('intval', array_column($this->projectService->todoProjects($allProjects), 'id'));
         $flags = [];
         $needsProject = false;
 
@@ -3086,7 +3089,9 @@ class Connector
             if (str_starts_with($name, self::NEW_PROJECT)) {
                 $newName = trim(substr($name, strlen(self::NEW_PROJECT)));
                 $existing = $newName !== '' ? $this->projectService->getProjectIdByName($allProjects, $newName) : false;
-                if ($existing) {
+                if ($existing && ! in_array((int) $existing, $todoProjectIds, true) && ! $this->isUpdateRow($row, $idColumn)) {
+                    $flags[] = $this->cellFlag($column, 'notification.import_row_project_is_container', $this->rowNumber($index), $newName);
+                } elseif ($existing) {
                     $row['projectId'] = (int) $existing;
                     $this->projectNames[(int) $existing] = $newName;
                 } elseif ($newName !== '' && $this->canCreateProjects()) {
@@ -3113,6 +3118,12 @@ class Connector
             $projectId = $this->projectService->getProjectIdByName($allProjects, $name);
             if (! $projectId) {
                 $flags[] = $this->cellFlag($column, 'notification.import_row_unknown_project', $this->rowNumber($index), $name);
+
+                continue;
+            }
+
+            if (! in_array((int) $projectId, $todoProjectIds, true) && ! $this->isUpdateRow($row, $idColumn)) {
+                $flags[] = $this->cellFlag($column, 'notification.import_row_project_is_container', $this->rowNumber($index), $name);
 
                 continue;
             }

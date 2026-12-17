@@ -70,12 +70,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Projects extends BaseService implements ChecksProjectAccess
 {
-    /**
-     * The fields editProject() saves, so fields that aren't sent keep their stored value.
-     */
     /** Project types that group projects and never hold to-dos or milestones themselves (#4015). */
     private const CONTAINER_TYPES = ['program', 'strategy'];
 
+    /**
+     * The fields editProject() saves, so fields that aren't sent keep their stored value.
+     */
     private const EDIT_PROJECT_FIELDS = ['name', 'details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'];
 
     /**

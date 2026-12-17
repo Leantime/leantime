@@ -114,7 +114,7 @@ class IdeaDialog extends Controller
                         'existingMilestone' => $params['existingMilestone'] ?? '',
                     ];
 
-                    // A new milestone is refused in a strategy or program (#4015); nothing is saved then.
+                    // A new milestone is refused in a strategy or program (#4015); the idea is saved anyway.
                     try {
                         $this->ideaService->updateIdeaItem(
                             $input,

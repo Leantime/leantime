@@ -24,6 +24,7 @@
         'notification.import_row_person_ambiguous' => 'text.import_reason_person_ambiguous',
         'notification.import_row_assignee_not_on_team' => 'text.import_reason_assignee_not_on_team',
         'notification.import_row_unknown_project' => 'text.import_reason_unknown_project',
+        'notification.import_row_project_is_container' => 'text.import_reason_project_is_container',
         'notification.import_row_project_empty' => 'text.import_reason_project_empty',
         'notification.import_row_invalid_priority' => 'text.import_reason_invalid_priority',
         'notification.import_row_invalid_type' => 'text.import_reason_invalid_type',

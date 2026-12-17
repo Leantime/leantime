@@ -177,7 +177,12 @@
                                     <input type="hidden" name="quickadd" value="true"/>
                                 </div>
                                 <div>
-                                    <x-global::forms.select name="projectId">
+                                    {{-- A strategy or program isn't listed (#4015): ask instead of preselecting the first project. --}}
+                                    @php $projectPicked = collect($allAssignedprojects)->contains('id', session('currentProject')); @endphp
+                                    <x-global::forms.select name="projectId" :required="! $projectPicked">
+                                        @unless ($projectPicked)
+                                            <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
+                                        @endunless
                                         @foreach($allAssignedprojects as $project)
                                             <option value="{{ $project['id']  }}"
 
@@ -245,7 +250,12 @@
                                         <input type="hidden" name="quickadd" value="true"/>
                                     </div>
                                     <div>
-                                        <x-global::forms.select name="projectId">
+                                        {{-- A strategy or program isn't listed (#4015): ask instead of preselecting the first project. --}}
+                                        @php $projectPicked = collect($allAssignedprojects)->contains('id', $groupBy === "project" ? $groupKey : session('currentProject')); @endphp
+                                        <x-global::forms.select name="projectId" :required="! $projectPicked">
+                                            @unless ($projectPicked)
+                                                <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
+                                            @endunless
                                             @foreach($allAssignedprojects as $project)
                                                 <option value="{{ $project['id']  }}"
 

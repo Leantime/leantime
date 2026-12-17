@@ -137,7 +137,11 @@ class TodosOnlyInProjectsTest extends TestCase
 
     public function test_a_subtask_of_a_to_do_left_in_a_strategy_is_refused(): void
     {
-        $this->assertRefused(fn () => $this->buildService()->addSubtask(6, ['headline' => 'Draft the email']));
+        $service = $this->buildService();
+
+        $this->assertRefused(fn () => $service->addSubtask(6, ['headline' => 'Draft the email']));
+        // The ticket modal and the My ToDos widget add subtasks through upsertSubtask().
+        $this->assertRefused(fn () => $service->upsertSubtask(['headline' => 'Draft the email'], 6));
         $this->assertSame([], $this->writes);
     }
 

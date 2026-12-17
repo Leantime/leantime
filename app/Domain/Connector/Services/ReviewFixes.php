@@ -27,6 +27,7 @@ class ReviewFixes
         'notification.import_row_person_ambiguous' => 'person',
         'notification.import_row_assignee_not_on_team' => 'person',
         'notification.import_row_unknown_project' => 'project',
+        'notification.import_row_project_is_container' => 'project',
         'notification.import_row_project_empty' => 'project',
         'notification.import_row_invalid_priority' => 'priority',
         'notification.import_row_invalid_type' => 'type',

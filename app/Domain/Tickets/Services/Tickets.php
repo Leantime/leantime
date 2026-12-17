@@ -2599,6 +2599,7 @@ class Tickets extends BaseService
      * @return array|bool|int Returns the ticket ID on success or false on failure.
      *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
+     * @throws AuthorizationException When the caller may not create to-dos in the project.
      * @throws ValidationException When the project is a strategy or program (#4015).
      *
      * @api
@@ -2759,6 +2760,7 @@ class Tickets extends BaseService
      *                         - 'editTo': string|null, End time of editing (optional).
      * @return array|bool|int Returns the ticket creation result. If an error occurs, an array with 'status' and 'message' keys is returned.
      *
+     * @throws AuthorizationException When the caller may not create to-dos in the project.
      * @throws ValidationException When the project is a strategy or program (#4015).
      *
      * @api
@@ -2851,6 +2853,7 @@ class Tickets extends BaseService
      *                        If the user does not have access to the project, returns an error message and type array.
      *                        If the headline is missing, returns an error message and type array.
      *
+     * @throws AuthorizationException When the caller may not create to-dos in the project.
      * @throws ValidationException When the project is a strategy or program (#4015).
      *
      * @api
@@ -5042,6 +5045,7 @@ class Tickets extends BaseService
      * moveTicket - Moves a ticket from one project to another. Milestone children will be moved as well.
      *
      * @throws BindingResolutionException
+     * @throws AuthorizationException When the caller may not edit the ticket or the target project.
      * @throws ValidationException When the target project is a strategy or program (#4015).
      *
      * @api
