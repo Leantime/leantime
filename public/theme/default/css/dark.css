@@ -37,8 +37,9 @@
     --solid-neutral: #334155;
     --neutral-background: rgba(30, 41, 59, 0.7);
 
-    --col-title-bg: var(--secondary-background);
-    --col-content-bg: var(--secondary-background);
+    /* Columns sit inside the card panels: a darker well with a slightly raised header. */
+    --col-title-bg: #273449;
+    --col-content-bg: #172033;
     --col-hover-bg: #273449;
     --col-row-striped: rgba(15, 23, 42, 0.5);
 
@@ -50,8 +51,11 @@
     --content-bg: var(--secondary-background);
 
     --glass-blur: blur( 24px );
-    --glass-background: rgba(15, 23, 42, 0.55);
-    --glass-border: 1px solid rgba(148, 163, 184, 0.14);
+    /* Page header and content panels: solid card surface with a quiet edge, like light mode's white panels. */
+    --glass-background: var(--secondary-background);
+    --glass-border: 1px solid #334155;
+    /* Secondary pills (Filter, Group By, the active view tab) sit on the raised surface. */
+    --pill-background: #334155;
 
     --main-action-bg: var(--accent1);
     --main-action-color: var(--accent1-color);

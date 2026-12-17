@@ -65,7 +65,7 @@
 }
 .lt-tab.on {
     color: var(--primary-font-color);
-    background: var(--secondary-background, #fff);
+    background: var(--pill-background, var(--secondary-background, #fff));
     font-weight: 600;
 }
 .lt-tab.on i {
@@ -194,7 +194,7 @@
 }
 .lt-tabs--links .lt-tabs-group li.active a {
     color: var(--primary-font-color);
-    background: var(--secondary-background, #fff);
+    background: var(--pill-background, var(--secondary-background, #fff));
     font-weight: 600;
     box-shadow: 0 2px 6px rgba(20, 40, 50, .12);
 }
@@ -388,7 +388,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-tabs .lt-tabs-actions .btn-link {
     color: var(--primary-font-color);
     opacity: 1;
-    background: var(--secondary-background, #fff);
+    background: var(--pill-background, var(--secondary-background, #fff));
     border: 1px solid var(--main-border-color);
     border-radius: 22px;
     padding: 7px 14px;

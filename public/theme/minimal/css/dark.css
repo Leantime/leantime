@@ -36,7 +36,7 @@
     --solid-neutral:#1e293b;
     --neutral-background: #64748b;
 
-    --col-title-bg: #0f172a;
+    --col-title-bg: #273449;
     --col-content-bg: #172033;
     --col-hover-bg: #334155;
     --col-row-striped:#334155;
@@ -50,7 +50,8 @@
 
     --glass-blur: blur( 4px );
     --glass-background:var(--secondary-background);
-    --glass-border: 1px solid rgba(0,0,0,0.3);
+    --glass-border: 1px solid #334155;
+    --pill-background: #334155;
 
     --main-action-bg: var(--accent1);
     --main-action-color: var(--accent1-color);
