@@ -6,6 +6,8 @@
 
     {!! $tpl->displayNotification() !!}
 
+    @include('help::partials.onboardingLine')
+
     <div class="grid-stack">
 
         @foreach($dashboardGrid as $widget)
