@@ -65,11 +65,11 @@
 }
 .lt-tab.on {
     color: var(--primary-font-color);
-    background: #fff;
+    background: var(--secondary-background, #fff);
     font-weight: 600;
 }
 .lt-tab.on i {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     opacity: 1;
 }
 .lt-tab.on:focus-visible {
@@ -89,7 +89,7 @@
 }
 .lt-tab.on .ct {
     background: rgba(0, 0, 0, 0.08);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 /* ── Attached variant: gradient band (board/report family) ────────── */
@@ -194,7 +194,7 @@
 }
 .lt-tabs--links .lt-tabs-group li.active a {
     color: var(--primary-font-color);
-    background: #fff;
+    background: var(--secondary-background, #fff);
     font-weight: 600;
     box-shadow: 0 2px 6px rgba(20, 40, 50, .12);
 }
@@ -288,7 +288,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-section-tabs-nav > li > a[aria-selected="true"] [class*="fa-"],
 .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a .fa,
 .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a [class*="fa-"] {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 .lt-tabs--underline .lt-tab:focus-visible,
 .lt-section-tabs-nav > li > a:focus-visible,
@@ -302,7 +302,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 }
 .lt-tabs--underline .lt-tab.on .ct {
     background: color-mix(in srgb, var(--accent1) 10%, transparent);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 /* Phones: one scrolling row instead of a stacked list (mobile.css stretches
    every .tabbedwidget li to 100%). */
@@ -388,7 +388,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-tabs .lt-tabs-actions .btn-link {
     color: var(--primary-font-color);
     opacity: 1;
-    background: #fff;
+    background: var(--secondary-background, #fff);
     border: 1px solid var(--main-border-color);
     border-radius: 22px;
     padding: 7px 14px;
@@ -551,7 +551,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 
 .lt-step--current .lt-step-dot {
     border-color: var(--accent1);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent1) 15%, transparent);
 }
 

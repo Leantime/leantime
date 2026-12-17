@@ -98,19 +98,19 @@
                 <h1 class="fancyLink">{{ __('support.headline_impact_numbers') }}</h1>
                 <div class="tw-flex tw-w-full tw-justify-center tw-gap-4">
                     <div class="tw-text-center tw-flex-1" style="background:#D6F3FF; padding:15px; border-radius:var(--box-radius); ">
-                        <span style="color:var(--accent1); font-weight:bold; font-size:var(--font-size-xl);">50,000+</span>
+                        <span style="color:var(--accent1-text, var(--accent1)); font-weight:bold; font-size:var(--font-size-xl);">50,000+</span>
                         <p>{{ __('support.installations_label') }}</p>
                     </div>
                     <div class="tw-text-center tw-flex-1" style="background:#EBF9FF; padding:15px; border-radius:var(--box-radius); ">
-                        <span style="color:var(--accent1); font-weight:bold; font-size:var(--font-size-xl);">200+</span>
+                        <span style="color:var(--accent1-text, var(--accent1)); font-weight:bold; font-size:var(--font-size-xl);">200+</span>
                         <p>{{ __('support.bugs_closed_label') }}</p>
                     </div>
                     <div class="tw-text-center tw-flex-1" style="background:#FEEBF3; padding:15px; border-radius:var(--box-radius); ">
-                        <span style="color:var(--accent1); font-weight:bold; font-size:var(--font-size-xl);">40+</span>
+                        <span style="color:var(--accent1-text, var(--accent1)); font-weight:bold; font-size:var(--font-size-xl);">40+</span>
                         <p>{{ __('support.languages_translated_label') }}</p>
                     </div>
                     <div class="tw-text-center tw-flex-1" style="background:#FBFDED; padding:15px; border-radius:var(--box-radius); ">
-                        <span style="color:var(--accent1); font-weight:bold; font-size:var(--font-size-xl);">100%</span>
+                        <span style="color:var(--accent1-text, var(--accent1)); font-weight:bold; font-size:var(--font-size-xl);">100%</span>
                         <p>{{ __('support.sponsorship_dev_label') }}</p>
                     </div>
                 </div>
