@@ -35,17 +35,19 @@ class PasswordResetEmail
         $key = fn (string $part): string => 'email_notifications.password_reset_'.$part.($name === '' ? '_unnamed' : '');
 
         return LinkEmail::build(
-            $this->language->__('email_notifications.password_reset_label'),
-            $this->language->__('email_notifications.hi'),
-            vsprintf($this->language->__($key('intro')), $values),
-            $this->language->__('email_notifications.password_reset_button'),
-            $link,
-            $this->language->__('email_notifications.password_reset_copy_link'),
-            [
-                vsprintf($this->language->__('email_notifications.password_reset_expires'), $values),
-                vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values),
-            ],
-            vsprintf($this->language->__($key('preview')), $values),
+            label: $this->language->__('email_notifications.password_reset_label'),
+            greeting: $this->language->__('email_notifications.hi'),
+            intro: vsprintf($this->language->__($key('intro')), $values),
+            button: $this->language->__('email_notifications.password_reset_button'),
+            link: $link,
+            copyLink: $this->language->__('email_notifications.password_reset_copy_link'),
+            // How long the link works is worth seeing, so it sits under the button, not in the
+            // small print.
+            after: vsprintf($this->language->__('email_notifications.password_reset_expires'), $values),
+            closing: [vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values)],
+            preview: vsprintf($this->language->__($key('preview')), $values),
+            // The nameplate shows which workspace the password is for.
+            place: $name,
         );
     }
 }

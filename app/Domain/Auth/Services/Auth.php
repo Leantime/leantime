@@ -594,12 +594,10 @@ class Auth implements Authenticatable
                     // The builder escapes every value it puts into the HTML, and the email carries
                     // its own plain-text part (strict mail filters score HTML-only mail as spam).
                     $email = (new PasswordResetEmail($this->language))->build($actual_link, $username, $this->workspaceName());
-                    // A password reset isn't a notification setting, so it gets no unsubscribe line.
-                    $footer = $this->language->__('email_notifications.password_reset_footer');
-                    $mailer->setHeadline($email['headline']);
-                    $mailer->setHtml($email['html']);
-                    $mailer->setText($email['text']."\n\n".$footer);
-                    $mailer->setFooter(htmlspecialchars($footer, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+                    // Its own layout, not the notification frame (no unsubscribe line: it isn't a
+                    // notification setting). The footer line says why it came.
+                    $mailer->setHtml($email['html'], true);
+                    $mailer->setText($email['text']);
                     $to = [$username];
                     // The same sender as every other Leantime email: "Leantime System" read as
                     // "Leantime System (Leantime)".

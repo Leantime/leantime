@@ -6,9 +6,9 @@ use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\LinkEmail;
 
 /**
- * The email that invites someone to set the password for their new Leantime account: a short
- * intro naming the workspace address and who set the account up, one button, the link written
- * out, and who it was sent to ({@see LinkEmail} draws it).
+ * The email that invites someone to set the password for their new Leantime account: who set the
+ * account up, the workspace as a nameplate (name and address), one button, then what Leantime is
+ * ({@see LinkEmail} draws it).
  *
  * It names the workspace's own address and no hosted-only feature, so it reads the same on
  * Leantime Cloud and on a self-hosted install.
@@ -37,19 +37,19 @@ class InviteEmail
         $key = fn (string $part): string => 'email_notifications.user_invite_'.$part.($name === '' ? '_unnamed' : '');
 
         return LinkEmail::build(
-            $this->language->__('email_notifications.user_invite_label'),
-            $this->language->__('email_notifications.hi'),
-            [
-                vsprintf($this->language->__($key('intro')), $values),
-                // Someone a teammate invites may not know the product yet, so this is part of
-                // the message, not the small print.
-                vsprintf($this->language->__($key('about')), $values),
-            ],
-            $this->language->__('email_notifications.user_invite_button'),
-            $link,
-            $this->language->__('email_notifications.user_invite_copy_link'),
-            [],
-            vsprintf($this->language->__($key('preview')), $values),
+            label: $this->language->__('email_notifications.user_invite_label'),
+            greeting: $this->language->__('email_notifications.hi'),
+            intro: vsprintf($this->language->__($key('intro')), $values),
+            button: $this->language->__('email_notifications.user_invite_button'),
+            link: $link,
+            copyLink: $this->language->__('email_notifications.user_invite_copy_link'),
+            preview: vsprintf($this->language->__($key('preview')), $values),
+            // The nameplate shows the workspace's name (if it has one) and its address.
+            place: $name,
+            // Someone a teammate invites may not know the product yet, so this is part of the
+            // message, not the small print.
+            after: vsprintf($this->language->__($key('about')), $values),
+            footer: $this->language->__('email_notifications.user_invite_footer'),
         );
     }
 }

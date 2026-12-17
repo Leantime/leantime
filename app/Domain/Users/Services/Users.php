@@ -505,13 +505,10 @@ class Users extends BaseService
         // The builder escapes every value it puts into the HTML.
         $email = (new InviteEmail($this->language))->build($actual_link, $inviterDisplay, $user, $this->workspaceName());
 
-        // An invite isn't a notification setting, so it gets no unsubscribe line.
-        $footer = $this->language->__('email_notifications.user_invite_footer');
-
-        $mailer->setHeadline($email['headline']);
-        $mailer->setHtml($email['html']);
-        $mailer->setText($email['text']."\n\n".$footer);
-        $mailer->setFooter($footer);
+        // Its own layout, not the notification frame (no unsubscribe line: it isn't a
+        // notification setting). The footer line says why it came.
+        $mailer->setHtml($email['html'], true);
+        $mailer->setText($email['text']);
 
         $to = [$user];
 

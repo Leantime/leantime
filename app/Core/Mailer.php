@@ -61,6 +61,12 @@ class Mailer
     private bool $hideWrapper = false;
 
     /**
+     * Put this in the src of an <img> in HTML sent without the frame (setHtml($html, true)):
+     * the mailer swaps it for the workspace logo, the same one the frame shows.
+     */
+    public const LOGO_SRC = '%%leantime-workspace-logo%%';
+
+    /**
      * Greeting above the content; null uses the standard "Hi," greeting.
      */
     private ?string $headline = null;
@@ -439,7 +445,7 @@ class Mailer
         $headline = $this->headline ?? $this->language->__('email_notifications.hi');
         $footer = $this->footer ?? sprintf($this->language->__('email_notifications.unsubscribe'), $profileUrl);
 
-        $mailBody = $this->hideWrapper ? $this->html : app('blade.compiler')::render(
+        $mailBody = $this->hideWrapper ? str_replace(self::LOGO_SRC, htmlspecialchars((string) $inlineLogoContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $this->html) : app('blade.compiler')::render(
             $this->dispatchMailerFilter('bodyTemplate', '<table role="presentation" width="100%" style="width:100%; background:#fefefe; padding:15px 8px; ">
                 <tr>
                     <td align="center" valign="top">
