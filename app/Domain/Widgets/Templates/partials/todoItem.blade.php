@@ -67,13 +67,7 @@
 
                 </div>
                 <div class="tw-flex-grow">
-                    <div hx-trigger="load"
-                         hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}"
-                         hx-get="<?= BASE_URL ?>/hx/tickets/milestones/progress?milestoneId=<?= $ticket['id'] ?>&progressColor={{ trim($ticket['tags'], "#") }}">
-                        <div class="htmx-indicator">
-                                <?= $tpl->__('label.loading_milestone') ?>
-                        </div>
-                    </div>
+                    <x-tickets::milestone-progress :due="$ticket['editTo'] ?? null" :percentDone="$ticket['percentDone'] ?? 0" :color="$ticket['tags'] ?? null" />
                 </div>
             </div>
         @else

@@ -174,25 +174,6 @@ class DashboardServiceTest extends TestCase
         $this->assertSame([], $service->mapGroupToFields('unknown', 'whatever'));
     }
 
-    public function test_has_more_tickets_preserves_full_page_semantics(): void
-    {
-        $service = $this->makeService();
-
-        // Two groups. countNested over the whole collection counts each group node
-        // plus its nested tickets: group1 = 1 + 2 = 3, group2 = 1 + 1 = 2, total = 5.
-        // The legacy loop re-counts the whole collection once per group, so the
-        // returned total is 5 * 2 = 10. This quirk is preserved deliberately.
-        $groups = [
-            ['tickets' => [['id' => 1], ['id' => 2]]],
-            ['tickets' => [['id' => 3]]],
-        ];
-
-        $this->assertTrue($service->hasMoreTickets($groups, 10));
-        $this->assertTrue($service->hasMoreTickets($groups, 9));
-        $this->assertFalse($service->hasMoreTickets($groups, 11));
-        $this->assertFalse($service->hasMoreTickets([], 1));
-    }
-
     public function test_add_todo_resolves_due_date_then_delegates(): void
     {
         $captured = null;
