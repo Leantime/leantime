@@ -139,7 +139,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertCount(1, $this->pushes);
         $this->assertSame([7], $this->pushes[0]['userIds']);
         $this->assertSame('2 due today, 1 due tomorrow, 3 coming up', $this->pushes[0]['title']);
-        $this->assertSame("Send the invoice · Due today\nCall <Ada> · Due tomorrow\nRoutine tasks today: 1\nAnd 3 more", $this->pushes[0]['body']);
+        $this->assertSame("Send the invoice · Due today\nCall <Ada> · Due tomorrow\nRepeating to-dos today: 1\nAnd 3 more", $this->pushes[0]['body']);
         $this->assertSame(['module' => 'reminders', 'moduleId' => '0', 'type' => 'morning_summary', 'threadId' => 'morning-summary', 'url' => 'https://pm.example.test/dashboard/home#/notifications/comingUp', 'tier' => Push::TIER_DIRECT, 'category' => Push::CATEGORY_NONE], $this->pushes[0]['data']);
     }
 
@@ -171,7 +171,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertMatchesRegularExpression('#<a href="https://pm.example.test/dashboard/home" [^>]*>Open my day</a>#', $html, 'Open my day leads to the web home');
         $this->assertTrue($tomorrow < strpos($html, 'Call &lt;Ada&gt;') && strpos($html, 'Call &lt;Ada&gt;') < $week, 'tomorrow\'s to-do sits under Tomorrow');
         $this->assertTrue($week < strpos($html, 'Beta'), 'the milestone sits under Coming up this week');
-        $this->assertTrue($today < strpos($html, 'Routine tasks today: 1') && strpos($html, 'Routine tasks today: 1') < $tomorrow, 'the routine line belongs to Today');
+        $this->assertTrue($today < strpos($html, 'Repeating to-dos today: 1') && strpos($html, 'Repeating to-dos today: 1') < $tomorrow, 'the routine line belongs to Today');
         $this->assertStringContainsString('https://pm.example.test/x/1', $html, 'each item links to it');
         $this->assertStringContainsString('>See what&#039;s coming up</a>', $html);
         $this->assertStringContainsString('href="https://pm.example.test/dashboard/home#/notifications/comingUp"', $html, 'the closing button opens the Coming up panel');
@@ -184,7 +184,7 @@ class ReminderNotifierTest extends TestCase
 
         $text = $email['text'];
         $this->assertStringStartsWith("Morning summary\n\nHi Sam <B>,\n\nHere is what's coming up for you.", $text);
-        $this->assertStringContainsString("Today · Sunday\nFirst up: Send the invoice (Website): https://pm.example.test/x/1\nOpen my day: https://pm.example.test/dashboard/home\nRoutine tasks today: 1", $text);
+        $this->assertStringContainsString("Today · Sunday\nFirst up: Send the invoice (Website): https://pm.example.test/x/1\nOpen my day: https://pm.example.test/dashboard/home\nRepeating to-dos today: 1", $text);
         $this->assertStringContainsString("Tomorrow · Monday\n- Call <Ada> (Website): https://pm.example.test/x/2", $text);
         $this->assertMatchesRegularExpression('#<td bgcolor="\#006c9e"[^>]*>Today</td>#', $html, 'Today: a filled badge');
         $this->assertSame(1, substr_count($html, 'bgcolor="#e8f3f7"'), 'only the Today panel is tinted');
@@ -366,7 +366,7 @@ class ReminderNotifierTest extends TestCase
 
         $this->notifier()->deliverWeekly(['id' => 7, 'notifications' => 0], $week, 1, '08:00');
 
-        $this->assertSame("Wed: 2 planned (1 with a set time)\nThu: 1 planned\nRoutine tasks this week: 1", $this->pushes[0]['body']);
+        $this->assertSame("Wed: 2 planned (1 with a set time)\nThu: 1 planned\nRepeating to-dos this week: 1", $this->pushes[0]['body']);
     }
 
     public function test_the_weekly_push_is_routed_like_the_morning_one_and_says_whether_today_is_in_it(): void
@@ -399,7 +399,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringContainsString('>Weekly summary</h1>', $email['html']);
         $this->assertStringContainsString('>Hi Sam,</p>', $email['html']);
 
-        foreach (['Here is your week.', 'This week', 'Send the invoice', '>Today<', 'Beta', 'Milestone ends · Website', '>Thu<', 'Call &lt;Ada&gt;', '>Fri<', 'And 2 more', 'Routine tasks this week: 1',
+        foreach (['Here is your week.', 'This week', 'Send the invoice', '>Today<', 'Beta', 'Milestone ends · Website', '>Thu<', 'Call &lt;Ada&gt;', '>Fri<', 'And 2 more', 'Repeating to-dos this week: 1',
             'Wed: 2 planned (1 with a set time)', 'Thu: 1 planned', '2 still open from earlier',
             'Last week', 'You finished 6 to-dos last week.', 'Ship v2', 'Website · closed by Marcel',
             'What you picked', 'Sooner: 2', 'See your week'] as $text) {
@@ -418,7 +418,7 @@ class ReminderNotifierTest extends TestCase
 
         $html = $this->emails[0]['html'];
         $this->assertLessThan(strpos($html, '>This week<'), strpos($html, '>Today<'));
-        $this->assertStringContainsString('Routine tasks today: 1', $html);
+        $this->assertStringContainsString('Repeating to-dos today: 1', $html);
         $this->assertStringNotContainsString('What you picked', $html);
     }
 
