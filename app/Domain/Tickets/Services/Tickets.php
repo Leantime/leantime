@@ -7059,7 +7059,7 @@ class Tickets extends BaseService
         }
 
         // Each shown to-do's milestone joins its group once; all of them load in one query.
-        $milestoneRows = $this->widgetMilestoneRows(array_column($allTickets, 'milestoneid'));
+        $milestoneRows = $this->widgetMilestoneRows($allTickets);
         foreach ($tickets as &$ticketGroup) {
             $groupMilestoneIds = array_unique(array_map('intval', array_column($ticketGroup['tickets'] ?? [], 'milestoneid')));
             foreach ($groupMilestoneIds as $milestoneId) {
@@ -7117,22 +7117,29 @@ class Tickets extends BaseService
     }
 
     /**
-     * The milestones the My To-Dos widget shows with their to-dos, keyed by id, with isOverdue
-     * and percentDone set. Two queries cover all of them: the milestones the user can access,
-     * then the to-dos in those milestones for the progress.
+     * The milestones of the to-dos the My To-Dos widget shows, keyed by id, with isOverdue and
+     * percentDone set. Two queries cover all of them: the milestones the user can access, then
+     * the to-dos in those milestones for the progress. Both stay in the shown to-dos' projects
+     * (a milestone and its to-dos share a project), which also keeps a closed project the user
+     * filtered to.
      *
-     * @param  array<int|string|null>  $milestoneIds  Milestone ids of the shown to-dos (0 and empty are skipped).
+     * @param  array<int, array<string, mixed>>  $todos  The shown to-do rows (milestoneid, projectId).
      * @return array<int, array<string, mixed>> Milestone rows keyed by id.
      */
-    private function widgetMilestoneRows(array $milestoneIds): array
+    private function widgetMilestoneRows(array $todos): array
     {
-        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', $milestoneIds))));
+        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', array_column($todos, 'milestoneid')))));
         if ($milestoneIds === []) {
             return [];
         }
 
         $idList = implode(',', $milestoneIds);
-        $scope = ['currentProject' => '', 'users' => '', 'sprint' => ''];
+        $scope = [
+            'projects' => implode(',', array_unique(array_map('intval', array_column($todos, 'projectId')))),
+            'currentProject' => '',
+            'users' => '',
+            'sprint' => '',
+        ];
 
         $milestones = $this->ticketRepository->getAllBySearchCriteria(
             searchCriteria: $this->prepareTicketSearchArray([...$scope, 'ids' => $idList, 'type' => 'milestone', 'status' => 'all']),

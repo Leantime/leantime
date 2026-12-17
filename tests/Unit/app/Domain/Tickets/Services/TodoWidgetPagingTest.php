@@ -141,6 +141,18 @@ class TodoWidgetPagingTest extends TestCase
         $this->assertCount(1, array_filter($queries, fn ($sql) => str_contains($sql, '"zp_tickets"."milestoneid" in (')));
     }
 
+    public function test_a_closed_project_filtered_to_keeps_its_milestone(): void
+    {
+        $this->connection->table('zp_projects')->where('id', self::PROJECT_ID)->update(['state' => -1]);
+
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['projectFilter' => (string) self::PROJECT_ID]);
+
+        $this->assertCount(5, $this->taskIds($result['tickets']));
+        $milestones = $this->rowsOfType($result['tickets'], 'milestone');
+        $this->assertCount(1, $milestones);
+        $this->assertSame(25.0, (float) $milestones[0]['percentDone']);
+    }
+
     /**
      * Task ids in the grouped, nested widget result, in order.
      *

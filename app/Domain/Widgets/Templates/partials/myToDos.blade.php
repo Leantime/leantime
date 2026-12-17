@@ -25,8 +25,9 @@
     }
 @endphp
 
+{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more". --}}
 <div id="yourToDoContainer"
-     hx-get="{{BASE_URL}}/widgets/myToDos/get"
+     hx-get="{{BASE_URL}}/widgets/myToDos/get?limit={{ (int) ($limit ?? 0) }}"
      hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body"
      class="clear"
      hx-swap="outerHTML"
