@@ -175,13 +175,14 @@ class LinkEmail
     }
 
     /**
-     * The inbox preview: hidden text at the very top, padded with zero-width spaces so mail apps
-     * don't pull the next words into the preview.
+     * The inbox preview: text at the very top that mail apps show next to the subject, hidden in
+     * the email itself. Hidden only with display:none (and Outlook's mso-hide): spam filters score
+     * text made invisible with a tiny size or a colour matching the background, and runs of
+     * invisible padding characters.
      */
     private static function previewLine(string $preview): string
     {
-        return '<span style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #ffffff; opacity: 0;">'
-            .self::escape($preview).str_repeat('&#8203;&nbsp;', 40).'</span>';
+        return '<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">'.self::escape($preview).'</div>';
     }
 
     private static function escape(string $text): string

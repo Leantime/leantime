@@ -35,6 +35,7 @@ class InviteEmailTest extends TestCase
         $this->assertStringContainsString('>acme<wbr>.example<wbr>.com</p>', $email['html']);
         $this->assertStringContainsString('Leantime is the project management tool your team at Corner Café uses.', $email['html']);
         $this->assertLessThan(strpos($email['html'], 'Leantime is the project management tool'), strpos($email['html'], 'bgcolor='), 'what Leantime is comes after the button');
+        $this->assertLessThan(strpos($email['html'], 'The setup is already done. You just need a password.'), strpos($email['html'], 'Leantime is the project management tool'), 'then one light line');
     }
 
     public function test_without_a_name_the_nameplate_shows_only_the_address(): void
@@ -87,7 +88,7 @@ class InviteEmailTest extends TestCase
     {
         $email = $this->build('Jo', 'Corner Caf&eacute;');
 
-        $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Jo just set up your Leantime account for Corner Café\./', $email['html']);
+        $this->assertMatchesRegularExpression('/^<div style="display: none;[^"]*">Jo just set up your Leantime account for Corner Café\./', $email['html']);
         $this->assertStringNotContainsString('for Corner Café. Set', $email['text']);
     }
 

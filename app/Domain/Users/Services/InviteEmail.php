@@ -46,9 +46,12 @@ class InviteEmail
             preview: vsprintf($this->language->__($key('preview')), $values),
             // The nameplate shows the workspace's name (if it has one) and its address.
             place: $name,
-            // Someone a teammate invites may not know the product yet, so this is part of the
-            // message, not the small print.
-            after: vsprintf($this->language->__($key('about')), $values),
+            // Someone a teammate invites may not know the product yet, so what Leantime is goes
+            // in the message, not the small print. Then one light line, like the sign-up email.
+            after: [
+                vsprintf($this->language->__($key('about')), $values),
+                vsprintf($this->language->__('email_notifications.user_invite_aside'), $values),
+            ],
             footer: $this->language->__('email_notifications.user_invite_footer'),
         );
     }

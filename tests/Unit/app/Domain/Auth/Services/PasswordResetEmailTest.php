@@ -59,7 +59,7 @@ class PasswordResetEmailTest extends TestCase
 
         $this->assertStringStartsWith("Reset your password\n\nHi,\n\nYou (or someone with your email address) just asked to reset your password for this workspace:\n\nacme.example.com", $email['text']);
         $this->assertStringContainsString('Choose a new password: https://acme.example.com/auth/resetPw/abc123', $email['text']);
-        $this->assertStringContainsString("Choose a new password: https://acme.example.com/auth/resetPw/abc123\n\nThis link works for 1 hour.\n\nDidn't ask for this?", $email['text'], 'how long it works comes right after the button');
+        $this->assertStringContainsString("Choose a new password: https://acme.example.com/auth/resetPw/abc123\n\nIt happens. That's why this button exists.\n\nThis link works for 1 hour.\n\nDidn't ask for this?", $email['text'], 'a light line, then how long it works, right after the button');
         $this->assertStringNotContainsString('<', $email['text']);
     }
 
@@ -75,7 +75,7 @@ class PasswordResetEmailTest extends TestCase
     {
         $email = $this->build();
 
-        $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">You asked to reset your Leantime password\. This link works for 1 hour\./', $email['html']);
+        $this->assertMatchesRegularExpression('/^<div style="display: none;[^"]*">You asked to reset your Leantime password\. This link works for 1 hour\./', $email['html']);
         $this->assertStringNotContainsString('You asked to reset', $email['text'], 'the preview is only for the inbox list');
     }
 

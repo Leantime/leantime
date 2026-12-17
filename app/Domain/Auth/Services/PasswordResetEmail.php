@@ -41,9 +41,12 @@ class PasswordResetEmail
             button: $this->language->__('email_notifications.password_reset_button'),
             link: $link,
             copyLink: $this->language->__('email_notifications.password_reset_copy_link'),
-            // How long the link works is worth seeing, so it sits under the button, not in the
-            // small print.
-            after: vsprintf($this->language->__('email_notifications.password_reset_expires'), $values),
+            // One light line, then how long the link works (worth seeing, so under the button,
+            // not in the small print).
+            after: [
+                vsprintf($this->language->__('email_notifications.password_reset_aside'), $values),
+                vsprintf($this->language->__('email_notifications.password_reset_expires'), $values),
+            ],
             closing: [vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values)],
             preview: vsprintf($this->language->__($key('preview')), $values),
             // The nameplate shows which workspace the password is for.
