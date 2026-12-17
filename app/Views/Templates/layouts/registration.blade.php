@@ -32,7 +32,7 @@
                 <div class="col-md-7">
                     <div class="regpanelinner" style="padding:30px;">
 
-                        <a href=""><img src="{{ BASE_URL }}/dist/images/logo_email.png" alt="Leantime" width="200" style="width: 200px; max-width: 100%; height: auto;"/></a><br /><br />
+                        <a href=""><img src="{{ BASE_URL }}/dist/images/logo_email.png" alt="Leantime" width="200" class="regLogo"/></a><br /><br />
 
                         @isset($action, $module)
                             @include("$module::$action")
