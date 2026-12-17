@@ -70,7 +70,7 @@ class ThisWeekPanelTest extends TestCase
         [$ahead, $lookBack, $plugin] = $panel['sections'];
         $this->assertSame(['Due today · Eastside pantry', 'Milestone ends Friday · Eastside pantry'], array_column($ahead['items'], 'why'));
         $this->assertSame('#/tickets/showTicket/1', $ahead['items'][0]['href'], 'opens on the page the panel is on');
-        $this->assertSame(['Routine tasks this week: 1', 'Wed: 2 planned (1 with a set time)', '3 still open from earlier'], $ahead['notes']);
+        $this->assertSame(['Repeating to-dos this week: 1', 'Wed: 2 planned (1 with a set time)', '3 still open from earlier'], $ahead['notes']);
 
         $this->assertSame('Last week', $lookBack['label']);
         $this->assertSame(['You finished 1 to-do last week.'], $lookBack['notes']);

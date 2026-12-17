@@ -25,21 +25,25 @@ use Leantime\Core\Mailer;
  */
 class LinkEmail
 {
-    private const PAGE = '#f2f6f8';
+    /*
+     * The account-email palette. Other emails that sit in the same frame (the morning and
+     * weekly summaries) use these too, so every email from Leantime looks like one family.
+     */
+    public const PAGE = '#f2f6f8';
 
-    private const TITLE = '#004766';
+    public const TITLE = '#004766';
 
-    private const TEXT = '#1f2a30';
+    public const TEXT = '#1f2a30';
 
-    private const SOFT = '#4a5a63';
+    public const SOFT = '#4a5a63';
 
-    private const NOTE = '#6b7680';
+    public const NOTE = '#6b7680';
 
-    private const BLUE = '#006c9e';
+    public const BLUE = '#006c9e';
 
-    private const PLATE = '#e8f3f7';
+    public const PLATE = '#e8f3f7';
 
-    private const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+    public const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
     /**
      * @param  string  $label  The title ("Reset your password").
@@ -64,7 +68,6 @@ class LinkEmail
      */
     public static function build(string $label, string $greeting, string|array $intro, string $button, string $link, string $copyLink, array $closing = [], string $preview = '', array $signOff = [], ?string $place = null, string|array $after = [], string $footer = '', string $logo = ''): array
     {
-        $font = 'font-family: '.self::FONT.';';
         $body = 'margin: 0 0 16px; font-size: 17px; line-height: 1.6; color: '.self::TEXT.';';
         $intro = self::paragraphs($intro);
         $after = self::paragraphs($after);
@@ -72,10 +75,8 @@ class LinkEmail
         $closing = array_values(array_filter(array_map('trim', $closing), fn (string $line): bool => $line !== ''));
         $address = self::address($link);
 
-        $card = ($logo !== ''
-            ? '<img src="'.self::escape($logo).'" alt="Leantime" width="140" style="display: block; width: 140px; height: auto; margin: 0 0 32px; border: 0;">'
-            : '<img src="'.Mailer::LOGO_SRC.'" alt="" style="display: block; height: 36px; width: auto; max-width: 200px; margin: 0 0 32px; border: 0;">')
-            .'<h1 style="margin: 0 0 20px; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.3px; color: '.self::TITLE.';">'.self::escape($label).'</h1>'
+        $card = self::logo($logo)
+            .self::title($label)
             .'<p style="'.$body.'">'.self::escape(trim($greeting)).'</p>';
         foreach ($intro as $paragraph) {
             $card .= '<p style="'.$body.'">'.self::escape($paragraph).'</p>';
@@ -115,15 +116,7 @@ class LinkEmail
         $small = self::escape($copyLink).' <a ses:no-track href="'.self::escape($link).'" style="color: '.self::NOTE.'; word-break: break-all;">'.self::escape($link).'</a>'
             .($fine !== [] ? '<br />'.self::escape(implode(' ', $fine)) : '');
 
-        $html = ($preview !== '' ? self::previewLine($preview) : '')
-            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.self::PAGE.'" style="width: 100%; background-color: '.self::PAGE.';"><tr><td align="center" style="padding: 40px 12px;">'
-            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 560px; border-collapse: separate; background-color: #ffffff; border-radius: 16px;"><tr>'
-            .'<td style="padding: 36px 32px 32px; text-align: left; '.$font.' color: '.self::TEXT.';">'.$card.'</td>'
-            .'</tr></table>'
-            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 560px;"><tr>'
-            .'<td style="padding: 20px 32px 0; text-align: left; '.$font.' font-size: 13px; line-height: 1.6; color: '.self::NOTE.';">'.$small.'</td>'
-            .'</tr></table>'
-            .'</td></tr></table>';
+        $html = self::frame($card, $small, $preview);
 
         $text = implode("\n", array_merge(
             [$label, '', trim($greeting), ''],
@@ -137,6 +130,52 @@ class LinkEmail
         ));
 
         return ['headline' => '', 'html' => $html, 'text' => trim($text)];
+    }
+
+    /**
+     * The logo at the top of the card: the brand logo 140px wide, or the workspace logo
+     * (Mailer::LOGO_SRC) 36px tall, which shows the default Leantime logo 140px wide too.
+     *
+     * @param  string  $logo  A logo URL for the brand's own emails, or '' for the workspace logo.
+     */
+    public static function logo(string $logo = ''): string
+    {
+        return $logo !== ''
+            ? '<img src="'.self::escape($logo).'" alt="Leantime" width="140" style="display: block; width: 140px; height: auto; margin: 0 0 32px; border: 0;">'
+            : '<img src="'.Mailer::LOGO_SRC.'" alt="" style="display: block; height: 36px; width: auto; max-width: 200px; margin: 0 0 32px; border: 0;">';
+    }
+
+    /**
+     * The card's title ("Reset your password", "Morning summary").
+     */
+    public static function title(string $label): string
+    {
+        return '<h1 style="margin: 0 0 20px; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.3px; color: '.self::TITLE.';">'.self::escape($label).'</h1>';
+    }
+
+    /**
+     * The whole email around a card: the pale page, the white card and the small print under
+     * it. Send the result with Mailer::setHtml($html, true).
+     *
+     * @param  string  $card  The card's HTML, already escaped.
+     * @param  string  $smallPrint  The small print's HTML, already escaped ('' for none).
+     * @param  string  $preview  The line inbox lists show next to the subject ('' for none).
+     */
+    public static function frame(string $card, string $smallPrint, string $preview = ''): string
+    {
+        $font = 'font-family: '.self::FONT.';';
+
+        return ($preview !== '' ? self::previewLine($preview) : '')
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.self::PAGE.'" style="width: 100%; background-color: '.self::PAGE.';"><tr><td align="center" style="padding: 40px 12px;">'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 560px; border-collapse: separate; background-color: #ffffff; border-radius: 16px;"><tr>'
+            .'<td style="padding: 36px 32px 32px; text-align: left; '.$font.' color: '.self::TEXT.';">'.$card.'</td>'
+            .'</tr></table>'
+            .($smallPrint !== ''
+                ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 560px;"><tr>'
+                    .'<td style="padding: 20px 32px 0; text-align: left; '.$font.' font-size: 13px; line-height: 1.6; color: '.self::NOTE.';">'.$smallPrint.'</td>'
+                    .'</tr></table>'
+                : '')
+            .'</td></tr></table>';
     }
 
     /**
