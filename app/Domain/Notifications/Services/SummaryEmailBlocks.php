@@ -94,7 +94,8 @@ class SummaryEmailBlocks
             .'<p style="margin: 0 0 2px; font-size: 13px; font-weight: bold; line-height: 1.4; color: '.self::BLUE.';">'.$this->escape($label).'</p>'
             .'<p style="margin: 0; font-size: 20px; font-weight: bold; line-height: 1.3;"><a href="'.$this->escape($link).'" style="color: '.self::TEXT.'; text-decoration: none;">'.$this->escape($item['title']).'</a></p>'
             .'<p style="margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: '.self::META.';">'.$this->detailHtml($priority, $detail).'</p>'
-            .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-top: 14px;"><tr>'
+            .$this->spacer(14)
+            .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate;"><tr>'
             .'<td bgcolor="'.self::BLUE.'" style="background-color: '.self::BLUE.'; border-radius: 10px;">'
             .'<a href="'.$this->escape($button).'" style="display: inline-block; padding: 12px 22px; border-radius: 10px; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; line-height: 1.2;">'.$this->escape($buttonLabel).'</a>'
             .'</td></tr></table>'
@@ -123,7 +124,7 @@ class SummaryEmailBlocks
                 .$this->badgeCell($heading, $badge === self::BADGE_TODAY, 14)
                 .($aside !== null ? '<td style="padding-left: 10px; font-size: 15px; line-height: 1.4; color: '.self::META.';">'.$this->escape($aside).'</td>' : '')
                 .'</tr></table>'
-                .'<div style="height: 12px; line-height: 12px; font-size: 1px;">&nbsp;</div>';
+                .$this->spacer(12);
         } else {
             $this->html .= '<p style="margin: 0 0 4px; font-size: 18px; font-weight: bold; line-height: 1.4; color: '.self::HEADING.';">'.$this->escape($heading).'</p>';
         }
@@ -188,7 +189,8 @@ class SummaryEmailBlocks
     /** "You finished 6 to-dos last week." with a green check. */
     public function done(string $line): void
     {
-        $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin: 4px 0 2px;"><tr>'
+        $this->html .= $this->spacer(4)
+            .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: collapse;"><tr>'
             .'<td valign="middle" style="padding: 0 10px 0 0;"><span aria-hidden="true" style="display: inline-block; width: 26px; height: 26px; line-height: 26px; border-radius: 13px; background: '.self::GREEN.'; color: #ffffff; text-align: center; font-weight: bold; font-size: 15px;">&#10003;</span></td>'
             .'<td valign="middle" style="font-size: 17px; line-height: 1.5; color: '.self::TEXT.';">'.$this->escape($line).'</td>'
             .'</tr></table>';
@@ -208,7 +210,8 @@ class SummaryEmailBlocks
     {
         $this->closePanel();
         $link = MailerCore::notificationEmailUrl($url, 'reminders');
-        $this->html .= '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin-top: 24px;"><tr>'
+        $this->html .= $this->spacer(24)
+            .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate;"><tr>'
             .'<td bgcolor="#ffffff" style="background-color: #ffffff; border: 2px solid '.self::BLUE.'; border-radius: 10px;">'
             .'<a href="'.$this->escape($link).'" style="display: inline-block; padding: 13px 26px; border-radius: 10px; color: '.self::BLUE.'; text-decoration: none; font-weight: 600; font-size: 17px; line-height: 1.2;">'.$this->escape($label).'</a>'
             .'</td></tr></table>';
@@ -250,7 +253,7 @@ class SummaryEmailBlocks
     {
         $background = $filled ? self::PANEL : '#ffffff';
 
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.$background.'" style="width: 100%; border-collapse: separate; background-color: '.$background.'; border: 1px solid '.self::OUTLINE.'; border-radius: 10px; margin-bottom: 16px;">'
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="'.$background.'" style="width: 100%; border-collapse: separate; background-color: '.$background.'; border: 1px solid '.self::OUTLINE.'; border-radius: 10px;">'
             .'<tr><td style="padding: 16px 20px;">';
     }
 
@@ -273,9 +276,19 @@ class SummaryEmailBlocks
         return '<td'.($filled ? ' bgcolor="'.self::BLUE.'"' : '').' style="'.$style.' border-radius: 999px; padding: 2px 12px; font-size: '.$size.'px; font-weight: bold; line-height: 1.5;">'.$this->escape($label).'</td>';
     }
 
+    /** Closes the panel, with the gap to what follows as a spacer. */
     private function panelEnd(): string
     {
-        return '</td></tr></table>';
+        return '</td></tr></table>'.$this->spacer(16);
+    }
+
+    /**
+     * A vertical gap as a spacer block. Gmail drops margins on tables, so gaps around tables
+     * are spacers, never margins.
+     */
+    private function spacer(int $height): string
+    {
+        return '<div style="height: '.$height.'px; line-height: '.$height.'px; font-size: 1px;">&nbsp;</div>';
     }
 
     private function detailHtml(?int $priority, string $detail): string
