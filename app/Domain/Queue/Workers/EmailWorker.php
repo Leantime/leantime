@@ -121,7 +121,7 @@ class EmailWorker
             $this->mailer->setHtml($email['html']);
             $this->mailer->setText($email['text']);
 
-            $this->mailer->sendMail([$recipient], 'Leantime System');
+            $this->mailer->sendMail([$recipient], 'Leantime');
 
             // Delete the corresponding messages from the queue when the mail is sent
             // TODO here : only delete these if the send was successful

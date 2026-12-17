@@ -714,7 +714,7 @@ class ReminderNotifier
         $mailer->setFooter($email['footer']);
         $mailer->setHtml($email['html']);
         $mailer->setText($email['text']);
-        $mailer->sendMail([$to], 'Leantime System');
+        $mailer->sendMail([$to], 'Leantime');
     }
 
     /** The per-user push switch: on unless stored as '0'. */
