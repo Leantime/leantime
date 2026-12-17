@@ -178,8 +178,12 @@ leantime.helpGuide = (function () {
         coach.classList.toggle('is-left', left);
         coach.classList.toggle('is-below', !left);
         if (left) {
+            // Centre on the part of the target that's on screen (a tall widget runs off the bottom).
+            var visibleTop = Math.max(rect.top, 60);
+            var visibleBottom = Math.min(rect.bottom, window.innerHeight - 20);
+            var middle = visibleBottom > visibleTop ? (visibleTop + visibleBottom) / 2 : rect.top + rect.height / 2;
             coach.style.left = (rect.left - 14 - width) + 'px';
-            coach.style.top = (rect.top + rect.height / 2 - height / 2) + 'px';
+            coach.style.top = (middle - height / 2) + 'px';
         } else {
             coach.style.left = Math.max(8, rect.left + rect.width / 2 - 24) + 'px';
             coach.style.top = (rect.bottom + 12) + 'px';
