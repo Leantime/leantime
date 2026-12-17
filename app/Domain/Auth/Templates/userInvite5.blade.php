@@ -25,7 +25,7 @@
             <x-global::elements.card style="height:100%;">
                 <strong>{{ __('label.onboarding_on_your_phone') }}</strong><br />
                 <span>{{ __('text.onboarding_on_your_phone') }}</span><br /><br />
-                <x-global::forms.button inputType="submit" contentRole="secondary" name="next" value="app" :labelText="__('buttons.onboarding_get_phone_app')" />
+                <x-global::forms.button inputType="submit" contentRole="secondary" name="next" value="app" onclick="window.open('{{ \Leantime\Domain\Auth\Controllers\UserInvite::MOBILE_APP_GUIDE }}', '_blank', 'noopener');" :labelText="__('buttons.onboarding_get_phone_app')" />
             </x-global::elements.card>
         </div>
 

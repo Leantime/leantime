@@ -213,11 +213,8 @@ class UserInvite extends Controller
 
             $loggedIn = $this->onboardingService->completeOnboarding($userInvite);
 
-            // "Get the phone app" finishes the sign-up too, then opens the guide to the app.
-            if ($loggedIn && ($_POST['next'] ?? '') === 'app') {
-                return FrontcontrollerCore::redirect(self::MOBILE_APP_GUIDE);
-            }
-
+            // "Get the phone app" finishes the sign-up too. The page opens the app guide in a new
+            // tab, so this tab still goes on to My Work.
             if ($loggedIn) {
                 return FrontcontrollerCore::redirect(BASE_URL.'/dashboard/home');
             } else {
