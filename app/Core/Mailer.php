@@ -66,6 +66,9 @@ class Mailer
      */
     public const LOGO_SRC = '%%leantime-workspace-logo%%';
 
+    /** The logo emails show when the workspace has none of its own: the current Leantime logo. */
+    public const DEFAULT_LOGO = '/dist/images/logo_email.png';
+
     /**
      * Greeting above the content; null uses the standard "Hi," greeting.
      */
@@ -140,7 +143,7 @@ class Mailer
             $this->mailAgent->isMail();
         }
 
-        $this->logo = ! session()->has('companysettings.logoPath') ? '/dist/images/logo_blue.png' : session('companysettings.logoPath');
+        $this->logo = ! session()->has('companysettings.logoPath') ? self::DEFAULT_LOGO : session('companysettings.logoPath');
         $this->companyColor = ! session()->has('companysettings.primarycolor') ? '#006c9e' : session('companysettings.primarycolor');
 
         $this->language = $language;
@@ -416,8 +419,9 @@ class Mailer
 
         $this->mailAgent->Subject = $this->subject;
 
-        if (str_contains($this->logo, 'images/logo.svg')) {
-            $this->logo = '/dist/images/logo_blue.png';
+        // The app's own logos (the white SVG and the old blue PNG) mean no logo of the workspace's own.
+        if (str_contains($this->logo, 'images/logo.svg') || str_contains($this->logo, 'images/logo_blue.png')) {
+            $this->logo = self::DEFAULT_LOGO;
         }
 
         $logoParts = parse_url($this->logo);
@@ -430,7 +434,7 @@ class Mailer
                 // Logo comes from local file system
                 $this->mailAgent->addEmbeddedImage(ROOT.''.$this->logo, 'companylogo');
             } else {
-                $this->mailAgent->addEmbeddedImage(ROOT.'/dist/images/logo_blue.png', 'companylogo');
+                $this->mailAgent->addEmbeddedImage(ROOT.self::DEFAULT_LOGO, 'companylogo');
             }
 
             $inlineLogoContent = 'cid:companylogo';
