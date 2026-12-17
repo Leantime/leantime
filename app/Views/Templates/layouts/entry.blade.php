@@ -25,11 +25,16 @@
             </a>
         </div>
 
-        <div class="welcomeContent">
-            @dispatchFilter('welcomeText', '<h1 class="mainWelcome">'.$language->__("headlines.welcome_back").'</h1>')
-        </div>
+        {{-- A page can replace this panel's content (the sign-up shows its steps here). --}}
+        @hasSection('entryLeft')
+            @yield('entryLeft')
+        @else
+            <div class="welcomeContent">
+                @dispatchFilter('welcomeText', '<h1 class="mainWelcome">'.$language->__("headlines.welcome_back").'</h1>')
+            </div>
 
-        @dispatchFilter('belowWelcomeText', '')
+            @dispatchFilter('belowWelcomeText', '')
+        @endif
 
     </div>
     <div class="col-md-8 col-sm-12 regRight">

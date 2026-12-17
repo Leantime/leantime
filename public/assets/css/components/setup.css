@@ -1,0 +1,229 @@
+/*
+ * Sign-up set-up screens (Auth/Templates/userInvite*.blade.php, components/setup*.blade.php).
+ * Only the page layout and the small My Work preview live here; the steps, choices, labels and
+ * buttons are the existing components as they are. Scoped to pages that contain .lt-setup.
+ */
+
+/* The form side is solid, so the background behind it can't show through and turn it grey. */
+.row:has(.lt-setup) .regRight,
+body.loginpage:has(.lt-setup) {
+    background: var(--secondary-background);
+}
+
+@media (min-width: 992px) {
+    .row:has(.lt-setup) .regLeft {
+        width: 24%;
+    }
+
+    .row:has(.lt-setup) .regRight {
+        width: auto;
+        min-height: 100vh;
+        margin-left: 24%;
+        padding: 40px;
+    }
+
+    .row:has(.lt-setup) .regpanel {
+        width: 100%;
+        max-width: 1000px;
+    }
+}
+
+/* Steps, question and preview in one row, centred on the same line. */
+.lt-setup {
+    display: flex;
+    align-items: center;
+    gap: 40px;
+    width: 100%;
+    color: var(--primary-font-color);
+    text-align: start;
+}
+
+.lt-setup__steps {
+    flex: none;
+    width: 180px;
+}
+
+.lt-setup__steps .lt-steps {
+    margin: 0;
+}
+
+.lt-setup__ask {
+    flex: 0 0 380px;
+    min-width: 0;
+}
+
+/* The entry pages give the form, its inputs and its button a fixed 550px; here they fit the column. */
+.lt-setup__ask .regcontent,
+.lt-setup__ask form,
+.lt-setup__ask input,
+.lt-setup__ask .btn {
+    max-width: 100%;
+}
+
+/* What this changes: a tinted plate, like the account emails. */
+.lt-setup__note {
+    display: flex;
+    gap: 10px;
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border-radius: var(--box-radius-small);
+    background: var(--color-surface-inset, var(--neutral-background));
+    font-size: var(--font-size-m, 14px);
+    line-height: 1.45;
+}
+
+.lt-setup__note i {
+    margin-top: 3px;
+    color: var(--accent1);
+}
+
+/* The small My Work. data-mode / data-look follow the choices on these screens. */
+.lt-setup-preview {
+    --pv-page: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    --pv-bar: rgba(0, 40, 70, 0.3);
+    --pv-side: rgba(255, 255, 255, 0.35);
+    --pv-tile: rgba(255, 255, 255, 0.22);
+    --pv-card: #ffffff;
+    --pv-row: #f1f5f9;
+    --pv-ink: #1e293b;
+    --pv-hi: #ffffff;
+    --pv-pill: var(--accent1);
+    --pv-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+
+    position: relative;
+    flex: 1 1 260px;
+    min-width: 240px;
+    max-width: 380px;
+    height: 300px;
+    overflow: hidden;
+    border-radius: var(--box-radius);
+    background: var(--pv-page);
+    box-shadow: 0 12px 32px rgba(0, 20, 40, 0.18);
+    font-family: var(--primary-font-family);
+    font-size: 12px;
+}
+
+.lt-setup-preview[data-look="minimal"] {
+    --pv-page: #f3f4f6;
+    --pv-bar: #e5e7eb;
+    --pv-side: #d1d5db;
+    --pv-tile: #ffffff;
+    --pv-hi: #1e293b;
+    --pv-shadow: none;
+}
+
+.lt-setup-preview[data-mode="dark"] {
+    --pv-page: linear-gradient(rgba(15, 23, 42, 0.72), rgba(15, 23, 42, 0.72)), linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    --pv-bar: #1e293b;
+    --pv-side: #334155;
+    --pv-tile: rgba(255, 255, 255, 0.08);
+    --pv-card: #1e293b;
+    --pv-row: #334155;
+    --pv-ink: #f1f5f9;
+    --pv-hi: #f1f5f9;
+    --pv-pill: #22d3ee;
+}
+
+.lt-setup-preview[data-mode="dark"][data-look="minimal"] {
+    --pv-page: #0f172a;
+    --pv-tile: #1e293b;
+    --pv-shadow: none;
+}
+
+.lt-setup-preview__top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 30px;
+    padding: 0 12px;
+    background: var(--pv-bar);
+    color: var(--pv-hi);
+}
+
+.lt-setup-preview__logo {
+    font-size: 14px;
+    font-weight: 300;
+}
+
+.lt-setup-preview__side {
+    position: absolute;
+    top: 30px;
+    bottom: 0;
+    left: 0;
+    width: 70px;
+    padding: 12px 10px;
+}
+
+.lt-setup-preview__side i {
+    display: block;
+    height: 8px;
+    margin-bottom: 11px;
+    border-radius: 4px;
+    background: var(--pv-side);
+}
+
+.lt-setup-preview__main {
+    position: absolute;
+    top: 42px;
+    right: 12px;
+    bottom: 12px;
+    left: 80px;
+}
+
+.lt-setup-preview__hi {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: var(--pv-hi);
+}
+
+.lt-setup-preview__tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.lt-setup-preview__tiles i {
+    height: 34px;
+    border-radius: 8px;
+    background: var(--pv-tile);
+}
+
+.lt-setup-preview__box {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--pv-card);
+    color: var(--pv-ink);
+    box-shadow: var(--pv-shadow);
+}
+
+.lt-setup-preview__row {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    margin-top: 7px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--pv-row);
+}
+
+.lt-setup-preview__row i {
+    width: 32px;
+    height: 10px;
+    margin-left: auto;
+    border-radius: 5px;
+    background: var(--pv-pill);
+}
+
+/* Smaller windows: no preview; phones also drop the step list (the count stays). */
+@media (max-width: 1199px) {
+    .lt-setup-preview {
+        display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    .lt-setup__steps {
+        display: none;
+    }
+}

@@ -13,27 +13,59 @@ use Symfony\Component\HttpFoundation\Response;
 class UserInvite extends Controller
 {
     /**
-     * The sign-up has three screens: account (1), "Make it yours" (3) and finish (5).
-     * The numbers are kept from the old five-step flow so links and half-finished
-     * sign-ups from before still land on a real screen.
+     * The sign-up has five screens: the account (1), then four set-up questions, one per
+     * screen: light or dark (2), how much on screen (3), text (4) and background (5). The last
+     * one, or "Skip to My Work" on any of them, finishes the sign-up. Old step numbers from
+     * links and half-finished sign-ups still land on a real screen.
      */
-    public const STEP_PERSONALIZE = 3;
+    public const STEP_ACCOUNT = 1;
 
-    public const STEP_FINISH = 5;
+    public const STEP_FIRST_SETUP = 2;
 
-    public const MOBILE_APP_GUIDE = 'https://docs.leantime.io/using-leantime/mobile-app/';
+    public const STEP_LAST = 5;
 
     /**
-     * Maps a requested step to the screen that shows it now: the old theme step (2)
-     * goes to "Make it yours" and the old routine step (4) to the finish.
+     * The set-up screens: step number => the setting it saves and its language-key prefix.
+     *
+     * @var array<int, array{choice: string, key: string}>
+     */
+    public const SETUP_STEPS = [
+        2 => ['choice' => 'colorMode', 'key' => 'mode'],
+        3 => ['choice' => 'theme', 'key' => 'look'],
+        4 => ['choice' => 'themeFont', 'key' => 'text'],
+        5 => ['choice' => 'colorScheme', 'key' => 'background'],
+    ];
+
+    /**
+     * The backgrounds offered in the sign-up; the rest are in the profile. Company colours
+     * are added in front when the workspace has set them.
+     */
+    public const SETUP_BACKGROUNDS = ['themeDefault', 'ocean', 'morning'];
+
+    /**
+     * Maps a requested step to a screen that exists.
      */
     public static function currentStep(int $step): int
     {
-        return match (true) {
-            $step <= 1 => 1,
-            $step <= self::STEP_PERSONALIZE => self::STEP_PERSONALIZE,
-            default => self::STEP_FINISH,
-        };
+        return max(self::STEP_ACCOUNT, min(self::STEP_LAST, $step));
+    }
+
+    /**
+     * The backgrounds to offer, in order, from the workspace's available colour schemes.
+     *
+     * @param  array<string, mixed>  $available  Theme::getAvailableColorSchemes()
+     * @return array<string, mixed>
+     */
+    public static function setupBackgrounds(array $available): array
+    {
+        $backgrounds = [];
+        foreach (array_merge(['companyColors'], self::SETUP_BACKGROUNDS) as $key) {
+            if (isset($available[$key])) {
+                $backgrounds[$key] = $available[$key];
+            }
+        }
+
+        return $backgrounds;
     }
 
     private AuthService $authService;
@@ -89,13 +121,23 @@ class UserInvite extends Controller
             $this->tpl->assign('themeCore', $this->themeCore);
             $this->tpl->assign('inviteId', $inviteId);
 
+            $this->tpl->assign('setupBackgrounds', self::setupBackgrounds($inviteSettings['availableColorSchemes'] ?? []));
+            $this->tpl->assign('hasColorModeChoice', $this->onboardingService->hasSetupChoice($user, 'colorMode'));
+
             if (isset($_GET['step']) && is_numeric($_GET['step'])) {
                 $step = self::currentStep((int) $_GET['step']);
                 if ($step !== (int) $_GET['step']) {
                     return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$inviteId.'?step='.$step);
                 }
 
-                return $this->tpl->display($step === 1 ? 'auth.userInvite' : 'auth.userInvite'.$step, 'entry');
+                if ($step === self::STEP_ACCOUNT) {
+                    return $this->tpl->display('auth.userInvite', 'entry');
+                }
+
+                $this->tpl->assign('setupStep', $step);
+                $this->tpl->assign('setup', self::SETUP_STEPS[$step]);
+
+                return $this->tpl->display('auth.userInviteSetup', 'entry');
             }
 
             return $this->tpl->display('auth.userInvite', 'entry');
@@ -142,7 +184,7 @@ class UserInvite extends Controller
             }
 
             if ($result === 'saved') {
-                return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_PERSONALIZE);
+                return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_FIRST_SETUP);
             } else {
                 $this->tpl->setNotification(
                     $this->language->__('notifications.problem_updating_user'),
@@ -151,7 +193,25 @@ class UserInvite extends Controller
             }
         }
 
-        // Kept for a step-2 form that was open before the sign-up got shorter.
+        // Set-up screens: one answer each. "Skip to My Work" saves nothing and finishes.
+        if (isset($_POST['setupStep']) && is_numeric($_POST['setupStep'])) {
+            $setupStep = self::currentStep((int) $_POST['setupStep']);
+
+            if (! isset($_POST['skip']) && isset(self::SETUP_STEPS[$setupStep])) {
+                $choice = self::SETUP_STEPS[$setupStep]['choice'];
+                if (isset($_POST[$choice]) && is_string($_POST[$choice])) {
+                    $this->onboardingService->saveSetupChoice($userInvite, $choice, $_POST[$choice]);
+                }
+            }
+
+            if (isset($_POST['skip']) || $setupStep >= self::STEP_LAST) {
+                return $this->finish($userInvite);
+            }
+
+            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.($setupStep + 1));
+        }
+
+        // Old forms (open in a tab from before the sign-up changed) still post a numbered step.
         if (isset($_POST['step']) && $_POST['step'] == 2) {
 
             $this->onboardingService->saveThemeChoice($userInvite, $_POST['theme'], $_POST['themeFont']);
@@ -176,10 +236,9 @@ class UserInvite extends Controller
                 );
             }
 
-            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_FINISH);
+            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_LAST);
         }
 
-        // Kept for a step-4 form that was open before the sign-up got shorter.
         if (isset($_POST['step']) && $_POST['step'] == 4) {
 
             $this->onboardingService->saveSchedule(
@@ -193,35 +252,42 @@ class UserInvite extends Controller
         }
 
         if (isset($_POST['step']) && $_POST['step'] == 5) {
-
-            // The password from step 1 isn't in this session (the steps were finished in another
-            // browser session). Logging in with it resumes the onboarding (see Login::post()).
-            if (! $this->onboardingService->canCompleteOnboarding($userInvite)) {
-                $this->tpl->setNotification(
-                    $this->language->__('notifications.log_in_to_finish_setup'),
-                    'info'
-                );
-
-                return FrontcontrollerCore::redirect(BASE_URL.'/auth/login');
-            }
-
-            $this->tpl->setNotification(
-                $this->language->__('notifications.you_are_active'),
-                'success',
-                'user_activated'
-            );
-
-            $loggedIn = $this->onboardingService->completeOnboarding($userInvite);
-
-            // "Get the phone app" finishes the sign-up too. The page opens the app guide in a new
-            // tab, so this tab still goes on to My Work.
-            if ($loggedIn) {
-                return FrontcontrollerCore::redirect(BASE_URL.'/dashboard/home');
-            } else {
-                return FrontcontrollerCore::redirect(BASE_URL.'/auth/login');
-            }
+            return $this->finish($userInvite);
         }
 
         return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId);
+    }
+
+    /**
+     * Finishes the sign-up: activates the account, logs the person in and goes to My Work.
+     *
+     * @param  array  $userInvite  the invited user record
+     *
+     * @throws BindingResolutionException
+     */
+    private function finish(array $userInvite): Response
+    {
+        // The password from step 1 isn't in this session (the steps were finished in another
+        // browser session). Logging in with it resumes the onboarding (see Login::post()).
+        if (! $this->onboardingService->canCompleteOnboarding($userInvite)) {
+            $this->tpl->setNotification(
+                $this->language->__('notifications.log_in_to_finish_setup'),
+                'info'
+            );
+
+            return FrontcontrollerCore::redirect(BASE_URL.'/auth/login');
+        }
+
+        $this->tpl->setNotification(
+            $this->language->__('notifications.you_are_active'),
+            'success',
+            'user_activated'
+        );
+
+        if ($this->onboardingService->completeOnboarding($userInvite)) {
+            return FrontcontrollerCore::redirect(BASE_URL.'/dashboard/home');
+        }
+
+        return FrontcontrollerCore::redirect(BASE_URL.'/auth/login');
     }
 }

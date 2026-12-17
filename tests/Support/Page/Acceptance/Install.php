@@ -45,13 +45,11 @@ class Install
 
         $this->I->fillField(['name' => 'password'], $password);
 
-        $this->I->click('Next');
-        $this->I->waitForText('Make it yours', 90);
+        $this->I->click('Continue');
+        $this->I->waitForText('Light or dark', 90);
 
-        $this->I->click('Next');
-        $this->I->waitForText("You're all set", 90);
-
-        $this->I->click('Keep going on the web');
+        // The set-up questions are optional: skipping finishes the sign-up.
+        $this->I->click('Skip to My Work');
         $this->waitForActiveAccount($email);
 
         Fixtures::add('installed', true);

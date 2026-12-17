@@ -6,8 +6,9 @@ use Leantime\Domain\Auth\Controllers\UserInvite;
 use Unit\TestCase;
 
 /**
- * The sign-up has three screens: account, "Make it yours" and finish. Step numbers from the
- * old five-step flow (in links and half-finished sign-ups) must still land on a real screen.
+ * The sign-up has five screens: the account, then one set-up question per screen (light or
+ * dark, how much on screen, text, background). Step numbers from older flows (in links and
+ * half-finished sign-ups) must still land on a real screen.
  */
 class UserInviteStepsTest extends TestCase
 {
@@ -24,17 +25,36 @@ class UserInviteStepsTest extends TestCase
         return [
             'account' => [1, 1],
             'zero or less goes to account' => [0, 1],
-            'old theme step goes to make it yours' => [2, UserInvite::STEP_PERSONALIZE],
-            'make it yours' => [3, UserInvite::STEP_PERSONALIZE],
-            'old routine step goes to finish' => [4, UserInvite::STEP_FINISH],
-            'finish' => [5, UserInvite::STEP_FINISH],
-            'past the end goes to finish' => [9, UserInvite::STEP_FINISH],
+            'light or dark' => [2, 2],
+            'how much on screen' => [3, 3],
+            'text' => [4, 4],
+            'background, also the old finish screen' => [5, 5],
+            'past the end goes to the last screen' => [9, 5],
         ];
     }
 
-    public function test_the_shortened_flow_skips_the_old_steps(): void
+    public function test_each_set_up_screen_saves_one_setting(): void
     {
-        $this->assertSame(3, UserInvite::STEP_PERSONALIZE);
-        $this->assertSame(5, UserInvite::STEP_FINISH);
+        $this->assertSame(
+            [2 => 'colorMode', 3 => 'theme', 4 => 'themeFont', 5 => 'colorScheme'],
+            array_map(fn ($s) => $s['choice'], UserInvite::SETUP_STEPS)
+        );
+        $this->assertSame(UserInvite::STEP_LAST, max(array_keys(UserInvite::SETUP_STEPS)));
+    }
+
+    public function test_the_sign_up_offers_a_few_backgrounds_with_company_colours_first(): void
+    {
+        $available = [
+            'themeDefault' => ['name' => 'Leantime'],
+            'copper' => ['name' => 'Copper'],
+            'morning' => ['name' => 'Morning'],
+            'ocean' => ['name' => 'Ocean'],
+            'companyColors' => ['name' => 'Company colours'],
+        ];
+
+        $this->assertSame(['companyColors', 'themeDefault', 'ocean', 'morning'], array_keys(UserInvite::setupBackgrounds($available)));
+
+        unset($available['companyColors']);
+        $this->assertSame(['themeDefault', 'ocean', 'morning'], array_keys(UserInvite::setupBackgrounds($available)));
     }
 }
