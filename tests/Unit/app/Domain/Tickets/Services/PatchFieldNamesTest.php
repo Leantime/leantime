@@ -139,6 +139,7 @@ class PatchFieldNamesTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'getProjectRole' => fn () => '',
                 'notifyProjectUsers' => fn () => null,

@@ -161,8 +161,21 @@
                         </x-global::forms.select>
                     </x-global::forms.field>
 
-                    <x-global::forms.field for="ticket-project" :label="__('label.project')">
-                        <x-global::forms.select width="full" enhanced name="projectId" id="ticket-project">
+                    {{-- An item left in a strategy or program (#4015) says how to move it out. When the
+                         open project is a strategy or program, it isn't listed: ask instead of
+                         preselecting the first project. Saving without one gets the service's message. --}}
+                    @php
+                        $projectPicked = collect($allAssignedprojects ?: [])->contains(
+                            fn ($project) => $project['id'] == ($ticket->projectId ?? null) || $project['id'] == session('currentProject')
+                        );
+                    @endphp
+                    <x-global::forms.field for="ticket-project" :label="__('label.project')"
+                        :help="($projectHoldsTodos ?? true) ? null : __('text.move_out_of_strategy_or_program')">
+                        <x-global::forms.select width="full" enhanced name="projectId" id="ticket-project"
+                            :aria-describedby="($projectHoldsTodos ?? true) ? null : 'ticket-project-help'">
+                            @unless ($projectPicked)
+                                <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
+                            @endunless
                             @foreach ($allAssignedprojects as $project)
                                 <option value="{{ $project['id'] }}"
                                     @if ($ticket->projectId == $project['id'])

@@ -45,7 +45,7 @@ class ConnectorTicketImportTest extends TestCase
 
         $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty'];
 
-        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_not_an_email', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
+        $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_not_an_email', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_project_is_container', 'notification.import_row_unknown_board'];
 
         return $this->make(Language::class, [
             // A cell message takes the same arguments as its row message.
@@ -1610,6 +1610,36 @@ class ConnectorTicketImportTest extends TestCase
         // The project check runs first, but row 2's problems come before row 3's.
         $this->assertSame([2, 2, 3], array_map(fn (string $flag) => (int) explode('|', $flag)[1], $flags));
         $this->assertStringStartsWith('notification.import_row_unknown_project|3|', $flags[2]);
+    }
+
+    public function test_a_new_row_naming_a_strategy_is_flagged_and_an_update_row_keeps_it(): void
+    {
+        // Strategies and programs don't hold to-dos (#4015). Update rows keep their project: the
+        // save refuses only a move into a strategy, so an old to-do there can still be updated.
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website', 'type' => 'project'], ['id' => 8, 'name' => 'Growth', 'type' => 'strategy']],
+            'getProjectIdByName' => fn ($all, $name) => ['Website' => 9, 'Growth' => 8][$name] ?? false,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+
+        $flags = $connector->parseValues([
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+        ], [
+            ['ID' => '', 'Title' => 'A', 'Project' => 'Growth'],
+            ['ID' => '', 'Title' => 'B', 'Project' => Connector::NEW_PROJECT.'Growth'],
+            ['ID' => '', 'Title' => 'C', 'Project' => 'Website'],
+        ], 'tickets');
+
+        $this->assertSame(['notification.import_row_project_is_container|2|Growth', 'notification.import_row_project_is_container|3|Growth'], $flags);
+
+        $this->assertSame([], $connector->parseValues([
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+        ], [['ID' => '6', 'Title' => 'A', 'Project' => 'Growth']], 'tickets'));
     }
 
     public function test_cell_problems_are_kept_per_row_and_column_and_file_problems_stay_general(): void

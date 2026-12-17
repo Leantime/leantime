@@ -493,6 +493,7 @@ class AssigneeTeamCheckTest extends TestCase
             timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
                 'getProject' => fn ($id) => ['id' => (int) $id, 'name' => 'Customer Service'],
                 'getProjectRole' => fn () => '',

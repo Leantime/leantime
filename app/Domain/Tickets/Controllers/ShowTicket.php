@@ -133,8 +133,13 @@ class ShowTicket extends Controller
         // TODO: Refactor thumbnail generation in file manager
         $this->tpl->assign('imgExtensions', ['jpg', 'jpeg', 'png', 'gif', 'psd', 'bmp', 'tif', 'thm', 'yuv']);
 
-        $allAssignedprojects = $this->projectService->getProjectsUserHasAccessTo(session('userdata.id'));
+        // Only projects hold to-dos (#4015); the to-do's own project stays so saving doesn't move it.
+        $allAssignedprojects = $this->projectService->todoProjects(
+            $this->projectService->getProjectsUserHasAccessTo(session('userdata.id')),
+            (int) $ticket->projectId,
+        );
         $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
+        $this->tpl->assign('projectHoldsTodos', $this->projectService->canHoldTodos((int) $ticket->projectId));
 
         return $this->tpl->displayPartial('tickets.showTicketModal');
     }
