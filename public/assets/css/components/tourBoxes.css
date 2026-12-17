@@ -75,3 +75,85 @@
     background: none;
     opacity:var(--opacity-subtle);
 }
+
+/* Menu tour: small extras inside a stop */
+.shepherd-text p {
+    margin: 0 0 8px;
+}
+
+.shepherd-text p:last-child {
+    margin-bottom: 0;
+}
+
+.shepherd-text .lt-tour-step-count {
+    margin-top: 8px;
+    font-size: var(--font-size-s);
+    color: var(--secondary-font-color);
+}
+
+/* No fades or slides for people who asked for less motion */
+@media (prefers-reduced-motion: reduce) {
+    .shepherd-element,
+    .shepherd-modal-overlay-container,
+    .shepherd-modal-overlay-container.shepherd-modal-is-visible {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+/* Intro banner at the top of My Work (Help/Templates/partials/myWorkBanner) */
+.lt-intro-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 10px 15px 0;
+    padding: 8px 8px 8px 16px;
+    background: var(--secondary-background);
+    border: 1px solid var(--main-border-color);
+    border-radius: var(--box-radius);
+    color: var(--primary-font-color);
+    position: relative;
+    z-index: 6;
+}
+
+.lt-intro-banner-text {
+    flex: 1;
+    margin: 0;
+    font-size: var(--base-font-size);
+    line-height: 1.5;
+}
+
+.lt-intro-banner-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin-left: 4px;
+    font: inherit;
+    color: var(--primary-color);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.lt-intro-banner-link:hover,
+.lt-intro-banner-link:focus-visible {
+    text-decoration: none;
+}
+
+.lt-intro-banner-close {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    background: none;
+    border: 0;
+    border-radius: var(--box-radius-small);
+    color: var(--secondary-font-color);
+    font-size: var(--font-size-xl);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.lt-intro-banner-close:hover,
+.lt-intro-banner-close:focus-visible {
+    color: var(--primary-font-color);
+    background: var(--main-border-color);
+}

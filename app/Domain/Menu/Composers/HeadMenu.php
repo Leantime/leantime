@@ -138,6 +138,8 @@ class HeadMenu extends Composer
             'module' => FrontcontrollerCore::getModuleName(),
             'user' => $user,
             'modal' => $modal,
+            // Only plugins register page help now; core pages have none.
+            'hasPageHelp' => $this->helperService->hasHelperModalForRoute(FrontcontrollerCore::getCurrentRoute()),
             'companyLink' => $this->companyLink(),
         ];
     }

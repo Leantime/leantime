@@ -139,10 +139,17 @@
             {{ __("headline.support") }}
         </li>
         <li>
-            <a href='#/help/showOnboardingDialog?route={{ $request->getCurrentRoute() }}'>
-            {!! __("menu.what_is_this_page") !!}
+            <a href="javascript:void(0);" data-lt-start-menu-tour>
+                {!! __("menu.show_me_around") !!}
             </a>
         </li>
+        @if ($hasPageHelp)
+            <li>
+                <a href='#/help/showOnboardingDialog?route={{ $request->getCurrentRoute() }}'>
+                {!! __("menu.what_is_this_page") !!}
+                </a>
+            </li>
+        @endif
         <li>
             <a href='https://support.leantime.io' target="_blank">
                 {!! __("menu.knowledge_base") !!}

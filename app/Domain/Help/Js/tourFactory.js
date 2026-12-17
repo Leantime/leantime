@@ -1,18 +1,26 @@
 leantime.tourFactory = (function () {
 
     /**
+     * Where the last stop of the menu tour links to: a page that shows how the tools fit
+     * together. Empty until that page exists; while it is empty the last stop shows no link.
+     * Set it to a path inside Leantime (e.g. "/help/tools") or a full https:// URL.
+     */
+    var TOOLS_OVERVIEW_URL = '';
+
+    /**
      * Create a new tour with default settings
      * @param {string} tourName - The name of the tour
      * @returns {Object} - Shepherd tour object
      */
-    var createTour = function(tourName) {
+    var createTour = function (tourName) {
         return new Shepherd.Tour({
             useModalOverlay: true,
             defaultStepOptions: {
                 classes: 'shepherd-theme-arrows',
                 scrollTo: false,
                 cancelIcon: {
-                    enabled: true
+                    enabled: true,
+                    label: leantime.i18n.__("tour.close")
                 }
             },
             tourName: tourName
@@ -20,276 +28,144 @@ leantime.tourFactory = (function () {
     };
 
     /**
-     * Register a tour completion
-     * @param {string} tourName - The name of the tour that was completed
+     * The first of the selectors that matches an element the user can see right now.
+     * @param {string[]} selectors
+     * @returns {HTMLElement|null}
      */
-    var registerTourCompletion = function(tourName) {
-        leantime.helperRepository.updateUserModalSettings(tourName);
-
-        // Track tour completion for analytics
-        if (typeof _paq !== 'undefined') {
-            _paq.push(['trackEvent', 'Tour', 'Completed', tourName]);
+    var firstVisible = function (selectors) {
+        for (var i = 0; i < selectors.length; i++) {
+            var el = document.querySelector(selectors[i]);
+            if (el && el.getClientRects().length > 0) {
+                return el;
+            }
         }
+        return null;
+    };
+
+    var paragraph = function (text, className) {
+        var p = document.createElement('p');
+        if (className) {
+            p.className = className;
+        }
+        p.textContent = text;
+        return p;
     };
 
     /**
-     * Get tour definitions for a specific tour
+     * The last stop's closing line, plus the link to the tools overview once it exists.
+     */
+    var closingLine = function () {
+        var wrap = document.createElement('div');
+        wrap.appendChild(paragraph(leantime.i18n.__("tour.menu.closing"), 'lt-tour-closing'));
+
+        if (TOOLS_OVERVIEW_URL !== '') {
+            var link = document.createElement('a');
+            link.href = /^https?:\/\//.test(TOOLS_OVERVIEW_URL) ? TOOLS_OVERVIEW_URL : leantime.appUrl + TOOLS_OVERVIEW_URL;
+            link.textContent = leantime.i18n.__("tour.menu.tools_overview_link");
+            var p = document.createElement('p');
+            p.appendChild(link);
+            wrap.appendChild(p);
+        }
+
+        return wrap;
+    };
+
+    /**
+     * Get tour definitions for a specific tour.
+     *
+     * "menu": a quick nod to what each part of the navigation is for. It points at what is on
+     * screen: from My Work the left menu holds the user's own pages and the project sections sit
+     * inside a project, so stops 3 and 4 point at the project menu when it is open and otherwise
+     * show in the middle of the page.
+     *
      * @param {string} tourName - The name of the tour
      * @returns {Array} - Array of tour step definitions
      */
-    var getTourDefinition = function(tourName) {
-        const tourDefinitions = {
-            'myWorkDashboard': [
-                {
-                    id: "welcome-step",
-                    title: "👋 " + leantime.i18n.__("tour.my_work.welcome_title"),
-                    text: leantime.i18n.__("tour.my_work.welcome_text"),
-                },
-                {
-                    id: "top-nav-step",
-                    title: leantime.i18n.__("tour.my_work.work_modes_title"),
-                    text: leantime.i18n.__("tour.my_work.work_modes_text"),
-                    attachTo: { element: '.work-modes', on: 'bottom' }
-                },
-                {
-                    id: "menu-step",
-                    title: leantime.i18n.__("tour.left_navigation"),
-                    text: leantime.i18n.__("tour.my_work.left_nav_text"),
-                    attachTo: { element: '.leftpanel', on: 'right' }
-                },
-                {
-                    id: "my-menu",
-                    title: leantime.i18n.__("tour.my_work.profile_bar_title"),
-                    text: leantime.i18n.__("tour.my_work.profile_bar_text"),
-                    attachTo: { element: '.headmenu.pull-right', on: 'bottom' }
-                },
-                {
-                    id: "dashboard-widgets",
-                    title: leantime.i18n.__("tour.my_work.widgets_title"),
-                    text: leantime.i18n.__("tour.my_work.widgets_text"),
-                    attachTo: { element: '.primaryContent', on: 'top' }
-                },
-                {
-                    id: "dashboard-widgets-dandd",
-                    title: leantime.i18n.__("tour.my_work.customize_title"),
-                    text: leantime.i18n.__("tour.my_work.customize_text"),
-                    attachTo: { element: '#widget_wrapper_todos .grid-handler-top', on: 'bottom' }
-                },
-                {
-                    id: "my-todo-widget",
-                    title: leantime.i18n.__("tour.my_work.todos_title"),
-                    text: leantime.i18n.__("tour.my_work.todos_text"),
-                    attachTo: { element: '#widget_wrapper_todos', on: 'top' }
-                },
-                {
-                    id: "my-todo-widget2",
-                    title: leantime.i18n.__("tour.my_work.group_todos_title"),
-                    text: leantime.i18n.__("tour.my_work.group_todos_text"),
-                    attachTo: { element: '#yourToDoContainer > .clear', on: 'bottom' }
-                },
-                {
-                    id: "my-todo-widget4",
-                    title: leantime.i18n.__("tour.my_work.sort_todos_title"),
-                    text: leantime.i18n.__("tour.my_work.sort_todos_text"),
-                    attachTo: { element: '#yourToDoContainer .sortable-item:first-child', on: 'bottom' }
-                },
-                {
-                    id: "my-todo-widget-timer",
-                    title: leantime.i18n.__("tour.my_work.timer_title"),
-                    text: leantime.i18n.__("tour.my_work.timer_text"),
-                    attachTo: { element: '#yourToDoContainer .sortable-item:first-child .timerContainer', on: 'bottom' }
-                },
-                {
-                    id: "my-todo-widget-complete",
-                    title: leantime.i18n.__("tour.my_work.complete_task_title"),
-                    text: leantime.i18n.__("tour.my_work.complete_task_text"),
-                    attachTo: { element: '#yourToDoContainer .sortable-item:first-child .statusDropdown', on: 'bottom' }
-                },
-                {
-                    id: "my-todo-widget-add",
-                    title: leantime.i18n.__("tour.my_work.add_tasks_title"),
-                    text: leantime.i18n.__("tour.my_work.add_tasks_text"),
-                    attachTo: { element: '#yourToDoContainer .fa-circle-plus', on: 'bottom' }
-                },
-                {
-                    id: "finish",
-                    title: leantime.i18n.__("tour.congratulations"),
-                    text: leantime.i18n.__("tour.my_work.finish_text").replace('%s', leantime.appUrl),
-                },
-            ],
-            'projectDashboard': [
-                {
-                    id: "left-nav",
-                    title: leantime.i18n.__("tour.project_dashboard.menu_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.menu_text"),
-                    attachTo: { element: '.leftmenu ul', on: 'left' }
-                },
-                {
-                    id: 'project-selector',
-                    title: leantime.i18n.__("tour.project_dashboard.selector_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.selector_text"),
-                    attachTo: { element: '.bigProjectSelector', on: 'bottom' }
-                },
-                {
-                    id: 'project-checklist',
-                    title: leantime.i18n.__("tour.project_dashboard.checklist_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.checklist_text"),
-                    attachTo: { element: '#progressForm', on: 'bottom' }
-                },
-                {
-                    id: 'project-status',
-                    title: leantime.i18n.__("tour.project_dashboard.status_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.status_text"),
-                    attachTo: { element: '.project-updates', on: 'left' }
-                },
-                {
-                    id: 'project-progress',
-                    title: leantime.i18n.__("tour.project_dashboard.progress_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.progress_text"),
-                    attachTo: { element: '.project-progress', on: 'left' }
-                },
-                {
-                    id: 'latest-tasks',
-                    title: leantime.i18n.__("tour.project_dashboard.latest_tasks_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.latest_tasks_text"),
-                    attachTo: { element: '.latest-todos', on: 'left' }
-                },
-                {
-                    id: 'teams',
-                    title: leantime.i18n.__("tour.project_dashboard.team_title"),
-                    text: leantime.i18n.__("tour.project_dashboard.team_text"),
-                    attachTo: { element: '.team-container', on: 'top' }
-                },
-                {
-                    id: 'finished',
-                    title: leantime.i18n.__("tour.congratulations"),
-                    text: leantime.i18n.__("tour.project_dashboard.finish_text").replace('%s', leantime.appUrl),
-                }
-            ],
-            'kanbanBoard': [
-                {
-                    id: 'kanban-overview',
-                    title: leantime.i18n.__("tour.kanban_board.overview_title"),
-                    text: leantime.i18n.__("tour.kanban_board.overview_text"),
-                    attachTo: { element: '.kanban-board-wrapper', on: 'top' }
-                },
-                {
-                    id: 'kanban-columns',
-                    title: leantime.i18n.__("tour.kanban_board.workflow_title"),
-                    text: leantime.i18n.__("tour.kanban_board.workflow_text"),
-                    attachTo: { element: '.column', on: 'right' }
-                },
-                {
-                    id: 'kanban-columns2',
-                    title: leantime.i18n.__("tour.kanban_board.columns_title"),
-                    text: leantime.i18n.__("tour.kanban_board.columns_text"),
-                    attachTo: { element: '.column .widgettitle .inlineDropDownContainer', on: 'right' }
-                },
-                {
-                    id: 'kanban-filter',
-                    title: leantime.i18n.__("tour.kanban_board.filter_title"),
-                    text: leantime.i18n.__("tour.kanban_board.filter_text"),
-                    attachTo: { element: '.filterWrapper > .btn', on: 'bottom' }
-                },
-                {
-                    id: 'kanban-group',
-                    title: leantime.i18n.__("tour.kanban_board.swimlanes_title"),
-                    text: leantime.i18n.__("tour.kanban_board.swimlanes_text"),
-                    attachTo: { element: '.filterWrapper > .btn-group', on: 'bottom' }
-                },
-                {
-                    id: 'kanban-sprints',
-                    title: leantime.i18n.__("tour.kanban_board.sprints_title"),
-                    text: leantime.i18n.__("tour.kanban_board.sprints_text"),
-                    attachTo: { element: '.pageheader .dropdown', on: 'bottom' }
-                },
-                {
-                    id: 'kanban-congrats',
-                    title: leantime.i18n.__("tour.congratulations"),
-                    text: leantime.i18n.__("tour.kanban_board.finish_text").replace('%s', leantime.appUrl),
-                }
-            ],
-            'milestoneView': [
-                {
-                    id: 'milestone-overview',
-                    title: leantime.i18n.__("tour.milestones.overview_title"),
-                    text: leantime.i18n.__("tour.milestones.overview_text"),
-                    attachTo: { element: '.gantt-wrapper', on: 'top' }
-                },
-                {
-                    id: 'milestone-drag',
-                    title: leantime.i18n.__("tour.milestones.drag_title"),
-                    text: leantime.i18n.__("tour.milestones.drag_text"),
-                    attachTo: { element: '.gantt-wrapper', on: 'top' }
-                },
-                {
-                    id: 'milestone-filter',
-                    title: leantime.i18n.__("tour.milestones.filter_title"),
-                    text: leantime.i18n.__("tour.milestones.filter_text"),
-                    attachTo: { element: '.filterWrapper > .btn', on: 'bottom' }
-                },
-                {
-                    id: 'milestone-timeframes',
-                    title: leantime.i18n.__("tour.milestones.timeframes_title"),
-                    text: leantime.i18n.__("tour.milestones.timeframes_text"),
-                    attachTo: { element: '.col-md-4 .pull-right', on: 'bottom' }
-                },
-                {
-                    id: 'milestone-congrats',
-                    title: leantime.i18n.__("tour.congratulations"),
-                    text: leantime.i18n.__("tour.milestones.finish_text").replace('%s', leantime.appUrl),
-                },
-            ],
-            'goalsView': [
-                {
-                    id: 'goals-overview',
-                    title: leantime.i18n.__("tour.goals.overview_title"),
-                    text: leantime.i18n.__("tour.goals.overview_text"),
-                },
-                {
-                    id: 'goal-parts',
-                    title: leantime.i18n.__("tour.goals.parts_title"),
-                    text: leantime.i18n.__("tour.goals.parts_text"),
-                    attachTo: { element: '.ticketBox', on: 'top' }
-                },
-                {
-                    id: 'goal-progress',
-                    title: leantime.i18n.__("tour.goals.progress_title"),
-                    text: leantime.i18n.__("tour.goals.progress_text"),
-                    attachTo: { element: '.ticketBox .row > .col-md-12 .progress', on: 'bottom' }
-                },
-                {
-                    id: 'milestone-connection',
-                    title: leantime.i18n.__("tour.goals.milestones_title"),
-                    text: leantime.i18n.__("tour.goals.milestones_text"),
-                    attachTo: { element: '.ticketBox.fixed', on: 'bottom' }
-                },
-                {
-                    id: 'milestone-congrats',
-                    title: leantime.i18n.__("tour.congratulations"),
-                    text: leantime.i18n.__("tour.goals.finish_text").replace('%s', leantime.appUrl),
-                },
-            ]
-        };
+    var getTourDefinition = function (tourName) {
+        if (tourName !== 'menu') {
+            return [];
+        }
 
-        return tourDefinitions[tourName] || [];
+        var ownWorkMenu = document.querySelector('.leftmenu a[href*="/timesheets/showMy"]')
+            ? firstVisible(['.leftmenu .scrollableMenu', '.leftmenu'])
+            : null;
+
+        var stops = [
+            {
+                id: 'own-work',
+                title: leantime.i18n.__("tour.menu.own_work_title"),
+                text: leantime.i18n.__("tour.menu.own_work_text"),
+                element: ownWorkMenu || firstVisible(['.work-modes a[href*="/dashboard/home"]']),
+                on: ownWorkMenu ? 'right' : 'bottom'
+            },
+            {
+                id: 'projects',
+                title: leantime.i18n.__("tour.menu.projects_title"),
+                text: leantime.i18n.__("tour.menu.projects_text"),
+                element: firstVisible(['.bigProjectSelector']),
+                on: 'bottom'
+            },
+            {
+                id: 'goals-blueprints',
+                title: leantime.i18n.__("tour.menu.strategy_title"),
+                text: leantime.i18n.__("tour.menu.strategy_text"),
+                element: firstVisible(['.leftmenu a[href*="/goalcanvas/dashboard"]', '.leftmenu a[href*="/blueprints/showBoards"]']),
+                on: 'right'
+            },
+            {
+                id: 'docs-ideas',
+                title: leantime.i18n.__("tour.menu.docs_ideas_title"),
+                text: leantime.i18n.__("tour.menu.docs_ideas_text"),
+                element: firstVisible(['.leftmenu a[href*="/wiki/show"]', '.leftmenu a[href*="/ideas/"]']),
+                on: 'right',
+                closing: true
+            }
+        ];
+
+        return stops.map(function (stop, index) {
+            var step = {
+                id: stop.id,
+                title: stop.title,
+                text: function () {
+                    var body = document.createElement('div');
+                    body.appendChild(paragraph(stop.text));
+                    if (stop.closing) {
+                        body.appendChild(closingLine());
+                    }
+                    body.appendChild(paragraph(
+                        leantime.i18n.__("tour.menu.step_count")
+                            .replace('%1$s', index + 1)
+                            .replace('%2$s', stops.length),
+                        'lt-tour-step-count'
+                    ));
+                    return body;
+                }
+            };
+            if (stop.element) {
+                step.attachTo = { element: stop.element, on: stop.on };
+            }
+            return step;
+        });
     };
 
     /**
-     * Build a tour from a definition
+     * Build a tour from a definition. Buttons: Back / Next, and Done on the last stop.
+     * The × in the corner ends the tour at any stop.
      * @param {string} tourName - The name of the tour to build
-     * @returns {Object} - Configured Shepherd tour object
+     * @returns {Object|null} - Configured Shepherd tour object, null for an unknown tour
      */
-    var buildTour = function(tourName) {
-        const tour = createTour(tourName);
-        const steps = getTourDefinition(tourName);
+    var buildTour = function (tourName) {
+        var steps = getTourDefinition(tourName);
+        if (steps.length === 0) {
+            return null;
+        }
 
-        steps.forEach((step, index) => {
-            const isFirst = index === 0;
-            const isLast = index === steps.length - 1;
+        var tour = createTour(tourName);
 
-            // Configure buttons based on position in tour
-            const buttons = [];
+        steps.forEach(function (step, index) {
+            var isFirst = index === 0;
+            var isLast = index === steps.length - 1;
+            var buttons = [];
 
             if (!isFirst) {
                 buttons.push({
@@ -299,41 +175,18 @@ leantime.tourFactory = (function () {
                 });
             }
 
-            if (isLast) {
-                buttons.push({
-                    text: leantime.i18n.__("tour.finish"),
-                    action: function() {
-                        registerTourCompletion(tourName);
-                        confetti();
-                        tour.complete();
-                    }
-                });
-            } else {
-                buttons.push({
-                    text: leantime.i18n.__("tour.next"),
-                    action: tour.next
-                });
-            }
-
-            // Add cancel button for all steps
-            if (!isLast) {
-                buttons.unshift({
-                    text: leantime.i18n.__("tour.cancel"),
-                    classes: 'shepherd-button-secondary',
-                    action: tour.cancel
-                });
-            }
-
-            // Add the step to the tour
-            tour.addStep({
-                ...step,
-                buttons: buttons
+            buttons.push({
+                text: leantime.i18n.__(isLast ? "tour.done" : "tour.next"),
+                action: isLast ? tour.complete : tour.next
             });
+
+            tour.addStep(Object.assign({}, step, { buttons: buttons }));
         });
 
-        // Add event handlers
-        tour.on('complete', function() {
-            registerTourCompletion(tourName);
+        tour.on('complete', function () {
+            if (typeof _paq !== 'undefined') {
+                _paq.push(['trackEvent', 'Tour', 'Completed', tourName]);
+            }
         });
 
         return tour;
@@ -342,9 +195,15 @@ leantime.tourFactory = (function () {
     /**
      * Start a specific tour
      * @param {string} tourName - The name of the tour to start
+     * @returns {Object|null} - The running tour, null for an unknown tour
      */
-    var startTour = function(tourName) {
-        const tour = buildTour(tourName);
+    var startTour = function (tourName) {
+        var tour = buildTour(tourName);
+        if (tour === null) {
+            return null;
+        }
+        // No animation here; tourBoxes.css also turns off Shepherd's fades under
+        // prefers-reduced-motion.
         tour.start();
         return tour;
     };
@@ -353,6 +212,7 @@ leantime.tourFactory = (function () {
         createTour: createTour,
         buildTour: buildTour,
         startTour: startTour,
-        getTourDefinition: getTourDefinition
+        getTourDefinition: getTourDefinition,
+        toolsOverviewUrl: function () { return TOOLS_OVERVIEW_URL; }
     };
 })();

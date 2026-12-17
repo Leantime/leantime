@@ -8,53 +8,69 @@ leantime.helperController = (function () {
         }
     };
 
-    var startMyWorkDashboardTour = function () {
-        leantime.modals.setCustomModalCallback(function(){});
-        leantime.modals.closeModal();
-
-        // Use the tour factory instead
-        return leantime.tourFactory.startTour('myWorkDashboard');
-    };
-
     var closeModal = function() {
         leantime.modals.setCustomModalCallback(function(){});
         leantime.modals.closeModal();
 
     }
 
-    var startProjectDashboardTour = function () {
-        leantime.modals.setCustomModalCallback(function(){});
-        leantime.modals.closeModal();
-
-        leantime.helperRepository.updateUserModalSettings("projectDashboard");
-        return leantime.tourFactory.startTour('projectDashboard');
+    /**
+     * The opt-in menu tour: a few stops that say what each part of the navigation is for.
+     * Started from the My Work banner or the help menu, never on its own. Finishing it ("Done")
+     * also hides the My Work banner for good.
+     */
+    var startMenuTour = function () {
+        var tour = leantime.tourFactory.startTour('menu');
+        if (tour) {
+            tour.on('complete', function () {
+                if (document.getElementById('myWorkIntroBanner')) {
+                    hideMyWorkBanner();
+                }
+            });
+        }
+        return tour;
     };
 
-    var startKanbanTour = function () {
-        if(jQuery.nmTop()) {
-            jQuery.nmTop().close();
+    var myWorkBannerCounted = false;
+
+    /**
+     * The intro banner on My Work. Counts the visit once per full page load (in-place refreshes
+     * after a modal re-run page scripts in the same document, so they don't count).
+     */
+    var initMyWorkBanner = function () {
+        if (myWorkBannerCounted || !document.getElementById('myWorkIntroBanner')) {
+            return;
+        }
+        myWorkBannerCounted = true;
+
+        leantime.rpc('Help.MyWorkBanner.recordVisit', {})
+            .catch(function (e) { console.error('Could not count the My Work banner visit', e); });
+    };
+
+    /**
+     * "×" on the My Work banner: hide it now and on every later visit.
+     */
+    var hideMyWorkBanner = function () {
+        var banner = document.getElementById('myWorkIntroBanner');
+        if (banner) {
+            banner.remove();
         }
 
-        leantime.helperRepository.updateUserModalSettings("kanbanBoard");
-        return leantime.tourFactory.startTour('kanbanBoard');
+        leantime.rpc('Help.MyWorkBanner.hide', {})
+            .catch(function (e) { console.error('Could not hide the My Work banner', e); });
     };
 
-    var startMilestoneTour = function () {
-        if(jQuery.nmTop()) {
-            jQuery.nmTop().close();
-        }
+    // One listener for every "Show me around" (banner link, help menu): it outlives in-place
+    // refreshes of the page content.
+    jQuery(document).on('click', '[data-lt-start-menu-tour]', function (event) {
+        event.preventDefault();
+        startMenuTour();
+    });
 
-        leantime.helperRepository.updateUserModalSettings("milestoneView");
-        return leantime.tourFactory.startTour('milestoneView');
-    };
-
-    var startGoalTour = function () {
-        leantime.modals.setCustomModalCallback(function(){});
-        leantime.modals.closeModal();
-
-        leantime.helperRepository.updateUserModalSettings("goals");
-        return leantime.tourFactory.startTour('goalsView');
-    };
+    jQuery(document).on('click', '[data-lt-hide-mywork-banner]', function (event) {
+        event.preventDefault();
+        hideMyWorkBanner();
+    });
 
     var firstLoginModal = function () {
 
@@ -127,11 +143,9 @@ leantime.helperController = (function () {
         hideAndKeepHidden: hideAndKeepHidden,
         setDontShowAgain: setDontShowAgain,
         closeModal:closeModal,
-        startMyWorkDashboardTour: startMyWorkDashboardTour,
-        startProjectDashboardTour:startProjectDashboardTour,
-        startKanbanTour: startKanbanTour,
-        startMilestoneTour: startMilestoneTour,
-        startGoalTour:startGoalTour,
+        startMenuTour: startMenuTour,
+        initMyWorkBanner: initMyWorkBanner,
+        hideMyWorkBanner: hideMyWorkBanner,
         firstLoginModal:firstLoginModal
     };
 })();
