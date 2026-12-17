@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
@@ -1440,6 +1441,11 @@ class Connector
                     $ticket['origin'] = 'import';
                     $saved = $this->ticketService->addTicket($ticket);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, e.g. a move into a strategy or program (#4015).
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));
@@ -1958,6 +1964,11 @@ class Connector
                     $ticket['origin'] = 'import';
                     $saved = $this->ticketService->addTicket($ticket);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, e.g. a move into a strategy or program (#4015).
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));
