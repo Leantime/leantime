@@ -356,8 +356,9 @@ leantime.helpGuide = (function () {
 
     /**
      * A drag step ("Plan two to-dos", "Move one along"): a ring marked 1 on where the drag starts,
-     * a ring marked 2 on where it ends, and one label in the drop zone. Nothing is dimmed or moves,
-     * so the to-do to grab stays plain to see. Ends with ×, Escape, or a press on either end.
+     * a ring marked 2 on where it ends, and the flag pointing at 2 from clear space beside it.
+     * Nothing is dimmed or moves, so the to-do to grab stays plain to see. Ends with ×, Escape, or
+     * a press on either end.
      */
     var drag = null;
 
@@ -399,18 +400,38 @@ leantime.helpGuide = (function () {
         placeRing(drag.ringFrom, from);
         placeRing(drag.ringTo, to);
 
-        // The label goes in the drop zone, away from the list you grab from. Above the drop zone
-        // when it's too short to hold it.
+        // The flag, pointing at ring 2 from clear space: to its right, else above, else to its
+        // left, else inside its top edge; never over ring 1.
         var label = drag.label;
         var width = label.offsetWidth;
         var height = label.offsetHeight;
-        var top = to.top + 40;
-        if (top + height > to.bottom - 8) {
-            top = Math.max(56, to.top - height - 14);
+        var gap = 16;
+        var overlaps = function (box) {
+            return !(box.right < from.left - 8 || box.left > from.right + 8 || box.bottom < from.top - 8 || box.top > from.bottom + 8);
+        };
+        var midY = Math.max(56, Math.min(to.top + Math.min(60, to.height / 2) - height / 2, window.innerHeight - height - 8));
+        var candidates = [
+            { cls: '', left: to.right + gap, top: midY },
+            { cls: 'is-above', left: Math.max(8, Math.min(to.left, window.innerWidth - width - 8)), top: to.top - height - gap },
+            { cls: 'is-left', left: to.left - gap - width, top: midY },
+            { cls: 'is-below', left: Math.max(8, Math.min(to.left + 12, window.innerWidth - width - 8)), top: to.top + 20 }
+        ];
+        var pick = candidates[candidates.length - 1];
+        for (var c = 0; c < candidates.length; c++) {
+            var box = { left: candidates[c].left, top: candidates[c].top, right: candidates[c].left + width, bottom: candidates[c].top + height };
+            if (box.left >= 8 && box.right <= window.innerWidth - 8 && box.top >= 56 && box.bottom <= window.innerHeight - 8 && !overlaps(box)) {
+                pick = candidates[c];
+                break;
+            }
         }
-        var left = Math.max(8, Math.min(to.left + 10, window.innerWidth - width - 8));
-        label.style.left = left + 'px';
-        label.style.top = top + 'px';
+        label.classList.remove('is-left', 'is-above', 'is-below');
+        if (pick.cls) {
+            label.classList.add(pick.cls);
+        }
+        label.style.left = pick.left + 'px';
+        label.style.top = pick.top + 'px';
+        // The point aims at ring 2 (its left edge when the flag is above or inside).
+        label.style.setProperty('--lt-coach-arrow-x', Math.max(16, Math.min(to.left + 24 - pick.left, width - 24)) + 'px');
     };
 
     var endDrag = function () {
@@ -491,6 +512,13 @@ leantime.helpGuide = (function () {
         var sourceSelector = button.getAttribute('data-lt-guide-source') || '';
         if (sourceSelector) {
             var source = findCoachTarget(sourceSelector);
+            var emptySelector = button.getAttribute('data-lt-guide-empty') || '';
+            // Nothing to drag yet: point at the add button instead.
+            if (!source && emptySelector && findCoachTarget(emptySelector)) {
+                close(false);
+                startCoach({ selector: emptySelector, text: button.getAttribute('data-lt-guide-empty-point') || point, close: data().closeLabel || 'Close' });
+                return;
+            }
             if (!source || !target) {
                 startTour();
                 return;

@@ -434,4 +434,48 @@ class HelpGuideTest extends TestCase
             }
         }
     }
+
+    public function test_plan_two_to_dos_asks_for_one_more_when_there_is_only_one(): void
+    {
+        $this->db->getSchemaBuilder()->create('zp_tickets', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('projectId')->nullable();
+            $t->integer('editorId')->nullable();
+            $t->string('type')->nullable();
+            $t->integer('status')->nullable();
+            $t->integer('milestoneid')->nullable();
+        });
+        $this->db->table('zp_tickets')->insert(['projectId' => 1, 'editorId' => self::USER, 'type' => 'task', 'status' => 3]);
+
+        $one = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['page']['items'][1];
+        $this->assertSame(__('help.guide.steps.plan_text_one'), $one['text']);
+
+        $this->db->table('zp_tickets')->insert(['projectId' => 1, 'editorId' => self::USER, 'type' => 'task', 'status' => 4]);
+        $two = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['page']['items'][1];
+        $this->assertSame(__('help.guide.steps.plan_text_calendar'), $two['text']);
+    }
+
+    /**
+     * With nothing to drag yet, "Show me" on a drag step points at the add button (the page
+     * switches on the client; here: every drag step names where to point instead).
+     */
+    public function test_drag_steps_point_at_the_add_button_when_there_is_nothing_to_drag(): void
+    {
+        $found = 0;
+        foreach ($this->guide()->pages() as $key => $page) {
+            foreach ((array) ($page['items'] ?? []) as $item) {
+                if (empty($item['source'])) {
+                    continue;
+                }
+                $found++;
+                $this->assertNotEmpty($item['empty']['target'] ?? '', $key.': drag step "'.$item['title'].'" has no add button to point at');
+                $this->assertNotEmpty($item['empty']['point'] ?? '', $key.': drag step "'.$item['title'].'" has no words for the empty case');
+            }
+        }
+        $this->assertSame(2, $found, 'Plan two to-dos and Move one along');
+
+        $todos = $this->guide()->forPage(self::USER, 'tickets.showKanban', false, false)['page']['items'][1];
+        $this->assertSame('.lt-tabs-actions .btn-group.pull-left', $todos['emptyTarget']);
+        $this->assertSame(__('help.guide.todos.move_point_empty'), $todos['emptyPoint']);
+    }
 }

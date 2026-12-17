@@ -41,8 +41,9 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *              // fn (int $userId, ?int $projectId): bool; or pass 'done' => bool. Items without
  *              // either are plain rows. 'target': what "Show me" points at (a selector, or a list
  *              // tried in order); 'point': the words. A drag step adds 'source' (where the drag
- *              // starts): both get a ring and an arrow joins them. Without a target, "Show me"
- *              // starts the page tour.
+ *              // starts): both get a ring, marked 1 and 2. 'empty' => ['target' => …, 'point' => …]
+ *              // is where "Show me" points when there's nothing to drag yet. Without a target,
+ *              // "Show me" starts the page tour.
  *          'fits' => 'myweek.guide.fits',
  *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
  *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
@@ -554,6 +555,15 @@ class HelpGuide
             $href = is_string($href) && str_starts_with($href, '/') ? BASE_URL.$href : (string) $href;
 
             $done = $checklist->itemDone($item, $userId, $projectId, $route);
+
+            // "Plan two to-dos" with one open to-do: ask for one more.
+            if ($done === false && isset($item['text_one']) && $checklist->openTodoCount($userId) === 1) {
+                $text = $item['text_one'];
+            }
+
+            // A drag step with nothing to drag yet points at the add button instead.
+            $empty = is_array($item['empty'] ?? null) ? $item['empty'] : [];
+            $emptyTarget = is_string($empty['target'] ?? null) ? trim($empty['target']) : '';
             $check = is_string($item['check'] ?? null) ? $item['check'] : '';
             $clickTicked = $done === false && $check !== '' && PageChecklist::isClickTicked($check);
 
@@ -572,6 +582,8 @@ class HelpGuide
                 // The words to use when that target is the one found ('' = the step's own).
                 'targetPoints' => implode('||', $targetPoints),
                 'source' => $source,
+                'emptyTarget' => $emptyTarget,
+                'emptyPoint' => $emptyTarget === '' ? '' : self::text($empty['point'] ?? ''),
                 'point' => self::text($point) ?: self::text($item['title']),
                 // Ticks on the page right away when a to-do is added (the data says so on the next load).
                 'live' => in_array($check, ['mywork.todo', 'todos.exists'], true) ? 'todo-created' : '',

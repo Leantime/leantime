@@ -17,6 +17,8 @@ return [
             // first in-progress status that isn't Blocked). Without it: the first column that isn't
             // New, Blocked or Done, then the column after the first card.
             'source' => '.kanban-board-wrapper .contentInner .ticketBox',
+            // No card to drag yet: "Show me" points at New instead.
+            'empty' => ['target' => '.lt-tabs-actions .btn-group.pull-left', 'point' => 'help.guide.todos.move_point_empty'],
             'target' => [
                 ['selector' => '.kanban-board-wrapper .row-fluid > .column:has(> .contentInner.status_{inProgressStatus})', 'point' => 'help.guide.todos.move_point_inprogress'],
                 '.kanban-board-wrapper .row-fluid > .column:has(> .contentInner:not(.status_3):not(.status_1):not(.status_0):not(.status_-1))',

@@ -144,6 +144,30 @@ class PageChecklist
         return true;
     }
 
+    /**
+     * How many open to-dos are the person's own (what My ToDos lists), counting to 2 at most.
+     * Null when it can't be read.
+     */
+    public function openTodoCount(int $userId): ?int
+    {
+        try {
+            $db = $this->db();
+            if ($db === null || $userId <= 0) {
+                return null;
+            }
+
+            return $db->table('zp_tickets')
+                ->where('editorId', $userId)
+                ->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'))
+                ->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '>', 0))
+                ->limit(2)
+                ->get(['id'])
+                ->count();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private function projectCheck(string $check, int $projectId): bool
     {
         $todos = fn (): ?Builder => $this->db()?->table('zp_tickets')

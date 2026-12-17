@@ -195,6 +195,7 @@
                                                     data-lt-guide-show="{{ $item['target'] }}"
                                                     @if ($item['source'] !== '') data-lt-guide-source="{{ $item['source'] }}" @endif
                                                     @if (trim($item['targetPoints'], '|') !== '') data-lt-guide-points="{{ $item['targetPoints'] }}" @endif
+                                                    @if ($item['emptyTarget'] !== '') data-lt-guide-empty="{{ $item['emptyTarget'] }}" data-lt-guide-empty-point="{{ $item['emptyPoint'] }}" @endif
                                                     data-lt-guide-point="{{ $item['point'] }}">{{ __('help.guide.show_me') }}</button>
                                         @endif
                                     </div>

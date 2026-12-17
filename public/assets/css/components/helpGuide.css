@@ -905,10 +905,6 @@
         0 0 0 7px color-mix(in srgb, var(--accent1) 28%, transparent);
 }
 
-.lt-help-coach.is-drag::before {
-    display: none;
-}
-
 .lt-help-ring__number {
     position: absolute;
     top: -11px;

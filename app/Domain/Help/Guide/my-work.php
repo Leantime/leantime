@@ -19,7 +19,11 @@ return [
         // arrow between them. Targets are tried in order.
         ['title' => 'help.guide.steps.plan', 'text' => 'help.guide.steps.plan_text_calendar', 'check' => 'mywork.plan',
             'text_planner' => 'help.guide.steps.plan_text_planner',
+            // With one open to-do, the sentence asks for one more.
+            'text_one' => 'help.guide.steps.plan_text_one',
             'source' => '#yourToDoContainer .draggable-todo',
+            // Nothing to drag yet: "Show me" points at the + instead.
+            'empty' => ['target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.steps.plan_point_empty'],
             'target' => ['#calendar .fc-timegrid-col.fc-day-today', '#calendar .fc-daygrid-day.fc-day-today', '#calendar .fc-view-harness', '#widget_wrapper_calendar'],
             'point' => 'help.guide.steps.plan_point', 'point_planner' => 'help.guide.steps.plan_point_planner'],
         ['title' => 'help.guide.steps.timer', 'text' => 'help.guide.steps.timer_text', 'check' => 'mywork.timer',
