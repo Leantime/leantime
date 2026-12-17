@@ -69,12 +69,9 @@
 
                 <br/>
 
-                @include('projects::partials.checklist', [
-                    'progressSteps' => $progressSteps,
-                    'percentDone' => $percentDone
-                ])
+                @include('dashboard::partials.projectStart', ['steps' => $startSteps, 'next' => $startNext])
 
-                <br/><br/>
+                <br/>
 
                     <strong>{{ __('label.background') }}</strong><br/>
                 <div class="readMoreBox">

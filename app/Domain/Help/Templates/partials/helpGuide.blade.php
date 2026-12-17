@@ -186,6 +186,7 @@
                     <h2 class="lt-help-guide__title">{{ $page['title'] }}</h2>
                     <p class="lt-help-guide__lead">{{ $page['lead'] }}</p>
 
+                    @if (! empty($page['items']))
                     <ul class="lt-help-guide__items">
                         @foreach ($page['items'] as $item)
                             @php($isMain = $loop->first)
@@ -202,6 +203,7 @@
                             </li>
                         @endforeach
                     </ul>
+                    @endif
 
                     @if ($page['fits'] !== '')
                         <p class="lt-help-guide__fits"><strong>{{ __('help.guide.how_it_fits') }}</strong> {{ $page['fits'] }}</p>

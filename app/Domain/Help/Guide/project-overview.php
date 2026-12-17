@@ -9,11 +9,8 @@ return [
     'routes' => ['dashboard.show'],
     'title' => 'help.guide.overview.title',
     'lead' => 'help.guide.overview.lead',
-    'items' => [
-        ['title' => 'help.guide.overview.todo', 'text' => 'help.guide.overview.todo_where'],
-        ['title' => 'help.guide.overview.update', 'text' => 'help.guide.overview.update_where'],
-        ['title' => 'help.guide.overview.invite', 'text' => 'help.guide.overview.invite_where'],
-    ],
+    // No rows: the page itself lists what to do first (Dashboard/Templates/partials/projectStart).
+    'items' => [],
     'fits' => 'help.guide.overview.fits',
     // Other parts of the project, shown as tiles under How it fits.
     'also' => [

@@ -1,0 +1,99 @@
+/* Project overview: things to do on this page (Dashboard/Templates/partials/projectStart.blade.php).
+   The next step is the one with colour; done steps go quiet. */
+
+.lt-project-start {
+    --lt-start-brand: var(--main-action-bg, #006c9e);
+    --lt-start-ink: var(--primary-font-color, #1f2a30);
+    --lt-start-soft: color-mix(in srgb, var(--lt-start-ink) 60%, transparent);
+    --lt-start-faint: color-mix(in srgb, var(--lt-start-ink) 7%, transparent);
+    --lt-start-tint: color-mix(in srgb, var(--lt-start-brand) 10%, transparent);
+    margin: 4px 0 18px;
+}
+
+.lt-project-start__title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--lt-start-ink);
+}
+
+.lt-project-start__title span {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--lt-start-soft);
+}
+
+.lt-project-start__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lt-project-start .lt-project-start__step a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--lt-start-faint);
+    color: var(--lt-start-ink);
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.lt-project-start .lt-project-start__step a:hover {
+    background: var(--lt-start-tint);
+}
+
+.lt-project-start .lt-project-start__step.is-next a {
+    background: var(--lt-start-tint);
+    box-shadow: inset 0 0 0 1.5px var(--lt-start-brand);
+    font-weight: 600;
+}
+
+.lt-project-start__mark {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--lt-start-soft);
+    border-radius: 50%;
+    font-size: 10px;
+}
+
+.lt-project-start__step.is-next .lt-project-start__mark {
+    border-color: var(--lt-start-brand);
+}
+
+.lt-project-start__step.is-done .lt-project-start__mark {
+    border-color: var(--lt-start-brand);
+    background: var(--lt-start-brand);
+    color: var(--main-action-color, #fff);
+}
+
+.lt-project-start__label {
+    flex: 1;
+}
+
+.lt-project-start__step.is-done .lt-project-start__label {
+    color: var(--lt-start-soft);
+    text-decoration: line-through;
+}
+
+.lt-project-start__go {
+    font-size: 11px;
+    color: var(--lt-start-soft);
+}
+
+.lt-project-start__step.is-next .lt-project-start__go {
+    color: var(--lt-start-brand);
+}
