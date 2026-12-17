@@ -79,8 +79,13 @@
 
                     <button type="button" class="lt-help-guide__primary" data-lt-guide-view="steps">
                         @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 30, 'inverse' => true])
-                        <span class="lt-help-guide__primary-text">{{ __('help.guide.hello.start') }}</span>
-                        <span class="lt-help-guide__primary-meta">{{ sprintf(__('help.guide.count_done'), $ringDone, 3) }}</span>
+                        @if ($gs !== null && $gs['stage'] === 'extras')
+                            <span class="lt-help-guide__primary-text">{{ __('help.guide.extras.title') }}</span>
+                            <span class="lt-help-guide__primary-meta">{{ __('help.guide.steps.all_done') }}</span>
+                        @else
+                            <span class="lt-help-guide__primary-text">{{ __('help.guide.hello.start') }}</span>
+                            <span class="lt-help-guide__primary-meta">{{ sprintf(__('help.guide.count_done'), $ringDone, 3) }}</span>
+                        @endif
                     </button>
 
                     <div class="lt-help-guide__links">
