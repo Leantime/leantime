@@ -241,8 +241,9 @@ class HelpGuideTest extends TestCase
         $this->assertSame(1, $withPlanner['done']);
         $this->assertSame([true, false, false], array_column($withPlanner['items'], 'done'));
         $this->assertSame(__('help.guide.steps.plan_text_planner'), $withPlanner['items'][1]['text']);
-        $this->assertSame('#widget_wrapper_calendar', $withPlanner['items'][1]['target'], '"Show me" points at the calendar');
-        $this->assertSame(__('help.guide.steps.plan_point'), $withPlanner['items'][1]['point']);
+        $this->assertStringStartsWith('#calendar .fc-timegrid-col.fc-day-today||', $withPlanner['items'][1]['target'], '"Show me" drops on today in the calendar');
+        $this->assertSame('#yourToDoContainer .draggable-todo', $withPlanner['items'][1]['source'], 'and drags from a to-do');
+        $this->assertSame(__('help.guide.steps.plan_point_planner'), $withPlanner['items'][1]['point']);
 
         $without = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['page'];
         $this->assertSame(__('help.guide.steps.plan_text_calendar'), $without['items'][1]['text']);
@@ -418,9 +419,14 @@ class HelpGuideTest extends TestCase
         foreach ($this->guide()->pages() as $key => $page) {
             $hasTour = ! empty($page['tour']['stops']);
             foreach ((array) ($page['items'] ?? []) as $item) {
-                $target = is_string($item['target'] ?? null) ? trim($item['target']) : '';
-                $this->assertTrue($target !== '' || $hasTour, $key.': "'.$item['title'].'" has no target and the page has no tour');
-                if ($target !== '') {
+                $targets = array_filter((array) ($item['target'] ?? []), fn ($t) => is_string($t) && trim($t) !== '');
+                $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
+                $this->assertTrue($targets !== [] || $hasTour, $key.': "'.$item['title'].'" has no target and the page has no tour');
+                // A drag step needs both ends (or the tour to fall back on).
+                if ($source !== '') {
+                    $this->assertTrue($targets !== [] || $hasTour, $key.': drag step "'.$item['title'].'" has a source but nowhere to drop');
+                }
+                if ($targets !== []) {
                     $this->assertNotEmpty($item['point'] ?? '', $key.': "'.$item['title'].'" has a target but no words for the arrow');
                 }
             }

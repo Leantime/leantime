@@ -39,8 +39,10 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *          'items' => [['title' => '…', 'text' => '…', 'check' => '…', 'target' => '.css', 'point' => '…'], …], // up to 3
  *              // 'check': a PageChecklist key, any other key (ticks on click), or a callable
  *              // fn (int $userId, ?int $projectId): bool; or pass 'done' => bool. Items without
- *              // either are plain rows. 'target': what "Show me" points at; 'point': the arrow's
- *              // words. Without a target, "Show me" starts the page tour.
+ *              // either are plain rows. 'target': what "Show me" points at (a selector, or a list
+ *              // tried in order); 'point': the words. A drag step adds 'source' (where the drag
+ *              // starts): both get a ring and an arrow joins them. Without a target, "Show me"
+ *              // starts the page tour.
  *          'fits' => 'myweek.guide.fits',
  *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
  *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
@@ -542,8 +544,14 @@ class HelpGuide
                 continue;
             }
 
-            $withPlanner = (isset($item['text_planner']) || isset($item['href_planner'])) && $plannerEnabled();
-            $target = is_string($item['target'] ?? null) ? trim($item['target']) : '';
+            $withPlanner = (isset($item['text_planner']) || isset($item['href_planner']) || isset($item['point_planner'])) && $plannerEnabled();
+            // One selector or a list tried in order; a drag step also names where it starts.
+            $targets = array_values(array_filter(array_map(
+                fn ($t) => is_string($t) ? trim($t) : '',
+                is_array($item['target'] ?? null) ? $item['target'] : [$item['target'] ?? '']
+            ), fn ($t) => $t !== ''));
+            $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
+            $point = $withPlanner && isset($item['point_planner']) ? $item['point_planner'] : ($item['point'] ?? '');
             $text = $withPlanner && isset($item['text_planner']) ? $item['text_planner'] : ($item['text'] ?? '');
             $href = $withPlanner && isset($item['href_planner']) ? $item['href_planner'] : ($item['href'] ?? '');
             $href = is_string($href) && str_starts_with($href, '/') ? BASE_URL.$href : (string) $href;
@@ -563,8 +571,9 @@ class HelpGuide
                 'href' => $href,
                 'done' => $done,
                 'tick' => $clickTicked ? $check : '',
-                'target' => $target,
-                'point' => self::text($item['point'] ?? '') ?: self::text($item['title']),
+                'target' => implode('||', $targets),
+                'source' => $source,
+                'point' => self::text($point) ?: self::text($item['title']),
                 // Ticks on the page right away when a to-do is added (the data says so on the next load).
                 'live' => in_array($check, ['mywork.todo', 'todos.exists'], true) ? 'todo-created' : '',
             ];

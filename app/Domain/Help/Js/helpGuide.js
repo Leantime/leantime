@@ -103,6 +103,7 @@ leantime.helpGuide = (function () {
             return;
         }
         endCoach();
+        endDrag();
         el.classList.toggle('is-growing', !!grow);
         el.classList.add('is-open');
         el.querySelector('[data-lt-guide-open]').setAttribute('aria-expanded', 'true');
@@ -141,6 +142,7 @@ leantime.helpGuide = (function () {
             return null;
         }
         endCoach();
+        endDrag();
         var el = root();
         if (el && el.classList.contains('is-open')) {
             el.classList.remove('is-open');
@@ -157,11 +159,20 @@ leantime.helpGuide = (function () {
     var coach = null;
     var coachTarget = null;
 
+    // A selector, or several joined by "||" tried in order: the first visible match wins.
     var findCoachTarget = function (selector) {
-        var targets = document.querySelectorAll(selector);
-        for (var i = 0; i < targets.length; i++) {
-            if (targets[i].offsetParent !== null) {
-                return targets[i];
+        var options = String(selector || '').split('||');
+        for (var o = 0; o < options.length; o++) {
+            var found = [];
+            try {
+                found = document.querySelectorAll(options[o].trim());
+            } catch (e) {
+                continue;
+            }
+            for (var i = 0; i < found.length; i++) {
+                if (found[i].offsetParent !== null) {
+                    return found[i];
+                }
             }
         }
         return null;
@@ -339,6 +350,182 @@ leantime.helpGuide = (function () {
     }, true);
 
     /**
+     * A drag step ("Plan two to-dos", "Move one along"): a ring on where the drag starts and on
+     * where it ends, a dashed arrow between them, and one label in clear space. Nothing is dimmed,
+     * so the to-do to grab stays plain to see. Once, a ghost of the card slides along the arrow
+     * (not with reduced motion). Ends with ×, Escape, or a press on either end.
+     */
+    var drag = null;
+
+    var svgNs = 'http://www.w3.org/2000/svg';
+
+    // The part of an element you can actually see: clipped by any scrolling box around it (the
+    // calendar's time grid is taller than the calendar) and by the window.
+    var visibleRect = function (el) {
+        var r = el.getBoundingClientRect();
+        var box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            var style = window.getComputedStyle(p);
+            if (/(auto|scroll|hidden|clip)/.test(style.overflow + ' ' + style.overflowX + ' ' + style.overflowY)) {
+                var pr = p.getBoundingClientRect();
+                box.left = Math.max(box.left, pr.left);
+                box.top = Math.max(box.top, pr.top);
+                box.right = Math.min(box.right, pr.right);
+                box.bottom = Math.min(box.bottom, pr.bottom);
+            }
+        }
+        box.top = Math.max(box.top, 56);
+        box.bottom = Math.max(Math.min(box.bottom, window.innerHeight - 8), box.top + 24);
+        box.right = Math.max(box.right, box.left + 24);
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.right - box.left, height: box.bottom - box.top };
+    };
+
+    var placeRing = function (ring, rect) {
+        var pad = 5;
+        ring.style.left = (rect.left - pad) + 'px';
+        ring.style.top = (rect.top - pad) + 'px';
+        ring.style.width = (rect.width + pad * 2) + 'px';
+        ring.style.height = (rect.height + pad * 2) + 'px';
+    };
+
+    var placeDrag = function () {
+        if (!drag || !document.body.contains(drag.source) || !document.body.contains(drag.target)) {
+            return;
+        }
+        var from = visibleRect(drag.source);
+        var to = visibleRect(drag.target);
+        placeRing(drag.ringFrom, from);
+        placeRing(drag.ringTo, to);
+
+        // From the side of the card facing the target, to a point near the top of the target.
+        var rightward = to.left >= from.right - 20;
+        var x1 = rightward ? from.right + 6 : from.left + from.width / 2;
+        var y1 = from.top + from.height / 2;
+        var x2 = rightward ? to.left + Math.min(40, to.width / 2) : to.left + to.width / 2;
+        var y2 = Math.min(to.top + 34, to.top + to.height / 2);
+        var bend = Math.max(40, Math.abs(x2 - x1) / 3);
+        drag.path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + bend) + ' ' + (y1 - bend) + ', ' + (x2 - bend) + ' ' + (y2 - bend) + ', ' + x2 + ' ' + y2);
+        drag.points = { x1: x1, y1: y1, x2: x2, y2: y2 };
+
+        // The label goes where the drag ends, under the arrowhead: away from the list you grab
+        // from. Above the drop zone when it's too short to hold it.
+        var label = drag.label;
+        var width = label.offsetWidth;
+        var height = label.offsetHeight;
+        var top = to.top + 62;
+        if (top + height > to.bottom - 8) {
+            top = Math.max(56, to.top - height - 14);
+        }
+        var left = Math.max(8, Math.min(to.left + 10, window.innerWidth - width - 8));
+        label.style.left = left + 'px';
+        label.style.top = top + 'px';
+    };
+
+    var endDrag = function () {
+        if (!drag) {
+            return;
+        }
+        [drag.ringFrom, drag.ringTo, drag.svg, drag.label, drag.ghost].forEach(function (node) {
+            if (node) {
+                node.remove();
+            }
+        });
+        drag = null;
+    };
+
+    var playGhost = function () {
+        if (!drag || reducedMotion() || !drag.points) {
+            return;
+        }
+        var ghost = document.createElement('div');
+        ghost.className = 'lt-help-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        var from = visibleRect(drag.source);
+        ghost.style.width = Math.min(from.width, 220) + 'px';
+        ghost.style.height = Math.min(from.height, 56) + 'px';
+        ghost.style.left = (drag.points.x1 - 20) + 'px';
+        ghost.style.top = (drag.points.y1 - 20) + 'px';
+        document.body.appendChild(ghost);
+        drag.ghost = ghost;
+        window.requestAnimationFrame(function () {
+            window.requestAnimationFrame(function () {
+                if (!drag) {
+                    return;
+                }
+                ghost.classList.add('is-moving');
+                ghost.style.left = (drag.points.x2 - 20) + 'px';
+                ghost.style.top = (drag.points.y2 - 20) + 'px';
+            });
+        });
+        window.setTimeout(function () {
+            ghost.remove();
+        }, 1600);
+    };
+
+    var startDrag = function (source, target, text) {
+        endCoach();
+        endDrag();
+        target.scrollIntoView && source.getBoundingClientRect().top < 56 && source.scrollIntoView({ block: 'center' });
+
+        var ringFrom = document.createElement('div');
+        ringFrom.className = 'lt-help-ring is-from';
+        var ringTo = document.createElement('div');
+        ringTo.className = 'lt-help-ring is-to';
+        [ringFrom, ringTo].forEach(function (ring) {
+            ring.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(ring);
+        });
+
+        var svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('class', 'lt-help-drag-arrow');
+        svg.setAttribute('aria-hidden', 'true');
+        var defs = document.createElementNS(svgNs, 'defs');
+        var marker = document.createElementNS(svgNs, 'marker');
+        marker.setAttribute('id', 'lt-help-drag-head');
+        marker.setAttribute('viewBox', '0 0 10 10');
+        marker.setAttribute('refX', '8');
+        marker.setAttribute('refY', '5');
+        marker.setAttribute('markerWidth', '7');
+        marker.setAttribute('markerHeight', '7');
+        marker.setAttribute('orient', 'auto-start-reverse');
+        var head = document.createElementNS(svgNs, 'path');
+        head.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+        marker.appendChild(head);
+        defs.appendChild(marker);
+        svg.appendChild(defs);
+        var path = document.createElementNS(svgNs, 'path');
+        path.setAttribute('marker-end', 'url(#lt-help-drag-head)');
+        svg.appendChild(path);
+        document.body.appendChild(svg);
+
+        var label = document.createElement('div');
+        label.className = 'lt-help-coach is-drag';
+        label.setAttribute('role', 'status');
+        var words = document.createElement('span');
+        words.textContent = text;
+        var closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', data().closeLabel || 'Close');
+        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
+        closeButton.addEventListener('click', endDrag);
+        label.appendChild(words);
+        label.appendChild(closeButton);
+        document.body.appendChild(label);
+
+        drag = { source: source, target: target, ringFrom: ringFrom, ringTo: ringTo, svg: svg, path: path, label: label, ghost: null, points: null };
+        placeDrag();
+        window.setTimeout(playGhost, 350);
+    };
+
+    window.addEventListener('resize', placeDrag);
+    window.addEventListener('scroll', placeDrag, true);
+    document.addEventListener('pointerdown', function (event) {
+        if (drag && (drag.source.contains(event.target) || drag.target.contains(event.target))) {
+            window.setTimeout(endDrag, 0);
+        }
+    }, true);
+
+    /**
      * "Show me": closes the card and points the arrow at the step's target. When the target isn't
      * on the page (another view, nothing to point at yet), the page tour starts instead.
      */
@@ -350,6 +537,17 @@ leantime.helpGuide = (function () {
             rpc('tickItem', { check: step.getAttribute('data-lt-guide-tick-item') });
         }
         var target = selector ? findCoachTarget(selector) : null;
+        var sourceSelector = button.getAttribute('data-lt-guide-source') || '';
+        if (sourceSelector) {
+            var source = findCoachTarget(sourceSelector);
+            if (!source || !target) {
+                startTour();
+                return;
+            }
+            close(false);
+            startDrag(source, target, button.getAttribute('data-lt-guide-point') || '');
+            return;
+        }
         if (!target) {
             startTour();
             return;
@@ -409,7 +607,7 @@ leantime.helpGuide = (function () {
         if (!el || !isOpen() || el.contains(event.target)) {
             return;
         }
-        if (event.target.closest('.lt-help-coach, .shepherd-element, .nyroModalCont, .nyroModalBg, .modal, .tippy-box')) {
+        if (event.target.closest('.lt-help-coach, .lt-help-ring, .shepherd-element, .nyroModalCont, .nyroModalBg, .modal, .tippy-box')) {
             return;
         }
         close(false);
@@ -595,7 +793,9 @@ leantime.helpGuide = (function () {
         if (event.key !== 'Escape' || document.querySelector('.shepherd-element, .nyroModalCont')) {
             return;
         }
-        if (coach && coachInfo && !coachInfo.first) {
+        if (drag) {
+            endDrag();
+        } else if (coach && coachInfo && !coachInfo.first) {
             endCoach();
         } else if (isOpen()) {
             close();

@@ -15,9 +15,13 @@ return [
         // 'target': what "Show me" points at on this page; 'point': the arrow's words.
         ['title' => 'help.guide.steps.todo', 'text' => 'help.guide.steps.todo_text', 'check' => 'mywork.todo',
             'target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.coach.text'],
+        // A drag step: "Show me" rings a to-do (source) and today in the calendar (target), with an
+        // arrow between them. Targets are tried in order.
         ['title' => 'help.guide.steps.plan', 'text' => 'help.guide.steps.plan_text_calendar', 'check' => 'mywork.plan',
             'text_planner' => 'help.guide.steps.plan_text_planner',
-            'target' => '#widget_wrapper_calendar', 'point' => 'help.guide.steps.plan_point'],
+            'source' => '#yourToDoContainer .draggable-todo',
+            'target' => ['#calendar .fc-timegrid-col.fc-day-today', '#calendar .fc-daygrid-day.fc-day-today', '#calendar .fc-view-harness', '#widget_wrapper_calendar'],
+            'point' => 'help.guide.steps.plan_point', 'point_planner' => 'help.guide.steps.plan_point_planner'],
         ['title' => 'help.guide.steps.timer', 'text' => 'help.guide.steps.timer_text', 'check' => 'mywork.timer',
             'target' => '#yourToDoContainer .timerContainer .fa-circle-play', 'point' => 'help.guide.steps.timer_point'],
     ],
