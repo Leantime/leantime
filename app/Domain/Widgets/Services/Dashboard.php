@@ -158,7 +158,8 @@ class Dashboard extends BaseService
         $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments($params);
 
         $tplVars['sorting'] = collect($this->getUserSorting($userId));
-        $tplVars['limit'] = $params['limit'];
+        // Load more and refresh continue from the rows shown: a large item can pass the limit.
+        $tplVars['limit'] = max((int) $params['limit'], (int) ($tplVars['shownRows'] ?? 0));
 
         return $tplVars;
     }
@@ -185,7 +186,7 @@ class Dashboard extends BaseService
 
         $tplVars['nextOffset'] = $params['offset'] + $params['limit'];
         $tplVars['isLoadMore'] = true;
-        $tplVars['limit'] = $params['limit'];
+        $tplVars['limit'] = max($params['limit'], (int) ($tplVars['shownRows'] ?? 0));
 
         return $tplVars;
     }
@@ -265,9 +266,26 @@ class Dashboard extends BaseService
                     return $task;
                 }
             }
+
+            return null;
         }, $rawItems);
 
-        $this->settingsService->saveSetting($this->sortingKey($userId), json_encode($taskList));
+        // The widget shows one page, so the post holds only the to-dos on screen. Keep the saved
+        // order of the others, after the posted ones and in their own order.
+        $posted = array_values(array_filter($taskList));
+        $postedIds = array_map('intval', array_column($posted, 'id'));
+        $nextOrder = max([0, ...array_map('intval', array_column($posted, 'order'))]);
+        $unseen = array_values(array_filter(
+            $this->getUserSorting($userId),
+            fn ($task) => is_array($task) && isset($task['id']) && ! in_array((int) $task['id'], $postedIds, true)
+        ));
+        usort($unseen, fn ($a, $b) => (int) ($a['order'] ?? 0) <=> (int) ($b['order'] ?? 0));
+        foreach ($unseen as $task) {
+            $nextOrder += 10;
+            $posted[] = ['order' => $nextOrder] + $task;
+        }
+
+        $this->settingsService->saveSetting($this->sortingKey($userId), json_encode($posted));
         $this->updateTicketDependencies($taskList);
 
         return [

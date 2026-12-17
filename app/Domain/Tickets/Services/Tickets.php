@@ -6989,8 +6989,9 @@ class Tickets extends BaseService
      * @param  array  $params  The parameters for filtering the assignments: projectFilter, groupBy,
      *                         and limit, the rows to show (no limit shows them all).
      * @return array An array containing the hierarchical assignments for the ToDoWidget, with
-     *               hasMoreTickets true when rows remain after this page and each group's full
-     *               count of top-level items in 'total'.
+     *               hasMoreTickets true when rows remain after this page, shownRows (an item is
+     *               shown whole, so it can exceed the limit) and each group's full count of
+     *               top-level items in 'total'.
      */
     public function getToDoWidgetHierarchicalAssignments($params)
     {
@@ -7093,7 +7094,7 @@ class Tickets extends BaseService
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
 
-        [$tickets, $hasMoreTickets] = $this->firstRowsOfTicketGroups($tickets, $limit);
+        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit);
 
         return [
             'tickets' => $tickets,
@@ -7109,6 +7110,7 @@ class Tickets extends BaseService
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
             'hasMoreTickets' => $hasMoreTickets,
+            'shownRows' => $shownRows,
         ];
     }
 
@@ -7119,7 +7121,8 @@ class Tickets extends BaseService
      *
      * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
      * @param  int|null  $limit  Rows to show; null shows everything.
-     * @return array{0: array<int|string, array<string, mixed>>, 1: bool} The page, and whether rows remain.
+     * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The page, whether rows
+     *                                                                            remain, and the rows shown.
      */
     private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
     {
@@ -7138,6 +7141,8 @@ class Tickets extends BaseService
             $items = $group['tickets'] ?? [];
             $groups[$key]['total'] = count($items);
             if ($limit === null) {
+                $shown += $countRows($items);
+
                 continue;
             }
 
@@ -7159,15 +7164,18 @@ class Tickets extends BaseService
             $groups[$key]['tickets'] = $page;
         }
 
-        return [$groups, $hasMore];
+        return [$groups, $hasMore, $shown];
     }
 
     /**
      * The milestones of the to-dos the My To-Dos widget shows, keyed by id, with isOverdue and
-     * percentDone set. Two queries cover all of them: the milestones the user can access, then
-     * the to-dos in those milestones for the progress. Both stay in the shown to-dos' projects
-     * (a milestone and its to-dos share a project), which also keeps a closed project the user
-     * filtered to.
+     * percentDone set, in a few queries for all of them (never one per milestone):
+     * - the milestones in the shown to-dos' projects, which keeps a closed project the user
+     *   filtered to;
+     * - any not found there (a to-do linked to a milestone in another project), among every
+     *   project the user can access;
+     * - the to-dos of those milestones, for the progress. As in getMilestoneProgress(), only the
+     *   to-dos in the milestone's own project count.
      *
      * @param  array<int, array<string, mixed>>  $todos  The shown to-do rows (milestoneid, projectId).
      * @return array<int, array<string, mixed>> Milestone rows keyed by id.
@@ -7179,26 +7187,28 @@ class Tickets extends BaseService
             return [];
         }
 
-        $idList = implode(',', $milestoneIds);
-        $scope = [
-            'projects' => implode(',', array_unique(array_map('intval', array_column($todos, 'projectId')))),
-            'currentProject' => '',
-            'users' => '',
-            'sprint' => '',
-        ];
-
-        $milestones = $this->ticketRepository->getAllBySearchCriteria(
-            searchCriteria: $this->prepareTicketSearchArray([...$scope, 'ids' => $idList, 'type' => 'milestone', 'status' => 'all']),
+        $search = fn (array $criteria): array => $this->ticketRepository->getAllBySearchCriteria(
+            searchCriteria: $this->prepareTicketSearchArray(['currentProject' => '', 'users' => '', 'sprint' => '', ...$criteria]),
             includeCounts: false
         ) ?: [];
+        $projectList = fn (array $rows): string => implode(',', array_unique(array_map('intval', array_column($rows, 'projectId'))));
 
+        $milestones = $search(['projects' => $projectList($todos), 'ids' => implode(',', $milestoneIds), 'type' => 'milestone', 'status' => 'all']);
+        $missingIds = array_diff($milestoneIds, array_map('intval', array_column($milestones, 'id')));
+        if ($missingIds !== []) {
+            $milestones = [...$milestones, ...$search(['ids' => implode(',', $missingIds), 'type' => 'milestone', 'status' => 'all'])];
+        }
+        if ($milestones === []) {
+            return [];
+        }
+
+        $milestoneProjects = array_column($milestones, 'projectId', 'id');
         $todosByMilestone = [];
-        $todos = $this->ticketRepository->getAllBySearchCriteria(
-            searchCriteria: $this->prepareTicketSearchArray([...$scope, 'milestone' => $idList]),
-            includeCounts: false
-        ) ?: [];
-        foreach ($todos as $todo) {
-            $todosByMilestone[(int) $todo['milestoneid']][] = $todo;
+        foreach ($search(['projects' => $projectList($milestones), 'milestone' => implode(',', array_keys($milestoneProjects))]) as $todo) {
+            $milestoneId = (int) $todo['milestoneid'];
+            if ((int) ($milestoneProjects[$milestoneId] ?? 0) === (int) $todo['projectId']) {
+                $todosByMilestone[$milestoneId][] = $todo;
+            }
         }
 
         $rows = [];

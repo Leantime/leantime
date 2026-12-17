@@ -116,6 +116,32 @@ class TodoWidgetPagingTest extends TestCase
         $third = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 4]);
         $this->assertSame([11, 12, 13, 14, 15], $this->taskIds($third['tickets']));
         $this->assertFalse($third['hasMoreTickets']);
+        // Seven rows show for a limit of 4; load more continues from there, not from 4.
+        $this->assertSame(7, $third['shownRows']);
+    }
+
+    public function test_a_milestone_in_another_project_still_holds_its_todo(): void
+    {
+        $this->connection->table('zp_projects')->insert([
+            'id' => 2, 'name' => 'Other project', 'details' => '', 'clientId' => 0, 'psettings' => 'restricted', 'state' => 0,
+        ]);
+        $this->connection->table('zp_relationuserproject')->insert(['userId' => 1, 'projectId' => 2]);
+        $base = (array) $this->connection->table('zp_tickets')->where('id', 15)->first();
+        $this->connection->table('zp_tickets')->insert([
+            ['id' => 30, 'headline' => 'Milestone in project 2', 'type' => 'milestone', 'projectId' => 2, 'editorId' => '2', 'milestoneid' => 0] + $base,
+            // Done, in the milestone's own project: the progress counts it.
+            ['id' => 31, 'headline' => 'Done in project 2', 'type' => 'task', 'projectId' => 2, 'status' => 0, 'editorId' => '2', 'milestoneid' => 30] + $base,
+            // The user's open to-do in project 1, linked to the project 2 milestone.
+            ['id' => 32, 'headline' => 'Linked from project 1', 'type' => 'task', 'projectId' => 1, 'editorId' => '1', 'milestoneid' => 30] + $base,
+        ]);
+
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project']);
+
+        $milestone = array_values(array_filter($this->rowsOfType($result['tickets'], 'milestone'), fn ($m) => (int) $m['id'] === 30));
+        $this->assertCount(1, $milestone);
+        $this->assertSame([32], array_map(fn ($c) => (int) $c['id'], $milestone[0]['children']));
+        // Only project 2's to-do counts, as in getMilestoneProgress(): 31 is done.
+        $this->assertSame(100.0, (float) $milestone[0]['percentDone']);
     }
 
     public function test_without_a_limit_every_open_todo_is_returned(): void
