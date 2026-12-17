@@ -1,4 +1,3 @@
 <script>
-    confetti();
-    jQuery.nmTop().close(2000);
+    jQuery.nmTop().close();
 </script>

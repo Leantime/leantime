@@ -64,7 +64,11 @@ class FirstTaskStep implements OnboardingSteps
      */
     public function handle($params): bool
     {
-        $headline = isset($params['headline']) && is_string($params['headline'])
+        // "Not now" ends the first login without adding a to-do, even if something was typed.
+        // The modal posts the pressed button's value as submitAction; a plain form post sends skip.
+        $skipped = ! empty($params['skip']) || ($params['submitAction'] ?? '') === 'skip';
+
+        $headline = ! $skipped && isset($params['headline']) && is_string($params['headline'])
             ? trim($params['headline'])
             : '';
 
