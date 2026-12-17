@@ -400,29 +400,46 @@ leantime.helpGuide = (function () {
         placeRing(drag.ringFrom, from);
         placeRing(drag.ringTo, to);
 
-        // The flag, pointing at ring 2 from clear space: to its right, else above, else to its
-        // left, else inside its top edge; never over ring 1.
+        // The flag, pointing at ring 2 from space that covers no text: inside the drop zone's empty
+        // area first (pointing up at its edge), then beside it, then above it. Always fully on
+        // screen, never over ring 1 or over cards and events in the drop zone.
         var label = drag.label;
+        label.style.maxWidth = Math.max(180, Math.min(260, to.width - 20)) + 'px';
         var width = label.offsetWidth;
         var height = label.offsetHeight;
         var gap = 16;
-        var overlaps = function (box) {
-            return !(box.right < from.left - 8 || box.left > from.right + 8 || box.bottom < from.top - 8 || box.top > from.bottom + 8);
-        };
-        var midY = Math.max(56, Math.min(to.top + Math.min(60, to.height / 2) - height / 2, window.innerHeight - height - 8));
-        var candidates = [
-            { cls: '', left: to.right + gap, top: midY },
-            { cls: 'is-above', left: Math.max(8, Math.min(to.left, window.innerWidth - width - 8)), top: to.top - height - gap },
-            { cls: 'is-left', left: to.left - gap - width, top: midY },
-            { cls: 'is-below', left: Math.max(8, Math.min(to.left + 12, window.innerWidth - width - 8)), top: to.top + 20 }
-        ];
-        var pick = candidates[candidates.length - 1];
-        for (var c = 0; c < candidates.length; c++) {
-            var box = { left: candidates[c].left, top: candidates[c].top, right: candidates[c].left + width, bottom: candidates[c].top + height };
-            if (box.left >= 8 && box.right <= window.innerWidth - 8 && box.top >= 56 && box.bottom <= window.innerHeight - 8 && !overlaps(box)) {
-                pick = candidates[c];
-                break;
+        var busy = [from];
+        drag.target.querySelectorAll('.ticketBox, .fc-event, .fc-timegrid-event, .fc-daygrid-event').forEach(function (item) {
+            var r = item.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+                busy.push(r);
             }
+        });
+        var overlaps = function (box) {
+            return busy.some(function (r) {
+                return !(box.right < r.left - 6 || box.left > r.right + 6 || box.bottom < r.top - 6 || box.top > r.bottom + 6);
+            });
+        };
+        var midY = to.top + Math.min(60, to.height / 2) - height / 2;
+        var candidates = [
+            { cls: 'is-below', left: to.left + 10, top: to.top + 18 },
+            { cls: '', left: to.right + gap, top: midY },
+            { cls: 'is-left', left: to.left - gap - width, top: midY },
+            { cls: 'is-above', left: to.left, top: to.top - height - gap }
+        ];
+        var fits = function (box) {
+            return box.left >= 8 && box.right <= window.innerWidth - 8 && box.top >= 56 && box.bottom <= window.innerHeight - 8;
+        };
+        var pick = null;
+        for (var c = 0; c < candidates.length && !pick; c++) {
+            var box = { left: candidates[c].left, top: candidates[c].top, right: candidates[c].left + width, bottom: candidates[c].top + height };
+            if (fits(box) && !overlaps(box)) {
+                pick = candidates[c];
+            }
+        }
+        if (!pick) {
+            // Nowhere clear: inside the drop zone, kept on screen.
+            pick = { cls: 'is-below', left: Math.max(8, Math.min(to.left + 10, window.innerWidth - width - 8)), top: Math.max(56, Math.min(to.top + 18, window.innerHeight - height - 8)) };
         }
         label.classList.remove('is-left', 'is-above', 'is-below');
         if (pick.cls) {
@@ -430,7 +447,7 @@ leantime.helpGuide = (function () {
         }
         label.style.left = pick.left + 'px';
         label.style.top = pick.top + 'px';
-        // The point aims at ring 2 (its left edge when the flag is above or inside).
+        // The point aims at ring 2's edge.
         label.style.setProperty('--lt-coach-arrow-x', Math.max(16, Math.min(to.left + 24 - pick.left, width - 24)) + 'px');
     };
 
