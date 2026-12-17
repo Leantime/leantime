@@ -37,7 +37,7 @@ class PageChecklist
     /** Checks about the current project: read each time. */
     private const PROJECT = [
         'todos.exists', 'todos.moved',
-        'milestones.exists', 'milestones.changed', 'milestones.grouped',
+        'milestones.exists', 'milestones.grouped',
         'goals.exists', 'goals.tracked', 'goals.linked',
     ];
 
@@ -48,8 +48,6 @@ class PageChecklist
     private const NEW_STATUS = 3;
 
     /** A milestone changed later than this after it was made counts as changed. */
-    private const CHANGED_AFTER_SECONDS = 60;
-
     public function __construct(
         private ?ConnectionInterface $db = null,
         private ?UiState $uiState = null,
@@ -164,33 +162,12 @@ class PageChecklist
             'todos.exists' => (bool) $todos()?->exists(),
             'todos.moved' => (bool) $todos()?->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '<>', self::NEW_STATUS))->exists(),
             'milestones.exists' => (bool) $milestones()?->exists(),
-            'milestones.changed' => $this->milestoneChanged($milestones()),
             'milestones.grouped' => (bool) $todos()?->where('milestoneid', '>', 0)->exists(),
             'goals.exists' => (bool) $goals()?->exists(),
             'goals.tracked' => (bool) $goals()?->whereNotNull('item.currentValue')->where('item.currentValue', '<>', '')->where('item.currentValue', '<>', '0')->exists(),
             'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists(),
             default => false,
         };
-    }
-
-    /**
-     * A milestone that was changed after it was made (its dates, mostly: dragging its bar).
-     */
-    private function milestoneChanged(?Builder $milestones): bool
-    {
-        if ($milestones === null) {
-            return false;
-        }
-
-        foreach ($milestones->whereNotNull('modified')->limit(50)->get(['date', 'modified']) as $row) {
-            $made = strtotime((string) $row->date);
-            $changed = strtotime((string) $row->modified);
-            if ($made !== false && $changed !== false && $changed - $made > self::CHANGED_AFTER_SECONDS) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function personCheck(string $check, int $userId): bool

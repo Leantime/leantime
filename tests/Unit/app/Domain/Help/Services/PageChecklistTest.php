@@ -101,13 +101,9 @@ class PageChecklistTest extends TestCase
 
     public function test_milestone_checks(): void
     {
-        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'milestone', 'date' => '2026-12-01 10:00:00', 'modified' => '2026-12-01 10:00:20']);
+        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'milestone', 'date' => '2026-12-01 10:00:00']);
         $this->assertTrue($this->done('milestones.exists'));
-        $this->assertFalse($this->done('milestones.changed'), 'saved once, when it was made');
         $this->assertFalse($this->done('milestones.grouped'));
-
-        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'milestone', 'date' => '2026-12-01 10:00:00', 'modified' => '2026-12-02 09:00:00']);
-        $this->assertTrue($this->done('milestones.changed'));
 
         $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'task', 'milestoneid' => 1]);
         $this->assertTrue($this->done('milestones.grouped'));
