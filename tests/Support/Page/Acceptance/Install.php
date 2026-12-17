@@ -46,18 +46,12 @@ class Install
         $this->I->fillField(['name' => 'password'], $password);
 
         $this->I->click('Next');
-        $this->I->waitForText('Determining A Visual Experience', 90);
+        $this->I->waitForText('Make it yours', 90);
 
         $this->I->click('Next');
-        $this->I->waitForText('Creating A Comfortable View', 90);
+        $this->I->waitForText("You're all set", 90);
 
-        $this->I->click('Next');
-        $this->I->waitForText('Shaping A Daily Flow', 90);
-
-        $this->I->click('Next');
-        $this->I->waitForText('Your Leantime journey is about to begin', 90);
-
-        $this->I->click('Complete Sign up');
+        $this->I->click('Keep going on the web');
         $this->waitForActiveAccount($email);
 
         Fixtures::add('installed', true);
