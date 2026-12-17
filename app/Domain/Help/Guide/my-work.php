@@ -11,9 +11,11 @@ return [
     'title' => 'help.guide.my_work.title',
     'lead' => 'help.guide.my_work.lead',
     'items' => [
-        ['title' => 'help.guide.my_work.add', 'text' => 'help.guide.my_work.add_where', 'href' => '#/tickets/newTicket'],
-        ['title' => 'help.guide.my_work.plan', 'text' => 'help.guide.my_work.plan_where'],
-        ['title' => 'help.guide.my_work.timer', 'text' => 'help.guide.my_work.timer_where'],
+        // The Getting started steps: they tick themselves (OnboardingProgress).
+        ['title' => 'help.guide.steps.todo', 'text' => 'help.guide.my_work.add_where', 'href' => '#/tickets/newTicket', 'check' => 'mywork.todo'],
+        ['title' => 'help.guide.steps.plan', 'text' => 'help.guide.steps.plan_hint_calendar', 'check' => 'mywork.plan',
+            'text_planner' => 'help.guide.steps.plan_hint_planner', 'href_planner' => '/my-week/show'],
+        ['title' => 'help.guide.steps.timer', 'text' => 'help.guide.steps.timer_hint', 'check' => 'mywork.timer'],
     ],
     'fits' => 'help.guide.my_work.fits',
     'tour' => [

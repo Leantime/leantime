@@ -178,7 +178,6 @@
 }
 
 .lt-help-guide[data-view="hello"] [data-lt-guide-panel="hello"],
-.lt-help-guide[data-view="steps"] [data-lt-guide-panel="steps"],
 .lt-help-guide[data-view="page"] [data-lt-guide-panel="page"] {
     display: block;
 }
@@ -329,12 +328,14 @@
     stroke: color-mix(in srgb, var(--lt-guide-on-brand) 35%, transparent);
 }
 
-/* Getting started */
-.lt-help-guide__subbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: -6px 0 6px;
+/* My Work: "Start here" (back to the hello) and "Hide for good", in the top bar. */
+.lt-help-guide__bar .lt-help-guide__back {
+    margin-right: auto;
+}
+
+.lt-help-guide[data-view="hello"] .lt-help-guide__bar .lt-help-guide__back,
+.lt-help-guide[data-view="hello"] .lt-help-guide__bar .lt-help-guide__more {
+    display: none;
 }
 
 .lt-help-guide__back {
@@ -422,7 +423,8 @@
     color: var(--lt-guide-ink);
 }
 
-.lt-help-guide__row a {
+.lt-help-guide__row a,
+.lt-help-guide__row .lt-help-guide__row-body {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -439,6 +441,34 @@
 
 .lt-help-guide__row a:hover {
     background: var(--lt-guide-faint);
+}
+
+/* A page checklist: done rows go quiet, open rows show how. */
+.lt-help-guide__checklist {
+    margin-bottom: var(--lt-guide-gap);
+}
+
+.lt-help-guide__checklist .lt-help-guide__row-body {
+    align-items: flex-start;
+}
+
+.lt-help-guide__checklist .lt-help-guide__row.is-done .lt-help-guide__row-body {
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.lt-help-guide__box {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--lt-guide-ink) 25%, transparent);
+}
+
+.lt-help-guide__checklist .lt-help-guide__check {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
 }
 
 .lt-help-guide__row-text {
@@ -465,7 +495,8 @@
 }
 
 /* The next step is the strongest thing on screen. */
-.lt-help-guide__row.is-next a {
+.lt-help-guide__row.is-next a,
+.lt-help-guide__row.is-next .lt-help-guide__row-body {
     background: linear-gradient(var(--lt-guide-tint), var(--lt-guide-tint)) padding-box, linear-gradient(var(--lt-guide-bg), var(--lt-guide-bg)) padding-box, var(--lt-guide-gradient) border-box;
     border: 1.5px solid transparent;
     padding: 14px;
@@ -497,6 +528,10 @@
     color: var(--lt-guide-soft);
 }
 
+.lt-help-guide__row.is-next .lt-help-guide__box {
+    border-color: var(--lt-guide-brand);
+}
+
 .lt-help-guide__row.is-next .lt-help-guide__go {
     background: var(--lt-guide-gradient);
     color: var(--lt-guide-on-brand);
@@ -524,8 +559,10 @@
     border-radius: 12px;
 }
 
-.lt-help-guide__item a {
-    color: inherit;
+.lt-help-guide .lt-help-guide__item a,
+.lt-help-guide .lt-help-guide__item a:hover,
+.lt-help-guide .lt-help-guide__item a:focus {
+    color: var(--lt-guide-ink);
     text-decoration: none;
 }
 
@@ -676,4 +713,70 @@
 
 .lt-help-guide__map strong {
     font-weight: 600;
+}
+
+/* The arrow on My ToDos' + for a new account (takes the place of the first-login pop-up). */
+.lt-help-coach {
+    position: fixed;
+    z-index: 89;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 260px;
+    padding: 10px 10px 10px 14px;
+    border-radius: 12px;
+    background: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    color: var(--accent1-color, #fff);
+    font-family: var(--primary-font-family);
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 30, 50, 0.28);
+}
+
+.lt-help-coach::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -6px;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    background: var(--accent1);
+    transform: rotate(45deg);
+}
+
+.lt-help-coach.is-left::before {
+    left: auto;
+    right: -6px;
+    background: var(--accent2);
+}
+
+.lt-help-coach.is-below::before {
+    top: -6px;
+    left: 18px;
+    margin-top: 0;
+}
+
+.lt-help-coach button {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    color: inherit;
+    cursor: pointer;
+}
+
+.lt-help-coach button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+/* The + it points at shows even where it normally waits for hover. */
+.lt-help-coach-target {
+    opacity: 1 !important;
+    visibility: visible !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent1) 35%, transparent);
+    border-radius: 8px;
 }

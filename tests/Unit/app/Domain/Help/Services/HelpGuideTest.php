@@ -10,11 +10,13 @@ use Leantime\Core\UI\UiState;
 use Leantime\Domain\Help\Services\Helper;
 use Leantime\Domain\Help\Services\HelpGuide;
 use Leantime\Domain\Help\Services\OnboardingProgress;
+use Leantime\Domain\Help\Services\PageChecklist;
 use PDO;
 use Unit\TestCase;
 
 /**
- * The help guide: page entries and plugin hooks, the dot, and opening by itself only once.
+ * The help guide: page entries and plugin hooks, page checklists, the dot, the arrow on My ToDos'
+ * +, and opening by itself only once.
  */
 class HelpGuideTest extends TestCase
 {
@@ -40,7 +42,16 @@ class HelpGuideTest extends TestCase
             $t->text('value')->nullable();
         });
 
-        session(['userdata.id' => self::USER]);
+        foreach (['zp_reactions' => ['userId', 'module', 'reaction'], 'zp_relationuserproject' => ['userId', 'projectId']] as $table => $columns) {
+            $this->db->getSchemaBuilder()->create($table, function (Blueprint $t) use ($columns) {
+                $t->increments('id');
+                foreach ($columns as $column) {
+                    $t->string($column)->nullable();
+                }
+            });
+        }
+
+        session(['userdata.id' => self::USER, 'currentProject' => null]);
     }
 
     protected function tearDown(): void
@@ -56,19 +67,23 @@ class HelpGuideTest extends TestCase
     /**
      * A guide whose Getting started part shows the given stage (or nothing).
      */
-    private function guide(?string $stage = 'steps', bool $pluginModal = false): HelpGuide
+    private function guide(?string $stage = 'steps', bool $pluginModal = false, bool $todoDone = true): HelpGuide
     {
+        $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
         $progress->method('forUser')->willReturn($stage === null ? null : [
             'stage' => $stage,
-            'steps' => ['todo' => true, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'],
+            'steps' => $steps,
             'extras' => $stage === 'extras' ? ['app' => false, 'logicmodel' => true, 'community' => false, 'docs' => false] : [],
         ]);
+        $progress->method('stepDone')->willReturnCallback(fn (string $key) => $steps[$key] ?? false);
 
         $helper = $this->createMock(Helper::class);
         $helper->method('hasHelperModalForRoute')->willReturn($pluginModal);
 
-        return new HelpGuide(new UiState($this->db), $progress, $helper);
+        $ui = new UiState($this->db);
+
+        return new HelpGuide($ui, $progress, $helper, null, new PageChecklist($this->db, $ui, $progress));
     }
 
     private function state(string $name): ?string
@@ -166,16 +181,17 @@ class HelpGuideTest extends TestCase
 
     public function test_it_opens_by_itself_once_on_my_work_for_someone_new(): void
     {
-        $this->assertTrue(HelpGuide::shouldAutoOpen('dashboard.home', false, false, true));
-        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', true, false, true), 'only once');
-        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', false, true, true), 'not under the first-login pop-up');
-        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', false, false, false), 'not for existing users');
-        $this->assertFalse(HelpGuide::shouldAutoOpen('tickets.showKanban', false, false, true), 'only on My Work');
+        $this->assertTrue(HelpGuide::shouldAutoOpen('dashboard.home', false, true));
+        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', true, true), 'only once');
+        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', false, false), 'not for existing users');
+        $this->assertFalse(HelpGuide::shouldAutoOpen('tickets.showKanban', false, true), 'only on My Work');
 
+        // It opens on the checklist; the hello is one click back ("Start here").
         $first = $this->guide()->forPage(self::USER, 'dashboard.home', false, false);
         $this->assertTrue($first['autoOpen']);
         $this->assertTrue($first['open']);
-        $this->assertSame('hello', $first['view']);
+        $this->assertSame('page', $first['view']);
+        $this->assertSame('checklist', $first['page']['mode']);
 
         // The page saves the state once it opened by itself.
         $this->guide()->saveState(true, 'hello');
@@ -217,22 +233,110 @@ class HelpGuideTest extends TestCase
         $this->assertSame(['todos'], $guide->seen());
     }
 
-    public function test_getting_started_names_the_weekly_planner_only_when_it_is_on(): void
+    public function test_my_work_checklist_is_getting_started_and_names_the_planner_only_when_it_is_on(): void
     {
-        $withPlanner = $this->guide()->forPage(self::USER, 'dashboard.home', false, true)['gettingStarted'];
-        $this->assertSame('plan', $withPlanner['next']);
+        $withPlanner = $this->guide()->forPage(self::USER, 'dashboard.home', false, true)['page'];
+        $this->assertSame('checklist', $withPlanner['mode']);
+        $this->assertSame(1, $withPlanner['next'], 'the plan step leads');
         $this->assertSame(1, $withPlanner['done']);
-        $this->assertStringEndsWith('/my-week/show', $withPlanner['steps'][1]['href']);
-        $this->assertSame(__('help.guide.steps.plan_hint_planner'), $withPlanner['steps'][1]['hint']);
+        $this->assertSame([true, false, false], array_column($withPlanner['items'], 'done'));
+        $this->assertStringEndsWith('/my-week/show', $withPlanner['items'][1]['href']);
+        $this->assertSame(__('help.guide.steps.plan_hint_planner'), $withPlanner['items'][1]['text']);
 
-        $without = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['gettingStarted'];
-        $this->assertSame(__('help.guide.steps.plan_hint_calendar'), $without['steps'][1]['hint']);
-        $this->assertStringEndsWith('/dashboard/home', $without['steps'][1]['href']);
+        $without = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['page'];
+        $this->assertSame(__('help.guide.steps.plan_hint_calendar'), $without['items'][1]['text']);
+        $this->assertSame('', $without['items'][1]['href']);
+
+        $gs = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['gettingStarted'];
+        $this->assertSame(1, $gs['done']);
+        $this->assertSame(3, $gs['total']);
+    }
+
+    public function test_project_pages_tick_from_the_project_and_lead_with_the_first_open_item(): void
+    {
+        session(['currentProject' => 4]);
+        $this->db->getSchemaBuilder()->create('zp_tickets', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('projectId');
+            $t->string('type')->nullable();
+            $t->integer('status')->nullable();
+            $t->integer('milestoneid')->nullable();
+            $t->dateTime('date')->nullable();
+            $t->dateTime('modified')->nullable();
+        });
+        $this->db->table('zp_tickets')->insert(['projectId' => 4, 'type' => 'task', 'status' => 3]);
+
+        $todos = $this->guide()->forPage(self::USER, 'tickets.showKanban', false, false)['page'];
+        $this->assertSame('checklist', $todos['mode']);
+        $this->assertSame([true, false, false], array_column($todos['items'], 'done'));
+        $this->assertSame(1, $todos['next']);
+        $this->assertSame('todos.views', $todos['items'][2]['tick'], 'ticks on a visit or a click');
+        $this->assertSame([], $todos['autoTick']);
+
+        // Table view: "See them another way" is done, and the page saves it.
+        $table = $this->guide()->forPage(self::USER, 'tickets.showAll', false, false)['page'];
+        $this->assertTrue($table['items'][2]['done']);
+        $this->assertSame(['todos.views'], $table['autoTick']);
+
+        // Another project starts open again.
+        session(['currentProject' => 5]);
+        $other = $this->guide()->forPage(self::USER, 'tickets.showKanban', false, false)['page'];
+        $this->assertFalse($other['items'][0]['done']);
+    }
+
+    public function test_a_page_with_every_item_done_shows_plain_rows(): void
+    {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+            $pages['planner'] = [
+                'key' => 'planner',
+                'routes' => ['myweek.show'],
+                'title' => 'Weekly Planner',
+                'items' => [
+                    ['title' => 'Plan a day', 'done' => true],
+                    ['title' => 'Plan a week', 'check' => fn (int $userId, ?int $projectId) => $userId === self::USER],
+                ],
+            ];
+
+            return $pages;
+        });
+
+        $page = $this->guide()->forPage(self::USER, 'myweek.show', false, false)['page'];
+        $this->assertSame('plain', $page['mode']);
+        $this->assertSame([true, true], array_column($page['items'], 'done'));
+        $this->assertNull($page['next']);
+    }
+
+    public function test_click_ticks_save_only_keys_not_computed_from_data(): void
+    {
+        $guide = $this->guide();
+
+        $this->assertTrue($guide->tickItem('todos.views'));
+        $this->assertSame('1', $this->state(PageChecklist::STATE_DONE.'todos.views'));
+        $this->assertTrue($guide->tickItem('planner.tried'), 'a plugin item without a core check');
+        $this->assertFalse($guide->tickItem('todos.exists'));
+        $this->assertFalse($guide->tickItem('mywork.todo'));
+        $this->assertFalse($guide->tickItem('projects.starred'));
+        $this->assertFalse($guide->tickItem('a,b'));
+    }
+
+    public function test_the_arrow_shows_on_a_new_accounts_first_my_work_until_closed(): void
+    {
+        $this->assertTrue(HelpGuide::showCoach('dashboard.home', true, false, false));
+        $this->assertFalse(HelpGuide::showCoach('tickets.showKanban', true, false, false), 'only on My Work');
+        $this->assertFalse(HelpGuide::showCoach('dashboard.home', false, false, false), 'first login finished');
+        $this->assertFalse(HelpGuide::showCoach('dashboard.home', true, true, false), 'closed before');
+        $this->assertFalse(HelpGuide::showCoach('dashboard.home', true, false, true), 'already has a to-do');
+
+        $this->assertTrue($this->guide('steps', false, false)->forPage(self::USER, 'dashboard.home', true, false)['coach']);
+        $this->assertFalse($this->guide('steps', false, true)->forPage(self::USER, 'dashboard.home', true, false)['coach']);
+        $this->assertFalse($this->guide(null)->forPage(self::USER, 'dashboard.home', true, false)['coach'], 'existing users');
     }
 
     public function test_extras_open_outside_links_in_a_new_tab(): void
     {
-        $extras = $this->guide('extras')->forPage(self::USER, 'dashboard.home', false, false)['gettingStarted']['extras'];
+        $page = $this->guide('extras')->forPage(self::USER, 'dashboard.home', false, false)['page'];
+        $this->assertSame('extras', $page['mode'], 'My Work shows More to try once the three are done');
+        $extras = $page['extras'];
 
         $byKey = array_column($extras, null, 'key');
         $this->assertTrue($byKey['app']['external']);
@@ -245,7 +349,7 @@ class HelpGuideTest extends TestCase
     public function test_hide_for_good_hides_only_getting_started(): void
     {
         $guide = $this->guide();
-        $guide->saveState(true, 'steps');
+        $guide->saveState(true, 'hello');
         $guide->hideGettingStarted();
 
         $this->assertSame('1', $this->state(OnboardingProgress::STATE_HIDDEN));

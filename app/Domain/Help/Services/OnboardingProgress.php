@@ -112,6 +112,19 @@ class OnboardingProgress
     }
 
     /**
+     * Whether one step is done, for anyone (My Work's checklist uses the steps for everyone; only
+     * the "More to try" extras and the ring are for new accounts). Sticky like the rest.
+     */
+    public function stepDone(string $key, int $userId): bool
+    {
+        if ($userId <= 0 || ! in_array($key, self::STEPS, true)) {
+            return false;
+        }
+
+        return $this->sticky($key, fn () => $this->checkStep($key, $userId));
+    }
+
+    /**
      * Whether the account was created in the last NEW_USER_DAYS days. Accounts without a
      * created date (made before Leantime stored one) count as existing users.
      */

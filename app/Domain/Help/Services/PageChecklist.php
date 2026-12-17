@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Leantime\Domain\Help\Services;
+
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Log;
+use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\UI\UiState;
+
+/**
+ * Ticks for the help guide's page checklists: three things to do on a page, each ticked by what the
+ * person actually did there.
+ *
+ * A page entry item names its check with 'check' => '<key>':
+ *  - a core check below (one small query, only for the page being shown),
+ *  - or any other key, which ticks when the person clicks the item (saved through
+ *    Help.HelpGuide.tickItem). Plugins can also pass 'done' => bool or 'check' => callable.
+ *
+ * Checks about the person (My Work, the Project Hub, views they used) stay ticked once done (a
+ * sticky UI state), so they cost nothing after that. Checks about a project (its to-dos,
+ * milestones and goals) read the current project, so a new project starts with open items.
+ */
+class PageChecklist
+{
+    /** UI state prefix (+ check key): "1" once done (sticky checks and click ticks). */
+    public const STATE_DONE = 'helpGuide.done.';
+
+    /** My Work's checks are the Getting started steps (OnboardingProgress). */
+    private const MY_WORK = ['mywork.todo' => 'todo', 'mywork.plan' => 'plan', 'mywork.timer' => 'timer'];
+
+    /** Checks about the person: sticky once done. */
+    private const STICKY = ['todos.views', 'projects.opened', 'projects.starred', 'projects.second'];
+
+    /** Checks about the current project: read each time. */
+    private const PROJECT = [
+        'todos.exists', 'todos.moved',
+        'milestones.exists', 'milestones.changed', 'milestones.grouped',
+        'goals.exists', 'goals.tracked', 'goals.linked',
+    ];
+
+    /** To-Do views other than the default Kanban: visiting one ticks "See them another way". */
+    public const OTHER_TODO_VIEWS = ['tickets.showall', 'tickets.showlist'];
+
+    /** The status a new to-do gets. Any other status means it moved along. */
+    private const NEW_STATUS = 3;
+
+    /** A milestone changed later than this after it was made counts as changed. */
+    private const CHANGED_AFTER_SECONDS = 60;
+
+    public function __construct(
+        private ?ConnectionInterface $db = null,
+        private ?UiState $uiState = null,
+        private ?OnboardingProgress $progress = null,
+    ) {}
+
+    /**
+     * Whether a click or a visit can tick this key from the page: any key that is not a core
+     * check computed from data.
+     */
+    public static function isClickTicked(string $check): bool
+    {
+        return preg_match('/^[a-z0-9._-]{1,64}$/', $check) === 1
+            && ! isset(self::MY_WORK[$check])
+            && ! in_array($check, self::PROJECT, true)
+            && ! in_array($check, ['projects.opened', 'projects.starred', 'projects.second'], true);
+    }
+
+    /**
+     * Whether the item is done. Items without a check aren't checklist items: null.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public function itemDone(array $item, int $userId, ?int $projectId, string $route): ?bool
+    {
+        if (array_key_exists('done', $item) && is_bool($item['done'])) {
+            return $item['done'];
+        }
+
+        $check = $item['check'] ?? null;
+        if (is_callable($check) && ! is_string($check)) {
+            try {
+                return (bool) $check($userId, $projectId);
+            } catch (\Throwable $e) {
+                Log::warning('Help guide: a plugin check failed: '.$e->getMessage());
+
+                return false;
+            }
+        }
+
+        if (! is_string($check) || $check === '') {
+            return null;
+        }
+
+        return $this->isDone($check, $userId, $projectId, $route);
+    }
+
+    public function isDone(string $check, int $userId, ?int $projectId, string $route): bool
+    {
+        if (isset(self::MY_WORK[$check])) {
+            return $this->progress()->stepDone(self::MY_WORK[$check], $userId);
+        }
+
+        if ($this->ui()->get(self::STATE_DONE.$check) === '1') {
+            return true;
+        }
+
+        if ($check === 'todos.views' && in_array(strtolower($route), self::OTHER_TODO_VIEWS, true)) {
+            // Saved from the page (tickItem), since nothing is written while a page renders.
+            return true;
+        }
+
+        try {
+            if (in_array($check, self::PROJECT, true)) {
+                return $projectId !== null && $projectId > 0 && $this->projectCheck($check, $projectId);
+            }
+
+            if (in_array($check, self::STICKY, true)) {
+                $done = $this->personCheck($check, $userId);
+                if ($done) {
+                    $this->ui()->set(self::STATE_DONE.$check, '1');
+                }
+
+                return $done;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Help guide: could not check "'.$check.'": '.$e->getMessage());
+        }
+
+        return false;
+    }
+
+    /**
+     * Saves a click tick. Only keys that aren't computed from data can be ticked this way.
+     */
+    public function tick(string $check): bool
+    {
+        if (! self::isClickTicked($check)) {
+            return false;
+        }
+
+        $this->ui()->set(self::STATE_DONE.$check, '1');
+
+        return true;
+    }
+
+    private function projectCheck(string $check, int $projectId): bool
+    {
+        $todos = fn (): ?Builder => $this->db()?->table('zp_tickets')
+            ->where('projectId', $projectId)
+            ->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'));
+        $milestones = fn (): ?Builder => $this->db()?->table('zp_tickets')
+            ->where('projectId', $projectId)
+            ->where('type', 'milestone');
+        $goals = fn (): ?Builder => $this->db()?->table('zp_canvas_items as item')
+            ->join('zp_canvas as canvas', 'canvas.id', '=', 'item.canvasId')
+            ->where('canvas.type', 'goalcanvas')
+            ->where('canvas.projectId', $projectId)
+            ->where('item.box', 'goal');
+
+        return match ($check) {
+            'todos.exists' => (bool) $todos()?->exists(),
+            'todos.moved' => (bool) $todos()?->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '<>', self::NEW_STATUS))->exists(),
+            'milestones.exists' => (bool) $milestones()?->exists(),
+            'milestones.changed' => $this->milestoneChanged($milestones()),
+            'milestones.grouped' => (bool) $todos()?->where('milestoneid', '>', 0)->exists(),
+            'goals.exists' => (bool) $goals()?->exists(),
+            'goals.tracked' => (bool) $goals()?->whereNotNull('item.currentValue')->where('item.currentValue', '<>', '')->where('item.currentValue', '<>', '0')->exists(),
+            'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists(),
+            default => false,
+        };
+    }
+
+    /**
+     * A milestone that was changed after it was made (its dates, mostly: dragging its bar).
+     */
+    private function milestoneChanged(?Builder $milestones): bool
+    {
+        if ($milestones === null) {
+            return false;
+        }
+
+        foreach ($milestones->whereNotNull('modified')->limit(50)->get(['date', 'modified']) as $row) {
+            $made = strtotime((string) $row->date);
+            $changed = strtotime((string) $row->modified);
+            if ($made !== false && $changed !== false && $changed - $made > self::CHANGED_AFTER_SECONDS) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function personCheck(string $check, int $userId): bool
+    {
+        $db = $this->db();
+        if ($db === null) {
+            return false;
+        }
+
+        return match ($check) {
+            'projects.opened' => $db->table('zp_settings')->where('key', 'usersettings.'.$userId.'.lastProject')->exists(),
+            'projects.starred' => $db->table('zp_reactions')
+                ->where('userId', $userId)->where('module', 'project')->where('reaction', 'favorite')->exists(),
+            'projects.second' => $db->table('zp_relationuserproject')->where('userId', $userId)->count() >= 2,
+            default => false,
+        };
+    }
+
+    private function progress(): OnboardingProgress
+    {
+        return $this->progress ??= app(OnboardingProgress::class);
+    }
+
+    private function ui(): UiState
+    {
+        return $this->uiState ??= app(UiState::class);
+    }
+
+    private function db(): ?ConnectionInterface
+    {
+        if ($this->db !== null) {
+            return $this->db;
+        }
+
+        try {
+            return $this->db = app(DbCore::class)->getConnection();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+}

@@ -1,7 +1,7 @@
 {{--
     The help guide in the bottom-right corner (HelpGuide service + composer, Help/Js/helpGuide.js,
-    css/components/helpGuide.css). Views: hello, steps (Getting started), page (This page) and
-    plugin tabs. One clear primary per view.
+    css/components/helpGuide.css). Views: page (This page, with its checklist), hello (My Work,
+    new accounts) and plugin tabs. One clear primary per view.
 --}}
 @if ($guide)
     @php
@@ -10,7 +10,11 @@
         $tour = $guide['tour'];
         $pluginTabs = $guide['sections']['tabs'];
         $pluginRows = $guide['sections']['rows'];
-        $hasTabs = $gs !== null || count($pluginTabs) > 0;
+        $onMyWork = $guide['onMyWork'];
+        // Getting started shows on My Work only: the ring on the button, the hello, "More to try".
+        $showHello = $gs !== null && $onMyWork;
+        $showRing = $showHello && $gs['stage'] === 'steps';
+        $hasTabs = count($pluginTabs) > 0;
         $ringDone = $gs === null ? 0 : ($gs['stage'] === 'extras' ? 3 : $gs['done']);
         $stepsCount = $gs === null ? '' : sprintf(__('help.guide.count'), $gs['done'], $gs['total']);
         $tourStops = $tour === null ? 0 : count($tour['stops']);
@@ -21,7 +25,12 @@
             'autoOpen' => $guide['autoOpen'],
             'dot' => $guide['dot'],
             'tour' => $tour,
-            'hasSteps' => $gs !== null,
+            'autoTick' => $page['autoTick'] ?? [],
+            'coach' => $guide['coach'] ? [
+                'text' => __('help.guide.coach.text'),
+                'close' => __('help.guide.close'),
+                'selector' => '#yourToDoContainer [data-lt-add-toggle]',
+            ] : null,
         ];
     @endphp
 
@@ -31,14 +40,14 @@
 
         <button type="button" class="lt-help-guide__launch" data-lt-guide-open
                 aria-expanded="{{ $guide['open'] ? 'true' : 'false' }}" aria-controls="lt-help-guide-card">
-            @if ($gs !== null && $gs['stage'] === 'steps')
+            @if ($showRing)
                 @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 32])
             @else
                 <span class="lt-help-guide__q" aria-hidden="true">?</span>
             @endif
             <span class="lt-help-guide__launch-text">
                 <strong>{{ __('help.guide.help') }}</strong>
-                @if ($gs !== null && $gs['stage'] === 'steps')
+                @if ($showRing)
                     <small>{{ __('help.guide.getting_started') }} · {{ $stepsCount }}</small>
                 @endif
             </span>
@@ -52,14 +61,23 @@
         <section id="lt-help-guide-card" class="lt-help-guide__card" tabindex="-1" role="dialog" aria-label="{{ __('help.guide.help') }}">
 
             <div class="lt-help-guide__bar">
+                @if ($showHello && ! $hasTabs)
+                    {{-- My Work, new accounts: back to the hello, and "Hide for good". --}}
+                    <button type="button" class="lt-help-guide__back" data-lt-guide-view="hello">
+                        <i class="fa fa-chevron-left" aria-hidden="true"></i> {{ __('help.guide.start_here') }}
+                    </button>
+                    <div class="lt-help-guide__more">
+                        <button type="button" class="lt-help-guide__icon" data-lt-guide-more aria-expanded="false" aria-label="{{ __('help.guide.more') }}">
+                            <i class="fa fa-ellipsis" aria-hidden="true"></i>
+                        </button>
+                        <div class="lt-help-guide__menu" hidden>
+                            <button type="button" data-lt-guide-hide-steps>{{ __('help.guide.hide_for_good') }}</button>
+                        </div>
+                    </div>
+                @endif
                 @if ($hasTabs)
                     <div class="lt-help-guide__tabs" role="tablist">
                         <button type="button" role="tab" data-lt-guide-view="page">{{ __('help.guide.this_page') }}</button>
-                        @if ($gs !== null)
-                            <button type="button" role="tab" data-lt-guide-view="steps" data-lt-guide-steps-tab>
-                                {{ __('help.guide.getting_started') }} <span>· {{ $gs['stage'] === 'extras' ? sprintf(__('help.guide.count'), 3, 3) : $stepsCount }}</span>
-                            </button>
-                        @endif
                         @foreach ($pluginTabs as $tab)
                             <button type="button" role="tab" data-lt-guide-view="tab-{{ $tab['key'] }}">{{ $tab['label'] }}</button>
                         @endforeach
@@ -70,8 +88,8 @@
                 </button>
             </div>
 
-            {{-- Hello: the first view for someone new. "Three steps to start" is the obvious first move. --}}
-            @if ($gs !== null)
+            {{-- Hello (My Work, new accounts): the top bar in four lines; "Three steps to start" opens the checklist. --}}
+            @if ($showHello)
                 <div class="lt-help-guide__view lt-help-guide__hello" data-lt-guide-panel="hello">
                     <h2 class="lt-help-guide__hi">{{ __('help.guide.hello.title') }}</h2>
                     <p class="lt-help-guide__lead">{{ __('help.guide.hello.lead') }}</p>
@@ -82,9 +100,9 @@
                         @endforeach
                     </ul>
 
-                    <button type="button" class="lt-help-guide__primary" data-lt-guide-view="steps">
+                    <button type="button" class="lt-help-guide__primary" data-lt-guide-view="page">
                         @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 30, 'inverse' => true])
-                        @if ($gs !== null && $gs['stage'] === 'extras')
+                        @if ($gs['stage'] === 'extras')
                             <span class="lt-help-guide__primary-text">{{ __('help.guide.extras.title') }}</span>
                             <span class="lt-help-guide__primary-meta">{{ __('help.guide.steps.all_done') }}</span>
                         @else
@@ -108,60 +126,19 @@
                     </div>
                 </div>
 
-                {{-- Getting started: the next step is the strongest thing on screen. --}}
-                <div class="lt-help-guide__view lt-help-guide__steps" data-lt-guide-panel="steps">
-                    <div class="lt-help-guide__subbar">
-                        <button type="button" class="lt-help-guide__back" data-lt-guide-view="hello">
-                            <i class="fa fa-chevron-left" aria-hidden="true"></i> {{ __('help.guide.start_here') }}
-                        </button>
-                        <div class="lt-help-guide__more">
-                            <button type="button" class="lt-help-guide__icon" data-lt-guide-more aria-expanded="false" aria-label="{{ __('help.guide.more') }}">
-                                <i class="fa fa-ellipsis" aria-hidden="true"></i>
-                            </button>
-                            <div class="lt-help-guide__menu" hidden>
-                                <button type="button" data-lt-guide-hide-steps>{{ __('help.guide.hide_for_good') }}</button>
-                            </div>
-                        </div>
-                    </div>
+            @endif
 
-                    <div class="lt-help-guide__head">
-                        @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 48])
-                        <div>
-                            @if ($gs['stage'] === 'steps')
-                                <h2>{{ __('help.guide.hello.start') }}</h2>
-                                <p>{{ __('help.guide.steps.sub') }}</p>
-                            @else
-                                <h2>{{ __('help.guide.steps.all_done') }}</h2>
-                                <p>{{ __('help.guide.steps.all_done_sub') }}</p>
-                            @endif
-                        </div>
-                    </div>
+            {{-- This page: the checklist leads (the next item is the strongest thing). The tour gets the brand fill only while the page is new to the person. --}}
+            <div class="lt-help-guide__view lt-help-guide__page" data-lt-guide-panel="page">
+                @if ($page !== null)
+                    <h2 class="lt-help-guide__title">{{ $page['title'] }}</h2>
+                    <p class="lt-help-guide__lead">{{ $page['lead'] }}</p>
 
-                    @if ($gs['stage'] === 'steps')
-                        <ol class="lt-help-guide__list">
-                            @foreach ($gs['steps'] as $step)
-                                @php($isNext = $step['key'] === $gs['next'])
-                                <li class="lt-help-guide__row{{ $step['done'] ? ' is-done' : '' }}{{ $isNext ? ' is-next' : '' }}">
-                                    <a href="{{ $step['href'] }}">
-                                        <span class="lt-help-guide__row-text">
-                                            <span class="lt-help-guide__row-title">{{ $step['label'] }}</span>
-                                            @if ($isNext)
-                                                <span class="lt-help-guide__row-hint">{{ $step['hint'] }}</span>
-                                            @endif
-                                        </span>
-                                        @if ($step['done'])
-                                            <span class="lt-help-guide__check" aria-label="{{ __('help.guide.done') }}"><i class="fa fa-check" aria-hidden="true"></i></span>
-                                        @else
-                                            <span class="lt-help-guide__go" aria-hidden="true"><i class="fa fa-chevron-right"></i></span>
-                                        @endif
-                                    </a>
-                                </li>
-                            @endforeach
-                        </ol>
-                    @else
+                    @if ($page['mode'] === 'extras')
+                        {{-- My Work after Getting started: "More to try". --}}
                         <p class="lt-help-guide__label">{{ __('help.guide.extras.title') }}</p>
                         <ul class="lt-help-guide__list is-quiet">
-                            @foreach ($gs['extras'] as $extra)
+                            @foreach ($page['extras'] as $extra)
                                 <li class="lt-help-guide__row{{ $extra['done'] ? ' is-done' : '' }}">
                                     <a href="{{ $extra['href'] }}"
                                        @if ($extra['external']) target="_blank" rel="noopener" @endif
@@ -176,33 +153,61 @@
                                 </li>
                             @endforeach
                         </ul>
-                    @endif
-                </div>
-            @endif
-
-            {{-- This page: the first row is the main action (tinted). The tour gets the brand fill only while the page is new to the person. --}}
-            <div class="lt-help-guide__view lt-help-guide__page" data-lt-guide-panel="page">
-                @if ($page !== null)
-                    <h2 class="lt-help-guide__title">{{ $page['title'] }}</h2>
-                    <p class="lt-help-guide__lead">{{ $page['lead'] }}</p>
-
-                    @if (! empty($page['items']))
-                    <ul class="lt-help-guide__items">
-                        @foreach ($page['items'] as $item)
-                            @php($isMain = $loop->first)
-                            <li class="lt-help-guide__item{{ $isMain ? ' is-main' : '' }}">
-                                @if ($item['href'] !== '')
-                                    <a href="{{ $item['href'] }}">
+                    @elseif ($page['mode'] === 'checklist')
+                        {{-- Three things to do here, ticked by what the person did. The next one leads. --}}
+                        <p class="lt-help-guide__label">
+                            {{ $page['key'] === 'my-work' ? __('help.guide.hello.start') : __('help.guide.checklist.title') }}
+                            · {{ sprintf(__('help.guide.count_done'), $page['done'], $page['total']) }}
+                        </p>
+                        <ol class="lt-help-guide__list lt-help-guide__checklist">
+                            @foreach ($page['items'] as $index => $item)
+                                @php
+                                    $isNext = $index === $page['next'];
+                                    $isDone = $item['done'] === true;
+                                @endphp
+                                <li class="lt-help-guide__row{{ $isDone ? ' is-done' : '' }}{{ $isNext ? ' is-next' : '' }}" @if ($item['live'] !== '') data-lt-guide-live="{{ $item['live'] }}" @endif>
+                                    @if ($item['href'] !== '' && ! $isDone)
+                                        <a href="{{ $item['href'] }}" class="lt-help-guide__row-body">
+                                    @elseif ($item['tick'] !== '')
+                                        <a href="javascript:void(0);" class="lt-help-guide__row-body" data-lt-guide-tick-item="{{ $item['tick'] }}">
+                                    @else
+                                        <div class="lt-help-guide__row-body">
+                                    @endif
+                                        <span class="lt-help-guide__row-text">
+                                            <span class="lt-help-guide__row-title">{{ $item['title'] }}</span>
+                                            @if (! $isDone && $item['text'] !== '')
+                                                <span class="lt-help-guide__row-hint">{{ $item['text'] }}</span>
+                                            @endif
+                                        </span>
+                                        @if ($isDone)
+                                            <span class="lt-help-guide__check" aria-label="{{ __('help.guide.done') }}"><i class="fa fa-check" aria-hidden="true"></i></span>
+                                        @elseif ($item['done'] === false)
+                                            <span class="lt-help-guide__box" aria-hidden="true"></span>
+                                        @endif
+                                    @if (($item['href'] !== '' && ! $isDone) || $item['tick'] !== '')
+                                        </a>
+                                    @else
+                                        </div>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ol>
+                    @elseif (! empty($page['items']))
+                        <ul class="lt-help-guide__items">
+                            @foreach ($page['items'] as $item)
+                                <li class="lt-help-guide__item{{ $loop->first ? ' is-main' : '' }}">
+                                    @if ($item['href'] !== '')
+                                        <a href="{{ $item['href'] }}">
+                                            <span class="lt-help-guide__item-title">{{ $item['title'] }}</span>
+                                            <span class="lt-help-guide__item-text">{{ $item['text'] }}</span>
+                                        </a>
+                                    @else
                                         <span class="lt-help-guide__item-title">{{ $item['title'] }}</span>
                                         <span class="lt-help-guide__item-text">{{ $item['text'] }}</span>
-                                    </a>
-                                @else
-                                    <span class="lt-help-guide__item-title">{{ $item['title'] }}</span>
-                                    <span class="lt-help-guide__item-text">{{ $item['text'] }}</span>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
                     @endif
 
                     @if ($page['fits'] !== '')

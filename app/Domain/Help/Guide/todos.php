@@ -10,9 +10,10 @@ return [
     'title' => 'help.guide.todos.title',
     'lead' => 'help.guide.todos.lead',
     'items' => [
-        ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_where', 'href' => '#/tickets/newTicket'],
-        ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_where'],
-        ['title' => 'help.guide.todos.views', 'text' => 'help.guide.todos.views_where'],
+        ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_where', 'href' => '#/tickets/newTicket', 'check' => 'todos.exists'],
+        ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_where', 'check' => 'todos.moved'],
+        // Ticks on a visit to Table or List.
+        ['title' => 'help.guide.todos.views', 'text' => 'help.guide.todos.views_where', 'check' => 'todos.views'],
     ],
     'fits' => 'help.guide.todos.fits',
     'tour' => [

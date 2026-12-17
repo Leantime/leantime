@@ -1,9 +1,10 @@
 /**
  * The help guide in the bottom-right corner (Help/Templates/partials/helpGuide.blade.php).
  *
- * Opens and closes, switches views (hello, steps, page, plugin tabs), starts the page's tour, and
- * saves the person's own state through JSON-RPC (Help.HelpGuide.*). Listeners are on document so
- * they survive in-place page refreshes.
+ * Opens and closes, switches views (page, hello, plugin tabs), ticks checklist items that tick on
+ * a click or a visit, starts the page's tour, shows the arrow on My ToDos' + for a new account,
+ * and saves the person's own state through JSON-RPC (Help.HelpGuide.*). Listeners are on document
+ * so they survive in-place page refreshes.
  */
 leantime.helpGuide = (function () {
 
@@ -82,7 +83,7 @@ leantime.helpGuide = (function () {
         if (!el) {
             return;
         }
-        if (view === 'hello' || view === 'steps') {
+        if (view === 'hello') {
             if (!el.querySelector('[data-lt-guide-panel="' + view + '"]')) {
                 view = 'page';
             }
@@ -142,6 +143,106 @@ leantime.helpGuide = (function () {
         return leantime.tourFactory.startTourFromDefinition(tour.key, tour);
     };
 
+    /**
+     * The arrow on My ToDos' + (a new account's first visit to My Work). It stays until they add a
+     * to-do or close it, then never shows again.
+     */
+    var coach = null;
+    var coachTarget = null;
+
+    var findCoachTarget = function (selector) {
+        var targets = document.querySelectorAll(selector);
+        for (var i = 0; i < targets.length; i++) {
+            if (targets[i].offsetParent !== null) {
+                return targets[i];
+            }
+        }
+        return null;
+    };
+
+    // The + sits at the right edge of My ToDos, under the open guide card: the arrow goes on its
+    // left, or below it when there's no room.
+    var placeCoach = function () {
+        if (!coach || !coachTarget || !document.body.contains(coachTarget)) {
+            return;
+        }
+        var rect = coachTarget.getBoundingClientRect();
+        var width = coach.offsetWidth;
+        var height = coach.offsetHeight;
+        var left = rect.left - 14 - width >= 8;
+        coach.classList.toggle('is-left', left);
+        coach.classList.toggle('is-below', !left);
+        if (left) {
+            coach.style.left = (rect.left - 14 - width) + 'px';
+            coach.style.top = (rect.top + rect.height / 2 - height / 2) + 'px';
+        } else {
+            coach.style.left = Math.max(8, rect.left + rect.width / 2 - 24) + 'px';
+            coach.style.top = (rect.bottom + 12) + 'px';
+        }
+    };
+
+    var attachCoach = function (info) {
+        var target = findCoachTarget(info.selector);
+        if (coachTarget && coachTarget !== target) {
+            coachTarget.classList.remove('lt-help-coach-target');
+        }
+        coachTarget = target;
+        if (!coachTarget) {
+            if (coach) {
+                coach.hidden = true;
+            }
+            return;
+        }
+        coachTarget.classList.add('lt-help-coach-target');
+        coach.hidden = false;
+        placeCoach();
+    };
+
+    var endCoach = function () {
+        if (!coach) {
+            return;
+        }
+        coach.remove();
+        coach = null;
+        if (coachTarget) {
+            coachTarget.classList.remove('lt-help-coach-target');
+            coachTarget = null;
+        }
+        rpc('finishCoach', {});
+    };
+
+    var startCoach = function (info) {
+        if (coach || !info || !info.selector) {
+            return;
+        }
+        coach = document.createElement('div');
+        coach.className = 'lt-help-coach';
+        coach.setAttribute('role', 'status');
+        var text = document.createElement('span');
+        text.textContent = info.text;
+        var closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', info.close);
+        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
+        closeButton.addEventListener('click', endCoach);
+        coach.appendChild(text);
+        coach.appendChild(closeButton);
+        coach.hidden = true;
+        document.body.appendChild(coach);
+
+        attachCoach(info);
+        window.addEventListener('resize', placeCoach);
+        window.addEventListener('scroll', placeCoach, true);
+        // My ToDos swaps itself in place: point at the new + afterwards.
+        document.body.addEventListener('htmx:afterSettle', function () {
+            if (coach) {
+                attachCoach(info);
+            }
+        });
+        // Adding a to-do is what the arrow asks for.
+        document.body.addEventListener('lt:tickets:ticket.created', endCoach);
+    };
+
     var init = function () {
         var el = root();
         if (!el || el.getAttribute('data-lt-guide-ready') === '1') {
@@ -160,6 +261,15 @@ leantime.helpGuide = (function () {
         // Open on this page (left open, or opened by itself): the page counts as seen.
         if (isOpen()) {
             clearDot();
+        }
+
+        // A visit that ticks a checklist item (a To-Dos view other than Kanban): save it.
+        (info.autoTick || []).forEach(function (check) {
+            rpc('tickItem', { check: check });
+        });
+
+        if (info.coach) {
+            startCoach(info.coach);
         }
 
         // "Show me around" from the hello on another page opens My Work with ?helpTour=my-work.
@@ -211,6 +321,43 @@ leantime.helpGuide = (function () {
         rpc('tickExtra', { extra: key });
     });
 
+    /**
+     * Shows a checklist row as done, and moves the highlight to the next open row.
+     */
+    var tickRow = function (row) {
+        if (!row || row.classList.contains('is-done')) {
+            return;
+        }
+        var wasNext = row.classList.contains('is-next');
+        row.classList.add('is-done');
+        row.classList.remove('is-next');
+        var box = row.querySelector('.lt-help-guide__box');
+        if (box) {
+            box.outerHTML = '<span class="lt-help-guide__check"><i class="fa fa-check" aria-hidden="true"></i></span>';
+        }
+        var hint = row.querySelector('.lt-help-guide__row-hint');
+        if (hint) {
+            hint.remove();
+        }
+        if (wasNext) {
+            var nextRow = row.parentElement.querySelector('.lt-help-guide__row:not(.is-done)');
+            if (nextRow) {
+                nextRow.classList.add('is-next');
+            }
+        }
+    };
+
+    // Checklist items that tick on a click: tick now, then follow the link if there is one.
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-tick-item]', function () {
+        tickRow(this.closest('.lt-help-guide__row'));
+        rpc('tickItem', { check: this.getAttribute('data-lt-guide-tick-item') });
+    });
+
+    // A to-do was added: "Add one to-do" / "Add a to-do" ticks right away.
+    document.addEventListener('lt:tickets:ticket.created', function () {
+        document.querySelectorAll('#lt-help-guide [data-lt-guide-live="todo-created"]').forEach(tickRow);
+    });
+
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-event]', function (event) {
         event.preventDefault();
         document.dispatchEvent(new CustomEvent(this.getAttribute('data-lt-guide-event'), {
@@ -226,10 +373,11 @@ leantime.helpGuide = (function () {
         this.setAttribute('aria-expanded', show ? 'true' : 'false');
     });
 
+    // "Hide for good" (My Work): the hello, the ring and "Start here" go; the checklist stays.
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-hide-steps]', function (event) {
         event.preventDefault();
         var el = root();
-        el.querySelectorAll('[data-lt-guide-panel="hello"], [data-lt-guide-panel="steps"], [data-lt-guide-steps-tab]').forEach(function (node) {
+        el.querySelectorAll('[data-lt-guide-panel="hello"], .lt-help-guide__bar .lt-help-guide__back, .lt-help-guide__bar .lt-help-guide__more').forEach(function (node) {
             node.remove();
         });
         var ring = el.querySelector('.lt-help-guide__launch .lt-help-guide__ring');
@@ -243,12 +391,6 @@ leantime.helpGuide = (function () {
         var small = el.querySelector('.lt-help-guide__launch small');
         if (small) {
             small.remove();
-        }
-        if (el.querySelectorAll('.lt-help-guide__tabs [data-lt-guide-view]').length <= 1) {
-            var tabs = el.querySelector('.lt-help-guide__tabs');
-            if (tabs) {
-                tabs.remove();
-            }
         }
         el.setAttribute('data-view', 'page');
         markTabs();

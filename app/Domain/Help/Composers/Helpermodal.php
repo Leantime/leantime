@@ -3,42 +3,24 @@
 namespace Leantime\Domain\Help\Composers;
 
 use Leantime\Core\Controller\Composer;
-use Leantime\Domain\Auth\Services\Auth;
-use Leantime\Domain\Help\Services\Helper;
 
 /**
- * Opens the first-login pop-up on page load until the user finishes it.
+ * The first-login pop-up no longer opens by itself: on a new account's first visit to My Work
+ * the help guide opens on its checklist and an arrow points at the + in My ToDos instead (see the
+ * HelpGuide service). Closing the arrow or adding a to-do finishes the first login. The pop-up's
+ * route (/help/firstLogin) still works.
  *
- * Per-page helper pop-ups are gone: the help guide in the corner (see the HelpGuide service)
- * holds page help, and its tours only start from "Show me around".
+ * Per-page helper pop-ups are gone too: the help guide in the corner holds page help, and its
+ * tours only start from "Show me around".
  */
 class Helpermodal extends Composer
 {
-    private Helper $helperService;
-
-    private Auth $authService;
-
     public static array $views = [
         'help::helpermodal',
     ];
 
-    public function init(
-        Helper $helperService,
-        Auth $authService
-    ): void {
-        $this->helperService = $helperService;
-        $this->authService = $authService;
-    }
-
     public function with(): array
     {
-        // Don't show modals in test environment
-        if (app()->environment('testing')) {
-            return ['isFirstLogin' => false];
-        }
-
-        return [
-            'isFirstLogin' => $this->helperService->isFirstLoginPending((int) $this->authService->getUserId()),
-        ];
+        return ['isFirstLogin' => false];
     }
 }

@@ -9,9 +9,9 @@ return [
     'title' => 'help.guide.goals.title',
     'lead' => 'help.guide.goals.lead',
     'items' => [
-        ['title' => 'help.guide.goals.add', 'text' => 'help.guide.goals.add_where'],
-        ['title' => 'help.guide.goals.track', 'text' => 'help.guide.goals.track_where'],
-        ['title' => 'help.guide.goals.link', 'text' => 'help.guide.goals.link_where'],
+        ['title' => 'help.guide.goals.add', 'text' => 'help.guide.goals.add_where', 'check' => 'goals.exists'],
+        ['title' => 'help.guide.goals.track', 'text' => 'help.guide.goals.track_where', 'check' => 'goals.tracked'],
+        ['title' => 'help.guide.goals.link', 'text' => 'help.guide.goals.link_where', 'check' => 'goals.linked'],
     ],
     'fits' => 'help.guide.goals.fits',
     'tour' => [

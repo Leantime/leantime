@@ -12,12 +12,15 @@ use Leantime\Domain\Plugins\Services\Plugins;
 /**
  * The help guide: one button in the bottom-right corner of every page.
  *
- * It holds three things:
- *  - Hello: a short welcome with the way into "Getting started". Opens by itself once, on a new
- *    person's first visit to My Work after the first-login pop-up.
- *  - Getting started: the three first steps and the optional extras ({@see OnboardingProgress}).
- *  - This page: what the page is for, up to three things to do there, how it fits once you need
- *    more, and a tour that only starts from its button.
+ * It holds two views:
+ *  - This page: what the page is for, three things to do there as a checklist that ticks itself
+ *    ({@see PageChecklist}), how it fits, and a tour that only starts from its button. On My Work
+ *    the checklist is "Getting started" ({@see OnboardingProgress}); once its three are done, a
+ *    new account sees "More to try" there instead.
+ *  - Hello (My Work, new accounts): the top bar in four lines and the way into the checklist.
+ *
+ * On a new account's first visit to My Work the guide opens on the checklist by itself, and an
+ * arrow points at the + in My ToDos (it takes the place of the old first-login pop-up).
  *
  * Page entries are data: one file per page in app/Domain/Help/Guide/*.php, with language keys.
  * A small dot on the button marks a page with an entry the person has not opened the guide on yet.
@@ -31,7 +34,10 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *          'routes' => ['myweek.show'],               // FrontController routes, lower or camel case
  *          'title' => 'myweek.guide.title',           // language key or plain text
  *          'lead' => 'myweek.guide.lead',
- *          'items' => [['title' => '…', 'text' => '…', 'href' => '#/…'], …],   // up to 3, first = main action
+ *          'items' => [['title' => '…', 'text' => '…', 'href' => '#/…', 'check' => '…'], …],   // up to 3
+ *              // 'check': a PageChecklist key, any other key (ticks on click), or a callable
+ *              // fn (int $userId, ?int $projectId): bool; or pass 'done' => bool. Items without
+ *              // either are plain rows.
  *          'fits' => 'myweek.guide.fits',
  *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
  *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
@@ -75,7 +81,10 @@ class HelpGuide
     /** UI state: comma-separated page keys the person opened the guide on (no dot there any more). */
     public const STATE_SEEN = 'helpGuide.seen';
 
-    public const VIEWS = ['hello', 'page', 'steps'];
+    public const VIEWS = ['hello', 'page'];
+
+    /** UI state: "1" once the arrow on My ToDos' + was used or closed. It never shows again. */
+    public const STATE_COACH = 'helpGuide.coach.addTodo';
 
     /** The page the guide opens by itself on, once. */
     public const AUTO_OPEN_ROUTE = 'dashboard.home';
@@ -97,20 +106,32 @@ class HelpGuide
         private ?OnboardingProgress $progress = null,
         private ?Helper $helper = null,
         ?string $pagesPath = null,
+        private ?PageChecklist $checklist = null,
     ) {
         $this->pagesPath = $pagesPath ?? dirname(__DIR__).'/Guide';
     }
 
     /**
      * Whether the guide opens by itself on this page load: only on My Work, only for someone who
-     * still has "Getting started" to do, never while the first-login pop-up is open, and only once.
+     * still has "Getting started" to do, and only once.
      */
-    public static function shouldAutoOpen(string $route, bool $autoOpened, bool $firstLoginPending, bool $hasGettingStarted): bool
+    public static function shouldAutoOpen(string $route, bool $autoOpened, bool $hasGettingStarted): bool
     {
         return strtolower($route) === self::AUTO_OPEN_ROUTE
             && ! $autoOpened
-            && ! $firstLoginPending
             && $hasGettingStarted;
+    }
+
+    /**
+     * Whether the arrow on My ToDos' + shows: My Work, someone who hasn't finished their first
+     * login (it replaces that pop-up), hasn't closed the arrow, and has no to-do of their own yet.
+     */
+    public static function showCoach(string $route, bool $firstLoginPending, bool $coachDone, bool $hasTodo): bool
+    {
+        return strtolower($route) === self::AUTO_OPEN_ROUTE
+            && $firstLoginPending
+            && ! $coachDone
+            && ! $hasTodo;
     }
 
     /**
@@ -286,6 +307,7 @@ class HelpGuide
         $pages = $this->pages($route, $userId);
         $page = self::pageForRoute($pages, $route);
         $tour = self::tourForRoute($this->tours($pages, $route, $userId), $page, $route);
+        $onMyWork = strtolower($route) === self::AUTO_OPEN_ROUTE;
 
         $progress = null;
         try {
@@ -293,34 +315,53 @@ class HelpGuide
         } catch (\Throwable $e) {
             Log::warning('Help guide: could not read Getting started: '.$e->getMessage());
         }
+        $gettingStarted = $progress === null ? null : $this->presentProgress($progress);
 
         $autoOpen = self::shouldAutoOpen(
             $route,
             $this->uiState->get(self::STATE_AUTO_OPENED) === '1',
-            $firstLoginPending,
             $progress !== null && $progress['stage'] === 'steps'
         );
 
+        $coach = self::showCoach(
+            $route,
+            $firstLoginPending,
+            $this->uiState->get(self::STATE_COACH) === '1',
+            (bool) ($progress['steps']['todo'] ?? true)
+        );
+
         $open = $autoOpen || $this->uiState->get(self::STATE_OPEN) === '1';
-        $view = $autoOpen ? 'hello' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
-        if (! in_array($view, self::VIEWS, true) || ($progress === null && $view !== 'page')) {
+        // Opening by itself shows the checklist (the arrow points at its first item). Hello is
+        // for My Work and new accounts only.
+        $view = $autoOpen ? 'page' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
+        if (! in_array($view, self::VIEWS, true) || ($view === 'hello' && ($progress === null || ! $onMyWork))) {
             $view = 'page';
         }
 
         $seen = $this->seen();
         $pageHelpModal = $this->helper !== null && $this->helper->hasHelperModalForRoute($route);
+        $projectId = is_numeric(session('currentProject')) ? (int) session('currentProject') : null;
 
         return [
             'route' => $route,
+            'onMyWork' => $onMyWork,
             'open' => $open,
             'autoOpen' => $autoOpen,
+            'coach' => $coach,
             'view' => $view,
             'dot' => self::showDot($page['key'] ?? null, $seen, $open),
             'pageIsNew' => $page !== null && ! in_array($page['key'], $seen, true),
-            'page' => $page === null ? null : $this->presentPage($page),
+            'page' => $page === null ? null : $this->presentPage(
+                $page,
+                $userId,
+                $projectId,
+                $route,
+                $gettingStarted,
+                fn () => $plannerEnabled ?? $this->plannerEnabled()
+            ),
             'tour' => $tour,
             'pageHelpModal' => $pageHelpModal,
-            'gettingStarted' => $progress === null ? null : $this->presentProgress($progress, $plannerEnabled ?? $this->plannerEnabled()),
+            'gettingStarted' => $gettingStarted,
             'sections' => $this->sections($route, $userId),
         ];
     }
@@ -407,6 +448,40 @@ class HelpGuide
     }
 
     /**
+     * Ticks a checklist item that ticks on click, or on a visit (a To-Dos view other than Kanban).
+     * Items computed from data can't be ticked this way.
+     *
+     * @api
+     */
+    public function tickItem(string $check): bool
+    {
+        return ($this->checklist ?? app(PageChecklist::class))->tick($check);
+    }
+
+    /**
+     * The arrow on My ToDos' + was used or closed: it never shows again, and the first login
+     * counts as done (the arrow took the place of the first-login pop-up).
+     *
+     * @api
+     */
+    public function finishCoach(): bool
+    {
+        $this->uiState->set(self::STATE_COACH, '1');
+
+        $userId = (int) session('userdata.id');
+        if ($userId > 0) {
+            try {
+                app(\Leantime\Domain\Setting\Repositories\Setting::class)
+                    ->saveSetting('user.'.$userId.'.firstLoginCompleted', true);
+            } catch (\Throwable $e) {
+                Log::warning('Help guide: could not save the first login: '.$e->getMessage());
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @return list<string>
      */
     public function seen(): array
@@ -435,21 +510,69 @@ class HelpGuide
     }
 
     /**
+     * The page entry as the view shows it. Items with a check become a checklist: done items
+     * crossed out, the first open one highlighted. When every item is done, or none has a check,
+     * the items show as plain rows (nothing reads like a finished assignment). On My Work, once
+     * Getting started is done, a new account sees "More to try" instead.
+     *
      * @param  array<string, mixed>  $page
+     * @param  array<string, mixed>|null  $gettingStarted
      * @return array<string, mixed>
      */
-    private function presentPage(array $page): array
+    private function presentPage(array $page, int $userId, ?int $projectId, string $route, ?array $gettingStarted, callable $plannerEnabled): array
     {
+        $checklist = $this->checklist ?? app(PageChecklist::class);
+
         $items = [];
+        $autoTick = [];
         foreach (array_slice((array) ($page['items'] ?? []), 0, 3) as $item) {
             if (! is_array($item) || empty($item['title'])) {
                 continue;
             }
+
+            $withPlanner = (isset($item['text_planner']) || isset($item['href_planner'])) && $plannerEnabled();
+            $text = $withPlanner && isset($item['text_planner']) ? $item['text_planner'] : ($item['text'] ?? '');
+            $href = $withPlanner && isset($item['href_planner']) ? $item['href_planner'] : ($item['href'] ?? '');
+            $href = is_string($href) && str_starts_with($href, '/') ? BASE_URL.$href : (string) $href;
+
+            $done = $checklist->itemDone($item, $userId, $projectId, $route);
+            $check = is_string($item['check'] ?? null) ? $item['check'] : '';
+            $clickTicked = $done === false && $check !== '' && PageChecklist::isClickTicked($check);
+
+            // A visit that ticks an item (another To-Dos view) is saved from the page.
+            if ($done === true && $check === 'todos.views' && in_array(strtolower($route), PageChecklist::OTHER_TODO_VIEWS, true)) {
+                $autoTick[] = $check;
+            }
+
             $items[] = [
                 'title' => self::text($item['title']),
-                'text' => self::text($item['text'] ?? ''),
-                'href' => isset($item['href']) ? (string) $item['href'] : '',
+                'text' => self::text($text),
+                'href' => $href,
+                'done' => $done,
+                'tick' => $clickTicked ? $check : '',
+                // Ticks on the page right away when a to-do is added (the data says so on the next load).
+                'live' => in_array($check, ['mywork.todo', 'todos.exists'], true) ? 'todo-created' : '',
             ];
+        }
+
+        $checked = array_values(array_filter($items, fn ($i) => $i['done'] !== null));
+        $doneCount = count(array_filter($checked, fn ($i) => $i['done'] === true));
+        $mode = count($checked) > 0 && $doneCount < count($checked) ? 'checklist' : 'plain';
+
+        $extras = [];
+        if ((string) $page['key'] === 'my-work' && $gettingStarted !== null && $gettingStarted['stage'] === 'extras') {
+            $mode = 'extras';
+            $extras = $gettingStarted['extras'];
+        }
+
+        $next = null;
+        if ($mode === 'checklist') {
+            foreach ($items as $index => $item) {
+                if ($item['done'] === false) {
+                    $next = $index;
+                    break;
+                }
+            }
         }
 
         $also = [];
@@ -457,12 +580,12 @@ class HelpGuide
             if (! is_array($tile) || empty($tile['title']) || empty($tile['href'])) {
                 continue;
             }
-            $href = (string) $tile['href'];
+            $tileHref = (string) $tile['href'];
             $also[] = [
                 'title' => self::text($tile['title']),
                 'text' => self::text($tile['text'] ?? ''),
                 'icon' => preg_match('/^fa-[a-z0-9-]+$/', (string) ($tile['icon'] ?? '')) === 1 ? (string) $tile['icon'] : 'fa-circle',
-                'href' => str_starts_with($href, '/') ? BASE_URL.$href : $href,
+                'href' => str_starts_with($tileHref, '/') ? BASE_URL.$tileHref : $tileHref,
             ];
         }
 
@@ -471,49 +594,26 @@ class HelpGuide
             'title' => self::text($page['title'] ?? ''),
             'lead' => self::text($page['lead'] ?? ''),
             'items' => $items,
+            'mode' => $mode,
+            'next' => $next,
+            'done' => $doneCount,
+            'total' => count($checked),
+            'extras' => $extras,
+            'autoTick' => $autoTick,
             'fits' => self::text($page['fits'] ?? ''),
             'also' => $also,
         ];
     }
 
     /**
+     * Getting started for the ring, the count and "More to try".
+     *
      * @param  array{stage: string, steps: array<string, bool>, extras: array<string, bool>}  $progress
      * @return array<string, mixed>
      */
-    private function presentProgress(array $progress, bool $plannerEnabled): array
+    private function presentProgress(array $progress): array
     {
-        $home = BASE_URL.'/dashboard/home';
-
-        $steps = [
-            'todo' => [
-                'label' => __('help.guide.steps.todo'),
-                'hint' => __('help.guide.steps.todo_hint'),
-                'href' => $home.'#/tickets/newTicket',
-            ],
-            'plan' => [
-                'label' => __('help.guide.steps.plan'),
-                'hint' => __($plannerEnabled ? 'help.guide.steps.plan_hint_planner' : 'help.guide.steps.plan_hint_calendar'),
-                'href' => $plannerEnabled ? BASE_URL.'/my-week/show' : $home,
-            ],
-            'timer' => [
-                'label' => __('help.guide.steps.timer'),
-                'hint' => __('help.guide.steps.timer_hint'),
-                'href' => $home,
-            ],
-        ];
-
-        $done = 0;
-        $next = null;
-        foreach ($steps as $key => &$step) {
-            $step['key'] = $key;
-            $step['done'] = (bool) ($progress['steps'][$key] ?? false);
-            if ($step['done']) {
-                $done++;
-            } elseif ($next === null) {
-                $next = $key;
-            }
-        }
-        unset($step);
+        $done = count(array_filter(OnboardingProgress::STEPS, fn ($key) => (bool) ($progress['steps'][$key] ?? false)));
 
         $extras = [];
         if ($progress['stage'] === 'extras') {
@@ -538,9 +638,7 @@ class HelpGuide
         return [
             'stage' => $progress['stage'],
             'done' => $done,
-            'total' => count($steps),
-            'next' => $next,
-            'steps' => array_values($steps),
+            'total' => count(OnboardingProgress::STEPS),
             'extras' => $extras,
         ];
     }

@@ -10,9 +10,9 @@ return [
     'title' => 'help.guide.milestones.title',
     'lead' => 'help.guide.milestones.lead',
     'items' => [
-        ['title' => 'help.guide.milestones.add', 'text' => 'help.guide.milestones.add_where', 'href' => '#/tickets/editMilestone'],
-        ['title' => 'help.guide.milestones.dates', 'text' => 'help.guide.milestones.dates_where'],
-        ['title' => 'help.guide.milestones.group', 'text' => 'help.guide.milestones.group_where'],
+        ['title' => 'help.guide.milestones.add', 'text' => 'help.guide.milestones.add_where', 'href' => '#/tickets/editMilestone', 'check' => 'milestones.exists'],
+        ['title' => 'help.guide.milestones.dates', 'text' => 'help.guide.milestones.dates_where', 'check' => 'milestones.changed'],
+        ['title' => 'help.guide.milestones.group', 'text' => 'help.guide.milestones.group_where', 'check' => 'milestones.grouped'],
     ],
     'fits' => 'help.guide.milestones.fits',
     'tour' => [
