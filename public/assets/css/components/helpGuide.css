@@ -10,6 +10,8 @@
     --lt-guide-faint: color-mix(in srgb, var(--lt-guide-ink) 8%, transparent);
     --lt-guide-tint: color-mix(in srgb, var(--lt-guide-brand) 10%, transparent);
     --lt-guide-gap: 16px;
+    /* The logo's gradient, from the theme's two accent colours, so company colours carry through. */
+    --lt-guide-gradient: linear-gradient(135deg, var(--accent1, #0e76bc), var(--accent2, #80b1a8));
     position: fixed;
     right: var(--lt-help-guide-right, 20px);
     bottom: var(--lt-help-guide-bottom, 20px);
@@ -89,10 +91,10 @@
     width: min(352px, calc(100vw - 24px));
     max-height: min(640px, calc(100vh - 90px));
     overflow-y: auto;
-    background: var(--lt-guide-bg);
+    background: var(--lt-guide-gradient) top / 100% 4px no-repeat, var(--lt-guide-bg);
     color: var(--lt-guide-ink);
     border-radius: 18px;
-    padding: 12px 18px 20px;
+    padding: 14px 18px 20px;
     box-shadow: 0 12px 36px rgba(0, 30, 50, 0.3);
 }
 
@@ -249,7 +251,7 @@
 .lt-help-guide .lt-help-guide__primary:hover,
 .lt-help-guide .lt-help-guide__primary:focus,
 .lt-help-guide .lt-help-guide__primary:active {
-    background: var(--lt-guide-brand);
+    background: var(--lt-guide-gradient);
     color: var(--lt-guide-on-brand);
 }
 
@@ -457,7 +459,8 @@
 
 /* The next step is the strongest thing on screen. */
 .lt-help-guide__row.is-next a {
-    background: var(--lt-guide-tint);
+    background: linear-gradient(var(--lt-guide-tint), var(--lt-guide-tint)) padding-box, linear-gradient(var(--lt-guide-bg), var(--lt-guide-bg)) padding-box, var(--lt-guide-gradient) border-box;
+    border: 1.5px solid transparent;
     padding: 14px;
 }
 
@@ -479,7 +482,7 @@
 }
 
 .lt-help-guide__check {
-    background: var(--lt-guide-brand);
+    background: var(--lt-guide-gradient);
     color: var(--lt-guide-on-brand);
 }
 
@@ -488,7 +491,7 @@
 }
 
 .lt-help-guide__row.is-next .lt-help-guide__go {
-    background: var(--lt-guide-brand);
+    background: var(--lt-guide-gradient);
     color: var(--lt-guide-on-brand);
     width: 30px;
     height: 30px;
@@ -536,7 +539,7 @@
     background: var(--lt-guide-tint);
     padding: 13px 14px;
     margin-bottom: 4px;
-    box-shadow: inset 3px 0 0 var(--lt-guide-brand);
+    background: linear-gradient(180deg, var(--accent1, #0e76bc), var(--accent2, #80b1a8)) left / 3px 100% no-repeat, var(--lt-guide-tint);
 }
 
 .lt-help-guide__item.is-main .lt-help-guide__item-title {

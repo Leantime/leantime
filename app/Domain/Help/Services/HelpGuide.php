@@ -379,6 +379,18 @@ class HelpGuide
     }
 
     /**
+     * Hides the project overview's "Get this project going" list, on every project.
+     *
+     * @api
+     */
+    public function hideProjectStart(): bool
+    {
+        $this->uiState->set(\Leantime\Domain\Dashboard\Services\ProjectStart::STATE_HIDDEN, '1');
+
+        return true;
+    }
+
+    /**
      * Ticks an extra that ticks on click (phone app guide, community chat, docs).
      *
      * @api

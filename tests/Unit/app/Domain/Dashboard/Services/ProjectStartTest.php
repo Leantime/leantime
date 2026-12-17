@@ -7,27 +7,33 @@ use PHPUnit\Framework\TestCase;
 
 class ProjectStartTest extends TestCase
 {
-    public function test_a_new_project_shows_three_steps_with_none_done(): void
+    protected function setUp(): void
     {
-        $steps = ProjectStart::steps(7, 0, 0, 1);
+        if (! defined('BASE_URL')) {
+            define('BASE_URL', 'http://localhost');
+        }
+    }
 
-        $this->assertSame(['todo', 'update', 'invite'], array_column($steps, 'key'));
+    public function test_a_new_project_shows_goal_milestone_todo_in_that_order(): void
+    {
+        $steps = ProjectStart::steps(0, 0, 0);
+
+        $this->assertSame(['goal', 'milestone', 'todo'], array_column($steps, 'key'));
         $this->assertSame([false, false, false], array_column($steps, 'done'));
-        $this->assertSame('todo', ProjectStart::next($steps));
-        $this->assertSame('#/users/newUser?preSelectProjectId=7', $steps[2]['href']);
+        $this->assertSame('goal', ProjectStart::next($steps));
     }
 
     public function test_steps_tick_themselves_from_what_the_project_has(): void
     {
-        $steps = ProjectStart::steps(7, 3, 0, 2);
+        $steps = ProjectStart::steps(0, 2, 5);
 
-        $this->assertSame([true, false, true], array_column($steps, 'done'));
-        $this->assertSame('update', ProjectStart::next($steps));
+        $this->assertSame([false, true, true], array_column($steps, 'done'));
+        $this->assertSame('goal', ProjectStart::next($steps));
     }
 
     public function test_the_list_goes_away_when_all_three_are_done(): void
     {
-        $this->assertNull(ProjectStart::steps(7, 1, 1, 2));
+        $this->assertNull(ProjectStart::steps(1, 1, 1));
         $this->assertNull(ProjectStart::next(null));
     }
 }

@@ -7,6 +7,7 @@ use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Dashboard\Services\Dashboard as DashboardService;
 use Leantime\Domain\Dashboard\Services\ProjectStart;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -108,13 +109,12 @@ class Show extends Controller
         $lastTickets = $this->ticketService->getLastTickets($currentProjectId);
         $this->tpl->assign('tickets', $lastTickets);
 
-        // Three things to do on this page; each ticks itself, and the list goes away once all are done.
-        $startSteps = ProjectStart::steps(
-            (int) $currentProjectId,
-            is_countable($lastTickets) ? count($lastTickets) : 0,
-            (int) $this->dashboardService->countProjectComments($currentProjectId),
-            is_countable($project['assignedUsers'] ?? null) ? count($project['assignedUsers']) : 0
-        );
+        // Three things to do on this page; each ticks itself, and the list goes away once all are
+        // done or the person hides it.
+        $startSteps = null;
+        if (app(UiState::class)->get(ProjectStart::STATE_HIDDEN) !== '1') {
+            $startSteps = app(ProjectStart::class)->forProject((int) $currentProjectId);
+        }
         $this->tpl->assign('startSteps', $startSteps);
         $this->tpl->assign('startNext', ProjectStart::next($startSteps));
         $this->tpl->assign('onTheClock', $this->timesheetService->isClocked(session('userdata.id')));

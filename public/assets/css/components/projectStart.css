@@ -7,6 +7,8 @@
     --lt-start-soft: color-mix(in srgb, var(--lt-start-ink) 60%, transparent);
     --lt-start-faint: color-mix(in srgb, var(--lt-start-ink) 7%, transparent);
     --lt-start-tint: color-mix(in srgb, var(--lt-start-brand) 10%, transparent);
+    /* The logo's gradient, from the theme's two accent colours. */
+    --lt-start-gradient: linear-gradient(135deg, var(--accent1, #0e76bc), var(--accent2, #80b1a8));
     margin: 4px 0 18px;
 }
 
@@ -36,6 +38,7 @@
 }
 
 .lt-project-start .lt-project-start__step a {
+    border: 1.5px solid transparent;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -53,8 +56,8 @@
 }
 
 .lt-project-start .lt-project-start__step.is-next a {
-    background: var(--lt-start-tint);
-    box-shadow: inset 0 0 0 1.5px var(--lt-start-brand);
+    border: 1.5px solid transparent;
+    background: linear-gradient(var(--lt-start-tint), var(--lt-start-tint)) padding-box, linear-gradient(var(--secondary-background, #fff), var(--secondary-background, #fff)) padding-box, var(--lt-start-gradient) border-box;
     font-weight: 600;
 }
 
@@ -75,8 +78,8 @@
 }
 
 .lt-project-start__step.is-done .lt-project-start__mark {
-    border-color: var(--lt-start-brand);
-    background: var(--lt-start-brand);
+    border: 0;
+    background: var(--lt-start-gradient);
     color: var(--main-action-color, #fff);
 }
 
@@ -96,4 +99,20 @@
 
 .lt-project-start__step.is-next .lt-project-start__go {
     color: var(--lt-start-brand);
+}
+
+.lt-project-start .lt-project-start__hide {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--lt-start-soft);
+    cursor: pointer;
+}
+
+.lt-project-start .lt-project-start__hide:hover {
+    color: var(--lt-start-brand);
+    text-decoration: underline;
 }
