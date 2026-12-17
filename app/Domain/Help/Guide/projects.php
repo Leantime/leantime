@@ -9,9 +9,12 @@ return [
     'title' => 'help.guide.projects.title',
     'lead' => 'help.guide.projects.lead',
     'items' => [
-        ['title' => 'help.guide.projects.open', 'text' => 'help.guide.projects.open_where', 'check' => 'projects.opened'],
-        ['title' => 'help.guide.projects.star', 'text' => 'help.guide.projects.star_where', 'check' => 'projects.starred'],
-        ['title' => 'help.guide.projects.new', 'text' => 'help.guide.projects.new_where', 'check' => 'projects.second'],
+        ['title' => 'help.guide.projects.open', 'text' => 'help.guide.projects.open_text', 'check' => 'projects.opened',
+            'target' => '.projectBox', 'point' => 'help.guide.projects.open_point'],
+        ['title' => 'help.guide.projects.star', 'text' => 'help.guide.projects.star_text', 'check' => 'projects.starred',
+            'target' => '.projectBox .favoriteStar', 'point' => 'help.guide.projects.star_point'],
+        ['title' => 'help.guide.projects.new', 'text' => 'help.guide.projects.new_text', 'check' => 'projects.second',
+            'target' => '.bigProjectSelector', 'point' => 'help.guide.projects.new_point'],
     ],
     'fits' => 'help.guide.projects.fits',
     'tour' => [

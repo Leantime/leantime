@@ -240,12 +240,12 @@ class HelpGuideTest extends TestCase
         $this->assertSame(1, $withPlanner['next'], 'the plan step leads');
         $this->assertSame(1, $withPlanner['done']);
         $this->assertSame([true, false, false], array_column($withPlanner['items'], 'done'));
-        $this->assertStringEndsWith('/my-week/show', $withPlanner['items'][1]['href']);
-        $this->assertSame(__('help.guide.steps.plan_hint_planner'), $withPlanner['items'][1]['text']);
+        $this->assertSame(__('help.guide.steps.plan_text_planner'), $withPlanner['items'][1]['text']);
+        $this->assertSame('#widget_wrapper_calendar', $withPlanner['items'][1]['target'], '"Show me" points at the calendar');
+        $this->assertSame(__('help.guide.steps.plan_point'), $withPlanner['items'][1]['point']);
 
         $without = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['page'];
-        $this->assertSame(__('help.guide.steps.plan_hint_calendar'), $without['items'][1]['text']);
-        $this->assertSame('', $without['items'][1]['href']);
+        $this->assertSame(__('help.guide.steps.plan_text_calendar'), $without['items'][1]['text']);
 
         $gs = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['gettingStarted'];
         $this->assertSame(1, $gs['done']);
@@ -284,7 +284,7 @@ class HelpGuideTest extends TestCase
         $this->assertFalse($other['items'][0]['done']);
     }
 
-    public function test_a_page_with_every_item_done_shows_plain_rows(): void
+    public function test_a_page_with_every_item_done_shows_no_step(): void
     {
         EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
             $pages['planner'] = [
@@ -301,7 +301,7 @@ class HelpGuideTest extends TestCase
         });
 
         $page = $this->guide()->forPage(self::USER, 'myweek.show', false, false)['page'];
-        $this->assertSame('plain', $page['mode']);
+        $this->assertSame('done', $page['mode'], 'all done: "You\'ve done the basics here." and no step');
         $this->assertSame([true, true], array_column($page['items'], 'done'));
         $this->assertNull($page['next']);
     }
@@ -383,5 +383,47 @@ class HelpGuideTest extends TestCase
         $this->assertSame(__('help.guide.todos.title'), HelpGuide::text('help.guide.todos.title'));
         $this->assertSame('Ask Leo', HelpGuide::text('Ask Leo'));
         $this->assertSame('', HelpGuide::text(null));
+    }
+
+    public function test_the_guide_waits_closed_while_the_first_to_do_arrow_shows(): void
+    {
+        // A new account on its first visit to My Work, no to-do of its own yet.
+        $first = $this->guide('steps', false, false)->forPage(self::USER, 'dashboard.home', true, false);
+        $this->assertTrue($first['coach'], 'only the arrow on the +');
+        $this->assertFalse($first['open'], 'the guide waits closed');
+        $this->assertFalse($first['autoOpen']);
+        $this->assertTrue($first['openAfterTodo'], 'it opens once the first to-do is saved');
+
+        // Once it opened (or was opened), it never opens by itself again.
+        $this->guide('steps', false, false)->saveState(false, 'page');
+        $again = $this->guide('steps', false, false)->forPage(self::USER, 'dashboard.home', true, false);
+        $this->assertFalse($again['openAfterTodo']);
+    }
+
+    public function test_how_it_fits_shows_in_full_only_the_first_time_on_a_page(): void
+    {
+        $guide = $this->guide();
+        $this->assertTrue($guide->forPage(self::USER, 'tickets.showKanban', false, false)['fitsOpen']);
+
+        $guide->markSeen('todos');
+        $this->assertFalse($guide->forPage(self::USER, 'tickets.showKanban', false, false)['fitsOpen']);
+    }
+
+    /**
+     * "Show me" points at the step's target, or starts the page tour when there's nothing to point
+     * at: every built-in step needs one of the two.
+     */
+    public function test_every_built_in_step_has_a_target_or_a_tour(): void
+    {
+        foreach ($this->guide()->pages() as $key => $page) {
+            $hasTour = ! empty($page['tour']['stops']);
+            foreach ((array) ($page['items'] ?? []) as $item) {
+                $target = is_string($item['target'] ?? null) ? trim($item['target']) : '';
+                $this->assertTrue($target !== '' || $hasTour, $key.': "'.$item['title'].'" has no target and the page has no tour');
+                if ($target !== '') {
+                    $this->assertNotEmpty($item['point'] ?? '', $key.': "'.$item['title'].'" has a target but no words for the arrow');
+                }
+            }
+        }
     }
 }

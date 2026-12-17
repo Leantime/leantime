@@ -19,8 +19,10 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *    new account sees "More to try" there instead.
  *  - Hello (My Work, new accounts): the top bar in four lines and the way into the checklist.
  *
- * On a new account's first visit to My Work the guide opens on the checklist by itself, and an
- * arrow points at the + in My ToDos (it takes the place of the old first-login pop-up).
+ * On a new account's first visit to My Work only an arrow shows, on the + in My ToDos (it takes the
+ * place of the old first-login pop-up); the guide waits closed. Once the first to-do is saved, the
+ * guide opens by itself, once, on the next step. "Show me" on a step points the arrow at that
+ * step's target on the page (or starts the page tour when the target isn't there).
  *
  * Page entries are data: one file per page in app/Domain/Help/Guide/*.php, with language keys.
  * A small dot on the button marks a page with an entry the person has not opened the guide on yet.
@@ -34,10 +36,11 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *          'routes' => ['myweek.show'],               // FrontController routes, lower or camel case
  *          'title' => 'myweek.guide.title',           // language key or plain text
  *          'lead' => 'myweek.guide.lead',
- *          'items' => [['title' => '…', 'text' => '…', 'href' => '#/…', 'check' => '…'], …],   // up to 3
+ *          'items' => [['title' => '…', 'text' => '…', 'check' => '…', 'target' => '.css', 'point' => '…'], …], // up to 3
  *              // 'check': a PageChecklist key, any other key (ticks on click), or a callable
  *              // fn (int $userId, ?int $projectId): bool; or pass 'done' => bool. Items without
- *              // either are plain rows.
+ *              // either are plain rows. 'target': what "Show me" points at; 'point': the arrow's
+ *              // words. Without a target, "Show me" starts the page tour.
  *          'fits' => 'myweek.guide.fits',
  *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
  *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
@@ -330,9 +333,12 @@ class HelpGuide
             (bool) ($progress['steps']['todo'] ?? true)
         );
 
-        $open = $autoOpen || $this->uiState->get(self::STATE_OPEN) === '1';
-        // Opening by itself shows the checklist (the arrow points at its first item). Hello is
-        // for My Work and new accounts only.
+        // One thing at a time: while the arrow shows, the guide waits closed and opens once the
+        // first to-do is saved (helpGuide.js).
+        $autoOpen = $autoOpen && ! $coach;
+
+        $open = $autoOpen || (! $coach && $this->uiState->get(self::STATE_OPEN) === '1');
+        // Opening by itself shows the checklist. Hello is for My Work and new accounts only.
         $view = $autoOpen ? 'page' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
         if (! in_array($view, self::VIEWS, true) || ($view === 'hello' && ($progress === null || ! $onMyWork))) {
             $view = 'page';
@@ -342,15 +348,21 @@ class HelpGuide
         $pageHelpModal = $this->helper !== null && $this->helper->hasHelperModalForRoute($route);
         $projectId = is_numeric(session('currentProject')) ? (int) session('currentProject') : null;
 
+        $pageIsNew = $page !== null && ! in_array($page['key'], $seen, true);
+
         return [
             'route' => $route,
             'onMyWork' => $onMyWork,
             'open' => $open,
             'autoOpen' => $autoOpen,
             'coach' => $coach,
+            // Opens by itself once the first to-do is saved (only while it never opened before).
+            'openAfterTodo' => $coach && $this->uiState->get(self::STATE_AUTO_OPENED) !== '1',
             'view' => $view,
             'dot' => self::showDot($page['key'] ?? null, $seen, $open),
-            'pageIsNew' => $page !== null && ! in_array($page['key'], $seen, true),
+            'pageIsNew' => $pageIsNew,
+            // How it fits shows in full the first time the guide opens on a page, then as a link.
+            'fitsOpen' => $pageIsNew,
             'page' => $page === null ? null : $this->presentPage(
                 $page,
                 $userId,
@@ -531,6 +543,7 @@ class HelpGuide
             }
 
             $withPlanner = (isset($item['text_planner']) || isset($item['href_planner'])) && $plannerEnabled();
+            $target = is_string($item['target'] ?? null) ? trim($item['target']) : '';
             $text = $withPlanner && isset($item['text_planner']) ? $item['text_planner'] : ($item['text'] ?? '');
             $href = $withPlanner && isset($item['href_planner']) ? $item['href_planner'] : ($item['href'] ?? '');
             $href = is_string($href) && str_starts_with($href, '/') ? BASE_URL.$href : (string) $href;
@@ -550,6 +563,8 @@ class HelpGuide
                 'href' => $href,
                 'done' => $done,
                 'tick' => $clickTicked ? $check : '',
+                'target' => $target,
+                'point' => self::text($item['point'] ?? '') ?: self::text($item['title']),
                 // Ticks on the page right away when a to-do is added (the data says so on the next load).
                 'live' => in_array($check, ['mywork.todo', 'todos.exists'], true) ? 'todo-created' : '',
             ];
@@ -557,7 +572,8 @@ class HelpGuide
 
         $checked = array_values(array_filter($items, fn ($i) => $i['done'] !== null));
         $doneCount = count(array_filter($checked, fn ($i) => $i['done'] === true));
-        $mode = count($checked) > 0 && $doneCount < count($checked) ? 'checklist' : 'plain';
+        // checklist: something left to do; done: all three done (calm, no step); plain: no checks.
+        $mode = count($checked) === 0 ? 'plain' : ($doneCount < count($checked) ? 'checklist' : 'done');
 
         $extras = [];
         if ((string) $page['key'] === 'my-work' && $gettingStarted !== null && $gettingStarted['stage'] === 'extras') {
@@ -618,15 +634,18 @@ class HelpGuide
         $extras = [];
         if ($progress['stage'] === 'extras') {
             $links = [
-                'app' => [self::APP_GUIDE_URL, true],
-                'logicmodel' => [BASE_URL.'/logicmodelcanvas/showCanvas', false],
-                'community' => [self::COMMUNITY_URL, true],
-                'docs' => [self::DOCS_URL, true],
+                'app' => [self::APP_GUIDE_URL, true, 'fa-mobile-screen'],
+                'logicmodel' => [BASE_URL.'/logicmodelcanvas/showCanvas', false, 'fa-diagram-project'],
+                'community' => [self::COMMUNITY_URL, true, 'fa-comments'],
+                'docs' => [self::DOCS_URL, true, 'fa-book'],
             ];
             foreach (OnboardingProgress::EXTRAS as $key) {
                 $extras[] = [
                     'key' => $key,
                     'label' => __('help.guide.extras.'.$key),
+                    // "Read the docs" shows as a link under the list, without a line of its own.
+                    'why' => $key === 'docs' ? '' : __('help.guide.extras.'.$key.'_why'),
+                    'icon' => $links[$key][2],
                     'href' => $links[$key][0],
                     'external' => $links[$key][1],
                     'clickTicked' => in_array($key, OnboardingProgress::CLICK_TICKED, true),

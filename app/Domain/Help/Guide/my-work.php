@@ -12,10 +12,14 @@ return [
     'lead' => 'help.guide.my_work.lead',
     'items' => [
         // The Getting started steps: they tick themselves (OnboardingProgress).
-        ['title' => 'help.guide.steps.todo', 'text' => 'help.guide.my_work.add_where', 'href' => '#/tickets/newTicket', 'check' => 'mywork.todo'],
-        ['title' => 'help.guide.steps.plan', 'text' => 'help.guide.steps.plan_hint_calendar', 'check' => 'mywork.plan',
-            'text_planner' => 'help.guide.steps.plan_hint_planner', 'href_planner' => '/my-week/show'],
-        ['title' => 'help.guide.steps.timer', 'text' => 'help.guide.steps.timer_hint', 'check' => 'mywork.timer'],
+        // 'target': what "Show me" points at on this page; 'point': the arrow's words.
+        ['title' => 'help.guide.steps.todo', 'text' => 'help.guide.steps.todo_text', 'check' => 'mywork.todo',
+            'target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.coach.text'],
+        ['title' => 'help.guide.steps.plan', 'text' => 'help.guide.steps.plan_text_calendar', 'check' => 'mywork.plan',
+            'text_planner' => 'help.guide.steps.plan_text_planner',
+            'target' => '#widget_wrapper_calendar', 'point' => 'help.guide.steps.plan_point'],
+        ['title' => 'help.guide.steps.timer', 'text' => 'help.guide.steps.timer_text', 'check' => 'mywork.timer',
+            'target' => '#yourToDoContainer .timerContainer .fa-circle-play', 'point' => 'help.guide.steps.timer_point'],
     ],
     'fits' => 'help.guide.my_work.fits',
     'tour' => [

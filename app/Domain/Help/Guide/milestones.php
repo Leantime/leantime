@@ -10,9 +10,11 @@ return [
     'title' => 'help.guide.milestones.title',
     'lead' => 'help.guide.milestones.lead',
     'items' => [
-        ['title' => 'help.guide.milestones.add', 'text' => 'help.guide.milestones.add_where', 'href' => '#/tickets/editMilestone', 'check' => 'milestones.exists'],
-        ['title' => 'help.guide.milestones.group', 'text' => 'help.guide.milestones.group_where', 'check' => 'milestones.grouped'],
-        ['title' => 'help.guide.milestones.goal', 'text' => 'help.guide.milestones.goal_where', 'check' => 'goals.linked'],
+        ['title' => 'help.guide.milestones.add', 'text' => 'help.guide.milestones.add_text', 'check' => 'milestones.exists',
+            'target' => '.lt-tabs-actions .btn-group.pull-left', 'point' => 'help.guide.milestones.add_point'],
+        // These two happen on a to-do or a goal, not here: "Show me" starts the tour.
+        ['title' => 'help.guide.milestones.group', 'text' => 'help.guide.milestones.group_text', 'check' => 'milestones.grouped'],
+        ['title' => 'help.guide.milestones.goal', 'text' => 'help.guide.milestones.goal_text', 'check' => 'goals.linked'],
     ],
     'fits' => 'help.guide.milestones.fits',
     'tour' => [

@@ -10,10 +10,13 @@ return [
     'title' => 'help.guide.todos.title',
     'lead' => 'help.guide.todos.lead',
     'items' => [
-        ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_where', 'href' => '#/tickets/newTicket', 'check' => 'todos.exists'],
-        ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_where', 'check' => 'todos.moved'],
+        ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_text', 'check' => 'todos.exists',
+            'target' => '.lt-tabs-actions .btn-group.pull-left', 'point' => 'help.guide.todos.add_point'],
+        ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_text', 'check' => 'todos.moved',
+            'target' => '.kanban-board-wrapper .column', 'point' => 'help.guide.todos.move_point'],
         // Ticks on a visit to Table or List.
-        ['title' => 'help.guide.todos.views', 'text' => 'help.guide.todos.views_where', 'check' => 'todos.views'],
+        ['title' => 'help.guide.todos.views', 'text' => 'help.guide.todos.views_text', 'check' => 'todos.views',
+            'target' => '.lt-tabs .lt-tabs-group', 'point' => 'help.guide.todos.views_point'],
     ],
     'fits' => 'help.guide.todos.fits',
     'tour' => [
