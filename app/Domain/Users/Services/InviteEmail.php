@@ -7,7 +7,7 @@ use Leantime\Core\Support\LinkEmail;
 
 /**
  * The email that invites someone to set the password for their new Leantime account: who set the
- * account up, the workspace as a nameplate (name and address), one button, then what Leantime is
+ * account up, the workspace as a nameplate (name and address), one button and one short line
  * ({@see LinkEmail} draws it).
  *
  * It names the workspace's own address and no hosted-only feature, so it reads the same on
@@ -46,12 +46,8 @@ class InviteEmail
             preview: vsprintf($this->language->__($key('preview')), $values),
             // The nameplate shows the workspace's name (if it has one) and its address.
             place: $name,
-            // Someone a teammate invites may not know the product yet, so what Leantime is goes
-            // in the message, not the small print. Then one light line, like the sign-up email.
-            after: [
-                vsprintf($this->language->__($key('about')), $values),
-                vsprintf($this->language->__('email_notifications.user_invite_aside'), $values),
-            ],
+            // One short, light line after the button, like the reset and sign-up emails.
+            after: vsprintf($this->language->__('email_notifications.user_invite_aside'), $values),
             footer: $this->language->__('email_notifications.user_invite_footer'),
         );
     }

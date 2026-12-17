@@ -33,9 +33,8 @@ class InviteEmailTest extends TestCase
         $this->assertStringContainsString('Jo just set up your Leantime account. This is where your team works:', $email['html']);
         $this->assertStringContainsString('>Corner Café</p>', $email['html']);
         $this->assertStringContainsString('>acme<wbr>.example<wbr>.com</p>', $email['html']);
-        $this->assertStringContainsString('Leantime is the project management tool your team at Corner Café uses.', $email['html']);
-        $this->assertLessThan(strpos($email['html'], 'Leantime is the project management tool'), strpos($email['html'], 'bgcolor='), 'what Leantime is comes after the button');
-        $this->assertLessThan(strpos($email['html'], 'The setup is already done. You just need a password.'), strpos($email['html'], 'Leantime is the project management tool'), 'then one light line');
+        $this->assertLessThan(strpos($email['html'], 'The setup is already done. You just need a password.'), strpos($email['html'], 'bgcolor='), 'one short line after the button');
+        $this->assertStringNotContainsString('project management tool', $email['html'], 'no paragraph about Leantime: the nameplate says where');
     }
 
     public function test_without_a_name_the_nameplate_shows_only_the_address(): void
@@ -43,7 +42,6 @@ class InviteEmailTest extends TestCase
         $email = $this->build('Jo', false);
 
         $this->assertStringContainsString('>acme<wbr>.example<wbr>.com</p>', $email['html']);
-        $this->assertStringContainsString('Leantime is the project management tool your team uses.', $email['html']);
         $this->assertStringNotContainsString('team at', $email['html']);
     }
 
