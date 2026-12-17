@@ -26,7 +26,7 @@ class PasswordResetEmailTest extends TestCase
     {
         $email = $this->build();
 
-        $this->assertStringContainsString('>Reset your password</span>', $email['headline']);
+        $this->assertStringContainsString('>Reset your password</h1>', $email['headline']);
         $this->assertStringContainsString('You (or someone with your email address) just asked to reset your Leantime password. If it was you, choose a new password.', $email['html']);
         $this->assertStringContainsString('Didn&#039;t ask for this? You can ignore this email. Your password stays the same.', $email['html']);
         $this->assertStringContainsString('This email was sent to jane@example.com.', $email['html']);
@@ -40,7 +40,7 @@ class PasswordResetEmailTest extends TestCase
         $this->assertSame(2, substr_count($email['html'], 'href="https://acme.example.com/auth/resetPw/abc123"'));
         $this->assertStringContainsString('>Choose a new password</a>', $email['html']);
         $this->assertStringContainsString('>https://acme.example.com/auth/resetPw/abc123</a>', $email['html']);
-        $this->assertStringContainsString('bgcolor="#006d9f"', $email['html'], 'a filled button mail apps keep in dark mode');
+        $this->assertStringContainsString('bgcolor="#006c9e"', $email['html'], 'a filled button mail apps keep in dark mode');
     }
 
     public function test_the_plain_text_part_carries_the_words_and_the_link(): void

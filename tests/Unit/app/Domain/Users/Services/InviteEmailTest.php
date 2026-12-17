@@ -105,4 +105,32 @@ class InviteEmailTest extends TestCase
         $this->assertStringNotContainsString('team at', $email['html']);
         $this->assertStringContainsString('>https://acme.example.com/auth/userInvite/abc</a>', $email['html'], 'the address still shows in the link');
     }
+
+    public function test_the_one_time_link_is_never_tracked(): void
+    {
+        $email = $this->build();
+
+        // Amazon SES leaves links marked ses:no-track out of its click tracking.
+        $this->assertSame(2, substr_count($email['html'], '<a ses:no-track href="https://acme.example.com/auth/userInvite/abc"'));
+        $this->assertStringNotContainsString('ses:no-track', $email['text']);
+    }
+
+    public function test_it_follows_the_email_style(): void
+    {
+        $email = $this->build();
+
+        $this->assertMatchesRegularExpression('/<h1 style="[^"]*font-size: 26px;[^"]*color: #004766;[^"]*">Your Leantime account<\/h1>/', $email['headline']);
+        $this->assertStringContainsString('font-size: 16px; line-height: 1.6; color: #212121;', $email['html']);
+        $this->assertLessThan(strpos($email['html'], 'bgcolor='), strpos($email['html'], 'border-top: 1px solid #ededed'), 'a faint line comes before the button');
+        $this->assertLessThan(strpos($email['html'], 'Copy this link:'), strpos($email['html'], 'bgcolor='), 'the written-out link comes after the button');
+    }
+
+    public function test_a_sign_off_goes_under_the_button_and_into_the_text(): void
+    {
+        $email = \Leantime\Core\Support\LinkEmail::build('Title', 'Hi there,', 'Intro.', 'Go', 'https://x.example.com/a', 'Copy:', ['Sent to a@example.com.'], '', ['Gloria', 'Co-founder, Leantime']);
+
+        $this->assertLessThan(strpos($email['html'], '>Gloria</p>'), strpos($email['html'], 'bgcolor='));
+        $this->assertLessThan(strpos($email['html'], 'Copy:'), strpos($email['html'], 'Co-founder, Leantime'));
+        $this->assertStringContainsString("Go: https://x.example.com/a\n\nGloria\nCo-founder, Leantime\n\nSent to a@example.com.", $email['text']);
+    }
 }

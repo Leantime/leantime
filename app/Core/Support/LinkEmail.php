@@ -3,31 +3,35 @@
 namespace Leantime\Core\Support;
 
 /**
- * An email whose job is one link: a label above the greeting, a short intro, one large filled
- * button, then fine print: the link written out in small text for mail apps that strip buttons,
- * and optional closing lines (who it was sent to, what to do if you didn't ask for it) below a
- * faint line. The action always outweighs the fine print. Used by the account emails (invite,
- * password reset, the Cloud sign-up email).
+ * An email whose job is one link, in the same style as Leantime's other emails (the release and
+ * onboarding emails): a title, the greeting, a short intro, a faint line, one button, an
+ * optional sign-off, then small notes: the link written out for mail apps that strip buttons,
+ * and closing lines (who it was sent to, what to do if you didn't ask for it). Used by the
+ * account emails (invite, password reset, the Cloud sign-up email).
  *
- * Its colors follow the summary emails, and the button is a table cell with bgcolor so mail apps
- * in dark mode keep it. It's written into the shared email frame ({@see \Leantime\Core\Mailer}),
- * which keeps the workspace logo.
+ * The button is a table cell with bgcolor so mail apps in dark mode keep it. Both links carry
+ * ses:no-track: they are one-time links, so Amazon SES (when it sends the mail with click
+ * tracking on) leaves them as they are instead of sending them through its tracking address.
+ * Other senders ignore the attribute. It's written into the shared email frame
+ * ({@see \Leantime\Core\Mailer}), which keeps the workspace logo.
  *
  * Every value is escaped here. HTML stays on single lines: the mailer turns newlines into line
  * breaks. The plain-text part carries the same words and the link.
  */
 class LinkEmail
 {
-    private const TEXT = '#202124';
+    private const TITLE = '#004766';
 
-    private const META = '#5f6368';
+    private const TEXT = '#212121';
 
-    private const BLUE = '#006d9f';
+    private const NOTE = '#4c4c4c';
 
-    private const RULE = '#e3e5e8';
+    private const BLUE = '#006c9e';
+
+    private const RULE = '#ededed';
 
     /**
-     * @param  string  $label  Small heading above the greeting ("Your Leantime account").
+     * @param  string  $label  The title above the greeting ("Reset your password").
      * @param  string  $greeting  The greeting line ("Hi,"), plain text.
      * @param  string  $intro  What happened and what to do, plain text.
      * @param  string  $button  The button's words.
@@ -35,35 +39,48 @@ class LinkEmail
      * @param  string  $copyLink  The line above the written-out link.
      * @param  array<int, string>  $closing  Plain-text lines after the link, in order.
      * @param  string  $preview  The line inbox lists show next to the subject. Hidden in the email
-     *                           itself; without it they show the label and greeting.
+     *                           itself; without it they show the title and greeting.
+     * @param  array<int, string>  $signOff  Optional sign-off lines under the button: a name, then
+     *                                       a role ("Gloria", "Co-founder, Leantime").
      * @return array{headline: string, html: string, text: string}
      */
-    public static function build(string $label, string $greeting, string $intro, string $button, string $link, string $copyLink, array $closing = [], string $preview = ''): array
+    public static function build(string $label, string $greeting, string $intro, string $button, string $link, string $copyLink, array $closing = [], string $preview = '', array $signOff = []): array
     {
-        $headline = ($preview !== '' ? self::previewLine($preview) : '')
-            .'<span style="display: block; margin-bottom: 2px; font-size: 13px; font-weight: bold; color: '.self::BLUE.';">'.self::escape($label).'</span>'
-            .self::escape(trim($greeting));
+        $body = 'margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: '.self::TEXT.'; text-align: left;';
+        $note = 'margin: 0 0 8px; font-size: 15px; line-height: 1.6; color: '.self::NOTE.'; text-align: left;';
 
-        // The action leads: the intro and a large filled button. Everything after it is fine
-        // print (small, grey, below a faint line), so it never outweighs the one thing to do.
-        $html = '<p style="margin: 2px 0 18px; font-size: 17px; line-height: 1.5; color: '.self::TEXT.';">'.self::escape($intro).'</p>'
-            .'<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin: 0 0 18px;"><tr>'
-            .'<td bgcolor="'.self::BLUE.'" style="background-color: '.self::BLUE.'; border-radius: 6px;">'
-            .'<a href="'.self::escape($link).'" style="display: inline-block; padding: 13px 24px; border-radius: 6px; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 17px; line-height: 1.3;">'.self::escape($button).'</a>'
-            .'</td></tr></table>'
-            .'<p style="margin: 0 0 22px; font-size: 13px; line-height: 1.5; color: '.self::META.';">'
-            .self::escape($copyLink).'<br />'
-            .'<a href="'.self::escape($link).'" style="color: '.self::META.'; word-break: break-all;">'.self::escape($link).'</a></p>';
-        if ($closing !== []) {
-            $html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border-top: 1px solid '.self::RULE.';"><tr><td style="padding-top: 12px;">';
-            foreach ($closing as $line) {
-                $html .= '<p style="margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: '.self::META.';">'.self::escape($line).'</p>';
+        $headline = ($preview !== '' ? self::previewLine($preview) : '')
+            .'<h1 style="margin: 24px 0 16px; font-size: 26px; line-height: 1.3; font-weight: 600; color: '.self::TITLE.'; text-align: left;">'.self::escape($label).'</h1>'
+            .'<p style="margin: 0; font-size: 16px; line-height: 1.6; color: '.self::TEXT.'; text-align: left;">'.self::escape(trim($greeting)).'</p>';
+
+        // The intro, a faint line, then the one button with room above it.
+        $html = '<p style="'.$body.'">'.self::escape($intro).'</p>'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;"><tr><td style="border-top: 1px solid '.self::RULE.'; padding-top: 28px; font-size: 1px; line-height: 1px;">&nbsp;</td></tr></table>'
+            .'<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="border-collapse: separate; margin: 0 auto;"><tr>'
+            .'<td bgcolor="'.self::BLUE.'" style="background-color: '.self::BLUE.'; border-radius: 20px;">'
+            .'<a ses:no-track href="'.self::escape($link).'" style="display: inline-block; padding: 11px 24px; border-radius: 20px; color: #ffffff; text-decoration: none; font-size: 13.5px; line-height: 17px; letter-spacing: 0.6px;">'.self::escape($button).'</a>'
+            .'</td></tr></table>';
+
+        $signOff = array_values($signOff);
+        if ($signOff !== []) {
+            $html .= '<p style="margin: 28px 0 0; font-size: 16px; line-height: 1.6; color: '.self::TEXT.'; text-align: left;">'.self::escape($signOff[0]).'</p>';
+            foreach (array_slice($signOff, 1) as $line) {
+                $html .= '<p style="margin: 0; font-size: 14px; line-height: 1.5; color: '.self::NOTE.'; text-align: left;">'.self::escape($line).'</p>';
             }
-            $html .= '</td></tr></table>';
+        }
+
+        // Small notes: the link written out (grey, so it never competes with the button), then
+        // the closing lines.
+        $html .= '<p style="'.$note.' margin-top: 28px;">'
+            .self::escape($copyLink).'<br />'
+            .'<a ses:no-track href="'.self::escape($link).'" style="color: '.self::NOTE.'; word-break: break-all;">'.self::escape($link).'</a></p>';
+        foreach ($closing as $line) {
+            $html .= '<p style="'.$note.'">'.self::escape($line).'</p>';
         }
 
         $text = implode("\n", array_merge(
             [$label, trim($greeting), '', $intro, '', $button.': '.$link],
+            $signOff === [] ? [] : array_merge([''], $signOff),
             $closing === [] ? [] : array_merge([''], $closing),
         ));
 
