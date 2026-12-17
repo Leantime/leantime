@@ -139,7 +139,7 @@
     --red-text-color: #000;
 
     --green: #32965D;
-    --green-text-color: #fff;
+    --green-text-color: #0f172a; /* 4.8:1; white was 3.7:1 */
 
     --dark-green: #1F5C39;
     --dark-green-text-color:#fff;
