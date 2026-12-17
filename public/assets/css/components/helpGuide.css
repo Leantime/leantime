@@ -598,3 +598,46 @@
 .lt-help-guide__card:focus {
     outline: none;
 }
+
+/* Hello: "You can also", a quiet 2x2 under the primary. */
+.lt-help-guide__also {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lt-help-guide .lt-help-guide__also a {
+    display: flex;
+    gap: 8px;
+    height: 100%;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: var(--lt-guide-faint);
+    color: var(--lt-guide-soft);
+    font-size: 12px;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.lt-help-guide .lt-help-guide__also a:hover {
+    background: var(--lt-guide-tint);
+}
+
+.lt-help-guide__also i {
+    margin-top: 2px;
+    color: var(--lt-guide-brand);
+}
+
+.lt-help-guide__also strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lt-guide-ink);
+}
+
+.lt-help-guide__hello .lt-help-guide__label {
+    margin-top: 16px;
+}

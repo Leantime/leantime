@@ -88,6 +88,21 @@
                         @endif
                     </button>
 
+                    <h3 class="lt-help-guide__label">{{ __('help.guide.also.title') }}</h3>
+                    <ul class="lt-help-guide__also">
+                        @foreach ([
+                            ['ideas', 'fa-lightbulb', '/ideas/showBoards'],
+                            ['docs', 'fa-book', '/wiki/show'],
+                            ['files', 'fa-file', '/files/browse'],
+                            ['blueprints', 'fa-compass-drafting', '/blueprints/showBoards'],
+                        ] as [$alsoKey, $alsoIcon, $alsoHref])
+                            <li><a href="{{ BASE_URL }}{{ $alsoHref }}">
+                                <i class="fa fa-fw {{ $alsoIcon }}" aria-hidden="true"></i>
+                                <span><strong>{{ __('help.guide.also.'.$alsoKey) }}</strong>{{ __('help.guide.also.'.$alsoKey.'_what') }}</span>
+                            </a></li>
+                        @endforeach
+                    </ul>
+
                     <div class="lt-help-guide__links">
                         @if ($myWorkTourHere)
                             <a href="javascript:void(0);" data-lt-guide-tour>{{ __('links.show_me_around') }}</a>
