@@ -96,9 +96,17 @@ leantime.calendarController = (function () {
 
         var viewType = (info.view && info.view.type) || '';
 
-        // List views: the title cell only.
+        // List views: the title cell only. FullCalendar puts the title in a link to the event's
+        // url there (the only link in the row, so keyboard users reach the to-do through it): keep it.
         if (viewType.indexOf('list') === 0) {
-            return {domNodes: [title]};
+            if (!info.event.url) {
+                return {domNodes: [title]};
+            }
+            var link = document.createElement('a');
+            link.href = info.event.url;
+            link.appendChild(title);
+
+            return {domNodes: [link]};
         }
 
         // Month grids show a timed event as a dot, its time and its title in a row.
@@ -106,6 +114,8 @@ leantime.calendarController = (function () {
         if (isDotEvent) {
             var dot = document.createElement('div');
             dot.className = 'fc-daygrid-event-dot';
+            // The to-do's status colour, as FullCalendar's own dot has it.
+            dot.style.borderColor = info.borderColor || info.backgroundColor || '';
 
             return {domNodes: time ? [dot, time, title] : [dot, title]};
         }
@@ -626,6 +636,8 @@ leantime.calendarController = (function () {
                             enitityType: "ticket",
                             duration: '01:00',
                             url: ticketEventData.url,
+                            // Shown on its own line as soon as it's dropped, as after a reload.
+                            projectName: ticketEventData.projectName || '',
                         };
 
                     }
