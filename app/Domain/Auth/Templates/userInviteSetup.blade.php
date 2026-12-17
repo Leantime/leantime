@@ -2,7 +2,7 @@
 
 {{--
     Sign-up set-up screens (steps 2 to 5): one question each, with a live preview. Built from the
-    existing components as they are: selectable for the choices, forms.button for the buttons.
+    existing components: selectable (its row variant) for the choices, forms.button for the buttons.
 --}}
 @php
     $setupKey = $setup['key'];
@@ -46,38 +46,34 @@
 @endphp
 
 @section('entryLeft')
-    <div class="welcomeContent"><h1 class="mainWelcome">{{ __('setup.welcome') }}</h1></div>
+    <div class="lt-setup-rail">
+        <p class="lt-setup-rail__welcome">{{ __('setup.welcome') }}</p>
+        <x-auth::onboardingProgress :current="$setupKey" orientation="vertical" variant="on-color" />
+    </div>
 @endsection
 
 @section('content')
 
-<x-auth::setupScreen :step="$setupKey" :number="$setupStep" :title="__('setup.'.$setupKey.'.title')" :lead="$lead" :name="$user['firstname'] ?? ''" :mode="$userColorMode" :look="$userTheme">
+<x-auth::setupScreen :number="$setupStep" :title="__('setup.'.$setupKey.'.title')" :lead="$lead" :name="$user['firstname'] ?? ''" :mode="$themeCore->getColorMode()" :look="$themeCore->getActive()">
 
     <form action="" method="post" data-setup-choice="{{ $setupKey }}">
         {!! $tpl->displayInlineNotification() !!}
         <input type="hidden" name="setupStep" value="{{ $setupStep }}" />
 
-        <div class="tw-flex tw-flex-wrap">
+        <div role="radiogroup" aria-label="{{ __('setup.'.$setupKey.'.title') }}">
             @foreach ($choices as $choice)
-                <x-global::selectable :selected="$choice['selected'] ? 'true' : ''" :id="$setupKey.'-'.$loop->index" :name="$choiceName" :value="$choice['value']" :label="$choice['title']" onclick="{{ $choice['onclick'] }}">
+                <x-global::selectable class="selectable--row" :selected="$choice['selected'] ? 'true' : ''" :id="$setupKey.'-'.$loop->index" :name="$choiceName" :value="$choice['value']" :label="$choice['title']" onclick="{{ $choice['onclick'] }}">
                     @if (! empty($choice['swatch']))
-                        <label for="selectable-{{ $setupKey }}-{{ $loop->index }}" class="tw-block tw-m-0"
-                               style="width:96px; height:60px; border-radius:10px; background: {{ $choice['swatch'] }};"></label>
-                    @elseif (! empty($choice['font']))
-                        <x-global::forms.label for="selectable-{{ $setupKey }}-{{ $loop->index }}" class="font tw-w-[150px]" style="font-family:'{{ $choice['font'] }}'; font-size:16px;">
-                            {{ __('text.font_preview_sentence') }}
-                            @if ($choice['sub'] !== '')
-                                <small class="tw-block tw-mt-1" style="font-family: var(--primary-font-family); font-size: 12px;">{{ $choice['sub'] }}</small>
-                            @endif
-                        </x-global::forms.label>
-                    @else
-                        <label for="selectable-{{ $setupKey }}-{{ $loop->index }}" class="tw-w-[150px]">
-                            <i class="{{ $choice['icon'] }} tw-font-xxl" aria-hidden="true"></i>
-                            @if ($choice['sub'] !== '')
-                                <small class="tw-block tw-mt-1">{{ $choice['sub'] }}</small>
-                            @endif
-                        </label>
+                        <span class="tw-block tw-flex-none tw-w-[30px] tw-h-[30px] tw-rounded-lg" style="background: {{ $choice['swatch'] }};" aria-hidden="true"></span>
+                    @elseif ($choice['icon'] !== '')
+                        <i class="{{ $choice['icon'] }} tw-w-[22px] tw-text-center tw-text-lg" style="color: var(--accent1);" aria-hidden="true"></i>
                     @endif
+                    <span>
+                        <span class="selectable-title" @if (! empty($choice['font'])) style="font-family: '{{ $choice['font'] }}';" @endif>{{ $choice['title'] }}</span>
+                        @if ($choice['sub'] !== '')
+                            <span class="selectable-desc">{{ $choice['sub'] }}</span>
+                        @endif
+                    </span>
                 </x-global::selectable>
             @endforeach
         </div>
@@ -125,7 +121,8 @@
             // After the selectable component has set up its click handlers.
             jQuery(function () {
                 setTimeout(function () {
-                    var dark = document.getElementById('selectableWrapper-mode-1');
+                    var radio = document.getElementById('selectable-mode-1');
+                    var dark = radio ? radio.closest('.selectable') : null;
                     if (dark && !dark.classList.contains('active')) {
                         dark.click();
                     }

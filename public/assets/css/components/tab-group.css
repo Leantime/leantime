@@ -617,3 +617,48 @@ a.lt-step-link:focus-visible .lt-step-label {
     margin-inline-start: 10px;
     padding: 0;
 }
+
+/* Variant: on a coloured or gradient background (variant="on-color"). White dots and text,
+   bigger labels; done = white check, current = solid white circle and bold. */
+.lt-steps--on-color .lt-step-dot {
+    border-color: color-mix(in srgb, var(--accent1-color, #fff) 70%, transparent);
+    background: transparent;
+    color: var(--accent1-color, #fff);
+}
+
+.lt-steps--on-color .lt-step--done .lt-step-dot,
+.lt-steps--on-color .lt-step--current .lt-step-dot {
+    border-color: var(--accent1-color, #fff);
+    background: var(--accent1-color, #fff);
+    color: var(--accent1);
+    box-shadow: none;
+}
+
+.lt-steps--on-color .lt-step-label,
+.lt-steps--on-color .lt-step--done .lt-step-label {
+    color: var(--accent1-color, #fff);
+    font-size: 15px;
+    font-weight: var(--font-weight-regular, 400);
+}
+
+.lt-steps--on-color .lt-step--current .lt-step-label {
+    color: var(--accent1-color, #fff);
+    font-weight: var(--font-weight-bold, 700);
+}
+
+.lt-steps--on-color .lt-step + .lt-step::before {
+    background: color-mix(in srgb, var(--accent1-color, #fff) 40%, transparent);
+}
+
+.lt-steps--on-color .lt-step--done + .lt-step::before,
+.lt-steps--on-color .lt-step--done + .lt-step--current::before {
+    background: var(--accent1-color, #fff);
+}
+
+.lt-steps--on-color.lt-steps--vertical {
+    gap: 22px;
+}
+
+.lt-steps--on-color.lt-steps--vertical .lt-step + .lt-step::before {
+    height: 22px;
+}

@@ -28,8 +28,11 @@ body {
     font-family: var(--primary-font-family);
 }
 
-body.loginpage {
-    background: var(--main-bg);
+/* Entry pages: the form side is solid. --main-bg is see-through, so the background picked in the
+   profile showed through and turned the form grey. */
+body.loginpage,
+body.loginpage .row .regRight {
+    background: var(--secondary-background);
 }
 
 /* TOOLS */
@@ -279,7 +282,9 @@ body.loginpage {
     padding-left:25px;
     padding-right:25px;
     color:var(--accent1-color);
-    background:linear-gradient(45deg, var(--accent1) 20%,var(--accent2) 100%);
+    /* --entry-accent1/2: the scheme's own colours in dark mode, where the accents are lightened for
+       text (layouts/entry.blade.php). Keeps the white text on this panel readable. */
+    background:linear-gradient(45deg, var(--entry-accent1, var(--accent1)) 20%,var(--entry-accent2, var(--accent2)) 100%);
     box-shadow: var(--large-shadow);
 }
 .row .regLeft .welcomeContent h1 {

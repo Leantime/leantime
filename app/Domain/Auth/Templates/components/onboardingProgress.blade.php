@@ -1,6 +1,7 @@
 @props([
     'current' => '',
     'orientation' => 'horizontal',
+    'variant' => '',
 ])
 
 {{-- Sign-up progress: the account, then the four set-up questions. Uses navigation.steps. --}}
@@ -16,4 +17,4 @@
     $currentPosition = $current === '' ? count($onboardingSteps) + 1 : array_search($current, array_keys($onboardingSteps), true) + 1;
 @endphp
 
-<x-global::navigation.steps :steps="array_values($onboardingSteps)" :current="$currentPosition" :orientation="$orientation" />
+<x-global::navigation.steps :steps="array_values($onboardingSteps)" :current="$currentPosition" :orientation="$orientation" :variant="$variant" />

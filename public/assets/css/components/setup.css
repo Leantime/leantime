@@ -1,14 +1,9 @@
 /*
  * Sign-up set-up screens (Auth/Templates/userInvite*.blade.php, components/setup*.blade.php).
  * Only the page layout and the small My Work preview live here; the steps, choices, labels and
- * buttons are the existing components as they are. Scoped to pages that contain .lt-setup.
+ * buttons are the existing components (navigation.steps on-color, selectable row). Scoped to
+ * pages that contain .lt-setup.
  */
-
-/* The form side is solid, so the background behind it can't show through and turn it grey. */
-.row:has(.lt-setup) .regRight,
-body.loginpage:has(.lt-setup) {
-    background: var(--secondary-background);
-}
 
 @media (min-width: 992px) {
     .row:has(.lt-setup) .regLeft {
@@ -28,7 +23,29 @@ body.loginpage:has(.lt-setup) {
     }
 }
 
-/* Steps, question and preview in one row, centred on the same line. */
+/* Left panel: the step list (navigation.steps, on-color variant), centred on the same line as
+   the question; "Welcome" sits above it without moving it. */
+.lt-setup-rail {
+    position: relative;
+    z-index: 1;
+    padding-inline-start: 30px;
+}
+
+.lt-setup-rail .lt-steps {
+    margin: 0;
+}
+
+.lt-setup-rail__welcome {
+    position: absolute;
+    bottom: 100%;
+    margin: 0 0 32px;
+    color: var(--accent1-color, #fff);
+    font-family: var(--primary-font-family);
+    font-size: 28px;
+    font-weight: 300;
+}
+
+/* Question and preview in one row, centred on the same line. */
 .lt-setup {
     display: flex;
     align-items: center;
@@ -36,15 +53,6 @@ body.loginpage:has(.lt-setup) {
     width: 100%;
     color: var(--primary-font-color);
     text-align: start;
-}
-
-.lt-setup__steps {
-    flex: none;
-    width: 180px;
-}
-
-.lt-setup__steps .lt-steps {
-    margin: 0;
 }
 
 .lt-setup__ask {
@@ -215,15 +223,10 @@ body.loginpage:has(.lt-setup) {
     background: var(--pv-pill);
 }
 
-/* Smaller windows: no preview; phones also drop the step list (the count stays). */
+/* Smaller windows: no preview. */
 @media (max-width: 1199px) {
     .lt-setup-preview {
         display: none;
     }
 }
 
-@media (max-width: 767px) {
-    .lt-setup__steps {
-        display: none;
-    }
-}

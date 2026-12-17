@@ -1,12 +1,15 @@
 @extends($layout)
 
 @section('entryLeft')
-    <div class="welcomeContent"><h1 class="mainWelcome">{{ __('setup.welcome') }}</h1></div>
+    <div class="lt-setup-rail">
+        <p class="lt-setup-rail__welcome">{{ __('setup.welcome') }}</p>
+        <x-auth::onboardingProgress current="account" orientation="vertical" variant="on-color" />
+    </div>
 @endsection
 
 @section('content')
 
-<x-auth::setupScreen step="account" :number="1" :title="__('setup.account.title')" :lead="__('setup.account.lead')" :name="$user['firstname'] ?? ''" :mode="$userColorMode" :look="$userTheme">
+<x-auth::setupScreen :number="1" :title="__('setup.account.title')" :lead="__('setup.account.lead')" :name="$user['firstname'] ?? ''" :mode="$themeCore->getColorMode()" :look="$themeCore->getActive()">
 
     <?php $tpl->dispatchTplEvent('afterPageHeaderClose'); ?>
     <div class="regcontent">
