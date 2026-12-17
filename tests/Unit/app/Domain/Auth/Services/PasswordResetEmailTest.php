@@ -29,7 +29,8 @@ class PasswordResetEmailTest extends TestCase
         $this->assertStringContainsString('>Reset your password</h1>', $email['headline']);
         $this->assertStringContainsString('You (or someone with your email address) just asked to reset your Leantime password. If it was you, choose a new password.', $email['html']);
         $this->assertStringContainsString('Didn&#039;t ask for this? You can ignore this email. Your password stays the same.', $email['html']);
-        $this->assertStringContainsString('This email was sent to jane@example.com.', $email['html']);
+        $this->assertStringNotContainsString('This email was sent to', $email['html'], 'mail apps already show the address');
+        $this->assertStringContainsString('This link works for 1 hour. Didn&#039;t ask for this?', $email['html'], 'one short note line');
         $this->assertStringNotContainsString("\n", $email['html'], 'the mailer turns newlines into breaks');
     }
 
@@ -53,12 +54,12 @@ class PasswordResetEmailTest extends TestCase
         $this->assertStringNotContainsString('<', $email['text']);
     }
 
-    public function test_the_address_is_escaped(): void
+    public function test_the_address_typed_on_the_form_never_reaches_the_email(): void
     {
         $email = $this->build('<b>jane</b>@example.com');
 
-        $this->assertStringNotContainsString('<b>jane</b>', $email['html']);
-        $this->assertStringContainsString('&lt;b&gt;jane&lt;/b&gt;@example.com', $email['html']);
+        $this->assertStringNotContainsString('jane', $email['html']);
+        $this->assertStringNotContainsString('jane', $email['text']);
     }
 
     public function test_it_says_how_long_the_link_works_and_previews_it_in_the_inbox(): void

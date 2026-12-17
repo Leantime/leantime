@@ -22,7 +22,6 @@ class InviteEmailTest extends TestCase
             'email_notifications.user_invite_intro' => 'Your account on %1$s is ready. %2$s set it up for you.',
             'email_notifications.user_invite_button' => 'Set your password',
             'email_notifications.user_invite_copy_link' => 'Copy this link:',
-            'email_notifications.user_invite_sent_to' => 'This email was sent to %3$s.',
             'email_notifications.user_invite_preview' => '%2$s set it up for you.',
             'email_notifications.user_invite_intro_unnamed' => 'Your Leantime account is ready. %2$s set it up for you.',
             'email_notifications.user_invite_preview_unnamed' => '%2$s set it up for you.',
@@ -38,7 +37,6 @@ class InviteEmailTest extends TestCase
         $email = $this->build();
 
         $this->assertStringContainsString('Your Leantime account is ready. Jo (jo@example.com) set it up for you.', $email['html']);
-        $this->assertStringContainsString('This email was sent to new@example.com.', $email['html']);
     }
 
     public function test_the_link_is_a_button_and_written_out(): void
@@ -83,7 +81,8 @@ class InviteEmailTest extends TestCase
         $this->assertStringContainsString('Jo just set up your account for Corner Café. Set your password to sign in.', $email['html']);
         $this->assertMatchesRegularExpression('/^<span style="display: none;[^"]*">Jo just set up your Leantime account for Corner Café\./', $email['headline']);
         $this->assertStringContainsString('Leantime is the project management tool your team at Corner Café uses. It keeps projects, to-dos and your plan for the week in one calm place', $email['html']);
-        $this->assertLessThan(strpos($email['html'], 'This email was sent to'), strpos($email['html'], 'Leantime is the project management tool'));
+        $this->assertLessThan(strpos($email['html'], 'bgcolor='), strpos($email['html'], 'Leantime is the project management tool'), 'what Leantime is goes in the message, above the button');
+        $this->assertStringNotContainsString('This email was sent to', $email['html'], 'mail apps already show the address');
     }
 
     public function test_the_default_name_leantime_counts_as_no_name(): void
@@ -132,5 +131,14 @@ class InviteEmailTest extends TestCase
         $this->assertLessThan(strpos($email['html'], '>Gloria</p>'), strpos($email['html'], 'bgcolor='));
         $this->assertLessThan(strpos($email['html'], 'Copy:'), strpos($email['html'], 'Co-founder, Leantime'));
         $this->assertStringContainsString("Go: https://x.example.com/a\n\nGloria\nCo-founder, Leantime\n\nSent to a@example.com.", $email['text']);
+    }
+
+    public function test_the_small_print_stays_short(): void
+    {
+        $email = \Leantime\Core\Support\LinkEmail::build('Title', 'Hi,', ['One.', 'Two.'], 'Go', 'https://x.example.com/a', 'Copy:', ['First note.', 'Second note.']);
+
+        $this->assertStringContainsString('>First note. Second note.</p>', $email['html'], 'closing sentences share one paragraph');
+        $this->assertSame(2, substr_count($email['html'], 'font-size: 15px;'), 'the link line and one note line');
+        $this->assertStringContainsString("Title\nHi,\n\nOne.\n\nTwo.\n\nGo: https://x.example.com/a\n\nFirst note. Second note.", $email['text']);
     }
 }

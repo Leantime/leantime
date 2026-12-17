@@ -44,7 +44,6 @@ class PasswordResetEmail
             [
                 vsprintf($this->language->__('email_notifications.password_reset_expires'), $values),
                 vsprintf($this->language->__('email_notifications.password_reset_not_you'), $values),
-                vsprintf($this->language->__('email_notifications.password_reset_sent_to'), $values),
             ],
             vsprintf($this->language->__($key('preview')), $values),
         );

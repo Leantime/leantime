@@ -39,15 +39,16 @@ class InviteEmail
         return LinkEmail::build(
             $this->language->__('email_notifications.user_invite_label'),
             $this->language->__('email_notifications.hi'),
-            vsprintf($this->language->__($key('intro')), $values),
+            [
+                vsprintf($this->language->__($key('intro')), $values),
+                // Someone a teammate invites may not know the product yet, so this is part of
+                // the message, not the small print.
+                vsprintf($this->language->__($key('about')), $values),
+            ],
             $this->language->__('email_notifications.user_invite_button'),
             $link,
             $this->language->__('email_notifications.user_invite_copy_link'),
-            [
-                // Someone a teammate invites may not know the product yet.
-                vsprintf($this->language->__($key('about')), $values),
-                vsprintf($this->language->__('email_notifications.user_invite_sent_to'), $values),
-            ],
+            [],
             vsprintf($this->language->__($key('preview')), $values),
         );
     }
