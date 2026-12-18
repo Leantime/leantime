@@ -61,7 +61,7 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: var(--lt-guide-brand);
+    background: var(--lt-guide-gradient);
     color: var(--lt-guide-on-brand);
     display: flex;
     align-items: center;
@@ -580,7 +580,8 @@
     max-width: 260px;
     padding: 10px 10px 10px 14px;
     border-radius: 12px;
-    background: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    /* The built-in accent colours, run left to right: on a short flag the 45deg version reads as one flat colour. */
+    background: linear-gradient(90deg, var(--accent1) 20%, var(--accent2) 100%);
     color: var(--accent1-color, #fff);
     font-family: var(--primary-font-family);
     font-size: 14px;
@@ -617,7 +618,6 @@
     bottom: -6px;
     left: var(--lt-coach-arrow-x, 18px);
     margin-top: 0;
-    background: var(--accent2);
 }
 
 /* A big target (a whole widget): a ring around it and a light dim on the rest of the page. */
