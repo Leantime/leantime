@@ -128,11 +128,19 @@ class ImportStepsTest extends TestCase
             presets: ['recognise' => $trello],
         );
 
-        $page = $steps->matchingStep(['importProjectId' => '3', 'presetId' => 'trello-csv'], $this->provider(), $this->integration());
+        $samePage = ['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner'];
+        $page = $steps->matchingStep($samePage + ['importProjectId' => '3', 'presetId' => 'trello-csv'], $this->provider(), $this->integration());
 
         $this->assertSame(['Title' => 'headline', 'Owner' => Connector::KEEP_IN_DESCRIPTION], $page['restored']);
         $this->assertSame([3, 'trello-csv'], [$page['chosenProjectId'], $page['presetId']], 'the project chosen and the tool\'s translations go along again');
-        $this->assertNull($steps->matchingStep(['presetId' => 'jira'], $this->provider(), $this->integration())['presetId'], 'only the tool this file is from');
+        $this->assertNull($steps->matchingStep($samePage + ['presetId' => 'jira'], $this->provider(), $this->integration())['presetId'], 'only the tool this file is from');
+
+        // A check page from before another tab changed the heading row, the entity or the upload.
+        foreach (['importTable' => 'v-Other', 'importEntity' => 'milestones', 'importUpload' => 'upload-0'] as $name => $stale) {
+            $page = $steps->matchingStep([$name => $stale] + $samePage + ['importProjectId' => '3', 'presetId' => 'trello-csv'], $this->provider(), $this->integration());
+            $this->assertSame([null, null, null], [$page['restored'], $page['chosenProjectId'], $page['presetId']], "a stale $name restores nothing");
+        }
+        $this->assertNull($steps->matchingStep(['importProjectId' => '3'], $this->provider(), $this->integration())['chosenProjectId'], 'nor a post that doesn\'t say which page it was');
         $this->assertNull($steps->matchingStep([], $this->provider(), $this->integration())['presetId'], 'not matched with the tool yet');
         $this->assertSame('trello-csv', $steps->matchingStep([], $this->provider(), $this->integration(), true)['presetId']);
     }

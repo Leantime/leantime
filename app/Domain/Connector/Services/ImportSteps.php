@@ -82,23 +82,30 @@ class ImportSteps
         );
 
         // Back from the check step, the page shows the matching, project and tool the person had
-        // there instead of starting over. Only columns this file has and fields this entity has.
+        // there instead of starting over. Only when that page was for this upload, entity and
+        // table: after another tab changed them, its matching is for other rows or columns. And
+        // only columns this file has and fields this entity has.
+        $context = $this->importContext($provider, $entity, $providerFields);
+        $samePage = true;
+        foreach ($context as $name => $value) {
+            $samePage = $samePage && isset($params[$name]) && (string) $params[$name] === $value;
+        }
         $restored = null;
-        if (! $suggest) {
+        if (! $suggest && $samePage) {
             foreach ($this->connectorService->getFieldMappings($params) as $match) {
                 if (in_array($match['sourceField'], $headings, true) && (isset($leantimeFields[$match['leantimeField']]) || $match['leantimeField'] === Connector::KEEP_IN_DESCRIPTION)) {
                     $restored[$match['sourceField']] = $match['leantimeField'];
                 }
             }
         }
-        $presetUsed = $preset !== null && ($suggest || (string) ($params['presetId'] ?? '') === (string) $preset['id']);
+        $presetUsed = $preset !== null && ($suggest || ($samePage && (string) ($params['presetId'] ?? '') === (string) $preset['id']));
 
         return [
             'providerFields' => $providerFields,
             'examples' => $this->firstValues($provider, $providerFields),
             'entity' => $entity,
             // Sent back with the matching and every check-step choice: see pageIsCurrent().
-            'importContext' => $this->importContext($provider, $entity, $providerFields),
+            'importContext' => $context,
             'entityName' => $this->entityName($entity),
             'guide' => $this->connectorService->getEntityGuide($entity),
             'preset' => $preset,
@@ -107,7 +114,7 @@ class ImportSteps
             'restored' => $restored,
             // The tool's value translations start the check step when the person matched with it.
             'presetId' => $presetUsed ? (string) $preset['id'] : null,
-            'chosenProjectId' => is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null,
+            'chosenProjectId' => $samePage && is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null,
             'leftovers' => array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])),
             'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
             // Jira's Issue key: remembered with each to-do, so the same file can update them later.
