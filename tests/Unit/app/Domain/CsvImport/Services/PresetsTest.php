@@ -212,6 +212,8 @@ class PresetsTest extends TestCase
             'Due Date' => 'dateToFinish', 'List Name' => 'status', 'Board Name' => 'projectName', 'Start Date' => 'editFrom',
         ], $suggested, 'never the Card ID, nor a count or an id Leantime has no field for');
         $this->assertSame('Card ID', $presets->keyColumn($trello, self::TRELLO_CSV));
+        $this->assertSame('trello', Presets::source($trello), 'remembered as Trello\'s, like the board JSON import');
+        $this->assertSame('jira', Presets::source($presets->all()['jira']), 'a preset without a source is its own');
 
         $fields = [['sourceField' => 'List Name', 'leantimeField' => 'status']];
         $choices = $presets->valueChoices($trello, $fields, [['List Name' => 'To Do'], ['List Name' => 'Doing'], ['List Name' => 'done'], ['List Name' => 'Waiting on legal']]);

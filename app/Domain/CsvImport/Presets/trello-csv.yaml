@@ -3,6 +3,9 @@
 # "Spring (green), Urgent (red)".
 id: trello-csv
 name: Trello
+# Cards are remembered as Trello's, like the board JSON import's, so importing a board again from
+# either export updates the to-dos the other one made.
+source: trello
 
 # A file is a Trello CSV export when it has at least this share of these headings (case-insensitive).
 recognise:
@@ -45,11 +48,13 @@ values:
     Ideas: new
     Next: new
     Up Next: new
+    Incomplete: new
     Doing: inprogress
     In Progress: inprogress
     Review: inprogress
     In Review: inprogress
     Testing: inprogress
+    Blocked: inprogress
     Done: done
     Complete: done
     Completed: done

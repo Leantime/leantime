@@ -138,7 +138,7 @@ class ImportReview extends BaseService
                     $milestoneKeys[] = $key;
                 }
             }
-            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], $refsByKey, $milestoneKeys);
+            $importedBefore = $this->connector->importedBefore(Presets::source($recognised), $refsByKey, $milestoneKeys);
         }
         if ($importedBefore !== [] && $beforeChoice === 'update') {
             foreach ($values as &$row) {
@@ -159,9 +159,9 @@ class ImportReview extends BaseService
         $parseFields = $fields;
         $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
         if ($keyColumn !== null && ! in_array($keyColumn, $idColumns, true)) {
-            $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']];
+            $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.Presets::source($recognised)];
             if ($refColumn !== null) {
-                $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.$recognised['id']];
+                $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.Presets::source($recognised)];
             }
         }
 
@@ -294,7 +294,7 @@ class ImportReview extends BaseService
                 $outside[] = $parentKey;
             }
         }
-        $imported = $outside !== [] ? $this->connector->importedParents((string) $preset['id'], $outside) : [];
+        $imported = $outside !== [] ? $this->connector->importedParents(Presets::source($preset), $outside) : [];
 
         $asMilestones = $epicChoice === 'milestones';
         foreach ($values as &$row) {

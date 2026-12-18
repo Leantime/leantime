@@ -233,4 +233,66 @@ class ImportReviewTest extends TestCase
         $general = ['text of notification.import_required_missing'];
         $this->assertFalse($review->review($rows, $fields, 'tickets', 3, [], '')['projectMissing'], 'other problems are fixed in the file');
     }
+
+    public function test_a_trello_csv_row_is_read_without_label_colours_and_remembered_as_trellos(): void
+    {
+        $parsed = [];
+        $lookups = [];
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => function (string $source) use (&$lookups) {
+                $lookups[] = $source;
+
+                return [];
+            },
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = [$fields, $values];
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'importedParents' => fn () => [],
+            'newSprints' => fn () => [],
+            'newProjects' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        );
+        $row = ['Card ID' => '6650a1b2c3d4e5f600000001', 'Card Name' => 'Order seeds', 'Card URL' => '', 'Card Description' => '', 'Labels' => 'Spring (green), Urgent (red)', 'Members' => '', 'List Name' => 'Doing', 'Board Name' => 'Garden club'];
+
+        $review->review([$row], [['sourceField' => 'Card Name', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags']], 'tickets', 1, [], '');
+
+        [$fields, $values] = $parsed;
+        $this->assertSame('Spring, Urgent', $values[0]['Labels']);
+        $this->assertContains(['sourceField' => 'Card ID', 'leantimeField' => Connector::SOURCE_KEY.':trello'], $fields, 'the same source as the board JSON import');
+        $this->assertSame(['trello'], $lookups);
+    }
+
+    public function test_the_check_starts_with_the_tools_translations_and_the_first_known_person(): void
+    {
+        $pick = [ReviewFixes::fixKey('Assignee', 'Ann, Bo') => ['column' => 'Assignee', 'from' => 'Ann, Bo', 'to' => 'ann@example.com']];
+        $review = new ImportReview(
+            $this->make(Connector::class),
+            new Presets,
+            $this->make(ReviewFixes::class, ['firstKnownPeople' => fn (string $entity) => $entity === 'tickets' ? $pick : []]),
+            $this->make(ReviewTable::class),
+            $this->make(Integrations::class),
+            $this->make(Language::class),
+        );
+        $fields = [['sourceField' => 'Priority', 'leantimeField' => 'priority'], ['sourceField' => 'Assignee', 'leantimeField' => 'editorId']];
+        $rows = [['Priority' => 'Highest', 'Assignee' => 'Ann, Bo']];
+
+        $choices = $review->startingChoices((new Presets)->all()['jira'], $fields, $rows, 'tickets');
+
+        $this->assertSame([
+            ReviewFixes::fixKey('Assignee', 'Ann, Bo') => ['column' => 'Assignee', 'from' => 'Ann, Bo', 'to' => 'ann@example.com'],
+            ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1'],
+        ], $choices);
+        $this->assertSame($pick, $review->startingChoices(null, $fields, $rows, 'tickets'), 'without a tool, only the person');
+    }
 }

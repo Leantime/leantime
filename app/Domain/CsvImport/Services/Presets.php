@@ -283,6 +283,18 @@ class Presets
     }
 
     /**
+     * The tool a preset's rows come from, as the import remembers it with each to-do: its
+     * "source", or else its id. Two presets for exports of the same tool (Trello's CSV and its
+     * board JSON) share one, so a board imported once from each finds the same to-dos.
+     *
+     * @param  array<string, mixed>  $preset  A preset.
+     */
+    public static function source(array $preset): string
+    {
+        return (string) ($preset['source'] ?? $preset['id']);
+    }
+
+    /**
      * The file's column that names each row in the tool it came from (Jira's "Issue key"), or
      * null when the preset has none or the file lacks it.
      *
