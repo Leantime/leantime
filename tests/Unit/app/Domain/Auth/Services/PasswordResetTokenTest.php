@@ -78,8 +78,8 @@ class PasswordResetTokenTest extends TestCase
         $this->assertTrue($service->generateLinkAndSendEmail('jane@example.com'));
 
         $tokens = array_map(function (string $html) {
-            $this->assertMatchesRegularExpression('#https://pm\.example\.com/auth/resetPw/([0-9a-f]{64})$#', $html);
-            preg_match('#/auth/resetPw/([0-9a-f]{64})$#', $html, $match);
+            $this->assertMatchesRegularExpression('#href="https://pm\.example\.com/auth/resetPw/([0-9a-f]{64})"#', $html);
+            preg_match('#/auth/resetPw/([0-9a-f]{64})"#', $html, $match);
 
             return $match[1];
         }, $sentHtml);
