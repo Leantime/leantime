@@ -128,7 +128,7 @@ class ImportStepsTest extends TestCase
             presets: ['recognise' => $trello],
         );
 
-        $samePage = ['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner'];
+        $samePage = ['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner', 'backToMatching' => '1'];
         $page = $steps->matchingStep($samePage + ['importProjectId' => '3', 'presetId' => 'trello-csv'], $this->provider(), $this->integration());
 
         $this->assertSame(['Title' => 'headline', 'Owner' => Connector::KEEP_IN_DESCRIPTION], $page['restored']);
@@ -141,6 +141,12 @@ class ImportStepsTest extends TestCase
             $this->assertSame([null, null, null], [$page['restored'], $page['chosenProjectId'], $page['presetId']], "a stale $name restores nothing");
         }
         $this->assertNull($steps->matchingStep(['importProjectId' => '3'], $this->provider(), $this->integration())['chosenProjectId'], 'nor a post that doesn\'t say which page it was');
+
+        // Every column set to "Don't import" posts no matching: that stays, not a fresh one.
+        $none = $this->steps(presets: ['recognise' => $trello])->matchingStep($samePage, $this->provider(), $this->integration());
+        $this->assertSame([], $none['restored']);
+        $fresh = $this->steps()->matchingStep(['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+        $this->assertNull($fresh['restored'], 'the entity step\'s own post is a fresh matching');
         $this->assertNull($steps->matchingStep([], $this->provider(), $this->integration())['presetId'], 'not matched with the tool yet');
         $this->assertSame('trello-csv', $steps->matchingStep([], $this->provider(), $this->integration(), true)['presetId']);
     }

@@ -117,6 +117,7 @@
         {{-- Back to matching shows the matching, project and tool the person had, not a new matching. --}}
         <form method="post" action="{{ $provider->stepUrl('fields', $integrationId) }}" id="import-back-to-matching" hidden>
             @include('connector::partials.checkState', ['except' => ['fixes']])
+            <input type="hidden" name="backToMatching" value="1" />
         </form>
     </x-global::layout.content-box>
 </div>

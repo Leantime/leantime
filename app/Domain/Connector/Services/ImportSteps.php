@@ -90,8 +90,11 @@ class ImportSteps
         foreach ($context as $name => $value) {
             $samePage = $samePage && isset($params[$name]) && (string) $params[$name] === $value;
         }
+        // Null is a fresh matching; an empty one keeps "Don't import" on every column. "Don't import"
+        // posts nothing, so the Back form says it comes from the check step.
         $restored = null;
-        if (! $suggest && $samePage) {
+        if (! $suggest && $samePage && ! empty($params['backToMatching'])) {
+            $restored = [];
             foreach ($this->connectorService->getFieldMappings($params) as $match) {
                 if (in_array($match['sourceField'], $headings, true) && (isset($leantimeFields[$match['leantimeField']]) || $match['leantimeField'] === Connector::KEEP_IN_DESCRIPTION)) {
                     $restored[$match['sourceField']] = $match['leantimeField'];
