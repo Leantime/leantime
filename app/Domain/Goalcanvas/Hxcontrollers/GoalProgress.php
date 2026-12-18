@@ -40,9 +40,14 @@ class GoalProgress extends HtmxController
         if ($itemId > 0 && is_numeric($value)) {
             $goal = $this->goalService->getGoalItem($itemId);
 
-            // linkAndReport goals compute their current value from children —
-            // an inline write would be silently overridden, so refuse it.
-            if (is_array($goal) && ($goal['setting'] ?? '') !== 'linkAndReport') {
+            // linkAndReport goals compute their current value from children, and milestone-linked
+            // percent goals compute theirs from milestone completion — an inline write would be
+            // silently overridden, so refuse both.
+            if (
+                is_array($goal)
+                && ($goal['setting'] ?? '') !== 'linkAndReport'
+                && ($goal['currentValueSource'] ?? '') !== 'milestones'
+            ) {
                 $this->goalService->patchGoalItem($itemId, ['currentValue' => (float) $value]);
             }
         }

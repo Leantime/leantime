@@ -215,6 +215,41 @@ class Goalcanvas extends BaseService
             $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(array_keys($milestoneDrivenGoalIds));
         }
 
+        // A few transitional writers still link through the legacy milestoneId column without
+        // creating a tracked_by edge. Read those links too, batched and only when they do not
+        // duplicate an edge, so the transition keeps working until every writer is edge-native.
+        $legacyMilestoneIdByGoal = [];
+        foreach ($goals as $goal) {
+            $goalId = (int) ($goal['id'] ?? 0);
+            if (! isset($milestoneDrivenGoalIds[$goalId])) {
+                continue;
+            }
+
+            $legacyMilestoneId = is_scalar($goal['milestoneId'] ?? null)
+                ? filter_var($goal['milestoneId'], FILTER_VALIDATE_INT)
+                : false;
+            $edgeMilestoneIds = array_map(
+                static fn (array $milestone): int => (int) ($milestone['id'] ?? 0),
+                $milestonesByGoal[$goalId] ?? []
+            );
+            if ($legacyMilestoneId !== false && $legacyMilestoneId > 0 && ! in_array($legacyMilestoneId, $edgeMilestoneIds, true)) {
+                $legacyMilestoneIdByGoal[$goalId] = $legacyMilestoneId;
+            }
+        }
+
+        $legacyProgress = [];
+        if ($legacyMilestoneIdByGoal !== []) {
+            $legacyProjects = $this->goalRepository->getMilestoneProjectIds(array_values($legacyMilestoneIdByGoal));
+            $accessibleProjects = array_flip($this->accessibleProjectIds());
+            $validLegacyMilestoneIds = [];
+            foreach ($legacyProjects as $milestoneId => $projectId) {
+                if (isset($accessibleProjects[$projectId])) {
+                    $validLegacyMilestoneIds[] = (int) $milestoneId;
+                }
+            }
+            $legacyProgress = $this->goalRepository->getMilestoneProgressForIds($validLegacyMilestoneIds);
+        }
+
         foreach ($goals as $key => $goal) {
             $goalId = (int) ($goal['id'] ?? 0);
             if (! isset($milestoneDrivenGoalIds[$goalId])) {
@@ -222,14 +257,19 @@ class Goalcanvas extends BaseService
             }
 
             $milestones = $this->filterAccessibleMilestones($milestonesByGoal[$goalId] ?? []);
-            if ($milestones === []) {
+            $percentages = array_map(
+                static fn (array $milestone): float => max(0, min(100, (float) ($milestone['percentDone'] ?? 0))),
+                $milestones
+            );
+            $legacyMilestoneId = $legacyMilestoneIdByGoal[$goalId] ?? 0;
+            if ($legacyMilestoneId > 0 && isset($legacyProgress[$legacyMilestoneId])) {
+                $percentages[] = max(0, min(100, (float) $legacyProgress[$legacyMilestoneId]));
+            }
+            if ($percentages === []) {
                 continue;
             }
 
-            $percentComplete = array_sum(array_map(
-                static fn (array $milestone): float => max(0, min(100, (float) ($milestone['percentDone'] ?? 0))),
-                $milestones
-            )) / count($milestones);
+            $percentComplete = array_sum($percentages) / count($percentages);
 
             $startValue = (float) $goal['startValue'];
             $endValue = (float) $goal['endValue'];

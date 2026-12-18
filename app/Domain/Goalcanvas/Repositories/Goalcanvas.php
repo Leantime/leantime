@@ -504,6 +504,29 @@ class Goalcanvas extends Blueprints
     }
 
     /**
+     * Project ids for live milestone tickets, batched. Missing, soft-deleted and
+     * non-milestone ids are absent from the result.
+     *
+     * @param  array<int, int>  $milestoneIds
+     * @return array<int, int> milestoneId => projectId
+     */
+    public function getMilestoneProjectIds(array $milestoneIds): array
+    {
+        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', $milestoneIds))));
+        if ($milestoneIds === []) {
+            return [];
+        }
+
+        return $this->dbConnection->table('zp_tickets')
+            ->whereIn('id', $milestoneIds)
+            ->where('type', 'milestone')
+            ->where('status', '<>', -1)
+            ->pluck('projectId', 'id')
+            ->map(static fn ($projectId) => (int) $projectId)
+            ->all();
+    }
+
+    /**
      * Remove a single goal↔milestone link: delete the tracked_by edge and clear
      * the legacy milestoneId column if it still points at this milestone.
      *

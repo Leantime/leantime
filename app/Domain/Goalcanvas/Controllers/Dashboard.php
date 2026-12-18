@@ -171,7 +171,7 @@ class Dashboard extends Controller
 
         $totalPercent = 0;
         foreach ($allCanvas as $canvas) {
-            $canvasItems = $this->canvasRepo->getCanvasItemsById($canvas['id']);
+            $canvasItems = $this->goalService->getCanvasItemsById($canvas['id']);
             foreach ($canvasItems as $item) {
                 $goalAnalytics['numGoals']++;
 

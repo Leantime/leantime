@@ -34,10 +34,12 @@
     // the value the user just typed — new goals get a plain input that
     // submits with the create form instead.
     $roLive = (int) ($canvasItem['id'] ?? 0) > 0;
-    // linkAndReport current values are computed from children; viewers can't
-    // write — both render the number as static text instead of an input.
+    // linkAndReport current values are computed from children; milestone-linked percent
+    // goals compute theirs from milestone completion; viewers can't write — all render the
+    // number as static text instead of an input.
     // A new goal is saved under goals.create, an existing one under goals.edit.
-    $roEditable = \Illuminate\Support\Facades\Gate::allows($roLive ? 'goals.edit' : 'goals.create', $canvasItem['projectId'] ?? null) && ($canvasItem['setting'] ?? '') !== 'linkAndReport';
+    $roMilestoneDriven = ($canvasItem['currentValueSource'] ?? '') === 'milestones';
+    $roEditable = \Illuminate\Support\Facades\Gate::allows($roLive ? 'goals.edit' : 'goals.create', $canvasItem['projectId'] ?? null) && ($canvasItem['setting'] ?? '') !== 'linkAndReport' && ! $roMilestoneDriven;
 @endphp
 <div class="gv-metric-bar" id="gvReadout">
     {{-- WHAT is being measured — without it the tab is a bare number. --}}
@@ -102,12 +104,11 @@
                                aria-label="{{ __('goalcanvas.update_current') }}"
                                data-tippy-content="{{ __('goalcanvas.update_current') }}">
                     @else
-                        <span class="gv-mb-now" @if (($canvasItem['setting'] ?? '') === 'linkAndReport') data-tippy-content="{{ __('text.current_value_calculated_from_children') }}" @endif>{{ $roFmt($roCur) }}</span>
-                        {{-- Static readout (linkAndReport / viewer) submits no
+                        <span class="gv-mb-now" @if (($canvasItem['setting'] ?? '') === 'linkAndReport') data-tippy-content="{{ __('text.current_value_calculated_from_children') }}" @elseif ($roMilestoneDriven) data-tippy-content="{{ __('text.current_value_calculated_from_milestones') }}" @endif>{{ $roFmt($roCur) }}</span>
+                        {{-- Static readout (computed / viewer) submits no editable
                              currentValue, and EditCanvasItem defaults an absent one to
-                             '' — which would blank the stored metric when the user saves
-                             other fields. Round the stored value back through the form
-                             to preserve it. --}}
+                             '' — which would blank the metric when the user saves other
+                             fields. Round the displayed value back through the form. --}}
                         <input type="hidden" name="currentValue" value="{{ $roCur == floor($roCur) ? (int) $roCur : $roCur }}">
                     @endif
                 </span>

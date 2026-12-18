@@ -98,6 +98,11 @@ class GoalMilestoneProgressTest extends TestCase
         $this->assertEqualsWithDelta($currentValue, (float) $goals[0]['currentValue'], 0.01);
         $this->assertEqualsWithDelta($progress, (float) $goals[0]['goalProgress'], 0.01);
         $this->assertSame('milestones', $goals[0]['currentValueSource']);
+
+        $goal = $this->goalService->getGoalItem(self::GOAL_ID);
+        $this->assertIsArray($goal);
+        $this->assertEqualsWithDelta($currentValue, (float) $goal['currentValue'], 0.01, 'the goal dialog readout');
+        $this->assertSame('milestones', $goal['currentValueSource']);
     }
 
     private function createSchema(): void

@@ -147,6 +147,55 @@ class GoalcanvasServiceTest extends TestCase
         $this->assertSame(100, $goals[0]['goalProgress']);
     }
 
+    public function test_milestone_derivation_is_limited_to_linked_percent_goals(): void
+    {
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 9,
+            'getCanvasItemsById' => fn () => [
+                ['id' => 1, 'setting' => 'linkonly', 'metricType' => 'percent', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 5.0],
+                ['id' => 2, 'setting' => 'linkonly', 'metricType' => 'percent', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 20.0],
+                ['id' => 3, 'setting' => 'linkonly', 'metricType' => 'number', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 30.0],
+                ['id' => 4, 'setting' => 'linkAndReport', 'metricType' => 'percent', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 0.0],
+            ],
+            'getMilestonesForGoals' => fn () => [
+                1 => [
+                    $this->milestone(42, 'DONE', 100, null, null),
+                    $this->milestone(43, 'NEW', 0, null, null),
+                ],
+                3 => [$this->milestone(42, 'DONE', 100, null, null)],
+                4 => [$this->milestone(42, 'DONE', 100, null, null)],
+            ],
+            'getCanvasItemsByKPIs' => fn () => [
+                ['id' => 30, 'kpi' => 4, 'projectId' => 9, 'setting' => 'linkonly', 'currentValue' => 25],
+            ],
+        ]);
+
+        $goals = $this->service($repo, null, $this->projectsWithAccess([9]))->getCanvasItemsById(1);
+
+        $this->assertSame(50.0, $goals[0]['currentValue'], 'multiple milestones use the rollup average');
+        $this->assertSame(20.0, $goals[1]['currentValue'], 'no linked milestone keeps the manual value');
+        $this->assertSame(30.0, $goals[2]['currentValue'], 'non-percent metrics keep the manual value');
+        $this->assertSame(25, $goals[3]['currentValue'], 'link and report still uses child goals');
+    }
+
+    public function test_legacy_milestone_column_link_still_drives_a_percent_goal(): void
+    {
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 9,
+            'getCanvasItemsById' => fn () => [
+                ['id' => 1, 'setting' => 'linkonly', 'metricType' => 'percent', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 0.0, 'milestoneId' => '42'],
+            ],
+            'getMilestonesForGoals' => fn () => [],
+            'getMilestoneProjectIds' => fn (array $ids) => $ids === [42] ? [42 => 9] : [],
+            'getMilestoneProgressForIds' => fn (array $ids) => $ids === [42] ? [42 => 75] : [],
+        ]);
+
+        $goals = $this->service($repo, null, $this->projectsWithAccess([9]))->getCanvasItemsById(1);
+
+        $this->assertSame(75.0, $goals[0]['currentValue']);
+        $this->assertSame(75.0, $goals[0]['goalProgress']);
+    }
+
     public function test_child_goal_reporting_sums_by_setting(): void
     {
         // linkonly children contribute their own currentValue; linkAndReport
@@ -1104,6 +1153,29 @@ class GoalcanvasServiceTest extends TestCase
 
         // Only the project-6 goals count: 10 (linkonly) + 3 (rolled-up grandchild in project 6).
         $this->assertEqualsWithDelta(13.0, $service->getChildGoalsForReporting(1), 0.01);
+    }
+
+    public function test_milestone_driven_goal_poll_revision_changes_with_milestone_progress(): void
+    {
+        $percentDone = 50;
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllAccountGoals' => fn () => [[
+                'id' => 1, 'projectId' => 5, 'setting' => 'linkonly', 'metricType' => 'percent',
+                'startValue' => 0, 'currentValue' => 0, 'endValue' => 100,
+                'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-12-09 10:00:00',
+            ]],
+            'getMilestonesForGoals' => function () use (&$percentDone) {
+                return [1 => [$this->milestone(42, 'INPROGRESS', $percentDone, null, null, 5)]];
+            },
+        ]);
+
+        $service = $this->service($repo, null, $this->projectsWithAccess([5]));
+        $before = $service->pollForUpdatedGoals(5)[0]['id'];
+        $this->assertSame('1-2026-12-09 10:00:00-50', $before);
+
+        $percentDone = 100;
+        $after = $service->pollForUpdatedGoals(5)[0]['id'];
+        $this->assertSame('1-2026-12-09 10:00:00-100', $after);
     }
 
     public function test_goal_lists_carry_the_progress_the_board_shows(): void

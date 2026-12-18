@@ -62,9 +62,8 @@
 
                     <span class="gv-ms-due">@if ($msDue !== null){{ __('label.due') }} {{ format($msDue)->date() }}@endif</span>
 
-                    {{-- Milestone progress is context only — it never aggregates into
-                         the goal's own metric above (goal progress stays
-                         metric-defined). --}}
+                    {{-- Milestone progress is context for every goal; for percent-measured
+                         goals the linked milestones also supply the metric value above. --}}
                     <div class="gv-msb-track"><div class="gv-msb-fill" style="width:{{ $msPct }}%;background:{{ $ms['color'] }};"></div></div>
                     <span class="gv-msb-pct">{{ $msPct }}%</span>
 
