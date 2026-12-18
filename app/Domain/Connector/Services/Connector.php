@@ -2553,11 +2553,15 @@ class Connector
             return null;
         }
 
-        // A status the import adds: its id once the project has it, by name.
-        $value = self::newStatus($value)['name'] ?? $value;
+        // A status the import adds: its id once the project has it, by its name as written (a
+        // file's "kind:done" is a name there, not a kind).
+        $newStatus = self::newStatus($value);
+        if ($newStatus !== null) {
+            return $this->statusIdByName($newStatus['name'], $projectId);
+        }
 
         // A project the import creates (below 0) gets Leantime's default statuses.
-        $labels = $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
+        $labels = $this->statusLabels($projectId);
 
         if (str_starts_with($value, 'kind:')) {
             // The usual status of that kind (New, In Progress, Done), else the first of that kind.
@@ -2587,10 +2591,28 @@ class Connector
             return $first;
         }
 
-        $wanted = self::statusName($value);
-        foreach ($labels as $id => $label) {
-            $name = (string) ($label['name'] ?? '');
-            if (self::statusName($name) === $wanted || self::statusName($this->language->__($name)) === $wanted) {
+        return $this->statusIdByName($value, $projectId);
+    }
+
+    /**
+     * A project's statuses, read once (a project the import creates, below 0, gets Leantime's defaults).
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function statusLabels(int $projectId): array
+    {
+        return $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
+    }
+
+    /**
+     * The id of the project's status with this name (as statusName() compares names), or null.
+     */
+    private function statusIdByName(string $name, int $projectId): ?int
+    {
+        $wanted = self::statusName($name);
+        foreach ($this->statusLabels($projectId) as $id => $label) {
+            $labelName = (string) ($label['name'] ?? '');
+            if (self::statusName($labelName) === $wanted || self::statusName($this->language->__($labelName)) === $wanted) {
                 return (int) $id;
             }
         }
@@ -2640,7 +2662,7 @@ class Connector
 
             $key = $projectId."\0".self::statusName($new['name']);
             if (! array_key_exists($key, $statusOf)) {
-                $statusOf[$key] = $this->statusIdFor($new['name'], $projectId);
+                $statusOf[$key] = $this->statusIdByName($new['name'], $projectId);
                 if ($statusOf[$key] === null) {
                     try {
                         $statusOf[$key] = $this->ticketService->addStatusLabel($projectId, $new['name'], strtoupper($new['kind']));

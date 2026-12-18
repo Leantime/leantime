@@ -1771,6 +1771,28 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(40, $calls[0][1]['status'] ?? null);
     }
 
+    public function test_a_new_status_named_like_a_kind_is_added_by_its_name(): void
+    {
+        $calls = [];
+        $added = [];
+        $chosen = Connector::NEW_STATUS.'inprogress:kind:done';
+        $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added) {
+                $added[] = [$name, $type];
+
+                return 41;
+            },
+        ])->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'List', 'leantimeField' => 'status']],
+            [['Title' => 'Odd list', 'List' => $chosen, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $chosen]],
+            'tickets'
+        );
+
+        $this->assertSame([['kind:done', 'INPROGRESS']], $added, 'a name, not the Done kind');
+        $this->assertSame(41, $calls[0][1]['status'] ?? null);
+    }
+
     public function test_jira_dates_are_read_and_statuses_resolve_by_kind_or_name(): void
     {
         $this->assertSame('2026-12-01 09:00:00', Connector::exportDate('01/Dec/26 9:00 AM'));
