@@ -548,6 +548,10 @@ class Tickets extends BaseService
             $searchCriteria['milestone'] = $searchParams['milestone'];
         }
 
+        if (isset($searchParams['ids']) === true) {
+            $searchCriteria['ids'] = $searchParams['ids'];
+        }
+
         if (isset($searchParams['groupBy']) === true) {
             $searchCriteria['groupBy'] = $searchParams['groupBy'];
         }
@@ -6982,8 +6986,12 @@ class Tickets extends BaseService
     /**
      * Retrieves the hierarchical assignments for the ToDoWidget.
      *
-     * @param  array  $params  The parameters for filtering the assignments.
-     * @return array An array containing the hierarchical assignments for the ToDoWidget.
+     * @param  array  $params  The parameters for filtering the assignments: projectFilter, groupBy,
+     *                         and limit, the rows to show (no limit shows them all).
+     * @return array An array containing the hierarchical assignments for the ToDoWidget, with
+     *               hasMoreTickets true when rows remain after this page, shownRows (an item is
+     *               shown whole, so it can exceed the limit) and each group's full count of
+     *               top-level items in 'total'.
      */
     public function getToDoWidgetHierarchicalAssignments($params)
     {
@@ -7011,11 +7019,9 @@ class Tickets extends BaseService
             $groupBy = 'time';
         }
 
-        // Pagination parameters
-        // $limit = $params['limit'] ?? 20;
-        $limit = null;
-        $offset = $params['offset'] ?? 0;
-        $group = $params['group'] ?? null; // Specific group to load
+        // Paging: the widget asks for its first rows and loads more on scroll. Without a valid
+        // limit every open to-do is returned, as before.
+        $limit = filter_var($params['limit'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
 
         $userId = session('userdata.id');
         $sortingKey = "user.{$userId}.myTodosSorting";
@@ -7030,14 +7036,14 @@ class Tickets extends BaseService
             'sprint' => '',
         ]);
 
-        // Get paginated tickets first
+        // Every open to-do is read, so groups, the saved order and subtask nesting are built from
+        // the whole list; only the page is cut from it below (rendering is the expensive part).
         $allTickets = $this->ticketRepository->getAllBySearchCriteria(
             searchCriteria: $searchCriteria,
             sort: $groupBy === 'priority' ? 'priority' : 'duedate',
-            limit: $limit,
-            includeCounts: false,
-            offset: $offset
+            includeCounts: false
         );
+        $allTickets = is_array($allTickets) ? $allTickets : [];
 
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
@@ -7047,69 +7053,17 @@ class Tickets extends BaseService
             $sortingArray = json_decode($userSorting, true);
         }
 
-        // Get all milestones that have tasks assigned to the user
-        $allMilestones = [];
-        $milestoneIds = [];
-        $milestoneCache = [];
-
-        // First collect all milestone IDs from the user's tasks
-        foreach ($tickets as $groupKey => &$ticketGroup) {
-            if (isset($ticketGroup['tickets']) && is_array($ticketGroup['tickets'])) {
-                foreach ($ticketGroup['tickets'] as $ticket) {
-                    if (! empty($ticket['milestoneid']) &&
-                        (is_string($ticketGroup['groupValue']) || is_int($ticketGroup['groupValue'])) &&
-                        ! in_array($ticket['milestoneid'], $milestoneIds[$ticketGroup['groupValue']] ?? [])) {
-
-                        $milestoneId = $ticket['milestoneid'];
-
-                        if (! isset($milestoneCache[$milestoneId])) {
-                            // getTicket() returns false when the user can't access the milestone's
-                            // project (e.g. a cross-project milestone linked to a goal). Casting false
-                            // to an array injects an empty "ticket" that later 500s the widget render,
-                            // so cache null and skip it instead.
-                            $milestone = $this->getTicket($milestoneId);
-                            $milestoneRow = $milestone ? (array) $milestone : null;
-                            if ($milestoneRow !== null) {
-                                // Same canonical overdue rule as the task rows (#3863).
-                                $milestoneRow['isOverdue'] = $this->getGroupKeyForTicket($milestoneRow, 'time') === 'overdue';
-                            }
-                            $milestoneCache[$milestoneId] = $milestoneRow;
-                        }
-
-                        if ($milestoneCache[$milestoneId] !== null) {
-                            $ticketGroup['tickets'][] = $milestoneCache[$milestoneId];
-                            $milestoneIds[$ticketGroup['groupValue']][] = $milestoneId;
-                        }
-                    }
+        // Each shown to-do's milestone joins its group once; all of them load in one query.
+        $milestoneRows = $this->widgetMilestoneRows($allTickets);
+        foreach ($tickets as &$ticketGroup) {
+            $groupMilestoneIds = array_unique(array_map('intval', array_column($ticketGroup['tickets'] ?? [], 'milestoneid')));
+            foreach ($groupMilestoneIds as $milestoneId) {
+                if (isset($milestoneRows[$milestoneId])) {
+                    $ticketGroup['tickets'][] = $milestoneRows[$milestoneId];
                 }
             }
         }
         unset($ticketGroup);
-
-        // Fetch the milestone data for all collected milestone IDs
-        //            if (! empty($milestoneIds)) {
-        //                foreach ($milestoneIds as $milestoneId) {
-        //                    $milestone = $this->getTicket($milestoneId);
-        //                    if ($milestone) {
-        //
-        //                        // Add milestone to the appropriate group
-        //                        foreach ($tickets as $groupKey => &$ticketGroup) {
-        //                            // Add the milestone to each group that contains tasks belonging to this milestone
-        //                            foreach ($ticketGroup['tickets'] as $key => $ticket) {
-        //                                if (! empty($ticket['milestoneid']) && $ticket['milestoneid'] == $milestoneId) {
-        //                                    // Create milestone entry if it doesn't exist in this group yet
-        //                                    $milestoneEntry = (array) $milestone;
-        //                                    $milestoneEntry['percentDone'] = $progress;
-        //
-        //                                    // Add to the beginning of the group
-        //                                    array_unshift($ticketGroup['tickets'], $milestoneEntry);
-        //                                    break; // Only add once per group
-        //                                }
-        //                            }
-        //                        }
-        //                    }
-        //                }
-        //            }
 
         // Enrich while tickets are still flat — buildTicketHierarchy() nests subtasks into
         // 'children', so enriching afterwards would only reach the root rows.
@@ -7137,20 +7091,10 @@ class Tickets extends BaseService
         $ticketTypes = $this->getTicketTypes();
         $statusLabels = $this->getAllStatusLabelsByUserId(session('userdata.id'));
 
-        $milestoneArray = [];
-        foreach ($tickets as &$ticketGroup) {
-            foreach ($ticketGroup['tickets'] as $ticket) {
-                if (isset($milestoneArray[$ticket['projectId']])) {
-                    continue;
-                } else {
-                    $milestoneArray[$ticket['projectId']] = $this->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $ticket['projectId']]);
-                }
-            }
-        }
-        unset($ticketGroup);
-
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
+
+        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit);
 
         return [
             'tickets' => $tickets,
@@ -7159,14 +7103,124 @@ class Tickets extends BaseService
             'priorities' => $priorityLabels,
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
-            'milestones' => $milestoneArray,
             'allAssignedprojects' => $this->projectService->getProjectsAssignedToUser(
                 session('userdata.id'),
                 'open'
             ),
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
+            'hasMoreTickets' => $hasMoreTickets,
+            'shownRows' => $shownRows,
         ];
+    }
+
+    /**
+     * Cut the first rows from grouped, nested to-dos, in display order. A to-do is never split
+     * from its subtasks (or a milestone from its to-dos): it is shown whole or not at all, so a
+     * saved order and parent links stay intact. Each group keeps its full count in 'total'.
+     *
+     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
+     * @param  int|null  $limit  Rows to show; null shows everything.
+     * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The page, whether rows
+     *                                                                            remain, and the rows shown.
+     */
+    private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
+    {
+        $countRows = function (array $items) use (&$countRows): int {
+            $rows = 0;
+            foreach ($items as $item) {
+                $rows += 1 + $countRows($item['children'] ?? []);
+            }
+
+            return $rows;
+        };
+
+        $shown = 0;
+        $hasMore = false;
+        foreach ($groups as $key => $group) {
+            $items = $group['tickets'] ?? [];
+            $groups[$key]['total'] = count($items);
+            if ($limit === null) {
+                $shown += $countRows($items);
+
+                continue;
+            }
+
+            $page = [];
+            foreach ($items as $item) {
+                if ($shown >= $limit) {
+                    $hasMore = true;
+                    break;
+                }
+                $page[] = $item;
+                $shown += $countRows([$item]);
+            }
+
+            if ($page === [] && $items !== []) {
+                unset($groups[$key]);
+
+                continue;
+            }
+            $groups[$key]['tickets'] = $page;
+        }
+
+        return [$groups, $hasMore, $shown];
+    }
+
+    /**
+     * The milestones of the to-dos the My To-Dos widget shows, keyed by id, with isOverdue and
+     * percentDone set, in a few queries for all of them (never one per milestone):
+     * - the milestones in the shown to-dos' projects, which keeps a closed project the user
+     *   filtered to;
+     * - any not found there (a to-do linked to a milestone in another project), among every
+     *   project the user can access;
+     * - the to-dos of those milestones, for the progress. As in getMilestoneProgress(), only the
+     *   to-dos in the milestone's own project count.
+     *
+     * @param  array<int, array<string, mixed>>  $todos  The shown to-do rows (milestoneid, projectId).
+     * @return array<int, array<string, mixed>> Milestone rows keyed by id.
+     */
+    private function widgetMilestoneRows(array $todos): array
+    {
+        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', array_column($todos, 'milestoneid')))));
+        if ($milestoneIds === []) {
+            return [];
+        }
+
+        $search = fn (array $criteria): array => $this->ticketRepository->getAllBySearchCriteria(
+            searchCriteria: $this->prepareTicketSearchArray(['currentProject' => '', 'users' => '', 'sprint' => '', ...$criteria]),
+            includeCounts: false
+        ) ?: [];
+        $projectList = fn (array $rows): string => implode(',', array_unique(array_map('intval', array_column($rows, 'projectId'))));
+
+        $milestones = $search(['projects' => $projectList($todos), 'ids' => implode(',', $milestoneIds), 'type' => 'milestone', 'status' => 'all']);
+        $missingIds = array_diff($milestoneIds, array_map('intval', array_column($milestones, 'id')));
+        if ($missingIds !== []) {
+            $milestones = [...$milestones, ...$search(['ids' => implode(',', $missingIds), 'type' => 'milestone', 'status' => 'all'])];
+        }
+        if ($milestones === []) {
+            return [];
+        }
+
+        $milestoneProjects = array_column($milestones, 'projectId', 'id');
+        $todosByMilestone = [];
+        foreach ($search(['projects' => $projectList($milestones), 'milestone' => implode(',', array_keys($milestoneProjects))]) as $todo) {
+            $milestoneId = (int) $todo['milestoneid'];
+            if ((int) ($milestoneProjects[$milestoneId] ?? 0) === (int) $todo['projectId']) {
+                $todosByMilestone[$milestoneId][] = $todo;
+            }
+        }
+
+        $rows = [];
+        foreach ($milestones as $milestone) {
+            $id = (int) $milestone['id'];
+            // Same canonical overdue rule as the task rows (#3863).
+            $milestone['isOverdue'] = $this->getGroupKeyForTicket($milestone, 'time') === 'overdue';
+            $milestone['percentDone'] = self::progressOf($todosByMilestone[$id] ?? [], $this->getStatusLabels((int) $milestone['projectId']));
+            $rows[$id] = $milestone;
+        }
+
+        return $rows;
     }
 
     /**

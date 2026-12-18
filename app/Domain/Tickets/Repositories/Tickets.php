@@ -907,6 +907,11 @@ class Tickets
             });
         }
 
+        // Comma-separated ticket ids (callers load a known set in one query).
+        if (isset($searchCriteria['ids']) && $searchCriteria['ids'] !== '') {
+            $query->whereIn('zp_tickets.id', array_map('intval', explode(',', (string) $searchCriteria['ids'])));
+        }
+
         if (isset($searchCriteria['milestone']) && $searchCriteria['milestone'] != '') {
             $milestoneIds = explode(',', $searchCriteria['milestone']);
 
