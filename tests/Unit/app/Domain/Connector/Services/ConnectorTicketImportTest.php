@@ -220,6 +220,68 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(11, $calls[2][1]['status']);
     }
 
+    public function test_a_status_chosen_as_new_is_added_once_per_project_and_its_rows_get_it(): void
+    {
+        $calls = [];
+        $added = [];
+        $statuses = [9 => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS']], 12 => [3 => ['name' => 'New', 'statusType' => 'NEW']]];
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'List', 'leantimeField' => 'status'],
+        ];
+        $waiting = Connector::NEW_STATUS.'inprogress:Waiting on council';
+        $values = [
+            ['Title' => 'Permit', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1],
+            ['Title' => 'Tank', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1],
+            ['Title' => 'Other project', 'List' => $waiting, 'status' => null, 'projectId' => 12, 'editorId' => 1],
+            ['Title' => 'Plain', 'List' => 'kind:new', 'status' => 3, 'projectId' => 9, 'editorId' => 1],
+        ];
+
+        $result = $this->connector($calls, [
+            'getStatusLabels' => function (int $projectId) use (&$statuses) {
+                return $statuses[$projectId] ?? [];
+            },
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added, &$statuses) {
+                $added[] = [$projectId, $name, $type];
+                $id = 20 + count($added);
+                $statuses[$projectId][$id] = ['name' => $name, 'statusType' => $type];
+
+                return $id;
+            },
+        ])->importValues($fields, $values, 'tickets');
+
+        $this->assertSame([[9, 'Waiting on council', 'INPROGRESS'], [12, 'Waiting on council', 'INPROGRESS']], $added, 'once per project, as the kind chosen');
+        $this->assertSame([21, 21, 22, 3], array_map(fn ($call) => $call[1]['status'] ?? null, $calls));
+        $this->assertSame(2, $result->statuses);
+    }
+
+    public function test_a_new_status_a_project_has_by_now_is_used_and_one_that_cant_be_added_falls_back_with_a_note(): void
+    {
+        $calls = [];
+        $this->texts['notification.import_status_not_added'] = '%1$s not added: %2$s';
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'List', 'leantimeField' => 'status'],
+        ];
+        $values = [
+            // Added since the review (a second import): used, not added twice.
+            ['Title' => 'A', 'List' => Connector::NEW_STATUS.'inprogress:Waiting', 'status' => null, 'projectId' => 9, 'editorId' => 1],
+            // Refused: the project's usual status of that kind instead.
+            ['Title' => 'B', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1],
+        ];
+
+        $result = $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'addStatusLabel' => function () {
+                throw new \Leantime\Core\Exceptions\AuthorizationException('You may not edit this project.');
+            },
+        ])->importValues($fields, $values, 'tickets');
+
+        $this->assertSame([7, 0], array_map(fn ($call) => $call[1]['status'] ?? null, $calls));
+        $this->assertSame(0, $result->statuses);
+        $this->assertSame(['Shipped not added: You may not edit this project.'], $result->notes);
+    }
+
     public function test_a_new_to_do_gets_the_creation_date_of_the_file(): void
     {
         $calls = [];

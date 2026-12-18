@@ -234,8 +234,13 @@ class ImportPreview
             // No status: a new to-do gets its project's starting status (see Tickets::addTicket()).
             $statusId = $this->newStatusId($projectId);
         }
+        // A status the import adds to the project (chosen on the check step) shows by its name.
+        $newStatus = isset($columnOf['status']) ? Connector::newStatus(trim((string) ($reviewed[$columnOf['status']['source']] ?? ''))) : null;
+        if ($newStatus !== null && ($reviewed['status'] ?? null) === null) {
+            $statusId = null;
+        }
         $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
-        $status = is_array($label) ? (string) ($label['name'] ?? '') : $cell($row['number'], 'status');
+        $status = is_array($label) ? (string) ($label['name'] ?? '') : ($newStatus['name'] ?? $cell($row['number'], 'status'));
         if (! is_array($label) && $isUpdate && ($reviewed['status'] ?? null) === null) {
             // An update without a status keeps its own, also for rows past the check table's first ones.
             $status = $this->language->__('text.import_value_keeps');

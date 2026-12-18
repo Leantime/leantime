@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
@@ -95,6 +96,17 @@ class Connector
 
     /** The name of the project the import creates for the row (see NEW_PROJECT). */
     public const NEW_PROJECT_NAME = '__newProjectName';
+
+    /**
+     * A status the import adds to the row's project, chosen on the check step: this prefix, the
+     * kind it counts as (new, inprogress or done), a colon and the name, e.g.
+     * "__newStatus:inprogress:Waiting on council". A project that has a status with the name by
+     * then (a second import) gets no second one: its rows use it.
+     */
+    public const NEW_STATUS = '__newStatus:';
+
+    /** The kinds a new status can count as, as its value names them. */
+    public const NEW_STATUS_KINDS = ['new', 'inprogress', 'done'];
 
     /**
      * The columns whose value the person skipped on the check step for this row ("Skip for
@@ -718,7 +730,7 @@ class Connector
                 // which may not exist in a project with a custom status set). It isn't a problem,
                 // but the check step offers to choose what it means.
                 $row['status'] = $statusId;
-                if ($statusId === null && $cell !== '' && ! str_starts_with($cell, 'kind:')) {
+                if ($statusId === null && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
                     $this->fixableCells[$matchingStatusField][self::UNKNOWN_STATUS][$cell][] = $this->rowNumber($index);
                 }
             }
@@ -1280,8 +1292,9 @@ class Connector
         $milestoneItems = [];
         $fields = $this->fieldsOf($finalMappings);
 
-        // Projects the person chose to create, then sprints, before the rows that go into them.
+        // Projects the person chose to create, their new statuses, then sprints, before the rows that go into them.
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $finalValues = $this->createNewStatuses($fields, $finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
         // Milestones first, then to-dos, then subtasks: each can then name the one it belongs to.
@@ -1924,6 +1937,7 @@ class Connector
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $finalValues = $this->createNewStatuses($this->fieldsOf($finalMappings), $finalValues, $result);
 
         foreach ($finalValues as $index => $row) {
             $skippedFields = $this->skippedFields($finalMappings, $row);
@@ -2530,6 +2544,9 @@ class Connector
             return null;
         }
 
+        // A status the import adds: its id once the project has it, by name.
+        $value = self::newStatus($value)['name'] ?? $value;
+
         // A project the import creates (below 0) gets Leantime's default statuses.
         $labels = $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
 
@@ -2570,6 +2587,74 @@ class Connector
         }
 
         return null;
+    }
+
+    /**
+     * A status the import adds (see NEW_STATUS): its kind and name, or null when the value isn't one.
+     *
+     * @return array{kind: string, name: string}|null
+     */
+    public static function newStatus(string $value): ?array
+    {
+        if (! str_starts_with($value, self::NEW_STATUS)) {
+            return null;
+        }
+        $parts = explode(':', substr($value, strlen(self::NEW_STATUS)), 2);
+        $name = trim($parts[1] ?? '');
+        if ($name === '' || ! in_array($parts[0], self::NEW_STATUS_KINDS, true)) {
+            return null;
+        }
+
+        return ['kind' => $parts[0], 'name' => $name];
+    }
+
+    /**
+     * Adds the statuses the person chose to add on the check step, once per project and name,
+     * after the import made its new projects, and gives their rows the new status. A status the
+     * project has by now is used instead. When one can't be added (no right to edit the project,
+     * someone else changing its statuses), its rows get the project's usual status of that kind
+     * and the Done page says so.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int, array<string, mixed>>  $values  Rows from the parse step.
+     * @param  ImportResult  $result  Counts the added statuses and notes the ones not added.
+     * @return array<int, array<string, mixed>>
+     */
+    private function createNewStatuses(array $fields, array $values, ImportResult $result): array
+    {
+        $column = $this->columnFor($fields, 'status');
+        if ($column === '') {
+            return $values;
+        }
+
+        $statusOf = [];
+        foreach ($values as &$row) {
+            $new = self::newStatus(trim((string) ($row[$column] ?? '')));
+            $projectId = (int) ($row['projectId'] ?? $row[self::STORED_PROJECT] ?? 0);
+            if ($new === null || $projectId <= 0 || (($row['status'] ?? null) !== null && $row['status'] !== '')) {
+                continue;
+            }
+
+            $key = $projectId."\0".self::statusName($new['name']);
+            if (! array_key_exists($key, $statusOf)) {
+                $statusOf[$key] = $this->statusIdFor($new['name'], $projectId);
+                if ($statusOf[$key] === null) {
+                    try {
+                        $statusOf[$key] = $this->ticketService->addStatusLabel($projectId, $new['name'], strtoupper($new['kind']));
+                        $result->statuses++;
+                    } catch (LeantimeExceptionInterface $e) {
+                        $result->notes[] = sprintf($this->language->__('notification.import_status_not_added'), $new['name'], $e->getClientMessage());
+                        $statusOf[$key] = $this->statusIdFor('kind:'.$new['kind'], $projectId);
+                    }
+                    // Read the project's statuses again for the next lookup.
+                    unset($this->statusLabelsByProject[$projectId]);
+                }
+            }
+            $row['status'] = $statusOf[$key];
+        }
+        unset($row);
+
+        return $values;
     }
 
     /**
