@@ -409,6 +409,8 @@
    a raised panel instead of near-white. */
 :root {
     --toolbar-background: #334155;
+    /* The editor colors its menus, buttons and labels with --main-text-color, which no theme set. */
+    --main-text-color: var(--primary-font-color);
 }
 
 body .btn.btn-outline {
@@ -434,6 +436,18 @@ body .btn.btn-outline {
     [class*="title-border-"] .count {
         color: oklch(from var(--status-color) max(l, 0.78) min(c, 0.17) h);
     }
+}
+
+/* Old-style message boxes (.alert) were white with grey text. Plugins such as CalDAV still use them. */
+.alert {
+    background-color: var(--secondary-background);
+    border-color: var(--main-border-color);
+    color: var(--primary-font-color);
+}
+
+/* The Notes editor toolbar used --main-background, which no theme sets, so it stayed white. */
+.noteForm .tiptap-toolbar {
+    background: var(--toolbar-background);
 }
 
 

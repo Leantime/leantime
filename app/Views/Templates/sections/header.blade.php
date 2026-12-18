@@ -9,6 +9,10 @@
 <meta name="apple-touch-fullscreen" content="yes">
 <meta name="theme-color" content="{{ $primaryColor }}">
 <meta name="color-scheme" content="{{ $themeColorMode }}">
+@if ($themeColorMode === 'dark')
+{{-- The editor, Docs and the reverse wizard keep their dark styles under [data-theme="dark"]. --}}
+<script>document.documentElement.setAttribute('data-theme', 'dark');</script>
+@endif
 <meta name="theme" content="{{ $theme }}">
 <meta name="identifier-URL" content="{!! BASE_URL !!}">
 <meta name="leantime-version" content="{{ $version }}">
