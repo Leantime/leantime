@@ -129,8 +129,10 @@ class TrelloBoard
                 if ($field === null || $field['name'] === '') {
                     continue;
                 }
-                $fields[$field['name']] = $this->customFieldValue($item, $field['options']);
-                $fieldHeadings[$field['name']] = true;
+                // By the field's id: two fields can share a name, and each keeps its own column.
+                $fieldId = (string) $item['idCustomField'];
+                $fields[$fieldId] = $this->customFieldValue($item, $field['options']);
+                $fieldHeadings[$fieldId] = $field['name'];
             }
 
             $rows[] = [
@@ -176,12 +178,14 @@ class TrelloBoard
         // Each column: a heading and where its cells come from (the row, a custom field or a label).
         $reserved = array_map('mb_strtolower', array_merge(self::HEADINGS, self::LAST_HEADINGS, ['Labels']));
         $columns = array_map(fn (string $heading) => [$heading, 'row', $heading], self::HEADINGS);
-        foreach (array_keys($fieldHeadings) as $name) {
-            $name = (string) $name;
-            // Compared the way the import finds columns (any case, without a "(2)" numbering), so
-            // "card id" or "Parent (2)" can't be taken for the board's own column.
+        foreach ($fieldHeadings as $fieldId => $name) {
+            // Compared the way the import reads and finds columns (invisible characters cleaned,
+            // any case, without a "(2)" numbering), so "card id", "Card\u{00A0}ID" or "Parent (2)"
+            // can't be taken for the board's own column. Fields sharing a name are numbered by
+            // TableBuilder like any repeated heading.
+            $name = TableBuilder::cleanHeading($name);
             $heading = in_array(mb_strtolower(Presets::baseHeading($name)), $reserved, true) ? $name.' (custom field)' : $name;
-            $columns[] = [$heading, 'field', $name];
+            $columns[] = [$heading, 'field', (string) $fieldId];
         }
         for ($i = 0; $i < $mostLabels; $i++) {
             $columns[] = ['Labels', 'label', $i];

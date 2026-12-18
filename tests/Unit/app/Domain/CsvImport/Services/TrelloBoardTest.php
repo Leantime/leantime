@@ -273,4 +273,30 @@ class TrelloBoardTest extends TestCase
         $this->expectExceptionMessage('notification.import_file_too_large|20');
         $reader->read($this->file(json_encode($this->board())));
     }
+
+    public function test_custom_fields_sharing_a_name_keep_their_own_columns(): void
+    {
+        $board = $this->board();
+        $board['customFields'][] = ['id' => 'cf-8', 'name' => 'Budget', 'type' => 'text'];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-8', 'value' => ['text' => 'from grant']];
+
+        $seeds = $this->reader()->read($this->file(json_encode($board)))->rows[0];
+
+        $this->assertSame(['250', 'from grant'], [$seeds['Budget'], $seeds['Budget (2)']]);
+    }
+
+    public function test_a_custom_field_named_like_a_board_column_with_invisible_characters_can_t_take_its_place(): void
+    {
+        $board = $this->board();
+        $board['customFields'][] = ['id' => 'cf-9', 'name' => "Card\u{00A0}ID", 'type' => 'text'];
+        $board['customFields'][] = ['id' => 'cf-10', 'name' => "\u{200B}Parent", 'type' => 'text'];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-9', 'value' => ['text' => 'X-1']];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-10', 'value' => ['text' => 'Y-1']];
+
+        $table = $this->reader()->read($this->file(json_encode($board)));
+
+        $this->assertSame(['X-1', 'Y-1'], [$table->rows[0]['Card ID (custom field)'], $table->rows[0]['Parent (custom field)']]);
+        $this->assertSame(self::id('2026-01-10 08:00:00 UTC', 3), $table->rows[0]['Card ID'], 'the key column keeps the card\'s id');
+        $this->assertSame($table->rows[0]['Card ID'], $table->rows[1]['Parent']);
+    }
 }
