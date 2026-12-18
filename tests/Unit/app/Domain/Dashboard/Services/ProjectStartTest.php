@@ -36,4 +36,11 @@ class ProjectStartTest extends TestCase
         $this->assertNull(ProjectStart::steps(1, 1, 1));
         $this->assertNull(ProjectStart::next(null));
     }
+
+    public function test_a_finished_old_project_checklist_keeps_the_list_away(): void
+    {
+        $this->assertTrue(ProjectStart::oldChecklistFinished(100));
+        $this->assertFalse(ProjectStart::oldChecklistFinished(87.5), 'partly done');
+        $this->assertFalse(ProjectStart::oldChecklistFinished(null), 'no checklist read');
+    }
 }

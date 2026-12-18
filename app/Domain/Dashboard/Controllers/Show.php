@@ -110,10 +110,18 @@ class Show extends Controller
         $this->tpl->assign('tickets', $lastTickets);
 
         // Three things to do on this page; each ticks itself, and the list goes away once all are
-        // done or the person hides it.
+        // done or the person hides it. A project whose old Project Checklist was finished skips it.
         $startSteps = null;
         if (app(UiState::class)->get(ProjectStart::STATE_HIDDEN) !== '1') {
-            $startSteps = app(ProjectStart::class)->forProject((int) $currentProjectId);
+            $oldPercent = null;
+            try {
+                $oldPercent = $this->projectService->getProjectSetupChecklist($currentProjectId)[1] ?? null;
+            } catch (\Throwable $e) {
+                $oldPercent = null;
+            }
+            if (! ProjectStart::oldChecklistFinished($oldPercent)) {
+                $startSteps = app(ProjectStart::class)->forProject((int) $currentProjectId);
+            }
         }
         $this->tpl->assign('startSteps', $startSteps);
         $this->tpl->assign('startNext', ProjectStart::next($startSteps));

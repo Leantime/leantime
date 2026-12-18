@@ -19,6 +19,17 @@ class ProjectStart
     public function __construct(private ?ConnectionInterface $db = null) {}
 
     /**
+     * Whether the project's old Project Checklist (the one this list replaces) was finished: then
+     * the project is past getting going and the list stays away.
+     *
+     * @param  int|float|null  $percentDone  getProjectSetupChecklist()'s percent
+     */
+    public static function oldChecklistFinished(int|float|null $percentDone): bool
+    {
+        return $percentDone !== null && $percentDone >= 100;
+    }
+
+    /**
      * @return list<array{key: string, label: string, done: bool, href: string}>|null null when all three are done.
      */
     public static function steps(int $goals, int $milestones, int $todos): ?array
