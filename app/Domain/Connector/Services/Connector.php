@@ -3002,7 +3002,7 @@ class Connector
             return $this->userIdByEmail($person) ?: 'notification.import_row_unknown_email';
         }
 
-        $ids = $this->peopleByName()[$this->normalisedName($person)] ?? [];
+        $ids = $this->peopleByName()[self::normalisedName($person)] ?? [];
 
         if (count($ids) === 1) {
             return $ids[0];
@@ -3024,7 +3024,7 @@ class Connector
 
         $this->peopleByName = [];
         foreach ($this->userService->getAll(true) ?: [] as $user) {
-            $name = $this->normalisedName(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
+            $name = self::normalisedName(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
             if ($name !== '') {
                 $this->peopleByName[$name][] = (int) $user['id'];
             }
@@ -3034,11 +3034,11 @@ class Connector
     }
 
     /**
-     * A name in lower case with single spaces, for comparing.
+     * A name in lower case with single spaces, for comparing people's names.
      *
      * @param  string  $name  A name.
      */
-    private function normalisedName(string $name): string
+    public static function normalisedName(string $name): string
     {
         return mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)) ?? '');
     }

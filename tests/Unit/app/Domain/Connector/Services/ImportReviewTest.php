@@ -202,4 +202,35 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['60', 'milestone'], [$parsed[0][Connector::IMPORTED_ID], $parsed[0][Connector::ROW_KIND]], 'the epic updates its milestone');
         $this->assertSame(['12', 'WEB-1'], [$parsed[1][Connector::IMPORTED_ID], $parsed[1][Connector::MILESTONE_KEY]]);
     }
+
+    public function test_the_review_says_when_the_rows_have_no_project_yet(): void
+    {
+        $general = [];
+        $connector = $this->make(Connector::class, [
+            'parseValues' => fn () => [],
+            'reviewProblems' => function () use (&$general) {
+                return ['cells' => [], 'general' => $general, 'fixable' => []];
+            },
+            'reviewedValues' => fn () => [],
+            'importedParents' => fn () => [],
+            'newSprints' => fn () => [],
+            'newProjects' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => 'text of '.$key]),
+        );
+        $rows = [['Title' => 'Order seeds', 'Owner' => 'Sam Rivera']];
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
+
+        $general = ['text of notification.import_choose_project'];
+        $this->assertTrue($review->review($rows, $fields, 'tickets', null, [], '')['projectMissing']);
+
+        $general = ['text of notification.import_required_missing'];
+        $this->assertFalse($review->review($rows, $fields, 'tickets', 3, [], '')['projectMissing'], 'other problems are fixed in the file');
+    }
 }

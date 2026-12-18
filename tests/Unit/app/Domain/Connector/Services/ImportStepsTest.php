@@ -29,8 +29,11 @@ class ImportStepsTest extends TestCase
     /**
      * @param  array<string, mixed>  $integrations  Methods of the Integrations stub.
      * @param  array<string, mixed>  $projects  Methods of the Projects stub.
+     * @param  array<string, mixed>  $connector  Methods of the Connector stub.
+     * @param  array<string, mixed>  $importReview  Methods of the ImportReview stub.
+     * @param  array<string, mixed>  $presets  Methods of the Presets stub.
      */
-    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []]): ImportSteps
+    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []], array $connector = [], array $importReview = [], array $presets = []): ImportSteps
     {
         return new ImportSteps(
             $this->make(Integrations::class, $integrations + [
@@ -41,7 +44,7 @@ class ImportStepsTest extends TestCase
                 'getCachedImportToken' => 'token',
                 'forgetCachedImportPayload' => null,
             ]),
-            $this->make(Connector::class, [
+            $this->make(Connector::class, $connector + [
                 'getEntityGuide' => [],
                 'getFieldMappings' => [],
             ]),
@@ -51,10 +54,11 @@ class ImportStepsTest extends TestCase
 
                 return [];
             }]),
-            $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
-            $this->make(ImportReview::class, ['review' => [
+            $this->make(Presets::class, $presets + ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
+            $this->make(ImportReview::class, $importReview + ['review' => [
                 'flags' => [],
                 'problems' => ['general' => [], 'cells' => [], 'fixable' => []],
+                'projectMissing' => false,
                 'table' => [],
                 'fixChoices' => $fixChoices,
                 'importedBefore' => [],
@@ -107,6 +111,52 @@ class ImportStepsTest extends TestCase
         $this->assertSame(['Alpha', 'beta'], array_column($page['importProjects'], 'name'));
         $this->assertSame('To-Dos', $page['entityName']);
         $this->assertSame(['importUpload' => 'upload-1', 'importEntity' => 'tickets', 'importTable' => 'v-Title,Owner'], $page['importContext']);
+    }
+
+    public function test_back_from_the_check_step_shows_the_matching_project_and_tool_the_person_had(): void
+    {
+        $trello = ['id' => 'trello-csv', 'name' => 'Trello'];
+        $steps = $this->steps(
+            ['getEntityFields' => ['headline' => ['name' => 'Title'], 'editorId' => ['name' => 'Assigned To']]],
+            connector: ['getFieldMappings' => [
+                ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+                ['sourceField' => 'Owner', 'leantimeField' => Connector::KEEP_IN_DESCRIPTION],
+                // A column this file doesn't have, and a field to-dos don't have.
+                ['sourceField' => 'Gone', 'leantimeField' => 'editorId'],
+                ['sourceField' => 'Title', 'leantimeField' => 'firstname'],
+            ]],
+            presets: ['recognise' => $trello],
+        );
+
+        $page = $steps->matchingStep(['importProjectId' => '3', 'presetId' => 'trello-csv'], $this->provider(), $this->integration());
+
+        $this->assertSame(['Title' => 'headline', 'Owner' => Connector::KEEP_IN_DESCRIPTION], $page['restored']);
+        $this->assertSame([3, 'trello-csv'], [$page['chosenProjectId'], $page['presetId']], 'the project chosen and the tool\'s translations go along again');
+        $this->assertNull($steps->matchingStep(['presetId' => 'jira'], $this->provider(), $this->integration())['presetId'], 'only the tool this file is from');
+        $this->assertNull($steps->matchingStep([], $this->provider(), $this->integration())['presetId'], 'not matched with the tool yet');
+        $this->assertSame('trello-csv', $steps->matchingStep([], $this->provider(), $this->integration(), true)['presetId']);
+    }
+
+    public function test_the_check_step_starts_with_leantimes_choices_only_when_coming_from_the_matching_page(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $started = [];
+        $pick = [ReviewFixes::fixKey('Owner', 'Ann, Bo') => ['column' => 'Owner', 'from' => 'Ann, Bo', 'to' => 'ann@example.com']];
+        $steps = $this->steps(importReview: ['startingChoices' => function (?array $preset, array $fields, array $values, string $entity) use (&$started, $pick) {
+            $started[] = [$preset, $entity];
+
+            return $pick;
+        }]);
+        $form = ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'presetId' => 'nope'];
+
+        $steps->checkStep($form + ['fromMatching' => '1'], $this->provider(), $this->integration());
+        $this->assertSame([[null, 'tickets']], $started, 'a preset this install doesn\'t have adds no translations');
+        $this->assertSame($pick, $this->fixRequest['fixes']);
+
+        // From the check step itself: a choice undone there isn't made again.
+        $steps->checkStep($form, $this->provider(), $this->integration());
+        $this->assertCount(1, $started);
+        $this->assertArrayNotHasKey('fixes', $this->fixRequest);
     }
 
     public function test_a_matching_page_for_headings_the_table_no_longer_has_gets_a_fingerprint_no_table_has(): void
