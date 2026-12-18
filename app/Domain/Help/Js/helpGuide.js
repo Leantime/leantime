@@ -767,7 +767,25 @@ leantime.helpGuide = (function () {
     };
     document.addEventListener('lt:tickets:ticket.created', onTodoCreated);
 
-    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-event]', function (event) {
+    // The chat line a plugin can add (an "ask" section): sending hands the words to the plugin
+    // and closes the guide, so the plugin's own chat opens in its place.
+    jQuery(document).on('submit', '#lt-help-guide [data-lt-guide-ask]', function (event) {
+        event.preventDefault();
+        var input = this.querySelector('input[name="message"]');
+        var message = input ? input.value.trim() : '';
+        document.dispatchEvent(new CustomEvent(this.getAttribute('data-lt-guide-event'), {
+            detail: { key: this.getAttribute('data-lt-guide-key'), message: message }
+        }));
+        if (input) {
+            input.value = '';
+        }
+        var close = root().querySelector('[data-lt-guide-close]');
+        if (close) {
+            close.click();
+        }
+    });
+
+    jQuery(document).on('click', '#lt-help-guide a[data-lt-guide-event]', function (event) {
         event.preventDefault();
         document.dispatchEvent(new CustomEvent(this.getAttribute('data-lt-guide-event'), {
             detail: { key: this.getAttribute('data-lt-guide-key') }
