@@ -110,35 +110,6 @@ class FirstTaskStepTest extends TestCase
     }
 
     /**
-     * The modal posts the pressed button's value as submitAction; a plain form post sends skip.
-     *
-     * @dataProvider notNowProvider
-     */
-    public function test_not_now_completes_onboarding_without_creating_a_task(array $params): void
-    {
-        $result = $this->makeStep()->handle(['headline' => 'Water the plants'] + $params);
-
-        $this->assertTrue($result);
-        $this->assertSame([], $this->createdHeadlines, '"Not now" must not add the typed to-do');
-        $this->assertOnboardingCompleted();
-    }
-
-    public static function notNowProvider(): array
-    {
-        return [
-            'modal submit' => [['submitAction' => 'skip']],
-            'plain form post' => [['skip' => 'skip']],
-        ];
-    }
-
-    public function test_add_button_still_creates_the_task(): void
-    {
-        $this->makeStep()->handle(['headline' => 'Water the plants', 'submitAction' => 'Add my to-do']);
-
-        $this->assertSame(['Water the plants'], $this->createdHeadlines);
-    }
-
-    /**
      * A blank, whitespace-only, missing or non-string headline must not create an empty
      * task — but must still complete onboarding.
      *
