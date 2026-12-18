@@ -184,6 +184,11 @@
     width: min(380px, calc(100vw - 24px));
 }
 
+/* Room in the bar for the chat tab's own button (Leo's full screen). */
+.lt-help-guide.is-wide .lt-help-guide__tabs {
+    margin-right: 32px;
+}
+
 .lt-help-guide__tabs button.is-active {
     background: var(--lt-guide-bg);
     color: var(--lt-guide-ink);
