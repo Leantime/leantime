@@ -670,8 +670,8 @@
 .lt-help-coach-target {
     opacity: 1 !important;
     visibility: visible !important;
+    /* Follows the button's own shape (pill, square, round) instead of forcing a box around it. */
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent1) 35%, transparent);
-    border-radius: 8px;
 }
 
 /* The next-step card: a thin bar for progress, one open step, the rest one quiet line each. */

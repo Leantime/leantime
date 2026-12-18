@@ -263,10 +263,29 @@ leantime.helpGuide = (function () {
         }
     };
 
+    // The ring goes on the button itself: a target that is only a wrapper around one
+    // button (like New's btn-group) would get a square ring around a round button.
+    var coachRing = null;
+    var ringFor = function (target) {
+        if (parseFloat(getComputedStyle(target).borderTopLeftRadius) > 0) {
+            return target;
+        }
+        var a = target.getBoundingClientRect();
+        var kids = Array.prototype.slice.call(target.children);
+        for (var i = 0; i < kids.length; i++) {
+            var b = kids[i].getBoundingClientRect();
+            if (Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2) {
+                return kids[i];
+            }
+        }
+        return target;
+    };
+
     var attachCoach = function (info) {
         var target = findCoachTarget(info.selector);
-        if (coachTarget && coachTarget !== target) {
-            coachTarget.classList.remove('lt-help-coach-target');
+        if (coachRing && coachTarget !== target) {
+            coachRing.classList.remove('lt-help-coach-target');
+            coachRing = null;
         }
         coachTarget = target;
         if (!coachTarget) {
@@ -276,7 +295,8 @@ leantime.helpGuide = (function () {
             removeSpotlight();
             return;
         }
-        coachTarget.classList.add('lt-help-coach-target');
+        coachRing = ringFor(coachTarget);
+        coachRing.classList.add('lt-help-coach-target');
         coach.hidden = false;
         placeCoach();
     };
@@ -290,10 +310,11 @@ leantime.helpGuide = (function () {
         coach.remove();
         coach = null;
         removeSpotlight();
-        if (coachTarget) {
-            coachTarget.classList.remove('lt-help-coach-target');
-            coachTarget = null;
+        if (coachRing) {
+            coachRing.classList.remove('lt-help-coach-target');
+            coachRing = null;
         }
+        coachTarget = null;
         // The first-login arrow ends for good; a "Show me" arrow is just gone.
         if (coachInfo && coachInfo.first) {
             rpc('finishCoach', {});
