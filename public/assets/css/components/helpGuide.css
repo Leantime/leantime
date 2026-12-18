@@ -346,50 +346,6 @@
     stroke: color-mix(in srgb, var(--lt-guide-on-brand) 35%, transparent);
 }
 
-/* A plugin's chat line at the bottom of the card ("Ask Leo…"). */
-.lt-help-guide__ask {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 12px 0 0;
-    padding: 4px 4px 4px 12px;
-    border: 1px solid var(--main-border-color, rgba(0, 0, 0, 0.12));
-    border-radius: 999px;
-    background: var(--lt-guide-faint);
-}
-
-.lt-help-guide__ask input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    color: var(--lt-guide-ink);
-    font: inherit;
-    font-size: 14px;
-    padding: 6px 0;
-    box-shadow: none;
-}
-
-.lt-help-guide__ask input:focus {
-    outline: none;
-}
-
-.lt-help-guide__ask:focus-within {
-    border-color: var(--accent1);
-}
-
-.lt-help-guide__ask button {
-    flex: none;
-    width: 30px;
-    height: 30px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--lt-guide-gradient);
-    color: var(--accent1-color, #fff);
-    font-size: 12px;
-    cursor: pointer;
-}
-
 /* Leo on the Guide button: his outline is the ring. Leo's own colours, so he reads as Leo
    in every theme; the ring follows the accent gradient. */
 .lt-help-guide__leo .lt-help-guide__leo-ear,

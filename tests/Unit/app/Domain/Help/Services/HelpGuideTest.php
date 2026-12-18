@@ -173,9 +173,6 @@ class HelpGuideTest extends TestCase
             ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab'],
             ['type' => 'row', 'key' => '', 'label' => 'No key, left out'],
             ['type' => 'tab', 'key' => 'noview', 'label' => 'No view, left out'],
-            ['type' => 'ask', 'key' => 'leo', 'label' => 'Ask Leo…', 'event' => 'lt:copilot:ask<script>'],
-            ['type' => 'ask', 'key' => 'other', 'label' => 'A second chat line, left out', 'event' => 'lt:other:ask'],
-            ['type' => 'ask', 'key' => 'noevent', 'label' => 'No event, left out'],
         ]);
 
         $sections = $this->guide()->sections('dashboard.home', self::USER);
@@ -184,8 +181,6 @@ class HelpGuideTest extends TestCase
         $this->assertSame('lt:copilot:open', $sections['rows'][0]['event']);
         $this->assertCount(1, $sections['tabs']);
         $this->assertSame('copilot::partials.guideTab', $sections['tabs'][0]['view']);
-        // One chat line at most; the event name is cleaned.
-        $this->assertSame(['key' => 'leo', 'label' => 'Ask Leo…', 'event' => 'lt:copilot:askscript'], $sections['ask']);
     }
 
     public function test_it_opens_by_itself_once_on_my_work_for_someone_new(): void

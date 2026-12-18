@@ -262,15 +262,6 @@
                     @includeIf($tab['view'])
                 </div>
             @endforeach
-
-            @if (! empty($guide['sections']['ask']))
-                @php($ask = $guide['sections']['ask'])
-                <form class="lt-help-guide__ask" data-lt-guide-ask data-lt-guide-event="{{ $ask['event'] }}" data-lt-guide-key="{{ $ask['key'] }}">
-                    <input type="text" name="message" maxlength="2000" autocomplete="off"
-                           placeholder="{{ $ask['label'] }}" aria-label="{{ $ask['label'] }}">
-                    <button type="submit" aria-label="{{ __('help.guide.ask_send') }}"><i class="fa fa-paper-plane" aria-hidden="true"></i></button>
-                </form>
-            @endif
         </section>
 
         <script type="application/json" id="lt-help-guide-data">{!! json_encode($guideData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>

@@ -61,9 +61,6 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open']
  *          (a click dispatches that CustomEvent on document, detail {key})
  *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab']
- *      ['type' => 'ask', 'key' => 'leo', 'label' => 'Ask Leo…', 'event' => 'lt:copilot:ask']
- *          (one chat line at the bottom of the guide on every page; sending it dispatches that
- *          CustomEvent on document, detail {key, message}, and closes the guide)
  *    Rows show with the quiet links on Hello. Params: route, userId.
  *
  * Plugin helper modals ("addHelperModal" on {@see Helper}) show as a row in This page.
@@ -291,7 +288,7 @@ class HelpGuide
     /**
      * Extra rows and tabs from plugins, cleaned up.
      *
-     * @return array{rows: list<array<string, string>>, tabs: list<array<string, string>>, ask: array<string, string>|null}
+     * @return array{rows: list<array<string, string>>, tabs: list<array<string, string>>}
      */
     public function sections(string $route = '', int $userId = 0): array
     {
@@ -299,21 +296,12 @@ class HelpGuide
 
         $rows = [];
         $tabs = [];
-        $ask = null;
         foreach (is_array($sections) ? $sections : [] as $section) {
             if (! is_array($section) || empty($section['key']) || empty($section['label'])) {
                 continue;
             }
             $key = preg_replace('/[^a-z0-9_-]/i', '', (string) $section['key']);
             if ($key === '') {
-                continue;
-            }
-            if (($section['type'] ?? 'row') === 'ask') {
-                $event = isset($section['event']) ? preg_replace('/[^a-z0-9:._-]/i', '', (string) $section['event']) : '';
-                if ($ask === null && $event !== '') {
-                    $ask = ['key' => $key, 'label' => self::text($section['label']), 'event' => $event];
-                }
-
                 continue;
             }
             if (($section['type'] ?? 'row') === 'tab') {
@@ -332,7 +320,7 @@ class HelpGuide
             ];
         }
 
-        return ['rows' => $rows, 'tabs' => $tabs, 'ask' => $ask];
+        return ['rows' => $rows, 'tabs' => $tabs];
     }
 
     /**
