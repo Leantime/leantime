@@ -170,7 +170,7 @@ class HelpGuideTest extends TestCase
     {
         EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
             ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open'],
-            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab', 'icon' => 'leo', 'wide' => true],
+            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab', 'icon' => 'leo', 'wide' => true, 'hint' => 'Leo is Leantime\'s AI assistant.'],
             ['type' => 'tab', 'key' => 'notes', 'label' => 'Notes', 'view' => 'notes::guideTab', 'icon' => 'fa-x" onclick="y'],
             ['type' => 'row', 'key' => '', 'label' => 'No key, left out'],
             ['type' => 'tab', 'key' => 'noview', 'label' => 'No view, left out'],
@@ -184,6 +184,8 @@ class HelpGuideTest extends TestCase
         $this->assertSame('copilot::partials.guideTab', $sections['tabs'][0]['view']);
         $this->assertSame('leo', $sections['tabs'][0]['icon']);
         $this->assertTrue($sections['tabs'][0]['wide']);
+        $this->assertSame("Leo is Leantime's AI assistant.", $sections['tabs'][0]['hint']);
+        $this->assertSame('', $sections['tabs'][1]['hint']);
         $this->assertSame('', $sections['tabs'][1]['icon'], 'odd icon classes are dropped');
         $this->assertFalse($sections['tabs'][1]['wide']);
     }

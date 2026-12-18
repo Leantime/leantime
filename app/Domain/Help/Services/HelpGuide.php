@@ -61,7 +61,7 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open']
  *          (a click dispatches that CustomEvent on document, detail {key})
  *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab',
- *       'icon' => 'leo', 'wide' => true]
+ *       'icon' => 'leo', 'wide' => true, 'hint' => 'Who Leo is, as hover text']
  *          (a tab next to Guide; 'icon' is 'leo' for Leo's head or a Font Awesome class, 'wide'
  *          widens the card while the tab shows, for a chat. The guide remembers the last tab and
  *          dispatches "lt:guide:view" on document, detail {view, open}, when the view changes.)
@@ -338,6 +338,7 @@ class HelpGuide
                         'view' => $section['view'],
                         'icon' => $icon === 'leo' || preg_match('/^fa-[a-z0-9-]+$/', $icon) === 1 ? $icon : '',
                         'wide' => ! empty($section['wide']),
+                        'hint' => isset($section['hint']) ? self::text($section['hint']) : '',
                     ];
                 }
 

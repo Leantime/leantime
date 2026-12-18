@@ -66,7 +66,8 @@
                     <div class="lt-help-guide__tabs" role="tablist">
                         <button type="button" role="tab" data-lt-guide-view="page">{{ __('help.guide.tab_guide') }}</button>
                         @foreach ($pluginTabs as $tab)
-                            <button type="button" role="tab" data-lt-guide-view="tab-{{ $tab['key'] }}" @if ($tab['wide']) data-lt-guide-wide @endif>
+                            <button type="button" role="tab" data-lt-guide-view="tab-{{ $tab['key'] }}" @if ($tab['wide']) data-lt-guide-wide @endif
+                                    @if ($tab['hint'] !== '') data-tippy-content="{{ $tab['hint'] }}" data-tippy-placement="top" aria-description="{{ $tab['hint'] }}" @endif>
                                 @if ($tab['icon'] === 'leo')
                                     @include('help::partials.helpGuideLeo', ['plain' => true])
                                 @elseif ($tab['icon'] !== '')
