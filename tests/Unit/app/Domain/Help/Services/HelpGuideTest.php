@@ -170,7 +170,8 @@ class HelpGuideTest extends TestCase
     {
         EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
             ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open'],
-            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab'],
+            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab', 'icon' => 'leo', 'wide' => true],
+            ['type' => 'tab', 'key' => 'notes', 'label' => 'Notes', 'view' => 'notes::guideTab', 'icon' => 'fa-x" onclick="y'],
             ['type' => 'row', 'key' => '', 'label' => 'No key, left out'],
             ['type' => 'tab', 'key' => 'noview', 'label' => 'No view, left out'],
         ]);
@@ -179,8 +180,12 @@ class HelpGuideTest extends TestCase
 
         $this->assertCount(1, $sections['rows']);
         $this->assertSame('lt:copilot:open', $sections['rows'][0]['event']);
-        $this->assertCount(1, $sections['tabs']);
+        $this->assertCount(2, $sections['tabs']);
         $this->assertSame('copilot::partials.guideTab', $sections['tabs'][0]['view']);
+        $this->assertSame('leo', $sections['tabs'][0]['icon']);
+        $this->assertTrue($sections['tabs'][0]['wide']);
+        $this->assertSame('', $sections['tabs'][1]['icon'], 'odd icon classes are dropped');
+        $this->assertFalse($sections['tabs'][1]['wide']);
     }
 
     public function test_it_opens_by_itself_once_on_my_work_for_someone_new(): void
@@ -252,6 +257,29 @@ class HelpGuideTest extends TestCase
         $later = $this->guide('steps', false, true, null)->forPage(self::USER, 'tickets.showKanban', false, false);
         $this->assertSame('full', $later['mode']);
         $this->assertTrue($later['dot']);
+    }
+
+    public function test_the_guide_comes_first_while_steps_are_left_then_the_last_tab(): void
+    {
+        $this->assertTrue(HelpGuide::isTabView('tab-leo'));
+        $this->assertFalse(HelpGuide::isTabView('tab-'));
+        $this->assertFalse(HelpGuide::isTabView('tab-leo<b>'));
+
+        $this->assertSame('page', HelpGuide::viewFor('tab-leo', ['tab-leo'], true), 'steps left: the guide');
+        $this->assertSame('tab-leo', HelpGuide::viewFor('tab-leo', ['tab-leo'], false), 'no steps left: last used');
+        $this->assertSame('page', HelpGuide::viewFor('tab-leo', [], false), 'the tab is gone');
+        $this->assertSame('hello', HelpGuide::viewFor('hello', ['tab-leo'], true));
+
+        // The last tab is saved and comes back where there are no steps left.
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
+            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab'],
+        ]);
+        $this->assertTrue($this->guide()->saveState(true, 'tab-leo'));
+        $this->assertSame('tab-leo', $this->state(HelpGuide::STATE_VIEW));
+        $this->assertSame('tab-leo', $this->guide()->forPage(self::USER, 'ideas.showBoards', false, false)['view'], 'a page without steps');
+        $this->assertSame('page', $this->guide()->forPage(self::USER, 'projects.showMy', false, false)['view'], 'Project Hub, steps left');
+        $this->guide()->saveState(true, 'tab-<x>');
+        $this->assertSame('tab-leo', $this->state(HelpGuide::STATE_VIEW), 'odd views are not saved');
     }
 
     public function test_mark_seen_rejects_odd_keys(): void

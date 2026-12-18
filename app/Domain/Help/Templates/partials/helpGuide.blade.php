@@ -64,9 +64,16 @@
             <div class="lt-help-guide__bar">
                 @if ($hasTabs)
                     <div class="lt-help-guide__tabs" role="tablist">
-                        <button type="button" role="tab" data-lt-guide-view="page">{{ __('help.guide.this_page') }}</button>
+                        <button type="button" role="tab" data-lt-guide-view="page">{{ __('help.guide.tab_guide') }}</button>
                         @foreach ($pluginTabs as $tab)
-                            <button type="button" role="tab" data-lt-guide-view="tab-{{ $tab['key'] }}">{{ $tab['label'] }}</button>
+                            <button type="button" role="tab" data-lt-guide-view="tab-{{ $tab['key'] }}" @if ($tab['wide']) data-lt-guide-wide @endif>
+                                @if ($tab['icon'] === 'leo')
+                                    @include('help::partials.helpGuideLeo', ['plain' => true])
+                                @elseif ($tab['icon'] !== '')
+                                    <i class="fa {{ $tab['icon'] }}" aria-hidden="true"></i>
+                                @endif
+                                {{ $tab['label'] }}
+                            </button>
                         @endforeach
                     </div>
                 @endif
@@ -258,7 +265,7 @@
             </div>
 
             @foreach ($pluginTabs as $tab)
-                <div class="lt-help-guide__view" data-lt-guide-panel="tab-{{ $tab['key'] }}">
+                <div class="lt-help-guide__view lt-help-guide__tab-panel" data-lt-guide-panel="tab-{{ $tab['key'] }}">
                     @includeIf($tab['view'])
                 </div>
             @endforeach

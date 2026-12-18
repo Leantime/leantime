@@ -5,8 +5,9 @@
 --}}
 @php($steps = $steps ?? false)
 @php($done = $done ?? 0)
-<svg class="lt-help-guide__ring lt-help-guide__leo{{ (! $steps || $done >= 3) ? ' is-complete' : '' }}"
-     width="40" height="33" viewBox="0 0 48 40" aria-hidden="true" focusable="false">
+@php($plain = $plain ?? false)
+<svg class="{{ $plain ? 'lt-help-guide__leo is-plain' : 'lt-help-guide__ring lt-help-guide__leo' }}{{ (! $steps || $done >= 3) ? ' is-complete' : '' }}"
+     width="{{ $plain ? 22 : 40 }}" height="{{ $plain ? 18 : 33 }}" viewBox="0 0 48 40" aria-hidden="true" focusable="false">
     <defs>
         <linearGradient id="lt-guide-leo-gradient" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0.2" style="stop-color: var(--accent1)" />

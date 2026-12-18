@@ -50,16 +50,40 @@ leantime.helpGuide = (function () {
             return;
         }
         var view = currentView();
+        var wide = false;
         el.querySelectorAll('.lt-help-guide__tabs [data-lt-guide-view]').forEach(function (tab) {
             var on = tab.getAttribute('data-lt-guide-view') === view;
             tab.classList.toggle('is-active', on);
             tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            if (on && tab.hasAttribute('data-lt-guide-wide')) {
+                wide = true;
+            }
         });
+        // A plugin tab's panel shows while its tab is chosen; a chat tab widens the card.
+        el.querySelectorAll('.lt-help-guide__tab-panel').forEach(function (panel) {
+            panel.classList.toggle('is-shown', panel.getAttribute('data-lt-guide-panel') === view);
+        });
+        el.classList.toggle('is-wide', wide);
+        announceView();
+    };
+
+    // Tells plugins which view shows, so a chat tab can wake up (focus, load) when it opens.
+    var lastAnnounced = '';
+    var announceView = function () {
+        var el = root();
+        var state = (el && el.classList.contains('is-open') ? 'open:' : 'closed:') + currentView();
+        if (state === lastAnnounced) {
+            return;
+        }
+        lastAnnounced = state;
+        document.dispatchEvent(new CustomEvent('lt:guide:view', {
+            detail: { view: currentView(), open: !!el && el.classList.contains('is-open') }
+        }));
     };
 
     var save = function () {
         var view = currentView();
-        rpc('saveState', { open: isOpen(), view: view.indexOf('tab-') === 0 ? 'page' : view });
+        rpc('saveState', { open: isOpen(), view: view });
     };
 
     var seenSaved = false;
@@ -127,6 +151,7 @@ leantime.helpGuide = (function () {
         el.classList.remove('is-open');
         var launch = el.querySelector('[data-lt-guide-open]');
         launch.setAttribute('aria-expanded', 'false');
+        announceView();
         save();
         if (focusLauncher !== false) {
             launch.focus({ preventScroll: true });
@@ -147,6 +172,7 @@ leantime.helpGuide = (function () {
         if (el && el.classList.contains('is-open')) {
             el.classList.remove('is-open');
             el.querySelector('[data-lt-guide-open]').setAttribute('aria-expanded', 'false');
+            announceView();
             save();
         }
         return leantime.tourFactory.startTourFromDefinition(tour.key, tour);

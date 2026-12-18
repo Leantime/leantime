@@ -163,6 +163,27 @@
     color: var(--lt-guide-soft);
 }
 
+.lt-help-guide__tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.lt-help-guide__tabs .lt-help-guide__leo {
+    flex: none;
+}
+
+/* A plugin tab's panel (Leo's chat), shown by helpGuide.js while its tab is chosen. */
+.lt-help-guide__view.is-shown {
+    display: block;
+}
+
+/* A chat tab gets room: wider, and as tall as the screen allows. */
+.lt-help-guide.is-wide .lt-help-guide__card {
+    width: min(380px, calc(100vw - 24px));
+}
+
 .lt-help-guide__tabs button.is-active {
     background: var(--lt-guide-bg);
     color: var(--lt-guide-ink);

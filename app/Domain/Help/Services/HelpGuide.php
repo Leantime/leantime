@@ -60,7 +60,11 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'href' => '…', 'target' => '_blank']
  *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open']
  *          (a click dispatches that CustomEvent on document, detail {key})
- *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab']
+ *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab',
+ *       'icon' => 'leo', 'wide' => true]
+ *          (a tab next to Guide; 'icon' is 'leo' for Leo's head or a Font Awesome class, 'wide'
+ *          widens the card while the tab shows, for a chat. The guide remembers the last tab and
+ *          dispatches "lt:guide:view" on document, detail {view, open}, when the view changes.)
  *    Rows show with the quiet links on Hello. Params: route, userId.
  *
  * Plugin helper modals ("addHelperModal" on {@see Helper}) show as a row in This page.
@@ -164,6 +168,27 @@ class HelpGuide
         }
 
         return $firstLoginPending ? 'full' : 'quiet';
+    }
+
+    /** A plugin tab's view name: "tab-" and the tab's key. */
+    public static function isTabView(string $view): bool
+    {
+        return preg_match('/^tab-[a-z0-9_-]{1,40}$/i', $view) === 1;
+    }
+
+    /**
+     * The view the guide opens on. The page guide comes first while a new account still has steps
+     * on this page; otherwise the view used last (a plugin tab only while that tab exists).
+     *
+     * @param  list<string>  $tabViews
+     */
+    public static function viewFor(string $stored, array $tabViews, bool $stepsLeftHere): string
+    {
+        if (self::isTabView($stored)) {
+            return ! $stepsLeftHere && in_array($stored, $tabViews, true) ? $stored : 'page';
+        }
+
+        return $stored;
     }
 
     public static function showDot(?string $pageKey, array $seen, bool $open): bool
@@ -306,7 +331,14 @@ class HelpGuide
             }
             if (($section['type'] ?? 'row') === 'tab') {
                 if (! empty($section['view']) && is_string($section['view'])) {
-                    $tabs[] = ['key' => $key, 'label' => self::text($section['label']), 'view' => $section['view']];
+                    $icon = isset($section['icon']) ? (string) $section['icon'] : '';
+                    $tabs[] = [
+                        'key' => $key,
+                        'label' => self::text($section['label']),
+                        'view' => $section['view'],
+                        'icon' => $icon === 'leo' || preg_match('/^fa-[a-z0-9-]+$/', $icon) === 1 ? $icon : '',
+                        'wide' => ! empty($section['wide']),
+                    ];
                 }
 
                 continue;
@@ -372,16 +404,33 @@ class HelpGuide
 
         $open = $autoOpen || (! $coach && $this->uiState->get(self::STATE_OPEN) === '1');
         // Opening by itself shows the checklist. Hello is for My Work and new accounts only.
-        $view = $autoOpen ? 'page' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
-        if (! in_array($view, self::VIEWS, true) || ($view === 'hello' && ($progress === null || ! $onMyWork))) {
-            $view = 'page';
-        }
-
         $seen = $this->seen();
         $pageHelpModal = $this->helper !== null && $this->helper->hasHelperModalForRoute($route);
         $projectId = is_numeric(session('currentProject')) ? (int) session('currentProject') : null;
 
         $pageIsNew = $page !== null && ! in_array($page['key'], $seen, true);
+        $presentedPage = $page === null ? null : $this->presentPage(
+            $page,
+            $userId,
+            $projectId,
+            $route,
+            $gettingStarted,
+            fn () => $plannerEnabled ?? $this->plannerEnabled()
+        );
+        $sections = $this->sections($route, $userId);
+
+        $view = $autoOpen ? 'page' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
+        if ($view === 'hello' && ($progress === null || ! $onMyWork)) {
+            $view = 'page';
+        }
+        $view = self::viewFor(
+            $view,
+            array_map(fn (array $tab) => 'tab-'.$tab['key'], $sections['tabs']),
+            ! $quiet && ($presentedPage['mode'] ?? '') === 'checklist'
+        );
+        if (! in_array($view, self::VIEWS, true) && ! self::isTabView($view)) {
+            $view = 'page';
+        }
 
         return [
             'route' => $route,
@@ -397,18 +446,11 @@ class HelpGuide
             'pageIsNew' => $pageIsNew,
             // How it fits shows in full the first time the guide opens on a page, then as a link.
             'fitsOpen' => $pageIsNew,
-            'page' => $page === null ? null : $this->presentPage(
-                $page,
-                $userId,
-                $projectId,
-                $route,
-                $gettingStarted,
-                fn () => $plannerEnabled ?? $this->plannerEnabled()
-            ),
+            'page' => $presentedPage,
             'tour' => $tour,
             'pageHelpModal' => $pageHelpModal,
             'gettingStarted' => $gettingStarted,
-            'sections' => $this->sections($route, $userId),
+            'sections' => $sections,
         ];
     }
 
@@ -421,7 +463,7 @@ class HelpGuide
     public function saveState(bool $open, string $view = 'page'): bool
     {
         $this->uiState->set(self::STATE_OPEN, $open ? '1' : '0');
-        if (in_array($view, self::VIEWS, true)) {
+        if (in_array($view, self::VIEWS, true) || self::isTabView($view)) {
             $this->uiState->set(self::STATE_VIEW, $view);
         }
         $this->uiState->set(self::STATE_AUTO_OPENED, '1');
