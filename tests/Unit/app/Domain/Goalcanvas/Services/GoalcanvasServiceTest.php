@@ -185,9 +185,7 @@ class GoalcanvasServiceTest extends TestCase
             'getCanvasItemsById' => fn () => [
                 ['id' => 1, 'setting' => 'linkonly', 'metricType' => 'percent', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 0.0, 'milestoneId' => '42'],
             ],
-            'getMilestonesForGoals' => fn () => [],
-            'getMilestoneProjectIds' => fn (array $ids) => $ids === [42] ? [42 => 9] : [],
-            'getMilestoneProgressForIds' => fn (array $ids) => $ids === [42] ? [42 => 75] : [],
+            'getMilestonesForGoals' => fn () => [1 => [$this->milestone(42, 'INPROGRESS', 75, null, null, 9)]],
         ]);
 
         $goals = $this->service($repo, null, $this->projectsWithAccess([9]))->getCanvasItemsById(1);

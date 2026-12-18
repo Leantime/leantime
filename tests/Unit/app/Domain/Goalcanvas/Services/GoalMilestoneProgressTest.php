@@ -90,6 +90,69 @@ class GoalMilestoneProgressTest extends TestCase
         $this->assertLinkedGoalValues(50.0, 50.0);
     }
 
+    public function test_milestone_progress_matches_priority_weighting_and_ignores_deleted_tasks(): void
+    {
+        // Equal effort, but the completed To-Do is priority 1 (weight 2) and the open
+        // To-Do priority 5 (weight 1): the milestone is 2/3 done, not 1/2.
+        $this->connection->table('zp_tickets')->where('id', 11)->update(['status' => 0, 'priority' => '1']);
+        $this->connection->table('zp_tickets')->where('id', 12)->update(['status' => 3, 'priority' => '5']);
+        $this->assertLinkedGoalValues(66.67, 67.0);
+
+        // A soft-deleted To-Do leaves the denominator too, matching Tickets::getMilestoneProgress().
+        $this->connection->table('zp_tickets')->where('id', 12)->update(['status' => -1]);
+        $this->assertLinkedGoalValues(100.0, 100.0);
+    }
+
+    public function test_legacy_column_link_is_hydrated_only_when_it_is_in_the_goals_project(): void
+    {
+        $this->insertGoal(21, ['milestoneId' => (string) self::MILESTONE_ID]);
+        $this->insertGoal(22, ['milestoneId' => '30', 'currentValue' => 5.0]);
+        $this->connection->table('zp_tickets')->insert([
+            'id' => 30, 'headline' => 'Other project milestone', 'type' => 'milestone', 'status' => 3,
+            'projectId' => 2, 'priority' => null, 'storypoints' => 0, 'milestoneid' => 0, 'tags' => '#123456',
+            'editFrom' => null, 'editTo' => null,
+        ]);
+        $this->connection->table('zp_tickets')->where('id', 11)->update(['status' => 0]);
+
+        $valid = $this->goalService->getGoalMilestones(21);
+        $this->assertCount(1, $valid['milestones']);
+        $this->assertSame(self::MILESTONE_ID, $valid['milestones'][0]['id']);
+        $this->assertEqualsWithDelta(50.0, $valid['milestones'][0]['percentDone'], 0.01);
+        $this->assertSame(1, $this->goalService->getGoalRollup(21)['total']);
+        $goal = $this->goalService->getGoalItem(21);
+        $this->assertEqualsWithDelta(50.0, (float) $goal['currentValue'], 0.01);
+
+        $crossProject = $this->goalService->getGoalMilestones(22);
+        $this->assertSame([], $crossProject['milestones']);
+        $this->assertSame(0, $this->goalService->getGoalRollup(22)['total']);
+        $goal = $this->goalService->getGoalItem(22);
+        $this->assertSame(5.0, (float) $goal['currentValue']);
+        $this->assertArrayNotHasKey('currentValueSource', $goal);
+    }
+
+    public function test_link_and_report_parents_use_derived_child_and_grandchild_values(): void
+    {
+        $this->insertGoal(20, ['setting' => 'linkAndReport']);
+        $this->insertGoal(21, ['setting' => 'linkAndReport', 'kpi' => 20]);
+        // Direct child 22 deliberately uses the transitional legacy column rather than
+        // a tracked_by edge; hierarchy reads must derive those links too.
+        $this->insertGoal(22, ['kpi' => 20, 'milestoneId' => (string) self::MILESTONE_ID]);
+        $this->connection->table('zp_canvas_items')->where('id', self::GOAL_ID)->update(['kpi' => 21]);
+
+        $this->connection->table('zp_tickets')->whereIn('id', [11, 12])->update(['status' => 0]);
+
+        // Goal 7 is the milestone-driven grandchild through goal 21; goal 22 is a
+        // milestone-driven direct child. Each contributes 100 to the parent rollup.
+        $this->assertEqualsWithDelta(200.0, (float) $this->goalService->getChildGoalsForReporting(20), 0.01);
+        $children = $this->goalService->getChildrenbyKPI(20);
+        $this->assertEqualsWithDelta(100.0, (float) $children[self::GOAL_ID]['currentValue'], 0.01);
+        $this->assertEqualsWithDelta(100.0, (float) $children[22]['currentValue'], 0.01);
+
+        $boardGoals = array_column($this->goalService->getCanvasItemsById(self::BOARD_ID), null, 'id');
+        $this->assertEqualsWithDelta(200.0, (float) $boardGoals[20]['currentValue'], 0.01, 'the board parent rollup');
+        $this->assertSame(100, $boardGoals[20]['goalProgress']);
+    }
+
     private function assertLinkedGoalValues(float $currentValue, float $progress): void
     {
         $goals = $this->goalService->getCanvasItemsById(self::BOARD_ID);
@@ -105,10 +168,42 @@ class GoalMilestoneProgressTest extends TestCase
         $this->assertSame('milestones', $goal['currentValueSource']);
     }
 
+    private function insertGoal(int $id, array $overrides = []): void
+    {
+        $this->connection->table('zp_canvas_items')->insert(array_merge([
+            'id' => $id,
+            'description' => 'Goal '.$id,
+            'assumptions' => '',
+            'data' => '',
+            'conclusion' => '',
+            'box' => 'goal',
+            'author' => 1,
+            'created' => '2026-12-01 00:00:00',
+            'modified' => '2026-12-01 00:00:00',
+            'canvasId' => self::BOARD_ID,
+            'sortindex' => 0,
+            'status' => 'status_ontrack',
+            'relates' => '',
+            'milestoneId' => '',
+            'parent' => 0,
+            'title' => 'Goal '.$id,
+            'tags' => '',
+            'kpi' => 0,
+            'setting' => 'linkonly',
+            'metricType' => 'percent',
+            'startValue' => 0.0,
+            'currentValue' => 0.0,
+            'endValue' => 100.0,
+        ], $overrides));
+    }
+
     private function createSchema(): void
     {
         $this->connection->statement('CREATE TABLE zp_user (
             id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT, profileId TEXT
+        )');
+        $this->connection->statement('CREATE TABLE zp_projects (
+            id INTEGER PRIMARY KEY, name TEXT, parent INTEGER
         )');
         $this->connection->statement('CREATE TABLE zp_canvas (
             id INTEGER PRIMARY KEY, title TEXT, author INTEGER, created TEXT, description TEXT,
@@ -128,7 +223,7 @@ class GoalMilestoneProgressTest extends TestCase
         )');
         $this->connection->statement('CREATE TABLE zp_tickets (
             id INTEGER PRIMARY KEY, headline TEXT, type TEXT, status INTEGER, projectId INTEGER,
-            storypoints REAL, milestoneid INTEGER, tags TEXT, editFrom TEXT, editTo TEXT
+            priority TEXT, storypoints REAL, milestoneid INTEGER, tags TEXT, editFrom TEXT, editTo TEXT
         )');
         $this->connection->statement('CREATE TABLE zp_entity_relationship (
             id INTEGER PRIMARY KEY, entityA INTEGER, entityAType TEXT, entityB INTEGER,
@@ -141,6 +236,9 @@ class GoalMilestoneProgressTest extends TestCase
     {
         $this->connection->table('zp_user')->insert([
             'id' => 1, 'firstname' => 'Test', 'lastname' => 'User', 'profileId' => '',
+        ]);
+        $this->connection->table('zp_projects')->insert([
+            'id' => self::PROJECT_ID, 'name' => 'Project', 'parent' => 0,
         ]);
         $this->connection->table('zp_canvas')->insert([
             'id' => self::BOARD_ID, 'title' => 'Goals', 'author' => 1, 'created' => '2026-12-01 00:00:00',

@@ -153,7 +153,7 @@ class Goalcanvas extends BaseService
 
         $linkedByParent = [];
         if ($reportingIds !== []) {
-            $rows = $this->goalRepository->getCanvasItemsByKPIs(array_values($reportingIds));
+            $rows = $this->withMilestoneDerivedKpiValues($this->goalRepository->getCanvasItemsByKPIs(array_values($reportingIds)));
             $this->projectModules->preload(array_merge(array_column($rows, 'projectId'), array_column($rows, 'childProjectId')));
             foreach ($rows as $row) {
                 $linkedByParent[(int) $row['kpi']][] = $row;
@@ -215,41 +215,6 @@ class Goalcanvas extends BaseService
             $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(array_keys($milestoneDrivenGoalIds));
         }
 
-        // A few transitional writers still link through the legacy milestoneId column without
-        // creating a tracked_by edge. Read those links too, batched and only when they do not
-        // duplicate an edge, so the transition keeps working until every writer is edge-native.
-        $legacyMilestoneIdByGoal = [];
-        foreach ($goals as $goal) {
-            $goalId = (int) ($goal['id'] ?? 0);
-            if (! isset($milestoneDrivenGoalIds[$goalId])) {
-                continue;
-            }
-
-            $legacyMilestoneId = is_scalar($goal['milestoneId'] ?? null)
-                ? filter_var($goal['milestoneId'], FILTER_VALIDATE_INT)
-                : false;
-            $edgeMilestoneIds = array_map(
-                static fn (array $milestone): int => (int) ($milestone['id'] ?? 0),
-                $milestonesByGoal[$goalId] ?? []
-            );
-            if ($legacyMilestoneId !== false && $legacyMilestoneId > 0 && ! in_array($legacyMilestoneId, $edgeMilestoneIds, true)) {
-                $legacyMilestoneIdByGoal[$goalId] = $legacyMilestoneId;
-            }
-        }
-
-        $legacyProgress = [];
-        if ($legacyMilestoneIdByGoal !== []) {
-            $legacyProjects = $this->goalRepository->getMilestoneProjectIds(array_values($legacyMilestoneIdByGoal));
-            $accessibleProjects = array_flip($this->accessibleProjectIds());
-            $validLegacyMilestoneIds = [];
-            foreach ($legacyProjects as $milestoneId => $projectId) {
-                if (isset($accessibleProjects[$projectId])) {
-                    $validLegacyMilestoneIds[] = (int) $milestoneId;
-                }
-            }
-            $legacyProgress = $this->goalRepository->getMilestoneProgressForIds($validLegacyMilestoneIds);
-        }
-
         foreach ($goals as $key => $goal) {
             $goalId = (int) ($goal['id'] ?? 0);
             if (! isset($milestoneDrivenGoalIds[$goalId])) {
@@ -261,10 +226,6 @@ class Goalcanvas extends BaseService
                 static fn (array $milestone): float => max(0, min(100, (float) ($milestone['percentDone'] ?? 0))),
                 $milestones
             );
-            $legacyMilestoneId = $legacyMilestoneIdByGoal[$goalId] ?? 0;
-            if ($legacyMilestoneId > 0 && isset($legacyProgress[$legacyMilestoneId])) {
-                $percentages[] = max(0, min(100, (float) $legacyProgress[$legacyMilestoneId]));
-            }
             if ($percentages === []) {
                 continue;
             }
@@ -279,6 +240,74 @@ class Goalcanvas extends BaseService
         }
 
         return $goals;
+    }
+
+    /**
+     * Apply milestone-derived values to both levels of the KPI hierarchy rows returned by
+     * getCanvasItemsByKPI(s). The rows repeat each first-level goal once per second-level goal,
+     * so collect each unique goal once, hydrate its milestones in one batch, then write the
+     * derived values back onto the prefixed row fields used by the rollup readers.
+     *
+     * @param  array<int, array<string, mixed>>  $rows  KPI hierarchy rows.
+     * @return array<int, array<string, mixed>> The same rows with derived current values applied.
+     */
+    private function withMilestoneDerivedKpiValues(array $rows): array
+    {
+        $goalRows = [];
+        foreach ($rows as $row) {
+            $goalId = (int) ($row['id'] ?? 0);
+            if ($goalId > 0 && ! isset($goalRows[$goalId])) {
+                $goalRows[$goalId] = [
+                    'id' => $goalId,
+                    'setting' => $row['setting'] ?? '',
+                    'metricType' => $row['metricType'] ?? '',
+                    'startValue' => $row['startValue'] ?? null,
+                    'currentValue' => $row['currentValue'] ?? null,
+                    'endValue' => $row['endValue'] ?? null,
+                    'milestoneId' => $row['milestoneId'] ?? null,
+                ];
+            }
+
+            $childId = is_scalar($row['childId'] ?? null) ? filter_var($row['childId'], FILTER_VALIDATE_INT) : false;
+            if ($childId !== false && $childId > 0 && ! isset($goalRows[$childId])) {
+                $goalRows[$childId] = [
+                    'id' => $childId,
+                    'setting' => $row['childSetting'] ?? '',
+                    'metricType' => $row['childMetricType'] ?? '',
+                    'startValue' => $row['childStartValue'] ?? null,
+                    'currentValue' => $row['childCurrentValue'] ?? null,
+                    'endValue' => $row['childEndValue'] ?? null,
+                    'milestoneId' => $row['childMilestoneId'] ?? null,
+                ];
+            }
+        }
+
+        if ($goalRows === []) {
+            return $rows;
+        }
+
+        $derivedById = [];
+        foreach ($this->withMilestoneDerivedCurrentValues(array_values($goalRows)) as $goal) {
+            if (($goal['currentValueSource'] ?? '') === 'milestones') {
+                $derivedById[(int) $goal['id']] = $goal['currentValue'];
+            }
+        }
+
+        foreach ($rows as $key => $row) {
+            $goalId = (int) ($row['id'] ?? 0);
+            if (isset($derivedById[$goalId])) {
+                $row['currentValue'] = $derivedById[$goalId];
+            }
+
+            $childId = is_scalar($row['childId'] ?? null) ? filter_var($row['childId'], FILTER_VALIDATE_INT) : false;
+            if ($childId !== false && isset($derivedById[$childId])) {
+                $row['childCurrentValue'] = $derivedById[$childId];
+            }
+
+            $rows[$key] = $row;
+        }
+
+        return $rows;
     }
 
     /**
@@ -351,7 +380,7 @@ class Goalcanvas extends BaseService
         // goal A | goalChildA
         // goal A | goalChildB
         // goal B
-        $goals = $this->goalRepository->getCanvasItemsByKPI($parentId);
+        $goals = $this->withMilestoneDerivedKpiValues($this->goalRepository->getCanvasItemsByKPI($parentId));
 
         // Linked goals can live in other projects: those with the Goals module off don't count
         // towards the roll-up, same as they are left out of getChildrenbyKPI().
@@ -380,7 +409,7 @@ class Goalcanvas extends BaseService
         // goal A | goalChildB
         // goal B
         // Checks if first level is also link+report or just link
-        $children = $this->goalRepository->getCanvasItemsByKPI($parentId);
+        $children = $this->withMilestoneDerivedKpiValues($this->goalRepository->getCanvasItemsByKPI($parentId));
 
         // Linked goals can live in other projects: leave out those with the Goals module off. A
         // switched-off first-level goal takes its own children with it.
