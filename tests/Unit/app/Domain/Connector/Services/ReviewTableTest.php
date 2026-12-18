@@ -127,7 +127,8 @@ class ReviewTableTest extends TestCase
     {
         $fields = [['sourceField' => 'State', 'leantimeField' => 'status']];
         $raw = [['State' => 'Waiting on council', '__sheetRow' => 2]];
-        $reviewed = [['State' => \Leantime\Domain\Connector\Services\Connector::NEW_STATUS.'inprogress:Waiting on council', 'status' => null, 'projectId' => 9]];
+        $chosen = \Leantime\Domain\Connector\Services\Connector::NEW_STATUS.'inprogress:Waiting on council';
+        $reviewed = [['State' => $chosen, 'status' => null, 'projectId' => 9, \Leantime\Domain\Connector\Services\Connector::NEW_STATUS_CHOSEN => $chosen]];
 
         $cell = $this->table()->build('tickets', $fields, $raw, $reviewed, ['cells' => [], 'general' => []], ['status' => ['name' => 'Status']])['rows'][0]['cells'][0];
 

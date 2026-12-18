@@ -255,7 +255,7 @@ class ReviewTable
                     return ['value' => $this->language->__($label), 'note' => $this->inFileNote($inFile, $this->language->__($label))] + $cell;
                 }
                 // A status the import adds to the project (chosen on the check step).
-                $newStatus = Connector::newStatus($read);
+                $newStatus = Connector::newStatus((string) ($reviewed[Connector::NEW_STATUS_CHOSEN] ?? ''));
                 if ($newStatus !== null) {
                     return ['value' => $newStatus['name'], 'note' => $this->language->__('text.import_note_status_new')] + $cell;
                 }

@@ -235,7 +235,7 @@ class ImportPreview
             $statusId = $this->newStatusId($projectId);
         }
         // A status the import adds to the project (chosen on the check step) shows by its name.
-        $newStatus = isset($columnOf['status']) ? Connector::newStatus(trim((string) ($reviewed[$columnOf['status']['source']] ?? ''))) : null;
+        $newStatus = Connector::newStatus((string) ($reviewed[Connector::NEW_STATUS_CHOSEN] ?? ''));
         if ($newStatus !== null && ($reviewed['status'] ?? null) === null) {
             $statusId = null;
         }

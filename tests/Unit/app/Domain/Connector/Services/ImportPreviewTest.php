@@ -199,9 +199,10 @@ class ImportPreviewTest extends TestCase
         $review = $this->review();
         $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
         $waiting = Connector::NEW_STATUS.'inprogress:Waiting on council';
-        $review['reviewedValues'][1] += ['Status' => $waiting, Connector::IMPORTED_ID => '12'];
+        $review['reviewedValues'][1] += ['Status' => $waiting, Connector::IMPORTED_ID => '12', Connector::NEW_STATUS_CHOSEN => $waiting];
         $review['reviewedValues'][1]['status'] = null;
         $review['reviewedValues'][3]['Status'] = $waiting;
+        $review['reviewedValues'][3][Connector::NEW_STATUS_CHOSEN] = $waiting;
         $review['reviewedValues'][3]['status'] = null;
 
         $preview = $this->preview()->build($review);

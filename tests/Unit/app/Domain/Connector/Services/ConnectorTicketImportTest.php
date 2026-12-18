@@ -231,9 +231,9 @@ class ConnectorTicketImportTest extends TestCase
         ];
         $waiting = Connector::NEW_STATUS.'inprogress:Waiting on council';
         $values = [
-            ['Title' => 'Permit', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1],
-            ['Title' => 'Tank', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1],
-            ['Title' => 'Other project', 'List' => $waiting, 'status' => null, 'projectId' => 12, 'editorId' => 1],
+            ['Title' => 'Permit', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $waiting],
+            ['Title' => 'Tank', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $waiting],
+            ['Title' => 'Other project', 'List' => $waiting, 'status' => null, 'projectId' => 12, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $waiting],
             ['Title' => 'Plain', 'List' => 'kind:new', 'status' => 3, 'projectId' => 9, 'editorId' => 1],
         ];
 
@@ -265,9 +265,9 @@ class ConnectorTicketImportTest extends TestCase
         ];
         $values = [
             // Added since the review (a second import): used, not added twice.
-            ['Title' => 'A', 'List' => Connector::NEW_STATUS.'inprogress:Waiting', 'status' => null, 'projectId' => 9, 'editorId' => 1],
+            ['Title' => 'A', 'List' => Connector::NEW_STATUS.'inprogress:Waiting', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'inprogress:Waiting'],
             // Refused: the project's usual status of that kind instead.
-            ['Title' => 'B', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1],
+            ['Title' => 'B', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'done:Shipped'],
         ];
 
         $result = $this->connector($calls, [
@@ -291,7 +291,7 @@ class ConnectorTicketImportTest extends TestCase
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
             ['sourceField' => 'List', 'leantimeField' => 'status'],
         ];
-        $row = ['ID' => '5', 'Title' => 'Existing', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1];
+        $row = ['ID' => '5', 'Title' => 'Existing', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'done:Shipped'];
         $overrides = [
             'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
             'addStatusLabel' => function (int $projectId, string $name) use (&$added) {
@@ -1734,6 +1734,41 @@ class ConnectorTicketImportTest extends TestCase
         // The review keeps the rows as it read them: the priority name became its number.
         $this->assertSame('2', $connector->reviewedValues()[1]['Priority']);
         $this->assertSame('1.5', $connector->reviewedValues()[1]['Hours']);
+    }
+
+    public function test_a_new_status_survives_the_review_when_the_file_column_is_called_status(): void
+    {
+        $calls = [];
+        $added = [];
+        $connector = $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added) {
+                $added[] = [$projectId, $name, $type];
+
+                return 40;
+            },
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        // The review writes the resolved status id into "status": a file column of that name too.
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'status', 'leantimeField' => 'status'],
+        ];
+
+        $flags = $connector->parseValues($fields, [
+            ['Summary' => 'Poster', 'Project' => 'Website', 'status' => Connector::NEW_STATUS.'inprogress:At the printer'],
+        ], 'tickets');
+        $this->assertSame([], $flags);
+        $reviewed = $connector->reviewedValues();
+        $this->assertSame(Connector::NEW_STATUS.'inprogress:At the printer', $reviewed[0][Connector::NEW_STATUS_CHOSEN]);
+
+        $connector->importValues($fields, $reviewed, 'tickets');
+        $this->assertSame([[9, 'At the printer', 'INPROGRESS']], $added);
+        $this->assertSame(40, $calls[0][1]['status'] ?? null);
     }
 
     public function test_jira_dates_are_read_and_statuses_resolve_by_kind_or_name(): void

@@ -105,6 +105,12 @@ class Connector
      */
     public const NEW_STATUS = '__newStatus:';
 
+    /**
+     * The new status a row gets (its NEW_STATUS value), kept apart from the status id the
+     * review resolves: a file column named "status" holds that id after the review.
+     */
+    public const NEW_STATUS_CHOSEN = '__newStatusChosen';
+
     /** The kinds a new status can count as, as its value names them. */
     public const NEW_STATUS_KINDS = ['new', 'inprogress', 'done'];
 
@@ -153,7 +159,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -725,6 +731,10 @@ class Connector
                 $cell = trim((string) ($row[$matchingStatusField] ?? ''));
                 $statusProject = $row['projectId'] ?? $row[self::STORED_PROJECT] ?? null;
                 $statusId = $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
+                unset($row[self::NEW_STATUS_CHOSEN]);
+                if (self::newStatus($cell) !== null) {
+                    $row[self::NEW_STATUS_CHOSEN] = $cell;
+                }
                 // An unresolved status stays null: a new ticket then gets its project's NEW status
                 // and an existing ticket keeps its stored status (instead of being forced to 3,
                 // which may not exist in a project with a custom status set). It isn't a problem,
@@ -1294,7 +1304,7 @@ class Connector
 
         // Projects the person chose to create, their new statuses, then sprints, before the rows that go into them.
         $finalValues = $this->createNewProjects($finalValues, $result);
-        $finalValues = $this->createNewStatuses($fields, $finalValues, $result);
+        $finalValues = $this->createNewStatuses($finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
         // Milestones first, then to-dos, then subtasks: each can then name the one it belongs to.
@@ -2614,21 +2624,15 @@ class Connector
      * someone else changing its statuses), its rows get the project's usual status of that kind
      * and the Done page says so.
      *
-     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
-     * @param  array<int, array<string, mixed>>  $values  Rows from the parse step.
+     * @param  array<int, array<string, mixed>>  $values  Rows from the parse step (NEW_STATUS_CHOSEN).
      * @param  ImportResult  $result  Counts the added statuses and notes the ones not added.
      * @return array<int, array<string, mixed>>
      */
-    private function createNewStatuses(array $fields, array $values, ImportResult $result): array
+    private function createNewStatuses(array $values, ImportResult $result): array
     {
-        $column = $this->columnFor($fields, 'status');
-        if ($column === '') {
-            return $values;
-        }
-
         $statusOf = [];
         foreach ($values as &$row) {
-            $new = self::newStatus(trim((string) ($row[$column] ?? '')));
+            $new = self::newStatus((string) ($row[self::NEW_STATUS_CHOSEN] ?? ''));
             $projectId = (int) ($row['projectId'] ?? $row[self::STORED_PROJECT] ?? 0);
             if ($new === null || $projectId <= 0 || (($row['status'] ?? null) !== null && $row['status'] !== '')) {
                 continue;
