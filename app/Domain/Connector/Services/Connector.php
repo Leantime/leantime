@@ -2668,8 +2668,13 @@ class Connector
                         $statusOf[$key] = $this->ticketService->addStatusLabel($projectId, $new['name'], strtoupper($new['kind']));
                         $result->statuses++;
                     } catch (LeantimeExceptionInterface $e) {
-                        $result->notes[] = sprintf($this->language->__('notification.import_status_not_added'), $new['name'], $e->getClientMessage());
-                        $statusOf[$key] = $this->statusIdFor('kind:'.$new['kind'], $projectId);
+                        // Someone may have added it since the review (another import): use theirs.
+                        unset($this->statusLabelsByProject[$projectId]);
+                        $statusOf[$key] = $this->statusIdByName($new['name'], $projectId);
+                        if ($statusOf[$key] === null) {
+                            $result->notes[] = sprintf($this->language->__('notification.import_status_not_added'), $new['name'], $e->getClientMessage());
+                            $statusOf[$key] = $this->statusIdFor('kind:'.$new['kind'], $projectId);
+                        }
                     }
                     // Read the project's statuses again for the next lookup.
                     unset($this->statusLabelsByProject[$projectId]);
