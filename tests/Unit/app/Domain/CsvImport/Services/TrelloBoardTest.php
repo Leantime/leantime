@@ -125,10 +125,10 @@ class TrelloBoardTest extends TestCase
         $this->assertSame('trello', $table->format);
         $this->assertSame(1, $table->headerRow);
         $this->assertSame(
-            ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist',
-                'Budget', 'Size', 'Approved', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'],
+            ['Name', 'Status', 'Assigned to', 'Due date', 'Start date', 'Description', 'Type', 'Created',
+                'Budget', 'Size', 'Approved', 'Labels', 'Labels (2)', 'Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'],
             $table->headers,
-            'custom fields by name, then one Labels column per label of the card with the most'
+            'what people read first; custom fields by name; one Labels column per label of the card with the most; the ids last'
         );
 
         $this->assertSame(['Order seeds', 'Beans', 'Tomatoes', 'Book the hall'], array_column($table->rows, 'Name'), 'the To Do list is left of Done; checklist items in their order');

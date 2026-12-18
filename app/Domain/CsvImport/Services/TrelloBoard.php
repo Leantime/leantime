@@ -24,11 +24,14 @@ class TrelloBoard
 
     public const TYPE_CHECKLIST_ITEM = 'Checklist item';
 
-    /** Headings every board gets, in this order; custom fields, labels and members follow. */
-    private const HEADINGS = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist'];
+    /**
+     * Headings every board gets, in this order: what people read first, then the card's custom
+     * fields and one Labels column per label, then the ids that link rows (LAST_HEADINGS).
+     */
+    private const HEADINGS = ['Name', 'Status', 'Assigned to', 'Due date', 'Start date', 'Description', 'Type', 'Created'];
 
     /** Headings after the custom fields and labels. */
-    private const LAST_HEADINGS = ['Other members', 'Comments', 'Link'];
+    private const LAST_HEADINGS = ['Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'];
 
     private int $archived = 0;
 
