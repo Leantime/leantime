@@ -1,0 +1,245 @@
+<?php
+
+namespace Leantime\Domain\CsvImport\Services;
+
+/**
+ * Turns a Trello board export (Board menu → Print, export and share → Export as JSON) into
+ * rows, so the import's Match and Check steps read it like a spreadsheet.
+ *
+ * Each open card is a row, followed by a row per item of its checklists:
+ * - Name, Description, Due date, Start date and the card's custom fields come from the card;
+ * - Status is the card's list, or Complete / Incomplete for a checklist item;
+ * - Assigned to is the card's first member (Other members holds the rest);
+ * - Labels repeat once per label, so every one of them can become a tag;
+ * - Created is when Trello made the card (it is in the card's id);
+ * - Type (Card or Checklist item) and Parent (the card's id) let the trello preset make the
+ *   checklist items subtasks of their card.
+ *
+ * Archived cards and the cards of archived lists are left out, as in Trello's own CSV export;
+ * archived() says how many.
+ */
+class TrelloBoard
+{
+    public const TYPE_CARD = 'Card';
+
+    public const TYPE_CHECKLIST_ITEM = 'Checklist item';
+
+    /** Headings every board gets, in this order; custom fields, labels and members follow. */
+    private const HEADINGS = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist'];
+
+    /** Headings after the custom fields and labels. */
+    private const LAST_HEADINGS = ['Other members', 'Comments', 'Link'];
+
+    private int $archived = 0;
+
+    /**
+     * Whether decoded JSON is a Trello board export: a board with its lists and cards.
+     *
+     * @param  mixed  $data  The decoded JSON.
+     */
+    public static function isBoard(mixed $data): bool
+    {
+        return is_array($data)
+            && is_array($data['lists'] ?? null)
+            && is_array($data['cards'] ?? null)
+            && isset($data['name']);
+    }
+
+    /**
+     * The board as rows under one heading row, as TableBuilder::build() takes them.
+     *
+     * @param  array<string, mixed>  $board  A decoded board export (see isBoard()).
+     * @return array<int, array<int, string>> Row number (1 = headings) => cells.
+     */
+    public function grid(array $board): array
+    {
+        $this->archived = 0;
+
+        $lists = [];
+        foreach ($this->records($board, 'lists') as $list) {
+            $lists[(string) ($list['id'] ?? '')] = $list;
+        }
+        $labels = [];
+        foreach ($this->records($board, 'labels') as $label) {
+            $name = trim((string) ($label['name'] ?? ''));
+            // A label without a name is only a colour on the card; the colour is what people see.
+            $labels[(string) ($label['id'] ?? '')] = $name !== '' ? $name : trim((string) ($label['color'] ?? ''));
+        }
+        $members = [];
+        foreach ($this->records($board, 'members') as $member) {
+            $members[(string) ($member['id'] ?? '')] = trim((string) ($member['fullName'] ?? $member['username'] ?? ''));
+        }
+        $checklists = [];
+        foreach ($this->records($board, 'checklists') as $checklist) {
+            $checklists[(string) ($checklist['idCard'] ?? '')][] = $checklist;
+        }
+        $comments = [];
+        foreach ($this->records($board, 'actions') as $action) {
+            if (($action['type'] ?? '') === 'commentCard' && isset($action['data']['card']['id'])) {
+                $comments[(string) $action['data']['card']['id']][] = trim((string) ($action['data']['text'] ?? ''));
+            }
+        }
+        $customFields = [];
+        foreach ($this->records($board, 'customFields') as $field) {
+            $options = [];
+            foreach ((array) ($field['options'] ?? []) as $option) {
+                $options[(string) ($option['id'] ?? '')] = (string) ($option['value']['text'] ?? '');
+            }
+            $customFields[(string) ($field['id'] ?? '')] = ['name' => trim((string) ($field['name'] ?? '')), 'options' => $options];
+        }
+
+        $cards = [];
+        foreach ($this->records($board, 'cards') as $card) {
+            $list = $lists[(string) ($card['idList'] ?? '')] ?? null;
+            if (! empty($card['closed']) || ! empty($list['closed'])) {
+                $this->archived++;
+
+                continue;
+            }
+            $cards[] = $card + ['__list' => $list];
+        }
+        // Left to right, top to bottom, as the board shows them.
+        usort($cards, fn (array $a, array $b) => [(float) ($a['__list']['pos'] ?? 0), (float) ($a['pos'] ?? 0)]
+            <=> [(float) ($b['__list']['pos'] ?? 0), (float) ($b['pos'] ?? 0)]);
+
+        $rows = [];
+        $mostLabels = 0;
+        $fieldHeadings = [];
+        foreach ($cards as $card) {
+            $cardId = (string) ($card['id'] ?? '');
+            $cardMembers = array_values(array_filter(array_map(fn ($id) => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? []))));
+            $cardLabels = array_values(array_filter(array_map(fn ($id) => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? []))));
+            $mostLabels = max($mostLabels, count($cardLabels));
+
+            $fields = [];
+            foreach ((array) ($card['customFieldItems'] ?? []) as $item) {
+                $field = $customFields[(string) ($item['idCustomField'] ?? '')] ?? null;
+                if ($field === null || $field['name'] === '') {
+                    continue;
+                }
+                $fields[$field['name']] = $this->customFieldValue($item, $field['options']);
+                $fieldHeadings[$field['name']] = true;
+            }
+
+            $rows[] = [
+                'Card ID' => $cardId,
+                'Type' => self::TYPE_CARD,
+                'Name' => (string) ($card['name'] ?? ''),
+                'Description' => (string) ($card['desc'] ?? ''),
+                'Status' => trim((string) ($card['__list']['name'] ?? '')),
+                'Assigned to' => $cardMembers[0] ?? '',
+                'Due date' => (string) ($card['due'] ?? ''),
+                'Start date' => (string) ($card['start'] ?? ''),
+                'Created' => $this->createdAt($cardId),
+                'Parent' => '',
+                'Checklist' => '',
+                'Other members' => implode(', ', array_slice($cardMembers, 1)),
+                'Comments' => implode("\n\n", array_reverse(array_filter($comments[$cardId] ?? []))),
+                'Link' => (string) ($card['shortUrl'] ?? $card['url'] ?? ''),
+                '__labels' => $cardLabels,
+                '__fields' => $fields,
+            ];
+
+            $cardChecklists = $checklists[$cardId] ?? [];
+            usort($cardChecklists, fn (array $a, array $b) => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
+            foreach ($cardChecklists as $checklist) {
+                $items = array_filter((array) ($checklist['checkItems'] ?? []), 'is_array');
+                usort($items, fn (array $a, array $b) => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
+                foreach ($items as $item) {
+                    $rows[] = [
+                        'Card ID' => (string) ($item['id'] ?? ''),
+                        'Type' => self::TYPE_CHECKLIST_ITEM,
+                        'Name' => (string) ($item['name'] ?? ''),
+                        'Status' => ($item['state'] ?? '') === 'complete' ? 'Complete' : 'Incomplete',
+                        'Assigned to' => $members[(string) ($item['idMember'] ?? '')] ?? '',
+                        'Due date' => (string) ($item['due'] ?? ''),
+                        'Created' => $this->createdAt((string) ($item['id'] ?? '')),
+                        'Parent' => $cardId,
+                        'Checklist' => trim((string) ($checklist['name'] ?? '')),
+                    ];
+                }
+            }
+        }
+
+        $headings = self::HEADINGS;
+        foreach (array_keys($fieldHeadings) as $name) {
+            // A custom field named like a column the board always has keeps the board's column.
+            if (! in_array($name, $headings, true) && ! in_array($name, self::LAST_HEADINGS, true) && $name !== 'Labels') {
+                $headings[] = $name;
+            }
+        }
+        for ($i = 0; $i < $mostLabels; $i++) {
+            $headings[] = 'Labels';
+        }
+        $headings = array_merge($headings, self::LAST_HEADINGS);
+
+        $grid = [1 => $headings];
+        foreach ($rows as $index => $row) {
+            $labelIndex = 0;
+            $cells = [];
+            foreach ($headings as $heading) {
+                if ($heading === 'Labels') {
+                    $cells[] = $row['__labels'][$labelIndex++] ?? '';
+
+                    continue;
+                }
+                $cells[] = (string) ($row[$heading] ?? $row['__fields'][$heading] ?? '');
+            }
+            $grid[$index + 2] = $cells;
+        }
+
+        return $grid;
+    }
+
+    /**
+     * How many archived cards the last grid() left out (archived lists' cards included).
+     */
+    public function archived(): int
+    {
+        return $this->archived;
+    }
+
+    /**
+     * The records of one part of the board, skipping anything that isn't a record.
+     *
+     * @param  array<string, mixed>  $board
+     * @return array<int, array<string, mixed>>
+     */
+    private function records(array $board, string $part): array
+    {
+        return array_values(array_filter((array) ($board[$part] ?? []), 'is_array'));
+    }
+
+    /**
+     * A custom field's value on a card as text: a dropdown's chosen option, a checkbox as Yes
+     * or No, a date as Trello wrote it.
+     *
+     * @param  array<string, mixed>  $item  The card's customFieldItems entry.
+     * @param  array<string, string>  $options  The field's dropdown options by id.
+     */
+    private function customFieldValue(array $item, array $options): string
+    {
+        if (isset($item['idValue'])) {
+            return $options[(string) $item['idValue']] ?? '';
+        }
+        $value = (array) ($item['value'] ?? []);
+        if (array_key_exists('checked', $value)) {
+            return $value['checked'] === 'true' || $value['checked'] === true ? 'Yes' : 'No';
+        }
+
+        return (string) ($value['text'] ?? $value['number'] ?? $value['date'] ?? '');
+    }
+
+    /**
+     * When Trello made a card or checklist item: the first 8 hex digits of its id are the
+     * Unix time it was made.
+     */
+    private function createdAt(string $id): string
+    {
+        if (! preg_match('/^[0-9a-f]{24}$/i', $id)) {
+            return '';
+        }
+
+        return gmdate('Y-m-d\TH:i:s\Z', (int) hexdec(substr($id, 0, 8)));
+    }
+}

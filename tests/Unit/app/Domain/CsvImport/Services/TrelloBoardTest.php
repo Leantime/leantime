@@ -1,0 +1,193 @@
+<?php
+
+namespace Unit\app\Domain\CsvImport\Services;
+
+use Leantime\Core\Language;
+use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
+use Leantime\Domain\CsvImport\Services\FileReader;
+use Leantime\Domain\CsvImport\Services\TableBuilder;
+use Leantime\Domain\CsvImport\Services\TrelloBoard;
+use Unit\TestCase;
+
+/**
+ * A Trello board export (JSON) read as rows: cards, their checklist items, and what is left out.
+ */
+class TrelloBoardTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    /** @var array<int, string> Files written by the test. */
+    private array $files = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->files as $file) {
+            @unlink($file);
+        }
+
+        parent::tearDown();
+    }
+
+    /**
+     * A Trello id made at a given time: the first 8 hex digits are the Unix time.
+     */
+    private static function id(string $time, int $n): string
+    {
+        return sprintf('%08x%016x', strtotime($time), $n);
+    }
+
+    /**
+     * A small board as Trello exports it, with made-up people and cards.
+     *
+     * @return array<string, mixed>
+     */
+    private function board(): array
+    {
+        return [
+            'id' => self::id('2026-01-05 09:00:00 UTC', 1),
+            'name' => 'Garden club',
+            'lists' => [
+                ['id' => 'l-done', 'name' => 'Done', 'pos' => 3000, 'closed' => false],
+                ['id' => 'l-todo', 'name' => 'To Do', 'pos' => 1000, 'closed' => false],
+                ['id' => 'l-old', 'name' => 'Old ideas', 'pos' => 4000, 'closed' => true],
+            ],
+            'labels' => [
+                ['id' => 'lb-1', 'name' => 'Volunteers', 'color' => 'green'],
+                ['id' => 'lb-2', 'name' => '', 'color' => 'red'],
+            ],
+            'members' => [
+                ['id' => 'm-1', 'fullName' => 'Sam Rivera', 'username' => 'samrivera'],
+                ['id' => 'm-2', 'fullName' => 'Priya Nair', 'username' => 'priyanair'],
+            ],
+            'customFields' => [
+                ['id' => 'cf-1', 'name' => 'Budget', 'type' => 'number'],
+                ['id' => 'cf-2', 'name' => 'Size', 'type' => 'list', 'options' => [['id' => 'o-1', 'value' => ['text' => 'Large']]]],
+                ['id' => 'cf-3', 'name' => 'Approved', 'type' => 'checkbox'],
+            ],
+            'cards' => [
+                [
+                    'id' => self::id('2026-01-12 10:30:00 UTC', 2), 'idList' => 'l-done', 'pos' => 1, 'closed' => false,
+                    'name' => 'Book the hall', 'desc' => 'Saturday morning', 'due' => '2026-02-01T17:00:00.000Z', 'start' => null,
+                    'idMembers' => ['m-2'], 'idLabels' => [], 'shortUrl' => 'https://trello.com/c/hall',
+                ],
+                [
+                    'id' => self::id('2026-01-10 08:00:00 UTC', 3), 'idList' => 'l-todo', 'pos' => 2, 'closed' => false,
+                    'name' => 'Order seeds', 'desc' => '', 'due' => null, 'start' => '2026-01-20T00:00:00.000Z',
+                    'idMembers' => ['m-1', 'm-2'], 'idLabels' => ['lb-1', 'lb-2'], 'shortUrl' => 'https://trello.com/c/seeds',
+                    'customFieldItems' => [
+                        ['idCustomField' => 'cf-1', 'value' => ['number' => '250']],
+                        ['idCustomField' => 'cf-2', 'idValue' => 'o-1'],
+                        ['idCustomField' => 'cf-3', 'value' => ['checked' => 'true']],
+                    ],
+                ],
+                ['id' => self::id('2026-01-11 08:00:00 UTC', 4), 'idList' => 'l-todo', 'pos' => 3, 'closed' => true, 'name' => 'Archived card', 'idMembers' => [], 'idLabels' => []],
+                ['id' => self::id('2026-01-11 09:00:00 UTC', 5), 'idList' => 'l-old', 'pos' => 1, 'closed' => false, 'name' => 'On an archived list', 'idMembers' => [], 'idLabels' => []],
+            ],
+            'checklists' => [
+                [
+                    'id' => 'ch-1', 'idCard' => self::id('2026-01-10 08:00:00 UTC', 3), 'name' => 'Shopping', 'pos' => 1,
+                    'checkItems' => [
+                        ['id' => self::id('2026-01-10 08:05:00 UTC', 7), 'name' => 'Tomatoes', 'state' => 'incomplete', 'pos' => 2, 'idMember' => 'm-1', 'due' => null],
+                        ['id' => self::id('2026-01-10 08:04:00 UTC', 6), 'name' => 'Beans', 'state' => 'complete', 'pos' => 1],
+                    ],
+                ],
+            ],
+            'actions' => [
+                ['type' => 'commentCard', 'data' => ['text' => 'Second comment', 'card' => ['id' => self::id('2026-01-10 08:00:00 UTC', 3)]]],
+                ['type' => 'commentCard', 'data' => ['text' => 'First comment', 'card' => ['id' => self::id('2026-01-10 08:00:00 UTC', 3)]]],
+                ['type' => 'updateCard', 'data' => ['card' => ['id' => self::id('2026-01-10 08:00:00 UTC', 3)]]],
+            ],
+        ];
+    }
+
+    private function reader(): FileReader
+    {
+        $language = $this->make(Language::class, [
+            '__' => fn (string $index, string $default = '') => $index.'|%s',
+        ]);
+
+        return new FileReader(new TableBuilder($language), $language);
+    }
+
+    private function file(string $bytes): string
+    {
+        $path = sys_get_temp_dir().'/lt-import-'.uniqid().'.json';
+        file_put_contents($path, $bytes);
+        $this->files[] = $path;
+
+        return $path;
+    }
+
+    public function test_cards_come_in_board_order_each_followed_by_its_checklist_items(): void
+    {
+        $table = $this->reader()->read($this->file("\xEF\xBB\xBF".json_encode($this->board())));
+
+        $this->assertSame('trello', $table->format);
+        $this->assertSame(1, $table->headerRow);
+        $this->assertSame(
+            ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist',
+                'Budget', 'Size', 'Approved', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'],
+            $table->headers,
+            'custom fields by name, then one Labels column per label of the card with the most'
+        );
+
+        $this->assertSame(['Order seeds', 'Beans', 'Tomatoes', 'Book the hall'], array_column($table->rows, 'Name'), 'the To Do list is left of Done; checklist items in their order');
+        $this->assertSame(2, $table->archived, 'an archived card and the card of an archived list are left out');
+    }
+
+    public function test_a_card_row_holds_its_list_members_labels_dates_and_custom_fields(): void
+    {
+        $seeds = $this->reader()->read($this->file(json_encode($this->board())))->rows[0];
+
+        $this->assertSame(self::id('2026-01-10 08:00:00 UTC', 3), $seeds['Card ID']);
+        $this->assertSame(TrelloBoard::TYPE_CARD, $seeds['Type']);
+        $this->assertSame('To Do', $seeds['Status'], 'the card\'s list');
+        $this->assertSame('Sam Rivera', $seeds['Assigned to'], 'the first member');
+        $this->assertSame('Priya Nair', $seeds['Other members']);
+        $this->assertSame(['Volunteers', 'red'], [$seeds['Labels'], $seeds['Labels (2)']], 'a label without a name is its colour');
+        $this->assertSame('2026-01-20T00:00:00.000Z', $seeds['Start date']);
+        $this->assertSame('2026-01-10T08:00:00Z', $seeds['Created'], 'from the card\'s id');
+        $this->assertSame(['250', 'Large', 'Yes'], [$seeds['Budget'], $seeds['Size'], $seeds['Approved']]);
+        $this->assertSame("First comment\n\nSecond comment", $seeds['Comments'], 'oldest first; Trello exports newest first');
+        $this->assertSame('', $seeds['Parent']);
+    }
+
+    public function test_a_checklist_item_row_points_at_its_card(): void
+    {
+        $rows = $this->reader()->read($this->file(json_encode($this->board())))->rows;
+
+        $this->assertSame(TrelloBoard::TYPE_CHECKLIST_ITEM, $rows[1]['Type']);
+        $this->assertSame(['Beans', 'Complete', ''], [$rows[1]['Name'], $rows[1]['Status'], $rows[1]['Assigned to']]);
+        $this->assertSame(['Tomatoes', 'Incomplete', 'Sam Rivera'], [$rows[2]['Name'], $rows[2]['Status'], $rows[2]['Assigned to']]);
+        $this->assertSame($rows[0]['Card ID'], $rows[2]['Parent']);
+        $this->assertSame('Shopping', $rows[2]['Checklist']);
+    }
+
+    public function test_json_that_isnt_a_trello_board_is_refused_with_how_to_export_one(): void
+    {
+        foreach (['{"tasks": [{"name": "A"}]}', '{"name": "Board", "lists": [], "cards": ', '{}'] as $json) {
+            try {
+                $this->reader()->read($this->file($json));
+                $this->fail('read: '.$json);
+            } catch (ImportFileException $e) {
+                $this->assertSame('notification.import_file_json|%s', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_a_board_too_large_to_import_is_refused_before_it_is_decoded(): void
+    {
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $reader = new FileReader(new TableBuilder($language), $language, FileReader::MAX_CELLS, 100);
+
+        $this->expectException(ImportFileException::class);
+        $reader->read($this->file(json_encode($this->board())));
+    }
+
+    public function test_a_stored_trello_table_keeps_its_archived_count(): void
+    {
+        $table = $this->reader()->read($this->file(json_encode($this->board())));
+
+        $this->assertSame(2, \Leantime\Domain\CsvImport\Models\ImportTable::fromArray($table->toArray())->archived);
+    }
+}

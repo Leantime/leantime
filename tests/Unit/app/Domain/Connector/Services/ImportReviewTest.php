@@ -159,6 +159,27 @@ class ImportReviewTest extends TestCase
         $this->assertSame(2, $result['structure']['inMilestones']);
     }
 
+    public function test_trello_checklist_items_become_subtasks_of_their_card(): void
+    {
+        $card = ['Description' => '', 'Status' => 'To Do', 'Assigned to' => '', 'Checklist' => ''];
+        $rows = [
+            ['Card ID' => 'c1', 'Type' => 'Card', 'Name' => 'Order seeds', 'Parent' => ''] + $card,
+            ['Card ID' => 'i1', 'Type' => 'Checklist item', 'Name' => 'Beans', 'Parent' => 'c1'] + $card,
+            // A card an earlier import of the board made.
+            ['Card ID' => 'i2', 'Type' => 'Checklist item', 'Name' => 'Rake', 'Parent' => 'OLD-9'] + $card,
+        ];
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Type', 'leantimeField' => 'type']];
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame([], $result['flags'], 'a board has no epics to choose about');
+        $this->assertSame(2, $result['structure']['subtasks']);
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'the card is a to-do');
+        $this->assertSame(['subtask', 'c1'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]]);
+        $this->assertSame(['subtask', '50'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_ID]]);
+    }
+
     public function test_an_epic_brought_in_as_a_milestone_again_is_matched_to_its_milestone(): void
     {
         $parsed = [];
