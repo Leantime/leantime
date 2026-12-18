@@ -129,6 +129,24 @@ class GoalcanvasServiceTest extends TestCase
         $this->assertSame(0, $goals[0]['goalProgress']);
     }
 
+    public function test_percent_goal_current_value_comes_from_linked_milestone_progress(): void
+    {
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 9,
+            'getCanvasItemsById' => fn () => [
+                ['id' => 1, 'setting' => 'linkonly', 'metricType' => 'percent', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 0.0],
+            ],
+            'getMilestonesForGoals' => fn () => [
+                1 => [$this->milestone(42, 'DONE', 100, null, null)],
+            ],
+        ]);
+
+        $goals = $this->service($repo, null, $this->projectsWithAccess([9]))->getCanvasItemsById(1);
+
+        $this->assertSame(100.0, $goals[0]['currentValue']);
+        $this->assertSame(100, $goals[0]['goalProgress']);
+    }
+
     public function test_child_goal_reporting_sums_by_setting(): void
     {
         // linkonly children contribute their own currentValue; linkAndReport
