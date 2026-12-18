@@ -84,3 +84,9 @@
         </div>
     @endif
 </div>
+@if ($refreshGoalReadout ?? false)
+    {{-- Milestone removal also changes a percent goal's derived value and, after
+         the last link, restores manual editing. Refresh the readout out-of-band
+         while the milestone section itself is the hx target. --}}
+    @include('goalcanvas::partials.progressReadout', ['readoutOob' => true])
+@endif

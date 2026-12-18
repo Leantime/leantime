@@ -6,7 +6,8 @@
     to goalProgress/updateValue, which re-renders this partial into #gvReadout.
 
     Expects: $canvasItem (id, metricType, startValue, currentValue, endValue,
-    setting, description). Shared by the dialog and the HxController.
+    setting, description). Shared by the dialog and the HxController. Set
+    $readoutOob when rendering it as an out-of-band refresh beside another partial.
 --}}
 @php
     $roType = $canvasItem['metricType'] ?: 'number';
@@ -41,7 +42,7 @@
     $roMilestoneDriven = ($canvasItem['currentValueSource'] ?? '') === 'milestones';
     $roEditable = \Illuminate\Support\Facades\Gate::allows($roLive ? 'goals.edit' : 'goals.create', $canvasItem['projectId'] ?? null) && ($canvasItem['setting'] ?? '') !== 'linkAndReport' && ! $roMilestoneDriven;
 @endphp
-<div class="gv-metric-bar" id="gvReadout">
+<div class="gv-metric-bar" id="gvReadout" @if ($readoutOob ?? false) hx-swap-oob="outerHTML" @endif>
     {{-- WHAT is being measured — without it the tab is a bare number. --}}
     @if (trim((string) ($canvasItem['description'] ?? '')) !== '')
         <div class="gv-mb-metric">{{ $canvasItem['description'] }}</div>
