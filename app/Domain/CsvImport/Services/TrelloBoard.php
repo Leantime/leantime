@@ -57,9 +57,13 @@ class TrelloBoard
      * The board as rows under one heading row, as TableBuilder::build() takes them.
      *
      * @param  array<string, mixed>  $board  A decoded board export (see isBoard()).
+     * @param  int  $maxCells  Most cells the rows may hold (rows times columns).
      * @return array<int, array<int, string>> Row number (1 = headings) => cells.
+     *
+     * @throws \OverflowException When the rows would hold more than $maxCells cells; checked
+     *                            before the table is built.
      */
-    public function grid(array $board): array
+    public function grid(array $board, int $maxCells = PHP_INT_MAX): array
     {
         $this->archived = 0;
 
@@ -115,8 +119,8 @@ class TrelloBoard
         $fieldHeadings = [];
         foreach ($cards as $card) {
             $cardId = (string) ($card['id'] ?? '');
-            $cardMembers = array_values(array_filter(array_map(fn ($id) => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? []))));
-            $cardLabels = array_values(array_filter(array_map(fn ($id) => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? []))));
+            $cardMembers = array_values(array_filter(array_map(fn ($id) => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? [])), self::filled(...)));
+            $cardLabels = array_values(array_filter(array_map(fn ($id) => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? [])), self::filled(...)));
             $mostLabels = max($mostLabels, count($cardLabels));
 
             $fields = [];
@@ -142,7 +146,7 @@ class TrelloBoard
                 'Parent' => '',
                 'Checklist' => '',
                 'Other members' => implode(', ', array_slice($cardMembers, 1)),
-                'Comments' => implode("\n\n", array_reverse(array_filter($comments[$cardId] ?? []))),
+                'Comments' => implode("\n\n", array_reverse(array_filter($comments[$cardId] ?? [], self::filled(...)))),
                 'Link' => (string) ($card['shortUrl'] ?? $card['url'] ?? ''),
                 '__labels' => $cardLabels,
                 '__fields' => $fields,
@@ -174,7 +178,9 @@ class TrelloBoard
         $columns = array_map(fn (string $heading) => [$heading, 'row', $heading], self::HEADINGS);
         foreach (array_keys($fieldHeadings) as $name) {
             $name = (string) $name;
-            $heading = in_array(mb_strtolower($name), $reserved, true) ? $name.' (custom field)' : $name;
+            // Compared the way the import finds columns (any case, without a "(2)" numbering), so
+            // "card id" or "Parent (2)" can't be taken for the board's own column.
+            $heading = in_array(mb_strtolower(Presets::baseHeading($name)), $reserved, true) ? $name.' (custom field)' : $name;
             $columns[] = [$heading, 'field', $name];
         }
         for ($i = 0; $i < $mostLabels; $i++) {
@@ -182,6 +188,10 @@ class TrelloBoard
         }
         foreach (self::LAST_HEADINGS as $heading) {
             $columns[] = [$heading, 'row', $heading];
+        }
+
+        if (count($rows) * count($columns) > $maxCells) {
+            throw new \OverflowException('The board has more cells than an import may hold.');
         }
 
         $grid = [1 => array_column($columns, 0)];
@@ -202,6 +212,14 @@ class TrelloBoard
     public function archived(): int
     {
         return $this->archived;
+    }
+
+    /**
+     * Whether a name or text has something in it ("0" does; array_filter's default drops it).
+     */
+    private static function filled(string $value): bool
+    {
+        return $value !== '';
     }
 
     /**

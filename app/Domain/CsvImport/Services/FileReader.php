@@ -117,9 +117,10 @@ class FileReader
         }
 
         // JSON: an object (a Trello board) or an array, which readTrello() refuses with how to
-        // export a board instead of reading it as CSV.
-        $first = substr(ltrim(str_starts_with($start, "\xEF\xBB\xBF") ? substr($start, 3) : $start, " \t\r\n"), 0, 1);
-        if ($first === '{' || $first === '[') {
+        // export a board. Only JSON's own openings count ({" [{ [" [[ {} []), so a CSV whose
+        // first heading starts with a bracket, like "[Title],Status", is still read as CSV.
+        $trimmed = ltrim(str_starts_with($start, "\xEF\xBB\xBF") ? substr($start, 3) : $start, " \t\r\n");
+        if (preg_match('/^[\[{]\s*(["{\[\]}]|$)/', $trimmed) === 1) {
             return $this->readTrello($path);
         }
 
@@ -148,7 +149,11 @@ class FileReader
         }
 
         $trello = new TrelloBoard;
-        $grid = $trello->grid($board);
+        try {
+            $grid = $trello->grid($board, $this->maxCells);
+        } catch (\OverflowException) {
+            throw $this->tooLarge();
+        }
         unset($board);
         if (count($grid) < 2) {
             throw new ImportFileException($this->language->__('notification.import_trello_no_cards'));

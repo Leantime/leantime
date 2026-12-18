@@ -227,4 +227,50 @@ class TrelloBoardTest extends TestCase
         // The MCP import tools pass CSV text; a board's File step notes wouldn't reach them.
         $this->assertSame('csv', $this->reader()->readText(json_encode(['name' => 'B', 'lists' => [], 'cards' => []], JSON_PRETTY_PRINT))->format);
     }
+
+    public function test_a_csv_whose_first_heading_starts_with_a_bracket_is_still_read_as_csv(): void
+    {
+        $table = $this->reader()->read($this->file("[Title],Status\nTask,Done\n"));
+
+        $this->assertSame('csv', $table->format);
+        $this->assertSame(['[Title]', 'Status'], $table->headers);
+    }
+
+    public function test_a_label_member_or_comment_named_0_is_kept(): void
+    {
+        $board = $this->board();
+        $board['labels'][] = ['id' => 'lb-0', 'name' => '0', 'color' => 'blue'];
+        $board['members'][] = ['id' => 'm-0', 'fullName' => '0'];
+        $board['cards'][1]['idLabels'] = ['lb-0'];
+        $board['cards'][1]['idMembers'] = ['m-1', 'm-0'];
+        $board['actions'] = [['type' => 'commentCard', 'data' => ['text' => '0', 'card' => ['id' => $board['cards'][1]['id']]]]];
+
+        $seeds = $this->reader()->read($this->file(json_encode($board)))->rows[0];
+
+        $this->assertSame(['0', '0', '0'], [$seeds['Labels'], $seeds['Other members'], $seeds['Comments']]);
+    }
+
+    public function test_a_custom_field_numbered_like_a_board_column_can_t_take_its_place(): void
+    {
+        $board = $this->board();
+        $board['customFields'][] = ['id' => 'cf-6', 'name' => 'Card ID (2)', 'type' => 'text'];
+        $board['customFields'][] = ['id' => 'cf-7', 'name' => 'Parent (2)', 'type' => 'text'];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-6', 'value' => ['text' => 'X-1']];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-7', 'value' => ['text' => 'Y-1']];
+
+        $table = $this->reader()->read($this->file(json_encode($board)));
+
+        $this->assertContains('Card ID (2) (custom field)', $table->headers);
+        $this->assertContains('Parent (2) (custom field)', $table->headers);
+        $this->assertSame('Card ID', (new \Leantime\Domain\CsvImport\Services\Presets)->keyColumn(['id' => 'trello', 'key' => 'Card ID'], $table->headers));
+    }
+
+    public function test_a_board_with_more_cells_than_an_import_may_hold_is_refused_before_the_table_is_built(): void
+    {
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $reader = new FileReader(new TableBuilder($language), $language, 20);
+
+        $this->expectExceptionMessage('notification.import_file_too_large|20');
+        $reader->read($this->file(json_encode($this->board())));
+    }
 }
