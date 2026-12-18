@@ -2,6 +2,8 @@
 
 namespace Leantime\Domain\CsvImport\Services;
 
+use Carbon\CarbonImmutable;
+
 /**
  * Turns a Trello board export (Board menu → Print, export and share → Export as JSON) into
  * rows, so the import's Match and Check steps read it like a spreadsheet.
@@ -14,6 +16,9 @@ namespace Leantime\Domain\CsvImport\Services;
  * - Created is when Trello made the card (it is in the card's id);
  * - Type (Card or Checklist item) and Parent (the card's id) let the trello preset make the
  *   checklist items subtasks of their card.
+ *
+ * A custom field named like one of these columns (any case) gets "(custom field)" after its name,
+ * so it never takes the place of the board's own column.
  *
  * Archived cards and the cards of archived lists are left out, as in Trello's own CSV export;
  * archived() says how many.
@@ -164,31 +169,28 @@ class TrelloBoard
             }
         }
 
-        $headings = self::HEADINGS;
+        // Each column: a heading and where its cells come from (the row, a custom field or a label).
+        $reserved = array_map('mb_strtolower', array_merge(self::HEADINGS, self::LAST_HEADINGS, ['Labels']));
+        $columns = array_map(fn (string $heading) => [$heading, 'row', $heading], self::HEADINGS);
         foreach (array_keys($fieldHeadings) as $name) {
-            // A custom field named like a column the board always has keeps the board's column.
-            if (! in_array($name, $headings, true) && ! in_array($name, self::LAST_HEADINGS, true) && $name !== 'Labels') {
-                $headings[] = $name;
-            }
+            $name = (string) $name;
+            $heading = in_array(mb_strtolower($name), $reserved, true) ? $name.' (custom field)' : $name;
+            $columns[] = [$heading, 'field', $name];
         }
         for ($i = 0; $i < $mostLabels; $i++) {
-            $headings[] = 'Labels';
+            $columns[] = ['Labels', 'label', $i];
         }
-        $headings = array_merge($headings, self::LAST_HEADINGS);
+        foreach (self::LAST_HEADINGS as $heading) {
+            $columns[] = [$heading, 'row', $heading];
+        }
 
-        $grid = [1 => $headings];
+        $grid = [1 => array_column($columns, 0)];
         foreach ($rows as $index => $row) {
-            $labelIndex = 0;
-            $cells = [];
-            foreach ($headings as $heading) {
-                if ($heading === 'Labels') {
-                    $cells[] = $row['__labels'][$labelIndex++] ?? '';
-
-                    continue;
-                }
-                $cells[] = (string) ($row[$heading] ?? $row['__fields'][$heading] ?? '');
-            }
-            $grid[$index + 2] = $cells;
+            $grid[$index + 2] = array_map(fn (array $column) => (string) match ($column[1]) {
+                'field' => $row['__fields'][$column[2]] ?? '',
+                'label' => $row['__labels'][$column[2]] ?? '',
+                default => $row[$column[2]] ?? '',
+            }, $columns);
         }
 
         return $grid;
@@ -243,6 +245,6 @@ class TrelloBoard
             return '';
         }
 
-        return gmdate('Y-m-d\TH:i:s\Z', (int) hexdec(substr($id, 0, 8)));
+        return CarbonImmutable::createFromTimestampUTC((int) hexdec(substr($id, 0, 8)))->format('Y-m-d\TH:i:s\Z');
     }
 }

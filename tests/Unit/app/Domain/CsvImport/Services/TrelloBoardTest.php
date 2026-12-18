@@ -165,7 +165,8 @@ class TrelloBoardTest extends TestCase
 
     public function test_json_that_isnt_a_trello_board_is_refused_with_how_to_export_one(): void
     {
-        foreach (['{"tasks": [{"name": "A"}]}', '{"name": "Board", "lists": [], "cards": ', '{}'] as $json) {
+        $json = ['{"tasks": [{"name": "A"}]}', '{"name": "Board", "lists": [], "cards": ', '{}', '[{"name": "A"}]', str_repeat(" \n", 20).'{"name": "A"}'];
+        foreach ($json as $json) {
             try {
                 $this->reader()->read($this->file($json));
                 $this->fail('read: '.$json);
@@ -189,5 +190,41 @@ class TrelloBoardTest extends TestCase
         $table = $this->reader()->read($this->file(json_encode($this->board())));
 
         $this->assertSame(2, \Leantime\Domain\CsvImport\Models\ImportTable::fromArray($table->toArray())->archived);
+    }
+
+    public function test_a_custom_field_named_like_a_board_column_gets_its_own_column(): void
+    {
+        $board = $this->board();
+        $board['customFields'][] = ['id' => 'cf-4', 'name' => 'parent', 'type' => 'text'];
+        $board['customFields'][] = ['id' => 'cf-5', 'name' => 'Description', 'type' => 'text'];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-4', 'value' => ['text' => 'Spring plan']];
+        $board['cards'][1]['customFieldItems'][] = ['idCustomField' => 'cf-5', 'value' => ['text' => 'Short note']];
+
+        $table = $this->reader()->read($this->file(json_encode($board)));
+
+        $this->assertContains('parent (custom field)', $table->headers);
+        $this->assertContains('Description (custom field)', $table->headers);
+        $this->assertSame(['Spring plan', 'Short note'], [$table->rows[0]['parent (custom field)'], $table->rows[0]['Description (custom field)']], 'its values are kept');
+        $this->assertSame('', $table->rows[0]['Parent'], 'the board\'s own Parent column keeps the card links');
+        $this->assertSame($table->rows[0]['Card ID'], $table->rows[1]['Parent']);
+        $this->assertSame('', $table->rows[0]['Description']);
+    }
+
+    public function test_a_board_without_open_cards_says_so(): void
+    {
+        $board = $this->board();
+        foreach ($board['cards'] as &$card) {
+            $card['closed'] = true;
+        }
+        unset($card);
+
+        $this->expectExceptionMessage('notification.import_trello_no_cards|%s');
+        $this->reader()->read($this->file(json_encode($board)));
+    }
+
+    public function test_text_is_read_as_csv_even_when_it_is_a_board(): void
+    {
+        // The MCP import tools pass CSV text; a board's File step notes wouldn't reach them.
+        $this->assertSame('csv', $this->reader()->readText(json_encode(['name' => 'B', 'lists' => [], 'cards' => []], JSON_PRETTY_PRINT))->format);
     }
 }

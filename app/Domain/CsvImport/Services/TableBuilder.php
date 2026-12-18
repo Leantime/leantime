@@ -37,7 +37,7 @@ class TableBuilder
      * Builds the table.
      *
      * @param  array<int, array<int, string>>  $grid  Cells by sheet row number (1 = first row) and column index.
-     * @param  string  $format  'csv' or 'xlsx'.
+     * @param  string  $format  'csv', 'xlsx' or 'trello'.
      * @param  int|null  $headerRow  Row the headings are on; null to find it.
      * @param  int  $maxCells  Most cells the table may hold (rows times columns).
      * @param  int  $maxBytes  Most bytes the table may take as stored (see storedBytes()).
