@@ -45,11 +45,7 @@
 
         <button type="button" class="lt-help-guide__launch" data-lt-guide-open
                 aria-expanded="{{ $guide['open'] ? 'true' : 'false' }}" aria-controls="lt-help-guide-card">
-            @if ($showRing)
-                @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 32])
-            @else
-                <span class="lt-help-guide__q" aria-hidden="true"><i class="fa fa-compass"></i></span>
-            @endif
+            @include('help::partials.helpGuideLeo', ['steps' => $showRing, 'done' => $ringDone])
             <span class="lt-help-guide__launch-text">
                 <strong>{{ __('help.guide.help') }}</strong>
                 @if ($showRing)

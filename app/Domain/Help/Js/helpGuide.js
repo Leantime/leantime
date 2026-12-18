@@ -789,13 +789,10 @@ leantime.helpGuide = (function () {
         el.querySelectorAll('[data-lt-guide-panel="hello"], .lt-help-guide__bar .lt-help-guide__more').forEach(function (node) {
             node.remove();
         });
+        // Leo's outline turns into one full ring.
         var ring = el.querySelector('.lt-help-guide__launch .lt-help-guide__ring');
         if (ring) {
-            var q = document.createElement('span');
-            q.className = 'lt-help-guide__q';
-            q.setAttribute('aria-hidden', 'true');
-            q.textContent = '?';
-            ring.replaceWith(q);
+            ring.classList.add('is-complete');
         }
         var small = el.querySelector('.lt-help-guide__launch small');
         if (small) {

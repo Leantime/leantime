@@ -57,18 +57,6 @@
     color: var(--lt-guide-soft);
 }
 
-.lt-help-guide__q {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--lt-guide-gradient);
-    color: var(--lt-guide-on-brand);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    font-size: 15px;
-}
 
 .lt-help-guide__dot {
     position: absolute;
@@ -356,6 +344,32 @@
 
 .lt-help-guide__ring.is-inverse .is-off {
     stroke: color-mix(in srgb, var(--lt-guide-on-brand) 35%, transparent);
+}
+
+/* Leo on the Guide button: his outline is the ring. Leo's own colours, so he reads as Leo
+   in every theme; the ring follows the accent gradient. */
+.lt-help-guide__leo .lt-help-guide__leo-ear,
+.lt-help-guide__leo .lt-help-guide__leo-visor {
+    fill: #1f6fbf;
+}
+
+.lt-help-guide__leo .lt-help-guide__leo-head,
+.lt-help-guide__leo .lt-help-guide__leo-eye {
+    fill: #fff;
+}
+
+.lt-help-guide__leo .is-on,
+.lt-help-guide__leo .lt-help-guide__leo-full {
+    stroke: url(#lt-guide-leo-gradient);
+}
+
+.lt-help-guide__leo .lt-help-guide__leo-full,
+.lt-help-guide__leo.is-complete .lt-help-guide__leo-steps {
+    display: none;
+}
+
+.lt-help-guide__leo.is-complete .lt-help-guide__leo-full {
+    display: inline;
 }
 
 /* My Work: "Start here" (back to the hello) and "Hide for good", in the top bar. */
