@@ -96,8 +96,7 @@ class ReviewFixes
                         ? ($from !== '' ? Connector::NEW_STATUS.substr($all, strlen(self::EACH_NEW_STATUS)).':'.$from : '')
                         : $all;
                 }
-                $newStatus = Connector::newStatus($to);
-                if ($to === '' || (str_starts_with($to, Connector::NEW_STATUS) && ($newStatus === null || $newStatus['name'] !== $from))) {
+                if ($to === '' || ! self::isAllowed($from, $to)) {
                     continue;
                 }
                 $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to]
@@ -108,6 +107,20 @@ class ReviewFixes
         unset($fixes[(string) ($params['undoFix'] ?? '')]);
 
         return $fixes;
+    }
+
+    /**
+     * Whether a choice may be made for a file value: a new status must be one of the kinds and
+     * named after the value it answers, so no choice can add a status of another name. Every
+     * caller (the check step, JSON-RPC and the MCP tools) checks choices with this.
+     */
+    public static function isAllowed(string $from, string $to): bool
+    {
+        if (! str_starts_with($to, Connector::NEW_STATUS)) {
+            return true;
+        }
+
+        return (Connector::newStatus($to)['name'] ?? null) === trim($from);
     }
 
     /**

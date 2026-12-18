@@ -1937,7 +1937,6 @@ class Connector
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
-        $finalValues = $this->createNewStatuses($this->fieldsOf($finalMappings), $finalValues, $result);
 
         foreach ($finalValues as $index => $row) {
             $skippedFields = $this->skippedFields($finalMappings, $row);

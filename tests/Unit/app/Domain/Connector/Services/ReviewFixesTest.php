@@ -349,6 +349,14 @@ class ReviewFixesTest extends TestCase
         $this->assertSame([Connector::NEW_STATUS.'inprogress:Doing'], array_column($chosen, 'to'), 'another name or an unknown kind is dropped');
     }
 
+    public function test_every_caller_checks_a_new_status_the_same_way(): void
+    {
+        $this->assertTrue(ReviewFixes::isAllowed('Doing', Connector::NEW_STATUS.'inprogress:Doing'));
+        $this->assertTrue(ReviewFixes::isAllowed('Doing', 'kind:done'), 'other choices are not this check\'s business');
+        $this->assertFalse(ReviewFixes::isAllowed('Waiting', Connector::NEW_STATUS.'done:Anything'));
+        $this->assertFalse(ReviewFixes::isAllowed('Ready', Connector::NEW_STATUS.'soon:Ready'));
+    }
+
     public function test_a_skipped_choice_reads_skipped_for_now(): void
     {
         $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];

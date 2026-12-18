@@ -282,6 +282,35 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['Shipped not added: You may not edit this project.'], $result->notes);
     }
 
+    public function test_an_updated_to_do_gets_its_new_status_and_milestones_add_none(): void
+    {
+        $calls = [];
+        $added = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'List', 'leantimeField' => 'status'],
+        ];
+        $row = ['ID' => '5', 'Title' => 'Existing', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1];
+        $overrides = [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
+            'addStatusLabel' => function (int $projectId, string $name) use (&$added) {
+                $added[] = $name;
+
+                return 30;
+            },
+        ];
+
+        $this->connector($calls, $overrides)->importValues($fields, [$row], 'tickets');
+        $this->assertSame(['update', 30], [$calls[0][0], $calls[0][1]['status'] ?? null]);
+
+        // No milestone question offers a new status, so a milestone row never adds one.
+        $calls = [];
+        $added = [];
+        $this->connector($calls, $overrides)->importValues($fields, [['ID' => ''] + $row], 'milestones');
+        $this->assertSame([], $added);
+    }
+
     public function test_a_new_to_do_gets_the_creation_date_of_the_file(): void
     {
         $calls = [];

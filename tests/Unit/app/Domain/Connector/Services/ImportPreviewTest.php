@@ -194,6 +194,23 @@ class ImportPreviewTest extends TestCase
         $this->assertSame(['text.import_value_keeps', 'text.import_value_keeps', null], [$todo['status'], $todo['person'], $todo['statusClass']], 'an update keeps its own status and person');
     }
 
+    public function test_a_new_status_shows_by_its_name_on_new_and_updated_to_dos(): void
+    {
+        $review = $this->review();
+        $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
+        $waiting = Connector::NEW_STATUS.'inprogress:Waiting on council';
+        $review['reviewedValues'][1] += ['Status' => $waiting, Connector::IMPORTED_ID => '12'];
+        $review['reviewedValues'][1]['status'] = null;
+        $review['reviewedValues'][3]['Status'] = $waiting;
+        $review['reviewedValues'][3]['status'] = null;
+
+        $preview = $this->preview()->build($review);
+        $todos = $preview['milestones'][0]['todos'];
+
+        $this->assertSame('Waiting on council', $todos[0]['status'], 'an update gets the new status too, not "Stays as it is"');
+        $this->assertContains('Waiting on council', array_column($preview['todos'] ?? [], 'status'));
+    }
+
     public function test_sprints_with_the_same_name_in_two_projects_stay_apart(): void
     {
         $review = $this->review();

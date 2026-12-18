@@ -58,7 +58,7 @@
 
     @if ($allOptions !== [])
         <x-global::forms.field for="chooseAll" :label="__('label.import_question_all_status')" :help="__('text.import_question_all_status')">
-            <x-global::forms.select name="chooseAll" id="chooseAll" width="lg">
+            <x-global::forms.select name="chooseAll" id="chooseAll" width="lg" aria-describedby="chooseAll-help">
                 <option value="">{{ __('label.import_question_choose_status') }}</option>
                 @foreach ($allOptions as $value => $label)
                     <option value="{{ $value }}">{{ $label }}</option>

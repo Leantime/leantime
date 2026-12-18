@@ -241,7 +241,7 @@ class ImportPreview
         }
         $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
         $status = is_array($label) ? (string) ($label['name'] ?? '') : ($newStatus['name'] ?? $cell($row['number'], 'status'));
-        if (! is_array($label) && $isUpdate && ($reviewed['status'] ?? null) === null) {
+        if (! is_array($label) && $newStatus === null && $isUpdate && ($reviewed['status'] ?? null) === null) {
             // An update without a status keeps its own, also for rows past the check table's first ones.
             $status = $this->language->__('text.import_value_keeps');
         }
