@@ -329,4 +329,43 @@ class ReviewFixesTest extends TestCase
             $fixable,
         ));
     }
+
+    public function test_a_cell_naming_several_people_goes_to_the_first_one_leantime_knows(): void
+    {
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId'], ['sourceField' => 'Title', 'leantimeField' => 'headline']];
+        $rows = [
+            ['Owner' => 'Zed Nobody, ben ORTIZ', 'Title' => 'By name, after someone unknown'],
+            ['Owner' => 'ops@example.com; Ben Ortiz', 'Title' => 'By email address'],
+            ['Owner' => 'zednobody, samr', 'Title' => 'Trello usernames: no one known'],
+            ['Owner' => 'Ben Ortiz', 'Title' => 'One person: found by the review'],
+            ['Owner' => 'Zed Nobody, ben ORTIZ', 'Title' => 'The same cell again'],
+        ];
+
+        $choices = $this->fixes()->firstKnownPeople('tickets', $fields, $rows);
+
+        $this->assertSame([
+            ReviewFixes::fixKey('Owner', 'Zed Nobody, ben ORTIZ') => ['column' => 'Owner', 'from' => 'Zed Nobody, ben ORTIZ', 'to' => 'ben@example.com'],
+            ReviewFixes::fixKey('Owner', 'ops@example.com; Ben Ortiz') => ['column' => 'Owner', 'from' => 'ops@example.com; Ben Ortiz', 'to' => 'ops@example.com'],
+        ], $choices, 'a cell with no one known stays a question');
+        $this->assertSame([], $this->fixes()->firstKnownPeople('ideas', $fields, $rows), 'only to-dos and milestones have a person to assign');
+        $this->assertSame([], $this->fixes()->firstKnownPeople('tickets', [['sourceField' => 'Owner', 'leantimeField' => 'description']], $rows));
+    }
+
+    public function test_of_two_people_with_the_same_name_neither_is_picked(): void
+    {
+        $fixes = new ReviewFixes(
+            $this->make(Users::class, ['getAll' => fn () => [
+                ['id' => 2, 'firstname' => 'Sam', 'lastname' => 'Lee', 'username' => 'sam@example.com'],
+                ['id' => 3, 'firstname' => 'Sam', 'lastname' => 'Lee', 'username' => 'sam.lee@example.com'],
+                ['id' => 4, 'firstname' => 'Ada', 'lastname' => 'Park', 'username' => 'ada@example.com'],
+            ]]),
+            $this->make(Projects::class),
+            $this->make(Tickets::class),
+            $this->make(Language::class),
+        );
+
+        $choices = $fixes->firstKnownPeople('tickets', [['sourceField' => 'Owner', 'leantimeField' => 'editorId']], [['Owner' => 'Sam Lee, Ada Park']]);
+
+        $this->assertSame(['ada@example.com'], array_column($choices, 'to'), 'the next person who can be told apart');
+    }
 }
