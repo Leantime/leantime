@@ -48,7 +48,7 @@
             @if ($showRing)
                 @include('help::partials.helpGuideRing', ['done' => $ringDone, 'size' => 32])
             @else
-                <span class="lt-help-guide__q" aria-hidden="true">?</span>
+                <span class="lt-help-guide__q" aria-hidden="true"><i class="fa fa-compass"></i></span>
             @endif
             <span class="lt-help-guide__launch-text">
                 <strong>{{ __('help.guide.help') }}</strong>
