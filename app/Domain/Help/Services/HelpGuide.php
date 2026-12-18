@@ -92,6 +92,13 @@ class HelpGuide
     /** UI state: "1" once the arrow on My ToDos' + was used or closed. It never shows again. */
     public const STATE_COACH = 'helpGuide.coach.addTodo';
 
+    /**
+     * UI state: "full" for accounts that start with the guide (Getting started, the first-to-do
+     * flag, dots for pages not opened yet), "quiet" for accounts that existed before it (a plain
+     * Guide button; everything is there once opened). Set once, on the first page load.
+     */
+    public const STATE_MODE = 'helpGuide.mode';
+
     /** The page the guide opens by itself on, once. */
     public const AUTO_OPEN_ROUTE = 'dashboard.home';
 
@@ -146,6 +153,19 @@ class HelpGuide
      *
      * @param  list<string>  $seen
      */
+    /**
+     * The guide's mode for this person: the stored one, else "full" while the first login is still
+     * ahead (a new account or a new teammate) and "quiet" for an account that already finished it.
+     */
+    public static function modeFor(?string $stored, bool $firstLoginPending): string
+    {
+        if ($stored === 'full' || $stored === 'quiet') {
+            return $stored;
+        }
+
+        return $firstLoginPending ? 'full' : 'quiet';
+    }
+
     public static function showDot(?string $pageKey, array $seen, bool $open): bool
     {
         return $pageKey !== null && ! $open && ! in_array($pageKey, $seen, true);
@@ -315,11 +335,21 @@ class HelpGuide
         $tour = self::tourForRoute($this->tours($pages, $route, $userId), $page, $route);
         $onMyWork = strtolower($route) === self::AUTO_OPEN_ROUTE;
 
+        $storedMode = $this->uiState->get(self::STATE_MODE);
+        $mode = self::modeFor(is_string($storedMode) ? $storedMode : null, $firstLoginPending);
+        if ($storedMode !== $mode) {
+            $this->uiState->set(self::STATE_MODE, $mode);
+        }
+        $quiet = $mode === 'quiet';
+
+        // Quiet: no Getting started (ring, hello, extras), no first-to-do flag, no dots.
         $progress = null;
-        try {
-            $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId);
-        } catch (\Throwable $e) {
-            Log::warning('Help guide: could not read Getting started: '.$e->getMessage());
+        if (! $quiet) {
+            try {
+                $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId);
+            } catch (\Throwable $e) {
+                Log::warning('Help guide: could not read Getting started: '.$e->getMessage());
+            }
         }
         $gettingStarted = $progress === null ? null : $this->presentProgress($progress);
 
@@ -329,7 +359,7 @@ class HelpGuide
             $progress !== null && $progress['stage'] === 'steps'
         );
 
-        $coach = self::showCoach(
+        $coach = ! $quiet && self::showCoach(
             $route,
             $firstLoginPending,
             $this->uiState->get(self::STATE_COACH) === '1',
@@ -362,7 +392,8 @@ class HelpGuide
             // Opens by itself once the first to-do is saved (only while it never opened before).
             'openAfterTodo' => $coach && $this->uiState->get(self::STATE_AUTO_OPENED) !== '1',
             'view' => $view,
-            'dot' => self::showDot($page['key'] ?? null, $seen, $open),
+            'mode' => $mode,
+            'dot' => ! $quiet && self::showDot($page['key'] ?? null, $seen, $open),
             'pageIsNew' => $pageIsNew,
             // How it fits shows in full the first time the guide opens on a page, then as a link.
             'fitsOpen' => $pageIsNew,

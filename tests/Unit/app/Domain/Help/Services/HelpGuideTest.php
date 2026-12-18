@@ -67,7 +67,7 @@ class HelpGuideTest extends TestCase
     /**
      * A guide whose Getting started part shows the given stage (or nothing).
      */
-    private function guide(?string $stage = 'steps', bool $pluginModal = false, bool $todoDone = true): HelpGuide
+    private function guide(?string $stage = 'steps', bool $pluginModal = false, bool $todoDone = true, ?string $mode = 'full'): HelpGuide
     {
         $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
@@ -82,6 +82,10 @@ class HelpGuideTest extends TestCase
         $helper->method('hasHelperModalForRoute')->willReturn($pluginModal);
 
         $ui = new UiState($this->db);
+        // Most tests look at the full guide; a person's mode is kept once it is set.
+        if ($mode !== null && $ui->get(HelpGuide::STATE_MODE) === null) {
+            $ui->set(HelpGuide::STATE_MODE, $mode);
+        }
 
         return new HelpGuide($ui, $progress, $helper, null, new PageChecklist($this->db, $ui, $progress));
     }
@@ -217,6 +221,37 @@ class HelpGuideTest extends TestCase
         $this->assertFalse($view['dot']);
         $this->assertFalse($view['pageIsNew']);
         $this->assertTrue($view['dot'] === false && $this->guide()->forPage(self::USER, 'tickets.roadmap', false, false)['dot']);
+    }
+
+    public function test_accounts_from_before_the_guide_get_the_quiet_guide(): void
+    {
+        $this->assertSame('full', HelpGuide::modeFor(null, true), 'a new account or teammate');
+        $this->assertSame('quiet', HelpGuide::modeFor(null, false), 'an account that finished its first login');
+        $this->assertSame('full', HelpGuide::modeFor('full', false), 'kept once set');
+        $this->assertSame('quiet', HelpGuide::modeFor('quiet', true), 'kept once set');
+
+        // No mode yet and the first login long done: quiet, and it is saved.
+        $view = $this->guide('steps', false, false, null)->forPage(self::USER, 'dashboard.home', false, false);
+        $this->assertSame('quiet', $view['mode']);
+        $this->assertSame('quiet', $this->state(HelpGuide::STATE_MODE));
+        $this->assertNull($view['gettingStarted'], 'no Getting started');
+        $this->assertFalse($view['autoOpen']);
+        $this->assertFalse($view['coach'], 'no first-to-do flag');
+        $this->assertFalse($view['dot'], 'no dots');
+        $this->assertNotNull($view['page'], 'the page guide is there once opened');
+        $this->assertFalse($this->guide('steps', false, false, null)->forPage(self::USER, 'tickets.showKanban', false, false)['dot']);
+    }
+
+    public function test_a_new_account_keeps_the_full_guide_after_its_first_login(): void
+    {
+        $first = $this->guide('steps', false, false, null)->forPage(self::USER, 'dashboard.home', true, false);
+        $this->assertSame('full', $first['mode']);
+        $this->assertTrue($first['coach']);
+
+        // First login done: still the full guide.
+        $later = $this->guide('steps', false, true, null)->forPage(self::USER, 'tickets.showKanban', false, false);
+        $this->assertSame('full', $later['mode']);
+        $this->assertTrue($later['dot']);
     }
 
     public function test_mark_seen_rejects_odd_keys(): void
