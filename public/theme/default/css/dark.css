@@ -428,6 +428,39 @@
     }
 }
 
+/* Text that used the scheme colour as is (dark on the dark surfaces): outline buttons, the
+   active person in a list, the upload bar's button and Tailwind's text-primary (the
+   marketplace's Certified badge) get the readable text version. The editor's toolbar sits on
+   a raised panel instead of near-white. */
+:root {
+    --toolbar-background: #334155;
+}
+
+body .btn.btn-outline {
+    color: var(--accent1-text);
+    border-color: var(--accent1-text);
+}
+
+.profileBox.active .userName,
+.uppy-StatusBar-actionBtn,
+.uppy-StatusBar:not(.is-waiting) .uppy-StatusBar-actionBtn--upload,
+.tw-text-primary {
+    color: var(--accent1-text);
+}
+
+/* A board column's count is written in its status colour. Dark statuses (dark blue, purple,
+   brown, dark red) don't read on the dark surfaces, so the count gets the same lighter text
+   version of its colour as links do. */
+[class*="title-border-"] .count {
+    color: color-mix(in srgb, var(--status-color) 30%, #f1f5f9);
+}
+
+@supports (color: oklch(from red l c h)) {
+    [class*="title-border-"] .count {
+        color: oklch(from var(--status-color) max(l, 0.78) min(c, 0.17) h);
+    }
+}
+
 .rightpanel::before {
     opacity:0.9;
 }
