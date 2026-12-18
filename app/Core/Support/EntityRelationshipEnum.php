@@ -25,9 +25,9 @@ enum EntityRelationshipEnum: string
     case MapsTo = 'maps_to';
 
     /**
-     * Associates a goal with a milestone for informational display only — the
-     * milestone(s) are rendered as a list on the goal; they do NOT drive goal
-     * progress (progress stays metric-defined from the goal's own values).
+     * Associates a goal with its execution milestones. The milestone(s) are rendered
+     * as a list on the goal; for percent-measured goals their completion also supplies
+     * the goal's current value. Other metric types remain manually measured.
      * Direction convention: entityA = goal (GoalItem), entityB = milestone
      * (Ticket). The edge-based successor to the legacy single
      * zp_canvas_items.milestoneId column (retained during the transition) so a

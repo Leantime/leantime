@@ -800,6 +800,7 @@ class Goalcanvas extends Blueprints
                 'zp_canvas_items.startValue',
                 'zp_canvas_items.currentValue',
                 'zp_canvas_items.endValue',
+                'zp_canvas_items.milestoneId',
                 'zp_canvas_items.canvasId',
                 'zp_canvas.title as boardTitle',
                 'zp_canvas.projectId as projectId',
@@ -814,6 +815,7 @@ class Goalcanvas extends Blueprints
                 'childrenLvl1.startValue as childStartValue',
                 'childrenLvl1.currentValue as childCurrentValue',
                 'childrenLvl1.endValue as childEndValue',
+                'childrenLvl1.milestoneId as childMilestoneId',
                 'childrenLvl1.canvasId as childCanvasId',
                 'childrenLvl1Board.title as childBoardTitle',
                 'childrenLvl1Board.projectId as childProjectId',
@@ -1367,12 +1369,14 @@ class Goalcanvas extends Blueprints
 
     /**
      * The milestone chips for a set of goals — each goal's tracked_by
-     * milestones with name, color, due date, and progress fill. Three queries
-     * total (edges, milestone details, progress), no N+1. Edges pointing at a
-     * deleted or non-milestone ticket are dropped.
+     * milestones with name, color, due date, and progress fill, batched without
+     * an N+1. A valid legacy milestoneId-only link is hydrated the same way, so
+     * transitional rows expose the same chips and rollups as edge links. Edges
+     * or legacy references pointing at a deleted or non-milestone ticket are
+     * dropped; legacy references must also satisfy the same-project rule.
      *
      * @param  array<int, int>  $goalIds
-     * @return array<int, array<int, array{id: int, headline: string, color: string, projectId: int, editFrom: mixed, editTo: mixed, status: int, statusType: string, percentDone: int}>>
+     * @return array<int, array<int, array{id: int, headline: string, color: string, projectId: int, editFrom: mixed, editTo: mixed, status: int, statusType: string, percentDone: float}>>
      *
      * @api
      */
@@ -1391,10 +1395,6 @@ class Goalcanvas extends Blueprints
             ->select('entityA', 'entityB')
             ->get();
 
-        if ($edges->isEmpty()) {
-            return [];
-        }
-
         $goalToMilestones = [];
         $milestoneIdSet = [];
         foreach ($edges as $e) {
@@ -1406,10 +1406,41 @@ class Goalcanvas extends Blueprints
             $goalToMilestones[$goalId][$milestoneId] = true;
             $milestoneIdSet[$milestoneId] = true;
         }
-        foreach ($goalToMilestones as $goalId => $set) {
-            $goalToMilestones[$goalId] = array_keys($set);
+
+        // Transitional rows can carry only the legacy single-milestone column.
+        // Resolve the goal projects in the same batched pass so those references
+        // obey the same-project rule enforced for new edge writes.
+        $legacyLinks = [];
+        $goalRows = $this->dbConnection->table('zp_canvas_items as ci')
+            ->join('zp_canvas as cb', 'ci.canvasId', '=', 'cb.id')
+            ->whereIn('ci.id', $goalIds)
+            ->where('ci.box', 'goal')
+            ->where('cb.type', 'goalcanvas')
+            ->select('ci.id', 'ci.milestoneId', 'cb.projectId')
+            ->get();
+        foreach ($goalRows as $goalRow) {
+            $legacyMilestoneId = is_scalar($goalRow->milestoneId ?? null)
+                ? filter_var($goalRow->milestoneId, FILTER_VALIDATE_INT)
+                : false;
+            $goalId = (int) $goalRow->id;
+            if (
+                $legacyMilestoneId !== false
+                && $legacyMilestoneId > 0
+                && ! isset($goalToMilestones[$goalId][$legacyMilestoneId])
+            ) {
+                $legacyLinks[] = [
+                    'goalId' => $goalId,
+                    'milestoneId' => $legacyMilestoneId,
+                    'projectId' => (int) $goalRow->projectId,
+                ];
+                $milestoneIdSet[$legacyMilestoneId] = true;
+            }
         }
+
         $milestoneIds = array_keys($milestoneIdSet);
+        if ($milestoneIds === []) {
+            return [];
+        }
 
         $details = [];
         $projectIds = [];
@@ -1417,6 +1448,7 @@ class Goalcanvas extends Blueprints
             $this->dbConnection->table('zp_tickets')
                 ->whereIn('id', $milestoneIds)
                 ->where('type', 'milestone')
+                ->where('status', '<>', -1)
                 ->select('id', 'headline', 'tags', 'editFrom', 'editTo', 'status', 'projectId')
                 ->get() as $m
         ) {
@@ -1444,6 +1476,16 @@ class Goalcanvas extends Blueprints
         }
 
         $progress = $this->getMilestoneProgressForIds(array_keys($details));
+
+        foreach ($legacyLinks as $link) {
+            $milestone = $details[$link['milestoneId']] ?? null;
+            if ($milestone !== null && $milestone['projectId'] === $link['projectId']) {
+                $goalToMilestones[$link['goalId']][$link['milestoneId']] = true;
+            }
+        }
+        foreach ($goalToMilestones as $goalId => $set) {
+            $goalToMilestones[$goalId] = array_keys($set);
+        }
 
         // Chip order: in-progress -> not-started -> done, then due date asc.
         $rank = ['INPROGRESS' => 0, 'NEW' => 1, 'DONE' => 2];
@@ -1513,13 +1555,13 @@ class Goalcanvas extends Blueprints
     }
 
     /**
-     * Per-milestone progress — the same storypoint-weighted "done" ratio the
-     * single-milestone goal card used, batched across many milestone ids
-     * (GROUP BY) so a goal shows N progress fills without N queries. Milestones
-     * with no child tickets resolve to 0.
+     * Per-milestone progress — the same effort-and-priority-weighted "done" ratio as
+     * {@see \Leantime\Domain\Tickets\Services\Tickets::progressOf()}, batched across many
+     * milestone ids (GROUP BY) so a goal shows N progress fills without N queries.
+     * Soft-deleted child tickets are excluded. Milestones with no child tickets resolve to 0.
      *
      * @param  array<int, int>  $milestoneIds
-     * @return array<int, int> milestoneId => percent (0-100)
+     * @return array<int, float> milestoneId => percent (0-100)
      */
     public function getMilestoneProgressForIds(array $milestoneIds): array
     {
@@ -1544,6 +1586,18 @@ class Goalcanvas extends Blueprints
         $sp = $this->dbHelper->wrapColumn('storypoints');
         $st = $this->dbHelper->wrapColumn('status');
         $id = $this->dbHelper->wrapColumn('id');
+        $priority = $this->dbHelper->wrapColumn('priority');
+        $effortExpr = 'CASE WHEN COALESCE('.$sp.', 0) = 0 THEN 3 ELSE '.$sp.' END';
+        $priorityFactorExpr = 'CASE
+            WHEN '.$priority.' IS NULL OR '.$priority.' = \'\' OR '.$priority.' = \'0\' THEN 1.5
+            WHEN '.$priority.' = \'1\' THEN 2
+            WHEN '.$priority.' = \'2\' THEN 1.75
+            WHEN '.$priority.' = \'3\' THEN 1.5
+            WHEN '.$priority.' = \'4\' THEN 1.25
+            WHEN '.$priority.' = \'5\' THEN 1
+            ELSE 1
+        END';
+        $weightedEffortExpr = '('.$effortExpr.') * ('.$priorityFactorExpr.')';
 
         $progress = [];
         foreach ($milestonesByProject as $projectId => $projectMilestoneIds) {
@@ -1551,24 +1605,23 @@ class Goalcanvas extends Blueprints
 
             $rows = $this->dbConnection->table('zp_tickets')
                 ->select('milestoneid')
-                ->selectRaw('ROUND(
-                    CASE WHEN COUNT('.$id.') > 0 THEN (
-                        SUM(CASE WHEN '.$st.' '.$statusGroups['DONE'].' THEN CASE WHEN COALESCE('.$sp.', 0) = 0 THEN 3 ELSE '.$sp.' END ELSE 0 END) /
-                        SUM(CASE WHEN COALESCE('.$sp.', 0) = 0 THEN 3 ELSE '.$sp.' END)
-                    ) * 100 ELSE 0 END
-                ) AS '.$this->dbHelper->wrapColumn('percentDone'))
+                ->selectRaw('CASE WHEN COUNT('.$id.') > 0 THEN (
+                    SUM(CASE WHEN '.$st.' '.$statusGroups['DONE'].' THEN '.$weightedEffortExpr.' ELSE 0 END) /
+                    SUM('.$weightedEffortExpr.')
+                ) * 100 ELSE 0 END AS '.$this->dbHelper->wrapColumn('percentDone'))
                 ->whereIn('milestoneid', $projectMilestoneIds)
                 ->where('type', '<>', 'milestone')
+                ->where('status', '<>', -1)
                 ->groupBy('milestoneid')
                 ->get();
 
             foreach ($rows as $r) {
-                $progress[(int) $r->milestoneid] = (int) $r->percentDone;
+                $progress[(int) $r->milestoneid] = (float) $r->percentDone;
             }
         }
 
         foreach ($milestoneIds as $mid) {
-            $progress[$mid] ??= 0;
+            $progress[$mid] ??= 0.0;
         }
 
         return $progress;

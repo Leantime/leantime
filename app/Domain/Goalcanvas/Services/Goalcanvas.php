@@ -120,6 +120,7 @@ class Goalcanvas extends BaseService
             }
             unset($goal);
 
+            $goals = $this->withMilestoneDerivedCurrentValues($goals, $milestonesByGoal);
             $goals = $this->withGoalsProgress($goals);
         }
 
@@ -152,7 +153,7 @@ class Goalcanvas extends BaseService
 
         $linkedByParent = [];
         if ($reportingIds !== []) {
-            $rows = $this->goalRepository->getCanvasItemsByKPIs(array_values($reportingIds));
+            $rows = $this->withMilestoneDerivedKpiValues($this->goalRepository->getCanvasItemsByKPIs(array_values($reportingIds)));
             $this->projectModules->preload(array_merge(array_column($rows, 'projectId'), array_column($rows, 'childProjectId')));
             foreach ($rows as $row) {
                 $linkedByParent[(int) $row['kpi']][] = $row;
@@ -178,6 +179,135 @@ class Goalcanvas extends BaseService
         }
 
         return $goals;
+    }
+
+    /**
+     * Derive the current value of a percent-measured goal from the completion of the milestones
+     * linked to it. Milestone completion is calculated live from the milestone's To-Dos, so reading
+     * the value here keeps the goal accurate without duplicating a value that task writes would
+     * otherwise have to synchronize. A goal linked to several milestones uses the same unweighted
+     * average as its milestone rollup. "Link and report" goals keep reporting linked goal values.
+     *
+     * @param  array<int|string, array<string, mixed>>  $goals  Goal rows.
+     * @param  array<int, array<int, array<string, mixed>>>|null  $milestonesByGoal  Batched milestone chips when already read.
+     * @return array<int|string, array<string, mixed>> The same rows, keys kept.
+     */
+    private function withMilestoneDerivedCurrentValues(array $goals, ?array $milestonesByGoal = null): array
+    {
+        $milestoneDrivenGoalIds = [];
+        foreach ($goals as $goal) {
+            if (
+                strtolower((string) ($goal['metricType'] ?? '')) === 'percent'
+                && ($goal['setting'] ?? '') !== 'linkAndReport'
+                && is_numeric($goal['startValue'] ?? null)
+                && is_numeric($goal['endValue'] ?? null)
+                && $this->goalRange($goal) != 0
+            ) {
+                $milestoneDrivenGoalIds[(int) $goal['id']] = true;
+            }
+        }
+
+        if ($milestoneDrivenGoalIds === []) {
+            return $goals;
+        }
+
+        if ($milestonesByGoal === null) {
+            $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(array_keys($milestoneDrivenGoalIds));
+        }
+
+        foreach ($goals as $key => $goal) {
+            $goalId = (int) ($goal['id'] ?? 0);
+            if (! isset($milestoneDrivenGoalIds[$goalId])) {
+                continue;
+            }
+
+            $milestones = $this->filterAccessibleMilestones($milestonesByGoal[$goalId] ?? []);
+            $percentages = array_map(
+                static fn (array $milestone): float => max(0, min(100, (float) ($milestone['percentDone'] ?? 0))),
+                $milestones
+            );
+            if ($percentages === []) {
+                continue;
+            }
+
+            $percentComplete = array_sum($percentages) / count($percentages);
+
+            $startValue = (float) $goal['startValue'];
+            $endValue = (float) $goal['endValue'];
+            $goal['currentValue'] = round($startValue + (($endValue - $startValue) * ($percentComplete / 100)), 2);
+            $goal['currentValueSource'] = 'milestones';
+            $goals[$key] = $goal;
+        }
+
+        return $goals;
+    }
+
+    /**
+     * Apply milestone-derived values to both levels of the KPI hierarchy rows returned by
+     * getCanvasItemsByKPI(s). The rows repeat each first-level goal once per second-level goal,
+     * so collect each unique goal once, hydrate its milestones in one batch, then write the
+     * derived values back onto the prefixed row fields used by the rollup readers.
+     *
+     * @param  array<int, array<string, mixed>>  $rows  KPI hierarchy rows.
+     * @return array<int, array<string, mixed>> The same rows with derived current values applied.
+     */
+    private function withMilestoneDerivedKpiValues(array $rows): array
+    {
+        $goalRows = [];
+        foreach ($rows as $row) {
+            $goalId = (int) ($row['id'] ?? 0);
+            if ($goalId > 0 && ! isset($goalRows[$goalId])) {
+                $goalRows[$goalId] = [
+                    'id' => $goalId,
+                    'setting' => $row['setting'] ?? '',
+                    'metricType' => $row['metricType'] ?? '',
+                    'startValue' => $row['startValue'] ?? null,
+                    'currentValue' => $row['currentValue'] ?? null,
+                    'endValue' => $row['endValue'] ?? null,
+                    'milestoneId' => $row['milestoneId'] ?? null,
+                ];
+            }
+
+            $childId = is_scalar($row['childId'] ?? null) ? filter_var($row['childId'], FILTER_VALIDATE_INT) : false;
+            if ($childId !== false && $childId > 0 && ! isset($goalRows[$childId])) {
+                $goalRows[$childId] = [
+                    'id' => $childId,
+                    'setting' => $row['childSetting'] ?? '',
+                    'metricType' => $row['childMetricType'] ?? '',
+                    'startValue' => $row['childStartValue'] ?? null,
+                    'currentValue' => $row['childCurrentValue'] ?? null,
+                    'endValue' => $row['childEndValue'] ?? null,
+                    'milestoneId' => $row['childMilestoneId'] ?? null,
+                ];
+            }
+        }
+
+        if ($goalRows === []) {
+            return $rows;
+        }
+
+        $derivedById = [];
+        foreach ($this->withMilestoneDerivedCurrentValues(array_values($goalRows)) as $goal) {
+            if (($goal['currentValueSource'] ?? '') === 'milestones') {
+                $derivedById[(int) $goal['id']] = $goal['currentValue'];
+            }
+        }
+
+        foreach ($rows as $key => $row) {
+            $goalId = (int) ($row['id'] ?? 0);
+            if (isset($derivedById[$goalId])) {
+                $row['currentValue'] = $derivedById[$goalId];
+            }
+
+            $childId = is_scalar($row['childId'] ?? null) ? filter_var($row['childId'], FILTER_VALIDATE_INT) : false;
+            if ($childId !== false && isset($derivedById[$childId])) {
+                $row['childCurrentValue'] = $derivedById[$childId];
+            }
+
+            $rows[$key] = $row;
+        }
+
+        return $rows;
     }
 
     /**
@@ -250,7 +380,7 @@ class Goalcanvas extends BaseService
         // goal A | goalChildA
         // goal A | goalChildB
         // goal B
-        $goals = $this->goalRepository->getCanvasItemsByKPI($parentId);
+        $goals = $this->withMilestoneDerivedKpiValues($this->goalRepository->getCanvasItemsByKPI($parentId));
 
         // Linked goals can live in other projects: those with the Goals module off don't count
         // towards the roll-up, same as they are left out of getChildrenbyKPI().
@@ -279,7 +409,7 @@ class Goalcanvas extends BaseService
         // goal A | goalChildB
         // goal B
         // Checks if first level is also link+report or just link
-        $children = $this->goalRepository->getCanvasItemsByKPI($parentId);
+        $children = $this->withMilestoneDerivedKpiValues($this->goalRepository->getCanvasItemsByKPI($parentId));
 
         // Linked goals can live in other projects: leave out those with the Goals module off. A
         // switched-off first-level goal takes its own children with it.
@@ -387,7 +517,7 @@ class Goalcanvas extends BaseService
             return [];
         }
 
-        return $this->goalRepository->getGoalsByMilestone($milestoneId);
+        return $this->withMilestoneDerivedCurrentValues($this->goalRepository->getGoalsByMilestone($milestoneId));
     }
 
     /**
@@ -719,6 +849,9 @@ class Goalcanvas extends BaseService
             // project-dependent UI to the goal's project, not the session's —
             // the dialog can be opened for a goal outside the current project.
             $item['projectId'] = $projectId;
+
+            $items = $this->withMilestoneDerivedCurrentValues([$item]);
+            $item = $items[0];
         }
 
         return $item;
@@ -1111,6 +1244,7 @@ class Goalcanvas extends BaseService
     {
         $goals = $this->withViewableProjects($this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []));
 
+        $goals = $this->withMilestoneDerivedCurrentValues($goals);
         $goals = $this->withGoalsProgress($goals);
         foreach ($goals as $key => $goal) {
             $goals[$key] = $this->prepareDatesForApiResponse($goal);
@@ -1134,10 +1268,11 @@ class Goalcanvas extends BaseService
     {
         $goals = $this->withViewableProjects($this->withoutSwitchedOffProjects($this->goalRepository->getAllAccountGoals($projectId, $board) ?: []));
 
+        $goals = $this->withMilestoneDerivedCurrentValues($goals);
         $goals = $this->withGoalsProgress($goals);
         foreach ($goals as $key => $goal) {
             $revision = $goal['id'].'-'.$goal['modified'];
-            if (($goal['setting'] ?? '') === 'linkAndReport') {
+            if (($goal['setting'] ?? '') === 'linkAndReport' || ($goal['currentValueSource'] ?? '') === 'milestones') {
                 $revision .= '-'.$goal['currentValue'];
             }
 

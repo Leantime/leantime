@@ -157,6 +157,7 @@ class EditCanvasItem extends Controller
             $this->tpl->assign('canvasItem', $canvasItem);
             $this->tpl->assign('goalMilestones', $goalMilestones['milestones']);
             $this->tpl->assign('milestoneSummary', $goalMilestones['summary']);
+            $this->tpl->assign('refreshGoalReadout', true);
             $this->tpl->assign('milestones', $this->ticketService->getAllMilestones([
                 'sprint' => '', 'type' => 'milestone',
                 'currentProject' => $canvasItem['projectId'],
