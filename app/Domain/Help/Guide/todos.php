@@ -30,31 +30,4 @@ return [
             'target' => '.lt-tabs .lt-tabs-group', 'point' => 'help.guide.todos.views_point'],
     ],
     'fits' => 'help.guide.todos.fits',
-    'tour' => [
-        'stops' => [
-            [
-                'title' => 'help.guide.todos.tour_views_title',
-                'text' => 'help.guide.todos.tour_views_text',
-                'attach' => [['selector' => '.lt-tabs .lt-tabs-group', 'on' => 'bottom']],
-            ],
-            [
-                'title' => 'help.guide.todos.tour_new_title',
-                'text' => 'help.guide.todos.tour_new_text',
-                'attach' => [['selector' => '.lt-tabs-actions .btn-group.pull-left', 'on' => 'bottom']],
-            ],
-            [
-                'title' => 'help.guide.todos.tour_status_title',
-                'text' => 'help.guide.todos.tour_status_text',
-                'attach' => [
-                    ['selector' => '.kanban-board-wrapper .column', 'on' => 'right'],
-                    ['selector' => '.maincontentinner', 'on' => 'top'],
-                ],
-            ],
-            [
-                'title' => 'help.guide.todos.tour_filter_title',
-                'text' => 'help.guide.todos.tour_filter_text',
-                'attach' => [['selector' => '.lt-tabs .viewDropDown', 'on' => 'bottom']],
-            ],
-        ],
-    ],
 ];

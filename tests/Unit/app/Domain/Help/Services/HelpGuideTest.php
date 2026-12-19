@@ -103,7 +103,8 @@ class HelpGuideTest extends TestCase
         foreach ($pages as $page) {
             $this->assertLessThanOrEqual(3, count($page['items']), $page['key'].' has more than three rows');
             $this->assertNotEmpty($page['fits']);
-            $this->assertNotEmpty($page['tour']['stops']);
+            // Only My Work has a tour (the menu tour); the other pages point with Show me.
+            $page['key'] === 'my-work' ? $this->assertNotEmpty($page['tour']['stops']) : $this->assertArrayNotHasKey('tour', $page);
         }
     }
 
@@ -476,23 +477,17 @@ class HelpGuideTest extends TestCase
     }
 
     /**
-     * "Show me" points at the step's target, or starts the page tour when there's nothing to point
-     * at: every built-in step needs one of the two.
+     * "Show me" points at the step's target: every built-in step needs one.
      */
-    public function test_every_built_in_step_has_a_target_or_a_tour(): void
+    public function test_every_built_in_step_has_a_target(): void
     {
         foreach ($this->guide()->pages() as $key => $page) {
-            $hasTour = ! empty($page['tour']['stops']);
             foreach ((array) ($page['items'] ?? []) as $item) {
                 $raw = $item['target'] ?? [];
                 $raw = is_array($raw) && ! isset($raw['selector']) ? $raw : [$raw];
                 $targets = array_filter($raw, fn ($t) => is_array($t) ? trim((string) ($t['selector'] ?? '')) !== '' : (is_string($t) && trim($t) !== ''));
                 $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
-                $this->assertTrue($targets !== [] || $hasTour, $key.': "'.$item['title'].'" has no target and the page has no tour');
-                // A drag step needs both ends (or the tour to fall back on).
-                if ($source !== '') {
-                    $this->assertTrue($targets !== [] || $hasTour, $key.': drag step "'.$item['title'].'" has a source but nowhere to drop');
-                }
+                $this->assertTrue($targets !== [], $key.': "'.$item['title'].'" has no target');
                 if ($targets !== []) {
                     $this->assertNotEmpty($item['point'] ?? '', $key.': "'.$item['title'].'" has a target but no words for the arrow');
                 }

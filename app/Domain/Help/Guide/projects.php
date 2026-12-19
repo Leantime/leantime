@@ -17,23 +17,4 @@ return [
             'target' => '.bigProjectSelector', 'point' => 'help.guide.projects.new_point'],
     ],
     'fits' => 'help.guide.projects.fits',
-    'tour' => [
-        'stops' => [
-            [
-                'title' => 'help.guide.projects.tour_card_title',
-                'text' => 'help.guide.projects.tour_card_text',
-                'attach' => [['selector' => '.projectBox', 'on' => 'bottom']],
-            ],
-            [
-                'title' => 'help.guide.projects.tour_star_title',
-                'text' => 'help.guide.projects.tour_star_text',
-                'attach' => [['selector' => '.projectBox .favoriteStar', 'on' => 'left']],
-            ],
-            [
-                'title' => 'help.guide.projects.tour_menu_title',
-                'text' => 'help.guide.projects.tour_menu_text',
-                'attach' => [['selector' => '.bigProjectSelector', 'on' => 'bottom']],
-            ],
-        ],
-    ],
 ];

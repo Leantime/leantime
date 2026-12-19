@@ -17,23 +17,4 @@ return [
             'target' => '.ticketBox', 'point' => 'help.guide.goals.link_point'],
     ],
     'fits' => 'help.guide.goals.fits',
-    'tour' => [
-        'stops' => [
-            [
-                'title' => 'help.guide.goals.tour_progress_title',
-                'text' => 'help.guide.goals.tour_progress_text',
-                'attach' => [['selector' => '.bigNumberBox', 'on' => 'bottom']],
-            ],
-            [
-                'title' => 'help.guide.goals.tour_new_title',
-                'text' => 'help.guide.goals.tour_new_text',
-                'attach' => [['selector' => '.lt-section-hd-actions .btn-primary', 'on' => 'left']],
-            ],
-            [
-                'title' => 'help.guide.goals.tour_card_title',
-                'text' => 'help.guide.goals.tour_card_text',
-                'attach' => [['selector' => '.ticketBox', 'on' => 'top']],
-            ],
-        ],
-    ],
 ];

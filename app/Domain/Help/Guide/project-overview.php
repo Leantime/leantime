@@ -30,23 +30,4 @@ return [
         ['title' => 'help.guide.also.files', 'text' => 'help.guide.also.files_what', 'icon' => 'fa-file', 'href' => '/files/browse'],
         ['title' => 'help.guide.also.blueprints', 'text' => 'help.guide.also.blueprints_what', 'icon' => 'fa-compass-drafting', 'href' => '/blueprints/showBoards'],
     ],
-    'tour' => [
-        'stops' => [
-            [
-                'title' => 'help.guide.overview.tour_progress_title',
-                'text' => 'help.guide.overview.tour_progress_text',
-                'attach' => [['selector' => '#projectProgressContainer', 'on' => 'left']],
-            ],
-            [
-                'title' => 'help.guide.overview.tour_updates_title',
-                'text' => 'help.guide.overview.tour_updates_text',
-                'attach' => [['selector' => '#comments', 'on' => 'top']],
-            ],
-            [
-                'title' => 'help.guide.overview.tour_menu_title',
-                'text' => 'help.guide.overview.tour_menu_text',
-                'attach' => [['selector' => '.leftmenu', 'on' => 'right']],
-            ],
-        ],
-    ],
 ];
