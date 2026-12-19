@@ -89,10 +89,10 @@ class ReactionsServiceTest extends TestCase
 
         $repo = $this->make(ReactionsRepository::class, [
             'getUserReactions' => fn (...$args) => [],
-            'addReaction' => function () {
+            'addReaction' => function (): void {
                 throw new \RuntimeException('must not write a reaction on a foreign project entity');
             },
-            'removeUserReaction' => function () {
+            'removeUserReaction' => function (): void {
                 throw new \RuntimeException('must not remove a reaction on a foreign project entity');
             },
         ]);
@@ -107,10 +107,10 @@ class ReactionsServiceTest extends TestCase
     public function test_unknown_module_fails_closed(): void
     {
         $repo = $this->make(ReactionsRepository::class, [
-            'getEntityReactionsWithUsers' => function () {
+            'getEntityReactionsWithUsers' => function (): void {
                 throw new \RuntimeException('unknown modules must not be read');
             },
-            'getGroupedEntityReactions' => function () {
+            'getGroupedEntityReactions' => function (): void {
                 throw new \RuntimeException('unknown modules must not be read');
             },
         ]);

@@ -83,7 +83,7 @@ class ReminderSettingsControllersTest extends TestCase
         $request = IncomingRequest::create('/hx/notifications/x/save', $method, $parameters);
         $tpl = $this->make(Template::class, [
             'emptyResponse' => fn ($code = 200) => new Response('', $code),
-            'assign' => function ($name, $value) {
+            'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
         ]);

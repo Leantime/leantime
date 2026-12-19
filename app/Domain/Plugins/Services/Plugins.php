@@ -215,7 +215,7 @@ class Plugins
             $configplugins = explode(',', $this->config->plugins);
             collect($configplugins)
                 ->filter(fn ($plugin) => ! empty($plugin))
-                ->each(function ($plugin) use (&$installedPluginsById) {
+                ->each(function ($plugin) use (&$installedPluginsById): void {
 
                     try {
                         $pluginModel = $this->createPluginFromComposer($plugin);

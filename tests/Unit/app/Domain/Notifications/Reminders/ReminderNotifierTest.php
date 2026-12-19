@@ -50,19 +50,19 @@ class ReminderNotifierTest extends TestCase
         $mail = ['subject' => '', 'html' => '', 'headline' => null, 'footer' => null, 'text' => ''];
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
             'setContext' => fn () => null,
-            'setSubject' => function ($subject) use (&$mail) {
+            'setSubject' => function ($subject) use (&$mail): void {
                 $mail['subject'] = $subject;
             },
-            'setHtml' => function ($html) use (&$mail) {
+            'setHtml' => function ($html) use (&$mail): void {
                 $mail['html'] = $html;
             },
-            'setHeadline' => function ($headline) use (&$mail) {
+            'setHeadline' => function ($headline) use (&$mail): void {
                 $mail['headline'] = $headline;
             },
-            'setFooter' => function ($footer) use (&$mail) {
+            'setFooter' => function ($footer) use (&$mail): void {
                 $mail['footer'] = $footer;
             },
-            'setText' => function ($text) use (&$mail) {
+            'setText' => function ($text) use (&$mail): void {
                 $mail['text'] = $text;
             },
             'sendMail' => function (array $to) use (&$mail) {
@@ -87,7 +87,7 @@ class ReminderNotifierTest extends TestCase
             }]),
             $this->make(SettingRepository::class, ['getSetting' => fn (string $key) => $this->settings[$key] ?? false]),
             $this->make(LanguageCore::class, ['__' => fn (string $key) => $strings[$key] ?? $key]),
-            $this->make(Push::class, ['send' => function (array $userIds, string $title, string $body, array $data = []) {
+            $this->make(Push::class, ['send' => function (array $userIds, string $title, string $body, array $data = []): void {
                 if ($this->pushFails) {
                     throw new \RuntimeException('relay down');
                 }
@@ -255,7 +255,7 @@ class ReminderNotifierTest extends TestCase
             }]),
             $this->make(SettingRepository::class, ['getSetting' => fn () => false]),
             $this->make(LanguageCore::class, ['__' => fn (string $key) => $key]),
-            $this->make(Push::class, ['send' => function () use (&$order) {
+            $this->make(Push::class, ['send' => function () use (&$order): void {
                 $order[] = 'push';
             }]),
             $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),

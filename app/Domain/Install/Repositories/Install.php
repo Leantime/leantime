@@ -2009,7 +2009,7 @@ class Install
                 )->pluck('Key_name')->unique()->toArray();
 
                 if (! in_array($index['name'], $existingIndexes)) {
-                    Schema::table($index['table'], function (Blueprint $table) use ($index) {
+                    Schema::table($index['table'], function (Blueprint $table) use ($index): void {
                         $table->index($index['columns'], $index['name']);
                     });
                 }
@@ -2036,7 +2036,7 @@ class Install
     {
         try {
             if (Schema::hasTable('zp_canvas') && ! Schema::hasColumn('zp_canvas', 'color')) {
-                Schema::table('zp_canvas', function (Blueprint $table) {
+                Schema::table('zp_canvas', function (Blueprint $table): void {
                     $table->string('color', 50)->nullable()->default('ocean')->after('description');
                 });
             }
@@ -2060,7 +2060,7 @@ class Install
     {
         try {
             if (! Schema::hasTable('zp_work_structures')) {
-                Schema::create('zp_work_structures', function (Blueprint $table) {
+                Schema::create('zp_work_structures', function (Blueprint $table): void {
                     $table->id();
                     $table->string('title', 255);
                     $table->text('description')->nullable();
@@ -2076,7 +2076,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_work_structure_elements')) {
-                Schema::create('zp_work_structure_elements', function (Blueprint $table) {
+                Schema::create('zp_work_structure_elements', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('structure_id');
                     $table->string('type_key', 50);
@@ -2093,7 +2093,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_work_structure_relationships')) {
-                Schema::create('zp_work_structure_relationships', function (Blueprint $table) {
+                Schema::create('zp_work_structure_relationships', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('structure_id');
                     $table->unsignedBigInteger('from_element_id');
@@ -2107,7 +2107,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_work_structure_mappings')) {
-                Schema::create('zp_work_structure_mappings', function (Blueprint $table) {
+                Schema::create('zp_work_structure_mappings', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('source_structure_id');
                     $table->unsignedBigInteger('source_element_id');
@@ -2172,7 +2172,7 @@ class Install
                 app()->make(SchemaBuilder::class)->createAccessTokensTable();
             }
 
-            Schema::table('zp_access_tokens', function (Blueprint $table) {
+            Schema::table('zp_access_tokens', function (Blueprint $table): void {
                 if (! Schema::hasColumn('zp_access_tokens', 'push_token')) {
                     $table->string('push_token', 255)->nullable()->after('expires_at');
                 }
@@ -2197,7 +2197,7 @@ class Install
                 ->pluck('Key_name')
                 ->toArray();
             if (! in_array('idx_access_tokens_tokenable_push', $existingIndexes, true)) {
-                Schema::table('zp_access_tokens', function (Blueprint $table) {
+                Schema::table('zp_access_tokens', function (Blueprint $table): void {
                     $table->index(
                         ['tokenable_id', 'push_invalidated_at'],
                         'idx_access_tokens_tokenable_push'
@@ -2244,7 +2244,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_roles')) {
-                Schema::create('zp_roles', function (Blueprint $table) {
+                Schema::create('zp_roles', function (Blueprint $table): void {
                     $table->id();
                     $table->string('name', 50);
                     $table->string('displayName', 100)->nullable();
@@ -2260,7 +2260,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_permissions')) {
-                Schema::create('zp_permissions', function (Blueprint $table) {
+                Schema::create('zp_permissions', function (Blueprint $table): void {
                     $table->id();
                     $table->string('permissionKey', 150);
                     $table->string('domain', 60);
@@ -2276,7 +2276,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_role_permissions')) {
-                Schema::create('zp_role_permissions', function (Blueprint $table) {
+                Schema::create('zp_role_permissions', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('roleId');
                     $table->unsignedBigInteger('permissionId');
@@ -2398,13 +2398,13 @@ class Install
     {
         try {
             if (Schema::hasTable('zp_tickets') && ! Schema::hasColumn('zp_tickets', 'outcomeImpact')) {
-                Schema::table('zp_tickets', function (Blueprint $table) {
+                Schema::table('zp_tickets', function (Blueprint $table): void {
                     $table->text('outcomeImpact')->nullable()->after('acceptanceCriteria');
                 });
             }
 
             if (! Schema::hasTable('zp_goal_history')) {
-                Schema::create('zp_goal_history', function (Blueprint $table) {
+                Schema::create('zp_goal_history', function (Blueprint $table): void {
                     $table->increments('id');
                     $table->integer('itemId');
                     $table->double('value')->nullable();
@@ -2439,12 +2439,12 @@ class Install
         try {
             if (Schema::hasTable('zp_canvas_items')) {
                 if (! Schema::hasColumn('zp_canvas_items', 'why_this_matters')) {
-                    Schema::table('zp_canvas_items', function (Blueprint $table) {
+                    Schema::table('zp_canvas_items', function (Blueprint $table): void {
                         $table->text('why_this_matters')->nullable()->after('conclusion');
                     });
                 }
                 if (! Schema::hasColumn('zp_canvas_items', 'starting_picture')) {
-                    Schema::table('zp_canvas_items', function (Blueprint $table) {
+                    Schema::table('zp_canvas_items', function (Blueprint $table): void {
                         $table->text('starting_picture')->nullable()->after('why_this_matters');
                     });
                 }
@@ -2480,12 +2480,12 @@ class Install
             }
 
             if (! Schema::hasColumn('zp_user', 'weekly_hours')) {
-                Schema::table('zp_user', function (Blueprint $table) {
+                Schema::table('zp_user', function (Blueprint $table): void {
                     $table->integer('weekly_hours')->nullable()->after('hours');
                 });
             }
             if (! Schema::hasColumn('zp_user', 'employment_type')) {
-                Schema::table('zp_user', function (Blueprint $table) {
+                Schema::table('zp_user', function (Blueprint $table): void {
                     $table->string('employment_type', 20)->nullable()->after('weekly_hours');
                 });
             }

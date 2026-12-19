@@ -156,7 +156,7 @@ class SchemaBuilder
      */
     private function createCalendarTable(): void
     {
-        Schema::create('zp_calendar', function (Blueprint $table) {
+        Schema::create('zp_calendar', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->dateTime('dateFrom')->nullable();
@@ -174,7 +174,7 @@ class SchemaBuilder
      */
     private function createCanvasTable(): void
     {
-        Schema::create('zp_canvas', function (Blueprint $table) {
+        Schema::create('zp_canvas', function (Blueprint $table): void {
             $table->id();
             $table->string('title', 255)->nullable();
             $table->integer('author')->nullable();
@@ -195,7 +195,7 @@ class SchemaBuilder
      */
     private function createCanvasItemsTable(): void
     {
-        Schema::create('zp_canvas_items', function (Blueprint $table) {
+        Schema::create('zp_canvas_items', function (Blueprint $table): void {
             $table->id();
             $table->text('description')->nullable();
             $table->text('assumptions')->nullable();
@@ -251,7 +251,7 @@ class SchemaBuilder
      */
     private function createApprovalsTable(): void
     {
-        Schema::create('zp_approvals', function (Blueprint $table) {
+        Schema::create('zp_approvals', function (Blueprint $table): void {
             $table->id();
             $table->string('module', 100)->nullable();
             $table->integer('entityId')->nullable();
@@ -268,7 +268,7 @@ class SchemaBuilder
      */
     private function createClientsTable(): void
     {
-        Schema::create('zp_clients', function (Blueprint $table) {
+        Schema::create('zp_clients', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 200)->nullable();
             $table->string('street', 200)->nullable();
@@ -290,7 +290,7 @@ class SchemaBuilder
      */
     private function createCommentTable(): void
     {
-        Schema::create('zp_comment', function (Blueprint $table) {
+        Schema::create('zp_comment', function (Blueprint $table): void {
             $table->id();
             $table->string('module', 200)->nullable();
             $table->integer('userId')->nullable();
@@ -318,7 +318,7 @@ class SchemaBuilder
      */
     private function createFileTable(): void
     {
-        Schema::create('zp_file', function (Blueprint $table) {
+        Schema::create('zp_file', function (Blueprint $table): void {
             $table->id();
             // Using string instead of enum for PostgreSQL compatibility
             // Valid values: project, ticket, client, user, lead, export, private
@@ -339,7 +339,7 @@ class SchemaBuilder
      */
     private function createGcallinksTable(): void
     {
-        Schema::create('zp_gcallinks', function (Blueprint $table) {
+        Schema::create('zp_gcallinks', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->text('url')->nullable();
@@ -355,7 +355,7 @@ class SchemaBuilder
      */
     private function createNoteTable(): void
     {
-        Schema::create('zp_note', function (Blueprint $table) {
+        Schema::create('zp_note', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->string('title', 255)->nullable();
@@ -368,7 +368,7 @@ class SchemaBuilder
      */
     private function createProjectsTable(): void
     {
-        Schema::create('zp_projects', function (Blueprint $table) {
+        Schema::create('zp_projects', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 100)->nullable();
             $table->integer('clientId')->nullable();
@@ -399,7 +399,7 @@ class SchemaBuilder
      */
     private function createPunchClockTable(): void
     {
-        Schema::create('zp_punch_clock', function (Blueprint $table) {
+        Schema::create('zp_punch_clock', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId');
             $table->integer('minutes')->nullable();
@@ -418,7 +418,7 @@ class SchemaBuilder
      */
     private function createReadTable(): void
     {
-        Schema::create('zp_read', function (Blueprint $table) {
+        Schema::create('zp_read', function (Blueprint $table): void {
             $table->id();
             // Using string instead of enum for PostgreSQL compatibility
             // Valid values: ticket, message
@@ -435,7 +435,7 @@ class SchemaBuilder
      */
     private function createRelationUserProjectTable(): void
     {
-        Schema::create('zp_relationuserproject', function (Blueprint $table) {
+        Schema::create('zp_relationuserproject', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->integer('projectId')->nullable();
@@ -453,7 +453,7 @@ class SchemaBuilder
      */
     private function createTicketHistoryTable(): void
     {
-        Schema::create('zp_tickethistory', function (Blueprint $table) {
+        Schema::create('zp_tickethistory', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->integer('ticketId')->nullable();
@@ -475,7 +475,7 @@ class SchemaBuilder
      */
     private function createGoalHistoryTable(): void
     {
-        Schema::create('zp_goal_history', function (Blueprint $table) {
+        Schema::create('zp_goal_history', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('itemId');
             $table->double('value')->nullable();
@@ -491,7 +491,7 @@ class SchemaBuilder
      */
     private function createTicketsTable(): void
     {
-        Schema::create('zp_tickets', function (Blueprint $table) {
+        Schema::create('zp_tickets', function (Blueprint $table): void {
             $table->id();
             $table->integer('projectId')->nullable();
             $table->string('headline', 255)->nullable();
@@ -555,7 +555,7 @@ class SchemaBuilder
      */
     private function createTimesheetsTable(): void
     {
-        Schema::create('zp_timesheets', function (Blueprint $table) {
+        Schema::create('zp_timesheets', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->integer('ticketId')->nullable();
@@ -584,7 +584,7 @@ class SchemaBuilder
      */
     private function createUserTable(): void
     {
-        Schema::create('zp_user', function (Blueprint $table) {
+        Schema::create('zp_user', function (Blueprint $table): void {
             $table->id();
             $table->string('username', 175);
             $table->string('password', 255)->nullable()->default('');
@@ -630,7 +630,7 @@ class SchemaBuilder
      */
     private function createSprintsTable(): void
     {
-        Schema::create('zp_sprints', function (Blueprint $table) {
+        Schema::create('zp_sprints', function (Blueprint $table): void {
             $table->id();
             $table->integer('projectId')->nullable();
             $table->string('name', 45)->nullable();
@@ -649,7 +649,7 @@ class SchemaBuilder
      */
     private function createStatsTable(): void
     {
-        Schema::create('zp_stats', function (Blueprint $table) {
+        Schema::create('zp_stats', function (Blueprint $table): void {
             $table->integer('sprintId')->nullable();
             $table->integer('projectId')->nullable();
             $table->dateTime('date')->nullable();
@@ -691,7 +691,7 @@ class SchemaBuilder
      */
     private function createSettingsTable(): void
     {
-        Schema::create('zp_settings', function (Blueprint $table) {
+        Schema::create('zp_settings', function (Blueprint $table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });
@@ -713,7 +713,7 @@ class SchemaBuilder
         $schema ??= Schema::getFacadeRoot();
 
         if (! $schema->hasTable('zp_oauth_clients')) {
-            $schema->create('zp_oauth_clients', function (Blueprint $table) {
+            $schema->create('zp_oauth_clients', function (Blueprint $table): void {
                 $table->uuid('id')->primary();
                 $table->nullableMorphs('owner');
                 $table->string('name');
@@ -728,7 +728,7 @@ class SchemaBuilder
         }
 
         if (! $schema->hasTable('zp_oauth_auth_codes')) {
-            $schema->create('zp_oauth_auth_codes', function (Blueprint $table) {
+            $schema->create('zp_oauth_auth_codes', function (Blueprint $table): void {
                 $table->char('id', 80)->primary();
                 $table->unsignedBigInteger('user_id')->index();
                 $table->uuid('client_id');
@@ -740,7 +740,7 @@ class SchemaBuilder
         }
 
         if (! $schema->hasTable('zp_oauth_access_tokens')) {
-            $schema->create('zp_oauth_access_tokens', function (Blueprint $table) {
+            $schema->create('zp_oauth_access_tokens', function (Blueprint $table): void {
                 $table->char('id', 80)->primary();
                 $table->unsignedBigInteger('user_id')->nullable()->index();
                 $table->uuid('client_id')->index();
@@ -754,7 +754,7 @@ class SchemaBuilder
         }
 
         if (! $schema->hasTable('zp_oauth_refresh_tokens')) {
-            $schema->create('zp_oauth_refresh_tokens', function (Blueprint $table) {
+            $schema->create('zp_oauth_refresh_tokens', function (Blueprint $table): void {
                 $table->char('id', 80)->primary();
                 $table->char('access_token_id', 80)->index();
                 $table->boolean('revoked');
@@ -773,7 +773,7 @@ class SchemaBuilder
      */
     private function createRolesTable(): void
     {
-        Schema::create('zp_roles', function (Blueprint $table) {
+        Schema::create('zp_roles', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 50);
             $table->string('displayName', 100)->nullable();
@@ -798,7 +798,7 @@ class SchemaBuilder
      */
     private function createPermissionsTable(): void
     {
-        Schema::create('zp_permissions', function (Blueprint $table) {
+        Schema::create('zp_permissions', function (Blueprint $table): void {
             $table->id();
             $table->string('permissionKey', 150);
             $table->string('domain', 60);
@@ -819,7 +819,7 @@ class SchemaBuilder
      */
     private function createRolePermissionsTable(): void
     {
-        Schema::create('zp_role_permissions', function (Blueprint $table) {
+        Schema::create('zp_role_permissions', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('roleId');
             $table->unsignedBigInteger('permissionId');
@@ -835,7 +835,7 @@ class SchemaBuilder
      */
     private function createAuditTable(): void
     {
-        Schema::create('zp_audit', function (Blueprint $table) {
+        Schema::create('zp_audit', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->integer('projectId')->nullable();
@@ -856,7 +856,7 @@ class SchemaBuilder
      */
     private function createQueueTable(): void
     {
-        Schema::create('zp_queue', function (Blueprint $table) {
+        Schema::create('zp_queue', function (Blueprint $table): void {
             $table->string('msghash', 50)->primary();
             $table->string('channel', 255)->nullable();
             $table->integer('userId');
@@ -883,7 +883,7 @@ class SchemaBuilder
      */
     private function createPluginsTable(): void
     {
-        Schema::create('zp_plugins', function (Blueprint $table) {
+        Schema::create('zp_plugins', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 45)->nullable();
             $table->tinyInteger('enabled')->nullable();
@@ -903,7 +903,7 @@ class SchemaBuilder
      */
     private function createNotificationsTable(): void
     {
-        Schema::create('zp_notifications', function (Blueprint $table) {
+        Schema::create('zp_notifications', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId');
             $table->integer('read')->nullable();
@@ -926,7 +926,7 @@ class SchemaBuilder
      */
     private function createEntityRelationshipTable(): void
     {
-        Schema::create('zp_entity_relationship', function (Blueprint $table) {
+        Schema::create('zp_entity_relationship', function (Blueprint $table): void {
             $table->id();
             $table->integer('entityA')->nullable();
             $table->string('entityAType', 45)->nullable();
@@ -947,7 +947,7 @@ class SchemaBuilder
      */
     private function createIntegrationTable(): void
     {
-        Schema::create('zp_integration', function (Blueprint $table) {
+        Schema::create('zp_integration', function (Blueprint $table): void {
             $table->id();
             $table->string('providerId', 45)->nullable();
             $table->string('method', 45)->nullable();
@@ -968,7 +968,7 @@ class SchemaBuilder
      */
     private function createReactionsTable(): void
     {
-        Schema::create('zp_reactions', function (Blueprint $table) {
+        Schema::create('zp_reactions', function (Blueprint $table): void {
             $table->id();
             $table->integer('userId')->nullable();
             $table->integer('moduleId')->nullable();
@@ -991,7 +991,7 @@ class SchemaBuilder
      */
     public function createAccessTokensTable(): void
     {
-        Schema::create('zp_access_tokens', function (Blueprint $table) {
+        Schema::create('zp_access_tokens', function (Blueprint $table): void {
             $table->id();
             $table->string('tokenable_type', 255);
             $table->unsignedBigInteger('tokenable_id');
@@ -1022,7 +1022,7 @@ class SchemaBuilder
      */
     private function createJobsTable(): void
     {
-        Schema::create('zp_jobs', function (Blueprint $table) {
+        Schema::create('zp_jobs', function (Blueprint $table): void {
             $table->id();
             $table->string('queue', 255);
             $table->longText('payload');
@@ -1040,7 +1040,7 @@ class SchemaBuilder
      */
     private function createRecurringPatternsTable(): void
     {
-        Schema::create('zp_recurring_patterns', function (Blueprint $table) {
+        Schema::create('zp_recurring_patterns', function (Blueprint $table): void {
             $table->id();
             $table->integer('entityId');
             $table->string('module', 50);
@@ -1065,7 +1065,7 @@ class SchemaBuilder
      */
     private function createWorkStructureTables(): void
     {
-        Schema::create('zp_work_structures', function (Blueprint $table) {
+        Schema::create('zp_work_structures', function (Blueprint $table): void {
             $table->id();
             $table->string('title', 255);
             $table->text('description')->nullable();
@@ -1079,7 +1079,7 @@ class SchemaBuilder
             $table->index(['type'], 'idx_work_structures_type');
         });
 
-        Schema::create('zp_work_structure_elements', function (Blueprint $table) {
+        Schema::create('zp_work_structure_elements', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('structure_id');
             $table->string('type_key', 50);
@@ -1094,7 +1094,7 @@ class SchemaBuilder
             $table->unique(['structure_id', 'type_key'], 'idx_wse_structure_type_key');
         });
 
-        Schema::create('zp_work_structure_relationships', function (Blueprint $table) {
+        Schema::create('zp_work_structure_relationships', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('structure_id');
             $table->unsignedBigInteger('from_element_id');
@@ -1106,7 +1106,7 @@ class SchemaBuilder
             $table->index(['structure_id'], 'idx_wsr_structure_id');
         });
 
-        Schema::create('zp_work_structure_mappings', function (Blueprint $table) {
+        Schema::create('zp_work_structure_mappings', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('source_structure_id');
             $table->unsignedBigInteger('source_element_id');

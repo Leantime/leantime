@@ -253,10 +253,10 @@ class Ideas
             ->selectRaw("CASE WHEN zp_canvas_items.status IS NULL THEN 'idea' ELSE zp_canvas_items.status END as status")
             ->selectRaw('COUNT(DISTINCT zp_comment.id) AS '.$this->dbHelper->wrapColumn('commentCount'))
             ->leftJoin('zp_user AS t1', 'zp_canvas_items.author', '=', 't1.id')
-            ->leftJoin('zp_tickets AS milestone', function ($join) {
+            ->leftJoin('zp_tickets AS milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->db->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
-            ->leftJoin('zp_comment', function ($join) {
+            ->leftJoin('zp_comment', function ($join): void {
                 $join->on('zp_canvas_items.id', '=', 'zp_comment.moduleId')
                     ->where('zp_comment.module', '=', 'idea');
             })
@@ -299,7 +299,7 @@ class Ideas
                 'milestone.headline as milestoneHeadline',
                 'milestone.editTo as milestoneEditTo'
             )
-            ->leftJoin('zp_tickets AS milestone', function ($join) {
+            ->leftJoin('zp_tickets AS milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->db->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
             ->leftJoin('zp_user AS t1', 'zp_canvas_items.author', '=', 't1.id')
@@ -425,14 +425,14 @@ class Ideas
             ->leftJoin('zp_canvas', 'zp_canvas_items.canvasId', '=', 'zp_canvas.id')
             ->leftJoin('zp_projects', 'zp_canvas.projectId', '=', 'zp_projects.id')
             ->where('zp_canvas_items.box', 'idea')
-            ->where(function ($q) use ($userId, $clientId, $requesterRole) {
-                $q->whereIn('zp_canvas.projectId', function ($subquery) use ($userId) {
+            ->where(function ($q) use ($userId, $clientId, $requesterRole): void {
+                $q->whereIn('zp_canvas.projectId', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     });

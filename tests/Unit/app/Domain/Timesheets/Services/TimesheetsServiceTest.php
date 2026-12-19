@@ -354,7 +354,7 @@ class TimesheetsServiceTest extends TestCase
         $deleted = 0;
         $repo = $this->make(TimesheetRepository::class, [
             'getTimesheet' => fn () => ['id' => 5, 'userId' => 2],
-            'deleteTime' => function () use (&$deleted) {
+            'deleteTime' => function () use (&$deleted): void {
                 $deleted++;
             },
         ]);
@@ -370,7 +370,7 @@ class TimesheetsServiceTest extends TestCase
         $deleted = 0;
         $repo = $this->make(TimesheetRepository::class, [
             'getTimesheet' => fn () => ['id' => 5, 'userId' => 1],
-            'deleteTime' => function () use (&$deleted) {
+            'deleteTime' => function () use (&$deleted): void {
                 $deleted++;
             },
         ]);
@@ -412,13 +412,13 @@ class TimesheetsServiceTest extends TestCase
     public function test_ticket_hours_reads_deny_a_ticket_outside_the_callers_projects(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'getLoggedHoursForTicket' => function () {
+            'getLoggedHoursForTicket' => function (): void {
                 $this->fail('hours must not be loaded for a ticket the caller cannot view');
             },
-            'getUsersTicketHours' => function () {
+            'getUsersTicketHours' => function (): void {
                 $this->fail('hours must not be loaded for a ticket the caller cannot view');
             },
-            'getTicketPlanHours' => function () {
+            'getTicketPlanHours' => function (): void {
                 $this->fail('plan hours must not be loaded before the ticket is authorized');
             },
         ]);
@@ -486,16 +486,16 @@ class TimesheetsServiceTest extends TestCase
     public function test_time_writes_deny_a_ticket_outside_the_callers_projects(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function () {
+            'addTime' => function (): void {
                 $this->fail('time must not be added to a ticket the caller cannot view');
             },
-            'upsertTimesheetEntry' => function () {
+            'upsertTimesheetEntry' => function (): void {
                 $this->fail('time must not be upserted on a ticket the caller cannot view');
             },
-            'updateTime' => function () {
+            'updateTime' => function (): void {
                 $this->fail('an entry must not be moved onto a ticket the caller cannot view');
             },
-            'punchIn' => function () {
+            'punchIn' => function (): void {
                 $this->fail('the timer must not start on a ticket the caller cannot view');
             },
         ]);
@@ -528,7 +528,7 @@ class TimesheetsServiceTest extends TestCase
         $discarded = [];
         $repo = $this->make(TimesheetRepository::class, [
             'isClocked' => fn () => ['id' => 3],
-            'punchOut' => function () {
+            'punchOut' => function (): void {
                 $this->fail('no time may be booked on a ticket the caller can no longer view');
             },
             'discardPunch' => function ($ticketId) use (&$discarded) {
@@ -564,7 +564,7 @@ class TimesheetsServiceTest extends TestCase
     {
         $discarded = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'punchOut' => function () {
+            'punchOut' => function (): void {
                 $this->fail('no time may be booked once timesheets.create is revoked');
             },
             'discardPunch' => function () use (&$discarded) {
@@ -588,7 +588,7 @@ class TimesheetsServiceTest extends TestCase
         $repo = $this->make(TimesheetRepository::class, [
             // Entry 50 is the caller's own, but booked on ticket 8 in a project they cannot view.
             'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => 8],
-            'updateTime' => function () {
+            'updateTime' => function (): void {
                 $this->fail('a foreign-project entry must not be rewritten');
             },
         ]);
@@ -765,7 +765,7 @@ class TimesheetsServiceTest extends TestCase
         }
 
         $events = [];
-        EventDispatcher::add_event_listener($eventClass, function ($event) use (&$events) {
+        EventDispatcher::add_event_listener($eventClass, function ($event) use (&$events): void {
             $events[] = $event;
         });
 
@@ -812,7 +812,7 @@ class TimesheetsServiceTest extends TestCase
     {
         $service = $this->timeEntryService(insertsNewRow: false);
 
-        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service) {
+        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service): void {
             $service->logTime(3, ['date' => '2026-01-01', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE']);
             $service->upsertTime(3, ['date' => '2026-01-01', 'hours' => 2, 'kind' => 'GENERAL_BILLABLE']);
         });
@@ -847,7 +847,7 @@ class TimesheetsServiceTest extends TestCase
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
 
-        $events = $this->collectEvents(TimerStopped::class, function () use ($service) {
+        $events = $this->collectEvents(TimerStopped::class, function () use ($service): void {
             $service->punchOut(3);
             $service->punchOut(3, automatic: true);
         });
@@ -886,16 +886,16 @@ class TimesheetsServiceTest extends TestCase
     public function test_time_writes_are_refused_in_a_project_with_timesheets_switched_off(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function () {
+            'addTime' => function (): void {
                 $this->fail('no time may be added in a project with Timesheets off');
             },
-            'upsertTimesheetEntry' => function () {
+            'upsertTimesheetEntry' => function (): void {
                 $this->fail('no time may be upserted in a project with Timesheets off');
             },
-            'updateTime' => function () {
+            'updateTime' => function (): void {
                 $this->fail('no entry may be written in a project with Timesheets off');
             },
-            'punchIn' => function () {
+            'punchIn' => function (): void {
                 $this->fail('no timer may start in a project with Timesheets off');
             },
         ]);
@@ -957,7 +957,7 @@ class TimesheetsServiceTest extends TestCase
     {
         $discarded = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'punchOut' => function () {
+            'punchOut' => function (): void {
                 $this->fail('no time may be booked in a project with Timesheets off');
             },
             'discardPunch' => function ($ticketId) use (&$discarded) {
@@ -985,7 +985,7 @@ class TimesheetsServiceTest extends TestCase
         $deleted = [];
         $repo = $this->make(TimesheetRepository::class, [
             'getTimesheet' => fn () => ['id' => 7, 'userId' => 1, 'ticketId' => 3],
-            'deleteTime' => function ($id) use (&$deleted) {
+            'deleteTime' => function ($id) use (&$deleted): void {
                 $deleted[] = $id;
             },
         ]);
@@ -1079,7 +1079,7 @@ class TimesheetsServiceTest extends TestCase
         $deleted = [];
         $repo = $this->make(TimesheetRepository::class, [
             'getTimesheet' => fn ($id) => ['id' => (int) $id, 'userId' => 1, 'invoicedEmpl' => (int) $id === 51 ? 1 : 0, 'paid' => 0],
-            'deleteTime' => function ($id) use (&$deleted) {
+            'deleteTime' => function ($id) use (&$deleted): void {
                 $deleted[] = $id;
             },
             'deleteTimeIfNotInvoiced' => function ($id) use (&$deleted) {

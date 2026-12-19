@@ -382,7 +382,7 @@ class StartSession
      */
     protected function startSession(IncomingRequest $request, $session)
     {
-        return tap($session, function ($session) use ($request) {
+        return tap($session, function ($session) use ($request): void {
             $session->setRequestOnHandler($request);
 
             $session->start();
@@ -396,7 +396,7 @@ class StartSession
      */
     public function getSession(IncomingRequest $request)
     {
-        return tap($this->manager->driver(), function ($session) use ($request) {
+        return tap($this->manager->driver(), function ($session) use ($request): void {
             $cookieId = $request->cookies->get($session->getName());
 
             // A retired id (rotated away at login/logout) is never resumed: start a fresh one.

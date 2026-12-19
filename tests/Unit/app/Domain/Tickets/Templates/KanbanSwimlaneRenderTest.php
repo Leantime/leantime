@@ -32,7 +32,7 @@ class KanbanSwimlaneRenderTest extends TestCase
         app()->instance(Gate::class, app(Gate::class)->forUser((object) ['id' => 7]));
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $this->db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $this->db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });

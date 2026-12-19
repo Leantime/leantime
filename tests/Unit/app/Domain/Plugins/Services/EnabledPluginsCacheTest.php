@@ -205,7 +205,7 @@ class EnabledPluginsCacheTest extends TestCase
             'getAll' => fn () => [['id' => 1, 'role' => 50]],
         ]));
         app()->instance(\Leantime\Domain\Notifications\Services\Notifications::class, $this->makeEmpty(\Leantime\Domain\Notifications\Services\Notifications::class, [
-            'addNotifications' => function ($notifications) use (&$sent) {
+            'addNotifications' => function ($notifications) use (&$sent): void {
                 $sent = $notifications;
             },
         ]));

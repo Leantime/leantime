@@ -52,7 +52,7 @@ class TicketHistoryServiceTest extends TestCase
 
     public function test_invalid_ticket_id_returns_false_without_lookup(): void
     {
-        $service = $this->buildService(ticket: false, rows: [], getTicket: function () {
+        $service = $this->buildService(ticket: false, rows: [], getTicket: function (): void {
             throw new \RuntimeException('must not look up a ticket for id 0');
         });
 
@@ -67,7 +67,7 @@ class TicketHistoryServiceTest extends TestCase
             rows: [$this->row(1, 'headline', 'Secret')],
             allowedProjects: [9],
             checks: $checks,
-            getTicketChanges: function () {
+            getTicketChanges: function (): void {
                 throw new \RuntimeException('must not read history when access is denied');
             },
         );
@@ -336,7 +336,7 @@ class TicketHistoryServiceTest extends TestCase
 
         $historyRepository = $this->make(TicketHistoryRepository::class, [
             'getTicketChanges' => $getTicketChanges ?? fn () => $rows,
-            'getLatestChangeBefore' => $getLatestChangeBefore ?? function () {
+            'getLatestChangeBefore' => $getLatestChangeBefore ?? function (): void {
                 throw new \RuntimeException('must not look up older changes for an untruncated history');
             },
             'getUserNames' => fn (array $ids) => array_intersect_key([42 => 'Bob Builder'], array_flip($ids)),

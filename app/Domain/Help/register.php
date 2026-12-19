@@ -2,7 +2,7 @@
 
 use Leantime\Core\Events\EventDispatcher;
 
-EventDispatcher::addEventListener('leantime.domain.auth.*.userSignUpSuccess', function ($params) {
+EventDispatcher::addEventListener('leantime.domain.auth.*.userSignUpSuccess', function ($params): void {
 
     $userId = session('userdata.id');
     $userRole = session('userdata.role');

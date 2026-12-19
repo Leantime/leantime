@@ -116,7 +116,7 @@ class ExceptionHandler implements ExceptionHandlerContract
      */
     public function register()
     {
-        $this->reportable(function (Throwable $e) {
+        $this->reportable(function (Throwable $e): void {
             Integration::captureUnhandledException($e);
         });
     }
@@ -132,7 +132,7 @@ class ExceptionHandler implements ExceptionHandlerContract
             $reportUsing = Closure::fromCallable($reportUsing);
         }
 
-        return tap(new ReportableHandler($reportUsing), function ($callback) {
+        return tap(new ReportableHandler($reportUsing), function ($callback): void {
             $this->reportCallbacks[] = $callback;
         });
     }
@@ -444,7 +444,7 @@ class ExceptionHandler implements ExceptionHandlerContract
      */
     protected function renderExceptionWithWhoops(Throwable $e)
     {
-        return tap(new Whoops, function ($whoops) {
+        return tap(new Whoops, function ($whoops): void {
             $whoops->appendHandler($this->whoopsHandler());
 
             $whoops->writeToOutput(false);

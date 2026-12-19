@@ -46,7 +46,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // without a usable database still render (with default states).
         $this->app->scoped(UiState::class, fn () => new UiState);
 
-        $this->app->terminating(static function () {
+        $this->app->terminating(static function (): void {
             \Illuminate\View\Component::flushCache();
         });
     }
@@ -95,7 +95,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 }
             }
 
-            $app->terminating(static function () {
+            $app->terminating(static function (): void {
                 \Illuminate\View\Component::forgetFactory();
             });
 
@@ -172,7 +172,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 }
             }
 
-            return tap($compiler, function ($blade) {
+            return tap($compiler, function ($blade): void {
                 $blade->component('dynamic-component', DynamicComponent::class);
             });
         });
@@ -267,7 +267,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 $app->make('files'),
             );
 
-            $app->terminating(static function () use ($compiler) {
+            $app->terminating(static function () use ($compiler): void {
                 $compiler->forgetCompiledOrNotExpired();
             });
 

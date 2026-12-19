@@ -572,7 +572,7 @@ class TicketsServiceTest extends TestCase
         // Editor in project 9 only; ticket 5 lives in project 7 where the caller is read-only.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'bulkUpdateSortIndex' => function () {
+            'bulkUpdateSortIndex' => function (): void {
                 throw new \RuntimeException('must not re-sort when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -589,7 +589,7 @@ class TicketsServiceTest extends TestCase
         // Ticket 5 is editable (project 9), ticket 6 is in project 7 — a mixed batch must fail.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, (int) $id === 5 ? 9 : 7),
-            'bulkUpdateSortIndex' => function () {
+            'bulkUpdateSortIndex' => function (): void {
                 throw new \RuntimeException('must not re-sort a batch containing a foreign ticket');
             },
         ], $this->permissionsForProjects([9]));
@@ -605,7 +605,7 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicketStatus' => function () {
+            'updateTicketStatus' => function (): void {
                 throw new \RuntimeException('must not change status when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -620,7 +620,7 @@ class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('patch must not write without edit rights');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -644,7 +644,7 @@ class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write without tickets.edit in project 7');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -661,7 +661,7 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write a milestone moved into project 8');
             },
         ], $this->permissionsForProjects([7]));
@@ -873,7 +873,7 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService([
             // The real parent (id 5) lives in project 7.
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'addTicket' => function () {
+            'addTicket' => function (): void {
                 throw new \RuntimeException('must not create a subtask when denied');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -899,7 +899,7 @@ class TicketsServiceTest extends TestCase
                 77 => $this->ticketIn(77, 4, ['dependingTicketId' => 0]),
                 default => false,
             },
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not overwrite a ticket that is not this parent\'s subtask');
             },
         ], $this->permissionsForProjects([9]));
@@ -1008,7 +1008,7 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
 
         $service = $this->buildAuthzService([
-            'getAllPossibleParents' => function () {
+            'getAllPossibleParents' => function (): void {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $this->permissionsForProjects([9]));

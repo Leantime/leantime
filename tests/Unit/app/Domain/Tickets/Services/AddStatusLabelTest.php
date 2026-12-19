@@ -145,7 +145,7 @@ class AddStatusLabelTest extends TestCase
     {
         $checked = [];
         $permissions = $this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
                 $checked[] = [$permission, $projectId];
                 if ($permission === ProjectsPermissions::VIEW) {
                     throw new AuthorizationException;

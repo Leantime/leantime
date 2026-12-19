@@ -23,7 +23,7 @@ class LogTimeToolTest extends TestCase
     {
         $sent = null;
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function (int $ticketId, array $params) use (&$sent) {
+            'logTime' => function (int $ticketId, array $params) use (&$sent): void {
                 $sent = $params;
 
                 throw new MissingParameterException('Timesheet type is a required field');
@@ -41,7 +41,7 @@ class LogTimeToolTest extends TestCase
     public function test_a_refused_permission_says_so(): void
     {
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function () {
+            'logTime' => function (): void {
                 throw new AuthorizationException('You can\'t log time on this to-do.');
             },
         ]);
@@ -55,7 +55,7 @@ class LogTimeToolTest extends TestCase
     public function test_an_unreadable_date_says_which_formats_work(): void
     {
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function () {
+            'logTime' => function (): void {
                 throw new InvalidFormatException('The string is not a valid date time string to parse as user datetime string');
             },
         ]);
@@ -69,7 +69,7 @@ class LogTimeToolTest extends TestCase
     public function test_a_date_that_is_no_date_says_which_formats_work(): void
     {
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function () {
+            'logTime' => function (): void {
                 throw new InvalidDateException('date', '0000-00-00 00:00:00');
             },
         ]);

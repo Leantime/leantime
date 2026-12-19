@@ -29,7 +29,7 @@ class CreateGoalRequiredTextTest extends TestCase
     {
         return $this->make(Goalcanvas::class, [
             'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
-            'createGoal' => function () {
+            'createGoal' => function (): void {
                 throw new \RuntimeException('must not create a goal without its title and description');
             },
         ]);

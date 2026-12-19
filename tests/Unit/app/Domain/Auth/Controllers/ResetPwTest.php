@@ -52,7 +52,7 @@ class ResetPwTest extends TestCase
         app()->instance(AuthService::class, $auth);
 
         $tpl = $this->createMock(Template::class);
-        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type) {
+        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });
         $tpl->method('display')->willReturnCallback(function (string $template) {

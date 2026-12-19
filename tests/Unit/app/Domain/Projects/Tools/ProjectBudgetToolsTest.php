@@ -33,7 +33,7 @@ class ProjectBudgetToolsTest extends TestCase
         $saved = null;
         $projects = $this->make(Projects::class, [
             'getProject' => fn ($id) => (int) $id === 9 ? self::STORED : false,
-            'editProject' => function ($values, $id) use (&$saved) {
+            'editProject' => function ($values, $id) use (&$saved): void {
                 $saved = [$values, $id];
             },
         ]);

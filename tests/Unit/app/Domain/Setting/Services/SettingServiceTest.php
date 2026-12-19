@@ -142,7 +142,7 @@ class SettingServiceTest extends TestCase
     {
         $checked = [];
         [$service, $log] = $this->renamingService($this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
                 $checked[] = [$permission, $projectId];
 
                 throw new AuthorizationException;
@@ -216,10 +216,10 @@ class SettingServiceTest extends TestCase
     {
         $calls = [];
         $reports = $this->make(ReportService::class, [
-            'optOutTelemetry' => function () use (&$calls) {
+            'optOutTelemetry' => function () use (&$calls): void {
                 $calls[] = 'optOut';
             },
-            'optInTelemetry' => function () use (&$calls) {
+            'optInTelemetry' => function () use (&$calls): void {
                 $calls[] = 'optIn';
             },
         ]);
@@ -484,7 +484,7 @@ class SettingServiceTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) use (&$stored) {
+            'deleteSetting' => function ($key) use (&$stored): void {
                 unset($stored[$key]);
             },
         ]);
@@ -516,7 +516,7 @@ class SettingServiceTest extends TestCase
             'getSetting' => function ($key) use (&$stored) {
                 return $stored[$key] ?? false;
             },
-            'deleteSetting' => function ($key) use (&$stored) {
+            'deleteSetting' => function ($key) use (&$stored): void {
                 unset($stored[$key]);
             },
         ]);
