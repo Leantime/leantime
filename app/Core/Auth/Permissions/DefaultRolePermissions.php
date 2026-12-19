@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  *
  * Defaults are expressed as incremental grant rules per role and **unioned up the
  * hierarchy** (a role inherits every lower role's grants), so the rules read as deltas:
- *  - readonly  : view project content
+ *  - readonly  : view project content; use AI assistants (api.mcp, company-wide)
  *  - commenter : + comment / upload
  *  - editor    : + create / edit / delete
  *  - manager   : + everything else on project content (e.g. project settings)
@@ -53,7 +53,12 @@ final class DefaultRolePermissions
      * @var array<string, array<int, array{scope: string, verbs?: array<int, string>, keys?: array<int, string>, exclude?: array<int, string>}>>
      */
     private const GRANTS = [
-        'readonly' => [['scope' => 'project', 'verbs' => ['view']]],
+        'readonly' => [
+            ['scope' => 'project', 'verbs' => ['view']],
+            // Using an AI assistant (MCP) is open to every role by default; what the assistant
+            // may then do follows the person's other permissions. Custom Roles can switch it off.
+            ['scope' => 'global', 'keys' => ['api.mcp']],
+        ],
         'commenter' => [
             ['scope' => 'project', 'verbs' => ['comment', 'upload']],
             // Commenting via the Comments domain: the 'create' verb otherwise seeds at

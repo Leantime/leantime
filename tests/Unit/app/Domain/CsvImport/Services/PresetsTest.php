@@ -231,4 +231,49 @@ class PresetsTest extends TestCase
         $choices = $presets->valueChoices($outlook, [['sourceField' => 'Status', 'leantimeField' => 'status']], [['Status' => 'Waiting on someone else'], ['Status' => 'Completed'], ['Status' => 'Deferred']]);
         $this->assertSame(['kind:inprogress', 'kind:done', 'kind:new'], array_column($choices, 'to'));
     }
+
+    /** Headings the file reader writes for a Trello board export (see TrelloBoard). */
+    private const TRELLO = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist', 'Budget', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'];
+
+    public function test_a_trello_board_is_recognised_and_its_columns_suggested(): void
+    {
+        $presets = new Presets;
+        $preset = $presets->recognise(self::TRELLO, 'tickets');
+
+        $this->assertSame('trello', $preset['id'] ?? null);
+        $this->assertSame([
+            'Type' => 'type',
+            'Name' => 'headline',
+            'Description' => 'description',
+            'Status' => 'status',
+            'Assigned to' => 'editorId',
+            'Due date' => 'dateToFinish',
+            'Start date' => 'editFrom',
+            'Created' => 'date',
+            'Labels' => 'tags',
+            'Labels (2)' => 'tags',
+        ], $presets->suggest(self::TRELLO, self::FIELDS, $preset, 'tickets'), 'never the id, the parent or a leftover');
+        $this->assertSame('Card ID', $presets->keyColumn($preset, self::TRELLO));
+    }
+
+    public function test_trello_lists_and_checklist_states_become_status_choices(): void
+    {
+        $presets = new Presets;
+        $preset = $presets->recognise(self::TRELLO, 'tickets');
+        $rows = [
+            ['Status' => 'To Do', 'Type' => 'Card'],
+            ['Status' => 'Complete', 'Type' => 'Checklist item'],
+            ['Status' => 'Waiting on council', 'Type' => 'Card'],
+        ];
+
+        $this->assertSame([
+            ['column' => 'Status', 'from' => 'To Do', 'to' => 'kind:new'],
+            ['column' => 'Status', 'from' => 'Complete', 'to' => 'kind:done'],
+            ['column' => 'Type', 'from' => 'Card', 'to' => 'task'],
+            ['column' => 'Type', 'from' => 'Checklist item', 'to' => 'task'],
+        ], $presets->valueChoices($preset, [
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+        ], $rows), 'a list Leantime can\'t know (Waiting on council) is left for the check step to ask about');
+    }
 }

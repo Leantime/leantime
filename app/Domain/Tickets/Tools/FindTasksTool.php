@@ -47,7 +47,7 @@ class FindTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type, tags and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone; a due date set as a plain calendar day has no time or offset (example: 2026-11-30) and is due that day, so don\'t convert it. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
+        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type, tags, sprint and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone; a due date set as a plain calendar day has no time or offset (example: 2026-11-30) and is due that day, so don\'t convert it. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
     }
 
     /**
@@ -76,6 +76,8 @@ class FindTasksTool extends Tool
                 ->description('Status type filter, comma separated: NEW, INPROGRESS, DONE, NOT_DONE. Resolved per project, e.g. INPROGRESS for everything in progress.'),
             'tags' => $schema->string()
                 ->description('Comma-separated whole tags; matches any tag, ignoring case.'),
+            'sprintId' => $schema->integer()
+                ->description('Sprint ID: only to-dos in that sprint.'),
             'limit' => $schema->integer()
                 ->description('Maximum tasks per project (or in total when projectIds is omitted). Default 20.'),
         ];
@@ -108,6 +110,14 @@ class FindTasksTool extends Tool
             'statusType' => $arguments['statusType'] ?? '',
             'tags' => $arguments['tags'] ?? '',
         ];
+
+        if (($arguments['sprintId'] ?? null) !== null) {
+            $sprintId = filter_var($arguments['sprintId'], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+            if ($sprintId === null || $sprintId <= 0) {
+                return Response::error('sprintId must be a sprint ID from getSprints.');
+            }
+            $baseCriteria['sprint'] = (string) $sprintId;
+        }
 
         // status=open/done is resolved per project, so map it to the equivalent status type; that
         // also works when no project is given (the legacy not_done/done filter needs a project).

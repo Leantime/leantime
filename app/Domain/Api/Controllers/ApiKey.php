@@ -48,7 +48,11 @@ class ApiKey extends Controller
             return $this->tpl->display('errors.error403');
         }
 
-        $values = $this->apiService->getApiKeyFormValues($id);
+        try {
+            $values = $this->apiService->getApiKeyFormValues($id);
+        } catch (AuthorizationException) {
+            return $this->tpl->display('errors.error403');
+        }
 
         $this->assignTemplateVars($id, $values);
 
@@ -70,7 +74,11 @@ class ApiKey extends Controller
             return $this->tpl->display('errors.error403');
         }
 
-        $values = $this->apiService->getApiKeyFormValues($id);
+        try {
+            $values = $this->apiService->getApiKeyFormValues($id);
+        } catch (AuthorizationException) {
+            return $this->tpl->display('errors.error403');
+        }
 
         if (isset($_POST['save'])) {
             if (isset($_POST[session('formTokenName')]) && $_POST[session('formTokenName')] == session('formTokenValue')) {

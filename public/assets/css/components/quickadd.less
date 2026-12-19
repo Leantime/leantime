@@ -22,7 +22,7 @@
     font-size: var(--font-size-s);
 
     &:hover {
-        color: var(--accent1);
+        color: var(--accent1-text, var(--accent1));
     }
 
     &.empty-state {
@@ -32,7 +32,7 @@
         opacity: 0.7;
 
         &:hover {
-            color: var(--accent1);
+            color: var(--accent1-text, var(--accent1));
             opacity: 1;
         }
     }
@@ -82,7 +82,7 @@ form.quickAddForm {
     &:hover,
     &:focus {
         opacity: 1;
-        color: var(--accent1);
+        color: var(--accent1-text, var(--accent1));
         outline: none;
     }
 

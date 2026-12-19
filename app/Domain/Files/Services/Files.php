@@ -662,6 +662,59 @@ class Files extends BaseService
     }
 
     /**
+     * The start of a file the current user may open, by its id: its name, content type, full size
+     * and, when it's UTF-8 text, at most $maxBytes bytes of it from the beginning (cut at a whole
+     * character). The same access check as downloading it (getFileForUser), and the rest of the
+     * file is never read. Content is null for anything that isn't UTF-8 text, so the result is
+     * always safe to send as JSON.
+     *
+     * @return array{name: string, type: string, size: int, content: ?string}|false False when
+     *                                                                              there's no such file, or the current user can't open it.
+     *
+     * @api
+     */
+    public function getFileStart(int $fileId, int $maxBytes): array|false
+    {
+        $fileRecord = $this->fileRepository->getFile($fileId);
+        if ($fileRecord === false || $maxBytes < 1) {
+            return false;
+        }
+
+        if (! $this->canViewFile(self::normalizeModule($fileRecord['module'] ?? ''), $fileRecord, $this->currentUserId())) {
+            return false;
+        }
+
+        $start = $this->fileManager->readStart($fileRecord['encName'].'.'.$fileRecord['extension'], $maxBytes);
+        if ($start === false) {
+            return false;
+        }
+
+        return [
+            'name' => FileManager::displayName((string) $fileRecord['realName'], (string) $fileRecord['extension']),
+            'type' => $start['mimeType'],
+            'size' => $start['size'],
+            'content' => self::textStart($start['content'], $maxBytes, $start['size'] > strlen($start['content'])),
+        ];
+    }
+
+    /**
+     * The bytes as text, or null when they aren't UTF-8 text. When the read stopped before the end
+     * of the file ($cut), a character split by the cut is dropped; nothing else is.
+     */
+    private static function textStart(string $bytes, int $maxBytes, bool $cut): ?string
+    {
+        $text = substr($bytes, 0, $maxBytes);
+
+        // Only a cut read can end inside a character: drop that start of a character (a lead byte
+        // and fewer continuation bytes than it needs), never other bytes.
+        if ($cut && preg_match('/(?:[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})$/', $text, $tail) === 1) {
+            $text = substr($text, 0, -strlen($tail[0]));
+        }
+
+        return mb_check_encoding($text, 'UTF-8') && ! str_contains($text, "\0") ? $text : null;
+    }
+
+    /**
      * Whether the current user may view/download a stored file.
      *
      *  - project-scoped files need files.view in the owning project; an unresolvable project

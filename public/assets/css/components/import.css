@@ -23,7 +23,7 @@
 }
 
 .lt-import-file-change {
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
 }
 
 .lt-import-file > summary:hover .lt-import-file-change {

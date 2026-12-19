@@ -194,7 +194,7 @@
 }
 
 .reportHeaderBand a.reportHint:hover {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     border-bottom-color: var(--accent1);
     text-decoration: none;
 }
