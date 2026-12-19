@@ -54,6 +54,9 @@ class SearchCest
         foreach ([1280, 1440] as $width) {
             $I->resizeWindow($width, 900);
             $I->amOnPage('/dashboard/home');
+            // Login lands on the dashboard before the timer row is seeded; force a reload so
+            // the header is rendered with the running timer even when the URL did not change.
+            $I->reloadPage();
             $I->waitForElementVisible('#timerHeadMenu a', 30);
             $I->waitForElementVisible('#globalSearch', 30);
             $I->waitForJS('return document.readyState === "complete" && document.querySelector("#globalSearch").style.width !== "";', 30);
@@ -111,6 +114,9 @@ class SearchCest
 
         $I->resizeWindow(1280, 900);
         $I->amOnPage('/dashboard/home');
+        // Login lands on the dashboard before the timer row is seeded; force a reload so
+        // the header is rendered with the running timer even when the URL did not change.
+        $I->reloadPage();
         $I->waitForElementVisible('#timerHeadMenu a', 30);
         $I->waitForElementVisible('#globalSearch', 30);
         $I->waitForJS('return document.readyState === "complete" && document.querySelector("#globalSearch").style.width !== "";', 30);
@@ -167,6 +173,68 @@ class SearchCest
             39.5,
             (float) $layout['toggleWidth'],
             'Compact search toggle collapsed in tight header space: '.json_encode($layout)
+        );
+
+        // Even when other header items still leave less than the compact width after both
+        // reclamation steps, the fixed-size toggle must not collapse.
+        $floorLayout = $I->executeJS(<<<'JS'
+            var searchElement = document.querySelector('#globalSearch');
+            var rightList = searchElement.parentElement;
+            var spacer = document.createElement('li');
+            spacer.style.width = '1000px';
+            spacer.style.height = '50px';
+            spacer.style.display = 'block';
+            rightList.insertBefore(spacer, rightList.firstElementChild);
+
+            window.dispatchEvent(new Event('resize'));
+
+            var headerInner = document.querySelector('.headerinner');
+            var headerRect = headerInner.getBoundingClientRect();
+            var rightEdge = headerRect.right - 16;
+            Array.prototype.forEach.call(rightList.children, function (item) {
+                if (item === searchElement) {
+                    return;
+                }
+                var rect = item.getBoundingClientRect();
+                if (rect.width > 0 && rect.left < rightEdge) {
+                    rightEdge = rect.left;
+                }
+            });
+            var modesRight = document.querySelector('.headmenu.work-modes').getBoundingClientRect().right;
+            var search = searchElement.getBoundingClientRect();
+            var toggle = document.querySelector('#globalSearch .globalSearch__toggle');
+            return {
+                reclaimedWidth: Math.min(300, Math.floor(rightEdge - modesRight - 32)),
+                searchWidth: search.width,
+                toggleVisible: !!(toggle && toggle.offsetWidth > 0 && toggle.offsetHeight > 0),
+                toggleWidth: toggle ? toggle.getBoundingClientRect().width : 0,
+                compactTimer: headerInner.classList.contains('headerinner--compact-timer'),
+                compactWorkModes: headerInner.classList.contains('headerinner--compact-work-modes')
+            };
+        JS);
+
+        Assert::assertLessThan(
+            40.0,
+            (float) $floorLayout['reclaimedWidth'],
+            'The test did not exhaust the header reclamation fallback: '.json_encode($floorLayout)
+        );
+        Assert::assertTrue(
+            (bool) $floorLayout['compactTimer'] && (bool) $floorLayout['compactWorkModes'],
+            'The test did not exercise both header reclamation steps: '.json_encode($floorLayout)
+        );
+        Assert::assertTrue(
+            (bool) $floorLayout['toggleVisible'],
+            'Compact search toggle is unavailable after header reclamation: '.json_encode($floorLayout)
+        );
+        Assert::assertGreaterThanOrEqual(
+            39.5,
+            (float) $floorLayout['searchWidth'],
+            'Compact search collapsed below its fixed width: '.json_encode($floorLayout)
+        );
+        Assert::assertGreaterThanOrEqual(
+            39.5,
+            (float) $floorLayout['toggleWidth'],
+            'Compact search toggle collapsed below its fixed width: '.json_encode($floorLayout)
         );
 
         $I->resizeWindow(2560, 1440);
