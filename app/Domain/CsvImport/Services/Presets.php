@@ -302,7 +302,7 @@ class Presets
             } catch (\Exception) {
                 continue;
             }
-            if ($date !== false && $date->format($format) === $part) {
+            if ($date !== null && $date->format($format) === $part) {
                 return ! $hasTime ? $date->format('Y-m-d') : ($zone !== null ? $date->format('Y-m-d\TH:i:sP') : $date->format('Y-m-d H:i'));
             }
         }
