@@ -2053,7 +2053,8 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $values = [
             'name' => $values['name'],
-            'details' => $values['details'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks and lists; editor HTML passes through.
+            'details' => Str::textToHtml($values['details'] ?? ''),
             'clientId' => $values['clientId'],
             'hourBudget' => $values['hourBudget'] ?? 0,
             'assignedUsers' => $values['assignedUsers'] ?? '',
@@ -2440,6 +2441,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $params = $this->rejectCyclicParent((int) $id, $params);
+        $params = self::detailsAsHtml($params);
 
         // The repository reports success for zero affected rows, so only a project that
         // existed before the write can transition into archived.
@@ -3170,6 +3172,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $values = $this->rejectCyclicParent((int) $id, $values);
+        $values = self::detailsAsHtml($values);
         // 0 stays allowed: projects saved without a client before keep saving.
         if (! empty($values['clientId'])) {
             $values['clientId'] = $this->knownClientId($values['clientId']);
@@ -3191,6 +3194,22 @@ class Projects extends BaseService implements ChecksProjectAccess
             is_array($previousProject) ? ($previousProject['state'] ?? null) : null,
             $values['state'] ?? null
         );
+    }
+
+    /**
+     * Sent project details as HTML: plain text from JSON-RPC or MCP keeps its line breaks and
+     * lists (Str::textToHtml); editor HTML and fields not sent stay as they are.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private static function detailsAsHtml(array $values): array
+    {
+        if (isset($values['details']) && is_string($values['details'])) {
+            $values['details'] = Str::textToHtml($values['details']);
+        }
+
+        return $values;
     }
 
     /**
