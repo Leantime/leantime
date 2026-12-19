@@ -1987,8 +1987,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  int  $projectId  - The ID of the project.
      * @return bool - Returns true if the user is a member of the project, otherwise false.
      *
+     * Needs view rights in the project, like its team list.
+     *
      * @api
      */
+    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
     public function isUserMemberOfProject(int $userId, int $projectId): bool
     {
         return $this->projectRepository->isUserMemberOfProject($userId, $projectId);
@@ -2098,7 +2101,8 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $values = [
             'name' => $values['name'],
-            'details' => $values['details'] ?? '',
+            // Plain text from JSON-RPC or MCP keeps its line breaks and lists; editor HTML passes through.
+            'details' => Str::textToHtml($values['details'] ?? ''),
             'clientId' => $values['clientId'],
             'hourBudget' => $values['hourBudget'] ?? 0,
             'assignedUsers' => $values['assignedUsers'] ?? '',
@@ -2485,6 +2489,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $params = $this->rejectCyclicParent((int) $id, $params);
+        $params = self::detailsAsHtml($params);
 
         // The repository reports success for zero affected rows, so only a project that
         // existed before the write can transition into archived.
@@ -2606,8 +2611,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  mixed  $id  The ID of the project.
      * @return SVG|Response|string Returns either an SVG file, a file response or a path to a file
      *
+     * Needs view rights in the project.
+     *
      * @api
      */
+    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'id')]
     public function getProjectAvatar($id): SVG|Response|string
     {
         $project = $this->projectRepository->getProjectAvatar($id);
@@ -3212,6 +3220,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
         $values = $this->rejectCyclicParent((int) $id, $values);
+        $values = self::detailsAsHtml($values);
         // 0 stays allowed: projects saved without a client before keep saving.
         if (! empty($values['clientId'])) {
             $values['clientId'] = $this->knownClientId($values['clientId']);
@@ -3233,6 +3242,22 @@ class Projects extends BaseService implements ChecksProjectAccess
             is_array($previousProject) ? ($previousProject['state'] ?? null) : null,
             $values['state'] ?? null
         );
+    }
+
+    /**
+     * Sent project details as HTML: plain text from JSON-RPC or MCP keeps its line breaks and
+     * lists (Str::textToHtml); editor HTML and fields not sent stay as they are.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private static function detailsAsHtml(array $values): array
+    {
+        if (isset($values['details']) && is_string($values['details'])) {
+            $values['details'] = Str::textToHtml($values['details']);
+        }
+
+        return $values;
     }
 
     /**
@@ -3417,6 +3442,19 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * A project's messenger settings hold credentials: reading or changing them needs
+     * projects.edit and access to that project, the same as the project settings page.
+     *
+     * @throws AuthorizationException
+     */
+    private function assertCanManageIntegrations(int $projectId): void
+    {
+        if (! $this->userCanManageProject($projectId)) {
+            throw new AuthorizationException('You cannot manage this project\'s integrations.');
+        }
+    }
+
+    /**
      * Authorized JSON-RPC entry point for kanban status + sort of projects.
      *
      * The JSON-RPC endpoint has no controller-level role gate, so this wrapper
@@ -3525,14 +3563,16 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Callers without projects.viewAll are pinned to their own user id AND their own session
      * client — they can never list another client's projects by passing a foreign clientId.
+     * Needs projects.edit, like the project list page that uses it.
      *
      * @param  int  $userId  The ID of the user.
      * @param  int  $clientId  The ID of the client.
      * @param  bool  $showClosedProjects  (optional) Set to false to leave out closed projects.
      * @return array The projects for the client manager.
      *
-     *  @api
+     * @api
      */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getClientManagerProjects(int $userId, int $clientId, bool $showClosedProjects = true): array
     {
         $userId = $this->resolveScopedUserId($userId);
@@ -3922,6 +3962,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveMattermostWebhook(int $projectId, string $webhookUrl): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $this->saveProjectSetting($projectId, 'mattermostWebhookURL', strip_tags($webhookUrl));
     }
 
@@ -3936,24 +3978,29 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveSlackWebhook(int $projectId, string $webhookUrl): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $this->saveProjectSetting($projectId, 'slackWebhookURL', strip_tags($webhookUrl));
     }
 
     /**
      * Validates and persists the Zulip webhook configuration for a project.
      *
-     * All five fields are required. The sanitized hook is returned so the
-     * caller can re-render the form with the submitted values.
+     * All five fields are required. When every field is empty, the stored hook is
+     * removed, which switches the integration off. The sanitized hook is returned so
+     * the caller can re-render the form with the submitted values.
      *
      * @param  int  $projectId  The project id.
      * @param  array  $hookData  Raw hook fields (zulipURL, zulipEmail, zulipBotKey, zulipStream, zulipTopic).
-     * @return array{hook: array, saved: bool} The sanitized hook and whether it was persisted.
+     * @return array{hook: array, saved: bool, removed: bool} The sanitized hook, whether it was persisted, and whether the integration was switched off.
      *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveZulipWebhook(int $projectId, array $hookData): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $zulipHook = [
             'zulipURL' => strip_tags($hookData['zulipURL'] ?? ''),
             'zulipEmail' => strip_tags($hookData['zulipEmail'] ?? ''),
@@ -3961,6 +4008,13 @@ class Projects extends BaseService implements ChecksProjectAccess
             'zulipStream' => strip_tags($hookData['zulipStream'] ?? ''),
             'zulipTopic' => strip_tags($hookData['zulipTopic'] ?? ''),
         ];
+
+        // Decide "cleared" from the raw input: a field that sanitizes to empty was still filled in.
+        if ($this->allFieldsEmpty($hookData, array_keys($zulipHook))) {
+            $this->settingsRepo->deleteSetting('projectsettings.'.$projectId.'.zulipHook');
+
+            return ['hook' => $zulipHook, 'saved' => true, 'removed' => true];
+        }
 
         $saved = false;
 
@@ -3975,26 +4029,29 @@ class Projects extends BaseService implements ChecksProjectAccess
             $saved = true;
         }
 
-        return ['hook' => $zulipHook, 'saved' => $saved];
+        return ['hook' => $zulipHook, 'saved' => $saved, 'removed' => false];
     }
 
     /**
      * Validates and persists the Telegram bot configuration for a project.
      *
-     * Requires a bot token. If no chat id is supplied, calls Telegram's getUpdates
+     * Requires a bot token. When every field is empty, the stored hook is removed,
+     * which switches the integration off. If no chat id is supplied, calls Telegram's getUpdates
      * API to auto-detect the most recent chat that has messaged the bot. If a chat
      * id is supplied directly (group/topic mode), it is used as-is and no API call
      * is made.
      *
      * @param  int  $projectId  The project id.
      * @param  array  $hookData  Raw hook fields (telegramBotToken, telegramChatId, telegramTopicId).
-     * @return array{hook: array, saved: bool, error: string|null}
+     * @return array{hook: array, saved: bool, removed: bool, error: string|null}
      *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveTelegramWebhook(int $projectId, array $hookData): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $rawTopicId = trim(strip_tags($hookData['telegramTopicId'] ?? ''));
         $telegramTopicId = (is_numeric($rawTopicId) && (int) $rawTopicId > 0) ? (string) (int) $rawTopicId : '';
 
@@ -4004,15 +4061,22 @@ class Projects extends BaseService implements ChecksProjectAccess
             'telegramTopicId' => $telegramTopicId,
         ];
 
+        // Decide "cleared" from the raw input: an invalid topic id normalizes to '' but was still filled in.
+        if ($this->allFieldsEmpty($hookData, array_keys($telegramHook))) {
+            $this->settingsRepo->deleteSetting('projectsettings.'.$projectId.'.telegramHook');
+
+            return ['hook' => $telegramHook, 'saved' => true, 'removed' => true, 'error' => null];
+        }
+
         if ($telegramHook['telegramBotToken'] === '') {
-            return ['hook' => $telegramHook, 'saved' => false, 'error' => 'missing_token'];
+            return ['hook' => $telegramHook, 'saved' => false, 'removed' => false, 'error' => 'missing_token'];
         }
 
         if ($telegramHook['telegramChatId'] === '') {
             $detected = $this->detectTelegramChatId($telegramHook['telegramBotToken']);
 
             if ($detected === null) {
-                return ['hook' => $telegramHook, 'saved' => false, 'error' => 'chat_not_found'];
+                return ['hook' => $telegramHook, 'saved' => false, 'removed' => false, 'error' => 'chat_not_found'];
             }
 
             $telegramHook['telegramChatId'] = $detected['chatId'];
@@ -4023,7 +4087,21 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $this->saveProjectSetting($projectId, 'telegramHook', serialize($telegramHook));
 
-        return ['hook' => $telegramHook, 'saved' => true, 'error' => null];
+        return ['hook' => $telegramHook, 'saved' => true, 'removed' => false, 'error' => null];
+    }
+
+    /**
+     * True when every listed field of the submitted form is missing or blank, before any sanitizing.
+     */
+    private function allFieldsEmpty(array $hookData, array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (trim((string) ($hookData[$key] ?? '')) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -4083,6 +4161,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveDiscordWebhooks(int $projectId, array $postData): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         for ($i = 1; $i <= 3; $i++) {
             $webhook = trim(strip_tags($postData['discordWebhookURL'.$i] ?? ''));
             $this->saveProjectSetting($projectId, 'discordWebhookURL'.$i, $webhook);
@@ -4094,15 +4174,18 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Returns the Mattermost and Slack URLs, the three Discord URLs and the
      * (safely unserialized) Zulip hook configuration ready for the template.
+     * Needs the same rights as saving them (projects.edit), since the values are credentials.
      *
      * @param  int  $projectId  The project id.
      * @return array The integration settings keyed by template variable name.
      *
      * @api
      */
-    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getProjectIntegrationSettings(int $projectId): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $settings = [
             'mattermostWebhookURL' => $this->getProjectSetting($projectId, 'mattermostWebhookURL'),
             'slackWebhookURL' => $this->getProjectSetting($projectId, 'slackWebhookURL'),

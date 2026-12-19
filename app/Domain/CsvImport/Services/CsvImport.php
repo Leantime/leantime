@@ -237,7 +237,8 @@ class CsvImport extends Provider implements ProviderIntegration
      * Reads an uploaded file, keeps it for the next steps and creates the Connector
      * integration record with its headings.
      *
-     * Any format FileReader reads works: CSV, TSV, text and Excel (.xlsx). The upload replaces
+     * Any format FileReader reads works: CSV, TSV, text, Excel (.xlsx) and a Trello board export
+     * (.json). The upload replaces
      * the session's previous one.
      *
      * Not exposed over JSON-RPC: it has no permission check of its own, and only the upload

@@ -87,6 +87,29 @@ class IdeasServiceTest extends TestCase
     // Item factory / normalization (behavioural).
     // ---------------------------------------------------------------------
 
+    public function test_idea_details_keep_line_breaks_and_lists(): void
+    {
+        $stored = [];
+        $repo = $this->ideaRepoInProject9([
+            'addCanvasItem' => function (array $item) use (&$stored) {
+                $stored[] = $item['data'];
+
+                return '77';
+            },
+        ]);
+        $service = $this->makeService(
+            ideasRepo: $repo,
+            language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
+            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+        );
+
+        $service->createIdeaItem(['canvasId' => 3, 'box' => 'idea', 'description' => 'Newsletter', 'status' => '', 'data' => "Monthly.\n- short\n- useful"], 9, self::SESSION_USER);
+        $service->createIdeaItem(['canvasId' => 3, 'box' => 'idea', 'description' => 'Podcast', 'status' => '', 'data' => '<p>From the editor</p>'], 9, self::SESSION_USER);
+
+        $this->assertStringContainsString('<li>short</li>', $stored[0]);
+        $this->assertSame('<p>From the editor</p>', $stored[1]);
+    }
+
     public function test_get_idea_item_returns_empty_default_for_null_id(): void
     {
         $item = $this->makeService()->getIdeaItem(null, 'research');
@@ -222,6 +245,23 @@ class IdeasServiceTest extends TestCase
         $repo = $this->ideaRepoInProject9(['patchCanvasItem' => fn () => true]);
 
         $this->assertTrue($this->makeService(ideasRepo: $repo)->patchIdeaItem(5, ['box' => 'implemented']));
+    }
+
+    public function test_a_patched_idea_keeps_line_breaks_and_lists(): void
+    {
+        $patched = [];
+        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => function (int $id, array $params) use (&$patched) {
+            $patched[] = $params;
+
+            return true;
+        }]);
+        $service = $this->makeService(ideasRepo: $repo);
+
+        $service->patchIdeaItem(5, ['data' => "Monthly.\n- short"]);
+        $service->patchIdeaItem(5, ['box' => 'implemented']);
+
+        $this->assertStringContainsString('<li>short</li>', $patched[0]['data']);
+        $this->assertArrayNotHasKey('data', $patched[1], 'details not sent stay as they are');
     }
 
     public function test_a_board_needs_a_project_that_exists(): void
@@ -360,6 +400,28 @@ class IdeasServiceTest extends TestCase
         }
 
         $this->assertSame('Edited', $saved['description'] ?? null);
+    }
+
+    public function test_an_updated_idea_keeps_line_breaks_and_lists(): void
+    {
+        $edited = [];
+        $service = $this->makeService(
+            ideasRepo: $this->ideaRepoInProject9(['editCanvasItem' => function (array $item) use (&$edited) {
+                $edited[] = $item['data'];
+            }]),
+            language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
+            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+        );
+        $update = fn (string $data) => $service->updateIdeaItem(['itemId' => 5, 'box' => 'idea', 'description' => 'x', 'status' => 'idea', 'data' => $data, 'tags' => '', 'canvasId' => 3, 'milestoneId' => ''], 9, self::SESSION_USER);
+
+        $update("Monthly.\n- short\n- useful");
+        $update('<p>From the editor</p>');
+        $update('');
+
+        $this->assertStringContainsString('<li>short</li>', $edited[0]);
+        $this->assertStringContainsString('<li>useful</li>', $edited[0]);
+        $this->assertSame('<p>From the editor</p>', $edited[1], 'editor HTML is kept as is');
+        $this->assertSame('', $edited[2]);
     }
 
     public function test_a_comment_on_someone_elses_idea_names_the_ideas_author_as_involved(): void

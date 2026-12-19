@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
@@ -98,6 +99,23 @@ class Connector
     public const NEW_PROJECT_NAME = '__newProjectName';
 
     /**
+     * A status the import adds to the row's project, chosen on the check step: this prefix, the
+     * kind it counts as (new, inprogress or done), a colon and the name, e.g.
+     * "__newStatus:inprogress:Waiting on council". A project that has a status with the name by
+     * then (a second import) gets no second one: its rows use it.
+     */
+    public const NEW_STATUS = '__newStatus:';
+
+    /**
+     * The new status a row gets (its NEW_STATUS value), kept apart from the status id the
+     * review resolves: a file column named "status" holds that id after the review.
+     */
+    public const NEW_STATUS_CHOSEN = '__newStatusChosen';
+
+    /** The kinds a new status can count as, as its value names them. */
+    public const NEW_STATUS_KINDS = ['new', 'inprogress', 'done'];
+
+    /**
      * The columns whose value the person skipped on the check step for this row ("Skip for
      * now"), separated by SKIPPED_SEPARATOR: the to-do is imported without those values and
      * listed on the Done page to finish.
@@ -142,7 +160,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -715,12 +733,16 @@ class Connector
                 $cell = trim((string) ($row[$matchingStatusField] ?? ''));
                 $statusProject = $row['projectId'] ?? $row[self::STORED_PROJECT] ?? null;
                 $statusId = $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
+                unset($row[self::NEW_STATUS_CHOSEN]);
+                if (self::newStatus($cell) !== null) {
+                    $row[self::NEW_STATUS_CHOSEN] = $cell;
+                }
                 // An unresolved status stays null: a new ticket then gets its project's NEW status
                 // and an existing ticket keeps its stored status (instead of being forced to 3,
                 // which may not exist in a project with a custom status set). It isn't a problem,
                 // but the check step offers to choose what it means.
                 $row['status'] = $statusId;
-                if ($statusId === null && $cell !== '' && ! str_starts_with($cell, 'kind:')) {
+                if ($statusId === null && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
                     $this->fixableCells[$matchingStatusField][self::UNKNOWN_STATUS][$cell][] = $this->rowNumber($index);
                 }
             }
@@ -1282,8 +1304,9 @@ class Connector
         $milestoneItems = [];
         $fields = $this->fieldsOf($finalMappings);
 
-        // Projects the person chose to create, then sprints, before the rows that go into them.
+        // Projects the person chose to create, their new statuses, then sprints, before the rows that go into them.
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $finalValues = $this->createNewStatuses($finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
         // Milestones first, then to-dos, then subtasks: each can then name the one it belongs to.
@@ -2542,8 +2565,15 @@ class Connector
             return null;
         }
 
+        // A status the import adds: its id once the project has it, by its name as written (a
+        // file's "kind:done" is a name there, not a kind).
+        $newStatus = self::newStatus($value);
+        if ($newStatus !== null) {
+            return $this->statusIdByName($newStatus['name'], $projectId);
+        }
+
         // A project the import creates (below 0) gets Leantime's default statuses.
-        $labels = $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
+        $labels = $this->statusLabels($projectId);
 
         if (str_starts_with($value, 'kind:')) {
             // The usual status of that kind (New, In Progress, Done), else the first of that kind.
@@ -2573,15 +2603,100 @@ class Connector
             return $first;
         }
 
-        $wanted = self::statusName($value);
-        foreach ($labels as $id => $label) {
-            $name = (string) ($label['name'] ?? '');
-            if (self::statusName($name) === $wanted || self::statusName($this->language->__($name)) === $wanted) {
+        return $this->statusIdByName($value, $projectId);
+    }
+
+    /**
+     * A project's statuses, read once (a project the import creates, below 0, gets Leantime's defaults).
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function statusLabels(int $projectId): array
+    {
+        return $this->statusLabelsByProject[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
+    }
+
+    /**
+     * The id of the project's status with this name (as statusName() compares names), or null.
+     */
+    private function statusIdByName(string $name, int $projectId): ?int
+    {
+        $wanted = self::statusName($name);
+        foreach ($this->statusLabels($projectId) as $id => $label) {
+            $labelName = (string) ($label['name'] ?? '');
+            if (self::statusName($labelName) === $wanted || self::statusName($this->language->__($labelName)) === $wanted) {
                 return (int) $id;
             }
         }
 
         return null;
+    }
+
+    /**
+     * A status the import adds (see NEW_STATUS): its kind and name, or null when the value isn't one.
+     *
+     * @return array{kind: string, name: string}|null
+     */
+    public static function newStatus(string $value): ?array
+    {
+        if (! str_starts_with($value, self::NEW_STATUS)) {
+            return null;
+        }
+        $parts = explode(':', substr($value, strlen(self::NEW_STATUS)), 2);
+        $name = trim($parts[1] ?? '');
+        if ($name === '' || ! in_array($parts[0], self::NEW_STATUS_KINDS, true)) {
+            return null;
+        }
+
+        return ['kind' => $parts[0], 'name' => $name];
+    }
+
+    /**
+     * Adds the statuses the person chose to add on the check step, once per project and name,
+     * after the import made its new projects, and gives their rows the new status. A status the
+     * project has by now is used instead. When one can't be added (no right to edit the project,
+     * someone else changing its statuses), its rows get the project's usual status of that kind
+     * and the Done page says so.
+     *
+     * @param  array<int, array<string, mixed>>  $values  Rows from the parse step (NEW_STATUS_CHOSEN).
+     * @param  ImportResult  $result  Counts the added statuses and notes the ones not added.
+     * @return array<int, array<string, mixed>>
+     */
+    private function createNewStatuses(array $values, ImportResult $result): array
+    {
+        $statusOf = [];
+        foreach ($values as &$row) {
+            $new = self::newStatus((string) ($row[self::NEW_STATUS_CHOSEN] ?? ''));
+            $projectId = (int) ($row['projectId'] ?? $row[self::STORED_PROJECT] ?? 0);
+            if ($new === null || $projectId <= 0 || (($row['status'] ?? null) !== null && $row['status'] !== '')) {
+                continue;
+            }
+
+            $key = $projectId."\0".self::statusName($new['name']);
+            if (! array_key_exists($key, $statusOf)) {
+                $statusOf[$key] = $this->statusIdByName($new['name'], $projectId);
+                if ($statusOf[$key] === null) {
+                    try {
+                        $statusOf[$key] = $this->ticketService->addStatusLabel($projectId, $new['name'], strtoupper($new['kind']));
+                        $result->statuses++;
+                    } catch (LeantimeExceptionInterface $e) {
+                        // Someone may have added it since the review (another import): use theirs.
+                        unset($this->statusLabelsByProject[$projectId]);
+                        $statusOf[$key] = $this->statusIdByName($new['name'], $projectId);
+                        if ($statusOf[$key] === null) {
+                            $result->notes[] = sprintf($this->language->__('notification.import_status_not_added'), $new['name'], $e->getClientMessage());
+                            $statusOf[$key] = $this->statusIdFor('kind:'.$new['kind'], $projectId);
+                        }
+                    }
+                    // Read the project's statuses again for the next lookup.
+                    unset($this->statusLabelsByProject[$projectId]);
+                }
+            }
+            $row['status'] = $statusOf[$key];
+        }
+        unset($row);
+
+        return $values;
     }
 
     /**

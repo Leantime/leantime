@@ -1009,7 +1009,7 @@ a.barmenu:hover {
     width: 30px;
     height: 30px;
     border: 1px solid var(--main-border-color);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     float: left;
     margin-right: 10px;
     margin-top: 5px;

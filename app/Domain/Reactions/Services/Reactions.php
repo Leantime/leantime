@@ -7,6 +7,7 @@ use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Projects\Events\ProjectFavoriteAdded;
 use Leantime\Domain\Projects\Events\ProjectFavoriteRemoved;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
+use Leantime\Domain\Wiki\Services\Wiki as WikiService;
 
 /**
  * Reactions service.
@@ -37,22 +38,14 @@ class Reactions extends BaseService
     }
 
     /**
-     * Resolve the project that owns the entity a reaction targets.
-     *
-     * Supports projects, tickets, comments (via the comment's own host entity) and the
-     * canvas-family modules the comment repository knows (articles, ideas, *canvasitem).
-     * Returns null for an unknown module or a missing entity — callers treat that as a denial.
+     * The entity a reaction sits on: a comment's reactions belong to what the comment is on.
      *
      * @param  string  $module  The reaction module.
      * @param  int  $moduleId  The entity id.
-     * @return int|null The owning project id, or null when it cannot be resolved.
+     * @return array{0: string, 1: int}|null The module and id, or null when the comment doesn't exist.
      */
-    private function resolveProjectId(string $module, int $moduleId): ?int
+    private function resolveTarget(string $module, int $moduleId): ?array
     {
-        if ($moduleId <= 0) {
-            return null;
-        }
-
         if ($module === 'comment') {
             $comment = $this->commentRepo->getComment($moduleId);
             if (! $comment) {
@@ -63,29 +56,33 @@ class Reactions extends BaseService
             $moduleId = (int) ($comment['moduleId'] ?? 0);
         }
 
-        if ($module === 'tickets') {
-            $module = 'ticket';
-        }
-
-        return $this->commentRepo->resolveModuleProjectId($module, $moduleId);
+        return [$module === 'tickets' ? 'ticket' : $module, $moduleId];
     }
 
     /**
      * Whether the current user may see (and react to) the entity identified by module/id.
-     * Fails closed when the owning project cannot be resolved.
+     * Fails closed when the owning project cannot be resolved. Another user's draft article, and
+     * the comments on it, are as private as the draft.
      *
      * @param  string  $module  The reaction module.
      * @param  int  $moduleId  The entity id.
      */
     private function canAccessEntity(string $module, int $moduleId): bool
     {
-        $projectId = $this->resolveProjectId($module, $moduleId);
-
-        if ($projectId === null || $projectId <= 0) {
+        $target = $moduleId > 0 ? $this->resolveTarget($module, $moduleId) : null;
+        if ($target === null || $target[1] <= 0) {
             return false;
         }
 
-        return $this->can(ProjectsPermissions::VIEW, $projectId);
+        [$targetModule, $targetId] = $target;
+        $projectId = $this->commentRepo->resolveModuleProjectId($targetModule, $targetId);
+
+        if ($projectId === null || $projectId <= 0 || ! $this->can(ProjectsPermissions::VIEW, $projectId)) {
+            return false;
+        }
+
+        return $targetModule !== 'article'
+            || app()->make(WikiService::class)->isArticleVisibleToCurrentUser($targetId);
     }
 
     /**

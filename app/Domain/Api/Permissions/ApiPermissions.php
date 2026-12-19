@@ -23,6 +23,12 @@ final class ApiPermissions implements ProvidesPermissions
     /** Create, list, edit, or remove API keys / service-account credentials (company-wide). */
     public const MANAGE = 'api.manage';
 
+    /**
+     * Use an AI assistant with Leantime through MCP (company-wide). Every built-in role has it by
+     * default; the MCP Server plugin checks it, so a role without it can't connect an assistant.
+     */
+    public const MCP = 'api.mcp';
+
     public function domain(): string
     {
         return 'api';
@@ -32,6 +38,7 @@ final class ApiPermissions implements ProvidesPermissions
     {
         return [
             new Permission(self::MANAGE, 'Manage API keys', false),
+            new Permission(self::MCP, 'Use AI assistants (MCP)', false),
         ];
     }
 }

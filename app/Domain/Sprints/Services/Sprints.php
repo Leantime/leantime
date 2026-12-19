@@ -3,12 +3,16 @@
 namespace Leantime\Domain\Sprints\Services;
 
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
+use Carbon\Exceptions\InvalidFormatException;
 use DateInterval;
 use DatePeriod;
 use DateTime;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\MissingParameterException;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Language;
 use Leantime\Domain\Reports\Repositories\Reports as ReportRepository;
 use Leantime\Domain\Sprints\Events\SprintCreated;
 use Leantime\Domain\Sprints\Models;
@@ -20,6 +24,9 @@ use Leantime\Domain\Sprints\Repositories\Sprints as SprintRepository;
  */
 class Sprints extends BaseService
 {
+    /** The fields patch() changes. */
+    public const PATCHABLE_FIELDS = ['name', 'startDate', 'endDate'];
+
     public function __construct(
         private SprintRepository $sprintRepository,
         private ReportRepository $reportRepository
@@ -165,6 +172,8 @@ class Sprints extends BaseService
 
     /**
      * @throws MissingParameterException When the start or end date is missing.
+     * @throws ValidationException When the name is empty, a date can't be read, or the last day is
+     *                             before the first.
      *
      * @api
      */
@@ -184,13 +193,9 @@ class Sprints extends BaseService
             $sprint->$key = $value;
         }
 
-        if (dtHelper()->isValidDateString($sprint->startDate ?? null)) {
-            $sprint->startDate = dtHelper()->parseUserDateTime($sprint->startDate)->startOfDay()->formatDateTimeForDb();
-        }
-
-        if (dtHelper()->isValidDateString($sprint->endDate ?? null)) {
-            $sprint->endDate = dtHelper()->parseUserDateTime($sprint->endDate)->endOfDay()->formatDateTimeForDb();
-        }
+        $sprint->startDate = self::dbDay((string) $sprint->startDate, 'startDate', 'start');
+        $sprint->endDate = self::dbDay((string) $sprint->endDate, 'endDate', 'end');
+        self::assertSprintFits((string) ($sprint->name ?? ''), $sprint->startDate, $sprint->endDate);
 
         $sprint->projectId = $projectId;
 
@@ -256,13 +261,9 @@ class Sprints extends BaseService
             $sprint->$key = $value;
         }
 
-        if (dtHelper()->isValidDateString($sprint->startDate ?? null)) {
-            $sprint->startDate = dtHelper()->parseUserDateTime($sprint->startDate)->startOfDay()->formatDateTimeForDb();
-        }
-
-        if (dtHelper()->isValidDateString($sprint->endDate ?? null)) {
-            $sprint->endDate = dtHelper()->parseUserDateTime($sprint->endDate)->endOfDay()->formatDateTimeForDb();
-        }
+        $sprint->startDate = self::dbDay((string) $sprint->startDate, 'startDate', 'start');
+        $sprint->endDate = self::dbDay((string) $sprint->endDate, 'endDate', 'end');
+        self::assertSprintFits((string) ($sprint->name ?? ''), $sprint->startDate, $sprint->endDate);
 
         $sprint->projectId = $params['projectId'] ?? session('currentProject');
 
@@ -278,6 +279,131 @@ class Sprints extends BaseService
         }
 
         return false;
+    }
+
+    /**
+     * Changes a sprint's name or dates and keeps the rest, in one update of only those columns.
+     * Dates are in the user's timezone, like addSprint(): the first day starts at midnight and the
+     * last day ends at 23:59:59. The sprint stays in its project.
+     *
+     * @param  int  $id  The sprint.
+     * @param  array<string, mixed>  $params  Any of name, startDate and endDate (text).
+     * @return bool False when there's no sprint with that id.
+     *
+     * @throws ValidationException When nothing or an unknown field is given, the name is empty, a
+     *                             date can't be read, or the last day is before the first.
+     *
+     * @api
+     */
+    #[RequiresPermission(SprintsPermissions::EDIT, entityScoped: true)]
+    public function patch(int $id, array $params): bool
+    {
+        $unknown = array_diff(array_keys($params), self::PATCHABLE_FIELDS);
+        if ($params === [] || $unknown !== []) {
+            self::refuse('params', 'Change one or more of: '.implode(', ', self::PATCHABLE_FIELDS).'.');
+        }
+
+        foreach ($params as $field => $value) {
+            if (! is_string($value)) {
+                self::refuse($field, "{$field} must be text.");
+            }
+        }
+
+        $sprint = $this->sprintRepository->getSprint($id);
+        if (! $sprint) {
+            return false;
+        }
+
+        $this->authorize(SprintsPermissions::EDIT, (int) $sprint->projectId);
+
+        $fields = [];
+        if (array_key_exists('name', $params)) {
+            $fields['name'] = trim($params['name']);
+        }
+        foreach (['startDate' => 'start', 'endDate' => 'end'] as $field => $edge) {
+            if (array_key_exists($field, $params)) {
+                $fields[$field] = self::dbDay($params[$field], $field, $edge);
+            }
+        }
+
+        // The repository re-reads the row under a lock and checks the merged sprint there, so two
+        // edits at once (one moving the first day, one the last) can't leave it backwards.
+        return $this->sprintRepository->patchSprint(
+            $id,
+            $fields,
+            function (array $merged) use ($sprint): void {
+                // Rights were checked in the sprint's project: an edit that moved it meanwhile is refused.
+                if ((int) $merged['projectId'] !== (int) $sprint->projectId) {
+                    self::refuse('id', 'The sprint was moved to another project meanwhile. Try again.');
+                }
+                self::assertSprintFits((string) $merged['name'], $merged['startDate'], $merged['endDate']);
+            },
+        );
+    }
+
+    /**
+     * A day the user entered (in their timezone) as the stored UTC start or end of that day.
+     *
+     * @throws ValidationException When the date can't be read.
+     */
+    private static function dbDay(string $value, string $field, string $edge): string
+    {
+        try {
+            if (! dtHelper()->isValidDateString($value) || self::isImpossibleDay($value)) {
+                throw new InvalidFormatException('Not a date');
+            }
+            $day = dtHelper()->parseUserDateTime($value);
+        } catch (UnreadableDate) {
+            self::refuse($field, 'Give the date as YYYY-MM-DD.');
+        }
+
+        return ($edge === 'start' ? $day->startOfDay() : $day->endOfDay())->formatDateTimeForDb();
+    }
+
+    /**
+     * Whether a date names a day that doesn't exist, such as Feb 30: a value starting with
+     * YYYY-MM-DD (plain, ISO 8601 or a stored timestamp), or one in the user's date format. The
+     * parser would otherwise roll it over into the next month.
+     */
+    public static function isImpossibleDay(string $value): bool
+    {
+        $value = trim($value);
+
+        // Anything that starts with a YYYY-MM-DD day (a plain date, ISO 8601 or a stored timestamp).
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $value, $day) === 1) {
+            return ! checkdate((int) $day[2], (int) $day[3], (int) $day[1]);
+        }
+
+        $format = session('usersettings.date_format') ?: app(Language::class)->__('language.dateformat');
+        $parsed = date_parse_from_format((string) $format, $value);
+
+        // Only a value that fits the format but names no real day; other values go to the parser.
+        return $parsed['error_count'] === 0 && $parsed['warning_count'] > 0;
+    }
+
+    /**
+     * A sprint needs a name, and its last day can't be before its first (stored dates).
+     *
+     * @throws ValidationException
+     */
+    private static function assertSprintFits(string $name, ?string $startDate, ?string $endDate): void
+    {
+        if (trim($name) === '') {
+            self::refuse('name', 'A sprint needs a name.');
+        }
+
+        if (dtHelper()->isValidDateString((string) $startDate) && dtHelper()->isValidDateString((string) $endDate)
+            && dtHelper()->parseDbDateTime((string) $endDate)->lt(dtHelper()->parseDbDateTime((string) $startDate))) {
+            self::refuse('endDate', 'The last day can\'t be before the first day.');
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function refuse(string $field, string $message): never
+    {
+        throw new ValidationException([$field => [$message]], $message);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Sprints\Services;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\MissingParameterException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Reports\Repositories\Reports as ReportRepository;
 use Leantime\Domain\Sprints\Models\Sprints as SprintModel;
 use Leantime\Domain\Sprints\Repositories\Sprints as SprintRepository;
@@ -307,5 +308,183 @@ class SprintsServiceTest extends TestCase
             'exponent' => ['1e3', false],
             'negative' => ['-4', false],
         ];
+    }
+
+    /**
+     * patch() writes only the given columns, keeps the sprint in its project, and checks the name,
+     * the dates and their order against the stored values.
+     */
+    public function test_patch_writes_only_the_given_fields(): void
+    {
+        $stored = $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9, 'name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59']);
+        $saved = [];
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'getSprint' => fn (int $id) => $id === 42 ? clone $stored : false,
+            'editSprint' => fn () => $this->fail('the whole row must not be rewritten'),
+            // Like the repository: merge into the stored row, run the check, then write.
+            'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$saved, $stored): bool {
+                $check($fields + ['name' => $stored->name, 'startDate' => $stored->startDate, 'endDate' => $stored->endDate, 'projectId' => $stored->projectId]);
+                $saved[] = $fields;
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+        $this->assertTrue($service->patch(42, ['name' => '  Launch week ']));
+        $this->assertSame([['name' => 'Launch week']], $saved);
+
+        $this->assertFalse($service->patch(99, ['name' => 'Nope']));
+
+        foreach ([
+            [['name' => ' '], 'name'],
+            [['startDate' => 'soon'], 'startDate'],
+            [['endDate' => '2026-12-01'], 'endDate'],
+            [['endDate' => '2026-02-30'], 'endDate'],
+            [['endDate' => '2026-02-30T00:00:00Z'], 'endDate'],
+            [['endDate' => '2026-02-30 10:00:00'], 'endDate'],
+            [['name' => ['x']], 'name'],
+            [['projectId' => '3'], 'params'],
+            [[], 'params'],
+        ] as [$params, $key]) {
+            try {
+                $service->patch(42, $params);
+                $this->fail('Expected '.json_encode($params).' to be refused');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey($key, $e->getErrorData(), json_encode($params));
+            }
+        }
+        $this->assertCount(1, $saved);
+    }
+
+    /**
+     * A day the user enters is their own: a New York sprint's last day ends at 23:59:59 local, stored as 04:59:59 UTC the next day.
+     */
+    public function test_patch_stores_the_users_day_in_utc(): void
+    {
+        $timezone = session('usersettings.timezone');
+        session(['usersettings.timezone' => 'America/New_York']);
+        app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+
+        try {
+            $saved = [];
+            $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+                'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9, 'name' => 'Sprint 1', 'startDate' => '2026-12-14 05:00:00', 'endDate' => '2026-12-21 04:59:59']),
+                'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$saved): bool {
+                    $saved = $fields;
+
+                    return true;
+                },
+            ]));
+            $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+            $service->patch(42, ['endDate' => '2026-12-27']);
+            $this->assertSame(['endDate' => '2026-12-28 04:59:59'], $saved);
+        } finally {
+            session(['usersettings.timezone' => $timezone]);
+            app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
+        }
+    }
+
+    public function test_patch_is_denied_without_edit_permission(): void
+    {
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9]),
+            'patchSprint' => fn () => $this->fail('nothing may be saved without permission'),
+        ]));
+        $service->setPermissionService($this->denyingPermissions());
+
+        $this->expectException(AuthorizationException::class);
+
+        $service->patch(42, ['name' => 'Mine now']);
+    }
+
+    /**
+     * The order check runs on the stored row as it is when the update runs: after one edit moved
+     * the last day to Dec 10, moving the first day to Dec 18 is refused.
+     */
+    public function test_patch_checks_the_row_as_it_is_when_saving(): void
+    {
+        $row = ['name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59', 'projectId' => 9];
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9] + $row),
+            'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$row): bool {
+                $check($fields + $row);
+                $row = $fields + $row;
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+        $this->assertTrue($service->patch(42, ['endDate' => '2026-12-10']));
+
+        $this->expectException(ValidationException::class);
+        $service->patch(42, ['startDate' => '2026-12-18']);
+    }
+
+    /**
+     * Rights are checked in the sprint's project; if another edit moved it to a different project
+     * before the locked save, the change is refused.
+     */
+    public function test_patch_refuses_a_sprint_moved_to_another_project_meanwhile(): void
+    {
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9, 'name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59']),
+            'patchSprint' => function (int $id, array $fields, \Closure $check): bool {
+                $check($fields + ['name' => 'Sprint 1', 'startDate' => '2026-12-07 00:00:00', 'endDate' => '2026-12-20 23:59:59', 'projectId' => 12]);
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+        try {
+            $service->patch(42, ['name' => 'Renamed']);
+            $this->fail('Expected the moved sprint to be refused');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('id', $e->getErrorData());
+        }
+    }
+
+    public function test_impossible_days_are_recognised_in_every_form(): void
+    {
+        foreach (['2026-02-30', '2026-02-30T00:00:00Z', '2026-02-30 10:00:00', '2026-13-01'] as $impossible) {
+            $this->assertTrue(SprintService::isImpossibleDay($impossible), $impossible);
+        }
+        foreach (['2026-02-28', '2028-02-29T09:00:00-05:00', '2026-12-31 23:59:59', 'soon'] as $possible) {
+            $this->assertFalse(SprintService::isImpossibleDay($possible), $possible);
+        }
+
+        session(['usersettings.date_format' => 'm/d/Y']);
+        $this->assertTrue(SprintService::isImpossibleDay('02/30/2026'));
+        $this->assertFalse(SprintService::isImpossibleDay('02/28/2026'));
+        session()->forget('usersettings.date_format');
+    }
+
+    /**
+     * addSprint() refuses an empty name, an unreadable date and a last day before the first,
+     * for the New Sprint screen as for the API.
+     */
+    public function test_add_sprint_refuses_an_empty_name_and_backwards_or_unreadable_days(): void
+    {
+        $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
+            'addSprint' => fn () => $this->fail('nothing may be saved'),
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+
+        foreach ([
+            [['name' => '', 'startDate' => '2026-12-21', 'endDate' => '2026-12-31'], 'name'],
+            [['name' => 'Backwards', 'startDate' => '2026-12-21', 'endDate' => '2026-12-01'], 'endDate'],
+            [['name' => 'Vague', 'startDate' => 'soon', 'endDate' => '2026-12-31'], 'startDate'],
+            [['name' => 'Leap', 'startDate' => '2026-02-30', 'endDate' => '2026-03-31'], 'startDate'],
+        ] as [$params, $key]) {
+            try {
+                $service->addSprint($params + ['projectId' => 9]);
+                $this->fail('Expected '.json_encode($params).' to be refused');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey($key, $e->getErrorData(), json_encode($params));
+            }
+        }
     }
 }

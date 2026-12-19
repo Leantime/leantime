@@ -48,6 +48,12 @@ class ReviewFixes
         'type' => 'task',
     ];
 
+    /**
+     * "Use one status for all of these": the answer for every value of the question left at
+     * "Choose…". This one, followed by a kind, adds each value as a new status of that kind.
+     */
+    public const EACH_NEW_STATUS = '__eachNewStatus:';
+
     /** Entities whose empty Assigned To and Due Date cells can be filled in for all rows. */
     private const FILLABLE_ENTITIES = ['tickets', 'milestones'];
 
@@ -65,24 +71,35 @@ class ReviewFixes
     /**
      * The choices sent from the check step, without the one being undone. Choices already made
      * come as fixes[…]; choices made now come as choose[…] and replace a made choice for the same
-     * file value. A choice left at "Choose…" changes nothing, so the made choice stays.
+     * file value. A choice left at "Choose…" changes nothing, so the made choice stays, unless
+     * the question's "Use one for all" (chooseAll) answers it.
      *
-     * @param  array<string, mixed>  $params  The posted form: fixes[hash][column|from|to], choose[hash][column|from|to], undoFix.
+     * A new status is named after the file's value: a "to" that names another one is dropped.
+     *
+     * @param  array<string, mixed>  $params  The posted form: fixes[hash][column|from|to], choose[hash][column|from|to], chooseAll, undoFix.
      * @return array<string, array{column: string, from: string, to: string, skipped?: bool}> Keyed by fixKey().
      */
     public function fromRequest(array $params): array
     {
         $fixes = [];
+        $all = is_string($params['chooseAll'] ?? null) ? trim($params['chooseAll']) : '';
         foreach (['fixes', 'choose'] as $group) {
             foreach ((array) ($params[$group] ?? []) as $fix) {
-                if (! is_array($fix) || ! isset($fix['column'], $fix['to']) || ! is_string($fix['column']) || ! is_string($fix['to'])) {
+                // A value left at "Choose…" arrives as null (ConvertEmptyStringsToNull).
+                if (! is_array($fix) || ! isset($fix['column']) || ! is_string($fix['column']) || ! (is_string($fix['to'] ?? null) || ($fix['to'] ?? null) === null)) {
                     continue;
                 }
-                $to = trim($fix['to']);
-                if ($to === '') {
-                    continue;
-                }
+                $to = trim((string) ($fix['to'] ?? ''));
                 $from = trim((string) ($fix['from'] ?? ''));
+                if ($to === '' && $group === 'choose' && $all !== '') {
+                    // "Add each as a new status": each value becomes a status of its own name.
+                    $to = str_starts_with($all, self::EACH_NEW_STATUS)
+                        ? ($from !== '' ? Connector::NEW_STATUS.substr($all, strlen(self::EACH_NEW_STATUS)).':'.$from : '')
+                        : $all;
+                }
+                if ($to === '' || ! self::isAllowed($from, $to)) {
+                    continue;
+                }
                 $fixes[self::fixKey($fix['column'], $from)] = ['column' => $fix['column'], 'from' => $from, 'to' => $to]
                     + (! empty($fix['skipped']) ? ['skipped' => true] : []);
             }
@@ -91,6 +108,20 @@ class ReviewFixes
         unset($fixes[(string) ($params['undoFix'] ?? '')]);
 
         return $fixes;
+    }
+
+    /**
+     * Whether a choice may be made for a file value: a new status must be one of the kinds and
+     * named after the value it answers, so no choice can add a status of another name. Every
+     * caller (the check step, JSON-RPC and the MCP tools) checks choices with this.
+     */
+    public static function isAllowed(string $from, string $to): bool
+    {
+        if (! str_starts_with($to, Connector::NEW_STATUS)) {
+            return true;
+        }
+
+        return (Connector::newStatus($to)['name'] ?? null) === trim($from);
     }
 
     /**
@@ -259,6 +290,10 @@ class ReviewFixes
                         if ($problem === 'notification.import_row_unknown_project' && $from !== '' && ! isset($open[$key]['options'][Connector::NEW_PROJECT.$from]) && $this->canCreateProjects()) {
                             $open[$key]['options'] = [Connector::NEW_PROJECT.$from => $this->createLabel($from)] + $open[$key]['options'];
                         }
+                        // A status the project doesn't have can be added to it, after the usual ones.
+                        if ($problem === Connector::UNKNOWN_STATUS && $from !== '' && $this->canEditProjects()) {
+                            $open[$key]['options'] += $this->newStatusOptions($from);
+                        }
                         $open[$key]['rows']++;
                     }
                 }
@@ -300,6 +335,7 @@ class ReviewFixes
                 ! empty($fix['skipped']) => $this->language->__('label.import_fix_skipped'),
                 $fix['to'] === self::EMPTY => $this->language->__('label.import_fix_unassigned'),
                 str_starts_with($fix['to'], Connector::NEW_PROJECT) => $this->createLabel(substr($fix['to'], strlen(Connector::NEW_PROJECT))),
+                Connector::newStatus($fix['to']) !== null => $this->newStatusOptions($fix['from'])[$fix['to']] ?? $fix['to'],
                 default => $this->options($kind)[$fix['to']] ?? $fix['to'],
             };
             $appliedList[] = $fix + [
@@ -317,6 +353,10 @@ class ReviewFixes
             // A project the file names can still be created instead of the one chosen.
             if ($kind === 'project' && $fix['from'] !== '' && $this->canCreateProjects()) {
                 $appliedList[array_key_last($appliedList)]['options'] = [Connector::NEW_PROJECT.$fix['from'] => $this->createLabel($fix['from'])] + $this->options('project');
+            }
+            // A status can still be added instead of the one chosen, and the other way round.
+            if ($kind === 'status' && $fix['from'] !== '' && $this->canEditProjects()) {
+                $appliedList[array_key_last($appliedList)]['options'] = $this->options('status') + $this->newStatusOptions($fix['from']);
             }
             if (isset($open[$key])) {
                 $open[$key]['chosen'] = $toLabel;
@@ -364,6 +404,33 @@ class ReviewFixes
     private function createLabel(string $name): string
     {
         return sprintf($this->language->__('label.import_project_create'), $name);
+    }
+
+    /**
+     * The options that add a file's status to the project, one per kind it can count as:
+     * "New status “Waiting on council” (in progress)".
+     *
+     * @return array<string, string>
+     */
+    private function newStatusOptions(string $name): array
+    {
+        $options = [];
+        foreach (Connector::NEW_STATUS_KINDS as $kind) {
+            $options[Connector::NEW_STATUS.$kind.':'.$name] = sprintf($this->language->__('label.import_status_add_'.$kind), $name);
+        }
+
+        return $options;
+    }
+
+    /**
+     * Whether the person importing may edit projects: only they are offered new statuses, as
+     * Tickets::addStatusLabel() requires.
+     */
+    private function canEditProjects(): bool
+    {
+        $this->permissions ??= app()->make(PermissionService::class);
+
+        return $this->permissions->currentUserCan(ProjectsPermissions::EDIT, null, true);
     }
 
     /**

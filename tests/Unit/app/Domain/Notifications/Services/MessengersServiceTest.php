@@ -300,4 +300,16 @@ class MessengersServiceTest extends TestCase
         $this->assertTrue($this->deliverWithStatus('discordWebhook', 'projectsettings.1.discordWebhookURL1', 204));
         $this->assertFalse($this->deliverWithStatus('discordWebhook', 'projectsettings.1.discordWebhookURL1', 301));
     }
+
+    public function test_only_sending_through_every_messenger_is_public(): void
+    {
+        // Each messenger posts what it is given to a project's webhooks, so none of them is
+        // callable from outside: only the Projects service sends, through this one method.
+        $public = array_values(array_filter(
+            array_map(fn (\ReflectionMethod $m) => $m->name, (new \ReflectionClass(\Leantime\Domain\Notifications\Services\Messengers::class))->getMethods(\ReflectionMethod::IS_PUBLIC)),
+            fn (string $name) => $name !== '__construct'
+        ));
+
+        $this->assertSame(['sendNotificationToMessengers'], $public);
+    }
 }
