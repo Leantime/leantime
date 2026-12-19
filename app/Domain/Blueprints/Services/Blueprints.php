@@ -1089,22 +1089,27 @@ class Blueprints extends BaseService
         }
 
         $dbType = $types[$slug]->getDatabaseType();
-        if ($this->blueprintsRepo->existCanvas($projectId, $title, $dbType)) {
-            throw $this->invalid('title', "There is already a {$this->language->__('label.'.$dbType)} board called {$title} in this project.");
-        }
 
-        $id = $this->createBoard([
-            'title' => $title,
-            'description' => trim($description),
-            'author' => (int) session('userdata.id'),
-            'projectId' => $projectId,
-        ], $dbType);
+        // The title check and the insert run under one lock per project and type, so two calls at
+        // once can't both find the title free and create two boards with it.
+        return $this->blueprintsRepo->withBoardCreateLock($projectId, $dbType, function () use ($projectId, $title, $description, $dbType): int {
+            if ($this->blueprintsRepo->existCanvas($projectId, $title, $dbType)) {
+                throw $this->invalid('title', "There is already a {$this->language->__('label.'.$dbType)} board called {$title} in this project.");
+            }
 
-        if ($id === false || (int) $id <= 0) {
-            throw $this->invalid('title', 'The board could not be saved.');
-        }
+            $id = $this->createBoard([
+                'title' => $title,
+                'description' => trim($description),
+                'author' => (int) session('userdata.id'),
+                'projectId' => $projectId,
+            ], $dbType);
 
-        return (int) $id;
+            if ($id === false || (int) $id <= 0) {
+                throw $this->invalid('title', 'The board could not be saved.');
+            }
+
+            return (int) $id;
+        });
     }
 
     /**

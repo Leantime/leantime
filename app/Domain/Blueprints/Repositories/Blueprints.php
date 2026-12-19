@@ -2,10 +2,13 @@
 
 namespace Leantime\Domain\Blueprints\Repositories;
 
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Db\Repository;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Repositories\Tickets;
 
 /**
@@ -608,6 +611,28 @@ class Blueprints extends Repository
         ]);
 
         return (string) $id;
+    }
+
+    /**
+     * Runs $work while holding the lock for creating one type of board in one project, so a title
+     * check and the insert after it can't interleave with another create of the same type.
+     *
+     * @param  int  $projectId  Project ID
+     * @param  string  $canvasType  Database type (e.g., "swotcanvas")
+     * @param  callable(): mixed  $work  The check and insert
+     * @return mixed What $work returns.
+     *
+     * @throws ValidationException When another create holds the lock for more than 5 seconds.
+     */
+    public function withBoardCreateLock(int $projectId, string $canvasType, callable $work): mixed
+    {
+        try {
+            return Cache::lock('blueprints.create.'.$projectId.'.'.$canvasType, 10)->block(5, $work);
+        } catch (LockTimeoutException) {
+            $message = 'Someone is creating a board of this type in this project right now. Try again in a moment.';
+
+            throw new ValidationException(['title' => [$message]], $message);
+        }
     }
 
     /**

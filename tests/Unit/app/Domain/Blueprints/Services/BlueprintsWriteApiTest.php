@@ -43,6 +43,11 @@ class BlueprintsWriteApiTest extends TestCase
     /** @var list<array<string, mixed>> */
     private array $boards = [];
 
+    /** @var list<array{0: int, 1: string}> Board-create locks taken: project and type. */
+    private array $locks = [];
+
+    private bool $inLock = false;
+
     /** Board 12 is a SWOT in project 5 and board 13 a Lean Canvas there; 20 is in 6 (Blueprints off), 21 in 7 (not viewable), 22 in 8 (view only). Item 40 is on board 12, 41 on board 22, 42 on the idea board, 43 on board 20. */
     private const BOARDS = [12 => [5, 'swotcanvas'], 13 => [5, 'leancanvas'], 20 => [6, 'swotcanvas'], 21 => [7, 'swotcanvas'], 22 => [8, 'swotcanvas'], 30 => [5, 'ideacanvas']];
 
@@ -66,8 +71,22 @@ class BlueprintsWriteApiTest extends TestCase
             'getCanvasItemBoardId' => fn (int $id) => [40 => 12, 41 => 22, 42 => 30, 43 => 20][$id] ?? null,
             'getCanvasItemProjectId' => fn (int $id, ?string $type = null) => [40 => 5, 41 => 8][$id] ?? null,
             'getCanvasItemText' => fn (int $id) => 'Loyal members',
-            'existCanvas' => fn (int $projectId, string $title) => $title === 'Taken',
+            'withBoardCreateLock' => function (int $projectId, string $type, callable $work) {
+                $this->locks[] = [$projectId, $type];
+                $this->inLock = true;
+                try {
+                    return $work();
+                } finally {
+                    $this->inLock = false;
+                }
+            },
+            'existCanvas' => function (int $projectId, string $title) {
+                $this->assertTrue($this->inLock, 'the title is checked under the create lock');
+
+                return $title === 'Taken';
+            },
             'addCanvas' => function (array $values, string $type) {
+                $this->assertTrue($this->inLock, 'the board is inserted under the same lock');
                 $this->boards[] = $values + ['type' => $type];
 
                 return '77';
@@ -138,6 +157,7 @@ class BlueprintsWriteApiTest extends TestCase
         $this->assertSame('swotcanvas', $this->boards[0]['type']);
         $this->assertSame(3, $this->boards[0]['author']);
         $this->assertSame(5, $this->boards[0]['projectId']);
+        $this->assertSame([[5, 'swotcanvas']], $this->locks, 'one lock for this project and type');
     }
 
     public function test_a_board_is_refused_for_a_bad_type_title_or_project(): void
