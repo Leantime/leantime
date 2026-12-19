@@ -1,79 +1,112 @@
 {{--
-    "Morning summary" and "Weekly summary" sections of the Notifications tab (Hxcontrollers\SummarySettings).
+    "Morning summary", "Weekly summary" and "To-do reminders" sections of the Notifications tab
+    (Hxcontrollers\SummarySettings). They sit below the notifications form and its Save button, so
+    they have no Save of their own: each section saves as soon as something in it changes and says
+    "Saved." next to itself.
 
-    Fragment "form" is returned after a save and replaces the section.
+    Every section posts the whole form, so the three share one queue on the form (hx-sync
+    "queue last"): a quick second change waits, and the last save carries the latest choices.
+
+    The fields stay as they are while saving (hx-swap="none"): only the status lines and the weekly
+    "with your morning summary" note come back (fragment "saved", out-of-band), so focus and a
+    half-typed time are never replaced. A switch that is off hides its fields with CSS (:has), so
+    nothing waits on the server to show or hide.
 --}}
 @fragment('form')
-<div id="reminderSettings">
-    <x-global::elements.section-header>{{ __('reminders.settings_heading') }}</x-global::elements.section-header>
-    <p><small>{{ __('reminders.settings_description') }}</small></p>
-
+<div id="reminderSettings" class="lt-summary-settings">
     @include('notifications::partials.schedulerWarning', ['show' => $showSchedulerWarning])
 
     @if (! $settings['workspaceEnabled'])
         <x-global::feedback.alert tone="info">{{ __('reminders.settings_workspace_off') }}</x-global::feedback.alert>
     @endif
 
-    <form hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-target="#reminderSettings" hx-swap="outerHTML">
-        <div class="form-group">
-            <input type="hidden" name="summary" value="0" />
-            <x-global::forms.checkbox variant="toggle" name="summary" value="1" id="reminderSummary" :checked="$settings['summary']"
-                :description="__('reminders.settings_summary_description')">{{ __('reminders.settings_summary') }}</x-global::forms.checkbox>
-        </div>
+    <form id="reminderSettingsForm" onsubmit="return false;">
+        <hr />
+        <section class="lt-summary-section"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
+            hx-vals='{"section": "morning"}'>
+            <x-global::elements.section-header :description="__('reminders.settings_description')">
+                {{ __('reminders.settings_heading') }}
+                <x-slot:actions>
+                    <input type="hidden" name="summary" value="0" />
+                    <x-global::forms.checkbox variant="toggle" name="summary" value="1" id="reminderSummary" :checked="$settings['summary']"
+                        aria-label="{{ __('reminders.settings_summary') }}" />
+                </x-slot:actions>
+            </x-global::elements.section-header>
 
-        <div class="form-group">
-            <label for="reminderSummaryTime">{{ __('reminders.settings_time') }}</label>
-            <input type="time" name="summaryTime" id="reminderSummaryTime" value="{{ $settings['summaryTime'] }}" step="60" required />
-            <small>{{ sprintf(__('reminders.settings_timezone'), $settings['timezone']) }}</small>
-        </div>
+            <div class="lt-summary-when lt-summary-when--morning">
+                <label for="reminderSummaryTime">{{ __('reminders.settings_send_at') }}</label>
+                <input type="time" name="summaryTime" id="reminderSummaryTime" value="{{ $settings['summaryTime'] }}" step="60" required />
+            </div>
+            <p class="lt-summary-status" id="reminderStatusMorning" role="status"></p>
+        </section>
 
-        <div class="form-group">
-            <label for="reminderTaskPreset">{{ __('reminders.settings_task_preset') }}</label>
-            <x-global::forms.select name="taskPreset" id="reminderTaskPreset">
-                @foreach ($presets as $preset)
-                    <option value="{{ $preset }}" @selected($settings['taskPreset'] === $preset)>{{ __('reminders.preset_'.$preset) }}</option>
-                @endforeach
-            </x-global::forms.select>
-            <small>{{ __('reminders.settings_task_preset_description') }}</small>
-        </div>
+        <hr />
+        <section class="lt-summary-section"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
+            hx-vals='{"section": "weekly"}'>
+            <x-global::elements.section-header :description="__('reminders.weekly_settings_description')">
+                {{ __('reminders.weekly_settings_heading') }}
+                <x-slot:actions>
+                    <input type="hidden" name="weekly" value="0" />
+                    <x-global::forms.checkbox variant="toggle" name="weekly" value="1" id="reminderWeekly" :checked="$settings['weekly']"
+                        aria-label="{{ __('reminders.weekly_settings_on') }}" />
+                </x-slot:actions>
+            </x-global::elements.section-header>
 
-        <x-global::elements.section-header>{{ __('reminders.weekly_settings_heading') }}</x-global::elements.section-header>
-        <p><small>{{ __('reminders.weekly_settings_description') }}</small></p>
+            <div class="lt-summary-weekly-fields">
+                <div class="lt-summary-when">
+                    <label for="reminderWeeklyDay">{{ __('reminders.weekly_settings_send_on') }}</label>
+                    <x-global::forms.select name="weeklyDay" id="reminderWeeklyDay">
+                        @foreach ($weekDays as $isoDay => $dayName)
+                            <option value="{{ $isoDay }}" @selected($settings['weeklyDay'] === $isoDay)>{{ $dayName }}</option>
+                        @endforeach
+                    </x-global::forms.select>
+                    {{-- Its own time only counts while the morning summary is off (ReminderSettings::weeklySendTime). --}}
+                    <span class="lt-summary-weekly-own-time">
+                        <label for="reminderWeeklyTime">{{ __('reminders.weekly_settings_at') }}</label>
+                        <input type="time" name="weeklyTime" id="reminderWeeklyTime" value="{{ $settings['weeklyTime'] }}" step="60" required />
+                    </span>
+                </div>
+                <p class="lt-summary-note lt-summary-weekly-with-morning" id="reminderWeeklyWithMorning">@include('notifications::partials.summarySettingsWithMorning')</p>
 
-        <div class="form-group">
-            <input type="hidden" name="weekly" value="0" />
-            {{-- No line under it: the paragraph above says what it holds, and the switches above how it comes. --}}
-            <x-global::forms.checkbox variant="toggle" name="weekly" value="1" id="reminderWeekly" :checked="$settings['weekly']">{{ __('reminders.weekly_settings_on') }}</x-global::forms.checkbox>
-        </div>
+                <div class="lt-summary-lookback">
+                    <input type="hidden" name="weeklyLookBack" value="0" />
+                    <x-global::forms.checkbox variant="toggle" name="weeklyLookBack" value="1" id="reminderWeeklyLookBack" :checked="$settings['weeklyLookBack']">{{ __('reminders.weekly_settings_lookback') }}</x-global::forms.checkbox>
+                </div>
+            </div>
+            <p class="lt-summary-status" id="reminderStatusWeekly" role="status"></p>
+        </section>
 
-        <div class="form-group">
-            <label for="reminderWeeklyDay">{{ __('reminders.weekly_settings_day') }}</label>
-            <x-global::forms.select name="weeklyDay" id="reminderWeeklyDay">
-                @foreach ($weekDays as $isoDay => $dayName)
-                    <option value="{{ $isoDay }}" @selected($settings['weeklyDay'] === $isoDay)>{{ $dayName }}</option>
-                @endforeach
-            </x-global::forms.select>
-        </div>
+        <p class="lt-summary-note">{{ __('reminders.settings_delivery') }} {{ sprintf(__('reminders.settings_times_timezone'), $settings['timezone']) }}</p>
 
-        <div class="form-group">
-            <label for="reminderWeeklyTime">{{ __('reminders.settings_time') }}</label>
-            <input type="time" name="weeklyTime" id="reminderWeeklyTime" value="{{ $settings['weeklyTime'] }}" step="60" required />
-            <small>{{ sprintf(__('reminders.settings_timezone'), $settings['timezone']) }}</small>
-        </div>
+        <hr />
+        <section class="lt-summary-section"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
+            hx-vals='{"section": "reminders"}'>
+            <x-global::elements.section-header :description="__('reminders.task_reminders_description')">
+                {{ __('reminders.task_reminders_heading') }}
+            </x-global::elements.section-header>
 
-        <div class="form-group">
-            <input type="hidden" name="weeklyLookBack" value="0" />
-            <x-global::forms.checkbox name="weeklyLookBack" value="1" id="reminderWeeklyLookBack" :checked="$settings['weeklyLookBack']">{{ __('reminders.weekly_settings_lookback') }}</x-global::forms.checkbox>
-        </div>
-
-        @isset($savedMessage)
-            <p role="status">{{ $savedMessage }}</p>
-        @endisset
-        @isset($errorMessage)
-            <p role="alert">{{ $errorMessage }}</p>
-        @endisset
-
-        <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" />
+            <div class="form-group">
+                <label for="reminderTaskPreset">{{ __('reminders.settings_task_preset') }}</label>
+                <x-global::forms.select name="taskPreset" id="reminderTaskPreset" class="lt-summary-preset">
+                    @foreach ($presets as $preset)
+                        <option value="{{ $preset }}" @selected($settings['taskPreset'] === $preset)>{{ __('reminders.preset_'.$preset) }}</option>
+                    @endforeach
+                </x-global::forms.select>
+                <p class="lt-summary-note lt-summary-note--under">{{ __('reminders.settings_task_preset_description') }}</p>
+            </div>
+            <p class="lt-summary-status" id="reminderStatusReminders" role="status"></p>
+        </section>
     </form>
 </div>
+@endfragment
+
+{{-- After a save: the section's status line, the others cleared, and the weekly note, out of band. --}}
+@fragment('saved')
+@foreach (['morning' => 'reminderStatusMorning', 'weekly' => 'reminderStatusWeekly', 'reminders' => 'reminderStatusReminders'] as $statusSection => $statusId)
+    <p id="{{ $statusId }}" hx-swap-oob="innerHTML">@if ($statusSection === ($section ?? null))@isset($errorMessage)<span class="lt-summary-status-error">{{ $errorMessage }}</span>@else{{ $savedMessage ?? '' }}@endisset @endif</p>
+@endforeach
+<p id="reminderWeeklyWithMorning" hx-swap-oob="innerHTML">@include('notifications::partials.summarySettingsWithMorning')</p>
 @endfragment

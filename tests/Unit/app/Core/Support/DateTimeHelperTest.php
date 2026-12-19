@@ -235,6 +235,19 @@ class DateTimeHelperTest extends TestCase
         $this->assertSame('12', $this->dateTimeHelper->parseUserDateTime('2026-12-10')->format('H'));
     }
 
+    /**
+     * Days that don't exist are caught before the parser rolls them over to another day.
+     */
+    public function test_impossible_days(): void
+    {
+        foreach (['2026-02-30', '2026-02-30T09:00:00Z', '2026-13-01', '02/30/2026'] as $value) {
+            $this->assertTrue($this->dateTimeHelper->isImpossibleDay($value), $value);
+        }
+        foreach (['2026-02-28', '2028-02-29', '02/28/2026', 'next week', ''] as $value) {
+            $this->assertFalse($this->dateTimeHelper->isImpossibleDay($value), $value);
+        }
+    }
+
     public function test_invalid_date_string(): void
     {
         // Test with invalid date string

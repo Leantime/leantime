@@ -330,6 +330,34 @@ class BlueprintsServiceTest extends TestCase
         return $service;
     }
 
+    /**
+     * Recent boards come from one project the caller can view, and only Blueprints board types
+     * unless others are asked for.
+     */
+    public function test_recent_boards_need_a_project_the_caller_can_view(): void
+    {
+        $asked = [];
+        $repo = $this->make(BlueprintsRepository::class, [
+            'getLastUpdatedCanvas' => function (int $projectId, array $boards) use (&$asked) {
+                $asked[] = [$projectId, $boards];
+
+                return [['id' => 1, 'type' => 'swotcanvas', 'title' => 'SWOT']];
+            },
+        ]);
+
+        $allowed = $this->securedService($repo, $this->allowingPermissions());
+        $this->assertSame([], $allowed->getLastUpdatedCanvas(), 'no project, no boards');
+        $this->assertSame([], $allowed->getLastUpdatedCanvas(0));
+        $this->assertCount(1, $allowed->getLastUpdatedCanvas(9));
+        $this->assertSame([], $this->securedService($repo, $this->denyingPermissions())->getLastUpdatedCanvas(9), 'no view rights');
+
+        $this->assertCount(1, $asked, 'the boards are read only for a project the caller can view');
+        $this->assertSame(9, $asked[0][0]);
+        $this->assertContains('swotcanvas', $asked[0][1]);
+        $this->assertNotContains('wiki', $asked[0][1], 'only Blueprints board types by default');
+        $this->assertNotContains('idea', $asked[0][1]);
+    }
+
     public function test_get_canvas_item_returns_false_for_missing_or_foreign_item_without_loading_it(): void
     {
         // Resolver null = missing id OR an id whose board is a different canvas type. Must

@@ -18,6 +18,12 @@ use Leantime\Domain\Wiki\Repositories\Wiki as WikiRepository;
  */
 class Wiki extends BaseService
 {
+    /** The statuses a doc can have. */
+    public const ARTICLE_STATUSES = ['draft', 'published'];
+
+    /** The fields editArticle() changes. */
+    public const EDITABLE_FIELDS = ['title', 'description', 'tags', 'status', 'parent'];
+
     private WikiRepository $wikiRepository;
 
     private Language $language;
@@ -267,14 +273,7 @@ class Wiki extends BaseService
 
         // A parent has to be a doc the user can see in the same notebook: the docs tree only
         // follows parents within a notebook, so a foreign parent would hide the new doc.
-        if ((int) ($article->parent ?? 0) !== 0) {
-            $parent = $this->loadVisibleArticle((int) $article->parent);
-            if ($parent === null || (int) $parent->canvasId !== (int) $article->canvasId) {
-                $message = 'The parent doc has to be in the same notebook.';
-
-                throw new ValidationException(['parent' => [$message]], $message);
-            }
-        }
+        $this->allowedParent($article, (int) ($article->parent ?? 0));
 
         $id = $this->wikiRepository->createArticle($article);
 
@@ -364,6 +363,126 @@ class Wiki extends BaseService
     }
 
     /**
+     * Changes some of an article's fields and keeps the rest: title, content (description), tags,
+     * status (draft or published) and parent (another doc in the same notebook, or 0 for the top
+     * level). The same checks as updateArticle(): edit rights in the article's real project, and
+     * another person's draft can't be changed. The change is recorded in the article's history.
+     *
+     * @param  int  $id  The article.
+     * @param  array<string, mixed>  $changes  Any of title, description, tags, status (text) and parent (a doc ID, or 0).
+     * @return bool False when the article can't be found or edited.
+     *
+     * @throws ValidationException When nothing or an unknown field is given, or a value doesn't fit
+     *                             (empty title, unknown status, a parent outside the notebook or
+     *                             below the article itself).
+     *
+     * @api
+     */
+    #[RequiresPermission(WikiPermissions::EDIT, entityScoped: true)]
+    public function editArticle(int $id, array $changes): bool
+    {
+        $unknown = array_diff(array_keys($changes), self::EDITABLE_FIELDS);
+        if ($changes === [] || $unknown !== []) {
+            self::refuse('changes', 'Change one or more of: '.implode(', ', self::EDITABLE_FIELDS).'.');
+        }
+
+        foreach (['title', 'description', 'tags', 'status'] as $field) {
+            if (array_key_exists($field, $changes) && ! is_string($changes[$field])) {
+                self::refuse($field, "{$field} must be text.");
+            }
+        }
+
+        $existing = $this->editableArticle($id);
+        if ($existing === null) {
+            return false;
+        }
+
+        $fields = [];
+
+        if (array_key_exists('title', $changes)) {
+            $fields['title'] = trim($changes['title']);
+            if ($fields['title'] === '') {
+                self::refuse('title', 'A doc needs a title.');
+            }
+        }
+
+        foreach (['description', 'tags'] as $field) {
+            if (array_key_exists($field, $changes)) {
+                $fields[$field] = $changes[$field];
+            }
+        }
+
+        if (array_key_exists('status', $changes)) {
+            if (! in_array($changes['status'], self::ARTICLE_STATUSES, true)) {
+                self::refuse('status', 'A doc is draft or published.');
+            }
+            $fields['status'] = $changes['status'];
+        }
+
+        if (array_key_exists('parent', $changes)) {
+            $parent = filter_var($changes['parent'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($parent === false) {
+                self::refuse('parent', 'The parent is a doc ID, or 0 for the top level.');
+            }
+            $fields['parent'] = $this->allowedParent($existing, $parent);
+        }
+
+        // Only these columns: an append or another save that lands meanwhile isn't overwritten.
+        if (! $this->wikiRepository->updateArticleFields($id, $fields)) {
+            return false;
+        }
+
+        $updated = clone $existing;
+        foreach ($fields as $field => $value) {
+            $updated->{$field} = $value;
+        }
+        $this->recordArticleChanges($existing, $updated);
+
+        return true;
+    }
+
+    /**
+     * The parent an article may move under: 0 (top level), or a doc the user can see in the same
+     * notebook that isn't the article itself or one of its sub-docs.
+     *
+     * @throws ValidationException
+     */
+    private function allowedParent(Article $article, int $parentId): int
+    {
+        if ($parentId === 0) {
+            return 0;
+        }
+
+        $message = 'The parent doc has to be another doc in the same notebook, not one of this doc\'s sub-docs.';
+        $seen = [];
+        $current = $parentId;
+        // Walk up from the new parent to the top level: reaching the doc itself means it would sit
+        // below itself, and a loop already in the data is refused too.
+        while ($current !== 0) {
+            if ($current === (int) $article->id || isset($seen[$current])) {
+                self::refuse('parent', $message);
+            }
+            $seen[$current] = true;
+
+            $doc = $this->loadVisibleArticle($current);
+            if ($doc === null || (int) $doc->canvasId !== (int) $article->canvasId) {
+                self::refuse('parent', $message);
+            }
+            $current = (int) ($doc->parent ?? 0);
+        }
+
+        return $parentId;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function refuse(string $field, string $message): never
+    {
+        throw new ValidationException([$field => [$message]], $message);
+    }
+
+    /**
      * The article, when the current user may edit it: edit rights in its real project, and not
      * another person's draft. Null otherwise (fail closed: an unresolved project means the id is
      * not an article in the shared canvas-items table).
@@ -408,9 +527,12 @@ class Wiki extends BaseService
      * Delete an article, fencing the operation against the article's project.
      *
      * Another user's draft is refused (false), like an unknown id: drafts belong to their author.
+     * A doc with sub-docs is refused: they'd be left without a parent.
      *
      * @param  int  $id  Article id
      * @return bool True when the article was deleted
+     *
+     * @throws ValidationException When the doc has sub-docs.
      *
      * @api
      */
@@ -429,8 +551,14 @@ class Wiki extends BaseService
         $this->authorize(WikiPermissions::DELETE, $projectId);
 
         // Another user's draft is not found for this user, so it cannot be deleted either.
-        if ($this->loadVisibleArticle($id) === null) {
+        $article = $this->loadVisibleArticle($id);
+        if ($article === null) {
             return false;
+        }
+
+        // Deleting it would leave its sub-docs without a parent, outside the docs tree.
+        if ($this->wikiRepository->hasSubArticles($id, (int) $article->canvasId)) {
+            self::refuse('id', $this->language->__('notification.article_has_subdocs'));
         }
 
         $this->wikiRepository->delArticle($id);
@@ -635,7 +763,7 @@ class Wiki extends BaseService
             );
         }
 
-        if ($updated->data !== ($existing->data ?? '')) {
+        if (($updated->data ?? '') !== ($existing->data ?? '')) {
             $this->auditRepo->storeEvent(
                 action: 'article.icon',
                 values: json_encode(['from' => $existing->data, 'to' => $updated->data], JSON_THROW_ON_ERROR),
@@ -646,7 +774,7 @@ class Wiki extends BaseService
             );
         }
 
-        if ($updated->tags !== ($existing->tags ?? '')) {
+        if (($updated->tags ?? '') !== ($existing->tags ?? '')) {
             $this->auditRepo->storeEvent(
                 action: 'article.tags',
                 values: json_encode(['from' => $existing->tags, 'to' => $updated->tags], JSON_THROW_ON_ERROR),

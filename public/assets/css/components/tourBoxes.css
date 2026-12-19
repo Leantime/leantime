@@ -29,19 +29,19 @@
 .shepherd-title {
     font-size:var(--font-size-l);
     font-weight:var(--font-weight-bold);
-    color:var(--main-action-color);
+    color:var(--tour-header-color, var(--main-action-color));
 }
 
 .shepherd-has-title .shepherd-content .shepherd-header {
     padding:0px;
-    background:var(--element-gradient);
+    background:var(--tour-header-bg, var(--element-gradient));
     border-top-left-radius: var(--box-radius);
     border-top-right-radius: var(--box-radius);
 }
 
 .shepherd-button {
     background:var(--main-action-bg);
-    color:var(--main-action-color);
+    color:var(--main-action-label-color, var(--main-action-color));
     border-radius: var(--input-radius);
     padding: 4px 12px;
     font-weight:var(--font-weight-bold);
@@ -66,7 +66,7 @@
 }
 
 .shepherd-has-title .shepherd-content .shepherd-cancel-icon {
-    color:var(--main-action-color);
+    color:var(--tour-header-color, var(--main-action-color));
     width:16px;
     margin-right: 10px;
 }

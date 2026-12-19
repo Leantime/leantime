@@ -300,6 +300,26 @@ class DateTimeHelper extends CarbonImmutable
     }
 
     /**
+     * True when a value names a day that doesn't exist, like 2026-02-30 or 02/30/2026 for an m/d/Y
+     * user. The parser would otherwise roll it over to another day (March 2) without saying so.
+     * Values that aren't dates at all return false: the parser reports those itself.
+     */
+    public function isImpossibleDay(string $value): bool
+    {
+        $value = trim($value);
+
+        // Anything that starts with a YYYY-MM-DD day (a plain date, ISO 8601 or a stored timestamp).
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $value, $day) === 1) {
+            return ! checkdate((int) $day[2], (int) $day[3], (int) $day[1]);
+        }
+
+        $parsed = date_parse_from_format($this->userDateFormat, $value);
+
+        // Only a value that fits the user's format but names no real day.
+        return $parsed['error_count'] === 0 && $parsed['warning_count'] > 0;
+    }
+
+    /**
      * isValidDateString - checks if a given string is a valid date and time string
      *
      * @param  ?string  $dateTimeString  The date and time string to be validated

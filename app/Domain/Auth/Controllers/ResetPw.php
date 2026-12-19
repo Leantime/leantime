@@ -33,9 +33,15 @@ class ResetPw extends Controller
     {
         if ((isset($params['id']) === true && $this->authService->validateResetLink($params['id']))) {
             return $this->tpl->display('auth.resetPw', 'entry');
-        } else {
-            return $this->tpl->display('auth.requestPwLink', 'entry');
         }
+
+        // A link that no longer works (expired after an hour, or already used) lands on the
+        // request form with a line saying why, not on an unexplained email field.
+        if (isset($params['id']) && $params['id'] !== '') {
+            $this->tpl->setNotification('notifications.reset_link_expired', 'info');
+        }
+
+        return $this->tpl->display('auth.requestPwLink', 'entry');
     }
 
     /**

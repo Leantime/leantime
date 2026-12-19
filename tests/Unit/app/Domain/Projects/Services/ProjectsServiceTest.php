@@ -1119,8 +1119,45 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame([5], array_column($programs, 'id'));
     }
 
+    public function test_integration_settings_need_edit_rights_and_access_to_the_project(): void
+    {
+        // A manager holds projects.edit everywhere but sees only the projects they are on (5).
+        session(['userdata' => ['id' => 3, 'role' => 'manager']]);
+        $saved = [];
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 5,
+        ]);
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => fn () => '',
+            'saveSetting' => function ($key) use (&$saved) {
+                $saved[] = $key;
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService(projectRepo: $projectRepo, settingsRepo: $settingsRepo);
+
+        $this->assertArrayHasKey('slackWebhookURL', $service->getProjectIntegrationSettings(5));
+        $service->saveSlackWebhook(5, 'https://hooks.example.com/a');
+
+        foreach ([
+            fn () => $service->getProjectIntegrationSettings(6),
+            fn () => $service->saveSlackWebhook(6, 'https://hooks.example.com/b'),
+            fn () => $service->saveDiscordWebhooks(6, []),
+        ] as $i => $call) {
+            try {
+                $call();
+                $this->fail("call {$i} on a project the manager isn't on went through");
+            } catch (\Leantime\Core\Exceptions\AuthorizationException) {
+            }
+        }
+
+        $this->assertSame(['projectsettings.5.slackWebhookURL'], $saved);
+    }
+
     public function test_save_zulip_webhook_persists_when_all_fields_present(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $savedKey = null;
         $settingsRepo = $this->make(SettingRepository::class, [
             'saveSetting' => function ($key, $value) use (&$savedKey) {
@@ -1145,6 +1182,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_zulip_webhook_does_not_persist_when_a_field_is_missing(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
             'saveSetting' => function () use (&$saveCalls) {
@@ -1167,8 +1205,81 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame('', $result['hook']['zulipEmail']);
     }
 
+    public function test_save_zulip_webhook_with_every_field_empty_switches_the_integration_off(): void
+    {
+        $saveCalls = 0;
+        $deletedKey = null;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'saveSetting' => function () use (&$saveCalls) {
+                $saveCalls++;
+
+                return true;
+            },
+            'deleteSetting' => function ($key) use (&$deletedKey) {
+                $deletedKey = $key;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveZulipWebhook(7, [
+            'zulipURL' => '',
+            'zulipEmail' => '',
+            'zulipBotKey' => '',
+            'zulipStream' => '',
+            'zulipTopic' => '',
+        ]);
+
+        $this->assertSame('projectsettings.7.zulipHook', $deletedKey, 'Clearing every field must remove the stored zulipHook');
+        $this->assertSame(0, $saveCalls);
+        $this->assertTrue($result['saved']);
+        $this->assertTrue($result['removed']);
+    }
+
+    public function test_save_zulip_webhook_keeps_the_stored_hook_when_a_field_is_missing(): void
+    {
+        $deleteCalls = 0;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'deleteSetting' => function () use (&$deleteCalls) {
+                $deleteCalls++;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveZulipWebhook(7, [
+            'zulipURL' => '',
+            'zulipEmail' => '',
+            'zulipBotKey' => 'key123',
+            'zulipStream' => '',
+            'zulipTopic' => '',
+        ]);
+
+        $this->assertFalse($result['saved']);
+        $this->assertSame(0, $deleteCalls, 'A partly filled form must not remove the stored zulipHook');
+    }
+
+    public function test_save_zulip_webhook_keeps_the_stored_hook_when_a_field_holds_only_markup(): void
+    {
+        $deleteCalls = 0;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'deleteSetting' => function () use (&$deleteCalls) {
+                $deleteCalls++;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveZulipWebhook(7, [
+            'zulipURL' => '',
+            'zulipEmail' => '',
+            'zulipBotKey' => '<b></b>',
+            'zulipStream' => '',
+            'zulipTopic' => '',
+        ]);
+
+        $this->assertFalse($result['saved']);
+        $this->assertFalse($result['removed']);
+        $this->assertSame(0, $deleteCalls, 'A field that sanitizes to empty is not a cleared form');
+    }
+
     public function test_get_project_integration_settings_returns_empty_zulip_hook_when_unset(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => '',
         ]);
@@ -1189,6 +1300,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_get_project_integration_settings_unserializes_stored_zulip_hook(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $storedHook = serialize(['zulipURL' => 'https://z.example.com', 'zulipTopic' => 't']);
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn ($key) => str_ends_with($key, 'zulipHook') ? $storedHook : '',
@@ -1202,6 +1314,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_telegram_webhook_does_not_persist_without_token(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
             'saveSetting' => function () use (&$saveCalls) {
@@ -1222,8 +1335,60 @@ class ProjectsServiceTest extends TestCase
         $this->assertSame(0, $saveCalls);
     }
 
+    public function test_save_telegram_webhook_with_every_field_empty_switches_the_integration_off(): void
+    {
+        $saveCalls = 0;
+        $deletedKey = null;
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'saveSetting' => function () use (&$saveCalls) {
+                $saveCalls++;
+
+                return true;
+            },
+            'deleteSetting' => function ($key) use (&$deletedKey) {
+                $deletedKey = $key;
+            },
+        ]);
+
+        $result = $this->makeService(settingsRepo: $settingsRepo)->saveTelegramWebhook(7, [
+            'telegramBotToken' => '',
+            'telegramChatId' => '',
+            'telegramTopicId' => '',
+        ]);
+
+        $this->assertSame('projectsettings.7.telegramHook', $deletedKey, 'Clearing every field must remove the stored telegramHook');
+        $this->assertSame(0, $saveCalls);
+        $this->assertTrue($result['saved']);
+        $this->assertTrue($result['removed']);
+        $this->assertNull($result['error']);
+    }
+
+    public function test_save_telegram_webhook_keeps_the_stored_hook_when_only_an_invalid_topic_is_given(): void
+    {
+        foreach (['0', '-5', 'not-a-topic'] as $topic) {
+            $deleteCalls = 0;
+            $settingsRepo = $this->make(SettingRepository::class, [
+                'deleteSetting' => function () use (&$deleteCalls) {
+                    $deleteCalls++;
+                },
+            ]);
+
+            $result = $this->makeService(settingsRepo: $settingsRepo)->saveTelegramWebhook(7, [
+                'telegramBotToken' => '',
+                'telegramChatId' => '',
+                'telegramTopicId' => $topic,
+            ]);
+
+            $this->assertSame(0, $deleteCalls, "Topic '{$topic}' must not remove the stored telegramHook");
+            $this->assertFalse($result['saved']);
+            $this->assertFalse($result['removed']);
+            $this->assertSame('missing_token', $result['error']);
+        }
+    }
+
     public function test_save_telegram_webhook_auto_detects_chat_id_when_blank(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $savedValue = null;
         $settingsRepo = $this->make(SettingRepository::class, [
             'saveSetting' => function ($type, $value) use (&$savedValue) {
@@ -1266,6 +1431,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_telegram_webhook_uses_provided_chat_and_topic_id_without_calling_get_updates(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $getCalled = false;
         $httpClient = $this->make(Client::class, [
             'get' => function () use (&$getCalled) {
@@ -1298,6 +1464,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_telegram_webhook_reports_chat_not_found_when_auto_detect_fails(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
             'saveSetting' => function () use (&$saveCalls) {
@@ -1329,6 +1496,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_get_project_integration_settings_returns_empty_telegram_hook_when_unset(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => '',
         ]);
@@ -1344,6 +1512,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_get_project_integration_settings_unserializes_stored_telegram_hook(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $storedHook = serialize(['telegramBotToken' => 'tok', 'telegramChatId' => '123', 'telegramTopicId' => '1']);
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn ($key) => str_ends_with($key, 'telegramHook') ? $storedHook : '',
@@ -1912,7 +2081,7 @@ class ProjectsServiceTest extends TestCase
         }
 
         // Mutations: global manager+.
-        foreach (['addProject' => 'projects.create', 'duplicateProject' => 'projects.create', 'editProject' => 'projects.edit', 'patch' => 'projects.edit', 'patchProject' => 'projects.edit', 'updateProjectUsers' => 'projects.edit', 'saveSlackWebhook' => 'projects.edit', 'saveZulipWebhook' => 'projects.edit', 'saveTelegramWebhook' => 'projects.edit', 'deleteProject' => 'projects.delete', 'editUserProjectRelations' => 'projects.edit', 'addUserToProject' => 'projects.edit'] as $m => $perm) {
+        foreach (['addProject' => 'projects.create', 'duplicateProject' => 'projects.create', 'editProject' => 'projects.edit', 'patch' => 'projects.edit', 'patchProject' => 'projects.edit', 'updateProjectUsers' => 'projects.edit', 'saveSlackWebhook' => 'projects.edit', 'saveZulipWebhook' => 'projects.edit', 'saveTelegramWebhook' => 'projects.edit', 'getClientManagerProjects' => 'projects.edit', 'getProjectIntegrationSettings' => 'projects.edit', 'deleteProject' => 'projects.delete', 'editUserProjectRelations' => 'projects.edit', 'addUserToProject' => 'projects.edit'] as $m => $perm) {
             $g = $gate($m);
             $this->assertNotNull($g, "$m must be gated");
             $this->assertSame($perm, $g['permission'], $m);
@@ -1920,7 +2089,7 @@ class ProjectsServiceTest extends TestCase
         }
 
         // By-id reads: project-scoped view.
-        foreach (['getProject', 'getProjectProgress', 'getProjectName', 'getProjectIntegrationSettings', 'getProjectCardData', 'getUsersAssignedToProject'] as $m) {
+        foreach (['getProject', 'getProjectProgress', 'getProjectName', 'getProjectCardData', 'getUsersAssignedToProject', 'isUserMemberOfProject', 'getProjectAvatar'] as $m) {
             $g = $gate($m);
             $this->assertNotNull($g, "$m must be gated");
             $this->assertSame('projects.view', $g['permission'], $m);

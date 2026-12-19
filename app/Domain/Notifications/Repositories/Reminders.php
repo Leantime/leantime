@@ -4,6 +4,7 @@ namespace Leantime\Domain\Notifications\Repositories;
 
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
+use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Db\Db as DbCore;
 
 /**
@@ -127,7 +128,7 @@ class Reminders
     {
         return $this->db->table('zp_user')
             ->select(['id', 'notifications'])
-            ->whereIn('status', ['a', 'A'])
+            ->whereIn('status', AccountStatus::ACTIVE_VALUES)
             ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '<>', 'api'))
             ->where('id', '>', $afterId)
             ->orderBy('id')
@@ -147,7 +148,7 @@ class Reminders
         $row = $this->db->table('zp_user')
             ->select(['id', 'notifications', 'username', 'firstname'])
             ->where('id', $userId)
-            ->whereIn('status', ['a', 'A'])
+            ->whereIn('status', AccountStatus::ACTIVE_VALUES)
             ->first();
 
         return $row === null ? null : [
@@ -322,7 +323,7 @@ class Reminders
             ->join('zp_user as u', 'u.id', '=', 'r.userId')
             ->select(['r.userId', 'u.role', 'r.projectRole'])
             ->where('r.projectId', $projectId)
-            ->whereIn('u.status', ['a', 'A'])
+            ->whereIn('u.status', AccountStatus::ACTIVE_VALUES)
             // API service accounts aren't people: they never get summaries, so they mustn't count
             // as the team's manager either.
             ->where(fn ($q) => $q->whereNull('u.source')->orWhere('u.source', '<>', 'api'))

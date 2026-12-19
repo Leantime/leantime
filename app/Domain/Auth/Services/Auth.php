@@ -591,9 +591,17 @@ class Auth implements Authenticatable
                     $mailer->setContext('password_reset');
                     $mailer->setSubject($this->language->__('email_notifications.password_reset_subject'));
                     $actual_link = $trustedAppUrl.'/auth/resetPw/'.$resetToken;
-                    $mailer->setHtml(sprintf($this->language->__('email_notifications.password_reset_message'), $actual_link));
+                    // The builder escapes every value it puts into the HTML, and the email carries
+                    // its own plain-text part (strict mail filters score HTML-only mail as spam).
+                    $email = (new PasswordResetEmail($this->language))->build($actual_link, $username, $this->workspaceName());
+                    // Its own layout, not the notification frame (no unsubscribe line: it isn't a
+                    // notification setting). The footer line says why it came.
+                    $mailer->setHtml($email['html'], true);
+                    $mailer->setText($email['text']);
                     $to = [$username];
-                    $mailer->sendMail($to, 'Leantime System');
+                    // The same sender as every other Leantime email: "Leantime System" read as
+                    // "Leantime System (Leantime)".
+                    $mailer->sendMail($to, 'Leantime');
 
                     return true;
                 }
@@ -604,6 +612,19 @@ class Auth implements Authenticatable
         }
 
         return false;
+    }
+
+    /**
+     * The workspace name as stored, for the reset email to name it. A read failure only means
+     * the email names the address instead; it never stops the reset.
+     */
+    private function workspaceName(): mixed
+    {
+        try {
+            return $this->settingsRepo->getSetting('companysettings.sitename');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

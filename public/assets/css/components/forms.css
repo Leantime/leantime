@@ -2228,3 +2228,67 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
 .lt-checklist-hint {
     color: var(--color-text-muted);
 }
+
+/* Summary settings (Notifications tab, notifications::partials.summarySettings).
+   A summary's fields show only while its switch is on, and the weekly summary's own time only
+   while the morning summary is off (it comes with the morning summary otherwise). Pure CSS, so
+   nothing waits on the save; without :has every field simply shows. */
+.lt-summary-settings .lt-summary-section .lt-section-hd {
+    align-items: flex-start;
+}
+
+.lt-summary-settings .lt-summary-when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.lt-summary-settings .lt-summary-when label {
+    margin: 0;
+}
+
+.lt-summary-settings .lt-summary-weekly-own-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.lt-summary-settings .lt-summary-note {
+    margin: 0 0 8px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+.lt-summary-settings .lt-summary-note--under {
+    margin-top: 6px;
+}
+
+.lt-summary-settings .lt-summary-lookback {
+    margin-top: 4px;
+}
+
+.lt-summary-settings .lt-summary-preset {
+    min-width: 320px;
+    max-width: 100%;
+}
+
+.lt-summary-settings .lt-summary-status {
+    min-height: 1.4em;
+    margin: 4px 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+.lt-summary-settings .lt-summary-status-error {
+    color: var(--red);
+    font-weight: var(--font-weight-semibold);
+}
+
+#reminderSettings:not(:has(#reminderSummary:checked)) .lt-summary-when--morning,
+#reminderSettings:not(:has(#reminderWeekly:checked)) .lt-summary-weekly-fields,
+#reminderSettings:has(#reminderSummary:checked) .lt-summary-weekly-own-time,
+#reminderSettings:not(:has(#reminderSummary:checked)) .lt-summary-weekly-with-morning {
+    display: none;
+}

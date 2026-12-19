@@ -257,6 +257,32 @@ class ApiServiceTest extends TestCase
         $service->updateApiKey(2, ['role' => '50'], null);
     }
 
+    public function test_api_key_form_values_load_only_api_keys_within_the_ceiling(): void
+    {
+        session(['userdata' => ['id' => 4, 'role' => 'admin']]);
+        $rows = [
+            1 => ['firstname' => 'Person', 'lastname' => '', 'username' => 'person@example.com', 'phone' => '', 'status' => 'i', 'role' => '50', 'hours' => '', 'wage' => '', 'clientId' => '', 'source' => '', 'pwReset' => 'secret'],
+            2 => ['firstname' => 'Big key', 'lastname' => '', 'username' => 'lt_big', 'phone' => '', 'status' => 'a', 'role' => '50', 'hours' => '', 'wage' => '', 'clientId' => '', 'source' => 'api', 'pwReset' => ''],
+            3 => ['firstname' => 'Key', 'lastname' => '', 'username' => 'lt_key', 'phone' => '', 'status' => 'a', 'role' => '20', 'hours' => '', 'wage' => '', 'clientId' => '', 'source' => 'api', 'pwReset' => 'secret'],
+        ];
+        $userRepo = $this->make(UserRepository::class, [
+            'getUser' => fn ($id) => $rows[$id] ?? false,
+        ]);
+        $service = $this->makeService(userRepo: $userRepo);
+
+        foreach ([1, 2, 99] as $id) {
+            try {
+                $service->getApiKeyFormValues($id);
+                $this->fail('id '.$id.' must not load as an API key');
+            } catch (\Leantime\Core\Exceptions\AuthorizationException) {
+            }
+        }
+
+        $values = $service->getApiKeyFormValues(3);
+        $this->assertSame('Key', $values['firstname']);
+        $this->assertArrayNotHasKey('pwReset', $values);
+    }
+
     public function test_delete_api_key_only_deletes_api_keys_within_the_ceiling(): void
     {
         session(['userdata' => ['id' => 4, 'role' => 'admin']]);

@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Auth\Repositories;
 
 use Illuminate\Database\ConnectionInterface;
+use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -106,7 +107,7 @@ class Auth
     {
         return $this->db->table('zp_user')
             ->where('pwReset', $hash)
-            ->where('status', 'like', 'a')
+            ->whereIn('status', AccountStatus::ACTIVE_VALUES)
             ->where('pwResetExpiration', '>=', now())
             ->exists();
     }
