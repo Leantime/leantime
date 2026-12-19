@@ -144,7 +144,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => ''], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done'], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);
@@ -201,5 +201,88 @@ class ImportReviewTest extends TestCase
         $this->assertSame(1, $result['importedBeforeMilestones'], 'the Check step says what they are: 1 to-do and 1 milestone');
         $this->assertSame(['60', 'milestone'], [$parsed[0][Connector::IMPORTED_ID], $parsed[0][Connector::ROW_KIND]], 'the epic updates its milestone');
         $this->assertSame(['12', 'WEB-1'], [$parsed[1][Connector::IMPORTED_ID], $parsed[1][Connector::MILESTONE_KEY]]);
+    }
+
+    /**
+     * A review whose parse step records the rows it gets, with nothing imported before.
+     *
+     * @param  array<int, array<string, mixed>>  $parsed  Filled with the rows the parse step gets.
+     */
+    private function plainReview(array &$parsed): ImportReview
+    {
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => fn () => [],
+            'importedParents' => fn () => [],
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = $values;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'newSprints' => fn () => [],
+            'newProjects' => fn () => [],
+        ]);
+
+        return new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
+        );
+    }
+
+    /** An Asana task row: its heading set, with the given cells. */
+    private function asanaRow(string $id, string $name, string $parent = '', string $section = 'To do', string $completedAt = ''): array
+    {
+        return ['Task ID' => $id, 'Created At' => '2026-08-01', 'Completed At' => $completedAt, 'Last Modified' => '', 'Name' => $name, 'Section/Column' => $section,
+            'Assignee' => '', 'Assignee Email' => '', 'Start Date' => '', 'Due Date' => '', 'Tags' => '', 'Notes' => '', 'Projects' => 'Garden', 'Parent task' => $parent];
+    }
+
+    public function test_an_asana_subtask_goes_under_the_task_its_parent_column_names(): void
+    {
+        $rows = [
+            $this->asanaRow('1', 'Fix the fence'),
+            $this->asanaRow('2', 'Buy posts', 'Fix the fence'),
+            $this->asanaRow('3', 'Pick a colour', 'Buy posts'),
+            $this->asanaRow('4', 'Water', 'Plan party'),
+            $this->asanaRow('5', 'Plan party'),
+            $this->asanaRow('6', 'Plan party'),
+            $this->asanaRow('7', 'Ask the council', 'Not in this file'),
+        ];
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline']];
+
+        $parsed = [];
+        $result = $this->plainReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'a task without a parent is a to-do');
+        $this->assertSame(['subtask', '1'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]]);
+        $this->assertSame(['subtask', '2'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY]], 'a subtask\'s subtask too');
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[3], 'two tasks with that name: neither is taken for the parent');
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[6], 'a parent outside the file');
+        $this->assertSame([2, 2], [$result['structure']['subtasks'], $result['structure']['withoutParent']]);
+    }
+
+    public function test_asana_tasks_completed_come_in_as_done_unless_kept(): void
+    {
+        $rows = [
+            $this->asanaRow('1', 'Fix the fence', section: 'Doing', completedAt: '2026-08-03'),
+            $this->asanaRow('2', 'Plan party', section: 'Doing'),
+        ];
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Section/Column', 'leantimeField' => 'status']];
+
+        $parsed = [];
+        $result = $this->plainReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+        $this->assertSame(['kind:done', 'Doing'], array_column($parsed, 'Section/Column'));
+        $this->assertSame([1, 'done'], [$result['structure']['completed'], $result['structure']['completedChoice']]);
+
+        $result = $this->plainReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['completed' => 'keep']);
+        $this->assertSame(['Doing', 'Doing'], array_column($parsed, 'Section/Column'));
+        $this->assertSame([1, 'keep'], [$result['structure']['completed'], $result['structure']['completedChoice']], 'still counted, so Ready can say so');
+
+        $result = $this->plainReview($parsed)->review($rows, [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
+        $this->assertSame(0, $result['structure']['completed'], 'no status imported: nothing to set');
     }
 }

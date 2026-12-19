@@ -105,6 +105,14 @@
         @endif
     @endif
 
+    @if (($structure['completed'] ?? 0) > 0)
+        {{-- Tasks completed in the tool (Asana's Completed At): done, unless kept under Customize. --}}
+        @php($keepCompleted = ($structure['completedChoice'] ?? '') === 'keep')
+        <x-global::elements.accordion icon="fa-solid fa-circle-check" :title="sprintf(__('label.import_ready_completed'.($keepCompleted ? '_keep' : '').($structure['completed'] === 1 ? '_one' : '')), number_format($structure['completed']))">
+            <p class="lt-import-hint">{{ __($keepCompleted ? 'text.import_ready_completed_keep' : 'text.import_ready_completed') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
     @if ($preview !== null && $preview['todoCount'] > 0)
         <x-global::elements.accordion icon="fa-solid fa-list-check" :title="sprintf(__($preview['todoCount'] === 1 ? 'label.import_ready_todos_one' : 'label.import_ready_todos'), number_format($preview['todoCount']))">
             <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
