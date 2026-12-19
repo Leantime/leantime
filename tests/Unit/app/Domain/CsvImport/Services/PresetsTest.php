@@ -301,6 +301,7 @@ class PresetsTest extends TestCase
 
         $this->assertSame(['Deliverable' => 'headline', 'Date' => 'dateToFinish', 'Status' => 'status'], $presets->suggest($deliverables, self::FIELDS, $notion, 'tickets'), 'the first column is the title when nothing else is');
         $this->assertSame(['Name' => 'headline', 'Status' => 'status'], $presets->suggest(['Name', 'Status', 'Parent item', 'Sub-item'], self::FIELDS, $notion, 'tickets'));
+        $this->assertSame('headline', $presets->suggest(['Summary', 'Status', 'Parent item', 'Sub-item'], self::FIELDS, $notion, 'tickets')['Summary'] ?? null, 'a title column named like another field');
     }
 
     public function test_notion_page_links_and_written_dates_read_as_plain_values(): void
@@ -335,6 +336,8 @@ class PresetsTest extends TestCase
         $this->assertSame('2024-08-14', Presets::writtenDate('August 12, 2024 → August 14, 2024', true));
         $this->assertSame('2025-02-09 14:00', Presets::writtenDate('February 9, 2025 2:00 PM', false), 'without a zone: the person\'s own time');
         $this->assertNull(Presets::writtenDate('next week', false));
+        $range = $presets->cleaned($notion, [['Due' => '08/12/2024 → 08/14/2024', 'When' => '08/12/2024 → 08/14/2024']], $fields)[0];
+        $this->assertSame(['08/14/2024', '08/12/2024'], [$range['Due'], $range['When']], 'a range in another format: its end or start, for the usual date reading');
         $this->assertSame('2024-07-30T13:30:00+00:00', Presets::writtenDate('July 30, 2024 1:30 PM (UTC)', false), 'a zone without an offset');
         $this->assertSame('2024-07-30T13:30:00-05:00', Presets::writtenDate('July 30, 2024 1:30 PM (EST)', false));
         $this->assertSame('2024-07-30T13:30:00-03:30', Presets::writtenDate('July 30, 2024 1:30 PM (GMT-3:30)', false));
