@@ -271,4 +271,62 @@ class PresetsTest extends TestCase
         $hours = $presets->inHours($clickup, [['Time Estimated' => '5400000'], ['Time Estimated' => '']], [['sourceField' => 'Time Estimated', 'leantimeField' => 'planHours']]);
         $this->assertSame(['1.5', ''], array_column($hours, 'Time Estimated'));
     }
+
+    public function test_a_monday_board_is_recognised_and_its_usual_columns_matched(): void
+    {
+        $presets = new Presets;
+        $headings = ['Name', 'Subitems', 'Person', 'Status', 'Date', 'Timeline - Start', 'Timeline - End', 'Owner', 'Group', 'Board', 'Parent item'];
+        $monday = $presets->recognise($headings, 'tickets');
+        $this->assertSame(['monday', 'monday.com'], [$monday['id'] ?? null, $monday['name'] ?? null]);
+        $this->assertSame('monday', $presets->recognise(array_diff($headings, ['Subitems']))['id'] ?? null, 'a board without subitems');
+        $this->assertNull($presets->recognise(['Name', 'Person', 'Status', 'Date']), 'a plain table with monday-like headings');
+
+        $this->assertSame([
+            'Name' => 'headline', 'Person' => 'editorId', 'Status' => 'status', 'Date' => 'dateToFinish',
+            'Timeline - Start' => 'editFrom', 'Timeline - End' => 'editTo', 'Board' => 'projectName',
+        ], $presets->suggest($headings, self::FIELDS + ['editTo' => ['name' => 'Work End']], $monday, 'tickets'), 'Person first; Owner isn\'t a second assignee');
+
+        $choices = $presets->valueChoices($monday, [['sourceField' => 'Status', 'leantimeField' => 'status']], [['Status' => 'Working on it'], ['Status' => 'Stuck'], ['Status' => 'Done'], ['Status' => 'Executed']]);
+        $this->assertSame(['kind:inprogress', 'kind:inprogress', 'kind:done'], array_column($choices, 'to'));
+    }
+
+    public function test_a_notion_database_is_recognised_by_the_columns_notion_adds(): void
+    {
+        $presets = new Presets;
+        $deliverables = ['Deliverable', 'Date', 'Parent item', 'Status', 'Sub-item'];
+        $notion = $presets->recognise($deliverables, 'tickets');
+        $this->assertSame(['notion', 'Notion'], [$notion['id'] ?? null, $notion['name'] ?? null]);
+        $this->assertSame('notion', $presets->recognise(['Task name', 'Assignee', 'Status', 'Due', 'Created time', 'Last edited time'])['id'] ?? null, 'a database without sub-items');
+        $this->assertNull($presets->recognise(['Name', 'Status', 'Date']), 'a plain list');
+
+        $this->assertSame(['Deliverable' => 'headline', 'Date' => 'dateToFinish', 'Status' => 'status'], $presets->suggest($deliverables, self::FIELDS, $notion, 'tickets'), 'the first column is the title when nothing else is');
+        $this->assertSame(['Name' => 'headline', 'Status' => 'status'], $presets->suggest(['Name', 'Status', 'Parent item', 'Sub-item'], self::FIELDS, $notion, 'tickets'));
+    }
+
+    public function test_notion_page_links_and_written_dates_read_as_plain_values(): void
+    {
+        $presets = new Presets;
+        $notion = $presets->recognise(['Name', 'Parent item', 'Sub-item']);
+        $fields = [['sourceField' => 'Due', 'leantimeField' => 'dateToFinish'], ['sourceField' => 'When', 'leantimeField' => 'editFrom']];
+        $rows = [[
+            'Name' => 'BMC - Exam 1',
+            'Course' => 'Business & Managerial Communication (https://www.notion.so/Business-Managerial-Communication-d6c71b2d2eb3416d84664d1e9f18784b?pvs=21)',
+            'Sub-item' => 'Pomodoro 1 (Build%20system%20-%20Pomodoro%201%2019329abf7d3c8185a87fceb1b2657984.html), Pomodoro 2 (Pomodoro%202%2019329abf.html)',
+            'Note' => 'Call (after lunch)',
+            'Due' => 'August 12, 2024 10:30 AM (GMT+5:30) → 10:45 AM',
+            'When' => 'August 12, 2024 10:30 AM (GMT+5:30) → 10:45 AM',
+        ]];
+
+        $read = $presets->cleaned($notion, $rows, $fields)[0];
+
+        $this->assertSame('Business & Managerial Communication', $read['Course']);
+        $this->assertSame('Pomodoro 1, Pomodoro 2', $read['Sub-item']);
+        $this->assertSame('Call (after lunch)', $read['Note'], 'brackets that aren\'t a link stay');
+        $this->assertSame(['2024-08-12T10:45:00+05:30', '2024-08-12T10:30:00+05:30'], [$read['Due'], $read['When']], 'a due date is the range\'s end; a start date its start');
+
+        $this->assertSame('2024-07-18', Presets::writtenDate('July 18, 2024', true));
+        $this->assertSame('2024-08-14', Presets::writtenDate('August 12, 2024 → August 14, 2024', true));
+        $this->assertSame('2025-02-09 14:00', Presets::writtenDate('February 9, 2025 2:00 PM', false), 'without a zone: the person\'s own time');
+        $this->assertNull(Presets::writtenDate('next week', false));
+    }
 }
