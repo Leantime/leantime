@@ -7,9 +7,7 @@ use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
-use Leantime\Core\UI\UiState;
 use Leantime\Domain\Dashboard\Services\Dashboard as DashboardService;
-use Leantime\Domain\Dashboard\Services\ProjectStart;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
@@ -106,25 +104,7 @@ class Show extends Controller
         $this->tpl->assign('completedOnboarding', $completedOnboarding);
 
         // TICKETS
-        $lastTickets = $this->ticketService->getLastTickets($currentProjectId);
-        $this->tpl->assign('tickets', $lastTickets);
-
-        // Three things to do on this page; each ticks itself, and the list goes away once all are
-        // done or the person hides it. A project whose old Project Checklist was finished skips it.
-        $startSteps = null;
-        if (app(UiState::class)->get(ProjectStart::STATE_HIDDEN) !== '1') {
-            $oldPercent = null;
-            try {
-                $oldPercent = $this->projectService->getProjectSetupChecklist($currentProjectId)[1] ?? null;
-            } catch (\Throwable $e) {
-                $oldPercent = null;
-            }
-            if (! ProjectStart::oldChecklistFinished($oldPercent)) {
-                $startSteps = app(ProjectStart::class)->forProject((int) $currentProjectId);
-            }
-        }
-        $this->tpl->assign('startSteps', $startSteps);
-        $this->tpl->assign('startNext', ProjectStart::next($startSteps));
+        $this->tpl->assign('tickets', $this->ticketService->getLastTickets($currentProjectId));
         $this->tpl->assign('onTheClock', $this->timesheetService->isClocked(session('userdata.id')));
         $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());
         $this->tpl->assign('priorities', $this->ticketService->getPriorityLabels());

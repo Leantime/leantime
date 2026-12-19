@@ -8,6 +8,7 @@ use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\UI\UiState;
 use Leantime\Domain\Help\Services\OnboardingProgress;
 use Leantime\Domain\Help\Services\PageChecklist;
+use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use PDO;
 use Unit\TestCase;
 
@@ -122,6 +123,39 @@ class PageChecklistTest extends TestCase
         $this->db->table('zp_canvas_items')->insert(['canvasId' => 1, 'box' => 'goal', 'currentValue' => '12', 'milestoneId' => 3]);
         $this->assertTrue($this->done('goals.tracked'));
         $this->assertTrue($this->done('goals.linked'));
+    }
+
+    private function oldChecklistAt(int $percent): void
+    {
+        $projects = $this->createMock(ProjectService::class);
+        $projects->method('getProjectSetupChecklist')->willReturn([[], $percent]);
+        app()->instance(ProjectService::class, $projects);
+    }
+
+    public function test_project_overview_steps_follow_the_project(): void
+    {
+        $this->oldChecklistAt(40);
+        $this->assertFalse($this->done('overview.goal'));
+        $this->assertFalse($this->done('overview.milestone'));
+        $this->assertFalse($this->done('overview.todo'));
+
+        $this->db->table('zp_canvas')->insert(['id' => 1, 'type' => 'goalcanvas', 'projectId' => self::PROJECT]);
+        $this->db->table('zp_canvas_items')->insert(['canvasId' => 1, 'box' => 'goal']);
+        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'task', 'status' => 3]);
+        $this->assertTrue($this->done('overview.goal'));
+        $this->assertFalse($this->done('overview.milestone'));
+        $this->assertTrue($this->done('overview.todo'));
+    }
+
+    public function test_project_overview_steps_are_done_when_the_old_checklist_was_finished(): void
+    {
+        $this->oldChecklistAt(100);
+        $this->assertTrue($this->done('overview.goal'));
+        $this->assertTrue($this->done('overview.milestone'));
+        $this->assertTrue($this->done('overview.todo'));
+        $this->assertFalse($this->done('goals.exists'), 'the Goals page keeps its own step');
+        $this->assertFalse($this->done('overview.goal', null), 'no project open');
+        $this->assertFalse(PageChecklist::isClickTicked('overview.goal'), 'computed from data, not ticked by a click');
     }
 
     public function test_project_hub_checks_stay_done(): void

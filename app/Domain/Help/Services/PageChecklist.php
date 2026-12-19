@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\UI\UiState;
+use Leantime\Domain\Projects\Services\Projects as ProjectService;
 
 /**
  * Ticks for the help guide's page checklists: three things to do on a page, each ticked by what the
@@ -39,7 +40,14 @@ class PageChecklist
         'todos.exists', 'todos.moved',
         'milestones.exists', 'milestones.grouped',
         'goals.exists', 'goals.tracked', 'goals.linked',
+        'overview.goal', 'overview.milestone', 'overview.todo',
     ];
+
+    /** The project overview's steps: each one's own check, also done once the old Project Checklist was finished. */
+    private const OVERVIEW = ['overview.goal' => 'goals.exists', 'overview.milestone' => 'milestones.exists', 'overview.todo' => 'todos.exists'];
+
+    /** @var array<int, bool> projectId => the old Project Checklist was finished (read once per request) */
+    private array $oldChecklistDone = [];
 
     /** To-Do views other than the default Kanban: visiting one ticks "See them another way". */
     public const OTHER_TODO_VIEWS = ['tickets.showall', 'tickets.showlist'];
@@ -170,6 +178,10 @@ class PageChecklist
 
     private function projectCheck(string $check, int $projectId): bool
     {
+        if (isset(self::OVERVIEW[$check])) {
+            return $this->oldChecklistFinished($projectId) || $this->projectCheck(self::OVERVIEW[$check], $projectId);
+        }
+
         $todos = fn (): ?Builder => $this->db()?->table('zp_tickets')
             ->where('projectId', $projectId)
             ->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'));
@@ -192,6 +204,29 @@ class PageChecklist
             'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists(),
             default => false,
         };
+    }
+
+    /**
+     * Whether the project's old Project Checklist (the one these steps replace) was finished. Then the
+     * project is past getting going, and the project overview's steps count as done.
+     */
+    public static function oldChecklistComplete(int|float|null $percentDone): bool
+    {
+        return $percentDone !== null && $percentDone >= 100;
+    }
+
+    private function oldChecklistFinished(int $projectId): bool
+    {
+        if (! array_key_exists($projectId, $this->oldChecklistDone)) {
+            try {
+                $percent = app(ProjectService::class)->getProjectSetupChecklist($projectId)[1] ?? null;
+            } catch (\Throwable) {
+                $percent = null;
+            }
+            $this->oldChecklistDone[$projectId] = self::oldChecklistComplete($percent);
+        }
+
+        return $this->oldChecklistDone[$projectId];
     }
 
     private function personCheck(string $check, int $userId): bool

@@ -69,10 +69,6 @@
 
                 <br/>
 
-                @include('dashboard::partials.projectStart', ['steps' => $startSteps, 'next' => $startNext])
-
-                <br/>
-
                     <strong>{{ __('label.background') }}</strong><br/>
                 <div class="readMoreBox">
                     <div class="tiptap-content kanbanContent closed tw-max-h-[200px] readMoreContent tw-pb-[30px]" id="projectDescription">
