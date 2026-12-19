@@ -97,6 +97,83 @@ class SearchCest
 
     #[Group('search')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function compactHeaderSearchReservesToggleInTightSpace(AcceptanceTester $I): void
+    {
+        $I->wantTo('Keep the compact header search usable when header space is very tight');
+
+        $userId = (int) $I->grabFromDatabase('zp_user', 'id', ['username' => 'test@leantime.io']);
+        $ticketId = (int) $I->grabFromDatabase('zp_tickets', 'id', []);
+        $I->haveInDatabase('zp_punch_clock', [
+            'id' => $ticketId,
+            'userId' => $userId,
+            'punchIn' => time() - 5,
+        ]);
+
+        $I->resizeWindow(1280, 900);
+        $I->amOnPage('/dashboard/home');
+        $I->waitForElementVisible('#timerHeadMenu a', 30);
+        $I->waitForElementVisible('#globalSearch', 30);
+        $I->waitForJS('return document.readyState === "complete" && document.querySelector("#globalSearch").style.width !== "";', 30);
+
+        // A long timer label is representative of translations and ticket names that leave
+        // little or no physical room between the work-mode links and the right icon list.
+        $layout = $I->executeJS(<<<'JS'
+            var timerLink = document.querySelector('#timerHeadMenu a');
+            timerLink.style.width = '600px';
+            timerLink.style.minWidth = '600px';
+
+            var modesElement = document.querySelector('.headmenu.work-modes');
+            var timer = document.querySelector('#timerHeadMenu').getBoundingClientRect();
+            var modes = modesElement.getBoundingClientRect();
+            var naturalGap = timer.left - modes.right;
+
+            window.dispatchEvent(new Event('resize'));
+
+            var searchElement = document.querySelector('#globalSearch');
+            var search = searchElement.getBoundingClientRect();
+            modes = modesElement.getBoundingClientRect();
+            var toggle = document.querySelector('#globalSearch .globalSearch__toggle');
+            return {
+                naturalGap: naturalGap,
+                overlap: search.left < modes.right && search.right > modes.left,
+                compact: searchElement.classList.contains('globalSearch--compact'),
+                searchWidth: search.width,
+                toggleVisible: !!(toggle && toggle.offsetWidth > 0 && toggle.offsetHeight > 0),
+                toggleWidth: toggle ? toggle.getBoundingClientRect().width : 0,
+                searchLeft: search.left,
+                modesRight: modes.right
+            };
+        JS);
+
+        Assert::assertLessThanOrEqual(
+            32.0,
+            (float) $layout['naturalGap'],
+            'The test did not create tight header space: '.json_encode($layout)
+        );
+        Assert::assertFalse(
+            (bool) $layout['overlap'],
+            'Search overlaps the work-mode links in tight header space: '.json_encode($layout)
+        );
+        Assert::assertTrue(
+            (bool) $layout['compact'] && (bool) $layout['toggleVisible'],
+            'Compact search is unavailable in tight header space: '.json_encode($layout)
+        );
+        Assert::assertGreaterThanOrEqual(
+            39.5,
+            (float) $layout['searchWidth'],
+            'Compact search was not given a usable width: '.json_encode($layout)
+        );
+        Assert::assertGreaterThanOrEqual(
+            39.5,
+            (float) $layout['toggleWidth'],
+            'Compact search toggle collapsed in tight header space: '.json_encode($layout)
+        );
+
+        $I->resizeWindow(2560, 1440);
+    }
+
+    #[Group('search')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
     public function resultsPageLoadsEveryPanel(AcceptanceTester $I): void
     {
         $I->wantTo('Open the full results page and see per-type panels load');
