@@ -502,23 +502,30 @@ class Users extends BaseService
             $inviterDisplay .= ' ('.$inviterEmail.')';
         }
 
-        // Every interpolated value is HTML-escaped with a fixed UTF-8 encoding (ENT_SUBSTITUTE
-        // replaces invalid byte sequences rather than emitting an empty string). The link sits
-        // inside a single-quoted href, so ENT_QUOTES is required even though it is system-built.
-        $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        // The builder escapes every value it puts into the HTML.
+        $email = (new InviteEmail($this->language))->build($actual_link, $inviterDisplay, $user, $this->workspaceName());
 
-        $message = sprintf(
-            $this->language->__('email_notifications.user_invite_message'),
-            $escape($inviterDisplay),
-            $escape($actual_link),
-            $escape($user)
-        );
-
-        $mailer->setHtml($message);
+        // Its own layout, not the notification frame (no unsubscribe line: it isn't a
+        // notification setting). The footer line says why it came.
+        $mailer->setHtml($email['html'], true);
+        $mailer->setText($email['text']);
 
         $to = [$user];
 
         return $mailer->sendMail($to, 'Leantime');
+    }
+
+    /**
+     * The workspace name as stored, for the invite email to name it. A read failure only means
+     * the email names the address instead; it never stops the invite.
+     */
+    private function workspaceName(): mixed
+    {
+        try {
+            return $this->settingsService->getSetting('companysettings.sitename');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

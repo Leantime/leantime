@@ -848,7 +848,7 @@ body.loginpage .row .regRight {
 
 .userlist li .uinfo h5 {
     font-size: var(--font-size-l);
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     margin-bottom: 2px;
 }
 
@@ -1380,7 +1380,7 @@ input[type="search"], input[type="tel"], input[type="color"], .uneditable-input,
 
 .tabbable > .nav-tabs > li.active > a {
     background: #fff;
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     border: 0;
     padding-botom: 12px;
 }
@@ -2059,7 +2059,7 @@ body::after {
 }
 
 body .widgettitle .editHeadline:hover {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     background: var(--col-hover-bg);
 }
 
@@ -2298,7 +2298,7 @@ body .widgettitle .editHeadline:hover {
     line-height:50px;
     font-size: 28px;
     background:var(--secondary-background);
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
 }
 
 .profileBox .userName {
@@ -2321,7 +2321,7 @@ a.titleInsertLink:link{
 }
 
 a.titleInsertLink:hover {
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
     padding-top: 3px;
 }
 
@@ -2637,7 +2637,7 @@ h3.todaysDate {
 }
 
 [data-uppy-theme=dark] .uppy-StatusBar-actionBtn--done {
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
 }
 
 .uppy-StatusBar-spinner {
@@ -2687,7 +2687,7 @@ h3.todaysDate {
 .userMention {
     border-radius: 10px;
     text-decoration: none;
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     font-weight: bold;
     white-space: nowrap;
 }
@@ -2700,7 +2700,7 @@ h3.todaysDate {
 }
 
 a.userMention {
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     font-weight: bold;
 }
 
@@ -2712,7 +2712,7 @@ a.userMention:focus {
 /* Confetti link styling - used in notifications and billing */
 a.confetti {
     cursor:pointer;
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
     font-weight: bold;
 }
 
