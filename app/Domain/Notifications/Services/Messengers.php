@@ -32,10 +32,7 @@ class Messengers
     private string $projectName = '';
 
     /**
-     * __construct - get database connection
-     *
-     *
-     * @api
+     * Builds the messengers service.
      */
     public function __construct(
         OutboundHttpClient $httpClient,
@@ -47,9 +44,6 @@ class Messengers
         $this->language = $language;
     }
 
-    /**
-     * @api
-     */
     /**
      * @internal Not exposed over JSON-RPC: it posts a caller-built message to a project's
      *           Slack/Mattermost/Teams webhooks with no permission check. Projects service only.
@@ -76,9 +70,6 @@ class Messengers
 
     /**
      * slackWebhook
-     *
-     *
-     * @api
      */
     private function slackWebhook(NotificationModel $notification): bool
     {
@@ -113,9 +104,6 @@ class Messengers
 
     /**
      * mattermostWebhook
-     *
-     *
-     * @api
      */
     private function mattermostWebhook(NotificationModel $notification): bool
     {
@@ -153,9 +141,6 @@ class Messengers
 
     /**
      *  zulipWebhook
-     *
-     *
-     * @api
      */
     private function zulipWebhook(NotificationModel $notification): bool
     {
