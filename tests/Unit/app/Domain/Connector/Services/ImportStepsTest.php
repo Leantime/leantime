@@ -31,7 +31,7 @@ class ImportStepsTest extends TestCase
      * @param  array<string, mixed>  $projects  Methods of the Projects stub.
      * @param  array<string, mixed>  $structure  Over the review's structure (a board's lists).
      */
-    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []], array $structure = []): ImportSteps
+    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []], array $structure = [], array $review = []): ImportSteps
     {
         return new ImportSteps(
             $this->make(Integrations::class, $integrations + [
@@ -53,7 +53,7 @@ class ImportStepsTest extends TestCase
                 return [];
             }]),
             $this->make(Presets::class, ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
-            $this->make(ImportReview::class, ['review' => [
+            $this->make(ImportReview::class, ['review' => $review + [
                 'flags' => [],
                 'problems' => ['general' => [], 'cells' => [], 'fixable' => []],
                 'table' => [],
@@ -254,6 +254,22 @@ class ImportStepsTest extends TestCase
         $this->assertArrayNotHasKey('importLists', $page['matchParams']);
         $this->assertSame([], $page['asked']);
         $this->assertSame([], $this->fixRequest['fixes']);
+    }
+
+    public function test_a_problem_no_question_answers_comes_before_the_lists_question(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $ask = 'Choose what the board\'s lists are.';
+
+        $page = $this->steps(structure: ['lists' => ['Spring'], 'listsKnown' => false, 'listChoice' => ''], review: [
+            'listsAsk' => $ask,
+            'flags' => ['The Title column is missing.', $ask],
+            'problems' => ['general' => ['The Title column is missing.', $ask], 'cells' => [], 'fixable' => []],
+        ])->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertNotSame('lists', $page['checkView']);
+        $this->assertSame(['The Title column is missing.'], $page['generalProblems'], 'the lists question isn\'t listed as a problem');
+        $this->assertSame(['The Title column is missing.'], $page['flags']);
     }
 
     public function test_lists_leantime_knows_are_not_a_question(): void

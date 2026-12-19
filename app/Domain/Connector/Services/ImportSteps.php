@@ -260,8 +260,14 @@ class ImportSteps
         if ($questions !== [] && $view !== 'customize') {
             $view = 'question';
         }
-        // What the board's lists are comes before every other question.
-        if ($lists !== [] && $review['structure']['listChoice'] === '') {
+        // What the board's lists are comes before every other question, but not before problems
+        // no question answers (a missing column, a date that isn't one): those are fixed first.
+        $listsAsk = $review['listsAsk'] ?? null;
+        $flags = array_values(array_filter($review['flags'], fn ($flag) => $flag !== $listsAsk));
+        $generalProblems = array_values(array_filter($review['problems']['general'], fn ($problem) => $problem !== $listsAsk));
+        $cellsNeedFix = $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']);
+        $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== [] || $cellsNeedFix);
+        if ($lists !== [] && $review['structure']['listChoice'] === '' && ! $needsFix) {
             $view = self::LISTS_QUESTION;
         }
 
@@ -291,10 +297,10 @@ class ImportSteps
             'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints'], 'lists' => $review['structure']['listChoice']],
             // Customize changes the choices already made: each kind's values.
             'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
-            'flags' => $review['flags'],
-            'generalProblems' => $review['problems']['general'],
+            'flags' => $flags,
+            'generalProblems' => $generalProblems,
             // A cell no question answers (a due date that isn't a date): the file is fixed first.
-            'cellsNeedFix' => $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']),
+            'cellsNeedFix' => $cellsNeedFix,
             'review' => $review['table'],
             'fixChoices' => $review['fixChoices'],
             // The matching is sent again with the choices, so the check runs on the same columns.

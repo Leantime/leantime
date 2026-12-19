@@ -96,8 +96,9 @@ class ImportReviewTest extends TestCase
      * A review whose parse step records the rows it gets, with parents an earlier import made.
      *
      * @param  array<int, array<string, mixed>>  $parsed  Filled with the rows the parse step gets.
+     * @param  callable|null  $apply  The person's choices applied to the rows (none by default).
      */
-    private function structureReview(array &$parsed): ImportReview
+    private function structureReview(array &$parsed, ?callable $apply = null): ImportReview
     {
         $connector = $this->make(Connector::class, [
             'importedBefore' => fn () => [],
@@ -118,7 +119,7 @@ class ImportReviewTest extends TestCase
         return new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewFixes::class, ['apply' => $apply ?? fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
             $this->make(ReviewTable::class, ['build' => fn () => []]),
             $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
             $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
@@ -177,6 +178,30 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['l-1', 'kind:new'], [$parsed[2][Connector::MILESTONE_KEY], $parsed[2]['Status']]);
         $this->assertSame(['subtask', 'c-1', 'Complete'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_KEY], $parsed[3]['Status']], 'a checklist item stays a subtask with its own state');
         $this->assertSame('Spring', $result['values'][1]['Status'], 'the check table still shows the list the card is in');
+    }
+
+    public function test_a_status_skipped_while_lists_were_statuses_is_not_skipped_once_they_are_milestones(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // "Skip for now" on the list's name, chosen while the lists were statuses; Beans' skip stays.
+        $skip = function (array $values) {
+            foreach ($values as &$row) {
+                if (in_array($row['Name'], ['Order seeds', 'Beans'], true)) {
+                    $row[Connector::SKIPPED] = 'Status'.Connector::SKIPPED_SEPARATOR.'Board';
+                    $row[Connector::SKIPPED_FROM] = ['Status' => $row['Status'], 'Board' => 'Garden club'];
+                }
+            }
+
+            return $values;
+        };
+
+        $parsed = [];
+        $this->structureReview($parsed, $skip)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame('kind:done', $parsed[1]['Status']);
+        $this->assertSame(['Board'], Connector::skippedColumns($parsed[1]), 'the card\'s status comes from the card now');
+        $this->assertSame(['Board' => 'Garden club'], $parsed[1][Connector::SKIPPED_FROM]);
+        $this->assertSame(['Status', 'Board'], Connector::skippedColumns($parsed[3]), 'a checklist item keeps its skip');
     }
 
     public function test_without_the_type_column_matched_the_lists_are_not_imported_as_to_dos(): void

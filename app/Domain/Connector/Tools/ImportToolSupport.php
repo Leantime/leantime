@@ -7,6 +7,7 @@ use Laravel\Mcp\Response;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Language;
+use Leantime\Core\Support\LLMStringSanitizer;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ImportReview;
 use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
@@ -143,7 +144,8 @@ trait ImportToolSupport
                 'toDosInMilestones' => (int) ($structure['inMilestones'] ?? 0),
             ],
             'lists' => $lists === [] ? null : [
-                'names' => $lists,
+                // Names from the file, for the assistant to read as data.
+                'names' => array_map(fn ($name) => LLMStringSanitizer::sanitizeForLLM($name, true), $lists),
                 'choice' => ($structure['listChoice'] ?? '') !== '' ? $structure['listChoice'] : 'not chosen yet: ask the person whether the lists are steps of the work or groups of work, then pass lists "statuses" or "milestones"',
                 'toDosInMilestones' => (int) ($structure['inLists'] ?? 0),
             ],

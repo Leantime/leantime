@@ -96,6 +96,7 @@ class ImportReview extends BaseService
      *     importedBeforeMilestones: int,
      *     beforeChoice: string,
      *     undecided: bool,
+     *     listsAsk: string|null,
      *     reviewedValues: array<int|string, array<string, mixed>>,
      *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
      * }
@@ -173,6 +174,15 @@ class ImportReview extends BaseService
         $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
         foreach ($listStatuses as $index => [$column, $status]) {
             $inHours[$index][$column] = $status;
+            // The card's status comes from the card now: a "Skip for now" on its list's name
+            // (given while the lists were statuses) no longer applies.
+            $skipped = array_values(array_diff(Connector::skippedColumns($inHours[$index]), [$column]));
+            unset($inHours[$index][Connector::SKIPPED_FROM][$column]);
+            if ($skipped === []) {
+                unset($inHours[$index][Connector::SKIPPED], $inHours[$index][Connector::SKIPPED_FROM]);
+            } else {
+                $inHours[$index][Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, $skipped);
+            }
         }
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
@@ -190,11 +200,12 @@ class ImportReview extends BaseService
             $flags[] = $ask;
             $problems['general'][] = $ask;
         }
+        $listsAsk = null;
         if ($structure['lists'] !== [] && $structure['listChoice'] === '') {
             $undecided = true;
-            $ask = $this->language->__('text.import_lists_choose');
-            $flags[] = $ask;
-            $problems['general'][] = $ask;
+            $listsAsk = $this->language->__('text.import_lists_choose');
+            $flags[] = $listsAsk;
+            $problems['general'][] = $listsAsk;
         }
         $structure['newSprints'] = $this->connector->newSprints();
         $structure['newProjects'] = $this->connector->newProjects();
@@ -219,6 +230,9 @@ class ImportReview extends BaseService
             'importedBeforeMilestones' => count(array_intersect_key($importedBefore, array_flip($milestoneKeys))),
             'beforeChoice' => $beforeChoice,
             'undecided' => $undecided,
+            // The lists question while it's open (also among the flags), so the check step can
+            // ask it on a screen of its own.
+            'listsAsk' => $listsAsk,
             'reviewedValues' => $reviewedValues,
             'structure' => $structure,
         ];
