@@ -342,4 +342,28 @@ class PresetsTest extends TestCase
         $this->assertSame('2024-08-13 00:15', Presets::writtenDate('August 12, 2024 11:30 PM → 12:15 AM', true), 'a range past midnight ends the next day');
         $this->assertSame('2024-08-12', Presets::writtenDate('Aug 12, 2024', false), 'a short month');
     }
+
+    public function test_a_linear_export_is_recognised_and_its_dates_and_priorities_read(): void
+    {
+        $presets = new Presets;
+        $headings = ['ID', 'Team', 'Title', 'Description', 'Status', 'Estimate', 'Priority', 'Project ID', 'Project', 'Creator', 'Assignee', 'Labels', 'Cycle Number', 'Cycle Name', 'Cycle Start', 'Cycle End', 'Created', 'Updated', 'Started', 'Triaged', 'Completed', 'Canceled', 'Archived', 'Due Date', 'Parent issue', 'Initiatives', 'Project Milestone ID', 'Project Milestone', 'SLA Status', 'Roadmaps'];
+        $linear = $presets->recognise($headings, 'tickets');
+        $this->assertSame(['linear', 'Linear'], [$linear['id'] ?? null, $linear['name'] ?? null]);
+        $this->assertSame('linear', $presets->recognise(['ID', 'Team', 'Title', 'Description', 'Status', 'Estimate', 'Priority', 'Project', 'Creator', 'Assignee', 'Labels', 'Cycle Number', 'Cycle Name', 'Cycle Start', 'Cycle End', 'Created', 'Updated', 'Parent issue'])['id'] ?? null, 'a 2023 export');
+
+        $fields = [['sourceField' => 'Created', 'leantimeField' => 'date'], ['sourceField' => 'Due Date', 'leantimeField' => 'dateToFinish'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']];
+        $read = $presets->cleaned($linear, [[
+            'Created' => 'Sun May 11 2025 07:39:40 GMT+0000 (GMT)',
+            'Due Date' => 'Tue Feb 28 2023 00:00:00 GMT+0000 (Coordinated Universal Time)',
+            'Priority' => 'No priority',
+        ], [
+            'Created' => '2026-10-01T10:00:00.000Z',
+            'Due Date' => '2026-11-07',
+            'Priority' => 'Urgent',
+        ]], $fields);
+
+        $this->assertSame(['2025-05-11T07:39:40+00:00', '2023-02-28', ''], [$read[0]['Created'], $read[0]['Due Date'], $read[0]['Priority']], 'a due date at midnight is the day');
+        $this->assertSame(['2026-10-01T10:00:00.000Z', '2026-11-07', 'Urgent'], [$read[1]['Created'], $read[1]['Due Date'], $read[1]['Priority']], 'ISO dates stay as they are');
+        $this->assertSame('2023-02-06T05:00:00-05:00', Presets::writtenDate('Mon Feb 06 2023 05:00:00 GMT-0500 (Eastern Standard Time)', false));
+    }
 }

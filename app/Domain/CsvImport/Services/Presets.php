@@ -280,13 +280,33 @@ class Presets
      * (GMT+5:30)", "July 30, 2024 13:30 (EST)", a range "August 12, 2024 10:30 AM → 10:45 AM" or
      * "August 12, 2024 → August 14, 2024"), as a date Leantime reads: a day "2024-07-30"; a time
      * with its zone "2024-07-30T13:30:00+05:30"; a time without a zone "2024-07-30 13:30", which is
-     * read in the importing person's time zone like any file's. Null when it isn't one.
+     * read in the importing person's time zone like any file's. A JavaScript date, as Linear
+     * writes them ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)"), keeps its offset; at midnight
+     * (how Linear writes a due date) it's the day. Null when it
+     * isn't one.
      *
      * @param  string  $text  The cell.
      * @param  bool  $end  Whether the range's end is wanted (a due or end date), else its start.
      */
     public static function writtenDate(string $text, bool $end): ?string
     {
+        // A JavaScript date (Linear's export): "Sun May 11 2025 07:39:40 GMT+0000 (GMT)". The
+        // offset is the zone; the name in brackets after it says the same.
+        if (preg_match('/^[A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/', $text, $match)) {
+            try {
+                $date = CarbonImmutable::createFromFormat('D M d Y H:i:s \G\M\TO', $match[0]);
+            } catch (\Exception) {
+                return null;
+            }
+
+            if ($date === null) {
+                return null;
+            }
+
+            // A due date is written as midnight: it's a day.
+            return $date->format('H:i:s') === '00:00:00' ? $date->format('Y-m-d') : $date->format('Y-m-d\TH:i:sP');
+        }
+
         $zone = null;
         if (preg_match('/\(((?:GMT|UTC)(?:[+-]\d{1,2}(?::\d{2})?)?|[A-Z]{2,5})\)/', $text, $match)) {
             $zone = self::zone($match[1]);

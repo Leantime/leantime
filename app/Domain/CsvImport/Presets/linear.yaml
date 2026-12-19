@@ -1,0 +1,63 @@
+# A Linear CSV export (Settings → Workspace → Import / Export → Export CSV, or a view's ⋯ → Export
+# to CSV). The columns are the same for every workspace. Dates come as JavaScript writes them
+# ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)"); newer exports write ISO dates.
+id: linear
+name: Linear
+
+# A file is a Linear export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [ID, Team, Title, Description, Status, Estimate, Priority, Creator, Assignee, Labels, Cycle Number, Cycle Name, Cycle Start, Cycle End, Parent issue]
+  minimum: 0.8
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities).
+columns:
+  Title: headline
+  Description: description
+  Status: status
+  Priority: priority
+  Assignee: editorId
+  Labels: tags
+  Estimate: storypoints
+  Due Date: dateToFinish
+  Created: date
+  # The cycle an issue is in becomes its sprint.
+  Cycle Name: sprint
+  Project: projectName
+
+# The column that names each issue ("ENG-42"): importing the file again updates the to-dos.
+key: ID
+
+# Dates written out by JavaScript become dates.
+writtenDates: true
+
+# An issue without a priority says so; it's an empty priority.
+empty: [No priority]
+
+# Cell value => Leantime value, per field (case-insensitive). Linear's default workflow states go
+# to a kind of status (new, inprogress, done); Canceled and Duplicate are left for the person to
+# choose on the check step. Each translation shows on the check step as a choice they can undo.
+values:
+  status:
+    Triage: new
+    Backlog: new
+    Todo: new
+    In Progress: inprogress
+    In Review: inprogress
+    Done: done
+  priority:
+    Urgent: 1
+    High: 2
+    Medium: 3
+    Low: 4
+
+# Columns Linear adds that the import doesn't use yet, so the matching step can say why.
+leftovers: [Team, Project ID, Creator, Cycle Number, Cycle Start, Cycle End, Updated, Started, Triaged, Completed, Canceled, Archived, Initiatives, Project Milestone ID, Project Milestone, Milestone, SLA Status, Roadmaps]
+
+# How issues hang together: an issue whose Parent issue names another issue's ID becomes its
+# subtask. Linear has no type column, so any issue with a parent is a subtask.
+structure:
+  parent: [Parent issue]
+  subtaskWhenParent: true
