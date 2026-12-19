@@ -212,13 +212,17 @@ class PresetsTest extends TestCase
                     'jira' => ['id' => 'jira', 'name' => 'Jira'],
                     'nameless' => ['id' => 'nameless', 'name' => ''],
                     'plugin' => ['id' => 'plugin', 'name' => 'A plugin\'s tool'],
+                    // Two presets of one tool, only the second with steps.
+                    'acme-old' => ['id' => 'acme-old', 'name' => 'Acme'],
+                    'acme-new' => ['id' => 'acme-new', 'name' => 'Acme'],
                 ];
             }
         };
-        $steps = ['text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Jira steps'];
+        $steps = ['text.import_from_acme-new' => 'Acme steps', 'text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Jira steps'];
         $language = $this->make(Language::class, ['__' => fn (string $key, string $default = '') => $steps[$key] ?? ($default !== '' ? $default : $key)]);
 
         $this->assertSame([
+            'acme' => ['name' => 'Acme', 'steps' => 'Acme steps'],
             'jira' => ['name' => 'Jira', 'steps' => 'Jira steps'],
             'mondaycom' => ['name' => 'monday.com', 'steps' => 'monday steps'],
             'trello' => ['name' => 'Trello', 'steps' => 'Trello JSON steps'],

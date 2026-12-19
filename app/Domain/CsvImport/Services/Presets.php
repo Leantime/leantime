@@ -75,22 +75,17 @@ class Presets
      */
     public function tools(Language $language): array
     {
-        $presetOf = [];
-        $names = [];
+        $tools = [];
         foreach ($this->all() as $id => $preset) {
             $name = trim((string) ($preset['name'] ?? ''));
             $slug = Str::slug($name);
-            if ($slug !== '' && (! isset($presetOf[$slug]) || (string) $id === $slug)) {
-                $presetOf[$slug] = (string) $id;
-                $names[$slug] = $name;
-            }
-        }
-
-        $tools = [];
-        foreach ($presetOf as $slug => $id) {
+            // Only presets with steps take part, so a tool's preset without steps doesn't hide one with.
             $steps = $language->__('text.import_from_'.$id, self::NO_STEPS);
-            if ($steps !== self::NO_STEPS) {
-                $tools[$slug] = ['name' => $names[$slug], 'steps' => $steps];
+            if ($slug === '' || $steps === self::NO_STEPS) {
+                continue;
+            }
+            if (! isset($tools[$slug]) || (string) $id === $slug) {
+                $tools[$slug] = ['name' => $name, 'steps' => $steps];
             }
         }
         uasort($tools, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
