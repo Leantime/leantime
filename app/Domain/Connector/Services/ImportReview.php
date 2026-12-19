@@ -163,7 +163,7 @@ class ImportReview extends BaseService
         }
 
         // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
-        // are read as hours. The check table still shows the file's value under each one.
+        // are read as hours.
         $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];

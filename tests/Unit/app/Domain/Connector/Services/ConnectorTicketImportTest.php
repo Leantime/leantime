@@ -2140,6 +2140,35 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('task', $calls[1][1]['type']);
     }
 
+    public function test_tags_are_saved_separated_by_commas_without_spaces_each_once(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags'], ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags']],
+            [
+                // Planner and Outlook separate with ";", Trello and ClickUp with ", ".
+                ['Title' => 'Fix the fence', 'Labels' => 'Repairs; Outdoor;', 'Labels (2)' => 'repairs, Spring', 'projectId' => 9, 'editorId' => 1],
+                ['Title' => 'Order seeds', 'Labels' => '', 'Labels (2)' => '', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame('Repairs,Outdoor,Spring', $calls[0][1]['tags'], 'the tag filter compares the text between commas');
+        $this->assertSame('', $calls[1][1]['tags']);
+    }
+
+    public function test_a_milestones_colour_is_kept_as_it_is(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Colour', 'leantimeField' => 'tags']],
+            [['Title' => 'Launch', 'Colour' => 'rgba(255, 255, 255, 0.5)', 'projectId' => 9, 'editorId' => 1]],
+            'milestones',
+        );
+
+        $this->assertSame('rgba(255, 255, 255, 0.5)', $calls[0][1]['tags'] ?? null, 'a milestone\'s "tags" is its colour');
+    }
+
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void
     {
         $calls = [];
