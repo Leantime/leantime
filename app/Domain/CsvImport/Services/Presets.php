@@ -343,6 +343,25 @@ class Presets
     }
 
     /**
+     * The day a range's time-only end falls on ("08/12/2024 10:30 AM", "11:15 AM" → "08/12/2024";
+     * "2024-08-12 23:30", "00:15" → "2024-08-13"). Null when the end isn't only a time or the
+     * start has no time after its day.
+     */
+    private static function rangeEndDay(string $start, string $end): ?string
+    {
+        $time = '\d{1,2}:\d{2}(?:\s*[AP]M)?';
+        if (! preg_match('/^'.$time.'$/i', $end) || ! preg_match('/^(\S+)\s+('.$time.')$/i', $start, $match)) {
+            return null;
+        }
+        [, $day, $from] = $match;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime('2000-01-01 '.$end) < strtotime('2000-01-01 '.$from)) {
+            return CarbonImmutable::parse($day)->addDay()->format('Y-m-d');
+        }
+
+        return $day;
+    }
+
+    /**
      * A time zone Notion writes after a time ("GMT+5:30", "UTC", "EST") as an offset ("+05:30"),
      * or a zone name PHP knows. Null when it isn't one.
      */
@@ -438,10 +457,11 @@ class Presets
                     if ($read === null && str_contains($cell, '→')) {
                         $parts = array_map('trim', explode('→', $cell, 2));
                         $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
-                        // "08/12/2024 10:30 AM → 11:15 AM": an end that's only a time is on the
-                        // start's day.
-                        if ($read === $parts[1] && preg_match('/^\d{1,2}:\d{2}(?:\s*[AP]M)?$/i', $read) && preg_match('/^(\S+)\s/', $parts[0], $day)) {
-                            $read = $day[1].' '.$read;
+                        // "08/12/2024 10:30 AM → 11:15 AM": an end that's only a time is the start's
+                        // day (the date reading takes a day, not a numeric date with a time); the
+                        // next day when the range runs past midnight and the day is an ISO date.
+                        if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
+                            $read = $day;
                         }
                     }
                     $cell = $read ?? $cell;
