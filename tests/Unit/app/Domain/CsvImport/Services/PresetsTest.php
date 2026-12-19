@@ -259,9 +259,15 @@ class PresetsTest extends TestCase
 
         $read = $presets->cleaned($clickup, $rows, $fields);
 
-        $this->assertSame(['', '', 'Ada Park', '', '2024-12-02T12:40:52Z', '2024-12-02T12:40:52Z', '1733143252375', ''], [$read[0]['Task Content'], $read[0]['Parent ID'], $read[0]['Assignees'], $read[0]['Tags'], $read[0]['Due Date'], $read[0]['Date Created'], $read[0]['Start Date'], $read[0]['Rolled Up Time']], 'Start Date isn\'t matched to a date field here');
+        $this->assertSame(['', '', 'Ada Park', '', '1733143252375', ''], [$read[0]['Task Content'], $read[0]['Parent ID'], $read[0]['Assignees'], $read[0]['Tags'], $read[0]['Start Date'], $read[0]['Rolled Up Time']], 'Start Date isn\'t matched to a date field here');
+        $this->assertSame('2024-12-02T12:40:52Z', $read[0]['Date Created'], 'Created On keeps the moment');
+        $this->assertSame(dtHelper()->userNow()->setTimestamp(1733143252)->format('Y-m-d'), $read[0]['Due Date'], 'a due date is a whole day, for the person importing');
         $this->assertSame('A [draft]', $read[0]['Title'], 'brackets only in list columns');
         $this->assertSame(['Ada Park, Sam Rivera', 'spring, seeds', 'soon', 'null pointer'], [$read[1]['Assignees'], $read[1]['Tags'], $read[1]['Date Created'], $read[1]['Title']]);
         $this->assertSame($rows, $presets->cleaned($presets->recognise(self::JIRA), $rows, $fields), 'other tools\' files stay as they are');
+
+        // The estimate, in milliseconds, matched to Planned Hours.
+        $hours = $presets->inHours($clickup, [['Time Estimated' => '5400000'], ['Time Estimated' => '']], [['sourceField' => 'Time Estimated', 'leantimeField' => 'planHours']]);
+        $this->assertSame(['1.5', ''], array_column($hours, 'Time Estimated'));
     }
 }

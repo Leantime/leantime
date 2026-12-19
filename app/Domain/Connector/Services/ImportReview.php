@@ -50,6 +50,8 @@ class ImportReview extends BaseService
      */
     public function presetChoices(?array $preset, array $fields, array $values): array
     {
+        // Keyed by the values the review reads, so cleaned the same way (ClickUp's "[Ada Park]").
+        $values = $this->presets->cleaned($preset, $values, $fields);
         $choices = [];
         foreach ($preset !== null ? $this->presets->valueChoices($preset, $fields, $values) : [] as $choice) {
             $choices[ReviewFixes::fixKey($choice['column'], $choice['from'])] = $choice;

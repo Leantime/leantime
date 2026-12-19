@@ -5,6 +5,7 @@ namespace Leantime\Domain\CsvImport\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Domain\Connector\Services\Connector;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -210,11 +211,12 @@ class Presets
         return $choices;
     }
 
-    /** Leantime fields that hold hours, so the only ones a time column in seconds is converted for. */
+    /** Leantime fields that hold hours, so the only ones a time column in seconds or milliseconds is converted for. */
     private const HOUR_FIELDS = ['planHours', 'hourRemaining'];
 
     /**
-     * The rows with the preset's time columns read as hours: Jira exports estimates in seconds
+     * The rows with the preset's time columns read as hours: Jira exports estimates in seconds,
+     * ClickUp in milliseconds
      * (8 hours = 28800). Only a column matched to an hours field is converted; matched to
      * anything else (kept in the description, a plugin field, or nothing) it keeps the file's
      * value. Cells that aren't a number are left for the review to flag.
@@ -226,12 +228,16 @@ class Presets
      */
     public function inHours(?array $preset, array $rows, array $fields): array
     {
-        $seconds = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['seconds'] ?? []));
+        // How many of the column's unit make an hour: Jira's seconds, ClickUp's milliseconds.
+        $units = ['seconds' => 3600, 'milliseconds' => 3600000];
         $toHours = [];
-        foreach ($fields as $field) {
-            $heading = $field['sourceField'];
-            if (in_array($field['leantimeField'], self::HOUR_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($heading)), $seconds, true)) {
-                $toHours[$heading] = true;
+        foreach ($units as $unit => $perHour) {
+            $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset[$unit] ?? []));
+            foreach ($fields as $field) {
+                $heading = $field['sourceField'];
+                if (in_array($field['leantimeField'], self::HOUR_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($heading)), $named, true)) {
+                    $toHours[$heading] = $perHour;
+                }
             }
         }
         if ($toHours === []) {
@@ -241,13 +247,13 @@ class Presets
         foreach ($rows as &$row) {
             // Only the estimate columns: a row also carries values the check step sets, such as the
             // list of values skipped for now, which aren't text.
-            foreach (array_keys($toHours) as $heading) {
+            foreach ($toHours as $heading => $perHour) {
                 $value = $row[$heading] ?? null;
                 $cell = is_scalar($value) ? trim((string) $value) : '';
                 if ($cell === '' || ! is_numeric($cell)) {
                     continue;
                 }
-                $row[$heading] = rtrim(rtrim(number_format((float) $cell / 3600, 2, '.', ''), '0'), '.');
+                $row[$heading] = rtrim(rtrim(number_format((float) $cell / $perHour, 2, '.', ''), '0'), '.');
             }
         }
         unset($row);
@@ -255,15 +261,14 @@ class Presets
         return $rows;
     }
 
-    /** Leantime fields that hold a date, so the only ones a time in milliseconds is read for. */
-    private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
-
     /**
      * The rows with a tool's own way of writing values read as plain ones (ClickUp's export):
      * - "empty": cells that say nothing ("null", "NaN") are empty;
      * - "lists": a list in brackets ("[Ada Park, Sam Rivera]", "[]") loses its brackets;
      * - "milliseconds": a time in milliseconds since 1970 in a column matched to a date field
-     *   becomes a UTC date and time ("2024-12-02T12:40:52Z"). Matched to anything else, it stays.
+     *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
+     *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
+     *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -278,8 +283,8 @@ class Presets
         $lists = $named('lists');
         $milliseconds = [];
         foreach ($fields as $field) {
-            if (in_array($field['leantimeField'], self::DATE_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named('milliseconds'), true)) {
-                $milliseconds[$field['sourceField']] = true;
+            if (in_array($field['leantimeField'], Connector::DATE_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named('milliseconds'), true)) {
+                $milliseconds[$field['sourceField']] = $field['leantimeField'];
             }
         }
         if ($empty === [] && $lists === [] && $milliseconds === []) {
@@ -299,7 +304,10 @@ class Presets
                     $cell = trim($match[1]);
                 }
                 if (isset($milliseconds[$heading]) && preg_match('/^\d{10,14}$/', $cell)) {
-                    $cell = CarbonImmutable::createFromTimestampMsUTC((int) $cell)->format('Y-m-d\TH:i:s\Z');
+                    $moment = CarbonImmutable::createFromTimestampMsUTC((int) $cell);
+                    $cell = $milliseconds[$heading] === 'date'
+                        ? $moment->format('Y-m-d\TH:i:s\Z')
+                        : $moment->setTimezone(dtHelper()->userNow()->getTimezone())->format('Y-m-d');
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }

@@ -24,6 +24,8 @@ columns:
   Start Date: editFrom
   # When the task was made: a new to-do keeps it.
   Date Created: date
+  # In milliseconds: read as hours.
+  Time Estimated: planHours
 
 # The column that names each task in ClickUp. Leantime remembers it with the to-do, so importing
 # the same tasks again can update the to-dos instead of adding them twice.
@@ -35,9 +37,10 @@ empty: ["null", "NaN"]
 # Columns that hold a list in brackets: "[Ada Park, Sam Rivera]", "[]".
 lists: [Assignees, Tags]
 
-# Date columns in milliseconds since 1970 (1733143252375). Read as dates when matched to a date
-# field; the "… Text" columns beside them say the same in words.
-milliseconds: [Date Created, Due Date, Start Date, Date Closed]
+# Columns in milliseconds: dates since 1970 (1733143252375), read as dates when matched to a date
+# field (the "… Text" columns beside them say the same in words), and the estimate, read as hours
+# when matched to an hours field (3600000 is 1 h).
+milliseconds: [Date Created, Due Date, Start Date, Date Closed, Time Estimated]
 
 # Cell value => Leantime value, per field (case-insensitive). ClickUp's usual statuses go to a
 # kind of status (new, inprogress, done): the import uses the project's own status of that kind.
@@ -60,7 +63,7 @@ values:
     Normal: 3
 
 # Columns ClickUp exports that the import doesn't use yet, so the matching step can say why.
-leftovers: [Attachments, Checklists, Comments, Assigned Comments, Time Spent, Time Estimated, Rolled Up Time]
+leftovers: [Attachments, Checklists, Comments, Assigned Comments, Time Spent, Rolled Up Time]
 
 # How tasks hang together: a task whose Parent ID is another task in the file becomes its subtask.
 # ClickUp has no type column, so any task with a parent is a subtask.
