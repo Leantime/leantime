@@ -103,7 +103,7 @@ class EditStatusTool extends Tool
         }
 
         $lines = array_map(
-            fn (array $status): string => '- '.Str::sanitizeForLLM($status['name'], true)." (ID {$status['id']}, {$status['statusType']})".($status['showOnBoard'] ? '' : ', not on the board'),
+            fn (array $status): string => '- '.Str::sanitizeForLLM($status['name'], true)." (ID {$status['id']}, ".Str::sanitizeForLLM($status['statusType'], true).')'.($status['showOnBoard'] ? '' : ', not on the board'),
             $statuses,
         );
 

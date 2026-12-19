@@ -410,10 +410,10 @@ class Tickets extends BaseService
      * caller must be able to see this project.
      *
      * @param  int  $projectId  The project the status belongs to.
-     * @param  int|string  $statusId  The status to change, from getStatusLabels. A whole number ("4" works,
-     *                                "4.5" is refused); Archived (-1) can't be changed.
+     * @param  mixed  $statusId  The status to change, from getStatusLabels. A whole number ("4" works,
+     *                           "4.5", true or 4.5 are refused); Archived (-1) can't be changed.
      * @param  bool|null  $showOnBoard  Whether it is a column on the board. Null leaves it as it is.
-     * @param  int|string|null  $afterStatusId  Move it to just after this status. Null leaves it where it is.
+     * @param  mixed  $afterStatusId  Move it to just after this status, a whole number like statusId. Null leaves it where it is.
      * @param  bool  $first  Move it before all other statuses. Can't be combined with $afterStatusId.
      * @return array<int, array{id: int, name: string, statusType: string, showOnBoard: bool}> The project's
      *                                                                                         statuses in board order, Archived last.
@@ -427,7 +427,7 @@ class Tickets extends BaseService
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
-    public function editStatusLabel(int $projectId, int|string $statusId, ?bool $showOnBoard = null, int|string|null $afterStatusId = null, bool $first = false): array
+    public function editStatusLabel(int $projectId, mixed $statusId, ?bool $showOnBoard = null, mixed $afterStatusId = null, bool $first = false): array
     {
         if ($projectId <= 0) {
             $message = 'projectId must be the ID of a project, from getAllProjects.';
@@ -560,13 +560,15 @@ class Tickets extends BaseService
     /**
      * A status id given as a whole number, or as text holding one.
      *
-     * @throws ValidationException When it is anything else, such as "not-a-status" or 4.5.
+     * @throws ValidationException When it is anything else, such as "not-a-status", 4.5, true or a list.
      */
-    private static function wholeStatusId(int|string $id, string $field): int
+    private static function wholeStatusId(mixed $id, string $field): int
     {
-        $whole = filter_var(is_string($id) ? trim($id) : $id, FILTER_VALIDATE_INT);
+        // Only a number or text: true must not be read as status 1, nor 4.5 as 4.
+        $whole = is_int($id) || is_string($id) ? filter_var(is_string($id) ? trim($id) : $id, FILTER_VALIDATE_INT) : false;
         if ($whole === false) {
-            $message = "This project has no status with ID {$id}. getStatusLabels lists its statuses.";
+            $shown = is_scalar($id) ? var_export($id, true) : get_debug_type($id);
+            $message = "This project has no status with ID {$shown}. getStatusLabels lists its statuses.";
 
             throw new ValidationException([$field => [$message]], $message);
         }

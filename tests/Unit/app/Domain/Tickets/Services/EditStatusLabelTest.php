@@ -235,6 +235,11 @@ class EditStatusLabelTest extends TestCase
             [['statusId' => 4, 'afterStatusId' => 0, 'first' => true], 'afterStatusId'],
             [['statusId' => 6, 'afterStatusId' => '', 'first' => true], 'afterStatusId'],
             [['statusId' => 6, 'afterStatusId' => ''], 'afterStatusId'],
+            [['statusId' => true, 'showOnBoard' => false], 'statusId'],
+            [['statusId' => 4.0, 'showOnBoard' => false], 'statusId'],
+            [['statusId' => [4], 'showOnBoard' => false], 'statusId'],
+            [['statusId' => 6, 'afterStatusId' => true], 'afterStatusId'],
+            [['statusId' => 6, 'afterStatusId' => false], 'afterStatusId'],
             [['statusId' => 4], 'statusId'],
         ];
 
