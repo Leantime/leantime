@@ -432,6 +432,11 @@ class ImportReview extends BaseService
             if ($isSubtask) {
                 $info['withoutParent']++;
             }
+            // Without types, the file says what's a to-do: one that was a subtask on an earlier
+            // import leaves its old parent, as Ready says.
+            if ($subtaskWhenParent && $typeColumn === null) {
+                $row[Connector::ROW_KIND] = 'todo';
+            }
         }
         unset($row);
 

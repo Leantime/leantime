@@ -262,12 +262,11 @@ class ImportReviewTest extends TestCase
         $result = $this->plainReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['subtask', '1'], [$parsed[0][Connector::ROW_KIND], $parsed[0][Connector::PARENT_KEY]], 'a subtask\'s subtask goes under the top task, wherever it is in the file');
-        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[1], 'a task without a parent is a to-do');
+        $this->assertSame('todo', $parsed[1][Connector::ROW_KIND], 'a task without a parent is a to-do, also on an update');
         $this->assertSame(['subtask', '1'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY]]);
-        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[3], 'two tasks with that name: neither is taken for the parent');
-        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[6], 'a parent outside the file');
-        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[7], 'parents in a circle: to-dos');
-        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[8]);
+        $this->assertSame('todo', $parsed[3][Connector::ROW_KIND], 'two tasks with that name: neither is taken for the parent');
+        $this->assertSame('todo', $parsed[6][Connector::ROW_KIND], 'a parent outside the file');
+        $this->assertSame(['todo', 'todo'], [$parsed[7][Connector::ROW_KIND], $parsed[8][Connector::ROW_KIND]], 'parents in a circle: to-dos');
         $this->assertSame([2, 4], [$result['structure']['subtasks'], $result['structure']['withoutParent']], 'Ready says how many came in as to-dos');
     }
 

@@ -1306,6 +1306,20 @@ class Connector
             }
         }
         $projectOfId = $linkedIds === [] ? [] : $this->ticketRepository->getProjectIdsOfTickets($linkedIds);
+        // The stored type of each update the file says is a to-do without a parent (Asana's).
+        $idColumn = null;
+        for ($i = 0; $i < count($finalMappings); $i += 2) {
+            if ($finalMappings[$i + 1] === 'id') {
+                $idColumn = $finalMappings[$i];
+            }
+        }
+        $todoIds = [];
+        foreach ($idColumn !== null ? $finalValues : [] as $row) {
+            if (($row[self::ROW_KIND] ?? '') === 'todo' && (int) ($row[$idColumn] ?? 0) > 0) {
+                $todoIds[] = (int) $row[$idColumn];
+            }
+        }
+        $storedTodos = $todoIds === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject($todoIds);
         $leftOut = 0;
 
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
@@ -1419,6 +1433,14 @@ class Connector
                     $ticket['dependingTicketId'] = (int) $parentId;
                 } else {
                     // Its parent row couldn't be saved: it comes in as a to-do of its own.
+                    $ticket['type'] = 'task';
+                }
+            }
+            // A to-do without a parent in the file: an update leaves its old parent, and one that
+            // was a subtask becomes a task. Other types (a story) stay.
+            if ($kind === 'todo' && $this->hasId($ticket['id'] ?? null)) {
+                $ticket['dependingTicketId'] = 0;
+                if (($storedTodos[(int) $ticket['id']]['type'] ?? '') === 'subtask') {
                     $ticket['type'] = 'task';
                 }
             }
