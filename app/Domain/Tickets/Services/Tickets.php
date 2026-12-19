@@ -405,6 +405,181 @@ class Tickets extends BaseService
     }
 
     /**
+     * Shows or hides one of a project's to-do statuses on the kanban board, or moves it. Its name,
+     * group and colour stay as they are, and nothing is deleted: to-dos in a hidden status keep it,
+     * they just don't show on the board. A moved status can go anywhere, also after Done; the
+     * statuses are then numbered 1 to N in their new order, as the settings screen numbers them,
+     * and Archived stays last. Like adding a status, it needs the right to edit projects, and the
+     * caller must be able to see this project.
+     *
+     * @param  int  $projectId  The project the status belongs to.
+     * @param  mixed  $statusId  The status to change, from getStatusLabels. A whole number ("4" works,
+     *                           "4.5", true or 4.5 are refused); Archived (-1) can't be changed.
+     * @param  bool|null  $showOnBoard  Whether it is a column on the board. Null leaves it as it is.
+     * @param  mixed  $afterStatusId  Move it to just after this status, a whole number like statusId. Null leaves it where it is.
+     * @param  bool  $first  Move it before all other statuses. Can't be combined with $afterStatusId.
+     * @return array<int, array{id: int, name: string, statusType: string, showOnBoard: bool}> The project's
+     *                                                                                         statuses in board order, Archived last.
+     *
+     * @throws ValidationException When nothing would change, a status id is not one of the project's,
+     *                             Archived is named, or the change would leave no status on the board.
+     * @throws NotFoundException When the project doesn't exist.
+     * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not edit projects or see this one.
+     * @throws \RuntimeException When the statuses could not be saved.
+     *
+     * @api
+     */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
+    public function editStatusLabel(int $projectId, mixed $statusId, ?bool $showOnBoard = null, mixed $afterStatusId = null, bool $first = false): array
+    {
+        if ($projectId <= 0) {
+            $message = 'projectId must be the ID of a project, from getAllProjects.';
+
+            throw new ValidationException(['projectId' => [$message]], $message);
+        }
+
+        // MCP tools call services directly, so authorize in-body as well.
+        $this->authorize(ProjectsPermissions::EDIT, null, true);
+        $this->authorize(ProjectsPermissions::VIEW, $projectId);
+
+        // Status ids are whole numbers: "not-a-status" must not be read as 0 (Done).
+        $statusId = self::wholeStatusId($statusId, 'statusId');
+        // Only null leaves the place as it is: an empty or other non-number anchor is refused.
+        $afterStatusId = $afterStatusId === null ? null : self::wholeStatusId($afterStatusId, 'afterStatusId');
+
+        if ($showOnBoard === null && $afterStatusId === null && ! $first) {
+            $message = 'Nothing to change: give showOnBoard, afterStatusId or first.';
+
+            throw new ValidationException(['statusId' => [$message]], $message);
+        }
+
+        if ($afterStatusId !== null && $first) {
+            $message = 'Give afterStatusId or first, not both.';
+
+            throw new ValidationException(['afterStatusId' => [$message]], $message);
+        }
+
+        if ($statusId === -1 || $afterStatusId === -1) {
+            $message = 'Archived is built in: it stays last and off the board.';
+
+            throw new ValidationException([$statusId === -1 ? 'statusId' : 'afterStatusId' => [$message]], $message);
+        }
+
+        if ($afterStatusId === $statusId) {
+            $message = 'afterStatusId must be another status.';
+
+            throw new ValidationException(['afterStatusId' => [$message]], $message);
+        }
+
+        // Admins pass the access check for any id, so make sure the project exists.
+        if (! $this->projectService->getProject($projectId)) {
+            throw new NotFoundException("Project {$projectId} was not found or you don't have access to it.");
+        }
+
+        // Read, check and write under the project's status lock, like adding or renaming one.
+        return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $showOnBoard, $afterStatusId, $first): array {
+            $labels = $this->ticketRepository->getStateLabels($projectId, fresh: true);
+
+            foreach (array_filter([$statusId, $afterStatusId], fn ($id) => $id !== null) as $id) {
+                if (! isset($labels[$id]) || ! is_array($labels[$id])) {
+                    $field = $id === $statusId ? 'statusId' : 'afterStatusId';
+                    $message = "This project has no status with ID {$id}. getStatusLabels lists its statuses.";
+
+                    throw new ValidationException([$field => [$message]], $message);
+                }
+            }
+
+            if ($showOnBoard !== null) {
+                $labels[$statusId]['kanbanCol'] = $showOnBoard;
+
+                $onBoard = array_filter(
+                    array_diff_key($labels, [-1 => true]),
+                    fn (array $label): bool => filter_var($label['kanbanCol'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                );
+                if ($onBoard === []) {
+                    $message = 'The board needs at least one status. Show another status first, then hide this one.';
+
+                    throw new ValidationException(['showOnBoard' => [$message]], $message);
+                }
+            }
+
+            if ($afterStatusId !== null || $first) {
+                $ids = array_values(array_filter(self::boardOrder($labels), fn ($id) => $id !== $statusId));
+                $at = $first ? 0 : array_search($afterStatusId, $ids, true) + 1;
+                array_splice($ids, $at, 0, [$statusId]);
+
+                foreach ($ids as $index => $id) {
+                    $labels[$id]['sortKey'] = $index + 1;
+                }
+                if (isset($labels[-1])) {
+                    $labels[-1]['sortKey'] = count($ids) + 1;
+                }
+            }
+
+            // False also means the stored statuses already were these (nothing to update), so
+            // read them again: only a list that still differs is a failed save.
+            if ($this->ticketRepository->saveStateLabels($projectId, $labels)) {
+                StatusLabelsUpdated::dispatch(projectId: $projectId);
+            } elseif ($this->ticketRepository->getStateLabels($projectId, fresh: true) != $labels) {
+                throw new \RuntimeException("The statuses of project {$projectId} could not be saved.");
+            }
+
+            $ids = self::boardOrder($labels);
+            if (isset($labels[-1])) {
+                $ids[] = -1;
+            }
+
+            $board = [];
+            foreach ($ids as $id) {
+                $label = $labels[$id];
+                $board[] = [
+                    'id' => (int) $id,
+                    'name' => (string) ($label['name'] ?? ''),
+                    'statusType' => (string) ($label['statusType'] ?? ''),
+                    'showOnBoard' => $id !== -1 && filter_var($label['kanbanCol'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                ];
+            }
+
+            return $board;
+        });
+    }
+
+    /**
+     * A project's status ids in board order: by sortKey, statuses with the same one in their
+     * stored order. Archived (-1) is left out.
+     *
+     * @param  array<int, array<string, mixed>>  $labels  The project's statuses, keyed by id.
+     * @return array<int, int>
+     */
+    private static function boardOrder(array $labels): array
+    {
+        $ids = array_keys(array_diff_key($labels, [-1 => true]));
+        $stored = array_flip($ids);
+        usort($ids, fn ($a, $b) => [(int) ($labels[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($labels[$b]['sortKey'] ?? 0), $stored[$b]]);
+
+        return $ids;
+    }
+
+    /**
+     * A status id given as a whole number, or as text holding one.
+     *
+     * @throws ValidationException When it is anything else, such as "not-a-status", 4.5, true or a list.
+     */
+    private static function wholeStatusId(mixed $id, string $field): int
+    {
+        // Only a number or text: true must not be read as status 1, nor 4.5 as 4.
+        $whole = is_int($id) || is_string($id) ? filter_var(is_string($id) ? trim($id) : $id, FILTER_VALIDATE_INT) : false;
+        if ($whole === false) {
+            $shown = is_scalar($id) ? var_export($id, true) : get_debug_type($id);
+            $message = "This project has no status with ID {$shown}. getStatusLabels lists its statuses.";
+
+            throw new ValidationException([$field => [$message]], $message);
+        }
+
+        return $whole;
+    }
+
+    /**
      * @api
      */
     #[RequiresPermission(TicketsPermissions::VIEW)]

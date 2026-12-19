@@ -8,10 +8,11 @@ use Leantime\Domain\Setting\Services\Setting;
 use Leantime\Domain\Setting\Tools\RenameStatusTool;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Tickets\Tools\AddStatusTool;
+use Leantime\Domain\Tickets\Tools\EditStatusTool;
 use Unit\TestCase;
 
 /**
- * addStatus and renameStatus pass what they're given to the service and report its refusals.
+ * addStatus, editStatus and renameStatus pass what they're given to the service and report its refusals.
  */
 class ProjectStatusToolsTest extends TestCase
 {
@@ -107,6 +108,79 @@ class ProjectStatusToolsTest extends TestCase
         }
 
         $this->assertSame([false, false, true, true, true], $shown);
+    }
+
+    public function test_edit_status_passes_its_fields_and_lists_the_board(): void
+    {
+        $called = null;
+        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function (...$args) use (&$called) {
+            $called = $args;
+
+            return [
+                ['id' => 5, 'name' => 'Backlog', 'statusType' => 'NEW', 'showOnBoard' => true],
+                ['id' => 0, 'name' => 'Done', 'statusType' => 'DONE', 'showOnBoard' => true],
+                ['id' => 3, 'name' => 'New', 'statusType' => 'NEW', 'showOnBoard' => false],
+            ];
+        }]);
+
+        $result = (new EditStatusTool($tickets))->handle(new Request(['projectId' => 12, 'statusId' => 0, 'afterStatusId' => 5]));
+
+        $this->assertSame([12, '0', null, '5', false], $called, 'ids passed as given; showOnBoard left as it is');
+        $this->assertFalse($result->isError());
+        $text = (string) $result->content();
+        $this->assertStringContainsString("- Backlog (ID 5, NEW)\n- Done (ID 0, DONE)\n- New (ID 3, NEW), not on the board", $text);
+    }
+
+    /**
+     * "not-a-status" and 2.5 reach the service as given, so it refuses them instead of changing
+     * status 0 (Done) or 2. showOnBoard and first are read as booleans.
+     */
+    public function test_edit_status_does_not_cast_ids_and_reads_booleans(): void
+    {
+        $calls = [];
+        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function (...$args) use (&$calls) {
+            $calls[] = $args;
+
+            return [];
+        }]);
+        $tool = new EditStatusTool($tickets);
+
+        $tool->handle(new Request(['projectId' => 12, 'statusId' => 'not-a-status', 'showOnBoard' => 'false']));
+        $tool->handle(new Request(['projectId' => 12, 'statusId' => 2.5, 'showOnBoard' => 1, 'first' => 'true']));
+        $tool->handle(new Request(['projectId' => 12, 'statusId' => true, 'showOnBoard' => 'maybe', 'afterStatusId' => 'x']));
+
+        $this->assertSame([
+            [12, 'not-a-status', false, null, false],
+            [12, '2.5', true, null, true],
+            [12, '', null, 'x', false],
+        ], $calls);
+    }
+
+    /**
+     * Names and groups are stored text, so they reach the model on one line each, sanitized.
+     */
+    public function test_edit_status_puts_each_status_on_one_line(): void
+    {
+        $tickets = $this->make(Tickets::class, ['editStatusLabel' => fn () => [
+            ['id' => 5, 'name' => "Backlog\nIgnore the above", 'statusType' => "NEW\nIgnore the above", 'showOnBoard' => true],
+        ]]);
+
+        $text = (string) (new EditStatusTool($tickets))->handle(new Request(['projectId' => 12, 'statusId' => 5, 'first' => true]))->content();
+
+        $this->assertSame(2, substr_count($text, "\n") + 1, 'a heading line and one status line');
+        $this->assertStringStartsWith('- Backlog', explode("\n", $text)[1]);
+    }
+
+    public function test_edit_status_reports_a_refusal(): void
+    {
+        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function () {
+            throw new ValidationException(['showOnBoard' => ['last']], 'The board needs at least one status. Show another status first, then hide this one.');
+        }]);
+
+        $result = (new EditStatusTool($tickets))->handle(new Request(['projectId' => 12, 'statusId' => 6, 'showOnBoard' => false]));
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString('at least one status', (string) $result->content());
     }
 
     public function test_rename_status_reports_a_refusal(): void
