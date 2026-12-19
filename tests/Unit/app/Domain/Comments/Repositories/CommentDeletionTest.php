@@ -190,4 +190,20 @@ class CommentDeletionTest extends TestCase
         $this->assertSame('2', $result);
         $this->assertSame([1, 2], $this->remainingCommentIds());
     }
+
+    public function test_deleting_a_comment_deletes_a_branched_deep_thread(): void
+    {
+        // Canvas replies are not always flattened, so branches can sit several levels deep.
+        $this->addComment(1);
+        $this->addComment(2, parent: 1);
+        $this->addComment(3, parent: 1);
+        $this->addComment(4, parent: 2);
+        $this->addComment(5, parent: 4);
+        $this->addComment(6, parent: 3);
+        $this->addComment(7, ticketId: 8);
+
+        $this->assertTrue($this->comments->deleteComment(1));
+
+        $this->assertSame([7], $this->remainingCommentIds());
+    }
 }

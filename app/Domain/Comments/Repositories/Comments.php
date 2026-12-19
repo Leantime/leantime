@@ -246,10 +246,15 @@ class Comments
             $parentIds = [$id];
 
             while ($parentIds !== []) {
+                // Locking read: canvas replies are not always flattened, so an insert can target
+                // a non-root reply. Locking every discovered descendant serializes those inserts
+                // with this deletion — and a locking read also sees rows committed after the
+                // transaction's snapshot, so nothing in the thread can slip past the walk.
                 $childIds = $this->db->table('zp_comment')
                     ->where('module', $comment->module)
                     ->where('moduleId', $comment->moduleId)
                     ->whereIn('commentParent', $parentIds)
+                    ->lockForUpdate()
                     ->pluck('id')
                     ->map(fn ($childId) => (int) $childId)
                     ->all();
