@@ -170,6 +170,7 @@ class Plugins
     {
         $installedPluginsById = [];
         $availableUpdates = $this->getAvailableUpdates();
+        $renewalUpdates = $this->getRenewalUpdates();
 
         // Build array with pluginId as $key
         foreach ($installedPlugins as &$plugin) {
@@ -196,6 +197,12 @@ class Plugins
             $update = $availableUpdates[$plugin->foldername] ?? null;
             if (is_string($update) && version_compare($update, (string) $plugin->version, '>')) {
                 $plugin->availableUpdate = $update;
+            }
+            $renewal = $renewalUpdates[$plugin->foldername] ?? null;
+            if ($renewal !== null && version_compare(ltrim($renewal['version'], 'v'), ltrim((string) $plugin->version, 'v'), '>')) {
+                $plugin->renewalUpdate = $renewal['version'];
+                $plugin->updatesEndedOn = $renewal['endedOn'];
+                $plugin->renewUrl = $this->marketplaceUrl.'/my-account/subscriptions/';
             }
             $installedPluginsById[$plugin->foldername] = $plugin;
 
@@ -1154,6 +1161,8 @@ class Plugins
         $updates = [];
         $failed = [];
         $previousUpdates = $this->getAvailableUpdates();
+        $renewals = [];
+        $previousRenewals = $this->getRenewalUpdates();
 
         $marketplacePlugins = collect($this->pluginRepository->getAllPlugins(false) ?: [])
             ->filter(fn (InstalledPlugin $plugin) => $plugin->format === $this->pluginFormat['phar']);
@@ -1161,8 +1170,8 @@ class Plugins
         // One request for all plugins when the marketplace offers it; otherwise one per plugin.
         // The license keys go along, so the marketplace only lists the releases each key gets:
         // a key whose updates plan ended is not offered releases published after it.
-        $releasesByIdentifier = $marketplacePlugins->isEmpty()
-            ? []
+        $batch = $marketplacePlugins->isEmpty()
+            ? null
             : $this->fetchLatestReleases(
                 $marketplacePlugins->map(fn (InstalledPlugin $plugin) => $plugin->getIdentifier())->values()->all(),
                 $marketplacePlugins
@@ -1174,15 +1183,27 @@ class Plugins
         foreach ($marketplacePlugins as $plugin) {
             try {
                 // A plugin the batch answer left out is asked about on its own (never "up to date").
-                $version = $this->findUpdate($plugin, $releasesByIdentifier[strtolower($plugin->getIdentifier())] ?? null);
+                $answer = $this->marketplaceReleases($plugin, $batch);
+                $version = $this->findUpdate($plugin, $answer['releases']);
             } catch (\Throwable $e) {
                 Log::warning('Could not check for an update of plugin '.$plugin->foldername.': '.$e->getMessage());
                 $failed[] = (string) $plugin->foldername;
                 if (isset($previousUpdates[$plugin->foldername])) {
                     $updates[$plugin->foldername] = $previousUpdates[$plugin->foldername];
                 }
+                if (isset($previousRenewals[$plugin->foldername])) {
+                    $renewals[$plugin->foldername] = $previousRenewals[$plugin->foldername];
+                }
 
                 continue;
+            }
+
+            // A newer release the license key doesn't get, because its updates plan ended before
+            // the release came out: shown in My Apps with "renew to update", never installed.
+            $withheld = $answer['withheld'];
+            if ($withheld !== null && version_compare(ltrim($withheld['version'], 'v'), ltrim((string) $plugin->version, 'v'), '>')) {
+                $renewals[$plugin->foldername] = $withheld;
+                $this->notifyUpdateOnce($plugin, $withheld['version'], $withheld['endedOn']);
             }
 
             if ($version === null) {
@@ -1194,6 +1215,7 @@ class Plugins
         }
 
         $this->settingsService->saveSetting('plugins.availableUpdates', json_encode($updates));
+        $this->settingsService->saveSetting('plugins.renewalUpdates', json_encode($renewals));
         $this->settingsService->saveSetting('plugins.updatesCheckedAt', dtHelper()->dbNow()->formatDateTimeForDb());
         $this->clearCache();
 
@@ -1202,7 +1224,8 @@ class Plugins
 
     /**
      * The releases of several marketplace plugins in one request (`ltmp-api/latest`), keyed by
-     * lower-cased identifier, each in the shape of a plugin's compatibility list. Null when the
+     * lower-cased identifier, each in the shape of a plugin's compatibility list, plus the newer
+     * releases the license keys don't get (`withheld`, same keys). Null when the
      * marketplace doesn't offer the batch call (older marketplace) or it fails: the caller then
      * asks per plugin.
      *
@@ -1210,7 +1233,7 @@ class Plugins
      *
      * @param  array<int, string>  $identifiers  Marketplace identifiers of the installed plugins.
      * @param  array<string, string>  $licenses  Marketplace identifier => license key.
-     * @return array<string, array<int, array<string, mixed>>>|null
+     * @return array{plugins: array<string, array<int, array<string, mixed>>>, withheld: array<string, mixed>}|null
      */
     private function fetchLatestReleases(array $identifiers, array $licenses = []): ?array
     {
@@ -1234,10 +1257,70 @@ class Plugins
             return null;
         }
 
-        return collect($releases)
-            ->filter(fn ($pluginReleases) => is_array($pluginReleases))
-            ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
-            ->all();
+        return [
+            'plugins' => collect($releases)
+                ->filter(fn ($pluginReleases) => is_array($pluginReleases))
+                ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
+                ->all(),
+            'withheld' => collect((array) $response->json('withheld'))
+                ->mapWithKeys(fn ($withheld, $identifier) => [strtolower((string) $identifier) => $withheld])
+                ->all(),
+        ];
+    }
+
+    /**
+     * What the marketplace offers this license key for one plugin: the releases for this Leantime
+     * version, and the newest release the key doesn't get (its updates plan ended), if any.
+     * Taken from the batch answer when the plugin is in it, else asked for on its own.
+     *
+     * @param  array{plugins: array<string, mixed>, withheld: array<string, mixed>}|null  $batch  {@see fetchLatestReleases()}
+     * @return array{releases: array<int, array<string, mixed>>, withheld: array{version: string, endedOn: string}|null}
+     *
+     * @throws \RuntimeException When the marketplace doesn't answer for the plugin (never "no update").
+     */
+    private function marketplaceReleases(InstalledPlugin $plugin, ?array $batch): array
+    {
+        $identifier = strtolower($plugin->getIdentifier());
+
+        if (isset($batch['plugins'][$identifier])) {
+            return ['releases' => $batch['plugins'][$identifier], 'withheld' => self::withheldUpdate($batch['withheld'][$identifier] ?? null)];
+        }
+
+        // Verified TLS: this answer picks the version that gets installed.
+        $response = $this->verifiedHttpClient()
+            ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) ? [] : ['X-License-Key' => (string) $plugin->license]))
+            ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
+                'lt-v' => $this->appSettings->appVersion,
+            ]);
+        $releases = $response->ok() ? $response->json('compatibility') : null;
+
+        if (! is_array($releases)) {
+            throw new \RuntimeException('The marketplace did not answer for '.$plugin->getIdentifier());
+        }
+
+        return ['releases' => $releases, 'withheld' => self::withheldUpdate($response->json('withheld_update'))];
+    }
+
+    /**
+     * A marketplace "withheld update" answer ({version, updates_ended}) as [version, endedOn], or
+     * null when there is none or it is not a plain version and date.
+     *
+     * @return array{version: string, endedOn: string}|null
+     */
+    private static function withheldUpdate(mixed $withheld): ?array
+    {
+        $version = is_array($withheld) ? ($withheld['version'] ?? null) : null;
+        $endedOn = is_array($withheld) ? ($withheld['updates_ended'] ?? $withheld['endedOn'] ?? null) : null;
+
+        if (! is_string($version) || preg_match('/^v?\d+(\.\d+)*$/', $version) !== 1) {
+            return null;
+        }
+
+        if (! is_string($endedOn) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $endedOn) !== 1) {
+            return null;
+        }
+
+        return ['version' => ltrim($version, 'v'), 'endedOn' => $endedOn];
     }
 
     /**
@@ -1368,6 +1451,24 @@ class Plugins
     }
 
     /**
+     * The newer releases the last {@see checkForUpdates()} found that the license keys don't get
+     * (updates plan ended): plugin folder => [version, endedOn (Y-m-d)].
+     *
+     * @return array<string, array{version: string, endedOn: string}>
+     */
+    private function getRenewalUpdates(): array
+    {
+        // Read for the plugin list like getAvailableUpdates(): no hint on a database error, never an error.
+        try {
+            $stored = json_decode((string) $this->settingsService->getSetting('plugins.renewalUpdates', '[]'), true);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return array_filter(array_map(fn ($renewal) => self::withheldUpdate($renewal), is_array($stored) ? $stored : []));
+    }
+
+    /**
      * The newest marketplace version of a plugin that supports this Leantime version and is newer
      * than the installed one, or null when there is none. A release core knows is broken on this
      * version ({@see PluginCompatibility::BROKEN_RELEASES}) is never offered, whatever its
@@ -1380,19 +1481,7 @@ class Plugins
      */
     private function findUpdate(InstalledPlugin $plugin, ?array $releases = null): ?string
     {
-        if ($releases === null) {
-            // Verified TLS: this answer picks the version that gets installed.
-            $response = $this->verifiedHttpClient()
-                ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) ? [] : ['X-License-Key' => (string) $plugin->license]))
-                ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
-                    'lt-v' => $this->appSettings->appVersion,
-                ]);
-            $releases = $response->ok() ? $response->json('compatibility') : null;
-
-            if (! is_array($releases)) {
-                throw new \RuntimeException('The marketplace did not answer for '.$plugin->getIdentifier());
-            }
-        }
+        $releases ??= $this->marketplaceReleases($plugin, null)['releases'];
 
         $latest = collect($releases)
             ->filter(fn ($release) => is_array($release) && ! empty($release['version_number']))
@@ -1566,10 +1655,13 @@ class Plugins
     /**
      * One admin notification per plugin and new version (saved after it went out, so a failed
      * send is retried by the next check).
+     *
+     * @param  string|null  $updatesEndedOn  Set (Y-m-d) for a version the license key doesn't get:
+     *                                       the notification then says to renew the updates plan.
      */
-    private function notifyUpdateOnce(InstalledPlugin $plugin, string $version): void
+    private function notifyUpdateOnce(InstalledPlugin $plugin, string $version, ?string $updatesEndedOn = null): void
     {
-        $settingKey = 'plugins.updateNotified.'.$plugin->foldername;
+        $settingKey = ($updatesEndedOn === null ? 'plugins.updateNotified.' : 'plugins.renewalNotified.').$plugin->foldername;
 
         if (! isset($plugin->id) || $this->settingsService->getSetting($settingKey) === $version) {
             return;
@@ -1590,7 +1682,9 @@ class Plugins
             $this->notifyAdmins(
                 $plugin->id,
                 'plugin_update',
-                sprintf(__('notification.plugin_update_available'), $plugin->name, $version, $plugin->version)
+                $updatesEndedOn === null
+                    ? sprintf(__('notification.plugin_update_available'), $plugin->name, $version, $plugin->version)
+                    : sprintf(__('notification.plugin_update_needs_renewal'), $plugin->name, $version, $plugin->version)
             );
             $this->settingsService->saveSetting($settingKey, $version);
         } catch (\Throwable $e) {

@@ -91,6 +91,86 @@ class PluginAutoUpdateTest extends TestCase
         $this->assertSame(['Notes' => 'rolled back: broken release'], $result['failed']);
     }
 
+    /**
+     * @param  array<string, mixed>  $savedSettings  Receives every saved setting.
+     */
+    private function serviceForRenewalCheck(array &$savedSettings): Plugins
+    {
+        $appSettings = new AppSettings;
+        $appSettings->appVersion = '3.12.0';
+
+        return $this->make(Plugins::class, [
+            'marketplaceUrl' => 'https://marketplace.test',
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
+            'appSettings' => $appSettings,
+            'compatibility' => new PluginCompatibility($appSettings),
+            'settingsService' => $this->makeEmpty(SettingsService::class, [
+                // Already notified, so no notification queries run.
+                'getSetting' => fn ($key, $default = false) => match (true) {
+                    str_starts_with($key, 'plugins.renewalNotified.') => '1.6.0',
+                    str_starts_with($key, 'plugins.updateNotified.') => '1.5.0',
+                    default => $default,
+                },
+                'saveSetting' => function ($key, $value) use (&$savedSettings) {
+                    $savedSettings[$key] = $value;
+
+                    return true;
+                },
+            ]),
+            'clearCache' => null,
+        ]);
+    }
+
+    /** The key's updates plan ended: the newer release is kept for "renew to update", never as an installable update. */
+    public function test_a_release_the_license_key_does_not_get_is_kept_as_a_renewal_hint(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response([
+                'plugins' => ['leantime_notes' => [['version_number' => '1.4.2', 'supported_version_from' => '3.0', 'supported_version_to' => 'latest']]],
+                'withheld' => ['leantime_notes' => ['version' => '1.6.0', 'updates_ended' => '2026-03-01']],
+            ]),
+        ]);
+
+        $saved = [];
+        $result = $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        $this->assertSame(['updates' => [], 'failed' => []], $result);
+        $this->assertSame(json_encode(['Notes' => ['version' => '1.6.0', 'endedOn' => '2026-03-01']]), $saved['plugins.renewalUpdates']);
+    }
+
+    /** An update the key does get is offered, and the newer one it doesn't get is still shown for renewal. */
+    public function test_an_included_update_and_a_withheld_one_are_both_reported(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response([
+                'plugins' => ['leantime_notes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0', 'supported_version_to' => 'latest']]],
+                'withheld' => ['leantime_notes' => ['version' => '1.6.0', 'updates_ended' => '2026-03-01']],
+            ]),
+        ]);
+
+        $saved = [];
+        $result = $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        $this->assertSame(['Notes' => '1.5.0'], $result['updates']);
+        $this->assertSame(json_encode(['Notes' => ['version' => '1.6.0', 'endedOn' => '2026-03-01']]), $saved['plugins.renewalUpdates']);
+    }
+
+    /** Only a plain version and date are kept; the hint is rendered in My Apps and sent in a notification. */
+    public function test_a_malformed_withheld_answer_is_ignored(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response([
+                'plugins' => ['leantime_notes' => []],
+                'withheld' => ['leantime_notes' => ['version' => '<b>1.6.0</b>', 'updates_ended' => 'soon']],
+            ]),
+        ]);
+
+        $saved = [];
+        $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        $this->assertSame('[]', $saved['plugins.renewalUpdates']);
+    }
+
     public function test_update_check_without_license_keys_asks_with_a_plain_get(): void
     {
         Http::fake(['*/ltmp-api/latest*' => Http::response(['plugins' => ['leantime_notes' => []]])]);
