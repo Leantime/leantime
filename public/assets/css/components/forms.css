@@ -124,7 +124,7 @@ select, textarea, input[type="text"], input[type="password"], input[type="dateti
     height: auto;
     background-color: var(--secondary-background);
     line-height:21px;
-    border: 1px solid var(--main-border-color);
+    border: 1px solid var(--input-border, var(--main-border-color));
     -webkit-box-shadow: var(--input-shadow);
     -moz-box-shadow: var(--input-shadow);
     box-shadow: var(--input-shadow);
@@ -529,7 +529,7 @@ a:link.btn{
 .btn-circle.btn-primary:active, .btn-circle.btn-primary.active,
 .btn-circle.btn-primary.disabled, .btn-circle.btn-primary[disabled] {
     border-color: var(--primary-color);
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     background: none !important;
 }
 
@@ -833,7 +833,7 @@ input.secretInput:focus {
 .uppy-FileInput-btn {
     padding:0px;
     border:0px;
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
     background:transparent;
     margin-right:15px;
     margin-left:15px;
@@ -1073,7 +1073,7 @@ input[type=range]:focus::-ms-fill-upper {
 }
 
 .radioTab strong {
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
     display:block;
 }
 
@@ -1119,7 +1119,7 @@ body .btn.btn-link.active {
 }
 
 body .btn.btn-link.action-link {
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
 }
 
 body .btn.btn-link.action-link:hover {
@@ -1361,7 +1361,7 @@ body .croppie-container {
 }
 
 .selectable.active .selectable-label {
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
     font-weight: bold;
 }
 
@@ -1640,7 +1640,7 @@ input[type=number].hide-controls {
 
 .weekday-label input[type="checkbox"]:checked + .weekday-text {
     font-weight: bold;
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
 }
 
 .text-muted {
@@ -2041,7 +2041,7 @@ button.lt-info-tip:hover,
 button.lt-info-tip:focus-visible,
 button.lt-info-tip[aria-expanded="true"] {
     background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 /* forms.button-group — joined buttons, or a segmented single-choice track. */
@@ -2094,7 +2094,7 @@ body .lt-btn-group--segmented > .btn.active,
 body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
     background: var(--secondary-background);
     box-shadow: var(--min-shadow);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 /* Lead paragraph under a section title: the one or two sentences that say what a step is for.
@@ -2128,7 +2128,7 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
 }
 
 .fileUploadDrop-icon {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     font-size: 32px;
 }
 

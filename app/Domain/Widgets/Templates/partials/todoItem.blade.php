@@ -180,7 +180,7 @@
                     <div class="tw-content-center">
                         <div class="scheduler">
                             @if (dtHelper()->isValidDateString($ticket['editFrom'] ?? null))
-                                <i class="fa-solid fa-calendar-check infoIcon" style="color:var(--accent2)"
+                                <i class="fa-solid fa-calendar-check infoIcon" style="color:var(--accent2-text, var(--accent2))"
                                    data-tippy-content="{{ __('text.schedule_to_start_on') }} {{ format($ticket['editFrom'])->date() }}"></i>
                             @else
                                 <i class="fa-regular fa-calendar-xmark infoIcon"

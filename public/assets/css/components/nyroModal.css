@@ -331,7 +331,7 @@
     height: 28px;
     border-radius: 6px;
     background: var(--neutral);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .lt-coming-up-link {

@@ -2,44 +2,44 @@
 
     --accent1: hsla(198, 100%, 32%, 1);
     --accent1-hsl: 199, 100%, 20%;
-    --accent1-hover: #404040;
+    --accent1-hover: #334155;
     --accent1-color: #fff;
     --focus-ring-color: rgba(102, 179, 255, 0.7);
 
     --accent2: hsla(168, 100%, 33%, 1);
     --accent2-hsl: 168, 100%, 33%;
-    --accent2-hover: #404040;
+    --accent2-hover: #334155;
     --accent2-color: #fff;
 
     --nav-link-color: #fff;
     --header-nav-link-color: #fff;
 
-    --tab-background: #404040;
-    --tab-color: var(--accent1);
-    --tab-active-background: #404040;
+    --tab-background: #334155;
+    --tab-color: var(--accent1-text);
+    --tab-active-background: #334155;
     --tab-active-color: #fff;
 
     --primary-content-bg-opacity: 0.4;
 
     --main-titles-color: #fff;
 
-    --primary-background: #404040;
-    --secondary-background: #292929;
+    --primary-background: #334155;
+    --secondary-background: #1e293b;
 
-    --layered-background: #1f1f1f;
-    --light-layered-background:#404040;
+    --layered-background: #172033;
+    --light-layered-background:#334155;
 
-    --primary-font-color: #fff;
-    --secondary-font-color: #fff;
+    --primary-font-color: #e2e8f0;
+    --secondary-font-color: #f1f5f9;
 
-    --neutral: #141414;
-    --solid-neutral:#292929;
-    --neutral-background: #727272;
+    --neutral: #0f172a;
+    --solid-neutral:#1e293b;
+    --neutral-background: #64748b;
 
-    --col-title-bg: #141414;
-    --col-content-bg: #1f1f1f;
-    --col-hover-bg: #404040;
-    --col-row-striped:#404040;
+    --col-title-bg: #273449;
+    --col-content-bg: #172033;
+    --col-hover-bg: #334155;
+    --col-row-striped:#334155;
 
     --primary-color: var(--accent1);
     --secondary-color: var(--accent2);
@@ -50,7 +50,8 @@
 
     --glass-blur: blur( 4px );
     --glass-background:var(--secondary-background);
-    --glass-border: 1px solid rgba(0,0,0,0.3);
+    --glass-border: 1px solid #334155;
+    --pill-background: #334155;
 
     --main-action-bg: var(--accent1);
     --main-action-color: var(--accent1-color);
@@ -65,13 +66,13 @@
     --main-menu-link-bg: var(--secondary-background);
     --main-menu-link-color: var(--primary-font-color);
 
-    --main-menu-link-hover-bg: #1f1f1f;
+    --main-menu-link-hover-bg: #172033;
     --main-menu-link-hover-color: #ffffff;
 
-    --main-menu-overlayed-link-hover-bg: rgba(1, 1, 1, 0.4);
+    --main-menu-overlayed-link-hover-bg: rgba(15, 23, 42, 0.45);
 
     --main-menu-link-active-bg: var(--primary-background);
-    --main-menu-link-active-color: var(--primary-color);
+    --main-menu-link-active-color: var(--accent1-text);
 
     --main-menu-border-color: var(--neutral);
 
@@ -89,7 +90,7 @@
 
     --header-action-hover-color: var(--neutral);
     --header-bg-color: var(--primary-color);
-    --header-gradient: #111111;
+    --header-gradient: #0f172a;
     --element-gradient:linear-gradient(135deg, var(--accent1) 20%,var(--accent2) 100%);
 
     --primary-font-family: 'Roboto', 'Helvetica Neue', Helvetica, sans-serif;
@@ -103,7 +104,7 @@
     --font-size-xxl: 20px;
     --font-size-xxxl: 24px;
 
-    --main-border-color: #585858;
+    --main-border-color: #475569;
     --min-shadow: 0px 1px 1px rgba(0 0 0 / 20%), 0px 0px 1px rgba(0 0 0 / 5%);
     --regular-shadow: 0px 2px 6px rgba(0 0 0 / 20%), 0px 0px 0px rgba(0 0 0 / 20%);
     --large-shadow: 0px 0px 8px 0 rgba(0 0 0 / 30%);
@@ -128,7 +129,7 @@
 
     --accordion-header-bg: var(--secondary-action-bg);
 
-    --interactive-icon-color: #aaa;
+    --interactive-icon-color: #a3b0c3;
 
     --dark-red:#D61B0A;
     --dark-red-text-color:#fff;
@@ -138,7 +139,7 @@
     --red-text-color: #000;
 
     --green: #32965D;
-    --green-text-color: #fff;
+    --green-text-color: #0f172a; /* 4.8:1; white was 3.7:1 */
 
     --dark-green: #1F5C39;
     --dark-green-text-color:#fff;
@@ -183,7 +184,7 @@
     --zlayer-8: 35; /* modal dialogs */
     --zlayer-9: 40; /* modal modals*/
 
-    --transparencyLayer: rgba(0,0,0,1);
+    --transparencyLayer: rgba(15, 23, 42, 1);
 
     /* Feedback Colors (Dark Mode) */
     /* Strongest text end (black on light, white on dark): tinted text mixes its tone toward it to stay readable. */
@@ -218,7 +219,7 @@
     --color-text-primary: var(--color-text-default);
     --color-text-secondary: color-mix(in srgb, var(--primary-font-color) 85%, transparent);
     --color-text-muted: color-mix(in srgb, var(--primary-font-color) 75%, transparent);
-    --color-text-disabled: var(--solid-neutral);
+    --color-text-disabled: #64748b;
     --color-text-on-accent: var(--accent1-color);
 
     --color-bg-page: var(--color-surface-page);
@@ -302,11 +303,11 @@
     --lt-color-magenta-500: var(--accent4);
     --lt-color-red-500: #F76C5E;
     --lt-color-yellow-500: #FDB833;
-    --lt-color-gray-50: #292929;
-    --lt-color-gray-100: #727272;
-    --lt-color-gray-200: #585858;
-    --lt-color-gray-500: #aaaaaa;
-    --lt-color-gray-800: #ffffff;
+    --lt-color-gray-50: #1e293b;
+    --lt-color-gray-100: #64748b;
+    --lt-color-gray-200: #475569;
+    --lt-color-gray-500: #a3b0c3;
+    --lt-color-gray-800: #e2e8f0;
 
     --lt-spacing-1: 0.25rem;
     --lt-spacing-2: 0.5rem;
@@ -320,10 +321,10 @@
     --color-brand-primary: var(--lt-color-blue-500);
     --color-brand-secondary: var(--lt-color-green-500);
 
-    --color-surface-page: #404040;
-    --color-surface-card: #292929;
-    --color-surface-inset: #727272;
-    --color-surface-overlay: rgba(0, 0, 0, 0.7);
+    --color-surface-page: #334155;
+    --color-surface-card: #1e293b;
+    --color-surface-inset: #64748b;
+    --color-surface-overlay: rgba(2, 6, 23, 0.7);
 
     --color-text-default: var(--lt-color-gray-800);
     --color-text-link: var(--lt-color-blue-300);
@@ -368,7 +369,8 @@
     --card-shadow: var(--shadow-s);
 
     --input-bg: var(--color-bg-input);
-    --input-border: var(--color-border-default);
+    /* Input edges reach 3:1 on cards. */
+    --input-border: #64748b;
     --input-text: var(--color-text-default);
 
     --modal-bg: var(--color-surface-card);
@@ -383,6 +385,74 @@
     --dropdown-shadow: var(--shadow-m);
 
 }
+
+/* Scheme colours as TEXT (links, tabs, active menu items). The scheme colour stays as it is for
+   buttons and fills; text gets a lighter version of the same hue that reads on the navy-slate
+   surfaces (at least 4.5:1 on #334155) for every scheme, including company colours. */
+:root {
+    --accent1-text: color-mix(in srgb, var(--accent1) 25%, #f1f5f9);
+    --accent2-text: color-mix(in srgb, var(--accent2) 25%, #f1f5f9);
+    --primary-color-text: var(--accent1-text);
+    --secondary-color-text: var(--accent2-text);
+}
+
+@supports (color: oklch(from red l c h)) {
+    :root {
+        --accent1-text: oklch(from var(--accent1) max(l, 0.8) min(c, 0.15) h);
+        --accent2-text: oklch(from var(--accent2) max(l, 0.8) min(c, 0.15) h);
+    }
+}
+
+/* Text that used the scheme colour as is (dark on the dark surfaces): outline buttons, the
+   active person in a list, the dark upload bar's button and Tailwind's text-primary (the
+   marketplace's Certified badge) get the readable text version. The editor's toolbar sits on
+   a raised panel instead of near-white. */
+:root {
+    --toolbar-background: #334155;
+    /* The editor colors its menus, buttons and labels with --main-text-color, which no theme set. */
+    --main-text-color: var(--primary-font-color);
+    /* And its pop-ups (Mermaid, Math, table of contents) and hover states use these two. */
+    --main-background: var(--secondary-background);
+    --element-hover: var(--col-hover-bg);
+}
+
+body .btn.btn-outline {
+    color: var(--accent1-text);
+    border-color: var(--accent1-text);
+}
+
+.profileBox.active .userName,
+[data-uppy-theme=dark] .uppy-StatusBar-actionBtn,
+[data-uppy-theme=dark] .uppy-StatusBar:not(.is-waiting) .uppy-StatusBar-actionBtn--upload,
+.tw-text-primary {
+    color: var(--accent1-text);
+}
+
+/* A board column's count is written in its status colour. Dark statuses (dark blue, purple,
+   brown, dark red) don't read on the dark surfaces, so the count gets the same lighter text
+   version of its colour as links do. */
+[class*="title-border-"] .count {
+    color: color-mix(in srgb, var(--status-color) 30%, #f1f5f9);
+}
+
+@supports (color: oklch(from red l c h)) {
+    [class*="title-border-"] .count {
+        color: oklch(from var(--status-color) max(l, 0.78) min(c, 0.17) h);
+    }
+}
+
+/* Old-style message boxes (.alert) were white with grey text. Some plugins still use them. */
+.alert {
+    background-color: var(--secondary-background);
+    border-color: var(--main-border-color);
+    color: var(--primary-font-color);
+}
+
+/* The note form's editor toolbar used --main-background, which no theme sets, so it stayed white. */
+.noteForm .tiptap-toolbar {
+    background: var(--toolbar-background);
+}
+
 
 .mainwrapper .header {
     background-color:var(--header-bg-color);
@@ -578,7 +648,7 @@ body .ticketDropdown ul::after {
 
 .ss-content .ss-list .ss-option.ss-disabled {
     background-color: var(--secondary-background) !important;
-    color:darkgrey !important;
+    color:var(--color-text-disabled) !important;
 }
 
 .ss-content .ss-search input::placeholder, .ss-content .ss-search input {
@@ -618,5 +688,5 @@ body .ticketDropdown ul::after {
 
 /* Select caret in this theme's font color (see forms.css --select-caret). */
 :root {
-    --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M10,30 L50,70 L90,30' fill='none' stroke='%23ffffff' stroke-width='18' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M10,30 L50,70 L90,30' fill='none' stroke='%23a3b0c3' stroke-width='18' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }

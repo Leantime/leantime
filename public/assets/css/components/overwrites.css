@@ -78,7 +78,7 @@ a,a:hover,a:link,a:active,a:focus,
 .maincontentinner .ticketDropdown.noBg >a,
 .maincontentinner .ticketDropdown.noBg >a:link,
 .viewDropDown .dropdown-menu li a.active
-{ color: var(--primary-color); }
+{ color: var(--primary-color-text, var(--primary-color)); }
 
 
 input[type='submit'],
@@ -267,7 +267,7 @@ label.inline {
 }
 
 body .widgettitle.title-light {
-    color:var(--primary-color);
+    color:var(--primary-color-text, var(--primary-color));
     padding-left:0px;
     background-color: transparent !important;
     border-left:0px !important;
