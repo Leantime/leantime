@@ -91,6 +91,28 @@ class PluginAutoUpdateTest extends TestCase
         $this->assertSame(['Notes' => 'rolled back: broken release'], $result['failed']);
     }
 
+    public function test_update_check_without_license_keys_asks_with_a_plain_get(): void
+    {
+        Http::fake(['*/ltmp-api/latest*' => Http::response(['plugins' => ['leantime_notes' => []]])]);
+
+        $keyless = $this->plugin(1, 'Notes', '1.4.2');
+        $keyless->license = '';
+
+        $appSettings = new AppSettings;
+        $appSettings->appVersion = '3.12.0';
+        $plugins = $this->make(Plugins::class, [
+            'marketplaceUrl' => 'https://marketplace.test',
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$keyless]]),
+            'appSettings' => $appSettings,
+            'compatibility' => new PluginCompatibility($appSettings),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => $default]),
+            'clearCache' => null,
+        ]);
+
+        $this->assertSame(['updates' => [], 'failed' => []], $plugins->checkForUpdates());
+        Http::assertSent(fn ($request) => $request->method() === 'GET' && str_contains($request->url(), 'identifiers=leantime_notes'));
+    }
+
     public function test_update_check_uses_the_batch_endpoint_when_the_marketplace_has_it(): void
     {
         Http::fake([
@@ -112,7 +134,11 @@ class PluginAutoUpdateTest extends TestCase
         ]);
 
         $this->assertSame(['updates' => ['Notes' => '1.5.0'], 'failed' => []], $plugins->checkForUpdates());
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/latest') && str_contains($request->url(), 'identifiers=leantime_notes'));
+        // The license key goes along (so the marketplace lists only what the key gets), in the body: never in the URL.
+        Http::assertSent(fn ($request) => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/ltmp-api/latest')
+            && $request['identifiers'] === 'leantime_notes'
+            && $request['licenses'] === ['leantime_notes' => 'key']);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/'));
     }
 

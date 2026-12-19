@@ -1152,9 +1152,17 @@ class Plugins
             ->filter(fn (InstalledPlugin $plugin) => $plugin->format === $this->pluginFormat['phar']);
 
         // One request for all plugins when the marketplace offers it; otherwise one per plugin.
+        // The license keys go along, so the marketplace only lists the releases each key gets:
+        // a key whose updates plan ended is not offered releases published after it.
         $releasesByIdentifier = $marketplacePlugins->isEmpty()
             ? []
-            : $this->fetchLatestReleases($marketplacePlugins->map(fn (InstalledPlugin $plugin) => $plugin->getIdentifier())->values()->all());
+            : $this->fetchLatestReleases(
+                $marketplacePlugins->map(fn (InstalledPlugin $plugin) => $plugin->getIdentifier())->values()->all(),
+                $marketplacePlugins
+                    ->filter(fn (InstalledPlugin $plugin) => ! empty($plugin->license))
+                    ->mapWithKeys(fn (InstalledPlugin $plugin) => [$plugin->getIdentifier() => (string) $plugin->license])
+                    ->all()
+            );
 
         foreach ($marketplacePlugins as $plugin) {
             try {
@@ -1191,16 +1199,23 @@ class Plugins
      * marketplace doesn't offer the batch call (older marketplace) or it fails: the caller then
      * asks per plugin.
      *
+     * License keys are only ever sent in a POST body, never in the URL.
+     *
      * @param  array<int, string>  $identifiers  Marketplace identifiers of the installed plugins.
+     * @param  array<string, string>  $licenses  Marketplace identifier => license key.
      * @return array<string, array<int, array<string, mixed>>>|null
      */
-    private function fetchLatestReleases(array $identifiers): ?array
+    private function fetchLatestReleases(array $identifiers, array $licenses = []): ?array
     {
+        $request = [
+            'identifiers' => implode(',', $identifiers),
+            'lt-v' => $this->appSettings->appVersion,
+        ];
+
         try {
-            $response = $this->verifiedHttpClient()->get("{$this->marketplaceUrl}/ltmp-api/latest", [
-                'identifiers' => implode(',', $identifiers),
-                'lt-v' => $this->appSettings->appVersion,
-            ]);
+            $response = $licenses === []
+                ? $this->verifiedHttpClient()->get("{$this->marketplaceUrl}/ltmp-api/latest", $request)
+                : $this->verifiedHttpClient()->post("{$this->marketplaceUrl}/ltmp-api/latest", $request + ['licenses' => $licenses]);
         } catch (\Throwable $e) {
             return null;
         }
@@ -1342,9 +1357,11 @@ class Plugins
     {
         if ($releases === null) {
             // Verified TLS: this answer picks the version that gets installed.
-            $response = $this->verifiedHttpClient()->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
-                'lt-v' => $this->appSettings->appVersion,
-            ]);
+            $response = $this->verifiedHttpClient()
+                ->withHeaders(empty($plugin->license) ? [] : ['X-License-Key' => (string) $plugin->license])
+                ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
+                    'lt-v' => $this->appSettings->appVersion,
+                ]);
             $releases = $response->ok() ? $response->json('compatibility') : null;
 
             if (! is_array($releases)) {
