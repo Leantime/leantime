@@ -34,6 +34,8 @@ columns:
 # The column monday.com adds when it's on the board. Leantime remembers it with the to-do, so
 # importing the same board again can update the to-dos instead of adding them twice.
 key: Item ID
+# Without it, the File step says how to add it before exporting (see Presets::missingKeyHint()).
+noKeyHint: text.import_monday_no_item_id
 
 # Cell value => Leantime value, per field (case-insensitive). monday.com's default statuses go to
 # a kind of status (new, inprogress, done): the import uses the project's own status of that kind.

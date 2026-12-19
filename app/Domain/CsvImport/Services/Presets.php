@@ -267,6 +267,21 @@ class Presets
     }
 
     /**
+     * What to tell the person when the file comes from a tool whose export can name each row but
+     * this one doesn't (a monday.com board without its Item ID column): a re-import would add the
+     * rows again. The preset's "noKeyHint" language key, or null.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function missingKeyHint(?array $preset, array $headings): ?string
+    {
+        $hint = (string) ($preset['noKeyHint'] ?? '');
+
+        return $hint !== '' && $this->keyColumn($preset, $headings) === null ? $hint : null;
+    }
+
+    /**
      * The file's column that says a row was completed in the tool it came from (Asana's
      * "Completed At"), or null when the preset has none or the file lacks it.
      *
