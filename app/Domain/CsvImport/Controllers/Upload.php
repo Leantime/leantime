@@ -8,6 +8,7 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
 use Leantime\Domain\CsvImport\Services\CsvImport as CsvImportService;
+use Leantime\Domain\CsvImport\Services\Presets;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -17,21 +18,30 @@ class Upload extends Controller
 {
     private CsvImportService $providerService;
 
+    private Presets $presets;
+
     /**
      * constructor - initialize private variables
      */
-    public function init(CsvImportService $providerService): void
+    public function init(CsvImportService $providerService, Presets $presets): void
     {
         $this->providerService = $providerService;
+        $this->presets = $presets;
     }
 
     /**
-     * Shows the upload page, the first step of a file import.
+     * Shows the upload page, the first step of a file import, with how to export from each tool
+     * Leantime recognises. ?from={tool} opens that tool's steps (links from the docs and website).
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function get(): Response
     {
+        $tools = $this->presets->tools();
+        $from = (string) $this->incomingRequest->query->get('from', '');
+
         $this->tpl->assign('provider', $this->providerService);
+        $this->tpl->assign('tools', $tools);
+        $this->tpl->assign('fromTool', isset($tools[$from]) ? $from : '');
 
         return $this->tpl->display('csvImport.upload');
     }

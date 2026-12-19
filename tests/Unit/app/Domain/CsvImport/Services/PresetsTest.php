@@ -195,4 +195,28 @@ class PresetsTest extends TestCase
         $this->assertNull($presets->keyColumn($jira, ['Summary', 'Status']));
         $this->assertNull($presets->keyColumn(null, self::JIRA));
     }
+
+    public function test_tools_are_listed_once_by_name_for_the_upload_page_help(): void
+    {
+        $presets = new class extends Presets
+        {
+            public function all(): array
+            {
+                return [
+                    'trello-csv' => ['id' => 'trello-csv', 'name' => 'Trello'],
+                    'trello' => ['id' => 'trello', 'name' => 'Trello'],
+                    'monday' => ['id' => 'monday', 'name' => 'monday.com'],
+                    'jira' => ['id' => 'jira', 'name' => 'Jira'],
+                    'nameless' => ['id' => 'nameless', 'name' => ''],
+                ];
+            }
+        };
+
+        $this->assertSame([
+            'jira' => ['name' => 'Jira', 'preset' => 'jira'],
+            'monday-com' => ['name' => 'monday.com', 'preset' => 'monday'],
+            'trello' => ['name' => 'Trello', 'preset' => 'trello'],
+        ], $presets->tools(), 'one per tool, the preset named like it first; sorted by name');
+        $this->assertSame(['jira' => ['name' => 'Jira', 'preset' => 'jira']], array_intersect_key((new Presets)->tools(), ['jira' => true]), 'the installed Jira preset');
+    }
 }

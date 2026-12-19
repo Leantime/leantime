@@ -32,7 +32,23 @@
             <div class="input-error" role="alert"></div>
         </form>
 
-        <p class="lt-cell-note lt-import-help">{{ __('text.import_export_help') }} <a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
+        {{-- How to export from each tool Leantime recognises: a tool shows once its import is installed and its steps are written. --}}
+        @php
+            $guides = array_filter($tools ?? [], fn (array $tool) => __('text.import_from_'.$tool['preset']) !== 'text.import_from_'.$tool['preset']);
+        @endphp
+        @if ($guides !== [])
+            <div class="lt-import-help">
+                <x-global::elements.section-header as="h5" :description="__('text.import_from_tool')">{{ __('headlines.import_from_tool') }}</x-global::elements.section-header>
+                @foreach ($guides as $slug => $tool)
+                    <x-global::elements.accordion size="sm" :title="$tool['name']" :open="$slug === ($fromTool ?? '')">
+                        <p>{{ __('text.import_from_'.$tool['preset']) }}</p>
+                        <p><a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#from-{{ $slug }}" target="_blank" rel="noopener">{{ sprintf(__('links.import_from_guide'), $tool['name']) }}</a></p>
+                    </x-global::elements.accordion>
+                @endforeach
+            </div>
+        @else
+            <p class="lt-cell-note lt-import-help">{{ __('text.import_export_help') }} <a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
+        @endif
     </x-global::layout.content-box>
 </div>
 

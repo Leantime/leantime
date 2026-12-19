@@ -61,6 +61,31 @@ class Presets
     }
 
     /**
+     * The tools Leantime recognises exports of, for the upload page's "Moving from another tool?"
+     * help: one per tool name, with the preset its export steps are for (when a tool has several
+     * presets, the one whose id is the tool's: Trello's board export before its CSV). Sorted by name.
+     *
+     * @return array<string, array{name: string, preset: string}> Keyed by the tool's slug ("monday-com").
+     */
+    public function tools(): array
+    {
+        $tools = [];
+        foreach ($this->all() as $id => $preset) {
+            $name = trim((string) ($preset['name'] ?? ''));
+            $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($name)), '-');
+            if ($slug === '') {
+                continue;
+            }
+            if (! isset($tools[$slug]) || (string) $id === $slug) {
+                $tools[$slug] = ['name' => $name, 'preset' => (string) $id];
+            }
+        }
+        uasort($tools, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
+
+        return $tools;
+    }
+
+    /**
      * The preset a file's headings belong to, or null. The best match wins when several qualify.
      *
      * @param  array<int, string>  $headings  The file's column headings.
