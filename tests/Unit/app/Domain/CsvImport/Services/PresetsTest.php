@@ -13,6 +13,12 @@ class PresetsTest extends TestCase
     /** Headings of a raw Jira export after the reader numbered the repeats. */
     private const JIRA = ['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Priority', 'Assignee', 'Reporter', 'Created', 'Due date', 'Labels', 'Labels (2)', 'Sprint', 'Description'];
 
+    /** Headings of Asana's CSV export, with two custom fields. */
+    private const ASANA = ['Task ID', 'Created At', 'Completed At', 'Last Modified', 'Name', 'Section/Column', 'Assignee', 'Assignee Email', 'Start Date', 'Due Date', 'Tags', 'Notes', 'Projects', 'Parent task', 'Blocked By (Dependencies)', 'Blocking (Dependencies)', 'Priority', 'Status'];
+
+    /** Headings of ClickUp's CSV export (2021 and later; older ones say Project Name for Folder Name). */
+    private const CLICKUP = ['Task ID', 'Task Name', 'Task Content', 'Status', 'Date Created', 'Date Created Text', 'Due Date', 'Due Date Text', 'Start Date', 'Start Date Text', 'Parent ID', 'Attachments', 'Assignees', 'Tags', 'Priority', 'List Name', 'Folder Name', 'Space Name', 'Time Estimated', 'Time Estimated Text', 'Checklists', 'Comments', 'Assigned Comments', 'Time Spent', 'Time Spent Text', 'Rolled Up Time', 'Rolled Up Time Text'];
+
     /** The to-do fields, as LeantimeEntities names them. */
     private const FIELDS = [
         'sprint' => ['name' => 'Sprint'],
@@ -194,5 +200,75 @@ class PresetsTest extends TestCase
         $this->assertSame('Issue id', $presets->refColumn($jira, self::JIRA), 'Jira\'s Issue id tells two Jira sites apart');
         $this->assertNull($presets->keyColumn($jira, ['Summary', 'Status']));
         $this->assertNull($presets->keyColumn(null, self::JIRA));
+    }
+
+    public function test_an_asana_export_is_recognised_and_matched_with_the_assignee_by_email(): void
+    {
+        $presets = new Presets;
+        $asana = $presets->recognise(self::ASANA, 'tickets');
+        $this->assertSame('asana', $asana['id'] ?? null);
+        $this->assertSame('asana', $presets->recognise(['Task ID', 'Created At', 'Completed At', 'Name', 'Notes', 'Section/Column', 'Assignee', 'Assignee Email', 'Due Date', 'Start Date', 'Tags', 'Parent task'])['id'] ?? null, 'an export without Projects and Last Modified');
+
+        $suggested = $presets->suggest(self::ASANA, self::FIELDS, $asana, 'tickets');
+        $this->assertSame([
+            'Created At' => 'date', 'Name' => 'headline', 'Section/Column' => 'status', 'Assignee Email' => 'editorId',
+            'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Tags' => 'tags', 'Notes' => 'description', 'Priority' => 'priority',
+        ], $suggested, 'the section is the status, not the Status custom field; Assignee only shows a name');
+        $this->assertSame(['Task ID', 'Completed At'], [$presets->keyColumn($asana, self::ASANA), $presets->doneColumn($asana, self::ASANA)]);
+        $this->assertNull($presets->doneColumn($presets->recognise(self::JIRA), self::JIRA));
+
+        $choices = $presets->valueChoices($asana, [['sourceField' => 'Section/Column', 'leantimeField' => 'status']], [['Section/Column' => '(no section)'], ['Section/Column' => 'Doing'], ['Section/Column' => 'Design needed']]);
+        $this->assertSame(['kind:new', 'kind:inprogress'], array_column($choices, 'to'), 'a section it doesn\'t know stays a question');
+    }
+
+    public function test_without_a_preset_the_first_column_with_a_usual_heading_still_wins(): void
+    {
+        $suggested = (new Presets)->suggest(['Assignee', 'Assignee Email', 'Title'], self::FIELDS, null, 'tickets');
+
+        $this->assertSame(['Assignee' => 'editorId', 'Title' => 'headline'], $suggested);
+    }
+
+    public function test_a_clickup_export_is_recognised_and_matched(): void
+    {
+        $presets = new Presets;
+        $clickup = $presets->recognise(self::CLICKUP, 'tickets');
+        $this->assertSame('clickup', $clickup['id'] ?? null);
+        $older = array_map(fn ($heading) => $heading === 'Folder Name' ? 'Project Name' : $heading, array_diff(self::CLICKUP, ['Assigned Comments']));
+        $this->assertSame('clickup', $presets->recognise(array_values($older))['id'] ?? null, 'the 2020 export');
+        $this->assertNotContains('projectName', $presets->suggest(array_values($older), self::FIELDS, $clickup, 'tickets'), 'the 2020 export\'s Folder isn\'t the Leantime project');
+
+        $this->assertSame([
+            'Task Name' => 'headline', 'Task Content' => 'description', 'Status' => 'status', 'Date Created' => 'date', 'Due Date' => 'dateToFinish',
+            'Start Date' => 'editFrom', 'Assignees' => 'editorId', 'Tags' => 'tags', 'Priority' => 'priority',
+        ], array_intersect_key($presets->suggest(self::CLICKUP, self::FIELDS, $clickup, 'tickets'), array_flip(['Task Name', 'Task Content', 'Status', 'Due Date', 'Start Date', 'Assignees', 'Tags', 'Priority', 'Date Created'])));
+        $this->assertArrayNotHasKey('Due Date Text', $presets->suggest(self::CLICKUP, self::FIELDS, $clickup, 'tickets'), 'the date in words is the same date');
+
+        $choices = $presets->valueChoices($clickup, [['sourceField' => 'Status', 'leantimeField' => 'status'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']],
+            [['Status' => 'to do', 'Priority' => 'urgent'], ['Status' => 'complete', 'Priority' => 'normal'], ['Status' => 'blocked by legal', 'Priority' => 'high']]);
+        $this->assertSame(['kind:new', 'kind:done', '1', '3'], array_column($choices, 'to'));
+    }
+
+    public function test_clickup_nulls_lists_and_milliseconds_read_as_plain_values(): void
+    {
+        $presets = new Presets;
+        $clickup = $presets->recognise(self::CLICKUP);
+        $fields = [['sourceField' => 'Due Date', 'leantimeField' => 'dateToFinish'], ['sourceField' => 'Date Created', 'leantimeField' => 'date'], ['sourceField' => 'Assignees', 'leantimeField' => 'editorId']];
+        $rows = [
+            ['Task Content' => 'null', 'Parent ID' => 'null', 'Assignees' => '[Ada Park]', 'Tags' => '[]', 'Due Date' => '1733143252375', 'Date Created' => '1733143252375', 'Start Date' => '1733143252375', 'Rolled Up Time' => 'NaN', 'Title' => 'A [draft]'],
+            ['Task Content' => 'Steps', 'Parent ID' => '8696xcfnq', 'Assignees' => '[Ada Park, Sam Rivera]', 'Tags' => '[spring, seeds]', 'Due Date' => '', 'Date Created' => 'soon', 'Start Date' => '', 'Rolled Up Time' => '0', 'Title' => 'null pointer'],
+        ];
+
+        $read = $presets->cleaned($clickup, $rows, $fields);
+
+        $this->assertSame(['', '', 'Ada Park', '', '1733143252375', ''], [$read[0]['Task Content'], $read[0]['Parent ID'], $read[0]['Assignees'], $read[0]['Tags'], $read[0]['Start Date'], $read[0]['Rolled Up Time']], 'Start Date isn\'t matched to a date field here');
+        $this->assertSame('2024-12-02T12:40:52Z', $read[0]['Date Created'], 'Created On keeps the moment');
+        $this->assertSame(dtHelper()->userNow()->setTimestamp(1733143252)->format('Y-m-d'), $read[0]['Due Date'], 'a due date is a whole day, for the person importing');
+        $this->assertSame('A [draft]', $read[0]['Title'], 'brackets only in list columns');
+        $this->assertSame(['Ada Park, Sam Rivera', 'spring, seeds', 'soon', 'null pointer'], [$read[1]['Assignees'], $read[1]['Tags'], $read[1]['Date Created'], $read[1]['Title']]);
+        $this->assertSame($rows, $presets->cleaned($presets->recognise(self::JIRA), $rows, $fields), 'other tools\' files stay as they are');
+
+        // The estimate, in milliseconds, matched to Planned Hours.
+        $hours = $presets->inHours($clickup, [['Time Estimated' => '5400000'], ['Time Estimated' => '']], [['sourceField' => 'Time Estimated', 'leantimeField' => 'planHours']]);
+        $this->assertSame(['1.5', ''], array_column($hours, 'Time Estimated'));
     }
 }
