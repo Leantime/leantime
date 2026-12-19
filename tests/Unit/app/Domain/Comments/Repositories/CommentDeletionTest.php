@@ -150,4 +150,44 @@ class CommentDeletionTest extends TestCase
         $this->assertFalse($this->comments->deleteComment(99));
         $this->assertSame([1, 2], $this->remainingCommentIds());
     }
+
+    public function test_deleting_a_comment_leaves_rows_pointing_at_it_from_other_entities_alone(): void
+    {
+        $this->addComment(1);
+        $this->addComment(2, parent: 1);
+        // Legacy corruption from before parents were validated: a reply pointing across entities.
+        $this->addComment(3, parent: 1, ticketId: 8);
+        $this->connection->table('zp_comment')->insert([
+            'id' => 4, 'module' => 'project', 'text' => 'cross-module', 'date' => '2026-12-01 10:04:00',
+            'moduleId' => 9, 'userId' => 1, 'commentParent' => 1, 'status' => '',
+        ]);
+
+        $this->assertTrue($this->comments->deleteComment(1));
+
+        $this->assertSame([3, 4], $this->remainingCommentIds());
+    }
+
+    public function test_a_reply_is_not_stored_when_its_parent_is_missing(): void
+    {
+        $result = $this->comments->addComment([
+            'text' => 'reply', 'userId' => 1, 'date' => '2026-12-01 10:00:00',
+            'moduleId' => 7, 'commentParent' => 99, 'status' => '',
+        ], 'ticket');
+
+        $this->assertFalse($result);
+        $this->assertSame([], $this->remainingCommentIds());
+    }
+
+    public function test_a_reply_is_stored_when_its_parent_exists(): void
+    {
+        $this->addComment(1);
+
+        $result = $this->comments->addComment([
+            'text' => 'reply', 'userId' => 1, 'date' => '2026-12-01 10:01:00',
+            'moduleId' => 7, 'commentParent' => 1, 'status' => '',
+        ], 'ticket');
+
+        $this->assertSame('2', $result);
+        $this->assertSame([1, 2], $this->remainingCommentIds());
+    }
 }
