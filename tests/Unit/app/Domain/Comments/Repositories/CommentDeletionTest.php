@@ -40,7 +40,6 @@ class CommentDeletionTest extends TestCase
             id INTEGER PRIMARY KEY, name TEXT, psettings TEXT, state INTEGER, clientId INTEGER
         )');
         $this->connection->statement('CREATE TABLE zp_relationuserproject (projectId INTEGER, userId INTEGER)');
-        $this->connection->statement('CREATE TABLE zp_settings (key TEXT, value TEXT)');
         $this->connection->statement('CREATE TABLE zp_tickets (
             id INTEGER PRIMARY KEY, headline TEXT, description TEXT, date TEXT, sprint INTEGER,
             storypoints TEXT, sortindex INTEGER, dateToFinish TEXT, projectId INTEGER, priority TEXT,
@@ -60,15 +59,6 @@ class CommentDeletionTest extends TestCase
             'id' => 9, 'name' => 'Project', 'psettings' => '', 'state' => 0, 'clientId' => 1,
         ]);
         $this->connection->table('zp_relationuserproject')->insert(['projectId' => 9, 'userId' => 1]);
-        $this->connection->table('zp_settings')->insert([
-            'key' => 'projectsettings.9.ticketlabels',
-            'value' => serialize([
-                3 => ['name' => 'status.new', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1],
-                1 => ['name' => 'status.blocked', 'class' => 'label-important', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 2],
-                0 => ['name' => 'status.done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 5],
-                -1 => ['name' => 'status.archived', 'class' => 'label-default', 'statusType' => 'DONE', 'kanbanCol' => false, 'sortKey' => 6],
-            ]),
-        ]);
         $this->connection->table('zp_tickets')->insert([
             'id' => 7, 'headline' => 'Ticket', 'type' => 'task', 'projectId' => 9, 'status' => 3,
             'userId' => 1, 'editorId' => '1', 'dependingTicketId' => 0, 'milestoneid' => null,
