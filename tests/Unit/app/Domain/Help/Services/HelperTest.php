@@ -76,7 +76,7 @@ class HelperTest extends TestCase
 
     public function test_core_registers_no_page_helper_modals(): void
     {
-        // The per-page pop-ups were replaced by the My Work banner and the opt-in menu tour.
+        // The per-page pop-ups were replaced by the help guide.
         $service = $this->makeService();
 
         $this->assertFalse($service->hasHelperModalForRoute('dashboard.home'));

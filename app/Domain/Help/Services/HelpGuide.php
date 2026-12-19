@@ -14,7 +14,7 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *
  * It holds two views:
  *  - This page: what the page is for, three things to do there as a checklist that ticks itself
- *    ({@see PageChecklist}), how it fits, and a tour that only starts from its button. On My Work
+ *    ({@see PageChecklist}) and how it fits. On My Work
  *    the checklist is "Getting started" ({@see OnboardingProgress}); once its three are done, a
  *    new account sees "More to try" there instead.
  *  - Hello (My Work, new accounts): the top bar in four lines and the way into the checklist.
@@ -22,7 +22,7 @@ use Leantime\Domain\Plugins\Services\Plugins;
  * On a new account's first visit to My Work only an arrow shows, on the + in My ToDos (it takes the
  * place of the old first-login pop-up); the guide waits closed. Once the first to-do is saved, the
  * guide opens by itself, once, on the next step. "Show me" on a step points the arrow at that
- * step's target on the page (or starts the page tour when the target isn't there).
+ * step's target on the page.
  *
  * Page entries are data: one file per page in app/Domain/Help/Guide/*.php, with language keys.
  * A small dot on the button marks a page with an entry the person has not opened the guide on yet.
@@ -42,18 +42,11 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *              // either are plain rows. 'target': what "Show me" points at (a selector, or a list
  *              // tried in order); 'point': the words. A drag step adds 'source' (where the drag
  *              // starts): both get a ring, marked 1 and 2. 'empty' => ['target' => …, 'point' => …]
- *              // is where "Show me" points when there's nothing to drag yet. Without a target,
- *              // "Show me" starts the page tour.
+ *              // is where "Show me" points when there's nothing to drag yet.
  *          'fits' => 'myweek.guide.fits',
  *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
- *          'tour' => ['stops' => [['title' => '…', 'text' => '…', 'attach' => [['selector' => '.css', 'on' => 'bottom']]]]],
  *      ];
  *    Params: route, userId.
- *
- *  - leantime.domain.help.services.helpguide.tours
- *    Payload: array<string, array{routes: list<string>, stops: list<array>, closing?: string}> tours by key.
- *    Add a tour for a plugin page without a page entry; the "Show me around" button of a route uses the
- *    page entry's tour first, then the first tour that lists the route. Params: route, userId.
  *
  *  - leantime.domain.help.services.helpguide.sections
  *    Payload: list of extra rows and tabs for the widget:
@@ -217,26 +210,6 @@ class HelpGuide
     }
 
     /**
-     * Tours by key: each page entry's tour (under the page key), then the "tours" filter.
-     *
-     * @param  array<string, array<string, mixed>>  $pages
-     * @return array<string, array<string, mixed>>
-     */
-    public function tours(array $pages, string $route = '', int $userId = 0): array
-    {
-        $tours = [];
-        foreach ($pages as $key => $page) {
-            if (isset($page['tour']['stops']) && is_array($page['tour']['stops'])) {
-                $tours[(string) $key] = $page['tour'] + ['routes' => $page['routes'] ?? []];
-            }
-        }
-
-        $tours = self::dispatch_filter('tours', $tours, ['route' => $route, 'userId' => $userId], self::HOOK_CONTEXT);
-
-        return is_array($tours) ? array_filter($tours, 'is_array') : [];
-    }
-
-    /**
      * The entry for a route, or null.
      *
      * @param  array<string, array<string, mixed>>  $pages
@@ -253,61 +226,6 @@ class HelpGuide
         }
 
         return null;
-    }
-
-    /**
-     * The tour for a route: the page entry's own tour first, then the first tour listing the route.
-     *
-     * @param  array<string, array<string, mixed>>  $tours
-     * @return array{key: string, stops: list<array<string, mixed>>, closing: ?string}|null
-     */
-    public static function tourForRoute(array $tours, ?array $page, string $route): ?array
-    {
-        $key = null;
-        if ($page !== null && isset($tours[$page['key']])) {
-            $key = $page['key'];
-        } else {
-            $route = strtolower($route);
-            foreach ($tours as $tourKey => $tour) {
-                $routes = array_map(fn ($r) => strtolower((string) $r), (array) ($tour['routes'] ?? []));
-                if (in_array($route, $routes, true)) {
-                    $key = (string) $tourKey;
-                    break;
-                }
-            }
-        }
-
-        if ($key === null || empty($tours[$key]['stops'])) {
-            return null;
-        }
-
-        $stops = [];
-        foreach ((array) $tours[$key]['stops'] as $stop) {
-            if (! is_array($stop)) {
-                continue;
-            }
-            $attach = [];
-            foreach ((array) ($stop['attach'] ?? []) as $option) {
-                if (is_array($option) && ! empty($option['selector'])) {
-                    $attach[] = [
-                        'selector' => (string) $option['selector'],
-                        'on' => (string) ($option['on'] ?? 'bottom'),
-                        'when' => isset($option['when']) ? (string) $option['when'] : null,
-                    ];
-                }
-            }
-            $stops[] = [
-                'title' => self::text($stop['title'] ?? ''),
-                'text' => self::text($stop['text'] ?? ''),
-                'attach' => $attach,
-            ];
-        }
-
-        return [
-            'key' => $key,
-            'stops' => $stops,
-            'closing' => isset($tours[$key]['closing']) ? self::text($tours[$key]['closing']) : null,
-        ];
     }
 
     /**
@@ -365,7 +283,6 @@ class HelpGuide
     {
         $pages = $this->pages($route, $userId);
         $page = self::pageForRoute($pages, $route);
-        $tour = self::tourForRoute($this->tours($pages, $route, $userId), $page, $route);
         $onMyWork = strtolower($route) === self::AUTO_OPEN_ROUTE;
 
         $storedMode = $this->uiState->get(self::STATE_MODE);
@@ -448,7 +365,6 @@ class HelpGuide
             // How it fits shows in full the first time the guide opens on a page, then as a link.
             'fitsOpen' => $pageIsNew,
             'page' => $presentedPage,
-            'tour' => $tour,
             'pageHelpModal' => $pageHelpModal,
             'gettingStarted' => $gettingStarted,
             'sections' => $sections,

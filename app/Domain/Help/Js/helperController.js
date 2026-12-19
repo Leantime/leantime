@@ -14,14 +14,6 @@ leantime.helperController = (function () {
 
     }
 
-    /**
-     * The tour of the current page, from the help guide. Kept for older callers; the guide's
-     * "Show me around" button starts it too. Never starts on its own.
-     */
-    var startMenuTour = function () {
-        return leantime.helpGuide ? leantime.helpGuide.startTour() : null;
-    };
-
     var firstLoginModal = function () {
 
         jQuery(document).ready(function () {
@@ -93,7 +85,6 @@ leantime.helperController = (function () {
         hideAndKeepHidden: hideAndKeepHidden,
         setDontShowAgain: setDontShowAgain,
         closeModal:closeModal,
-        startMenuTour: startMenuTour,
         firstLoginModal:firstLoginModal
     };
 })();

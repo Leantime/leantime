@@ -103,27 +103,20 @@ class HelpGuideTest extends TestCase
         foreach ($pages as $page) {
             $this->assertLessThanOrEqual(3, count($page['items']), $page['key'].' has more than three rows');
             $this->assertNotEmpty($page['fits']);
-            // Only My Work has a tour (the menu tour); the other pages point with Show me.
-            $page['key'] === 'my-work' ? $this->assertNotEmpty($page['tour']['stops']) : $this->assertArrayNotHasKey('tour', $page);
+            // No tours: every step points the way with Show me.
+            $this->assertArrayNotHasKey('tour', $page);
         }
     }
 
-    public function test_a_route_finds_its_page_and_tour(): void
+    public function test_a_route_finds_its_page(): void
     {
-        $guide = $this->guide();
-        $pages = $guide->pages();
+        $pages = $this->guide()->pages();
 
         $this->assertSame('todos', HelpGuide::pageForRoute($pages, 'tickets.showKanban')['key']);
         $this->assertSame('todos', HelpGuide::pageForRoute($pages, 'tickets.showlist')['key']);
         $this->assertSame('milestones', HelpGuide::pageForRoute($pages, 'tickets.roadmap')['key']);
         $this->assertNull(HelpGuide::pageForRoute($pages, 'wiki.show'));
-
-        $page = HelpGuide::pageForRoute($pages, 'dashboard.home');
-        $tour = HelpGuide::tourForRoute($guide->tours($pages), $page, 'dashboard.home');
-        $this->assertSame('my-work', $tour['key']);
-        $this->assertCount(4, $tour['stops']);
-        $this->assertNotNull($tour['closing']);
-        $this->assertSame('.leftmenu a[href*="/timesheets/showMy"]', $tour['stops'][0]['attach'][0]['when']);
+        $this->assertSame('my-work', HelpGuide::pageForRoute($pages, 'dashboard.home')['key']);
     }
 
     public function test_a_plugin_adds_a_page_entry_through_the_pages_filter(): void
@@ -146,25 +139,7 @@ class HelpGuideTest extends TestCase
         $this->assertSame('weekly-planner', $view['page']['key']);
         $this->assertSame('Weekly Planner', $view['page']['title']);
         $this->assertSame('Plain text works too.', $view['page']['fits']);
-        $this->assertNull($view['tour']);
-    }
-
-    public function test_a_plugin_adds_a_tour_through_the_tours_filter(): void
-    {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.tours', function (array $tours) {
-            $tours['planner'] = [
-                'routes' => ['myweek.show'],
-                'stops' => [['title' => 'Your week', 'text' => 'Drag to-dos onto days.', 'attach' => [['selector' => '.week', 'on' => 'top']]]],
-            ];
-
-            return $tours;
-        });
-
-        $view = $this->guide()->forPage(self::USER, 'myweek.show', false, true);
-
-        $this->assertNull($view['page']);
-        $this->assertSame('planner', $view['tour']['key']);
-        $this->assertSame('.week', $view['tour']['stops'][0]['attach'][0]['selector']);
+        $this->assertArrayNotHasKey('tour', $view);
     }
 
     public function test_a_plugin_adds_rows_and_tabs_through_the_sections_filter(): void

@@ -2,7 +2,7 @@
  * The help guide in the bottom-right corner (Help/Templates/partials/helpGuide.blade.php).
  *
  * Opens and closes, switches views (page, hello, plugin tabs), ticks steps that tick on a click or
- * a visit, starts the page's tour, and points an arrow at things: the + in My ToDos for a new
+ * a visit, and points an arrow at things: the + in My ToDos for a new
  * account (the guide waits closed, then opens once the first to-do is saved), and a step's target
  * when someone presses "Show me". One thing asks for attention at a time. Saves the person's own
  * state through JSON-RPC (Help.HelpGuide.*). Listeners are on document so they survive in-place
@@ -156,26 +156,6 @@ leantime.helpGuide = (function () {
         if (focusLauncher !== false) {
             launch.focus({ preventScroll: true });
         }
-    };
-
-    /**
-     * Starts the tour of this page (the "Show me around" button). Never starts on its own.
-     */
-    var startTour = function () {
-        var tour = data().tour;
-        if (!tour || !leantime.tourFactory) {
-            return null;
-        }
-        endCoach();
-        endDrag();
-        var el = root();
-        if (el && el.classList.contains('is-open')) {
-            el.classList.remove('is-open');
-            el.querySelector('[data-lt-guide-open]').setAttribute('aria-expanded', 'false');
-            announceView();
-            save();
-        }
-        return leantime.tourFactory.startTourFromDefinition(tour.key, tour);
     };
 
     /**
@@ -559,7 +539,7 @@ leantime.helpGuide = (function () {
 
     /**
      * "Show me": closes the card and points the arrow at the step's target. When the target isn't
-     * on the page (another view, nothing to point at yet), the page tour starts instead.
+     * on the page (another view, nothing to point at yet), the button goes away and the card stays.
      */
     var showMe = function (button) {
         var selector = button.getAttribute('data-lt-guide-show') || '';
@@ -584,7 +564,7 @@ leantime.helpGuide = (function () {
                 return;
             }
             if (!source || !target) {
-                startTour();
+                button.hidden = true;
                 return;
             }
             close(false);
@@ -592,7 +572,7 @@ leantime.helpGuide = (function () {
             return;
         }
         if (!target) {
-            startTour();
+            button.hidden = true;
             return;
         }
         close(false);
@@ -628,15 +608,6 @@ leantime.helpGuide = (function () {
         if (info.coach) {
             startCoach(info.coach);
         }
-
-        // "Show me around" from the hello on another page opens My Work with ?helpTour=my-work.
-        var params = new URLSearchParams(window.location.search);
-        if (params.get('helpTour') && info.tour && info.tour.key === params.get('helpTour')) {
-            params.delete('helpTour');
-            var query = params.toString();
-            window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
-            window.setTimeout(startTour, 300);
-        }
     };
 
     jQuery(document).on('click', '[data-lt-guide-open]', function (event) {
@@ -650,7 +621,7 @@ leantime.helpGuide = (function () {
         if (!el || !isOpen() || el.contains(event.target)) {
             return;
         }
-        if (event.target.closest('.lt-help-coach, .lt-help-ring, .shepherd-element, .nyroModalCont, .nyroModalBg, .modal, .tippy-box')) {
+        if (event.target.closest('.lt-help-coach, .lt-help-ring, .nyroModalCont, .nyroModalBg, .modal, .tippy-box')) {
             return;
         }
         close(false);
@@ -690,11 +661,6 @@ leantime.helpGuide = (function () {
             button.setAttribute('aria-expanded', 'false');
         });
     };
-
-    jQuery(document).on('click', '[data-lt-guide-tour]', function (event) {
-        event.preventDefault();
-        startTour();
-    });
 
     // Help menu: "Help for this page" opens the guide on This page.
     jQuery(document).on('click', '[data-lt-help-guide-page]', function (event) {
@@ -830,7 +796,7 @@ leantime.helpGuide = (function () {
     });
 
     jQuery(document).on('keydown', function (event) {
-        if (event.key !== 'Escape' || document.querySelector('.shepherd-element, .nyroModalCont')) {
+        if (event.key !== 'Escape' || document.querySelector('.nyroModalCont')) {
             return;
         }
         if (drag) {
@@ -850,7 +816,6 @@ leantime.helpGuide = (function () {
         init: init,
         open: open,
         close: close,
-        setView: setView,
-        startTour: startTour
+        setView: setView
     };
 })();

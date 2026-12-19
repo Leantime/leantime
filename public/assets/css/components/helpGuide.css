@@ -15,7 +15,7 @@
     position: fixed;
     right: var(--lt-help-guide-right, 20px);
     bottom: var(--lt-help-guide-bottom, 20px);
-    /* Under modals (nyroModal 100) and tours (Shepherd 9997+), over page content. */
+    /* Under modals (nyroModal 100), over page content. */
     z-index: 90;
     font-family: var(--primary-font-family);
     color: var(--lt-guide-ink);

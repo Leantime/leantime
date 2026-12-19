@@ -7,7 +7,6 @@
     @php
         $gs = $guide['gettingStarted'];
         $page = $guide['page'];
-        $tour = $guide['tour'];
         $pluginTabs = $guide['sections']['tabs'];
         $pluginRows = $guide['sections']['rows'];
         $onMyWork = $guide['onMyWork'];
@@ -17,14 +16,10 @@
         $hasTabs = count($pluginTabs) > 0;
         $ringDone = $gs === null ? 0 : ($gs['stage'] === 'extras' ? 3 : $gs['done']);
         $stepsCount = $gs === null ? '' : sprintf(__('help.guide.count'), $gs['done'], $gs['total']);
-        $tourStops = $tour === null ? 0 : count($tour['stops']);
-        // The My Work tour from anywhere: on My Work it starts here, elsewhere it opens My Work first.
-        $myWorkTourHere = $tour !== null && $tour['key'] === 'my-work';
         $guideData = [
             'page' => $page['key'] ?? null,
             'autoOpen' => $guide['autoOpen'],
             'dot' => $guide['dot'],
-            'tour' => $tour,
             'autoTick' => $page['autoTick'] ?? [],
             'coach' => $guide['coach'] ? [
                 'text' => __('help.guide.coach.text'),
@@ -119,11 +114,6 @@
                     </button>
 
                     <div class="lt-help-guide__links">
-                        @if ($myWorkTourHere)
-                            <a href="javascript:void(0);" data-lt-guide-tour>{{ __('links.show_me_around') }}</a>
-                        @else
-                            <a href="{{ BASE_URL }}/dashboard/home?helpTour=my-work">{{ __('links.show_me_around') }}</a>
-                        @endif
                         <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }} <i class="fa fa-arrow-up-right-from-square lt-help-guide__ext" aria-hidden="true"></i></a>
                         @foreach ($pluginRows as $row)
                             <a href="{{ $row['href'] !== '' ? $row['href'] : 'javascript:void(0);' }}"
@@ -194,7 +184,7 @@
                                         @if ($item['text'] !== '')
                                             <p class="lt-help-guide__step-text">{{ $item['text'] }}</p>
                                         @endif
-                                        @if ($item['target'] !== '' || $tour !== null)
+                                        @if ($item['target'] !== '')
                                             <button type="button" class="lt-help-guide__show"
                                                     data-lt-guide-show="{{ $item['target'] }}"
                                                     @if ($item['source'] !== '') data-lt-guide-source="{{ $item['source'] }}" @endif
@@ -253,13 +243,10 @@
                         {{-- On narrow screens How it fits stays behind this link (helpGuide.js). --}}
                         <a href="javascript:void(0);" data-lt-guide-fits aria-controls="lt-help-guide-fits" aria-expanded="false" @if ($fitsShown) hidden @endif>{{ __('help.guide.how_it_fits_link') }}</a>
                     @endif
-                    @if ($tour !== null)
-                        <a href="javascript:void(0);" data-lt-guide-tour>{{ sprintf(__('help.guide.tour_link'), $tourStops) }}</a>
-                    @endif
                     @if ($guide['pageHelpModal'])
                         <a href="#/help/showOnboardingDialog?route={{ $guide['route'] }}" data-lt-guide-close-on-click>{{ __('help.guide.more_about_page') }}</a>
                     @endif
-                    @if ($page === null || $tour === null || $page['mode'] === 'extras')
+                    @if ($page === null || $page['mode'] === 'extras')
                         <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }} <i class="fa fa-arrow-up-right-from-square lt-help-guide__ext" aria-hidden="true"></i></a>
                     @endif
                 </div>

@@ -107,7 +107,6 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./node_modules/croppie/croppie.js",
         "./node_modules/packery/dist/packery.pkgd.js",
         "./node_modules/imagesloaded/imagesloaded.pkgd.js",
-        "./node_modules/shepherd.js/dist/js/shepherd.js",
         "./node_modules/isotope-layout/dist/isotope.pkgd.js",
         "./node_modules/gridstack/dist/gridstack-all.js",
         "./node_modules/jstree/dist/jstree.js",
