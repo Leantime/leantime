@@ -10,6 +10,11 @@
     border-radius:var(--box-radius);
 }
 
+/* The tour library paints the box white behind the rounded corners. */
+.shepherd-element {
+    background:var(--secondary-background);
+}
+
 .shepherd-element.shepherd-has-title[data-popper-placement^=bottom]>.shepherd-arrow:before,
 .shepherd-element.shepherd-has-title[data-popper-placement^=top]>.shepherd-arrow:before,
 .shepherd-element.shepherd-has-title[data-popper-placement^=left]>.shepherd-arrow:before,
