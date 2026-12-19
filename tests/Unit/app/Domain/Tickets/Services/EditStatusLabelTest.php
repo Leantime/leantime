@@ -41,6 +41,9 @@ class EditStatusLabelTest extends TestCase
 
     private bool $insideLock = false;
 
+    /** Whether saving writes the list, or reports false without writing it. */
+    private bool $saveWrites = true;
+
     /** @var array<int, int|null> Projects StatusLabelsUpdated was dispatched for. */
     private array $updated = [];
 
@@ -100,6 +103,9 @@ class EditStatusLabelTest extends TestCase
                 'saveStateLabels' => function (int $projectId, array $labels) {
                     $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
                     $this->assertSame(12, $projectId);
+                    if (! $this->saveWrites) {
+                        return false;
+                    }
                     $this->saved[] = $labels;
 
                     return true;
@@ -227,6 +233,8 @@ class EditStatusLabelTest extends TestCase
             [['statusId' => 4, 'afterStatusId' => 99], 'afterStatusId'],
             [['statusId' => 4, 'afterStatusId' => 4], 'afterStatusId'],
             [['statusId' => 4, 'afterStatusId' => 0, 'first' => true], 'afterStatusId'],
+            [['statusId' => 6, 'afterStatusId' => '', 'first' => true], 'afterStatusId'],
+            [['statusId' => 6, 'afterStatusId' => ''], 'afterStatusId'],
             [['statusId' => 4], 'statusId'],
         ];
 
@@ -248,6 +256,27 @@ class EditStatusLabelTest extends TestCase
         $board = $this->service()->editStatusLabel(12, ' 0 ', afterStatusId: '6');
 
         $this->assertSame(0, $board[5]['id'], 'Done after Doing');
+    }
+
+    /**
+     * The settings repository reports false both when the save failed and when the stored list
+     * already was this one. Only a list that still differs is a failure; neither refreshes boards.
+     */
+    public function test_a_save_that_writes_nothing_is_a_failure_unless_nothing_changed(): void
+    {
+        $this->saveWrites = false;
+
+        $board = $this->service()->editStatusLabel(12, 3, showOnBoard: true);
+        $this->assertTrue($board[0]['showOnBoard'], 'already on the board: the same list, so no error');
+
+        try {
+            $this->service()->editStatusLabel(12, 3, showOnBoard: false);
+            $this->fail('Expected a save that changed nothing to be reported');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('could not be saved', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->updated, 'no board refreshes');
     }
 
     public function test_needs_the_right_to_edit_projects_and_to_see_this_one(): void

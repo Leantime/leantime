@@ -422,6 +422,7 @@ class Tickets extends BaseService
      *                             Archived is named, or the change would leave no status on the board.
      * @throws NotFoundException When the project doesn't exist.
      * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not edit projects or see this one.
+     * @throws \RuntimeException When the statuses could not be saved.
      *
      * @api
      */
@@ -440,7 +441,8 @@ class Tickets extends BaseService
 
         // Status ids are whole numbers: "not-a-status" must not be read as 0 (Done).
         $statusId = self::wholeStatusId($statusId, 'statusId');
-        $afterStatusId = $afterStatusId === null || $afterStatusId === '' ? null : self::wholeStatusId($afterStatusId, 'afterStatusId');
+        // Only null leaves the place as it is: an empty or other non-number anchor is refused.
+        $afterStatusId = $afterStatusId === null ? null : self::wholeStatusId($afterStatusId, 'afterStatusId');
 
         if ($showOnBoard === null && $afterStatusId === null && ! $first) {
             $message = 'Nothing to change: give showOnBoard, afterStatusId or first.';
@@ -511,9 +513,13 @@ class Tickets extends BaseService
                 }
             }
 
-            $this->ticketRepository->saveStateLabels($projectId, $labels);
-
-            StatusLabelsUpdated::dispatch(projectId: $projectId);
+            // False also means the stored statuses already were these (nothing to update), so
+            // read them again: only a list that still differs is a failed save.
+            if ($this->ticketRepository->saveStateLabels($projectId, $labels)) {
+                StatusLabelsUpdated::dispatch(projectId: $projectId);
+            } elseif ($this->ticketRepository->getStateLabels($projectId, fresh: true) != $labels) {
+                throw new \RuntimeException("The statuses of project {$projectId} could not be saved.");
+            }
 
             $ids = self::boardOrder($labels);
             if (isset($labels[-1])) {
