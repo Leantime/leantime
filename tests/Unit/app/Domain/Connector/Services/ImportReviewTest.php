@@ -409,6 +409,7 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['Doing', 'kind:done'], array_column($parsed, 'Section/Column'), 'only the task completed in the file');
         $this->assertSame(1, $result['structure']['completed']);
     }
+
     public function test_the_review_says_when_the_rows_have_no_project_yet(): void
     {
         $general = [];
