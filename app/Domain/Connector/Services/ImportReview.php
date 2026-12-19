@@ -172,7 +172,7 @@ class ImportReview extends BaseService
         // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
         // are read as hours. The check table still shows the file's value under each one.
         $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
-        $completed = $this->completedRows($recognised, $fields, $inHours, $completedChoice === 'done');
+        $completed = $this->completedRows($recognised, $fields, $values, $inHours, $completedChoice === 'done');
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);
@@ -227,11 +227,13 @@ class ImportReview extends BaseService
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
-     * @param  array<int|string, array<string, mixed>>  $values  The rows; their status is set when $asDone.
+     * @param  array<int|string, array<string, mixed>>  $file  The rows as in the file: whether a row is
+     *                                                         completed, not a date filled in on the check step.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows with the choices applied; their status is set when $asDone.
      * @param  bool  $asDone  Whether completed rows come in as done.
      * @return int How many rows are completed.
      */
-    private function completedRows(?array $preset, array $fields, array &$values, bool $asDone): int
+    private function completedRows(?array $preset, array $fields, array $file, array &$values, bool $asDone): int
     {
         $doneColumn = $this->presets->doneColumn($preset, $this->headings($values));
         $statusColumn = null;
@@ -246,8 +248,8 @@ class ImportReview extends BaseService
         }
 
         $completed = 0;
-        foreach ($values as &$row) {
-            if (trim((string) ($row[$doneColumn] ?? '')) === '') {
+        foreach ($values as $index => &$row) {
+            if (trim((string) ($file[$index][$doneColumn] ?? '')) === '') {
                 continue;
             }
             $completed++;
@@ -339,8 +341,9 @@ class ImportReview extends BaseService
             if ($refColumn !== null && trim((string) ($row[$refColumn] ?? '')) !== '') {
                 $keyOfRef[trim((string) $row[$refColumn])] = $key;
             }
-            if ($parentNameColumn !== null) {
-                $keysOfTitle[mb_strtolower(trim((string) ($row[$titleColumn] ?? '')))][] = $key;
+            $title = mb_strtolower(trim((string) ($row[$titleColumn] ?? '')));
+            if ($parentNameColumn !== null && $title !== '') {
+                $keysOfTitle[$title][] = $key;
             }
         }
         // The parent's key; or (Jira Cloud's Parent column holds its Issue id) the key of that id;
@@ -351,8 +354,9 @@ class ImportReview extends BaseService
             if ($key === '' && $parentIdColumn !== null) {
                 $key = $keyOfRef[trim((string) ($row[$parentIdColumn] ?? ''))] ?? '';
             }
-            if ($key === '' && $parentNameColumn !== null) {
-                $keys = $keysOfTitle[mb_strtolower(trim((string) ($row[$parentNameColumn] ?? '')))] ?? [];
+            $parentName = $parentNameColumn !== null ? mb_strtolower(trim((string) ($row[$parentNameColumn] ?? ''))) : '';
+            if ($key === '' && $parentName !== '') {
+                $keys = $keysOfTitle[$parentName] ?? [];
                 $key = count($keys) === 1 ? $keys[0] : '';
             }
 
