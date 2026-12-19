@@ -291,8 +291,9 @@ class Tickets extends BaseService
     ];
 
     /**
-     * Adds one to-do status to a project, after its existing statuses and before Archived. The
-     * project's other statuses stay as they are. Like the project settings screen, it needs the
+     * Adds one to-do status to a project, just before the first status of a later group (an
+     * in-progress status goes before Done) and before Archived. The project's other statuses keep
+     * their names and order; the ones after the new status move one place along. Like the project settings screen, it needs the
      * right to edit projects; the caller must also be able to see this project.
      *
      * @param  int  $projectId  The project to add the status to.
@@ -377,13 +378,25 @@ class Tickets extends BaseService
             }
         }
 
-        // New ids continue after the highest one, as the settings screen numbers them. The new
-        // status goes after the others and Archived stays last.
+        // New ids continue after the highest one, as the settings screen numbers them.
         $newId = max(array_map('intval', array_keys($labels))) + 1;
-        $sortKeys = array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]));
-        $sortKey = ($sortKeys === [] ? 0 : max($sortKeys)) + 1;
-        if (isset($labels[-1]) && (int) ($labels[-1]['sortKey'] ?? 0) <= $sortKey) {
-            $labels[-1]['sortKey'] = $sortKey + 1;
+
+        // The new status goes just before the first status of a later kind, so the board still
+        // reads not started, in progress, done: a board's "Review" lands before "Done", not after
+        // it, and statuses added one after another keep their order. Without a later kind, it
+        // goes last. The statuses after it move one place along; Archived stays last.
+        $rank = ['NEW' => 0, 'INPROGRESS' => 1, 'DONE' => 2];
+        $others = array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]));
+        $later = array_filter($others, fn (int $key, int|string $id): bool => ($rank[strtoupper((string) ($labels[$id]['statusType'] ?? ''))] ?? 1) > $rank[$statusType], ARRAY_FILTER_USE_BOTH);
+        $sortKey = $later !== [] ? min($later) : ($others === [] ? 0 : max($others)) + 1;
+        foreach ($labels as $id => $label) {
+            if ($id !== -1 && (int) ($label['sortKey'] ?? 0) >= $sortKey) {
+                $labels[$id]['sortKey'] = (int) ($label['sortKey'] ?? 0) + 1;
+            }
+        }
+        $last = max([$sortKey, ...array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]))]);
+        if (isset($labels[-1]) && (int) ($labels[-1]['sortKey'] ?? 0) <= $last) {
+            $labels[-1]['sortKey'] = $last + 1;
         }
 
         $labels[$newId] = [

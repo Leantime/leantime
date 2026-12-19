@@ -45,7 +45,7 @@ class AddStatusTool extends Tool
      */
     public function description(): string
     {
-        return 'Adds a to-do status to one project, for example "Submitted" or "Awarded" in a grant applications project. Each project has its own statuses (see getStatusLabels); this adds one after the existing statuses and leaves the others as they are. Needs the right to edit projects.';
+        return 'Adds a to-do status to one project, for example "Submitted" or "Awarded" in a grant applications project. Each project has its own statuses (see getStatusLabels); this adds one before the first status of a later group (an in-progress one goes before Done) and leaves the others as they are. Needs the right to edit projects.';
     }
 
     /**
