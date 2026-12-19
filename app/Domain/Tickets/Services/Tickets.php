@@ -204,9 +204,7 @@ class Tickets extends BaseService
         $allTickets = $this->ticketRepository->getAllBySearchCriteria(['currentProject' => '', 'users' => $userId, 'status' => 'not_done', 'sprint' => ''], 'duedate', null, false);
 
         foreach ($allTickets as $row) {
-            if (! isset($statusLabelsByProject[$row['projectId']])) {
-                $statusLabelsByProject[$row['projectId']] = $this->ticketRepository->getStateLabels($row['projectId']);
-            }
+            $statusLabelsByProject[$row['projectId']] ??= $this->ticketRepository->getStateLabels($row['projectId']);
         }
 
         return $this->statusLabelsByUserMemo[$memoKey] = $statusLabelsByProject;
@@ -1228,9 +1226,7 @@ class Tickets extends BaseService
 
         foreach ($tickets as &$ticket) {
 
-            if (! isset($projectStatusLabels[$ticket['projectId']])) {
-                $projectStatusLabels[$ticket['projectId']] = $this->ticketRepository->getStateLabels($ticket['projectId']);
-            }
+            $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
             if (isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) &&
                 $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] !== 'DONE') {
@@ -1252,9 +1248,7 @@ class Tickets extends BaseService
             $ticketCounter = 0;
             $projectStatusLabels = [];
             foreach ($tickets as $ticket) {
-                if (! isset($projectStatusLabels[$ticket['projectId']])) {
-                    $projectStatusLabels[$ticket['projectId']] = $this->ticketRepository->getStateLabels($ticket['projectId']);
-                }
+                $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
                 if (
                     $status == 'not_done' &&
@@ -1312,9 +1306,7 @@ class Tickets extends BaseService
             foreach ($tickets as $ticket) {
 
                 if ($ticket['type'] !== 'milestone') {
-                    if (! isset($projectStatusLabels[$ticket['projectId']])) {
-                        $projectStatusLabels[$ticket['projectId']] = $this->ticketRepository->getStateLabels($ticket['projectId']);
-                    }
+                    $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
                     if (isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) &&
                         $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] !== 'DONE') {
@@ -1370,9 +1362,7 @@ class Tickets extends BaseService
         $doneTasks = [];
 
         foreach ($totalTasks as &$ticket) {
-            if (! isset($statusLabels[$ticket['projectId']])) {
-                $statusLabels[$ticket['projectId']] = $this->ticketRepository->getStateLabels($ticket['projectId']);
-            }
+            $statusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
             if (isset($statusLabels[$ticket['projectId']][$ticket['status']])) {
                 $ticket['statusLabel'] = $statusLabels[$ticket['projectId']][$ticket['status']]['name'];
@@ -2066,9 +2056,7 @@ class Tickets extends BaseService
         foreach ($allTickets as $row) {
             // There is a non zero chance that a user has tasks assigned to them while not being part of the project
             // Need to get those status labels as well
-            if (! isset($statusLabels[$row['projectId']])) {
-                $statusLabels[$row['projectId']] = $this->ticketRepository->getStateLabels($row['projectId']);
-            }
+            $statusLabels[$row['projectId']] ??= $this->ticketRepository->getStateLabels($row['projectId']);
 
             // There is a chance that the status was removed after it was assigned to a ticket
             if (isset($statusLabels[$row['projectId']][$row['status']]) && ($statusLabels[$row['projectId']][$row['status']]['statusType'] != 'DONE' || $includeDoneTickets === true)) {
@@ -2333,9 +2321,7 @@ class Tickets extends BaseService
                 $elementParentId = $element->milestoneid;
             }
 
-            if (is_null($elementParentId)) {
-                $elementParentId = 0;
-            }
+            $elementParentId ??= 0;
 
             if ($elementParentId === $parentId) {
                 $children = $this->buildTicketTree($elements, $element->id);
@@ -2684,9 +2670,7 @@ class Tickets extends BaseService
             if ($task['milestoneid'] !== '' && $task['milestoneid'] > 0) {
                 $goals = $this->goalcanvasService->getGoalsByMilestone($task['milestoneid']);
                 foreach ($goals as $goal) {
-                    if (! isset($contributedToGoal[$goal['id']])) {
-                        $contributedToGoal[$goal['id']] = $goal;
-                    }
+                    $contributedToGoal[$goal['id']] ??= $goal;
                 }
             }
         }
@@ -3231,9 +3215,7 @@ class Tickets extends BaseService
             return ['msg' => 'notifications.ticket_save_error_no_access', 'type' => 'error'];
         }
 
-        if (! isset($values['headline'])) {
-            $values['headline'] = $currentTicket->headline;
-        }
+        $values['headline'] ??= $currentTicket->headline;
 
         // Only touch the outcome narrative when the caller sends it — most edit forms don't
         // carry the field, and defaulting it to '' would wipe a saved milestone outcome
@@ -4474,9 +4456,7 @@ class Tickets extends BaseService
 
             foreach ($tickets as $ticket) {
                 if ($ticket['type'] !== 'milestone') {
-                    if (! isset($projectStatusLabels[$ticket['projectId']])) {
-                        $projectStatusLabels[$ticket['projectId']] = $this->ticketRepository->getStateLabels($ticket['projectId']);
-                    }
+                    $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
                     $statusConfig = $projectStatusLabels[$ticket['projectId']][$ticket['status']] ?? null;
                     if ($statusConfig && ($statusConfig['statusType'] ?? '') === 'DONE') {
@@ -6374,9 +6354,7 @@ class Tickets extends BaseService
             $projectIdByTicket[(int) $ticketId] = $projectId;
             $ticketsBefore[(int) $ticketId] = $ticket;
             // Cache per-project decisions to avoid redundant lookups
-            if (! isset($checkedProjects[$projectId])) {
-                $checkedProjects[$projectId] = $this->can(TicketsPermissions::EDIT, $projectId);
-            }
+            $checkedProjects[$projectId] ??= $this->can(TicketsPermissions::EDIT, $projectId);
 
             if (! $checkedProjects[$projectId]) {
                 return false;
@@ -7942,9 +7920,7 @@ class Tickets extends BaseService
         // Remove duplicates (in case a task is both a subtask and assigned to milestone)
         $uniqueChildren = [];
         foreach ($allChildren as $child) {
-            if (! isset($uniqueChildren[$child['id']])) {
-                $uniqueChildren[$child['id']] = $child;
-            }
+            $uniqueChildren[$child['id']] ??= $child;
         }
 
         // Recursively get children for each child

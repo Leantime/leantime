@@ -114,9 +114,7 @@ class Projects implements StoresProjectModules
 
             // Group by moduleId and take only the first (latest) per project
             foreach ($comments as $comment) {
-                if (! isset($latestComments[$comment->moduleId])) {
-                    $latestComments[$comment->moduleId] = $comment->status;
-                }
+                $latestComments[$comment->moduleId] ??= $comment->status;
             }
         }
 
@@ -188,9 +186,7 @@ class Projects implements StoresProjectModules
                 ->get();
 
             foreach ($comments as $comment) {
-                if (! isset($latestComments[$comment->moduleId])) {
-                    $latestComments[$comment->moduleId] = $comment->status;
-                }
+                $latestComments[$comment->moduleId] ??= $comment->status;
             }
         }
 

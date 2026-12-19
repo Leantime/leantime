@@ -737,11 +737,9 @@ class Calendar extends BaseService
             $statusLabelsArray = [];
 
             foreach ($tickets as $ticket) {
-                if (! isset($statusLabelsArray[$ticket['projectId']])) {
-                    $statusLabelsArray[$ticket['projectId']] = $ticketService->getStatusLabels(
-                        $ticket['projectId']
-                    );
-                }
+                $statusLabelsArray[$ticket['projectId']] ??= $ticketService->getStatusLabels(
+                    $ticket['projectId']
+                );
 
                 if (isset($statusLabelsArray[$ticket['projectId']][$ticket['status']])) {
                     $statusName = $statusLabelsArray[$ticket['projectId']][$ticket['status']]['name'];

@@ -537,9 +537,7 @@ class Jsonrpc extends Controller
                 continue;
             }
 
-            if (! isset($filtered_parameters[$position])) {
-                $filtered_parameters[$position] = $params[$name];
-            }
+            $filtered_parameters[$position] ??= $params[$name];
         }
 
         // make sure it is in the right order

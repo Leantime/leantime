@@ -182,9 +182,7 @@ class Calendar extends RepositoryCore
             $statusLabelsArray = [];
 
             foreach ($tickets as $ticket) {
-                if (! isset($statusLabelsArray[$ticket['projectId']])) {
-                    $statusLabelsArray[$ticket['projectId']] = $ticketRepo->getStateLabels($ticket['projectId']);
-                }
+                $statusLabelsArray[$ticket['projectId']] ??= $ticketRepo->getStateLabels($ticket['projectId']);
 
                 // A To-Do whose status was removed from its project is left out, as the
                 // My Work lists do.

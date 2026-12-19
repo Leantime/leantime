@@ -2812,9 +2812,7 @@ class Tickets
      */
     public function getTasksByMilestone(int $milestoneId, ?int $projectId = null): array
     {
-        if ($projectId === null) {
-            $projectId = session('currentProject');
-        }
+        $projectId ??= session('currentProject');
 
         $results = $this->connection->table('zp_tickets')
             ->where('milestoneid', $milestoneId)

@@ -1815,9 +1815,7 @@ class Connector
                     $saved = $this->userService->createUserInvite($values);
                 } else {
                     $values['status'] = 'a';
-                    if (! isset($values['password'])) {
-                        $values['password'] = Uuid::uuid4()->toString();
-                    }
+                    $values['password'] ??= Uuid::uuid4()->toString();
                     $saved = $this->userService->addUser($values);
                 }
             } catch (\Exception $e) {
@@ -1889,9 +1887,7 @@ class Connector
         foreach ($finalValues as $index => $row) {
             $values = $this->mapRow($finalMappings, $row);
             $values['box'] = 'goal';
-            if (! isset($values['author'])) {
-                $values['author'] = session('userdata.id');
-            }
+            $values['author'] ??= session('userdata.id');
 
             try {
                 if ($this->hasId($values['itemId'] ?? null)) {

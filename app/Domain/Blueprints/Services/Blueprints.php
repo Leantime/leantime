@@ -837,9 +837,7 @@ class Blueprints extends BaseService
         foreach ($values as $row) {
             $canvasType = $row['canvasType'];
 
-            if (! isset($results[$canvasType])) {
-                $results[$canvasType] = [];
-            }
+            $results[$canvasType] ??= [];
 
             if (! isset($results[$canvasType][$row['canvasId']])) {
                 $template = $this->templateRegistry->getByDatabaseType($canvasType);
@@ -863,9 +861,7 @@ class Blueprints extends BaseService
             $template = $this->templateRegistry->getByDatabaseType($key);
             $numOfBoxes = $template !== null ? count($template->boxes) : 1;
 
-            if (! isset($progressResults[$key])) {
-                $progressResults[$key] = '';
-            }
+            $progressResults[$key] ??= '';
 
             $maxProgress = 0;
             foreach ($canvas as $canvasId => $singleCanvas) {
