@@ -95,13 +95,9 @@ class MondayBoard
         $heading = $grid[$headerRow];
         $board = (string) reset($grid)[0];
 
-        // A board column named like one the table adds keeps its values, as "Board (column)".
-        $added = array_map('mb_strtolower', [self::GROUP, self::BOARD, self::PARENT]);
-        foreach ($heading as $column => $name) {
-            if (in_array(mb_strtolower($name), $added, true)) {
-                $heading[$column] = $name.' (column)';
-            }
-        }
+        // A board or subitem column named like one the table adds ("Board", "Board (2)") keeps
+        // its values, as "Board (column)".
+        $heading = self::withoutAddedNames($heading);
 
         // The board's columns by heading and occurrence, so two "Status" columns stay apart.
         $columnOf = [];
@@ -111,6 +107,8 @@ class MondayBoard
         // After the widest row, so a note typed right of the last heading keeps its own column.
         $next = max(array_map(fn (array $cells) => max(array_keys($cells)), $grid)) + 1;
         $extra = [];
+        // The subitems' own columns by heading and occurrence, the same in every subitem block.
+        $extraOf = [];
         // Per subitem heading row: the column each of its columns goes into. Column B is the
         // subitem's name: it goes into the board's item column, whatever that one is called.
         $subitemColumns = [];
@@ -118,22 +116,33 @@ class MondayBoard
             if ($rowNumber <= $headerRow || ! self::isSubitemHeading($grid, $rowNumbers, $index)) {
                 continue;
             }
+            $subitemHeading = self::withoutAddedNames($grid[$rowNumber]);
+            $occurrences = self::occurrences($subitemHeading);
+            // First the columns the board has by name; then one of the same kind goes into the
+            // board's column of that kind only when no other subitem column fills it already
+            // (Person and Owner both present: Owner keeps a column of its own).
             $targets = [1 => 0];
-            foreach (self::occurrences($grid[$rowNumber]) as $column => [$name, $occurrence]) {
-                if ($column <= 1) {
+            foreach ($occurrences as $column => [$name, $occurrence]) {
+                if ($column > 1 && isset($columnOf[$name."\0".$occurrence])) {
+                    $targets[$column] = $columnOf[$name."\0".$occurrence];
+                }
+            }
+            foreach ($occurrences as $column => [$name, $occurrence]) {
+                if ($column <= 1 || isset($targets[$column])) {
+                    continue;
+                }
+                $sameKind = $occurrence === 1 ? self::sameKindColumn($name, $heading) : null;
+                if ($sameKind !== null && ! in_array($sameKind, $targets, true)) {
+                    $targets[$column] = $sameKind;
+
                     continue;
                 }
                 $key = $name."\0".$occurrence;
-                if (! isset($columnOf[$key])) {
-                    $sameKind = $occurrence === 1 ? self::sameKindColumn($name, $heading) : null;
-                    if ($sameKind !== null) {
-                        $columnOf[$key] = $sameKind;
-                    } else {
-                        $columnOf[$key] = $next;
-                        $extra[$next++] = $grid[$rowNumber][$column];
-                    }
+                if (! isset($extraOf[$key])) {
+                    $extraOf[$key] = $next;
+                    $extra[$next++] = $subitemHeading[$column];
                 }
-                $targets[$column] = $columnOf[$key];
+                $targets[$column] = $extraOf[$key];
             }
             $subitemColumns[$rowNumber] = $targets;
         }
@@ -208,6 +217,25 @@ class MondayBoard
         }
 
         return $table;
+    }
+
+    /**
+     * A heading row with any heading named like a column the table adds (Group, Board, Parent
+     * item, also numbered: "Board (2)") renamed "… (column)", so the added ones stay the only ones.
+     *
+     * @param  array<int, string>  $cells
+     * @return array<int, string>
+     */
+    private static function withoutAddedNames(array $cells): array
+    {
+        $added = array_map('mb_strtolower', [self::GROUP, self::BOARD, self::PARENT]);
+        foreach ($cells as $column => $name) {
+            if (in_array(mb_strtolower(Presets::baseHeading($name)), $added, true)) {
+                $cells[$column] = $name.' (column)';
+            }
+        }
+
+        return $cells;
     }
 
     /**

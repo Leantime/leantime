@@ -126,4 +126,20 @@ class MondayBoardTest extends TestCase
         $this->assertSame([0 => 'Subitems', 1 => 'Buy posts', 2 => 'Done', 5 => 'Spring', 6 => 'Board'], $table[8]);
         $this->assertArrayHasKey(9, $table);
     }
+
+    public function test_subitem_columns_of_the_same_kind_and_added_names_keep_their_own_columns(): void
+    {
+        $grid = [
+            1 => [0 => 'Sites'], 2 => [0 => 'North'],
+            3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Person', 3 => 'Board (2)'],
+            4 => [0 => 'Fence', 3 => 'Plywood'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Person', 3 => 'Owner', 4 => 'Board'],
+            6 => [1 => 'Posts', 2 => 'Sam Rivera', 3 => 'Priya Nair', 4 => 'Oak'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame([0 => 'Name', 1 => 'Subitems', 2 => 'Person', 3 => 'Board (2) (column)', 5 => 'Owner', 6 => 'Board (column)', 7 => 'Group', 8 => 'Board', 9 => 'Parent item'], $table[3]);
+        $this->assertSame([0 => 'Posts', 2 => 'Sam Rivera', 5 => 'Priya Nair', 6 => 'Oak', 7 => 'North', 8 => 'Sites', 9 => 'Fence'], $table[6], 'Person fills Person; Owner keeps its own column; the subitems\' Board is no board');
+    }
 }
