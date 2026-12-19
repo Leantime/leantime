@@ -3477,14 +3477,16 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Callers without projects.viewAll are pinned to their own user id AND their own session
      * client — they can never list another client's projects by passing a foreign clientId.
+     * Needs projects.edit, like the project list page that uses it.
      *
      * @param  int  $userId  The ID of the user.
      * @param  int  $clientId  The ID of the client.
      * @param  bool  $showClosedProjects  (optional) Set to false to leave out closed projects.
      * @return array The projects for the client manager.
      *
-     *  @api
+     * @api
      */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getClientManagerProjects(int $userId, int $clientId, bool $showClosedProjects = true): array
     {
         $userId = $this->resolveScopedUserId($userId);
