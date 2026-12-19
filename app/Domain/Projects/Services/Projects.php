@@ -1939,8 +1939,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  int  $projectId  - The ID of the project.
      * @return bool - Returns true if the user is a member of the project, otherwise false.
      *
+     * Needs view rights in the project, like its team list.
+     *
      * @api
      */
+    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
     public function isUserMemberOfProject(int $userId, int $projectId): bool
     {
         return $this->projectRepository->isUserMemberOfProject($userId, $projectId);

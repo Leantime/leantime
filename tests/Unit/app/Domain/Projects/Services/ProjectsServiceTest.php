@@ -1920,7 +1920,7 @@ class ProjectsServiceTest extends TestCase
         }
 
         // By-id reads: project-scoped view.
-        foreach (['getProject', 'getProjectProgress', 'getProjectName', 'getProjectCardData', 'getUsersAssignedToProject'] as $m) {
+        foreach (['getProject', 'getProjectProgress', 'getProjectName', 'getProjectCardData', 'getUsersAssignedToProject', 'isUserMemberOfProject'] as $m) {
             $g = $gate($m);
             $this->assertNotNull($g, "$m must be gated");
             $this->assertSame('projects.view', $g['permission'], $m);
