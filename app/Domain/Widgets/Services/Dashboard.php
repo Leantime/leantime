@@ -219,7 +219,8 @@ class Dashboard extends BaseService
      * Owns the json_decode / normalize / +10 ordering, persistence of the sorting
      * setting, the dependency updates and the group-change application. Returns the
      * success/error counts of the group changes so the caller can map them to
-     * notifications.
+     * notifications. The post holds the to-dos on screen; every other to-do is saved
+     * after them, in the order the widget shows it now.
      *
      * @param  int  $userId  The user whose sorting to persist.
      * @param  mixed  $rawItems  The raw, JSON-encoded sort items from the request (array expected).
@@ -270,17 +271,12 @@ class Dashboard extends BaseService
             return null;
         }, $rawItems);
 
-        // The widget shows one page, so the post holds only the to-dos on screen. Keep the saved
-        // order of the others, after the posted ones and in their own order.
+        // The widget shows one page, so the post holds only the to-dos on screen. Every other
+        // to-do goes after them, in the order the widget shows it now.
         $posted = array_values(array_filter($taskList));
         $postedIds = array_map('intval', array_column($posted, 'id'));
         $nextOrder = max([0, ...array_map('intval', array_column($posted, 'order'))]);
-        $unseen = array_values(array_filter(
-            $this->getUserSorting($userId),
-            fn ($task) => is_array($task) && isset($task['id']) && ! in_array((int) $task['id'], $postedIds, true)
-        ));
-        usort($unseen, fn ($a, $b) => (int) ($a['order'] ?? 0) <=> (int) ($b['order'] ?? 0));
-        foreach ($unseen as $task) {
+        foreach ($this->unseenTodosInShownOrder($userId, $postedIds, $groupBy) as $task) {
             $nextOrder += 10;
             $posted[] = ['order' => $nextOrder] + $task;
         }
@@ -293,6 +289,51 @@ class Dashboard extends BaseService
             'successCount' => $successCount,
             'errorCount' => $errorCount,
         ];
+    }
+
+    /**
+     * Lists the to-dos a sorting save did not post, in the order the widget shows them now.
+     *
+     * The widget sorts each level by the saved order, else by the to-do's sortindex, else 10,
+     * and keeps the list order (due date or priority) for ties. Without a saved order it shows
+     * the list order. A to-do that was never sorted therefore keeps its place below the sorted
+     * ones instead of jumping above them once the first save exists. Saved entries of to-dos
+     * that are no longer open keep their place too.
+     *
+     * @param  int  $userId  The user whose saved order is read.
+     * @param  array<int>  $postedIds  The ids of the to-dos in the sorting save.
+     * @param  string  $groupBy  The widget's grouping, which sets the list order.
+     * @return array<int, array<string, mixed>> Saved entries, or ['id' => id] for never-sorted to-dos.
+     */
+    private function unseenTodosInShownOrder(int $userId, array $postedIds, string $groupBy): array
+    {
+        $saved = [];
+        foreach ($this->getUserSorting($userId) as $task) {
+            if (is_array($task) && isset($task['id'])) {
+                $saved[(int) $task['id']] = $task;
+            }
+        }
+        $hasSavedOrder = $saved !== [];
+
+        $unseen = [];
+        foreach ($this->ticketsService->getToDoWidgetRowOrder($groupBy) as $row) {
+            $id = (int) $row['id'];
+            if (in_array($id, $postedIds, true) || isset($unseen[$id])) {
+                continue;
+            }
+            $shownIndex = $hasSavedOrder ? (int) ($saved[$id]['order'] ?? $row['sortindex'] ?? 10) : 0;
+            $unseen[$id] = [$saved[$id] ?? ['id' => $id], $shownIndex];
+        }
+        foreach ($saved as $id => $task) {
+            if (! isset($unseen[$id]) && ! in_array($id, $postedIds, true)) {
+                $unseen[$id] = [$task, (int) ($task['order'] ?? 0)];
+            }
+        }
+
+        // uasort is stable, so ties keep the list order.
+        uasort($unseen, fn (array $a, array $b): int => $a[1] <=> $b[1]);
+
+        return array_column($unseen, 0);
     }
 
     /**

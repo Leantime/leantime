@@ -144,6 +144,17 @@ class TodoWidgetPagingTest extends TestCase
         $this->assertSame(100.0, (float) $milestone[0]['percentDone']);
     }
 
+    public function test_the_row_order_lists_open_todos_then_their_milestones(): void
+    {
+        // Due date order, no date last; then milestone 10. The project filter doesn't narrow it.
+        session(['userHomeProjectFilter' => '99']);
+
+        $rows = $this->ticketsService->getToDoWidgetRowOrder('time');
+
+        $this->assertSame([11, 12, 13, 14, 17, 15, self::MILESTONE_ID], array_column($rows, 'id'));
+        $this->assertSame(0, (int) $rows[0]['sortindex']);
+    }
+
     public function test_without_a_limit_every_open_todo_is_returned(): void
     {
         $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments([]);

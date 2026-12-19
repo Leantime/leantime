@@ -7027,23 +7027,9 @@ class Tickets extends BaseService
         $sortingKey = "user.{$userId}.myTodosSorting";
         $userSorting = $this->settingsRepo->getSetting($sortingKey);
 
-        // Get ALL tickets with global pagination first, then group them
-        $searchCriteria = $this->prepareTicketSearchArray([
-            'currentProject' => $projectFilter,
-            'currentUser' => session('userdata.id'),
-            'users' => session('userdata.id'),
-            'status' => 'not_done',
-            'sprint' => '',
-        ]);
-
         // Every open to-do is read, so groups, the saved order and subtask nesting are built from
         // the whole list; only the page is cut from it below (rendering is the expensive part).
-        $allTickets = $this->ticketRepository->getAllBySearchCriteria(
-            searchCriteria: $searchCriteria,
-            sort: $groupBy === 'priority' ? 'priority' : 'duedate',
-            includeCounts: false
-        );
-        $allTickets = is_array($allTickets) ? $allTickets : [];
+        $allTickets = $this->widgetOpenTodos((string) $projectFilter, (string) $groupBy);
 
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
@@ -7165,6 +7151,50 @@ class Tickets extends BaseService
         }
 
         return [$groups, $hasMore, $shown];
+    }
+
+    /**
+     * Lists the rows of the current user's My To-Dos widget, every project included: the open
+     * to-dos, then their milestones. They come in the order the widget lists rows before a saved
+     * order applies (due date, or priority when grouped by priority), each with its sortindex.
+     * A sorting save uses it to keep the to-dos that were not on screen in the order they show.
+     *
+     * @param  string  $groupBy  The widget's grouping (time, project, priority, ...).
+     * @return array<int, array{id: int, sortindex: mixed}>
+     */
+    public function getToDoWidgetRowOrder(string $groupBy): array
+    {
+        $todos = $this->widgetOpenTodos('', $groupBy);
+
+        return array_map(
+            fn (array $row): array => ['id' => (int) $row['id'], 'sortindex' => $row['sortindex'] ?? null],
+            [...$todos, ...array_values($this->widgetMilestoneRows($todos))]
+        );
+    }
+
+    /**
+     * Reads the current user's open to-dos for the My To-Dos widget, sorted by due date, or by
+     * priority when grouped by priority.
+     *
+     * @param  string  $projectFilter  A project id, or '' for every project.
+     * @param  string  $groupBy  The widget's grouping.
+     * @return array<int, array<string, mixed>>
+     */
+    private function widgetOpenTodos(string $projectFilter, string $groupBy): array
+    {
+        $tickets = $this->ticketRepository->getAllBySearchCriteria(
+            searchCriteria: $this->prepareTicketSearchArray([
+                'currentProject' => $projectFilter,
+                'currentUser' => session('userdata.id'),
+                'users' => session('userdata.id'),
+                'status' => 'not_done',
+                'sprint' => '',
+            ]),
+            sort: $groupBy === 'priority' ? 'priority' : 'duedate',
+            includeCounts: false
+        );
+
+        return is_array($tickets) ? $tickets : [];
     }
 
     /**
