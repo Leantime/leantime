@@ -119,7 +119,7 @@
 
 .column .contentInner.empty-column a[id^="ticket_new_link_group_"]:hover {
     background: color-mix(in srgb, var(--accent1) 10%, transparent);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     opacity: 1;
 }
 

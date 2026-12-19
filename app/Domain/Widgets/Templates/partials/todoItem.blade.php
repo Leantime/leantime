@@ -13,6 +13,7 @@
         'color' =>   'var(--accent2)',
         'enitityType' =>  'ticket',
         'url' =>  BASE_URL.'#/tickets/showTicket/'.$ticket['id'],
+        'projectName' => $ticket['projectName'] ?? '',
     ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
 
     $hasChildren = !empty($ticket['children']);
@@ -179,7 +180,7 @@
                     <div class="tw-content-center">
                         <div class="scheduler">
                             @if (dtHelper()->isValidDateString($ticket['editFrom'] ?? null))
-                                <i class="fa-solid fa-calendar-check infoIcon" style="color:var(--accent2)"
+                                <i class="fa-solid fa-calendar-check infoIcon" style="color:var(--accent2-text, var(--accent2))"
                                    data-tippy-content="{{ __('text.schedule_to_start_on') }} {{ format($ticket['editFrom'])->date() }}"></i>
                             @else
                                 <i class="fa-regular fa-calendar-xmark infoIcon"

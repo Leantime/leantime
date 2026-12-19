@@ -3,8 +3,11 @@
 namespace Unit\app\Domain\Tickets\Services;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\MySqlConnection;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
+use Leantime\Core\Db\DatabaseHelper;
+use Leantime\Core\Db\Db;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\CarbonMacros;
@@ -22,6 +25,7 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Tickets as TicketsService;
 use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
+use PDO;
 use Unit\TestCase;
 
 /**
@@ -98,17 +102,33 @@ class DeleteSubtasksTest extends TestCase
      * @param  array<int, int>  $ticketsWithTimesheets  Tickets that have logged time.
      * @param  array<int, array<int, array<string, mixed>>>|null  $children  Subtask rows by parent id.
      */
-    private function buildService(array $deletableProjects = [7], array $ticketsWithTimesheets = [], ?array $children = null): TicketsService
+    private function buildService(array $deletableProjects = [7], array $ticketsWithTimesheets = [], ?array $children = null, ?TimesheetRepository $timesheets = null, ?MySqlConnection $connection = null): TicketsService
     {
         $children ??= [
             5 => [['id' => 6, 'projectId' => 7, 'type' => 'subtask'], ['id' => 7, 'projectId' => 7, 'type' => 'subtask']],
             6 => [['id' => 8, 'projectId' => 7, 'type' => 'subtask']],
         ];
 
-        $ticketRepository = $this->make(TicketRepository::class, [
+        if ($connection === null) {
+            $connection = $this->getMockBuilder(MySqlConnection::class)
+                ->setConstructorArgs([$this->createMock(PDO::class)])
+                ->onlyMethods(['select'])
+                ->getMock();
+            $connection->method('select')->willReturnCallback(
+                fn ($sql, $bindings) => array_map(fn ($id) => (object) ['id' => $id], $bindings)
+            );
+        }
+
+        $ticketRepository = $this->construct(TicketRepository::class, [
+            $this->make(Db::class, ['getConnection' => $connection]),
+            $this->make(LanguageCore::class),
+            $this->make(DatabaseHelper::class),
+            $this->make(SettingRepository::class),
+        ], [
             'getTicket' => fn ($id) => $this->make(TicketModel::class, ['id' => (int) $id, 'projectId' => 7, 'type' => 'task', 'dependingTicketId' => '']),
             'getSubtasksByParent' => fn (int $parentId) => $children[$parentId] ?? [],
-            'delticket' => function ($id) {
+            'delticket' => function ($id) use ($connection) {
+                $this->assertSame(1, $connection->transactionLevel());
                 $this->deleted[] = (int) $id;
 
                 return true;
@@ -118,7 +138,7 @@ class DeleteSubtasksTest extends TestCase
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $this->make(TimesheetRepository::class, [
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, [
                 'hasTimeOnTicket' => fn ($id) => in_array((int) $id, $ticketsWithTimesheets, true),
             ]),
             settingsRepo: $this->make(SettingRepository::class),
@@ -138,6 +158,57 @@ class DeleteSubtasksTest extends TestCase
         ]));
 
         return $service;
+    }
+
+    public function test_delete_locks_the_ticket_before_checking_for_logged_time(): void
+    {
+        $connection = $this->getMockBuilder(MySqlConnection::class)
+            ->setConstructorArgs([$this->createMock(PDO::class)])
+            ->onlyMethods(['select'])
+            ->getMock();
+        $locked = false;
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked) {
+            $this->assertStringEndsWith('for update', $sql);
+            $this->assertStringContainsString('from `zp_tickets`', $sql);
+            $this->assertSame([5], $bindings);
+            $this->assertSame(1, $connection->transactionLevel());
+            $locked = true;
+
+            return [(object) ['id' => 5]];
+        });
+        $timesheets = $this->make(TimesheetRepository::class, [
+            'hasTimeOnTicket' => function (int $id) use (&$locked) {
+                $this->assertSame(5, $id);
+                $this->assertTrue($locked, 'The time check must run after locking the ticket.');
+
+                return true;
+            },
+        ]);
+
+        $result = $this->buildService(timesheets: $timesheets, connection: $connection)->delete(5);
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $result);
+        $this->assertSame([], $this->deleted);
+    }
+
+    public function test_delete_refuses_a_ticket_that_disappeared_before_it_locked(): void
+    {
+        $connection = $this->getMockBuilder(MySqlConnection::class)
+            ->setConstructorArgs([$this->createMock(PDO::class)])
+            ->onlyMethods(['select'])
+            ->getMock();
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings) {
+            $this->assertStringEndsWith('order by `id` asc for update', $sql);
+            $this->assertSame([5, 8, 6, 7], $bindings);
+
+            return [(object) ['id' => 8], (object) ['id' => 6], (object) ['id' => 7]];
+        });
+
+        $result = $this->buildService(connection: $connection)->delete(5, true);
+
+        $this->assertSame(['msg' => 'notifications.ticket_delete_error', 'type' => 'error'], $result);
+        $this->assertSame([], $this->deleted);
+        $this->assertSame([], $this->deletedEvents);
     }
 
     public function test_deleting_without_the_option_leaves_the_subtasks_alone(): void

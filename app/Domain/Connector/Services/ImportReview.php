@@ -417,7 +417,7 @@ class ImportReview extends BaseService
             $key = ReviewFixes::fixKey($choice['column'], $from);
             unset($fixes[$key]);
             $to = trim((string) ($choice['to'] ?? ''));
-            if ($to !== '') {
+            if ($to !== '' && ReviewFixes::isAllowed($from, $to)) {
                 $fixes[$key] = ['column' => $choice['column'], 'from' => $from, 'to' => $to];
             }
         }

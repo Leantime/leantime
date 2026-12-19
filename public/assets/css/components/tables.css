@@ -447,7 +447,7 @@
 .dt-buttons .dt-button-collection button.dt-button-active:before {
     font-family: "Font Awesome 6 Free";
     content: "\f205";
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
 }
 
 .dt-buttons .dt-button-collection button:hover,

@@ -614,7 +614,7 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
     font-size: var(--font-size-l);
 }
 .pagetitle .btn-transparent:hover {
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
     background:rgba(0, 0, 0, 0.05);
     border-radius:6px;
 }
@@ -664,7 +664,7 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 }
 
 .inlineDropDownContainer > a:hover {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     background: var(--col-hover-bg);
 }
 
