@@ -151,7 +151,6 @@
                 stickyHeaderDates: true,
                 initialView: '{{ $myCalendarView }}',
                 eventSources:eventSources,
-                eventContent: leantime.calendarController.eventContentWithProject,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
                 editable: true,
                 headerToolbar: false,
