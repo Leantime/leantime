@@ -159,7 +159,9 @@ leantime.searchController = (function () {
         var width = layout.width;
         if (useCompact) {
             root.classList.add('globalSearch--compact');
-            width = Math.min(COMPACT_WIDTH, Math.max(width, 0));
+            // The compact control is a fixed-size icon. Keep it usable even in degenerate
+            // headers where reclamation still cannot create 40px of clear space.
+            width = COMPACT_WIDTH;
         } else {
             root.classList.remove('globalSearch--compact');
         }
