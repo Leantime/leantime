@@ -438,7 +438,7 @@ class JsonrpcTest extends \Unit\TestCase
             $this->assertTrue($attributes[0]->newInstance()->global);
         }
 
-        foreach (['review', 'import', 'presetChoices', 'recognise'] as $method) {
+        foreach (['review', 'import', 'startingChoices', 'recognise'] as $method) {
             $this->assertFalse($isApiMethod->invoke($this->controller, \Leantime\Domain\Connector\Services\ImportReview::class, $method), "$method stays internal");
         }
     }

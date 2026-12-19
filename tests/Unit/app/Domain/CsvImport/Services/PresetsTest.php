@@ -13,6 +13,9 @@ class PresetsTest extends TestCase
     /** Headings of a raw Jira export after the reader numbered the repeats. */
     private const JIRA = ['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Priority', 'Assignee', 'Reporter', 'Created', 'Due date', 'Labels', 'Labels (2)', 'Sprint', 'Description'];
 
+    /** Headings of Trello's CSV export. */
+    private const TRELLO_CSV = ['Card ID', 'Card Name', 'Card URL', 'Card Description', 'Labels', 'Members', 'Due Date', 'Attachment Count', 'Attachment Links', 'Checklist Item Total Count', 'Checklist Item Completed Count', 'Vote Count', 'Comment Count', 'Last Activity Date', 'List ID', 'List Name', 'Board ID', 'Board Name', 'Archived', 'Start Date', 'Due Complete'];
+
     /** The to-do fields, as LeantimeEntities names them. */
     private const FIELDS = [
         'sprint' => ['name' => 'Sprint'],
@@ -194,6 +197,51 @@ class PresetsTest extends TestCase
         $this->assertSame('Issue id', $presets->refColumn($jira, self::JIRA), 'Jira\'s Issue id tells two Jira sites apart');
         $this->assertNull($presets->keyColumn($jira, ['Summary', 'Status']));
         $this->assertNull($presets->keyColumn(null, self::JIRA));
+    }
+
+    public function test_a_trello_csv_export_is_recognised_matched_and_its_list_names_translated(): void
+    {
+        $presets = new Presets;
+        $trello = $presets->recognise(self::TRELLO_CSV, 'tickets');
+        $this->assertSame(['trello-csv', 'Trello'], [$trello['id'] ?? null, $trello['name'] ?? null]);
+        $this->assertNull($presets->recognise(['Card Name', 'Labels', 'Members']), 'a few of its headings aren\'t enough');
+
+        $suggested = $presets->suggest(self::TRELLO_CSV, self::FIELDS, $trello, 'tickets');
+        $this->assertSame([
+            'Card Name' => 'headline', 'Card Description' => 'description', 'Labels' => 'tags', 'Members' => 'editorId',
+            'Due Date' => 'dateToFinish', 'List Name' => 'status', 'Board Name' => 'projectName', 'Start Date' => 'editFrom',
+        ], $suggested, 'never the Card ID, nor a count or an id Leantime has no field for');
+        $this->assertSame('Card ID', $presets->keyColumn($trello, self::TRELLO_CSV));
+        $this->assertSame('trello', Presets::source($trello), 'remembered as Trello\'s, like the board JSON import');
+        $this->assertSame('jira', Presets::source($presets->all()['jira']), 'a preset without a source is its own');
+
+        $fields = [['sourceField' => 'List Name', 'leantimeField' => 'status']];
+        $choices = $presets->valueChoices($trello, $fields, [['List Name' => 'To Do'], ['List Name' => 'Doing'], ['List Name' => 'done'], ['List Name' => 'Waiting on legal']]);
+        $this->assertSame([
+            ['column' => 'List Name', 'from' => 'To Do', 'to' => 'kind:new'],
+            ['column' => 'List Name', 'from' => 'Doing', 'to' => 'kind:inprogress'],
+            ['column' => 'List Name', 'from' => 'done', 'to' => 'kind:done'],
+        ], $choices, 'a list name it doesn\'t know stays a question');
+    }
+
+    public function test_trello_label_colours_are_left_out_of_the_tags(): void
+    {
+        $presets = new Presets;
+        $trello = $presets->recognise(self::TRELLO_CSV);
+        $tags = [['sourceField' => 'Labels', 'leantimeField' => 'tags']];
+        $rows = [
+            ['Labels' => 'CICD (purple), Urgent (red), In Progress (yellow_dark)'],
+            ['Labels' => 'Ideas (green_light), (sky), Q3 (Plan)'],
+            ['Labels' => ''],
+        ];
+
+        $read = $presets->withoutLabelColours($trello, $rows, $tags);
+
+        $this->assertSame('CICD, Urgent, In Progress', $read[0]['Labels']);
+        $this->assertSame('Ideas, Q3 (Plan)', $read[1]['Labels'], 'a label that is only a colour is left out, other brackets stay');
+        $this->assertSame('', $read[2]['Labels']);
+        $this->assertSame($rows, $presets->withoutLabelColours($trello, $rows, [['sourceField' => 'Labels', 'leantimeField' => 'description']]), 'only when matched to Tags');
+        $this->assertSame($rows, $presets->withoutLabelColours($presets->recognise(self::JIRA), $rows, $tags), 'only for a tool that writes colours');
     }
 
     /** Headings the file reader writes for a Trello board export (see TrelloBoard). */

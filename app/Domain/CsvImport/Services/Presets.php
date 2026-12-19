@@ -240,6 +240,60 @@ class Presets
         return $rows;
     }
 
+    /** A Trello label colour at the end of a label: " (green)", " (yellow_dark)". */
+    private const LABEL_COLOUR = '/\s*\((?:green|yellow|orange|red|purple|blue|sky|lime|pink|black)(?:_(?:dark|light))?\)$/i';
+
+    /**
+     * The rows with the label colours of the preset's labelColours columns left out: Trello's
+     * CSV export writes "CICD (purple), Urgent (red)", which become the tags "CICD" and "Urgent".
+     * Only a column matched to Tags is changed, and only the colour at the end of each label; a
+     * label that is only a colour is left out.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function withoutLabelColours(?array $preset, array $rows, array $fields): array
+    {
+        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['labelColours'] ?? []));
+        $columns = [];
+        foreach ($fields as $field) {
+            if ($field['leantimeField'] === 'tags' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
+                $columns[] = $field['sourceField'];
+            }
+        }
+        if ($columns === []) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            foreach ($columns as $heading) {
+                $value = $row[$heading] ?? null;
+                if (! is_string($value) || $value === '') {
+                    continue;
+                }
+                $labels = array_map(fn (string $label) => trim((string) preg_replace(self::LABEL_COLOUR, '', trim($label))), explode(',', $value));
+                $row[$heading] = implode(', ', array_filter($labels, fn (string $label) => $label !== ''));
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * The tool a preset's rows come from, as the import remembers it with each to-do: its
+     * "source", or else its id. Two presets for exports of the same tool (Trello's CSV and its
+     * board JSON) share one, so a board imported once from each finds the same to-dos.
+     *
+     * @param  array<string, mixed>  $preset  A preset.
+     */
+    public static function source(array $preset): string
+    {
+        return (string) ($preset['source'] ?? $preset['id']);
+    }
+
     /**
      * The file's column that names each row in the tool it came from (Jira's "Issue key"), or
      * null when the preset has none or the file lacks it.
