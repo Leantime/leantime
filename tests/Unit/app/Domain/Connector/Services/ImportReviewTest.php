@@ -401,4 +401,26 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['todo', 'todo'], [$parsed[0][Connector::ROW_KIND], $parsed[2][Connector::ROW_KIND]]);
         $this->assertSame(1, $result['structure']['subtasks']);
     }
+
+    public function test_a_monday_subitem_goes_under_the_nearest_item_above_with_its_name(): void
+    {
+        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Name' => $name, 'Subitems' => '', 'Group' => 'G', 'Board' => 'B', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
+        $rows = [$row('4', 'Kickoff'), $row('6', 'Book a room', 'Kickoff'), $row('9', 'Kickoff'), $row('11', 'Kickoff', 'Kickoff')];
+
+        $parsed = [];
+        $this->plainReview($parsed)->review($rows, [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
+
+        $this->assertSame(Connector::ROW_LINK.'4', $parsed[1][Connector::PARENT_KEY]);
+        $this->assertSame(Connector::ROW_LINK.'9', $parsed[3][Connector::PARENT_KEY], 'the second Kickoff, not the first; a subitem named like its item too');
+    }
+
+    public function test_rows_that_share_a_sheet_row_are_not_linked_by_it(): void
+    {
+        // An assistant's rows, two numbered alike.
+        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Name' => $name, 'Subitems' => '', 'Group' => 'G', 'Board' => 'B', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
+        $parsed = [];
+        $this->plainReview($parsed)->review([$row('3', 'Fix the fence'), $row('3', 'Buy posts', 'Fix the fence')], [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
+
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[1], 'no subtask on a link that could name either row');
+    }
 }

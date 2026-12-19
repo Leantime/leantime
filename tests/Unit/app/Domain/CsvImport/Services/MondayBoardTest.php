@@ -51,4 +51,47 @@ class MondayBoardTest extends TestCase
         $this->assertSame([0 => 'Order seeds', 6 => 'Spring', 7 => 'Garden club'], $table[10], 'an item with only a name');
         $this->assertSame(['Harvest party', 'Summer'], [$table[16][0], $table[16][6]]);
     }
+
+    public function test_a_tracker_with_sections_or_a_report_is_not_read_as_a_board(): void
+    {
+        // Title, note, sections with the heading repeated, but no Subitems and not monday's item column.
+        $tracker = [1 => [0 => 'Team tracker'], 2 => [0 => 'Updated weekly'], 3 => [0 => 'Owner', 1 => 'Task'], 4 => [0 => 'Ada', 1 => 'Plan'], 5 => [0 => 'Phase 2'], 6 => [0 => 'Owner', 1 => 'Task']];
+        $this->assertFalse(MondayBoard::isBoard($tracker));
+        // A report that repeats its headings, not right after a group's name.
+        $report = [1 => [0 => 'Report'], 2 => [0 => 'Q1'], 3 => [0 => 'Name', 1 => 'Hours'], 4 => [0 => 'Ada', 1 => '3'], 5 => [0 => 'Name', 1 => 'Hours']];
+        $this->assertFalse(MondayBoard::isBoard($report));
+    }
+
+    public function test_a_renamed_item_column_still_gets_the_subitem_names(): void
+    {
+        $grid = [
+            1 => [0 => 'Labels'], 2 => [0 => 'New designs'],
+            3 => [0 => 'Label SKU', 1 => 'Subitems', 2 => 'Designer'],
+            4 => [0 => 'CL3860', 1 => 'Proof', 2 => 'Sam Rivera', 5 => 'a note'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Owner'],
+            6 => [1 => 'Proof', 2 => 'Priya Nair'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame([0 => 'Label SKU', 1 => 'Subitems', 2 => 'Designer', 6 => 'Owner', 7 => 'Group', 8 => 'Board', 9 => 'Parent item'], $table[3], 'no second Name column; new columns after a note right of the headings');
+        $this->assertSame('a note', $table[4][5]);
+        $this->assertSame([0 => 'Proof', 6 => 'Priya Nair', 7 => 'New designs', 8 => 'Labels', 9 => 'CL3860'], $table[6], '"Designer" isn\'t a usual person name: Owner is a column of its own');
+    }
+
+    public function test_a_row_without_a_name_is_kept_unless_it_ends_a_group(): void
+    {
+        $grid = [
+            1 => [0 => 'Board'], 2 => [0 => 'Spring'], 3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Status'],
+            4 => [0 => 'Fix the fence', 2 => 'Done'],
+            5 => [2 => 'Stuck'],
+            6 => [0 => 'Order seeds'],
+            7 => [2 => '1 of 2 done'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame([2 => 'Stuck', 3 => 'Spring', 4 => 'Board'], $table[5], 'in the middle of a group: kept, the check step says its name is missing');
+        $this->assertArrayNotHasKey(7, $table, 'the summary at the end');
+    }
 }

@@ -49,9 +49,13 @@ values:
 
 # Columns monday.com exports that the import doesn't use yet, so the matching step can say why.
 # Subitems lists each item's subitems by name; they come in as rows of their own.
-leftovers: [Subitems, Files, Creation Log, Last Updated]
+# Group is the board's group each item is in: kept in the file, not imported yet.
+leftovers: [Subitems, Files, Creation Log, Last Updated, Group]
 
 # How items hang together: a subitem comes in as a subtask of the item above it (Parent item).
+# Items can share a name ("Kickoff" in every group), so a subitem's parent is the nearest item
+# above it with that name: monday.com writes subitems right below their item.
 structure:
   parentName: [Parent item]
+  parentAbove: true
   subtaskWhenParent: true
