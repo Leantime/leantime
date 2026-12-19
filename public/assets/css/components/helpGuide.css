@@ -232,11 +232,6 @@
     margin-bottom: 0 !important;
 }
 
-.lt-help-guide__count {
-    font-weight: 400;
-    color: var(--lt-guide-soft);
-}
-
 .lt-help-guide__lead {
     margin: 4px 0 12px;
     font-size: 14px;
@@ -542,32 +537,29 @@
 .lt-help-guide__steps {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: 0;
+    gap: 10px;
+    margin: 12px 0 0;
     padding: 0;
     list-style: none;
 }
 
+/* The three steps as a checklist, in order: a circle (ticked once done) and the title. */
 .lt-help-guide__step {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    color: var(--lt-guide-soft);
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: start;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--lt-guide-ink);
+}
+
+.lt-help-guide__step .lt-help-guide__mark {
+    margin-top: 2px;
 }
 
 .lt-help-guide__step.is-done .lt-help-guide__step-title {
-    text-decoration: line-through;
-}
-
-/* The next step goes first and gets the room. */
-.lt-help-guide__step.is-next {
-    order: -1;
-    display: block;
-    margin: 10px 0 8px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid color-mix(in srgb, var(--lt-guide-ink) 10%, transparent);
-    color: var(--lt-guide-ink);
+    color: var(--lt-guide-soft);
 }
 
 .lt-help-guide__step-text,
@@ -575,36 +567,34 @@
     display: none;
 }
 
+/* The next step is open: its title stands out, then a sentence and "Show me". */
+.lt-help-guide__step.is-next .lt-help-guide__mark {
+    border-color: var(--lt-guide-brand);
+}
+
 .lt-help-guide__step.is-next .lt-help-guide__step-title {
-    display: block;
-    font-size: 19px;
     font-weight: 600;
-    line-height: 1.25;
 }
 
 .lt-help-guide__step.is-next .lt-help-guide__step-text {
     display: block;
-    margin: 6px 0 12px;
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--lt-guide-ink);
+    margin: 2px 0 8px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--lt-guide-soft);
 }
 
 .lt-help-guide__step.is-next .lt-help-guide__show {
     display: inline-block;
 }
 
-.lt-help-guide__step.is-next .lt-help-guide__mark {
-    display: none;
-}
-
 .lt-help-guide .lt-help-guide__show {
     border: 0;
-    border-radius: 10px;
-    padding: 8px 14px;
+    border-radius: 8px;
+    padding: 5px 12px;
     background: var(--lt-guide-gradient);
     color: var(--lt-guide-on-brand);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -707,29 +697,11 @@
     margin-top: 7px;
 }
 
-/* Up to 1366px wide: a smaller card; done and remaining steps fold into the bar above. */
+/* Up to 1366px wide: a smaller card. */
 @media (max-width: 1366px) {
     .lt-help-guide__card {
         width: min(280px, calc(100vw - 24px));
         padding: 12px 14px;
-    }
-
-    .lt-help-guide__steps .lt-help-guide__step:not(.is-next) {
-        display: none;
-    }
-
-    .lt-help-guide__step.is-next {
-        margin-bottom: 0;
-        padding-bottom: 0;
-        border-bottom: 0;
-    }
-
-    .lt-help-guide__step.is-next .lt-help-guide__step-title {
-        font-size: 17px;
-    }
-
-    .lt-help-guide__step.is-next .lt-help-guide__step-text {
-        font-size: 13px;
     }
 }
 

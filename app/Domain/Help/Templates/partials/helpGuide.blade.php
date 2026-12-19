@@ -29,7 +29,6 @@
             ] : null,
             'openAfterTodo' => $guide['openAfterTodo'],
             'closeLabel' => __('help.guide.close'),
-            'countFormat' => __('help.guide.count_done'),
             'launchFormat' => __('help.guide.getting_started').' · '.__('help.guide.count'),
         ];
     @endphp
@@ -79,8 +78,8 @@
             </div>
 
             {{--
-                This page. With steps left: one next step, open, with a sentence and "Show me"; the
-                others are one quiet line each. All done: a calm line. How it fits shows in full the
+                This page. With steps left: the three as a checklist, in order; the next one is open,
+                with a sentence and "Show me". All done: a calm line. How it fits shows in full the
                 first time the guide opens on a page, then behind a link.
             --}}
             <div class="lt-help-guide__view lt-help-guide__page" data-lt-guide-panel="page">
@@ -111,10 +110,7 @@
                             @endforeach
                         </ul>
                     @elseif ($page['mode'] === 'checklist')
-                        <h2 class="lt-help-guide__title">
-                            {{ $page['title'] }}
-                            <span class="lt-help-guide__count" data-lt-guide-count data-total="{{ $page['total'] }}">· {{ sprintf(__('help.guide.count_done'), $page['done'], $page['total']) }}</span>
-                        </h2>
+                        <h2 class="lt-help-guide__title">{{ $page['title'] }}</h2>
                         <ol class="lt-help-guide__steps">
                             @foreach ($page['items'] as $index => $item)
                                 @php

@@ -687,23 +687,21 @@ leantime.helpGuide = (function () {
                 nextRow.classList.add('is-next');
             }
         }
+        // My Work: the corner button's ring and "Getting started · 1 of 3" follow the ticks.
         var el = root();
-        var count = el && el.querySelector('[data-lt-guide-count]');
-        if (count && list) {
-            var total = parseInt(count.getAttribute('data-total'), 10) || 0;
-            var done = list.querySelectorAll('.lt-help-guide__step.is-done').length;
-            var format = data().countFormat || '%1$s of %2$s done';
-            count.textContent = '· ' + format.replace('%1$s', done).replace('%2$s', total);
-            // My Work: the corner button's ring and "Getting started · 1 of 3" too.
-            var small = el.querySelector('.lt-help-guide__launch small');
-            if (small && data().launchFormat) {
-                small.textContent = data().launchFormat.replace('%1$s', done).replace('%2$s', total);
-            }
-            el.querySelectorAll('.lt-help-guide__launch .lt-help-guide__ring circle').forEach(function (part, index) {
-                part.classList.toggle('is-on', index < done);
-                part.classList.toggle('is-off', index >= done);
-            });
+        if (!el || !list) {
+            return;
         }
+        var total = list.querySelectorAll('.lt-help-guide__step').length;
+        var done = list.querySelectorAll('.lt-help-guide__step.is-done').length;
+        var small = el.querySelector('.lt-help-guide__launch small');
+        if (small && data().launchFormat) {
+            small.textContent = data().launchFormat.replace('%1$s', done).replace('%2$s', total);
+        }
+        el.querySelectorAll('.lt-help-guide__launch .lt-help-guide__ring circle').forEach(function (part, index) {
+            part.classList.toggle('is-on', index < done);
+            part.classList.toggle('is-off', index >= done);
+        });
     };
 
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-show]', function (event) {
