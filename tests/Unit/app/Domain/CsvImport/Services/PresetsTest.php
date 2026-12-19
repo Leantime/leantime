@@ -16,6 +16,9 @@ class PresetsTest extends TestCase
     /** Headings of Asana's CSV export, with two custom fields. */
     private const ASANA = ['Task ID', 'Created At', 'Completed At', 'Last Modified', 'Name', 'Section/Column', 'Assignee', 'Assignee Email', 'Start Date', 'Due Date', 'Tags', 'Notes', 'Projects', 'Parent task', 'Blocked By (Dependencies)', 'Blocking (Dependencies)', 'Priority', 'Status'];
 
+    /** Headings of ClickUp's CSV export (2021 and later; older ones say Project Name for Folder Name). */
+    private const CLICKUP = ['Task ID', 'Task Name', 'Task Content', 'Status', 'Date Created', 'Date Created Text', 'Due Date', 'Due Date Text', 'Start Date', 'Start Date Text', 'Parent ID', 'Attachments', 'Assignees', 'Tags', 'Priority', 'List Name', 'Folder Name', 'Space Name', 'Time Estimated', 'Time Estimated Text', 'Checklists', 'Comments', 'Assigned Comments', 'Time Spent', 'Time Spent Text', 'Rolled Up Time', 'Rolled Up Time Text'];
+
     /** The to-do fields, as LeantimeEntities names them. */
     private const FIELDS = [
         'sprint' => ['name' => 'Sprint'],
@@ -223,5 +226,42 @@ class PresetsTest extends TestCase
         $suggested = (new Presets)->suggest(['Assignee', 'Assignee Email', 'Title'], self::FIELDS, null, 'tickets');
 
         $this->assertSame(['Assignee' => 'editorId', 'Title' => 'headline'], $suggested);
+    }
+
+    public function test_a_clickup_export_is_recognised_and_matched(): void
+    {
+        $presets = new Presets;
+        $clickup = $presets->recognise(self::CLICKUP, 'tickets');
+        $this->assertSame('clickup', $clickup['id'] ?? null);
+        $older = array_map(fn ($heading) => $heading === 'Folder Name' ? 'Project Name' : $heading, array_diff(self::CLICKUP, ['Assigned Comments']));
+        $this->assertSame('clickup', $presets->recognise(array_values($older))['id'] ?? null, 'the 2020 export');
+
+        $this->assertSame([
+            'Task Name' => 'headline', 'Task Content' => 'description', 'Status' => 'status', 'Date Created' => 'date', 'Due Date' => 'dateToFinish',
+            'Start Date' => 'editFrom', 'Assignees' => 'editorId', 'Tags' => 'tags', 'Priority' => 'priority',
+        ], array_intersect_key($presets->suggest(self::CLICKUP, self::FIELDS, $clickup, 'tickets'), array_flip(['Task Name', 'Task Content', 'Status', 'Due Date', 'Start Date', 'Assignees', 'Tags', 'Priority', 'Date Created'])));
+        $this->assertArrayNotHasKey('Due Date Text', $presets->suggest(self::CLICKUP, self::FIELDS, $clickup, 'tickets'), 'the date in words is the same date');
+
+        $choices = $presets->valueChoices($clickup, [['sourceField' => 'Status', 'leantimeField' => 'status'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']],
+            [['Status' => 'to do', 'Priority' => 'urgent'], ['Status' => 'complete', 'Priority' => 'normal'], ['Status' => 'blocked by legal', 'Priority' => 'high']]);
+        $this->assertSame(['kind:new', 'kind:done', '1', '3'], array_column($choices, 'to'));
+    }
+
+    public function test_clickup_nulls_lists_and_milliseconds_read_as_plain_values(): void
+    {
+        $presets = new Presets;
+        $clickup = $presets->recognise(self::CLICKUP);
+        $fields = [['sourceField' => 'Due Date', 'leantimeField' => 'dateToFinish'], ['sourceField' => 'Date Created', 'leantimeField' => 'date'], ['sourceField' => 'Assignees', 'leantimeField' => 'editorId']];
+        $rows = [
+            ['Task Content' => 'null', 'Parent ID' => 'null', 'Assignees' => '[Ada Park]', 'Tags' => '[]', 'Due Date' => '1733143252375', 'Date Created' => '1733143252375', 'Start Date' => '1733143252375', 'Rolled Up Time' => 'NaN', 'Title' => 'A [draft]'],
+            ['Task Content' => 'Steps', 'Parent ID' => '8696xcfnq', 'Assignees' => '[Ada Park, Sam Rivera]', 'Tags' => '[spring, seeds]', 'Due Date' => '', 'Date Created' => 'soon', 'Start Date' => '', 'Rolled Up Time' => '0', 'Title' => 'null pointer'],
+        ];
+
+        $read = $presets->cleaned($clickup, $rows, $fields);
+
+        $this->assertSame(['', '', 'Ada Park', '', '2024-12-02T12:40:52Z', '2024-12-02T12:40:52Z', '1733143252375', ''], [$read[0]['Task Content'], $read[0]['Parent ID'], $read[0]['Assignees'], $read[0]['Tags'], $read[0]['Due Date'], $read[0]['Date Created'], $read[0]['Start Date'], $read[0]['Rolled Up Time']], 'Start Date isn\'t matched to a date field here');
+        $this->assertSame('A [draft]', $read[0]['Title'], 'brackets only in list columns');
+        $this->assertSame(['Ada Park, Sam Rivera', 'spring, seeds', 'soon', 'null pointer'], [$read[1]['Assignees'], $read[1]['Tags'], $read[1]['Date Created'], $read[1]['Title']]);
+        $this->assertSame($rows, $presets->cleaned($presets->recognise(self::JIRA), $rows, $fields), 'other tools\' files stay as they are');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\CsvImport\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Events\DispatchesEvents;
 use Symfony\Component\Yaml\Yaml;
@@ -247,6 +248,60 @@ class Presets
                     continue;
                 }
                 $row[$heading] = rtrim(rtrim(number_format((float) $cell / 3600, 2, '.', ''), '0'), '.');
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /** Leantime fields that hold a date, so the only ones a time in milliseconds is read for. */
+    private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
+
+    /**
+     * The rows with a tool's own way of writing values read as plain ones (ClickUp's export):
+     * - "empty": cells that say nothing ("null", "NaN") are empty;
+     * - "lists": a list in brackets ("[Ada Park, Sam Rivera]", "[]") loses its brackets;
+     * - "milliseconds": a time in milliseconds since 1970 in a column matched to a date field
+     *   becomes a UTC date and time ("2024-12-02T12:40:52Z"). Matched to anything else, it stays.
+     * Other cells, and rows of files no preset recognises, stay as they are.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function cleaned(?array $preset, array $rows, array $fields): array
+    {
+        $empty = array_map(fn ($value) => mb_strtolower((string) $value), (array) ($preset['empty'] ?? []));
+        $named = fn (string $key) => array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset[$key] ?? []));
+        $lists = $named('lists');
+        $milliseconds = [];
+        foreach ($fields as $field) {
+            if (in_array($field['leantimeField'], self::DATE_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named('milliseconds'), true)) {
+                $milliseconds[$field['sourceField']] = true;
+            }
+        }
+        if ($empty === [] && $lists === [] && $milliseconds === []) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            foreach ($row as $heading => $value) {
+                if (! is_string($value)) {
+                    continue;
+                }
+                $cell = trim($value);
+                if (in_array(mb_strtolower($cell), $empty, true)) {
+                    $cell = '';
+                }
+                if (in_array(mb_strtolower(self::baseHeading((string) $heading)), $lists, true) && preg_match('/^\[(.*)\]$/s', $cell, $match)) {
+                    $cell = trim($match[1]);
+                }
+                if (isset($milliseconds[$heading]) && preg_match('/^\d{10,14}$/', $cell)) {
+                    $cell = CarbonImmutable::createFromTimestampMsUTC((int) $cell)->format('Y-m-d\TH:i:s\Z');
+                }
+                $row[$heading] = $cell === trim($value) ? $value : $cell;
             }
         }
         unset($row);

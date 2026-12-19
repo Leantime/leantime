@@ -117,6 +117,9 @@ class ImportReview extends BaseService
             }
         }
         unset($row);
+        // A tool's way of writing nothing, lists and times (ClickUp's "null", "[Ada Park]" and
+        // dates in milliseconds) read as plain values, before anything looks at the rows.
+        $values = $this->presets->cleaned($recognised, $values, $fields);
 
         // Rows a former import of this tool's file made to-dos from. Not when the file's own Id
         // column is matched: that already says which to-dos to update.
