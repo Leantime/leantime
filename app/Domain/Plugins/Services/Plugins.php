@@ -125,11 +125,13 @@ class Plugins
 
     /**
      * HTTP client for marketplace calls that decide what code gets installed (update checks):
-     * certificate-verified, unlike {@see httpClient()} used for browsing.
+     * certificate-verified, unlike {@see httpClient()} used for browsing, and never redirected.
      */
     protected function verifiedHttpClient()
     {
-        return Http::timeout($this->timeout);
+        // These calls carry the stored license keys (POST body, X-License-Key). A redirect could
+        // hand them to another host, so none is followed: a redirected check counts as unanswered.
+        return Http::timeout($this->timeout)->withoutRedirecting();
     }
 
     protected function httpClient()

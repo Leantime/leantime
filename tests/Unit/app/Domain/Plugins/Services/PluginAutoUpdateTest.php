@@ -94,17 +94,18 @@ class PluginAutoUpdateTest extends TestCase
     /**
      * @param  array<string, mixed>  $savedSettings  Receives every saved setting.
      */
-    private function serviceForRenewalCheck(array &$savedSettings): Plugins
+    private function serviceForRenewalCheck(array &$savedSettings, ?InstalledPlugin $installed = null): Plugins
     {
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
 
         return $this->make(Plugins::class, [
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed ?? $this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 // Already notified, so no notification queries run.
                 'getSetting' => fn ($key, $default = false) => match (true) {
                     str_starts_with($key, 'plugins.renewalNotified.') => '1.6.0',
@@ -136,6 +137,82 @@ class PluginAutoUpdateTest extends TestCase
 
         $this->assertSame(['updates' => [], 'failed' => []], $result);
         $this->assertSame(json_encode(['Notes' => ['version' => '1.6.0', 'endedOn' => '2026-03-01']]), $saved['plugins.renewalUpdates']);
+    }
+
+    /** The marketplace filters by key and records a held-back update on the instance: both must reach it on either path. */
+    public function test_the_batch_check_identifies_the_instance(): void
+    {
+        Http::fake(['*/ltmp-api/latest*' => Http::response(['plugins' => ['leantime_notes' => []]])]);
+
+        $saved = [];
+        $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/ltmp-api/latest')
+            && $request->hasHeader('X-Instance-Id', 'instance-1')
+            && $request->hasHeader('X-Leantime-Version', '3.12.0'));
+    }
+
+    public function test_the_per_plugin_check_sends_the_license_key_and_identifies_the_instance(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response('Not found', 404),
+            '*/ltmp-api/details/*' => Http::response([
+                'compatibility' => [],
+                'withheld_update' => ['version' => '1.6.0', 'updates_ended' => '2026-03-01'],
+            ]),
+        ]);
+
+        $saved = [];
+        $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/leantime_notes')
+            && $request->hasHeader('X-License-Key', 'key')
+            && $request->hasHeader('X-Instance-Id', 'instance-1')
+            && $request->hasHeader('X-Leantime-Version', '3.12.0')
+            && ! str_contains($request->url(), 'key'));
+        // The per-plugin answer carries the held-back version too.
+        $this->assertSame(json_encode(['Notes' => ['version' => '1.6.0', 'endedOn' => '2026-03-01']]), $saved['plugins.renewalUpdates']);
+    }
+
+    public function test_the_per_plugin_check_of_a_plugin_without_a_key_sends_no_license_header(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response('Not found', 404),
+            '*/ltmp-api/details/*' => Http::response(['compatibility' => []]),
+        ]);
+
+        $keyless = $this->plugin(1, 'Notes', '1.4.2');
+        $keyless->license = '';
+
+        $saved = [];
+        $this->serviceForRenewalCheck($saved, $keyless)->checkForUpdates();
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/leantime_notes')
+            && ! $request->hasHeader('X-License-Key')
+            && $request->hasHeader('X-Instance-Id', 'instance-1'));
+    }
+
+    /**
+     * Stored license keys must not follow a redirect to another host. (The faked HTTP layer never
+     * follows redirects, so the setting of the client itself is what can be checked.)
+     */
+    public function test_the_update_check_client_follows_no_redirects(): void
+    {
+        $saved = [];
+        $client = (new \ReflectionMethod(Plugins::class, 'verifiedHttpClient'))->invoke($this->serviceForRenewalCheck($saved));
+
+        $this->assertFalse($client->getOptions()['allow_redirects']);
+    }
+
+    /** A redirect answer is an unanswered check: the plugin is reported as failed, not as up to date. */
+    public function test_a_redirected_update_check_counts_as_failed(): void
+    {
+        Http::fake(['https://marketplace.test/*' => Http::response('', 307, ['Location' => 'https://elsewhere.test/collect'])]);
+
+        $saved = [];
+        $result = $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        $this->assertSame(['Notes'], $result['failed']);
     }
 
     /** An update the key does get is offered, and the newer one it doesn't get is still shown for renewal. */
