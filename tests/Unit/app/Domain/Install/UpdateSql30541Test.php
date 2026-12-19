@@ -21,15 +21,17 @@ class UpdateSql30541Test extends TestCase
         parent::setUp();
 
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
-        $this->connection->statement('CREATE TABLE zp_comment (id INTEGER PRIMARY KEY, commentParent INTEGER)');
+        $this->connection->statement('CREATE TABLE zp_comment (id INTEGER PRIMARY KEY, commentParent INTEGER, module TEXT, moduleId INTEGER)');
 
         $this->installer = (new \ReflectionClass(Install::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(Install::class, 'connection'))->setValue($this->installer, $this->connection);
     }
 
-    private function addComment(int $id, ?int $parent): void
+    private function addComment(int $id, ?int $parent, string $module = 'ticket', int $moduleId = 7): void
     {
-        $this->connection->table('zp_comment')->insert(['id' => $id, 'commentParent' => $parent]);
+        $this->connection->table('zp_comment')->insert([
+            'id' => $id, 'commentParent' => $parent, 'module' => $module, 'moduleId' => $moduleId,
+        ]);
     }
 
     private function remainingCommentIds(): array
@@ -80,5 +82,35 @@ class UpdateSql30541Test extends TestCase
         $this->connection->statement('DROP TABLE zp_comment');
 
         $this->assertTrue($this->installer->update_sql_30541());
+    }
+
+    public function test_removes_replies_whose_parent_survives_on_another_entity(): void
+    {
+        $this->addComment(1, null);
+        // Legacy corruption: a reply pointing at a comment on a different ticket.
+        $this->addComment(2, 1, moduleId: 8);
+        // Its own descendant is intact within ticket 8, but becomes orphaned with it.
+        $this->addComment(3, 2, moduleId: 8);
+        // Cross-module corruption: a project comment pointing at the ticket comment.
+        $this->addComment(4, 1, module: 'project', moduleId: 9);
+        // An intact ticket-8 thread must survive.
+        $this->addComment(5, null, moduleId: 8);
+        $this->addComment(6, 5, moduleId: 8);
+
+        $this->assertTrue($this->installer->update_sql_30541());
+
+        $this->assertSame([1, 5, 6], $this->remainingCommentIds());
+    }
+
+    public function test_keeps_replies_whose_parent_matches_their_entity(): void
+    {
+        $this->addComment(1, null);
+        $this->addComment(2, 1);
+        $this->addComment(3, null, module: 'project', moduleId: 9);
+        $this->addComment(4, 3, module: 'project', moduleId: 9);
+
+        $this->assertTrue($this->installer->update_sql_30541());
+
+        $this->assertSame([1, 2, 3, 4], $this->remainingCommentIds());
     }
 }

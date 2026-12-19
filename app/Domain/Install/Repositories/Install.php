@@ -3380,8 +3380,9 @@ class Install
      * Deleting a comment used to remove only that row. Its replies stayed behind with
      * `commentParent` pointing at the missing id: invisible in discussions, but still counted
      * on tickets and canvas cards. Deletion now cascades; this cleans up rows orphaned before
-     * the fix. Rows one level down are removed first, so a legacy nested reply whose own parent
-     * is removed here becomes orphaned and is removed on a later pass.
+     * the fix, including replies whose parent survives on a different entity. Rows one level
+     * down are removed first, so a legacy nested reply whose own parent is removed here becomes
+     * orphaned and is removed on a later pass.
      *
      * Idempotent and portable: a clean comment table yields zero deletions.
      *
@@ -3402,8 +3403,16 @@ class Install
             $deletedCount = 0;
 
             while (true) {
+                // A reply is orphaned when nothing matches its parent id AND its own entity:
+                // a parent surviving on another module or moduleId means the reply is invisible
+                // where it sits, yet still counted — and deleteComment() will never cascade to it
+                // because it stays inside the deleted comment's entity.
                 $orphanIds = $connection->table('zp_comment as child')
-                    ->leftJoin('zp_comment as parent_comment', 'child.commentParent', '=', 'parent_comment.id')
+                    ->leftJoin('zp_comment as parent_comment', function ($join) {
+                        $join->on('child.commentParent', '=', 'parent_comment.id')
+                            ->on('child.module', '=', 'parent_comment.module')
+                            ->on('child.moduleId', '=', 'parent_comment.moduleId');
+                    })
                     ->where('child.commentParent', '>', 0)
                     ->whereNull('parent_comment.id')
                     ->limit(500)
