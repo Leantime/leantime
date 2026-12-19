@@ -414,12 +414,10 @@ class Messengers
     }
 
     /**
-     * mattermostWebhook
-     *
-     *
-     * @api
+     * Posts the notification to the project's Discord webhooks. Only sendNotificationToMessengers()
+     * calls it, like the other messengers.
      */
-    public function discordWebhook(NotificationModel $notification): bool
+    private function discordWebhook(NotificationModel $notification): bool
     {
         $ticketService = app()->make(Tickets::class);
 
@@ -505,11 +503,11 @@ class Messengers
     }
 
     /**
-     * @return array[]
+     * The Slack-style message for a notification, used by the messengers above.
      *
-     * @api
+     * @return array[]
      */
-    public function prepareMessage(NotificationModel $notification): array
+    private function prepareMessage(NotificationModel $notification): array
     {
         $ticketService = app()->make(Tickets::class);
         if (is_array($notification->entity)) {
