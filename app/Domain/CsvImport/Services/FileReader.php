@@ -18,9 +18,11 @@ use Shuchkin\SimpleXLSX;
  *   UTF-8 and the separator (comma, semicolon, tab, pipe) is detected.
  * - Excel (.xlsx): read with SimpleXLSX, cell by cell, so a sheet formatted across whole
  *   columns isn't padded to its declared size. Date cells become dates.
+ * - JSON: a Trello board export, which TrelloBoard turns into rows. Other JSON is refused.
  *
- * Both are capped (unpacked size, number of cells and, for Excel, the text the cells hold) so a
- * small upload can't exhaust the server's memory. TableBuilder then finds the headings and
+ * All are capped (unpacked size, number of cells and, for Excel, the text the cells hold; JSON
+ * also by MAX_JSON_BYTES, since it is decoded whole) so a small upload can't exhaust the
+ * server's memory. TableBuilder then finds the headings and
  * builds the rows.
  */
 class FileReader
@@ -41,6 +43,16 @@ class FileReader
 
     /** How many records of a CSV file the separator is detected from. */
     private const DELIMITER_SAMPLE_RECORDS = 20;
+
+    /**
+     * Most bytes a JSON file may hold. It is decoded whole before its cells are counted, and
+     * decoded JSON takes several times its size; a Trello board with its 1,000 latest actions is
+     * a few MB.
+     */
+    public const MAX_JSON_BYTES = 20 * 1024 * 1024;
+
+    /** Deepest nesting a JSON file may have; a Trello board export nests about 8 levels. */
+    private const JSON_DEPTH = 64;
 
     /** Sheet states Excel hides from the person ("veryHidden" can only be shown with VBA). */
     private const HIDDEN_SHEET_STATES = ['hidden', 'veryHidden'];
@@ -75,7 +87,9 @@ class FileReader
         try {
             file_put_contents($path, $text);
 
-            return $this->read($path);
+            // Text is always read as CSV: the MCP import tools pass CSV text, and a Trello board's
+            // archived cards and other File step notes would be lost on the way.
+            return $this->readCsv($path, null);
         } finally {
             @unlink($path);
         }
@@ -92,7 +106,7 @@ class FileReader
      */
     public function read(string $path, ?int $sheetIndex = null, ?int $headerRow = null): ImportTable
     {
-        $start = (string) @file_get_contents($path, false, null, 0, 8);
+        $start = (string) @file_get_contents($path, false, null, 0, 1024);
 
         if (str_starts_with($start, "\xD0\xCF\x11\xE0")) {
             throw new ImportFileException($this->language->__('notification.import_file_xls'));
@@ -102,7 +116,52 @@ class FileReader
             return $this->readXlsx($path, $sheetIndex, $headerRow);
         }
 
+        // JSON: an object (a Trello board) or an array, which readTrello() refuses with how to
+        // export a board. Only JSON's own openings count ({" [{ [" [[ {} []), so a CSV whose
+        // first heading starts with a bracket, like "[Title],Status", is still read as CSV.
+        $trimmed = ltrim(str_starts_with($start, "\xEF\xBB\xBF") ? substr($start, 3) : $start, " \t\r\n");
+        if (preg_match('/^[\[{]\s*(["{\[\]}]|$)/', $trimmed) === 1) {
+            return $this->readTrello($path);
+        }
+
         return $this->readCsv($path, $headerRow);
+    }
+
+    /**
+     * Reads a Trello board export. The headings are always on the first row.
+     */
+    private function readTrello(string $path): ImportTable
+    {
+        $maxBytes = min($this->maxUnpackedBytes, self::MAX_JSON_BYTES);
+        $raw = (string) file_get_contents($path, false, null, 0, $maxBytes + 1);
+        if (strlen($raw) > $maxBytes) {
+            throw $this->tooLarge();
+        }
+
+        // Windows tools save UTF-8 with a byte order mark, which JSON doesn't allow.
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+            $raw = substr($raw, 3);
+        }
+        $board = json_decode($raw, true, self::JSON_DEPTH);
+        unset($raw);
+        if (! TrelloBoard::isBoard($board)) {
+            throw new ImportFileException($this->language->__('notification.import_file_json'));
+        }
+
+        $trello = new TrelloBoard;
+        try {
+            $grid = $trello->grid($board, $this->maxCells);
+        } catch (\OverflowException) {
+            throw $this->tooLarge();
+        }
+        unset($board);
+        if (count($grid) < 2) {
+            throw new ImportFileException($this->language->__('notification.import_trello_no_cards'));
+        }
+        $table = $this->tableBuilder->build($grid, 'trello', 1, $this->maxCells, $this->maxUnpackedBytes);
+        $table->archived = $trello->archived();
+
+        return $table;
     }
 
     /**

@@ -19,7 +19,7 @@ class ImportTable
     public const ROW_KEY = Connector::ROW_KEY;
 
     /**
-     * @param  string  $format  'csv' or 'xlsx'.
+     * @param  string  $format  'csv', 'xlsx' or 'trello' (a Trello board export).
      * @param  array<int, string>  $headers  Column headings, unique and in file order.
      * @param  array<int, array<string, string>>  $rows  Data rows, heading => cell, each with ROW_KEY.
      * @param  int  $headerRow  Row the headings are on (1 = first row).
@@ -30,6 +30,7 @@ class ImportTable
      * @param  int  $rowsAbove  Filled rows above the heading row, which aren't imported.
      * @param  string|null  $fileName  Name of the uploaded file, as the person's computer named it.
      * @param  array<int, string>  $headerRowChoices  Rows that can be the heading row, by row number, with their first values.
+     * @param  int  $archived  Archived cards a Trello board export holds, which aren't imported.
      */
     public function __construct(
         public string $format,
@@ -43,6 +44,7 @@ class ImportTable
         public int $rowsAbove = 0,
         public ?string $fileName = null,
         public array $headerRowChoices = [],
+        public int $archived = 0,
     ) {}
 
     /**
@@ -64,7 +66,7 @@ class ImportTable
     }
 
     /**
-     * Name of the sheet the rows come from, or null for a CSV file.
+     * Name of the sheet the rows come from, or null for a CSV file or Trello board.
      */
     public function sheetName(): ?string
     {
@@ -90,6 +92,7 @@ class ImportTable
             'rowsAbove' => $this->rowsAbove,
             'fileName' => $this->fileName,
             'headerRowChoices' => $this->headerRowChoices,
+            'archived' => $this->archived,
         ];
     }
 
@@ -112,6 +115,7 @@ class ImportTable
             rowsAbove: (int) ($data['rowsAbove'] ?? 0),
             fileName: isset($data['fileName']) ? (string) $data['fileName'] : null,
             headerRowChoices: self::rowChoices((array) ($data['headerRowChoices'] ?? [])),
+            archived: (int) ($data['archived'] ?? 0),
         );
     }
 

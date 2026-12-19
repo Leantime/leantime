@@ -112,6 +112,16 @@ class Clients extends Repository
         return $this->db->table('zp_clients')->count();
     }
 
+    /**
+     * Whether a client with this name exists, ignoring case and spaces around it.
+     */
+    public function clientNameExists(string $name): bool
+    {
+        return $this->db->table('zp_clients')
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($name))])
+            ->exists();
+    }
+
     public function isClient(array $values): bool
     {
         return $this->db->table('zp_clients')

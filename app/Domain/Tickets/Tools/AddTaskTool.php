@@ -70,6 +70,8 @@ class AddTaskTool extends Tool
                 ->description('Priority (1 is highest, 5 is lowest).'),
             'storypoints' => $schema->number()
                 ->description('Effort in story points.'),
+            'planHours' => $schema->number()
+                ->description('Planned hours, for example 0.5 for 30 minutes.'),
             'projectId' => $schema->integer()
                 ->description('Project ID.'),
             'editorId' => $schema->integer()
@@ -105,6 +107,7 @@ class AddTaskTool extends Tool
             'collaborators' => ($arguments['collaborators'] ?? []),
             'priority' => ($arguments['priority'] ?? null),
             'storypoints' => ($arguments['storypoints'] ?? null),
+            'planHours' => ($arguments['planHours'] ?? null),
             'projectId' => ($arguments['projectId'] ?? null),
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),

@@ -105,6 +105,17 @@
 
 <!-- Replace main theme colors -->
 @php
+    $accentLuminance = static function ($color): ?float {
+        if (! is_string($color) || ! preg_match('/^#?([0-9a-fA-F]{6})$/', $color, $hex)) {
+            return null;
+        }
+
+        [$red, $green, $blue] = sscanf($hex[1], '%02x%02x%02x');
+        $linear = static fn ($value) => ($value /= 255) <= 0.03928 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+
+        return 0.2126 * $linear($red) + 0.7152 * $linear($green) + 0.0722 * $linear($blue);
+    };
+
     // The nav bar sets white controls on the accent gradient. A light accent is
     // a mid-tone that fails WCAG AA for white text; detect that per-theme and
     // enable a dark scrim only then, so dark-accent themes stay fully vivid.
@@ -117,14 +128,8 @@
         // A real accent we can't parse as 6-digit hex (e.g. rgb()/hsl()/named
         // colors): we can't measure its luminance, so fail closed and enable the
         // scrim to protect white nav-text contrast rather than assuming it's safe.
-        if (! is_string($accentColor) || ! preg_match('/^#?([0-9a-fA-F]{6})$/', $accentColor, $accentHex)) {
-            $navNeedsScrim = true;
-            break;
-        }
-        [$ar, $ag, $ab] = sscanf($accentHex[1], '%02x%02x%02x');
-        $linChannel = static fn ($v) => ($v /= 255) <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
-        $accentLum = 0.2126 * $linChannel($ar) + 0.7152 * $linChannel($ag) + 0.0722 * $linChannel($ab);
-        if (1.05 / ($accentLum + 0.05) < 4.5) { // white-on-accent below AA
+        $accentLum = $accentLuminance($accentColor);
+        if ($accentLum === null || 1.05 / ($accentLum + 0.05) < 4.5) {
             $navNeedsScrim = true;
             break;
         }
@@ -132,22 +137,36 @@
 
     // Primary buttons put a white label on the first accent. Where that is below AA and dark
     // text reads better (light accents, e.g. Forest in dark mode), the label turns dark.
+    $primaryLum = $accentLuminance($accents[0] ?? null);
+    $darkLabelLuminance = 0.0103; // #1a1a1a
     $mainActionLabelColor = null;
-    if (is_string($accents[0] ?? null) && preg_match('/^#?([0-9a-fA-F]{6})$/', $accents[0], $primaryHex)) {
-        [$pr, $pg, $pb] = sscanf($primaryHex[1], '%02x%02x%02x');
-        $linChannel = static fn ($v) => ($v /= 255) <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
-        $primaryLum = 0.2126 * $linChannel($pr) + 0.7152 * $linChannel($pg) + 0.0722 * $linChannel($pb);
+    if ($primaryLum !== null) {
         $whiteLabelContrast = 1.05 / ($primaryLum + 0.05);
-        $darkLabelContrast = ($primaryLum + 0.05) / (0.0103 + 0.05); // #1a1a1a
+        $darkLabelContrast = ($primaryLum + 0.05) / ($darkLabelLuminance + 0.05);
         if ($whiteLabelContrast < 4.5 && $darkLabelContrast > $whiteLabelContrast) {
             $mainActionLabelColor = '#1a1a1a';
         }
     }
+
+    // Both stops of the tour gradient need to work with the same label color.
+    $secondaryLum = $accentLuminance($accents[1] ?? null);
+    $tourHeaderNeedsContrast = $primaryLum !== null && $secondaryLum !== null
+        && 1.05 / (max($primaryLum, $secondaryLum) + 0.05) < 4.5;
+    $tourHeaderCanUseDarkLabel = $tourHeaderNeedsContrast
+        && (min($primaryLum, $secondaryLum) + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
 @endphp
 <style id="colorSchemeSetter">
     :root { --nav-scrim: {{ $navNeedsScrim ? '0.22' : '0' }}; }
     @if($mainActionLabelColor)
         :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
+    @endif
+    @if($tourHeaderCanUseDarkLabel)
+        :root { --tour-header-color: #1a1a1a; }
+    @elseif($tourHeaderNeedsContrast)
+        :root {
+            --tour-header-bg: var(--main-action-bg);
+            --tour-header-color: var(--main-action-label-color, var(--main-action-color));
+        }
     @endif
     @foreach ($accents as $accent)
         @if($accent !== false)

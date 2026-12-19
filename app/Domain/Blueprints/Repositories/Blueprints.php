@@ -54,9 +54,27 @@ class Blueprints extends Repository
      */
     public function getAllCanvas(int $projectId, string $canvasType): false|array
     {
+        return $this->getAllCanvasOfTypes($projectId, [$canvasType]);
+    }
+
+    /**
+     * A project's boards of several types in one query, each with its `type` and item count
+     * (`boxItems`), ordered by title and creation.
+     *
+     * @param  int  $projectId  Project ID
+     * @param  list<string>  $canvasTypes  Database types (e.g., ["swotcanvas", "leancanvas"])
+     * @return array<int, array<string, mixed>>
+     */
+    public function getAllCanvasOfTypes(int $projectId, array $canvasTypes): array
+    {
+        if ($canvasTypes === []) {
+            return [];
+        }
+
         $results = $this->connection->table('zp_canvas')
             ->select([
                 'zp_canvas.id',
+                'zp_canvas.type',
                 'zp_canvas.title',
                 'zp_canvas.author',
                 'zp_canvas.created',
@@ -67,9 +85,9 @@ class Blueprints extends Repository
             ->selectRaw('COUNT(zp_canvas_items.id) AS '.$this->dbHelper->wrapColumn('boxItems'))
             ->leftJoin('zp_user as t1', 'zp_canvas.author', '=', 't1.id')
             ->leftJoin('zp_canvas_items', 'zp_canvas.id', '=', 'zp_canvas_items.canvasId')
-            ->where('type', $canvasType)
+            ->whereIn('zp_canvas.type', $canvasTypes)
             ->where('projectId', $projectId)
-            ->groupBy(['zp_canvas.id', 'zp_canvas.title', 'zp_canvas.created', 'zp_canvas.author', 'zp_canvas.description', 't1.firstname', 't1.lastname'])
+            ->groupBy(['zp_canvas.id', 'zp_canvas.type', 'zp_canvas.title', 'zp_canvas.created', 'zp_canvas.author', 'zp_canvas.description', 't1.firstname', 't1.lastname'])
             ->orderBy('zp_canvas.title')
             ->orderBy('zp_canvas.created')
             ->get();
@@ -152,6 +170,18 @@ class Blueprints extends Repository
         $projectId = $query->value('projectId');
 
         return $projectId !== null ? (int) $projectId : null;
+    }
+
+    /**
+     * The type of a canvas board (e.g. "swotcanvas"), or null when the board doesn't exist.
+     *
+     * @param  int  $canvasId  Canvas board id
+     */
+    public function getCanvasType(int $canvasId): ?string
+    {
+        $type = $this->connection->table('zp_canvas')->where('id', $canvasId)->value('type');
+
+        return $type !== null ? (string) $type : null;
     }
 
     /**

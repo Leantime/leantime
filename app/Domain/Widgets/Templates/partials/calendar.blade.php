@@ -103,6 +103,7 @@
                     backgroundColor: '{{ $event['backgroundColor'] ?? "var(--accent2)" }}',
                     borderColor: '{{ $event['borderColor'] ?? "var(--accent2)" }}',
                     enitityType: "ticket",
+                    projectName: {!! json_encode($event['projectName'] ?? '') !!},
                 @endif
             },
          @endforeach
