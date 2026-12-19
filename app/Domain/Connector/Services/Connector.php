@@ -1355,6 +1355,10 @@ class Connector
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
             unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
+            // A to-do's tags as Leantime searches them; a milestone's "tags" is its colour.
+            if ($kind !== 'milestone' && isset($ticket['tags'])) {
+                $ticket['tags'] = self::tagList((string) $ticket['tags']);
+            }
 
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
@@ -2080,6 +2084,26 @@ class Connector
         }
 
         return $values;
+    }
+
+    /**
+     * Tags as Leantime stores and searches them: separated by commas without spaces, each once.
+     * Exports separate them with ", " (Trello, ClickUp) or ";" (Planner, Outlook), and the tag
+     * filter compares the exact text between commas: "Repairs; Outdoor" becomes "Repairs,Outdoor".
+     *
+     * @param  string  $tags  The tags as in the file.
+     */
+    public static function tagList(string $tags): string
+    {
+        $list = [];
+        foreach (preg_split('/[,;]/', $tags) ?: [] as $tag) {
+            $tag = trim($tag);
+            if ($tag !== '' && ! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+                $list[] = $tag;
+            }
+        }
+
+        return implode(',', $list);
     }
 
     /**
