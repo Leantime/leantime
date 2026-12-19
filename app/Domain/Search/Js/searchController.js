@@ -8,9 +8,12 @@
 leantime.searchController = (function () {
     var MIN_CHARS = 2;
     var DESKTOP_MIN_WIDTH = 1201;
+    var DESKTOP_WIDTH = 300;
+    var MIN_USABLE_WIDTH = 180;
+    var COMPACT_WIDTH = 40;
     var GAP = 16;
 
-    var root, input, results, toggle;
+    var root, input, results, toggle, layoutObserver;
     var isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
     function termLength() {
@@ -92,11 +95,15 @@ leantime.searchController = (function () {
         root.classList.remove('expanded');
     }
 
-    // Desktop: dock the bar to the left of the icon list on the right. The list is a float,
-    // so its width is only known at runtime; the CSS width keeps the bar short.
+    // Desktop: dock the bar between the work-mode links and the icon list on the right.
+    // Both lists are floats, so their widths are only known at runtime. The search bar takes
+    // the space left between them; when there is not enough for a usable input it becomes the
+    // same icon + overlay panel used below the desktop breakpoint.
     function positionDesktop() {
         if (window.innerWidth < DESKTOP_MIN_WIDTH) {
+            root.classList.remove('globalSearch--compact');
             root.style.right = '';
+            root.style.width = '';
             return;
         }
         var headerInner = root.closest('.headerinner');
@@ -114,6 +121,23 @@ leantime.searchController = (function () {
             }
         });
         root.style.right = Math.round(headerRect.right - rightEdge + GAP) + 'px';
+
+        var width = DESKTOP_WIDTH;
+        var leftList = headerInner.querySelector('.headmenu.work-modes');
+        if (leftList) {
+            var leftRect = leftList.getBoundingClientRect();
+            if (leftRect.width > 0) {
+                width = Math.min(width, Math.floor(rightEdge - leftRect.right - (GAP * 2)));
+            }
+        }
+
+        if (width < MIN_USABLE_WIDTH) {
+            root.classList.add('globalSearch--compact');
+            width = Math.min(COMPACT_WIDTH, Math.max(width, 0));
+        } else {
+            root.classList.remove('globalSearch--compact');
+        }
+        root.style.width = width + 'px';
     }
 
     function bindEvents() {
@@ -229,6 +253,13 @@ leantime.searchController = (function () {
         window.addEventListener('resize', positionDesktop);
         // The project selector swaps over HTMX and can change the left list's width.
         document.body.addEventListener('htmx:afterSettle', positionDesktop);
+
+        // Opening or closing the left navigation changes which work-mode labels fit.
+        var mainWrapper = document.querySelector('.mainwrapper');
+        if (mainWrapper && window.MutationObserver && !layoutObserver) {
+            layoutObserver = new MutationObserver(positionDesktop);
+            layoutObserver.observe(mainWrapper, { attributes: true, attributeFilter: ['class'] });
+        }
     }
 
     function init() {
