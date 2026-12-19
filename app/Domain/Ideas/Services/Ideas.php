@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Ideas\Services;
 
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\ValidationException;
@@ -176,6 +177,11 @@ class Ideas extends BaseService
 
         if (array_key_exists('box', $params)) {
             $this->assertStage($params['box']);
+        }
+
+        // Plain text keeps its line breaks and lists, as when the idea was created.
+        if (isset($params['data']) && is_string($params['data'])) {
+            $params['data'] = Str::textToHtml($params['data']);
         }
 
         return $this->ideasRepository->patchCanvasItem($id, $params);
@@ -644,7 +650,7 @@ class Ideas extends BaseService
             'description' => $input['description'],
             'status' => $input['status'],
             'assumptions' => '',
-            'data' => $input['data'],
+            'data' => Str::textToHtml((string) ($input['data'] ?? '')),
             'conclusion' => '',
             'canvasId' => $input['canvasId'],
         ];
@@ -732,7 +738,7 @@ class Ideas extends BaseService
             'description' => $input['description'],
             'status' => $input['status'],
             'assumptions' => '',
-            'data' => $input['data'],
+            'data' => Str::textToHtml((string) ($input['data'] ?? '')),
             'conclusion' => '',
             'tags' => $input['tags'],
             // Write exactly the (int) id that was authorized above, never the raw input.

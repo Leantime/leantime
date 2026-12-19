@@ -355,6 +355,8 @@ class Plugins
     /**
      * Builds an installed-plugin model from a plugin's decoded composer.json.
      *
+     * The install date is the current UTC time as `Y-m-d H:i:s`, since the installdate column is a DATETIME.
+     *
      * @param  array<string, mixed>  $pluginFile  The decoded composer.json.
      * @param  string  $pluginFolder  The plugin's folder name.
      * @param  string  $license_key  The marketplace license key, if any.
@@ -367,7 +369,8 @@ class Plugins
             ->set('enabled', 0)
             ->set('description', $pluginFile['description'])
             ->set('version', $pluginFile['version'])
-            ->set('installdate', date('y-m-d'))
+            // A four-digit year: PostgreSQL refuses a date like "26-12-15".
+            ->set('installdate', dtHelper()->dbNow()->formatDateTimeForDb())
             ->set('foldername', $pluginFolder)
             ->set('license', $license_key)
             ->set('format', $format)

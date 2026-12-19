@@ -48,7 +48,7 @@ class Dashboard extends BaseService
      * Failures are logged and swallowed so the dashboard render path is never
      * blocked or broken by telemetry issues.
      *
-     * @api
+     * Not @api: only the dashboard's welcome widget sends it.
      */
     public function sendAnonymousTelemetry(): void
     {

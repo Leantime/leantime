@@ -144,7 +144,7 @@
             </a>
         </li>
         <li>
-            <a href='https://support.leantime.io' target="_blank">
+            <a href='https://docs.leantime.io/' target="_blank">
                 {!! __("menu.knowledge_base") !!}
                 </a>
         </li>
