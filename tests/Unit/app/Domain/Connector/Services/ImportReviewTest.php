@@ -290,5 +290,25 @@ class ImportReviewTest extends TestCase
 
         $result = $this->plainReview($parsed)->review($rows, [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
         $this->assertSame(0, $result['structure']['completed'], 'no status imported: nothing to set');
+
+        // "Skip for now" on a section both share: the completed row's status is set anyway.
+        $skipped = [
+            ['Task ID' => '1', 'Name' => 'Fix the fence', 'Completed At' => '2026-08-03', 'Section/Column' => 'kind:new', 'Assignee Email' => '', Connector::SKIPPED => 'Section/Column'.Connector::SKIPPED_SEPARATOR.'Assignee Email', Connector::SKIPPED_FROM => ['Section/Column' => 'Waiting', 'Assignee Email' => 'zed@example.com']],
+            ['Task ID' => '2', 'Name' => 'Plan party', 'Completed At' => '', 'Section/Column' => 'kind:new', Connector::SKIPPED => 'Section/Column', Connector::SKIPPED_FROM => ['Section/Column' => 'Waiting']],
+        ];
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => fn () => [], 'importedParents' => fn () => [], 'newSprints' => fn () => [], 'newProjects' => fn () => [],
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = $values;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+        ]);
+        (new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => fn () => $skipped, 'choices' => fn () => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn () => []]), $this->make(Integrations::class, ['getEntityFields' => fn () => []]), $this->make(Language::class, ['__' => fn (string $key) => $key])))
+            ->review([$this->asanaRow('1', 'Fix the fence', completedAt: '2026-08-03'), $this->asanaRow('2', 'Plan party')], $fields, 'tickets', 9, [], '');
+        $this->assertSame(['kind:done', 'Assignee Email', ['Assignee Email' => 'zed@example.com']], [$parsed[0]['Section/Column'], $parsed[0][Connector::SKIPPED], $parsed[0][Connector::SKIPPED_FROM]], 'other skipped columns stay skipped');
+        $this->assertSame(['kind:new', 'Section/Column'], [$parsed[1]['Section/Column'], $parsed[1][Connector::SKIPPED]], 'an open row keeps its skip');
     }
 }

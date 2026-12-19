@@ -216,7 +216,8 @@ class ImportReview extends BaseService
 
     /**
      * The rows the tool marks as completed (Asana's "Completed At" has a date), and when they
-     * come in as done, their status set to the project's done status, whatever their section.
+     * come in as done, their status set to the project's done status, whatever their section,
+     * and a "Skip for now" on that section dropped for them.
      * Only with a column matched to Status: without one, the rows' status isn't imported.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -247,6 +248,15 @@ class ImportReview extends BaseService
             $completed++;
             if ($asDone) {
                 $row[$statusColumn] = 'kind:done';
+                // "Skip for now" on its section no longer applies: the status is set, also on an update.
+                $skipped = array_values(array_diff(Connector::skippedColumns($row), [$statusColumn]));
+                unset($row[Connector::SKIPPED], $row[Connector::SKIPPED_FROM][$statusColumn]);
+                if ($skipped !== []) {
+                    $row[Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, $skipped);
+                }
+                if (($row[Connector::SKIPPED_FROM] ?? null) === []) {
+                    unset($row[Connector::SKIPPED_FROM]);
+                }
             }
         }
         unset($row);
