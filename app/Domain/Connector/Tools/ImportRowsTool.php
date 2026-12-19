@@ -81,6 +81,7 @@ class ImportRowsTool extends Tool
                 'milestones' => $result->milestones,
                 'milestonesUpdated' => $result->milestonesUpdated,
                 'sprintsCreated' => $result->sprints,
+                'statusesCreated' => $result->statuses,
                 'failed' => $result->failures,
                 // What plugins did with the import, e.g. where the custom field values went.
                 'notes' => $result->notes,

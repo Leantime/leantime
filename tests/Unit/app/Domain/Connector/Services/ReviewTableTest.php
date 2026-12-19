@@ -123,6 +123,18 @@ class ReviewTableTest extends TestCase
         $this->assertSame('In Progress', $table['rows'][0]['cells'][1]['value'] ?? null, 'the status it will get, not "not a status of this project"');
     }
 
+    public function test_a_new_status_shows_by_its_name_with_a_note(): void
+    {
+        $fields = [['sourceField' => 'State', 'leantimeField' => 'status']];
+        $raw = [['State' => 'Waiting on council', '__sheetRow' => 2]];
+        $chosen = \Leantime\Domain\Connector\Services\Connector::NEW_STATUS.'inprogress:Waiting on council';
+        $reviewed = [['State' => $chosen, 'status' => null, 'projectId' => 9, \Leantime\Domain\Connector\Services\Connector::NEW_STATUS_CHOSEN => $chosen]];
+
+        $cell = $this->table()->build('tickets', $fields, $raw, $reviewed, ['cells' => [], 'general' => []], ['status' => ['name' => 'Status']])['rows'][0]['cells'][0];
+
+        $this->assertSame(['Waiting on council', 'text.import_note_status_new'], [$cell['value'] ?? null, $cell['note'] ?? null], 'not "New to-dos get its starting status"');
+    }
+
     public function test_an_empty_type_is_a_task_for_a_new_row_and_kept_on_an_update(): void
     {
         $fields = [
