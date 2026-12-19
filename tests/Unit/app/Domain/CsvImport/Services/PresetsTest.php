@@ -235,6 +235,7 @@ class PresetsTest extends TestCase
         $this->assertSame('clickup', $clickup['id'] ?? null);
         $older = array_map(fn ($heading) => $heading === 'Folder Name' ? 'Project Name' : $heading, array_diff(self::CLICKUP, ['Assigned Comments']));
         $this->assertSame('clickup', $presets->recognise(array_values($older))['id'] ?? null, 'the 2020 export');
+        $this->assertNotContains('projectName', $presets->suggest(array_values($older), self::FIELDS, $clickup, 'tickets'), 'the 2020 export\'s Folder isn\'t the Leantime project');
 
         $this->assertSame([
             'Task Name' => 'headline', 'Task Content' => 'description', 'Status' => 'status', 'Date Created' => 'date', 'Due Date' => 'dateToFinish',

@@ -63,7 +63,9 @@ values:
     Normal: 3
 
 # Columns ClickUp exports that the import doesn't use yet, so the matching step can say why.
-leftovers: [Attachments, Checklists, Comments, Assigned Comments, Time Spent, Rolled Up Time]
+# Exports from 2020 call the Folder "Project Name": it isn't a Leantime project, so it isn't
+# matched to Project for the person (they can still match it).
+leftovers: [Attachments, Checklists, Comments, Assigned Comments, Time Spent, Rolled Up Time, Project Name]
 
 # How tasks hang together: a task whose Parent ID is another task in the file becomes its subtask.
 # ClickUp has no type column, so any task with a parent is a subtask.
