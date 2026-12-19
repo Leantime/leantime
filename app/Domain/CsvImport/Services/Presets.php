@@ -355,7 +355,10 @@ class Presets
         }
         [, $day, $from] = $match;
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime('2000-01-01 '.$end) < strtotime('2000-01-01 '.$from)) {
-            return CarbonImmutable::parse($day)->addDay()->format('Y-m-d');
+            // Only a real day moves on: "2024-02-30" stays, for the check step to flag.
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $day);
+
+            return $date !== null && $date->format('Y-m-d') === $day ? $date->addDay()->format('Y-m-d') : $day;
         }
 
         return $day;
