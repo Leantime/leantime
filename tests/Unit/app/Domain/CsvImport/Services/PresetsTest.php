@@ -322,11 +322,24 @@ class PresetsTest extends TestCase
         $this->assertSame('Business & Managerial Communication', $read['Course']);
         $this->assertSame('Pomodoro 1, Pomodoro 2', $read['Sub-item']);
         $this->assertSame('Call (after lunch)', $read['Note'], 'brackets that aren\'t a link stay');
+        $more = $presets->cleaned($notion, [[
+            'Parent item' => 'Garden (../Tasks%20abc/Garden%20abc123.md)',
+            'Owner' => 'Acme (https://acme.notion.site/Acme-123)',
+            'Description' => 'See the spec (https://www.notion.so/Spec-123) first',
+        ]], [['sourceField' => 'Description', 'leantimeField' => 'description']])[0];
+        $this->assertSame(['Garden', 'Acme'], [$more['Parent item'], $more['Owner']], '.md pages and workspace sites');
+        $this->assertSame('See the spec (https://www.notion.so/Spec-123) first', $more['Description'], 'a link in the description is part of the text');
         $this->assertSame(['2024-08-12T10:45:00+05:30', '2024-08-12T10:30:00+05:30'], [$read['Due'], $read['When']], 'a due date is the range\'s end; a start date its start');
 
         $this->assertSame('2024-07-18', Presets::writtenDate('July 18, 2024', true));
         $this->assertSame('2024-08-14', Presets::writtenDate('August 12, 2024 → August 14, 2024', true));
         $this->assertSame('2025-02-09 14:00', Presets::writtenDate('February 9, 2025 2:00 PM', false), 'without a zone: the person\'s own time');
         $this->assertNull(Presets::writtenDate('next week', false));
+        $this->assertSame('2024-07-30T13:30:00+00:00', Presets::writtenDate('July 30, 2024 1:30 PM (UTC)', false), 'a zone without an offset');
+        $this->assertSame('2024-07-30T13:30:00-05:00', Presets::writtenDate('July 30, 2024 1:30 PM (EST)', false));
+        $this->assertSame('2024-07-30T13:30:00-03:30', Presets::writtenDate('July 30, 2024 1:30 PM (GMT-3:30)', false));
+        $this->assertSame('2024-08-12 14:45', Presets::writtenDate('August 12, 2024 10:30 → 14:45', true), 'a 24-hour end time');
+        $this->assertSame('2024-08-13 00:15', Presets::writtenDate('August 12, 2024 11:30 PM → 12:15 AM', true), 'a range past midnight ends the next day');
+        $this->assertSame('2024-08-12', Presets::writtenDate('Aug 12, 2024', false), 'a short month');
     }
 }

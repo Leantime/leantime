@@ -269,14 +269,18 @@ class Presets
         return $rows;
     }
 
-    /** A link Notion writes after a linked page's title: a notion.so address or an exported .html page. */
-    private const PAGE_LINK = '/\s*\((?:https?:\/\/(?:www\.)?notion\.(?:so|site)\/[^)\s]*|[^()\s]*\.html)\)/u';
+    /**
+     * A link Notion writes after a linked page's title: a Notion address (notion.so, a workspace's
+     * notion.site, notion.com) or an exported page (.html, or .md in older exports).
+     */
+    private const PAGE_LINK = '/\s*\((?:https?:\/\/(?:[\w-]+\.)*notion\.(?:so|site|com)\/[^)\s]*|[^()\s]*\.(?:html|md))\)/u';
 
     /**
-     * A date as Notion writes it ("July 30, 2024", "July 30, 2024 1:30 PM (GMT+5:30)", a range
-     * "August 12, 2024 10:30 AM → 10:45 AM" or "August 12, 2024 → August 14, 2024"), as a date
-     * Leantime reads: "2024-07-30", or with a time and its zone "2024-07-30T13:30:00+05:30". Null
-     * when it isn't one.
+     * A date as Notion writes it ("July 30, 2024", "Jul 30, 2024", "July 30, 2024 1:30 PM
+     * (GMT+5:30)", "July 30, 2024 13:30 (EST)", a range "August 12, 2024 10:30 AM → 10:45 AM" or
+     * "August 12, 2024 → August 14, 2024"), as a date Leantime reads: a day "2024-07-30"; a time
+     * with its zone "2024-07-30T13:30:00+05:30"; a time without a zone "2024-07-30 13:30", which is
+     * read in the importing person's time zone like any file's. Null when it isn't one.
      *
      * @param  string  $text  The cell.
      * @param  bool  $end  Whether the range's end is wanted (a due or end date), else its start.
@@ -284,30 +288,75 @@ class Presets
     public static function writtenDate(string $text, bool $end): ?string
     {
         $zone = null;
-        if (preg_match('/\((?:GMT|UTC)([+-]\d{1,2})(?::(\d{2}))?\)/', $text, $match)) {
-            $zone = sprintf('%s%02d:%02d', $match[1][0], abs((int) $match[1]), (int) ($match[2] ?? 0));
+        if (preg_match('/\(((?:GMT|UTC)(?:[+-]\d{1,2}(?::\d{2})?)?|[A-Z]{2,5})\)/', $text, $match)) {
+            $zone = self::zone($match[1]);
+            if ($zone === null) {
+                return null;
+            }
+            $text = trim(str_replace($match[0], '', $text));
         }
-        $text = trim((string) preg_replace('/\s*\((?:GMT|UTC)[^)]*\)/', '', $text));
         $parts = array_map('trim', explode('→', $text, 2));
         $start = $parts[0];
-        $part = $end && isset($parts[1]) && $parts[1] !== '' ? $parts[1] : $start;
-        // "→ 10:45 AM": the end is a time on the start's day.
-        if (preg_match('/^\d{1,2}:\d{2}\s*[AP]M$/i', $part) && preg_match('/^([A-Za-z]+ \d{1,2}, \d{4})/', $start, $day)) {
+        $hasEnd = $end && isset($parts[1]) && $parts[1] !== '';
+        $part = $hasEnd ? $parts[1] : $start;
+        // "→ 10:45 AM" or "→ 14:45": the end is a time on the start's day.
+        $timeOnly = (bool) preg_match('/^\d{1,2}:\d{2}(?:\s*[AP]M)?$/i', $part);
+        if ($timeOnly && preg_match('/^([A-Za-z]+ \d{1,2}, \d{4})/', $start, $day)) {
             $part = $day[1].' '.$part;
         }
 
-        foreach (['F j, Y g:i A' => true, 'F j, Y H:i' => true, 'F j, Y' => false] as $format => $hasTime) {
+        $date = self::writtenMoment($part, $zone);
+        if ($date === null) {
+            return null;
+        }
+        [$moment, $hasTime] = $date;
+        // "11:30 PM → 12:15 AM" ends the next day.
+        if ($hasEnd && $timeOnly && $hasTime && ($from = self::writtenMoment($start, $zone)) !== null && $moment < $from[0]) {
+            $moment = $moment->addDay();
+        }
+
+        return ! $hasTime ? $moment->format('Y-m-d') : ($zone !== null ? $moment->format('Y-m-d\TH:i:sP') : $moment->format('Y-m-d H:i'));
+    }
+
+    /**
+     * A day or a moment in Notion's written form, and whether it has a time.
+     *
+     * @return array{0: CarbonImmutable, 1: bool}|null
+     */
+    private static function writtenMoment(string $part, ?string $zone): ?array
+    {
+        $formats = ['F j, Y g:i A' => true, 'F j, Y G:i' => true, 'F j, Y H:i' => true, 'F j, Y' => false,
+            'M j, Y g:i A' => true, 'M j, Y G:i' => true, 'M j, Y H:i' => true, 'M j, Y' => false];
+        foreach ($formats as $format => $hasTime) {
             try {
                 $date = CarbonImmutable::createFromFormat('!'.$format, $part, $zone ?? 'UTC');
             } catch (\Exception) {
                 continue;
             }
-            if ($date !== null && $date->format($format) === $part) {
-                return ! $hasTime ? $date->format('Y-m-d') : ($zone !== null ? $date->format('Y-m-d\TH:i:sP') : $date->format('Y-m-d H:i'));
+            if ($date !== null && strcasecmp($date->format($format), $part) === 0) {
+                return [$date, $hasTime];
             }
         }
 
         return null;
+    }
+
+    /**
+     * A time zone Notion writes after a time ("GMT+5:30", "UTC", "EST") as an offset ("+05:30"),
+     * or a zone name PHP knows. Null when it isn't one.
+     */
+    private static function zone(string $name): ?string
+    {
+        if (preg_match('/^(?:GMT|UTC)(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/', $name, $match)) {
+            return isset($match[1]) ? sprintf('%s%02d:%02d', $match[1], (int) $match[2], (int) ($match[3] ?? 0)) : '+00:00';
+        }
+        try {
+            new \DateTimeZone($name);
+
+            return $name;
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /**
@@ -319,7 +368,8 @@ class Presets
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
      * - "pageLinks": the links Notion adds after a linked page's title ("Garden (https://www.
-     *   notion.so/…)", "Garden (Garden%20a1b2….html)") are left out of every cell;
+     *   notion.so/…)", "Garden (Garden%20a1b2….html)") are left out of every cell but those of a
+     *   column matched to the description, where a link is part of the text;
      * - "writtenDates": dates written out with a time zone and as ranges, as Notion writes them
      *   ("July 30, 2024 1:30 PM (GMT+5:30) → 3:00 PM"), in a column matched to a date field,
      *   become a date: a due or end date takes the range's end, other dates its start.
@@ -342,6 +392,12 @@ class Presets
             }
         }
         $pageLinks = ! empty($preset['pageLinks']);
+        $description = [];
+        foreach ($pageLinks ? $fields : [] as $field) {
+            if ($field['leantimeField'] === 'description') {
+                $description[$field['sourceField']] = true;
+            }
+        }
         $writtenDates = [];
         foreach (! empty($preset['writtenDates']) ? $fields : [] as $field) {
             if (in_array($field['leantimeField'], Connector::DATE_FIELDS, true)) {
@@ -370,7 +426,7 @@ class Presets
                         ? $moment->format('Y-m-d\TH:i:s\Z')
                         : $moment->setTimezone(dtHelper()->userNow()->getTimezone())->format('Y-m-d');
                 }
-                if ($pageLinks) {
+                if ($pageLinks && ! isset($description[$heading])) {
                     $cell = trim((string) preg_replace(self::PAGE_LINK, '', $cell));
                 }
                 if (isset($writtenDates[$heading]) && $cell !== '') {
