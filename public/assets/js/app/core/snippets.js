@@ -190,9 +190,12 @@ leantime.snippets = (function () {
         if(theme == "light"){
             themeUrl = themeUrl.replace("dark.css", "light.css");
             jQuery("#themeStyleSheet").attr("href", themeUrl);
+            document.documentElement.removeAttribute("data-theme");
         }else if (theme == "dark"){
             themeUrl = themeUrl.replace("light.css", "dark.css");
             jQuery("#themeStyleSheet").attr("href", themeUrl);
+            // The editor, Docs and the reverse wizard keep their dark styles under data-theme="dark".
+            document.documentElement.setAttribute("data-theme", "dark");
         }
 
     };
