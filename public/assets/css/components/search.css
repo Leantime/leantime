@@ -148,7 +148,7 @@
 .globalSearch__footer {
     margin-top: 4px;
     border-top: 1px solid var(--main-border-color);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     font-size: var(--font-size-s);
 }
 

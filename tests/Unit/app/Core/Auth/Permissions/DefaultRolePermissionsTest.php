@@ -19,6 +19,7 @@ class DefaultRolePermissionsTest extends \Unit\TestCase
     {
         return [
             new Permission('tickets.view', 'View', true),
+            new Permission('api.mcp', 'Use AI assistants (MCP)', false),
             new Permission('tickets.comment', 'Comment', true),
             new Permission('tickets.upload', 'Upload', true),
             new Permission('tickets.create', 'Create', true),
@@ -98,7 +99,7 @@ class DefaultRolePermissionsTest extends \Unit\TestCase
 
     public function test_readonly_can_only_view_project_content(): void
     {
-        $this->assertEqualsCanonicalizing(['tickets.view', 'comments.view', 'sprints.view', 'wiki.view', 'ideas.view', 'blueprints.view', 'goals.view', 'files.view', 'reports.view', 'calendar.view', 'projects.view'], $this->grantsFor('readonly'));
+        $this->assertEqualsCanonicalizing(['tickets.view', 'comments.view', 'sprints.view', 'wiki.view', 'ideas.view', 'blueprints.view', 'goals.view', 'files.view', 'reports.view', 'calendar.view', 'projects.view', 'api.mcp'], $this->grantsFor('readonly'));
     }
 
     public function test_commenter_adds_comment_upload_and_can_create_comments(): void
@@ -297,6 +298,16 @@ class DefaultRolePermissionsTest extends \Unit\TestCase
 
         $this->assertTrue($matches->invoke(null, $included, $rule), 'A keys-listed, non-excluded permission still matches');
         $this->assertFalse($matches->invoke(null, $excluded, $rule), 'A keys-listed permission that is also excluded must NOT match');
+    }
+
+    /**
+     * Using an AI assistant (api.mcp) is on for every role by default; Custom Roles can switch it off.
+     */
+    public function test_every_built_in_role_may_use_ai_assistants_by_default(): void
+    {
+        foreach (['readonly', 'commenter', 'editor', 'manager', 'admin', 'owner'] as $roleName) {
+            $this->assertContains('api.mcp', $this->grantsFor($roleName), $roleName);
+        }
     }
 
     public function test_only_admins_and_owners_see_all_projects_and_manage_roles(): void

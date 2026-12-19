@@ -471,6 +471,7 @@ class AssigneeTeamCheckTest extends TestCase
                 return true;
             },
             'removeCollaborators' => fn () => true,
+            'withLockedTickets' => fn ($ids, $write) => $write(),
             'delticket' => function ($id) {
                 $this->deleted[] = (int) $id;
 
