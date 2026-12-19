@@ -352,4 +352,40 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['todo', 'todo'], [$parsed[2][Connector::ROW_KIND], $parsed[3][Connector::ROW_KIND]], 'a circle: to-dos');
         $this->assertSame([2, 2], [$result['structure']['subtasks'], $result['structure']['withoutParent']], 'Ready says the circle came in as to-dos');
     }
+
+    public function test_a_blank_parent_name_is_no_parent_even_with_a_row_without_a_name(): void
+    {
+        $rows = [$this->asanaRow('1', ''), $this->asanaRow('2', 'Fix the fence'), $this->asanaRow('3', 'Buy posts', 'Fix the fence')];
+
+        $parsed = [];
+        $this->plainReview($parsed)->review($rows, [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
+
+        $this->assertSame(['todo', 'todo'], [$parsed[0][Connector::ROW_KIND], $parsed[1][Connector::ROW_KIND]], 'not subtasks of the row without a name');
+        $this->assertSame(['subtask', '2'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY]]);
+    }
+
+    public function test_a_date_filled_in_on_the_check_step_does_not_make_a_task_completed(): void
+    {
+        $rows = [$this->asanaRow('1', 'Fix the fence', section: 'Doing'), $this->asanaRow('2', 'Plan party', section: 'Doing', completedAt: '2026-08-03')];
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Section/Column', 'leantimeField' => 'status'], ['sourceField' => 'Completed At', 'leantimeField' => 'dateToFinish']];
+        $parsed = [];
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => fn () => [], 'importedParents' => fn () => [], 'newSprints' => fn () => [], 'newProjects' => fn () => [],
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = $values;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+        ]);
+        // "Due Date for the to-dos without one" filled in under Customize: the empty Completed At cell gets a date.
+        $fill = fn (array $values) => array_map(fn (array $row) => $row['Completed At'] === '' ? ['Completed At' => '2026-09-01'] + $row : $row, $values);
+        $review = new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => $fill, 'choices' => fn () => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn () => []]), $this->make(Integrations::class, ['getEntityFields' => fn () => []]), $this->make(Language::class, ['__' => fn (string $key) => $key]));
+
+        $result = $review->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['Doing', 'kind:done'], array_column($parsed, 'Section/Column'), 'only the task completed in the file');
+        $this->assertSame(1, $result['structure']['completed']);
+    }
 }
