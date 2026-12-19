@@ -96,6 +96,12 @@ class Plugins
     /** Where the running marketplace install is (prepare, download, unpack, load, record), for its result report. */
     private string $installStage = 'prepare';
 
+    /**
+     * Who started the install or update in progress: "manual" (an administrator) or "auto" (the
+     * scheduled automatic update). Reported to the marketplace with the install result.
+     */
+    private string $installTrigger = 'manual';
+
     /** Redirect hops followed when downloading a marketplace archive. */
     private const MAX_DOWNLOAD_REDIRECTS = 5;
 
@@ -1027,6 +1033,7 @@ class Plugins
                     'outcome' => $outcome,
                     'stage' => $stage,
                     'error' => Str::limit($error, 1000, ''),
+                    'trigger' => $this->installTrigger,
                 ])
                 ->throw();
         } catch (\Throwable $e) {
@@ -1213,9 +1220,10 @@ class Plugins
         ];
 
         try {
+            $client = $this->verifiedHttpClient()->withHeaders($this->updateCheckHeaders());
             $response = $licenses === []
-                ? $this->verifiedHttpClient()->get("{$this->marketplaceUrl}/ltmp-api/latest", $request)
-                : $this->verifiedHttpClient()->post("{$this->marketplaceUrl}/ltmp-api/latest", $request + ['licenses' => $licenses]);
+                ? $client->get("{$this->marketplaceUrl}/ltmp-api/latest", $request)
+                : $client->post("{$this->marketplaceUrl}/ltmp-api/latest", $request + ['licenses' => $licenses]);
         } catch (\Throwable $e) {
             return null;
         }
@@ -1230,6 +1238,20 @@ class Plugins
             ->filter(fn ($pluginReleases) => is_array($pluginReleases))
             ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
             ->all();
+    }
+
+    /**
+     * Headers that tell the marketplace which instance is checking for updates, so it can record
+     * an update it held back (the license key's updates plan ended) on this instance.
+     *
+     * @return array<string, string>
+     */
+    private function updateCheckHeaders(): array
+    {
+        return [
+            'X-Instance-Id' => (string) $this->settingsService->getCompanyId(),
+            'X-Leantime-Version' => (string) $this->appSettings->appVersion,
+        ];
     }
 
     /**
@@ -1294,6 +1316,7 @@ class Plugins
             try {
                 // Exactly the version that passed the minor/patch check, never a newer one the
                 // marketplace may list by now.
+                $this->installTrigger = 'auto';
                 $this->updatePluginTo($plugin, $version);
                 $result['updated'][$folder] = $version;
                 $message = sprintf(__('notification.plugin_auto_updated'), $plugin->name, $version);
@@ -1301,6 +1324,8 @@ class Plugins
                 $result['failed'][$folder] = $e->getMessage();
                 $message = sprintf(__('notification.plugin_auto_update_failed'), $plugin->name, $version, Str::limit($e->getMessage(), 300));
                 Log::warning('Automatic update of plugin '.$folder.' to '.$version.' failed: '.$e->getMessage());
+            } finally {
+                $this->installTrigger = 'manual';
             }
 
             try {
@@ -1358,7 +1383,7 @@ class Plugins
         if ($releases === null) {
             // Verified TLS: this answer picks the version that gets installed.
             $response = $this->verifiedHttpClient()
-                ->withHeaders(empty($plugin->license) ? [] : ['X-License-Key' => (string) $plugin->license])
+                ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) ? [] : ['X-License-Key' => (string) $plugin->license]))
                 ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
                     'lt-v' => $this->appSettings->appVersion,
                 ]);
