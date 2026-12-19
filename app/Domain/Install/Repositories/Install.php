@@ -112,6 +112,7 @@ class Install
         30537,
         30538,
         30539,
+        30540,
     ];
 
     /**
@@ -3333,6 +3334,40 @@ class Install
             Log::error('Migration 30539: '.$e->getMessage());
 
             return ['Migration 30539 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30540 — the `api.mcp` permission, "Use AI assistants (MCP)".
+     *
+     * Every built-in role gets it, and every custom role through its base role, so nobody loses
+     * their AI assistant with the update. The sync grants new permissions only; no other grant
+     * changes, so permissions an administrator removed stay removed.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30540(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_roles') || ! $schema->hasTable('zp_permissions')) {
+                Log::info('Migration 30540 skipped: permission tables missing (30518 not applied?)');
+
+                return true;
+            }
+
+            app(\Leantime\Core\Auth\Permissions\PermissionRegistry::class)->flush();
+
+            app(\Leantime\Core\Auth\Permissions\PermissionSeeder::class)->syncDiscoveredPermissions();
+        } catch (\Exception $e) {
+            Log::error('Migration 30540: '.$e->getMessage());
+
+            return ['Migration 30540 failed: '.$e->getMessage()];
         }
 
         return true;
