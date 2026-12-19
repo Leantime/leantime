@@ -4,6 +4,7 @@ namespace Acceptance;
 
 use Codeception\Attribute\Depends;
 use Codeception\Attribute\Group;
+use PHPUnit\Framework\Assert;
 use Tests\Support\AcceptanceTester;
 use Tests\Support\Page\Acceptance\Login;
 
@@ -34,6 +35,64 @@ class SearchCest
 
         $I->see('Getting Started', '#globalSearchResults');
         $I->seeElement('#globalSearchResults .globalSearch__footer');
+    }
+
+    #[Group('search')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function headerSearchStaysClearOfWorkModesWhileTimerRuns(AcceptanceTester $I): void
+    {
+        $I->wantTo('Keep the header search clear of My Work and Company while a timer runs');
+
+        $userId = (int) $I->grabFromDatabase('zp_user', 'id', ['username' => 'test@leantime.io']);
+        $ticketId = (int) $I->grabFromDatabase('zp_tickets', 'id', []);
+        $I->haveInDatabase('zp_punch_clock', [
+            'id' => $ticketId,
+            'userId' => $userId,
+            'punchIn' => time() - 5,
+        ]);
+
+        foreach ([1280, 1440] as $width) {
+            $I->resizeWindow($width, 900);
+            $I->amOnPage('/dashboard/home');
+            $I->waitForElementVisible('#timerHeadMenu a', 30);
+            $I->waitForElementVisible('#globalSearch', 30);
+            $I->waitForJS('return document.readyState === "complete" && document.querySelector("#globalSearch").style.width !== "";', 30);
+
+            $layout = $I->executeJS(<<<'JS'
+                var searchElement = document.querySelector('#globalSearch');
+                var modesElement = document.querySelector('.headmenu.work-modes');
+                var search = searchElement.getBoundingClientRect();
+                var modes = modesElement.getBoundingClientRect();
+                var input = document.querySelector('#globalSearchInput');
+                var toggle = document.querySelector('#globalSearch .globalSearch__toggle');
+                return {
+                    overlap: search.left < modes.right && search.right > modes.left,
+                    gap: search.left - modes.right,
+                    searchWidth: search.width,
+                    inputVisible: !!(input && input.offsetWidth > 0 && input.offsetHeight > 0),
+                    toggleVisible: !!(toggle && toggle.offsetWidth > 0 && toggle.offsetHeight > 0),
+                    searchLeft: search.left,
+                    modesRight: modes.right
+                };
+            JS);
+
+            Assert::assertFalse(
+                (bool) $layout['overlap'],
+                "Search overlaps the work-mode links at {$width}px: ".json_encode($layout)
+            );
+            Assert::assertTrue(
+                (bool) $layout['inputVisible'] || (bool) $layout['toggleVisible'],
+                "Search is unavailable at {$width}px: ".json_encode($layout)
+            );
+
+            if ((bool) $layout['toggleVisible']) {
+                $I->click('#globalSearch .globalSearch__toggle');
+                $I->waitForElementVisible('#globalSearchInput', 15);
+                $I->pressKey('#globalSearchInput', \Facebook\WebDriver\WebDriverKeys::ESCAPE);
+            }
+        }
+
+        $I->resizeWindow(2560, 1440);
     }
 
     #[Group('search')]
