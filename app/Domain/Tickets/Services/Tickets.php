@@ -291,9 +291,9 @@ class Tickets extends BaseService
     ];
 
     /**
-     * Adds one to-do status to a project, just before the first status of a later group (an
-     * in-progress status goes before Done) and before Archived. The project's other statuses keep
-     * their names and order; the ones after the new status move one place along. Like the project settings screen, it needs the
+     * Adds one to-do status to a project, after its group's statuses and before the next group
+     * (an in-progress status goes before Done), with Archived last. The project's other statuses
+     * keep their names and order; they are numbered 1 to N again, as the settings screen does. Like the project settings screen, it needs the
      * right to edit projects; the caller must also be able to see this project.
      *
      * @param  int  $projectId  The project to add the status to.
@@ -381,22 +381,51 @@ class Tickets extends BaseService
         // New ids continue after the highest one, as the settings screen numbers them.
         $newId = max(array_map('intval', array_keys($labels))) + 1;
 
-        // The new status goes just before the first status of a later kind, so the board still
-        // reads not started, in progress, done: a board's "Review" lands before "Done", not after
-        // it, and statuses added one after another keep their order. Without a later kind, it
-        // goes last. The statuses after it move one place along; Archived stays last.
+        // The new status goes before the next status of a later group after its own group starts,
+        // so the board still reads not started, in progress, done: a board's "Review" lands
+        // before "Done", and statuses added one after another keep their order. Without a later
+        // group after it, it goes last. The statuses are numbered 1 to N in that order, as the
+        // settings screen numbers them, and Archived stays last.
         $rank = ['NEW' => 0, 'INPROGRESS' => 1, 'DONE' => 2];
-        $others = array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]));
-        $later = array_filter($others, fn (int $key, int|string $id): bool => ($rank[strtoupper((string) ($labels[$id]['statusType'] ?? ''))] ?? 1) > $rank[$statusType], ARRAY_FILTER_USE_BOTH);
-        $sortKey = $later !== [] ? min($later) : ($others === [] ? 0 : max($others)) + 1;
-        foreach ($labels as $id => $label) {
-            if ($id !== -1 && (int) ($label['sortKey'] ?? 0) >= $sortKey) {
-                $labels[$id]['sortKey'] = (int) ($label['sortKey'] ?? 0) + 1;
+        $rankOf = fn (array $label): int => $rank[strtoupper((string) ($label['statusType'] ?? ''))] ?? 1;
+        $mine = $rank[$statusType];
+        $ordered = array_diff_key($labels, [-1 => true]);
+        // By sortKey; statuses with the same one keep their stored order.
+        $stored = array_flip(array_keys($ordered));
+        uksort($ordered, fn ($a, $b) => [(int) ($ordered[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($ordered[$b]['sortKey'] ?? 0), $stored[$b]]);
+        $ids = array_keys($ordered);
+
+        // Where its group starts: its first status, else the last status of a group before it.
+        $from = -1;
+        foreach ($ids as $index => $id) {
+            if ($rankOf($ordered[$id]) === $mine) {
+                $from = $index;
+                break;
             }
         }
-        $last = max([$sortKey, ...array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]))]);
-        if (isset($labels[-1]) && (int) ($labels[-1]['sortKey'] ?? 0) <= $last) {
-            $labels[-1]['sortKey'] = $last + 1;
+        if ($from === -1) {
+            foreach ($ids as $index => $id) {
+                if ($rankOf($ordered[$id]) < $mine) {
+                    $from = $index;
+                }
+            }
+        }
+        $at = count($ids);
+        foreach ($ids as $index => $id) {
+            if ($index > $from && $rankOf($ordered[$id]) > $mine) {
+                $at = $index;
+                break;
+            }
+        }
+        array_splice($ids, $at, 0, [$newId]);
+        foreach ($ids as $index => $id) {
+            if ($id !== $newId) {
+                $labels[$id]['sortKey'] = $index + 1;
+            }
+        }
+        $sortKey = $at + 1;
+        if (isset($labels[-1])) {
+            $labels[-1]['sortKey'] = count($ids) + 1;
         }
 
         $labels[$newId] = [
