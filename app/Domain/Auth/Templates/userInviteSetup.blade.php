@@ -31,7 +31,9 @@
             'selected' => $themeFont === $font,
             'onclick' => "leantime.snippets.toggleFont('".e($font)."')",
         ])->values()->all(),
-        'background' => collect($setupBackgrounds)->map(fn ($scheme, $key) => [
+        // Company colours are set by admins: only plain hex colours go into the swatch and the preview.
+        'background' => collect($setupBackgrounds)->filter(fn ($scheme) => preg_match('/^#[0-9a-fA-F]{3,8}$/', (string) ($scheme['primaryColor'] ?? '')) === 1
+            && preg_match('/^#[0-9a-fA-F]{3,8}$/', (string) ($scheme['secondaryColor'] ?? '')) === 1)->map(fn ($scheme, $key) => [
             'value' => $key,
             'title' => __($scheme['name']),
             'sub' => '',

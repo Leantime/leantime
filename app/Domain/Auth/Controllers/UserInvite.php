@@ -212,29 +212,23 @@ class UserInvite extends Controller
         }
 
         // Old forms (open in a tab from before the sign-up changed) still post a numbered step.
+        // Each value is checked against what Leantime offers (saveSetupChoice).
+        $posted = fn (string $name, string $default = ''): string => isset($_POST[$name]) && is_string($_POST[$name]) ? $_POST[$name] : $default;
+
         if (isset($_POST['step']) && $_POST['step'] == 2) {
 
-            $this->onboardingService->saveThemeChoice($userInvite, $_POST['theme'], $_POST['themeFont']);
+            $this->onboardingService->saveSetupChoice($userInvite, 'theme', $posted('theme'));
+            $this->onboardingService->saveSetupChoice($userInvite, 'themeFont', $posted('themeFont'));
 
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step=3');
         }
 
         if (isset($_POST['step']) && $_POST['step'] == 3) {
 
-            $this->onboardingService->saveColorChoice(
-                $userInvite,
-                $_POST['colormode'] ?? 'light',
-                $_POST['colorscheme'] ?? 'themeDefault'
-            );
-
+            $this->onboardingService->saveSetupChoice($userInvite, 'colorMode', $posted('colormode', 'light'));
+            $this->onboardingService->saveSetupChoice($userInvite, 'colorScheme', $posted('colorscheme', 'themeDefault'));
             // The "Make it yours" step also holds the font; the theme stays as it is.
-            if (isset($_POST['themeFont']) && is_string($_POST['themeFont'])) {
-                $this->onboardingService->saveThemeChoice(
-                    $userInvite,
-                    $this->themeCore->getActive(),
-                    $_POST['themeFont']
-                );
-            }
+            $this->onboardingService->saveSetupChoice($userInvite, 'themeFont', $posted('themeFont'));
 
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_LAST);
         }
