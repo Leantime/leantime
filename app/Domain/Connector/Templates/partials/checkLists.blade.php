@@ -25,7 +25,8 @@
     </x-global::elements.card>
 
     <div class="lt-form-actions">
-        <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+        {{-- Back to matching keeps the matching, as on the other check screens (see integrationImport). --}}
+        <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back-to-matching" formnovalidate>{{ __('buttons.back') }}</x-global::forms.button>
         <span class="lt-import-actions-end">
             <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.import_continue') }}</x-global::forms.button>
         </span>
