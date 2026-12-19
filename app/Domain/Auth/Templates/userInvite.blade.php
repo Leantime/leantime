@@ -9,7 +9,7 @@
 
 @section('content')
 
-<x-auth::setupScreen :number="1" :title="__('setup.account.title')" :lead="__('setup.account.lead')" :name="$user['firstname'] ?? ''" :mode="$themeCore->getColorMode()" :look="$themeCore->getActive()">
+<x-auth::setupScreen :number="1" :title="__('setup.account.title')" :lead="__('setup.account.lead')" :name="$user['firstname'] ?? ''" :mode="($hasColorModeChoice ?? false) ? $userColorMode : $themeCore->getColorMode()" :look="$userTheme ?? $themeCore->getActive()">
 
     <?php $tpl->dispatchTplEvent('afterPageHeaderClose'); ?>
     <div class="regcontent">

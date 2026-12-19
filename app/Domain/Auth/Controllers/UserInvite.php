@@ -215,25 +215,34 @@ class UserInvite extends Controller
         }
 
         // Old forms (open in a tab from before the sign-up changed) still post a numbered step.
-        // Each value is checked against what Leantime offers (saveSetupChoice).
-        $posted = fn (string $name, string $default = ''): string => isset($_POST[$name]) && is_string($_POST[$name]) ? $_POST[$name] : $default;
+        // Each value is checked against what Leantime offers (saveSetupChoice). A field the old form
+        // didn't send is skipped; a value that's refused or can't be saved goes back to that screen.
+        $saveOld = function (array $fields) use ($userInvite, $invitationId): ?Response {
+            foreach ($fields as $choice => $name) {
+                if (! isset($_POST[$name]) || ! is_string($_POST[$name]) || $_POST[$name] === '') {
+                    continue;
+                }
+                if (! $this->onboardingService->saveSetupChoice($userInvite, $choice, $_POST[$name])) {
+                    $this->tpl->setNotification($this->language->__('notifications.problem_updating_user'), 'error');
+                    $screen = array_search($choice, array_column(self::SETUP_STEPS, 'choice', null), true);
+                    $step = is_int($screen) ? array_keys(self::SETUP_STEPS)[$screen] : self::STEP_FIRST_SETUP;
+
+                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.$step);
+                }
+            }
+
+            return null;
+        };
 
         if (isset($_POST['step']) && $_POST['step'] == 2) {
-
-            $this->onboardingService->saveSetupChoice($userInvite, 'theme', $posted('theme'));
-            $this->onboardingService->saveSetupChoice($userInvite, 'themeFont', $posted('themeFont'));
-
-            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step=3');
+            return $saveOld(['theme' => 'theme', 'themeFont' => 'themeFont'])
+                ?? FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step=3');
         }
 
         if (isset($_POST['step']) && $_POST['step'] == 3) {
-
-            $this->onboardingService->saveSetupChoice($userInvite, 'colorMode', $posted('colormode', 'light'));
-            $this->onboardingService->saveSetupChoice($userInvite, 'colorScheme', $posted('colorscheme', 'themeDefault'));
-            // The "Make it yours" step also holds the font; the theme stays as it is.
-            $this->onboardingService->saveSetupChoice($userInvite, 'themeFont', $posted('themeFont'));
-
-            return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_LAST);
+            // The "Make it yours" step also held the font; the theme stays as it is.
+            return $saveOld(['colorMode' => 'colormode', 'colorScheme' => 'colorscheme', 'themeFont' => 'themeFont'])
+                ?? FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.self::STEP_LAST);
         }
 
         if (isset($_POST['step']) && $_POST['step'] == 4) {

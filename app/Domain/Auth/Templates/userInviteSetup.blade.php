@@ -56,7 +56,7 @@
 
 @section('content')
 
-<x-auth::setupScreen :number="$setupStep" :title="__('setup.'.$setupKey.'.title')" :lead="$lead" :name="$user['firstname'] ?? ''" :mode="$themeCore->getColorMode()" :look="$themeCore->getActive()">
+<x-auth::setupScreen :number="$setupStep" :title="__('setup.'.$setupKey.'.title')" :lead="$lead" :name="$user['firstname'] ?? ''" :mode="($hasColorModeChoice ?? false) ? $userColorMode : $themeCore->getColorMode()" :look="$userTheme ?? $themeCore->getActive()">
 
     <form action="" method="post" data-setup-choice="{{ $setupKey }}">
         {!! $tpl->displayInlineNotification() !!}
