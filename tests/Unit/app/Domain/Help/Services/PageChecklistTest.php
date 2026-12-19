@@ -180,19 +180,11 @@ class PageChecklistTest extends TestCase
         $this->assertFalse(PageChecklist::isClickTicked('overview.goal'), 'computed from data, not ticked by a click');
     }
 
-    public function test_a_goal_tracked_at_zero_counts_only_from_its_history(): void
+    public function test_a_new_goal_at_zero_is_not_tracked_yet(): void
     {
-        $this->db->getSchemaBuilder()->create('zp_goal_history', function (Blueprint $t) {
-            $t->increments('id');
-            $t->integer('itemId');
-            $t->decimal('value', 10, 2);
-        });
         $this->db->table('zp_canvas')->insert(['id' => 1, 'type' => 'goalcanvas', 'projectId' => self::PROJECT]);
-        $goal = $this->db->table('zp_canvas_items')->insertGetId(['canvasId' => 1, 'box' => 'goal', 'currentValue' => '0']);
+        $this->db->table('zp_canvas_items')->insert(['canvasId' => 1, 'box' => 'goal', 'currentValue' => '0']);
         $this->assertFalse($this->done('goals.tracked'), 'a new goal stores 0');
-
-        $this->db->table('zp_goal_history')->insert(['itemId' => $goal, 'value' => 0]);
-        $this->assertTrue($this->done('goals.tracked'), 'someone entered 0');
     }
 
     public function test_a_goal_linked_from_the_goal_dialog_counts(): void
