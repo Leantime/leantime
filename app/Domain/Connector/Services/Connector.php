@@ -1316,6 +1316,10 @@ class Connector
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
             unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
+            // A to-do's tags as Leantime searches them; a milestone's "tags" is its colour.
+            if ($kind !== 'milestone' && isset($ticket['tags'])) {
+                $ticket['tags'] = self::tagList((string) $ticket['tags']);
+            }
 
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
@@ -2027,10 +2031,6 @@ class Connector
             }
 
             $values[$field] = $cell;
-        }
-
-        if (isset($values['tags'])) {
-            $values['tags'] = self::tagList((string) $values['tags']);
         }
 
         return $values;

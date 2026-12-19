@@ -2157,6 +2157,18 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('', $calls[1][1]['tags']);
     }
 
+    public function test_a_milestones_colour_is_kept_as_it_is(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Colour', 'leantimeField' => 'tags']],
+            [['Title' => 'Launch', 'Colour' => 'rgba(255, 255, 255, 0.5)', 'projectId' => 9, 'editorId' => 1]],
+            'milestones',
+        );
+
+        $this->assertSame('rgba(255, 255, 255, 0.5)', $calls[0][1]['tags'] ?? null, 'a milestone\'s "tags" is its colour');
+    }
+
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void
     {
         $calls = [];
