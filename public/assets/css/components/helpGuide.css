@@ -148,7 +148,8 @@
 }
 
 .lt-help-guide__tabs button {
-    flex: 1 1 auto;
+    flex: 1 1 0; /* equal halves, whatever the label or icon */
+    min-width: 0;
     border: 0;
     background: none;
     color: var(--lt-guide-soft);
