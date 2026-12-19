@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Comments\Services\Comments;
 
 /**
@@ -77,7 +78,7 @@ class GetAllProjectCommentsTool extends Tool
             $result = [
                 'id' => $comment['id'],
                 'status' => $statusIndicator.($comment['status'] ?: 'None'),
-                'text' => Str::sanitizeForLLM($comment['text']),
+                'text' => PeopleText::wrap($comment['text']),
                 'date' => $comment['date'],
                 'author' => $comment['firstname'].' '.$comment['lastname'],
             ];

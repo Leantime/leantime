@@ -43,7 +43,7 @@ class ConnectorTicketImportTest extends TestCase
         $noArgument = ['notification.import_choose_project'];
         // notification.import_reserved_column and the rest take three.
 
-        $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty'];
+        $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty', 'notification.import_row_title_empty'];
 
         $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_not_an_email', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
 
@@ -334,6 +334,74 @@ class ConnectorTicketImportTest extends TestCase
         $added = [];
         $this->connector($calls, $overrides)->importValues($fields, [['ID' => ''] + $row], 'milestones');
         $this->assertSame([], $added);
+    }
+
+    public function test_a_new_row_without_a_title_is_named_on_the_check_step(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Name', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+            ['sourceField' => 'End', 'leantimeField' => 'editTo'],
+        ];
+        $rows = [
+            ['ID' => '', 'Name' => 'Order seeds', 'Start' => '', 'End' => ''],
+            // A Notion row with only a date filled in.
+            ['ID' => '', 'Name' => '  ', 'Start' => '', 'End' => ''],
+            // An update: it keeps its own title.
+            ['ID' => '12', 'Name' => '', 'Start' => '', 'End' => ''],
+        ];
+
+        $flags = implode("\n", $connector->parseValues($fields, $rows, 'tickets', 9));
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags);
+        $this->assertStringNotContainsString('notification.import_row_title_empty|2', $flags);
+        $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
+
+        $milestoneRows = array_map(fn (array $row) => ['Start' => '2026-12-01', 'End' => '2026-12-20'] + $row, $rows);
+        $flags = implode("\n", $connector->parseValues($fields, $milestoneRows, 'milestones', 9));
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags, 'milestones too');
+        $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
+    }
+
+    public function test_a_row_a_re_import_updates_is_not_flagged_for_an_empty_title(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        // The review matches the to-do an earlier import made first, as the Id (see ImportReview).
+        $fields = [
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+        ];
+        $rows = [
+            [Connector::IMPORTED_ID => '12', 'Summary' => ''],
+            [Connector::IMPORTED_ID => '', 'Summary' => ''],
+        ];
+
+        $flags = implode("\n", $connector->parseValues($fields, $rows, 'tickets', 9));
+
+        $this->assertStringNotContainsString('notification.import_row_title_empty|2', $flags);
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags);
+    }
+
+    public function test_an_update_with_an_empty_title_keeps_the_title_it_has(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+        ];
+        $row = ['ID' => '12', 'Title' => ' ', 'projectId' => 9];
+
+        $this->connector($calls)->importValues($fields, [$row], 'tickets');
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('headline', $calls[0][1], 'updateTicket() keeps a title it isn\'t given');
+
+        $calls = [];
+        $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')])->importValues($fields, [$row], 'milestones');
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('headline', $calls[0][1], 'a milestone too');
     }
 
     public function test_a_new_to_do_gets_the_creation_date_of_the_file(): void
@@ -2336,6 +2404,35 @@ class ConnectorTicketImportTest extends TestCase
         );
         $this->assertArrayNotHasKey('type', $calls[0][1]);
         $this->assertSame('task', $calls[1][1]['type']);
+    }
+
+    public function test_tags_are_saved_separated_by_commas_without_spaces_each_once(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags'], ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags']],
+            [
+                // Planner and Outlook separate with ";", Trello and ClickUp with ", ".
+                ['Title' => 'Fix the fence', 'Labels' => 'Repairs; Outdoor;', 'Labels (2)' => 'repairs, Spring', 'projectId' => 9, 'editorId' => 1],
+                ['Title' => 'Order seeds', 'Labels' => '', 'Labels (2)' => '', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame('Repairs,Outdoor,Spring', $calls[0][1]['tags'], 'the tag filter compares the text between commas');
+        $this->assertSame('', $calls[1][1]['tags']);
+    }
+
+    public function test_a_milestones_colour_is_kept_as_it_is(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Colour', 'leantimeField' => 'tags']],
+            [['Title' => 'Launch', 'Colour' => 'rgba(255, 255, 255, 0.5)', 'projectId' => 9, 'editorId' => 1]],
+            'milestones',
+        );
+
+        $this->assertSame('rgba(255, 255, 255, 0.5)', $calls[0][1]['tags'] ?? null, 'a milestone\'s "tags" is its colour');
     }
 
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void

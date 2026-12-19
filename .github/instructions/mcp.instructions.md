@@ -20,8 +20,11 @@ applyTo: "app/Domain/*/Tools/**"
 - The input schema and the description are a contract with the model: every parameter the code
   reads is in the schema, its type and wording match what the service accepts, and the
   description says what happens (including confirmation steps).
-- User-written text returned to the model (titles, descriptions, comments) goes through
-  `Str::sanitizeForLLM`.
+- User-written text returned to the model goes through `Str::sanitizeForLLM`. Longer text
+  people wrote (descriptions, comments, doc, note and file content) goes through
+  `PeopleText::wrap()` instead, which cleans it and marks it as someone's words, not instructions.
+- A new tool that deletes something for good needs `confirm: true` and says so in its description.
+- No tool moves money or changes payment or bank details.
 - A `false`, `0` or empty result from the service is a failure: return an error, not success.
 - A new tool is also listed in the McpServer plugin (it registers tools by hand): the PR says
   which plugins PR does that.

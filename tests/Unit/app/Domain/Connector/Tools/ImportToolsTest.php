@@ -53,7 +53,7 @@ class ImportToolsTest extends TestCase
             'presets' => new Presets,
             'permissions' => $permissions,
             'recognise' => fn () => (new Presets)->all()['jira'] ?? null,
-            'presetChoices' => fn ($preset, $fields, $values) => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
+            'startingChoices' => fn ($preset, $fields, $values, $entity) => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
             'review' => function (...$args) use ($review) {
                 $this->reviews[] = $args;
 

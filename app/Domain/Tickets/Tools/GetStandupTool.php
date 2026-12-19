@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Tickets\Services\Standup;
 
 /**
@@ -96,12 +97,15 @@ class GetStandupTool extends Tool
         return Response::text(self::json($standup));
     }
 
-    /** JSON with every string passed through the LLM sanitizer (to-do titles and comments are user text). */
+    /**
+     * JSON with every string passed through the LLM sanitizer (to-do titles and comments are user
+     * text), and comment and update text in a marked people-text block.
+     */
     public static function json(array $data): string
     {
-        array_walk_recursive($data, function (&$value) {
+        array_walk_recursive($data, function (&$value, $key) {
             if (is_string($value)) {
-                $value = Str::sanitizeForLLM($value);
+                $value = $key === 'text' ? PeopleText::wrap($value) : Str::sanitizeForLLM($value);
             }
         });
 

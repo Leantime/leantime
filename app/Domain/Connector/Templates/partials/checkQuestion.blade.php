@@ -100,7 +100,7 @@
         @if ($previous !== null)
             <x-global::forms.button inputType="submit" contentRole="tertiary" name="backTo" value="{{ $previous }}" formnovalidate>{{ __('buttons.back') }}</x-global::forms.button>
         @else
-            <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+            <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back-to-matching">{{ __('buttons.back') }}</x-global::forms.button>
         @endif
         <span class="lt-import-actions-end">
             @if ($canSkip)

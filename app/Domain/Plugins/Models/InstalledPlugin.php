@@ -56,6 +56,15 @@ class InstalledPlugin implements PluginDisplayStrategy
     /** A newer marketplace version that supports this Leantime version, from the last update check. */
     public ?string $availableUpdate = null;
 
+    /** A newer marketplace version the license key doesn't get because its updates plan ended, from the last update check. */
+    public ?string $renewalUpdate = null;
+
+    /** The day (Y-m-d) the updates plan stopped covering new releases, when {@see $renewalUpdate} is set. */
+    public ?string $updatesEndedOn = null;
+
+    /** Where the updates plan is renewed (marketplace account), when {@see $renewalUpdate} is set. */
+    public ?string $renewUrl = null;
+
     public function getCardDesc(): string
     {
         return $this->description ??= '';

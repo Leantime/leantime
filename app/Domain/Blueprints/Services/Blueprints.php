@@ -7,9 +7,11 @@ namespace Leantime\Domain\Blueprints\Services;
 use DOMDocument;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\ProjectModules;
@@ -20,6 +22,7 @@ use Leantime\Domain\Blueprints\Models\CanvasTemplate;
 use Leantime\Domain\Blueprints\Permissions\BlueprintsPermissions;
 use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\ContentTemplates\Services\ContentTemplateRegistry;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
@@ -41,6 +44,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Blueprints extends BaseService
 {
+    /** Most items addBlueprintItems() takes in one call. */
+    public const MAX_ITEMS_PER_CALL = 50;
+
     private BlueprintsRepository $blueprintsRepo;
 
     private TemplateRegistry $templateRegistry;
@@ -1039,6 +1045,294 @@ class Blueprints extends BaseService
             'type' => $this->describeType($template),
             'items' => $items,
         ];
+    }
+
+    /**
+     * Creates an empty Blueprints board of one of the hub's types. The signed-in person is its
+     * author.
+     *
+     * @param  int  $projectId  Project id
+     * @param  string  $type  A type slug from getBlueprintTypes() ("swot")
+     * @param  string  $title  Board title, unique for this type in the project
+     * @param  string  $description  Optional board description
+     * @return int The new board's id.
+     *
+     * @throws ValidationException When the project doesn't exist, or the type, title or project's Blueprints switch doesn't allow it.
+     * @throws AuthorizationException When the caller may not create Blueprints in the project.
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::CREATE, projectIdParam: 'projectId')]
+    public function createBlueprint(int $projectId, string $type, string $title, string $description = ''): int
+    {
+        $types = $this->assistantTypes();
+        $slug = strtolower(trim($type));
+        if (! isset($types[$slug])) {
+            throw $this->unknownType($slug, $types);
+        }
+
+        $this->authorize(BlueprintsPermissions::CREATE, $projectId);
+
+        // Admins pass the check for any id, so make sure the project exists: no orphan boards.
+        if (app()->make(ProjectRepository::class)->getProject($projectId) === false) {
+            throw $this->invalid('projectId', 'There is no project with that ID.');
+        }
+
+        $this->requireBlueprintsOn($projectId);
+
+        $title = trim($title);
+        if ($title === '') {
+            throw $this->invalid('title', 'A board needs a title.');
+        }
+        if (mb_strlen($title) > 255) {
+            throw $this->invalid('title', 'A board title can be at most 255 characters.');
+        }
+
+        $dbType = $types[$slug]->getDatabaseType();
+
+        // The title check and the insert run under one lock per project and type, so two calls at
+        // once can't both find the title free and create two boards with it.
+        return $this->blueprintsRepo->withBoardCreateLock($projectId, $dbType, function () use ($projectId, $title, $description, $dbType): int {
+            if ($this->blueprintsRepo->existCanvas($projectId, $title, $dbType)) {
+                throw $this->invalid('title', "There is already a {$this->language->__('label.'.$dbType)} board called {$title} in this project.");
+            }
+
+            $id = $this->createBoard([
+                'title' => $title,
+                'description' => trim($description),
+                'author' => (int) session('userdata.id'),
+                'projectId' => $projectId,
+            ], $dbType);
+
+            if ($id === false || (int) $id <= 0) {
+                throw $this->invalid('title', 'The board could not be saved.');
+            }
+
+            return (int) $id;
+        });
+    }
+
+    /**
+     * Adds items to a Blueprints board, all or none. Each item needs a box of the board's type and
+     * a title (`description`, one line); `status` and `relates` take keys of the type (the type's
+     * first one when left out, as in the app), and the type's text fields hold longer text, as
+     * plain text or HTML. The signed-in person is the author.
+     *
+     * @param  int  $boardId  Board id
+     * @param  array<mixed>  $items  A list of items, each an object with box, description, and optional status, relates and
+     *                               text fields. Checked here: callers (JSON-RPC, assistants) can send anything.
+     * @return list<int> The new items' ids, in the order given.
+     *
+     * @throws NotFoundException When the board doesn't exist, isn't a hub board, or the caller can't view it.
+     * @throws ValidationException When an item doesn't fit the board's type; nothing is added then.
+     * @throws AuthorizationException When the caller may view but not add to the board.
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::CREATE, entityScoped: true)]
+    public function addBlueprintItems(int $boardId, array $items): array
+    {
+        [$template, $projectId] = $this->writableBoard($boardId, BlueprintsPermissions::CREATE);
+
+        if ($items === [] || ! array_is_list($items)) {
+            throw $this->invalid('items', 'Send a list of items, each with a box and its text.');
+        }
+        if (count($items) > self::MAX_ITEMS_PER_CALL) {
+            throw $this->invalid('items', 'Send at most '.self::MAX_ITEMS_PER_CALL.' items at once.');
+        }
+
+        $type = $this->describeType($template);
+        $rows = [];
+        foreach ($items as $i => $item) {
+            $label = 'Item '.($i + 1);
+            if (! is_array($item)) {
+                throw $this->invalid('items', "{$label} is not an item.");
+            }
+            // A field sent as null counts as left out, so it gets the type's default.
+            $item = array_filter($item, static fn ($value): bool => $value !== null);
+            if (! isset($item['box']) || (is_string($item['box']) && trim($item['box']) === '')) {
+                throw $this->invalid('items', "{$label} needs a box. Boxes: ".implode(', ', array_keys($type['boxes'])).'.');
+            }
+
+            $rows[] = $this->itemValues($type, $item + [
+                'status' => array_key_first($type['statuses']) ?? '',
+                'relates' => array_key_first($type['relates']) ?? '',
+            ], $label, true) + [
+                'canvasId' => $boardId,
+                'author' => (int) session('userdata.id'),
+            ];
+        }
+
+        // One transaction: a database error saves none of them, so a retry can't duplicate any.
+        $ids = $this->blueprintsRepo->addCanvasItems($rows);
+        foreach ($ids as $id) {
+            CanvasItemCreated::dispatch(canvasItemId: $id, type: $template->getDatabaseType(), projectId: $projectId);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Changes a Blueprints item: its title (`description`), box (moves it), status, relates or the
+     * type's text fields. Only what's sent changes; a field sent as null is left as it is.
+     *
+     * @param  int  $itemId  Item id
+     * @param  array<string, mixed>  $changes  description, box, status, relates, or a text field of the type
+     * @return bool Always true: a change that can't be made throws.
+     *
+     * @throws NotFoundException When the item doesn't exist, isn't on a hub board, or the caller can't view it.
+     * @throws ValidationException When a change doesn't fit the board's type.
+     * @throws AuthorizationException When the caller may view but not edit it.
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::EDIT, entityScoped: true)]
+    public function editBlueprintItem(int $itemId, array $changes): bool
+    {
+        [$template] = $this->writableBoard($this->itemBoardId($itemId), BlueprintsPermissions::EDIT, 'item');
+
+        $changes = array_filter($changes, static fn ($value): bool => $value !== null);
+        if ($changes === []) {
+            throw $this->invalid('changes', 'Nothing to change.');
+        }
+
+        $values = $this->itemValues($this->describeType($template), $changes, 'The change', false);
+
+        // The item exists (checked above), so a change that matches what's stored is still a
+        // success. `modified` is set like the item dialog's save, so the board shows as updated.
+        $this->blueprintsRepo->patchCanvasItem($itemId, $values);
+        $this->blueprintsRepo->touchCanvasItem($itemId);
+        CanvasItemUpdated::dispatch(canvasItemId: $itemId, changedFields: array_keys($values));
+
+        return true;
+    }
+
+    /**
+     * Deletes one Blueprints item for good. Boards are never deleted this way.
+     *
+     * @param  int  $itemId  Item id
+     * @return string The deleted item's title.
+     *
+     * @throws NotFoundException When the item doesn't exist, isn't on a hub board, or the caller can't view it.
+     * @throws AuthorizationException When the caller may view but not delete it.
+     *
+     * @api
+     */
+    #[RequiresPermission(BlueprintsPermissions::DELETE, entityScoped: true)]
+    public function deleteBlueprintItem(int $itemId): string
+    {
+        [$template] = $this->writableBoard($this->itemBoardId($itemId), BlueprintsPermissions::DELETE, 'item');
+
+        $item = $this->blueprintsRepo->getCanvasItemText($itemId);
+        $this->deleteCanvasItem($itemId, $template->getDatabaseType());
+
+        return (string) $item;
+    }
+
+    /**
+     * The board's template and project, when the board is a hub board in a project where the
+     * caller can view Blueprints and they're switched on, and the caller has $permission there.
+     *
+     * @return array{0: CanvasTemplate, 1: int}
+     *
+     * @throws NotFoundException When the board isn't one the caller can see (all cases read the same).
+     * @throws AuthorizationException When the caller can see it but lacks $permission.
+     */
+    private function writableBoard(?int $boardId, string $permission, string $what = 'board'): array
+    {
+        $template = $boardId !== null ? $this->assistantBoardType($boardId) : null;
+        $projectId = $template !== null ? $this->blueprintsRepo->getCanvasProjectId($boardId, $template->getDatabaseType()) : null;
+
+        if ($template === null || $projectId === null || ! $this->blueprintsReadableIn($projectId)) {
+            throw new NotFoundException(ucfirst($what).' not found, or you can\'t view it.');
+        }
+        $this->authorize($permission, $projectId);
+
+        return [$template, $projectId];
+    }
+
+    /**
+     * The board an item is on, or null when there's no such item.
+     */
+    private function itemBoardId(int $itemId): ?int
+    {
+        return $itemId > 0 ? $this->blueprintsRepo->getCanvasItemBoardId($itemId) : null;
+    }
+
+    /**
+     * Checks an item's values against its type and returns the columns to store. Keys are the
+     * type's own (as getBlueprintTypes() lists them); text fields keep line breaks and lists.
+     *
+     * @param  array<string, mixed>  $type  describeType() of the board's type
+     * @param  array<string, mixed>  $values  Sent values
+     * @param  string  $label  How errors name the item ("Item 2")
+     * @param  bool  $new  A new item needs a title
+     * @return array<string, string>
+     *
+     * @throws ValidationException When a key, box, status or relates value isn't the type's, or the title is empty.
+     */
+    private function itemValues(array $type, array $values, string $label, bool $new): array
+    {
+        $choices = ['box' => $type['boxes'], 'status' => $type['statuses'], 'relates' => $type['relates']];
+        $allowed = ['description', ...array_keys($choices), ...array_keys($type['fields'])];
+
+        $unknown = array_diff(array_map('strval', array_keys($values)), $allowed);
+        if ($unknown !== []) {
+            throw $this->invalid($new ? 'items' : 'changes', "{$label} has fields this type doesn't have: ".implode(', ', $unknown).'. Fields: '.implode(', ', $allowed).'.');
+        }
+
+        $row = [];
+        foreach ($values as $key => $value) {
+            if (! is_scalar($value) && $value !== null) {
+                throw $this->invalid($new ? 'items' : 'changes', "{$label}: {$key} must be text.");
+            }
+            $value = trim((string) $value);
+
+            if (isset($choices[$key])) {
+                // A type without statuses or relates stores none.
+                if ($choices[$key] === [] && $value === '') {
+                    $row[$key] = '';
+
+                    continue;
+                }
+                if (! isset($choices[$key][$value])) {
+                    $valid = $choices[$key] === [] ? 'none' : implode(', ', array_keys($choices[$key]));
+                    throw $this->invalid($new ? 'items' : 'changes', "{$label}: {$key} {$value} isn't one of this type's. Use: {$valid}.");
+                }
+                $row[$key] = $value;
+            } elseif ($key === 'description') {
+                // The item's title: one line, as the dialog's input holds it.
+                $row[$key] = trim((string) preg_replace('/\s+/u', ' ', $value));
+            } else {
+                $row[$key] = (string) Str::textToHtml($value);
+            }
+        }
+
+        if (($new || array_key_exists('description', $row)) && ($row['description'] ?? '') === '') {
+            throw $this->invalid($new ? 'items' : 'changes', "{$label} needs a title (description).");
+        }
+
+        return $row;
+    }
+
+    /**
+     * Refuses a write where the project has Blueprints switched off.
+     *
+     * @throws ValidationException
+     */
+    private function requireBlueprintsOn(int $projectId): void
+    {
+        if (! $this->projectModules->isEnabled('blueprints', $projectId)) {
+            throw $this->invalid('projectId', 'Blueprints are switched off in this project.');
+        }
+    }
+
+    /**
+     * A ValidationException for one field with one message.
+     */
+    private function invalid(string $field, string $message): ValidationException
+    {
+        return new ValidationException([$field => [$message]], $message);
     }
 
     /**
