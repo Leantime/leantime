@@ -711,6 +711,7 @@ class Connector
         $matchingSourceField = $this->columnFor($fields, 'editorId');
         $matchingIdField = $this->columnFor($fields, 'id');
 
+        array_push($flags, ...$this->titleFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
         // Updates that name no project: their to-do's project, for statuses and the team check.
@@ -1237,6 +1238,7 @@ class Connector
         $flags = $this->requiredColumnFlags($fields, 'milestones', ['headline', 'editFrom', 'editTo']);
 
         $matchingIdField = $this->columnFor($fields, 'id');
+        array_push($flags, ...$this->titleFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
         $this->addStoredProjects($values, $matchingIdField);
@@ -1354,6 +1356,8 @@ class Connector
             if (isset($row['status']) && $row['status'] !== '') {
                 $ticket['status'] = $row['status'];
             }
+
+            $ticket = $this->withoutEmptyUpdateTitle($ticket);
 
             // The parse step only lets known types through. An epic made a milestone and a
             // sub-task under its parent get their kind. Otherwise, without a type (a blank cell or
@@ -1960,6 +1964,7 @@ class Connector
             }
             $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
             $ticket = $this->withoutEmptyUpdateDates($ticket);
+            $ticket = $this->withoutEmptyUpdateTitle($ticket);
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
             $ticket['type'] = 'milestone';
@@ -3047,6 +3052,49 @@ class Connector
     private function isUpdateRow(array $row, string $idColumn): bool
     {
         return $idColumn !== '' && $this->hasId($row[$idColumn] ?? null);
+    }
+
+    /**
+     * Rows that would add a to-do or milestone without a title: Leantime can't save one, so the
+     * check step names the row before anything is imported. An update with an empty title keeps
+     * the one it has (see withoutEmptyUpdateTitle()).
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows from the file.
+     * @param  string  $idColumn  The column matched to Id ('' when none).
+     * @return array<int, string>
+     */
+    private function titleFlags(array $fields, array $values, string $idColumn): array
+    {
+        $column = $this->columnFor($fields, 'headline');
+        if ($column === '') {
+            return [];
+        }
+
+        $flags = [];
+        foreach ($values as $index => $row) {
+            if (trim((string) ($row[$column] ?? '')) === '' && ! $this->isUpdateRow($row, $idColumn)) {
+                $flags[] = $this->cellFlag($column, 'notification.import_row_title_empty', $this->rowNumber($index));
+            }
+        }
+
+        return $flags;
+    }
+
+    /**
+     * An update whose title cell is empty keeps the to-do's or milestone's own title:
+     * updateTicket() would otherwise save it without one.
+     *
+     * @param  array<string, mixed>  $ticket  The row, mapped to Leantime fields.
+     * @return array<string, mixed>
+     */
+    private function withoutEmptyUpdateTitle(array $ticket): array
+    {
+        if (array_key_exists('headline', $ticket) && trim((string) $ticket['headline']) === '' && $this->hasId($ticket['id'] ?? null)) {
+            unset($ticket['headline']);
+        }
+
+        return $ticket;
     }
 
     /**
