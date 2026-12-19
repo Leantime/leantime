@@ -160,6 +160,14 @@ class Presets
             $taken[$field] = true;
         }
 
+        // A tool whose title column is named by its owner (Notion's first column): that column is
+        // the title when no other column is.
+        $first = (string) ($headings[array_key_first($headings)] ?? '');
+        if (! empty($preset['titleFirstColumn']) && $first !== '' && ! in_array('headline', $suggested, true)
+            && ! isset($suggested[$first]) && isset($leantimeFields['headline'])) {
+            $suggested[$first] = 'headline';
+        }
+
         // In the file's column order, as the matching page lists them.
         $inFileOrder = [];
         foreach ($headings as $heading) {
@@ -261,6 +269,43 @@ class Presets
         return $rows;
     }
 
+    /** A link Notion writes after a linked page's title: a notion.so address or an exported .html page. */
+    private const PAGE_LINK = '/\s*\((?:https?:\/\/(?:www\.)?notion\.(?:so|site)\/[^)\s]*|[^()\s]*\.html)\)/u';
+
+    /**
+     * A date as Notion writes it ("July 30, 2024", "July 30, 2024 1:30 PM (GMT+5:30)", a range
+     * "August 12, 2024 10:30 AM → 10:45 AM" or "August 12, 2024 → August 14, 2024"), as a date
+     * Leantime reads: "2024-07-30", or with a time and its zone "2024-07-30T13:30:00+05:30". Null
+     * when it isn't one.
+     *
+     * @param  string  $text  The cell.
+     * @param  bool  $end  Whether the range's end is wanted (a due or end date), else its start.
+     */
+    public static function writtenDate(string $text, bool $end): ?string
+    {
+        $zone = null;
+        if (preg_match('/\((?:GMT|UTC)([+-]\d{1,2})(?::(\d{2}))?\)/', $text, $match)) {
+            $zone = sprintf('%s%02d:%02d', $match[1][0], abs((int) $match[1]), (int) ($match[2] ?? 0));
+        }
+        $text = trim((string) preg_replace('/\s*\((?:GMT|UTC)[^)]*\)/', '', $text));
+        $parts = array_map('trim', explode('→', $text, 2));
+        $start = $parts[0];
+        $part = $end && isset($parts[1]) && $parts[1] !== '' ? $parts[1] : $start;
+        // "→ 10:45 AM": the end is a time on the start's day.
+        if (preg_match('/^\d{1,2}:\d{2}\s*[AP]M$/i', $part) && preg_match('/^([A-Za-z]+ \d{1,2}, \d{4})/', $start, $day)) {
+            $part = $day[1].' '.$part;
+        }
+
+        foreach (['F j, Y g:i A' => true, 'F j, Y H:i' => true, 'F j, Y' => false] as $format => $hasTime) {
+            $date = CarbonImmutable::createFromFormat('!'.$format, $part, $zone ?? 'UTC');
+            if ($date !== false && $date->format($format) === $part) {
+                return ! $hasTime ? $date->format('Y-m-d') : ($zone !== null ? $date->format('Y-m-d\TH:i:sP') : $date->format('Y-m-d H:i'));
+            }
+        }
+
+        return null;
+    }
+
     /**
      * The rows with a tool's own way of writing values read as plain ones (ClickUp's export):
      * - "empty": cells that say nothing ("null", "NaN") are empty;
@@ -269,6 +314,11 @@ class Presets
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
+     * - "pageLinks": the links Notion adds after a linked page's title ("Garden (https://www.
+     *   notion.so/…)", "Garden (Garden%20a1b2….html)") are left out of every cell;
+     * - "writtenDates": dates written out with a time zone and as ranges, as Notion writes them
+     *   ("July 30, 2024 1:30 PM (GMT+5:30) → 3:00 PM"), in a column matched to a date field,
+     *   become a date: a due or end date takes the range's end, other dates its start.
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -287,7 +337,14 @@ class Presets
                 $milliseconds[$field['sourceField']] = $field['leantimeField'];
             }
         }
-        if ($empty === [] && $lists === [] && $milliseconds === []) {
+        $pageLinks = ! empty($preset['pageLinks']);
+        $writtenDates = [];
+        foreach (! empty($preset['writtenDates']) ? $fields : [] as $field) {
+            if (in_array($field['leantimeField'], Connector::DATE_FIELDS, true)) {
+                $writtenDates[$field['sourceField']] = $field['leantimeField'];
+            }
+        }
+        if ($empty === [] && $lists === [] && $milliseconds === [] && ! $pageLinks && $writtenDates === []) {
             return $rows;
         }
 
@@ -308,6 +365,12 @@ class Presets
                     $cell = $milliseconds[$heading] === 'date'
                         ? $moment->format('Y-m-d\TH:i:s\Z')
                         : $moment->setTimezone(dtHelper()->userNow()->getTimezone())->format('Y-m-d');
+                }
+                if ($pageLinks) {
+                    $cell = trim((string) preg_replace(self::PAGE_LINK, '', $cell));
+                }
+                if (isset($writtenDates[$heading]) && $cell !== '') {
+                    $cell = self::writtenDate($cell, in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true)) ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }
