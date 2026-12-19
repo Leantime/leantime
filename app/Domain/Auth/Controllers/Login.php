@@ -107,7 +107,7 @@ class Login extends Controller
                 if ($inviteToken !== null) {
                     $this->tpl->setNotification('notifications.finish_account_setup', 'info');
 
-                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$inviteToken.'?step=2');
+                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$inviteToken.'?step='.UserInvite::STEP_FIRST_SETUP);
                 }
 
                 $this->tpl->setNotification('notifications.username_or_password_incorrect', 'error');
