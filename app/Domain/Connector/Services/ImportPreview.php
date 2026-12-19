@@ -75,6 +75,11 @@ class ImportPreview
                 $titleByKey[trim((string) $raw[$keyColumn])] = $title;
                 $projectByKey[trim((string) $raw[$keyColumn])] = $this->connector->projectOf($rowsByIndex[$index]['reviewed']);
             }
+            // A row without a key (monday.com without Item ID) is linked by its sheet row.
+            if (isset($raw[Connector::ROW_KEY])) {
+                $titleByKey[Connector::ROW_LINK.$raw[Connector::ROW_KEY]] = $title;
+                $projectByKey[Connector::ROW_LINK.$raw[Connector::ROW_KEY]] = $this->connector->projectOf($rowsByIndex[$index]['reviewed']);
+            }
         }
         // Parents an earlier import made (the file names them by id, not by a row of its own), and
         // the projects of milestones an earlier import made, read for all of them at once.
