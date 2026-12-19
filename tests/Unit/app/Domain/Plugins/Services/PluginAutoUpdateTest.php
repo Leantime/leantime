@@ -248,6 +248,21 @@ class PluginAutoUpdateTest extends TestCase
         $this->assertSame('[]', $saved['plugins.renewalUpdates']);
     }
 
+    public function test_an_impossible_plan_end_date_is_ignored(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response([
+                'plugins' => ['leantime_notes' => []],
+                'withheld' => ['leantime_notes' => ['version' => '1.6.0', 'updates_ended' => '2026-02-30']],
+            ]),
+        ]);
+
+        $saved = [];
+        $this->serviceForRenewalCheck($saved)->checkForUpdates();
+
+        $this->assertSame('[]', $saved['plugins.renewalUpdates']);
+    }
+
     public function test_update_check_without_license_keys_asks_with_a_plain_get(): void
     {
         Http::fake(['*/ltmp-api/latest*' => Http::response(['plugins' => ['leantime_notes' => []]])]);

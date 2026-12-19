@@ -1318,7 +1318,12 @@ class Plugins
             return null;
         }
 
-        if (! is_string($endedOn) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $endedOn) !== 1) {
+        if (! is_string($endedOn) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $endedOn, $date) !== 1) {
+            return null;
+        }
+
+        // A real calendar day: "2026-02-30" would otherwise be shown as March 2.
+        if (! checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
             return null;
         }
 

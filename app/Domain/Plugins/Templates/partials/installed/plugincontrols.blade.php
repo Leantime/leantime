@@ -10,10 +10,11 @@
 
         @if (! empty($plugin->renewalUpdate))
             {{-- The license key doesn't get this version: its updates plan ended before the release. The installed version keeps working. --}}
+            {{-- The end date is a calendar day, not a moment: it is set on "now" in the user's timezone, so no timezone moves it to the next day. --}}
             <div class="tw-mb-xs">
                 <x-global::elements.badge tone="warning" icon="fa fa-arrow-up">{{ sprintf(__('label.plugin_update_available'), $plugin->renewalUpdate) }}</x-global::elements.badge>
                 <a href="{{ $plugin->renewUrl }}" target="_blank" rel="noopener"><i class="fa fa-rotate"></i> {{ __('buttons.renew_plugin_updates') }}</a>
-                <div class="tw-text-sm tw-mt-xs">{{ sprintf(__('text.plugin_update_needs_renewal'), dtHelper()->parseDbDateTime($plugin->updatesEndedOn.' 12:00:00')->formatDateForUser()) }}</div>
+                <div class="tw-text-sm tw-mt-xs">{{ sprintf(__('text.plugin_update_needs_renewal'), dtHelper()->userNow()->setDate(...array_map('intval', explode('-', $plugin->updatesEndedOn)))->formatDateForUser()) }}</div>
             </div>
         @endif
 
