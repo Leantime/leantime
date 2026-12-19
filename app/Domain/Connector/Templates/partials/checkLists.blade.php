@@ -4,13 +4,13 @@
 --}}
 @php
     $lists = $structure['lists'] ?? [];
-    $total = 1 + count($questions ?? []);
 @endphp
 
 <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}">
     @include('connector::partials.checkState', ['except' => ['importLists']])
 
-    <x-global::elements.section-header as="h3" :eyebrow="sprintf(__('label.import_question_n'), 1, $total)" :description="sprintf(__('text.import_lists_question'), implode(', ', $lists))">{{ __('headlines.import_lists_question') }}</x-global::elements.section-header>
+    {{-- No "of N": which questions come next depends on the answer. --}}
+    <x-global::elements.section-header as="h3" :eyebrow="__('label.import_question_first')" :description="sprintf(__('text.import_lists_question'), implode(', ', $lists))">{{ __('headlines.import_lists_question') }}</x-global::elements.section-header>
 
     <x-global::elements.card>
         <fieldset>

@@ -46,7 +46,7 @@ trait ImportToolSupport
                 ->enum(['tickets', 'milestones', 'projects', 'users', 'ideas', 'goals'])
                 ->description('What each row becomes: tickets (to-dos, the default), milestones, projects, users, ideas or goals.'),
             'projectId' => $schema->integer()
-                ->description('The project for to-dos or milestones whose row names no project.'),
+                ->description('The project for to-dos or milestones whose row names no project. Rows with a project (a Project column, or a Trello board\'s name) go into the project of that name, or the person chooses one.'),
             'match' => $schema->object()
                 ->description('Changes to the suggested matches previewImport shows: column heading => Leantime field key from availableFields. "keepInDescription" keeps a column at the end of the description; "" leaves a column out. Columns not named keep their suggested match.'),
             'choices' => $schema->array()->items($schema->object())

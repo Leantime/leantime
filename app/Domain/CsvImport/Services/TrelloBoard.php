@@ -21,8 +21,11 @@ use Carbon\CarbonImmutable;
  *   the trello preset make lists statuses or milestones, as the person chooses, and checklist
  *   items subtasks of their card.
  *
- * A link card (a card that is only a link) keeps the link as its name and gets it as its
- * description too; linkCards() says how many.
+ * A link card (a card whose name is only a link, without a description) keeps the link as its
+ * name and gets it as its description too; linkCards() says how many.
+ *
+ * A list row has no Created date: a list is made when the board is set up, so a list that
+ * becomes a milestone takes its dates from its cards.
  *
  * A custom field named like one of these columns (any case) gets "(custom field)" after its name,
  * so it never takes the place of the board's own column.
@@ -143,7 +146,6 @@ class TrelloBoard
                     'Type' => self::TYPE_LIST,
                     'Name' => trim((string) ($card['__list']['name'] ?? '')),
                     'Board' => $boardName,
-                    'Created' => $this->createdAt($listId),
                 ];
 
                 continue;
@@ -152,10 +154,9 @@ class TrelloBoard
             $name = (string) ($card['name'] ?? '');
             $description = (string) ($card['desc'] ?? '');
             // A link card: Trello shows the page it links to; the link is all the export has.
-            $isLink = ($card['cardRole'] ?? null) === 'link' || preg_match('#^https?://\S+$#i', trim($name)) === 1;
-            if ($isLink) {
+            if (trim($description) === '' && preg_match('#^https?://\S+$#i', trim($name)) === 1) {
                 $this->linkCards++;
-                $description = trim($description) === '' ? trim($name) : $description;
+                $description = trim($name);
             }
             $cardMembers = array_values(array_filter(array_map(fn ($id) => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? [])), self::filled(...)));
             $cardLabels = array_values(array_filter(array_map(fn ($id) => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? [])), self::filled(...)));

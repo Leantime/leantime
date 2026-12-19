@@ -263,7 +263,12 @@ class ImportStepsTest extends TestCase
         $page = $this->steps(structure: ['lists' => ['To Do', 'Done'], 'listsKnown' => true, 'listChoice' => 'statuses'])
             ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
 
-        $this->assertSame(['ready', false, 'statuses'], [$page['checkView'], $page['listsQuestion'], $page['epicsAndSprints']['lists']]);
+        $this->assertSame(['ready', false, 'statuses', false], [$page['checkView'], $page['listsQuestion'], $page['epicsAndSprints']['lists'], $page['listsAsked']]);
+
+        // Asked and answered, with nothing else to ask: Back on Ready asks it again.
+        $page = $this->steps(structure: ['lists' => ['Spring'], 'listsKnown' => false, 'listChoice' => 'milestones'])
+            ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'importLists' => 'milestones'], $this->provider(), $this->integration());
+        $this->assertSame(['ready', true], [$page['checkView'], $page['listsAsked']]);
     }
 
     public function test_back_asks_the_question_before_again(): void

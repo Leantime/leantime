@@ -197,7 +197,7 @@ class ImportSteps
             'newSprints' => (string) ($params['newSprints'] ?? ''),
             'lists' => (string) ($params['importLists'] ?? ''),
         ], keepForImport: true);
-        $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => ''];
+        $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => '', 'listOnlyStatuses' => []];
         $lists = $review['structure']['lists'];
         // The lists question was asked (Leantime didn't know every list): it counts as the first.
         $listsAsked = $lists !== [] && ! $review['structure']['listsKnown'] && isset($params['importLists']);
@@ -249,7 +249,7 @@ class ImportSteps
         // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
         $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
         // Lists that become milestones: their cards' status comes from the card, not the list.
-        $listStatuses = $review['structure']['listChoice'] === 'milestones' ? array_map(fn ($name) => mb_strtolower($name), $lists) : [];
+        $listStatuses = $review['structure']['listOnlyStatuses'];
         foreach ($review['fixChoices']['applied'] as &$fix) {
             $from = mb_strtolower(trim((string) $fix['from']));
             $fix['structural'] = (($fix['kind'] ?? '') === 'type' && in_array($from, $structural, true))
@@ -285,6 +285,8 @@ class ImportSteps
             'previousQuestion' => $before === [] ? null : end($before),
             // The lists question, asked or still to ask, counts in "Question 1 of 3".
             'listsQuestion' => $view === self::LISTS_QUESTION || in_array(self::LISTS_QUESTION, $before, true),
+            // Back from Ready asks the lists question again when it was the only one asked.
+            'listsAsked' => $listsAsked,
             'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
             'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints'], 'lists' => $review['structure']['listChoice']],
             // Customize changes the choices already made: each kind's values.

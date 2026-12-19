@@ -157,7 +157,7 @@
 </x-global::elements.card>
 
 <div class="lt-form-actions">
-    @if (! empty($asked))
+    @if (! empty($asked) || ($listsAsked ?? false))
         {{-- Back asks the last question again, keeping the answers before it. --}}
         <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back">{{ __('buttons.back') }}</x-global::forms.button>
     @else
@@ -178,9 +178,9 @@
     <input type="hidden" name="checkView" value="customize" />
 </form>
 
-@if (! empty($asked))
+@if (! empty($asked) || ($listsAsked ?? false))
     <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-back" hidden>
         @include('connector::partials.checkState')
-        <input type="hidden" name="backTo" value="{{ array_key_last($asked) }}" />
+        <input type="hidden" name="backTo" value="{{ array_key_last($asked ?? []) ?? 'lists' }}" />
     </form>
 @endif

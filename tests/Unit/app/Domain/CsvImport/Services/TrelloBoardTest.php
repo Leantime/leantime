@@ -132,7 +132,7 @@ class TrelloBoardTest extends TestCase
         );
 
         $this->assertSame(['To Do', 'Order seeds', 'Beans', 'Tomatoes', 'Done', 'Book the hall'], array_column($table->rows, 'Name'), 'each list before its cards; the To Do list is left of Done; checklist items in their order');
-        $this->assertSame([TrelloBoard::TYPE_LIST, 'l-todo', 'Garden club'], [$table->rows[0]['Type'], $table->rows[0]['Card ID'], $table->rows[0]['Board']]);
+        $this->assertSame([TrelloBoard::TYPE_LIST, 'l-todo', 'Garden club', ''], [$table->rows[0]['Type'], $table->rows[0]['Card ID'], $table->rows[0]['Board'], $table->rows[0]['Created']], 'a list has no Created date: a milestone made of it takes its dates from its cards');
         $this->assertSame(['Garden club'], array_values(array_unique(array_column($table->rows, 'Board'))), 'every row names the board');
         $this->assertSame(2, $table->archived, 'an archived card and the card of an archived list are left out');
     }
@@ -323,9 +323,9 @@ class TrelloBoardTest extends TestCase
         $byName = array_column($table->rows, null, 'Name');
 
         $this->assertSame('https://example.test/seed-catalogue', $byName['https://example.test/seed-catalogue']['Description'], 'a card that is only a link');
-        $this->assertSame('Signed copy', $byName['Hall booking form']['Description'], 'a description of its own stays');
-        $this->assertSame(2, $table->linkCards);
-        $this->assertSame(2, \Leantime\Domain\CsvImport\Models\ImportTable::fromArray($table->toArray())->linkCards, 'kept with the stored table');
+        $this->assertSame('Signed copy', $byName['Hall booking form']['Description'], 'a description of its own stays, and the card isn\'t counted');
+        $this->assertSame(1, $table->linkCards);
+        $this->assertSame(1, \Leantime\Domain\CsvImport\Models\ImportTable::fromArray($table->toArray())->linkCards, 'kept with the stored table');
         $this->assertSame('', $table->rows[1]['Description'], 'an ordinary card without a description stays without one');
     }
 }

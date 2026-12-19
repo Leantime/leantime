@@ -97,7 +97,7 @@ class ImportReview extends BaseService
      *     beforeChoice: string,
      *     undecided: bool,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -237,19 +237,21 @@ class ImportReview extends BaseService
      *   cards inside, each card done when the preset's "done" column says so, new otherwise.
      *   Lists are statuses without asking when the preset's status values know every name.
      *
+     * Besides the counts, it returns: lists (the list names), listsKnown (the preset knows every
+     * name), listChoice (the choice, "statuses" when none is made and the names are known),
+     * listOnlyStatuses (list names, lower case, no other row has as its status, when lists are
+     * milestones) and listStatuses (row index => [status column, kind] of the cards in a list
+     * milestone; review() takes it out).
+     *
      * @param  array<string, mixed>|null  $preset  The recognised preset.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $values  Rows; epics and sub-tasks get their kind and links.
      * @param  string  $listChoice  What lists become: "statuses", "milestones" or "" (not chosen yet).
-     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, listStatuses: array<int|string, array{0: string, 1: string}>}
-     *                                                                                                                                                                                                                                                                                                                   lists: the list names; listsKnown: the preset knows every
-     *                                                                                                                                                                                                                                                                                                                   name; listChoice: the choice, "statuses" when it isn't
-     *                                                                                                                                                                                                                                                                                                                   made and the names are known; listStatuses: row index =>
-     *                                                                                                                                                                                                                                                                                                                   [status column, kind] of the cards in a list milestone.
+     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, listOnlyStatuses: array<int, string>, listStatuses: array<int|string, array{0: string, 1: string}>}
      */
     private function structure(?array $preset, array $fields, array &$values, ?string $keyColumn, ?string $refColumn, string $entity, string $epicChoice, string $listChoice = ''): array
     {
-        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'listStatuses' => []];
+        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'listOnlyStatuses' => [], 'listStatuses' => []];
         $config = (array) ($preset['structure'] ?? []);
         $typeColumn = null;
         $columnOf = [];
@@ -260,6 +262,9 @@ class ImportReview extends BaseService
             $columnOf[$item['leantimeField']] ??= $item['sourceField'];
         }
         if ($entity !== 'tickets' || $config === [] || $keyColumn === null || $typeColumn === null) {
+            // Without the structure, a board's lists are no rows of their own: they'd come in as to-dos.
+            $this->withoutListRows($preset, $values);
+
             return $info;
         }
 
@@ -301,6 +306,8 @@ class ImportReview extends BaseService
         $doneColumn = $find((array) ($config['done'] ?? []));
         $statusColumn = $columnOf['status'] ?? null;
         $notImported = [];
+        // A status value only cards in a list milestone have: its translation doesn't apply then.
+        $otherStatuses = [];
 
         $inFile = [];
         $keyOfRef = [];
@@ -350,6 +357,9 @@ class ImportReview extends BaseService
             // A card in a list that becomes a milestone goes into it, done when its due date is
             // marked complete.
             $listKey = $parentOf($row);
+            if (! isset($listKeys[$listKey]) && $statusColumn !== null) {
+                $otherStatuses[] = mb_strtolower(trim((string) ($row[$statusColumn] ?? '')));
+            }
             if ($listsAsMilestones && isset($listKeys[$listKey])) {
                 $row[Connector::MILESTONE_KEY] = $listKey;
                 $info['inLists']++;
@@ -402,8 +412,26 @@ class ImportReview extends BaseService
         foreach ($notImported as $index) {
             unset($values[$index]);
         }
+        $info['listOnlyStatuses'] = $listsAsMilestones ? array_values(array_diff($lower($info['lists']), $otherStatuses)) : [];
 
         return $info;
+    }
+
+    /**
+     * Leaves out a board's list rows (the preset's structure "lists", by the column the preset
+     * matches to Type), for a review without the structure.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows; list rows are removed.
+     */
+    private function withoutListRows(?array $preset, array &$values): void
+    {
+        $listTypes = array_map(fn ($type) => mb_strtolower(trim((string) $type)), (array) ($preset['structure']['lists'] ?? []));
+        $typeHeadings = array_keys(array_filter((array) ($preset['columns'] ?? []), fn ($field) => $field === 'type'));
+        if ($listTypes === [] || $typeHeadings === []) {
+            return;
+        }
+        $values = array_filter($values, fn (array $row) => ! in_array(mb_strtolower(trim((string) ($row[$typeHeadings[0]] ?? ''))), $listTypes, true));
     }
 
     /**
