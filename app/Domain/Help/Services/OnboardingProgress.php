@@ -25,6 +25,7 @@ use Leantime\Core\UI\UiState;
  *
  * Extras, shown once all three steps are done:
  *  - app:        signed in from the phone app (a bearer token named by the app), or clicked the link.
+ *  - team:       (people who can add users) someone else has an account here.
  *  - docs:       clicked the link.
  *
  * Who sees it: only people whose account was created in the last NEW_USER_DAYS days, so nobody
@@ -50,6 +51,9 @@ class OnboardingProgress
     public const STEPS = ['todo', 'plan', 'timer'];
 
     public const EXTRAS = ['app', 'docs'];
+
+    /** Extras for people who can add users (owners and admins): bring in a teammate. */
+    public const TEAM_EXTRAS = ['app', 'team', 'docs'];
 
     /** Extras that tick when their link is clicked. */
     public const CLICK_TICKED = ['app', 'docs'];
@@ -77,7 +81,7 @@ class OnboardingProgress
      *
      * @return array{stage: 'steps'|'extras', steps: array<string, bool>, extras: array<string, bool>}|null
      */
-    public function forUser(int $userId, ?CarbonInterface $now = null): ?array
+    public function forUser(int $userId, ?CarbonInterface $now = null, bool $canInvite = false): ?array
     {
         if ($userId <= 0 || $this->ui()->get(self::STATE_HIDDEN) === '1') {
             return null;
@@ -97,7 +101,7 @@ class OnboardingProgress
         }
 
         $extras = [];
-        foreach (self::EXTRAS as $key) {
+        foreach ($canInvite ? self::TEAM_EXTRAS : self::EXTRAS as $key) {
             $extras[$key] = $this->sticky($key, fn () => $this->checkExtra($key, $userId));
         }
 
@@ -185,9 +189,19 @@ class OnboardingProgress
     {
         return match ($key) {
             'app' => $this->hasSignedInFromApp($userId),
+            'team' => $this->hasTeammate($userId),
             // Click-ticked only: the page saves the done state.
             default => false,
         };
+    }
+
+    /** Someone else has an account here (active or invited). */
+    private function hasTeammate(int $userId): bool
+    {
+        return (bool) $this->db()?->table('zp_user')
+            ->where('id', '<>', $userId)
+            ->where(fn (Builder $q) => $q->whereNull('status')->orWhereIn('status', ['a', 'A', 'i', 'I']))
+            ->exists();
     }
 
     /** A to-do (any type but milestone) the person created or is assigned. */

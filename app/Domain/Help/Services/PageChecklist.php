@@ -45,6 +45,9 @@ class PageChecklist
         'overview.goal', 'overview.milestone', 'overview.todo',
     ];
 
+    /** Checks about the whole workspace (Company settings): read each time. */
+    private const WORKSPACE = ['company.name', 'company.logo', 'company.team'];
+
     /** The project overview's steps: each one's own check, also done once the old Project Checklist was finished. */
     private const OVERVIEW = ['overview.goal' => 'goals.exists', 'overview.milestone' => 'milestones.exists', 'overview.todo' => 'todos.exists'];
 
@@ -73,6 +76,7 @@ class PageChecklist
         return preg_match('/^[a-z0-9._-]{1,64}$/', $check) === 1
             && ! isset(self::MY_WORK[$check])
             && ! in_array($check, self::PROJECT, true)
+            && ! in_array($check, self::WORKSPACE, true)
             && ! in_array($check, ['projects.opened', 'projects.starred', 'projects.second'], true);
     }
 
@@ -123,6 +127,10 @@ class PageChecklist
         try {
             if (in_array($check, self::PROJECT, true)) {
                 return $projectId !== null && $projectId > 0 && $this->projectCheck($check, $projectId);
+            }
+
+            if (in_array($check, self::WORKSPACE, true)) {
+                return $this->workspaceCheck($check, $userId);
             }
 
             if (in_array($check, self::STICKY, true)) {
@@ -283,6 +291,22 @@ class PageChecklist
         }
 
         return [self::NEW_STATUS];
+    }
+
+    private function workspaceCheck(string $check, int $userId): bool
+    {
+        $setting = fn (string $key) => $this->db()?->table('zp_settings')->where('key', $key)->value('value');
+
+        return match ($check) {
+            // A name of its own, not the default.
+            'company.name' => ! in_array(trim((string) $setting('companysettings.sitename')), ['', 'Leantime'], true),
+            'company.logo' => trim((string) $setting('companysettings.logoPath')) !== '',
+            'company.team' => (bool) $this->db()?->table('zp_user')
+                ->where('id', '<>', $userId)
+                ->where(fn (Builder $q) => $q->whereNull('status')->orWhereIn('status', ['a', 'A', 'i', 'I']))
+                ->exists(),
+            default => false,
+        };
     }
 
     private function personCheck(string $check, int $userId): bool

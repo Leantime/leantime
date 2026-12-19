@@ -29,6 +29,9 @@
             ] : null,
             'openAfterTodo' => $guide['openAfterTodo'],
             'closeLabel' => __('help.guide.close'),
+            'doneLabel' => __('help.guide.done'),
+            'announceOpened' => __('help.guide.announce_opened'),
+            'announceDone' => __('help.guide.announce_done'),
             'launchFormat' => __('help.guide.getting_started').' · '.__('help.guide.count'),
         ];
     @endphp
@@ -196,6 +199,9 @@
                 </div>
             @endforeach
         </section>
+
+        {{-- What the guide says to screen readers: it opened by itself, a step got done, where Show me points. --}}
+        <div class="sr-only" id="lt-help-guide-live" aria-live="polite" aria-atomic="true"></div>
 
         <script type="application/json" id="lt-help-guide-data">{!! json_encode($guideData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
     </div>

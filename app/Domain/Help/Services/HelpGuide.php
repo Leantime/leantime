@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Leantime\Domain\Help\Services;
 
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\UI\UiState;
 use Leantime\Domain\Plugins\Services\Plugins;
+use Leantime\Domain\Users\Permissions\UsersPermissions;
 
 /**
  * The help guide: one button in the bottom-right corner of every page.
@@ -290,7 +292,7 @@ class HelpGuide
         $progress = null;
         if (! $quiet) {
             try {
-                $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId);
+                $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId, null, $this->canInvite());
             } catch (\Throwable $e) {
                 Log::error('Help guide: could not read Getting started: '.$e->getMessage());
             }
@@ -325,7 +327,8 @@ class HelpGuide
             $projectId,
             $route,
             $gettingStarted,
-            fn () => $plannerEnabled ?? $this->plannerEnabled()
+            fn () => $plannerEnabled ?? $this->plannerEnabled(),
+            fn () => $this->canInvite()
         );
         $sections = $this->sections($route, $userId);
 
@@ -529,7 +532,7 @@ class HelpGuide
      * @param  array<string, mixed>|null  $gettingStarted
      * @return array<string, mixed>
      */
-    private function presentPage(array $page, int $userId, ?int $projectId, string $route, ?array $gettingStarted, callable $plannerEnabled): array
+    private function presentPage(array $page, int $userId, ?int $projectId, string $route, ?array $gettingStarted, callable $plannerEnabled, ?callable $canInvite = null): array
     {
         $checklist = $this->checklist ?? app(PageChecklist::class);
 
@@ -546,6 +549,12 @@ class HelpGuide
             $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
             $point = $withPlanner && isset($item['point_planner']) ? $item['point_planner'] : ($item['point'] ?? '');
             $text = $withPlanner && isset($item['text_planner']) ? $item['text_planner'] : ($item['text'] ?? '');
+            // People who were invited (they can't add users) start from what's assigned to them.
+            $title = $item['title'];
+            if (isset($item['title_invited']) && $canInvite !== null && ! $canInvite()) {
+                $title = $item['title_invited'];
+                $text = $item['text_invited'] ?? $text;
+            }
             $href = $withPlanner && isset($item['href_planner']) ? $item['href_planner'] : ($item['href'] ?? '');
             $href = is_string($href) && str_starts_with($href, '/') ? BASE_URL.$href : (string) $href;
 
@@ -568,7 +577,7 @@ class HelpGuide
             }
 
             $items[] = [
-                'title' => self::text($item['title']),
+                'title' => self::text($title),
                 'text' => self::text($text),
                 'href' => $href,
                 'done' => $done,
@@ -703,9 +712,10 @@ class HelpGuide
         if ($progress['stage'] === 'extras') {
             $links = [
                 'app' => [self::APP_GUIDE_URL, true, 'fa-mobile-screen'],
+                'team' => [BASE_URL.'/users/showAll', false, 'fa-user-plus'],
                 'docs' => [self::DOCS_URL, true, 'fa-book'],
             ];
-            foreach (OnboardingProgress::EXTRAS as $key) {
+            foreach (array_keys($progress['extras']) as $key) {
                 $extras[] = [
                     'key' => $key,
                     'label' => __('help.guide.extras.'.$key),
@@ -714,9 +724,8 @@ class HelpGuide
                     'icon' => $links[$key][2],
                     'href' => $links[$key][0],
                     'external' => $links[$key][1],
-                    // Both extras tick on a click (the app also ticks once the person signs in from it).
-                    'clickTicked' => true,
-                    'done' => (bool) ($progress['extras'][$key] ?? false),
+                    'clickTicked' => in_array($key, OnboardingProgress::CLICK_TICKED, true),
+                    'done' => $progress['extras'][$key],
                 ];
             }
         }
@@ -727,6 +736,22 @@ class HelpGuide
             'total' => count(OnboardingProgress::STEPS),
             'extras' => $extras,
         ];
+    }
+
+    /** Whether the person can add users (owners and admins), for "Invite a teammate" and the invited path. */
+    private ?bool $canInvite = null;
+
+    private function canInvite(): bool
+    {
+        if ($this->canInvite === null) {
+            try {
+                $this->canInvite = app(PermissionService::class)->currentUserCan(UsersPermissions::CREATE, null, true);
+            } catch (\Throwable) {
+                $this->canInvite = false;
+            }
+        }
+
+        return $this->canInvite;
     }
 
     private function plannerEnabled(): bool

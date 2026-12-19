@@ -95,7 +95,7 @@ class HelpGuideTest extends TestCase
     {
         $pages = $this->guide()->pages();
 
-        $this->assertSame(['goals', 'milestones', 'my-work', 'project-overview', 'projects', 'todos'], array_keys($pages));
+        $this->assertSame(['company-settings', 'goals', 'milestones', 'my-work', 'project-overview', 'projects', 'todos'], array_keys($pages));
         foreach ($pages as $page) {
             $this->assertLessThanOrEqual(3, count($page['items']), $page['key'].' has more than three rows');
             $this->assertNotEmpty($page['fits']);

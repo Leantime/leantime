@@ -11,6 +11,8 @@ return [
         // The Getting started steps: they tick themselves (OnboardingProgress).
         // 'target': what "Show me" points at on this page; 'point': the arrow's words.
         ['title' => 'help.guide.steps.todo', 'text' => 'help.guide.steps.todo_text', 'check' => 'mywork.todo',
+            // Invited people (who can't add users) start from what's assigned to them.
+            'title_invited' => 'help.guide.steps.todo_invited', 'text_invited' => 'help.guide.steps.todo_text_invited',
             'target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.coach.text'],
         // A drag step: "Show me" rings a to-do (source) and today in the calendar (target), with an
         // arrow between them. Targets are tried in order.

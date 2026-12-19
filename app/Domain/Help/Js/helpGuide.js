@@ -83,6 +83,26 @@ leantime.helpGuide = (function () {
         }));
     };
 
+    /**
+     * Says something to screen readers through the guide's polite live region (the text is set
+     * after a moment, so a repeated message is read again).
+     */
+    var announce = function (text) {
+        var live = document.getElementById('lt-help-guide-live');
+        if (!live || !text) {
+            return;
+        }
+        live.textContent = '';
+        window.setTimeout(function () {
+            live.textContent = text;
+        }, 60);
+    };
+
+    var nextStepTitle = function () {
+        var next = document.querySelector('#lt-help-guide .lt-help-guide__step.is-next .lt-help-guide__step-title');
+        return next ? next.firstChild ? next.firstChild.textContent.trim() : next.textContent.trim() : '';
+    };
+
     var save = function () {
         var view = currentView();
         rpc('saveState', { open: isOpen(), view: view });
@@ -118,7 +138,7 @@ leantime.helpGuide = (function () {
         }
     };
 
-    var open = function (view, grow) {
+    var open = function (view, grow, quiet) {
         var el = root();
         if (!el) {
             return;
@@ -134,6 +154,13 @@ leantime.helpGuide = (function () {
         markTabs();
         clearDot();
         save();
+        // Opened by itself: it doesn't take focus from what the person is doing; screen readers
+        // hear that it opened and what's next.
+        if (quiet) {
+            var title = nextStepTitle();
+            announce(title && data().announceOpened ? data().announceOpened.replace('%s', title) : '');
+            return;
+        }
         var card = el.querySelector('.lt-help-guide__card');
         if (card) {
             card.focus({ preventScroll: true });
@@ -305,13 +332,23 @@ leantime.helpGuide = (function () {
     };
 
     var coachInfo = null;
+    // A "Show me" arrow gives focus back to the Guide button when it ends.
+    var coachFocusBack = false;
 
     var endCoach = function () {
         if (!coach) {
             return;
         }
+        var hadFocus = coach.contains(document.activeElement) || document.activeElement === document.body;
         coach.remove();
         coach = null;
+        if (coachFocusBack && hadFocus) {
+            var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
+            if (launch) {
+                launch.focus({ preventScroll: true });
+            }
+        }
+        coachFocusBack = false;
         removeSpotlight();
         if (coachRing) {
             coachRing.classList.remove('lt-help-coach-target');
@@ -333,9 +370,11 @@ leantime.helpGuide = (function () {
             endCoach();
         }
         coachInfo = info;
+        coachFocusBack = !info.first;
         coach = document.createElement('div');
         coach.className = 'lt-help-coach';
-        coach.setAttribute('role', 'status');
+        coach.id = 'lt-help-coach';
+        coach.setAttribute('tabindex', '-1');
         var text = document.createElement('span');
         text.textContent = info.text;
         var closeButton = document.createElement('button');
@@ -349,7 +388,10 @@ leantime.helpGuide = (function () {
         document.body.appendChild(coach);
 
         attachCoach(info);
+        announce(info.text);
         if (coachTarget && !info.first) {
+            // "Show me": the arrow takes focus, so keyboard and screen-reader users land on it.
+            coach.focus({ preventScroll: true });
             // Scroll only when the start of the target is out of view (a tall widget stays put).
             var rect = coachTarget.getBoundingClientRect();
             if (rect.top < 60 || rect.top > window.innerHeight - 80) {
@@ -479,12 +521,19 @@ leantime.helpGuide = (function () {
         if (!drag) {
             return;
         }
+        var hadFocus = drag.label.contains(document.activeElement) || document.activeElement === document.body;
         [drag.ringFrom, drag.ringTo, drag.label].forEach(function (node) {
             if (node) {
                 node.remove();
             }
         });
         drag = null;
+        if (hadFocus) {
+            var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
+            if (launch) {
+                launch.focus({ preventScroll: true });
+            }
+        }
     };
 
     var startDrag = function (source, target, text) {
@@ -510,7 +559,7 @@ leantime.helpGuide = (function () {
 
         var label = document.createElement('div');
         label.className = 'lt-help-coach is-drag';
-        label.setAttribute('role', 'status');
+        label.setAttribute('tabindex', '-1');
         var words = document.createElement('span');
         words.textContent = text;
         var closeButton = document.createElement('button');
@@ -524,6 +573,8 @@ leantime.helpGuide = (function () {
 
         drag = { source: source, target: target, ringFrom: ringFrom, ringTo: ringTo, label: label };
         placeDrag();
+        announce(text);
+        label.focus({ preventScroll: true });
     };
 
     window.addEventListener('resize', placeDrag);
@@ -704,6 +755,16 @@ leantime.helpGuide = (function () {
         if (mark) {
             mark.classList.add('is-done');
         }
+        var rowTitle = row.querySelector('.lt-help-guide__step-title');
+        if (rowTitle && !rowTitle.querySelector('.sr-only')) {
+            var doneText = document.createElement('span');
+            doneText.className = 'sr-only';
+            doneText.textContent = ' (' + (data().doneLabel || 'done') + ')';
+            rowTitle.appendChild(doneText);
+        }
+        if (rowTitle && data().announceDone) {
+            announce(data().announceDone.replace('%s', rowTitle.firstChild ? rowTitle.firstChild.textContent.trim() : ''));
+        }
         var list = row.parentElement;
         if (wasNext && list) {
             var nextRow = list.querySelector('.lt-help-guide__step:not(.is-done)');
@@ -757,7 +818,7 @@ leantime.helpGuide = (function () {
         if (data().openAfterTodo && !openedAfterTodo && !isOpen()) {
             openedAfterTodo = true;
             window.setTimeout(function () {
-                open('page', true);
+                open('page', true, true);
             }, 500);
         }
     };
@@ -793,9 +854,17 @@ leantime.helpGuide = (function () {
         if (event.key !== 'Escape' || document.querySelector('.nyroModalCont')) {
             return;
         }
+        // Escape in another open widget (a menu, a picker, an editor, a field) is that widget's.
+        var target = event.target;
+        var inGuide = target.closest && (target.closest('#lt-help-guide') || target.closest('.lt-help-coach'));
+        if (!inGuide && target !== document.body && target.closest
+            && target.closest('input, textarea, select, [contenteditable="true"], .dropdown-menu, [role="menu"], [role="listbox"], .tippy-box, .select2-container')) {
+            return;
+        }
         if (drag) {
             endDrag();
-        } else if (coach && coachInfo && !coachInfo.first) {
+        } else if (coach) {
+            // The first-visit arrow too: Escape ends it like its ×.
             endCoach();
         } else if (isOpen()) {
             close();

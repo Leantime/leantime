@@ -745,3 +745,13 @@
 .lt-help-coach[hidden] {
     display: none !important;
 }
+
+/* "Show me" puts focus on the bubble: a ring for keyboard users only. */
+.lt-help-coach:focus {
+    outline: none;
+}
+
+.lt-help-coach:focus-visible {
+    outline: 2px solid var(--lt-guide-on-brand, #fff);
+    outline-offset: 2px;
+}

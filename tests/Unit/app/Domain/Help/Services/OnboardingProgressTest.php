@@ -37,6 +37,7 @@ class OnboardingProgressTest extends TestCase
         });
         $schema->create('zp_user', function (Blueprint $t) {
             $t->increments('id');
+            $t->string('status')->nullable();
             $t->dateTime('createdOn')->nullable();
         });
         $schema->create('zp_tickets', function (Blueprint $t) {
@@ -231,6 +232,19 @@ class OnboardingProgressTest extends TestCase
         $this->setState(OnboardingProgress::STATE_DONE.'docs', '1');
 
         $this->assertTrue($this->line()['extras']['docs']);
+    }
+
+    public function test_people_who_can_add_users_also_get_invite_a_teammate(): void
+    {
+        $this->finishSteps();
+        $owner = fn () => (new OnboardingProgress($this->db, new UiState($this->db)))->forUser(self::USER, $this->now, true);
+
+        $this->assertSame(['app', 'team', 'docs'], array_keys($owner()['extras']));
+        $this->assertSame(['app', 'docs'], array_keys($this->line()['extras']), 'invited people: no team item');
+        $this->assertFalse($owner()['extras']['team']);
+
+        $this->db->table('zp_user')->insert(['id' => 99, 'status' => 'i']);
+        $this->assertTrue($owner()['extras']['team'], 'an invited teammate counts');
     }
 
     public function test_it_goes_away_when_every_extra_is_done(): void

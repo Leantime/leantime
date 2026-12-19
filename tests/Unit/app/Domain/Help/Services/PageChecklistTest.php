@@ -61,6 +61,10 @@ class PageChecklistTest extends TestCase
             $t->string('module');
             $t->string('reaction');
         });
+        $schema->create('zp_user', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('status')->nullable();
+        });
         $schema->create('zp_relationuserproject', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('userId');
@@ -200,6 +204,26 @@ class PageChecklistTest extends TestCase
 
         $link($milestone);
         $this->assertTrue($this->done('goals.linked'));
+    }
+
+    public function test_company_settings_checks_read_the_workspace(): void
+    {
+        $this->assertFalse($this->done('company.name'));
+        $this->db->table('zp_settings')->insert(['key' => 'companysettings.sitename', 'value' => 'Leantime']);
+        $this->assertFalse($this->done('company.name'), 'the default name');
+        $this->db->table('zp_settings')->where('key', 'companysettings.sitename')->update(['value' => 'Corner Cafe']);
+        $this->assertTrue($this->done('company.name'));
+
+        $this->assertFalse($this->done('company.logo'));
+        $this->db->table('zp_settings')->insert(['key' => 'companysettings.logoPath', 'value' => 'logos/x.png']);
+        $this->assertTrue($this->done('company.logo'));
+
+        $this->db->table('zp_user')->insert(['id' => self::USER, 'status' => 'a']);
+        $this->assertFalse($this->done('company.team'), 'only the person themselves');
+        $this->db->table('zp_user')->insert(['id' => 99, 'status' => 'i']);
+        $this->assertTrue($this->done('company.team'));
+
+        $this->assertFalse(PageChecklist::isClickTicked('company.logo'), 'computed from data');
     }
 
     public function test_project_hub_checks_stay_done(): void
