@@ -216,6 +216,34 @@ class ImportReviewTest extends TestCase
         $this->assertSame([], $result['structure']['lists'], 'without the structure, no question either');
     }
 
+    public function test_with_another_column_matched_to_type_the_lists_are_still_found_by_the_boards_type(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        foreach ($rows as &$row) {
+            $row['Work type'] = 'Task';
+        }
+        unset($row);
+        $fields = array_map(fn (array $match) => $match['leantimeField'] === 'type' ? ['sourceField' => 'Work type', 'leantimeField' => 'type'] : $match, $fields);
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['Spring'], $result['structure']['lists']);
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'), 'the list row isn\'t a to-do');
+    }
+
+    public function test_only_a_yes_in_due_complete_makes_a_card_done(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        $rows[1]['Due complete'] = 'No';
+        $rows[2]['Due complete'] = 'true';
+
+        $parsed = [];
+        $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame(['kind:new', 'kind:done'], [$parsed[1]['Status'], $parsed[2]['Status']]);
+    }
+
     public function test_a_list_named_like_a_checklist_state_keeps_that_states_translation(): void
     {
         [$rows, $fields] = $this->trelloBoard('Complete');

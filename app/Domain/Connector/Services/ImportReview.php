@@ -304,11 +304,11 @@ class ImportReview extends BaseService
         $info['subtaskTypes'] = $subtaskTypes;
         $typeOf = fn (array $row) => mb_strtolower(trim((string) ($row[$typeColumn] ?? '')));
 
-        // A board's lists, and what they become.
-        $listTypes = $lower((array) ($config['lists'] ?? []));
+        // A board's lists, and what they become. They're found by the board's own Type column,
+        // whichever column the person matched to Type.
         $listKeys = [];
         foreach ($values as $row) {
-            if ($listTypes !== [] && in_array($typeOf($row), $listTypes, true)) {
+            if ($this->isListRow($preset, $row)) {
                 $listKeys[trim((string) ($row[$keyColumn] ?? ''))] = true;
                 $info['lists'][] = trim((string) ($row[$columnOf['headline'] ?? $keyColumn] ?? ''));
             }
@@ -358,7 +358,7 @@ class ImportReview extends BaseService
         foreach ($values as $index => &$row) {
             $type = $typeOf($row);
             // A list: a milestone, or (as statuses, and until the person chooses) not imported.
-            if ($listTypes !== [] && in_array($type, $listTypes, true)) {
+            if ($this->isListRow($preset, $row)) {
                 if ($listsAsMilestones) {
                     $row[Connector::ROW_KIND] = 'milestone';
                     $row[$typeColumn] = 'milestone';
@@ -378,7 +378,8 @@ class ImportReview extends BaseService
                 $row[Connector::MILESTONE_KEY] = $listKey;
                 $info['inLists']++;
                 if ($statusColumn !== null) {
-                    $done = $doneColumn !== null && trim((string) ($row[$doneColumn] ?? '')) !== '';
+                    // Yes as the board reader writes it; true, 1 or complete from rows an assistant passes.
+                    $done = $doneColumn !== null && in_array(mb_strtolower(trim((string) ($row[$doneColumn] ?? ''))), ['yes', 'true', '1', 'complete'], true);
                     $info['listStatuses'][$index] = [$statusColumn, $done ? 'kind:done' : 'kind:new'];
                 }
 
@@ -432,20 +433,30 @@ class ImportReview extends BaseService
     }
 
     /**
-     * Leaves out a board's list rows (the preset's structure "lists", by the column the preset
-     * matches to Type), for a review without the structure.
+     * Leaves out a board's list rows, for a review without the structure.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset.
      * @param  array<int|string, array<string, mixed>>  $values  Rows; list rows are removed.
      */
     private function withoutListRows(?array $preset, array &$values): void
     {
+        $values = array_filter($values, fn (array $row) => ! $this->isListRow($preset, $row));
+    }
+
+    /**
+     * Whether a row is one of a board's lists (the preset's structure "lists"), by the column
+     * the preset itself matches to Type: the board reader writes List there, whichever column
+     * the person matched to Type.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset.
+     * @param  array<string, mixed>  $row
+     */
+    private function isListRow(?array $preset, array $row): bool
+    {
         $listTypes = array_map(fn ($type) => mb_strtolower(trim((string) $type)), (array) ($preset['structure']['lists'] ?? []));
-        $typeHeadings = array_keys(array_filter((array) ($preset['columns'] ?? []), fn ($field) => $field === 'type'));
-        if ($listTypes === [] || $typeHeadings === []) {
-            return;
-        }
-        $values = array_filter($values, fn (array $row) => ! in_array(mb_strtolower(trim((string) ($row[$typeHeadings[0]] ?? ''))), $listTypes, true));
+        $typeHeading = array_key_first(array_filter((array) ($preset['columns'] ?? []), fn ($field) => $field === 'type'));
+
+        return $listTypes !== [] && $typeHeading !== null && in_array(mb_strtolower(trim((string) ($row[$typeHeading] ?? ''))), $listTypes, true);
     }
 
     /**
