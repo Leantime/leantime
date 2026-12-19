@@ -475,6 +475,11 @@ class Presets
                     if ($read === null && str_contains($cell, '→')) {
                         $parts = array_map('trim', explode('→', $cell, 2));
                         $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
+                        // "08/12/2024 10:30 AM → 11:15 AM": an end that's only a time is on the
+                        // start's day.
+                        if ($read === $parts[1] && preg_match('/^\d{1,2}:\d{2}(?:\s*[AP]M)?$/i', $read) && preg_match('/^(\S+)\s/', $parts[0], $day)) {
+                            $read = $day[1].' '.$read;
+                        }
                     }
                     $cell = $read ?? $cell;
                 }
