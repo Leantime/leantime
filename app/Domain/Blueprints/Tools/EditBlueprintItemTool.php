@@ -72,15 +72,13 @@ class EditBlueprintItemTool extends Tool
         }
 
         try {
-            $saved = $this->blueprints->editBlueprintItem($id, $changes);
+            $this->blueprints->editBlueprintItem($id, $changes);
         } catch (LeantimeExceptionInterface $e) {
             return Response::error(Str::sanitizeForLLM($e->getClientMessage(), true));
         }
 
         $changed = array_keys(array_filter($changes, static fn ($value): bool => $value !== null));
 
-        return $saved
-            ? Response::text('Changed item '.$id.': '.implode(', ', $changed).'.')
-            : Response::error('The item could not be changed.');
+        return Response::text('Changed item '.$id.': '.implode(', ', $changed).'.');
     }
 }

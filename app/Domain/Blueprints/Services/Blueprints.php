@@ -22,6 +22,7 @@ use Leantime\Domain\Blueprints\Models\CanvasTemplate;
 use Leantime\Domain\Blueprints\Permissions\BlueprintsPermissions;
 use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\ContentTemplates\Services\ContentTemplateRegistry;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
@@ -1056,7 +1057,7 @@ class Blueprints extends BaseService
      * @param  string  $description  Optional board description
      * @return int The new board's id.
      *
-     * @throws ValidationException When the type, title or project's Blueprints switch doesn't allow it.
+     * @throws ValidationException When the project doesn't exist, or the type, title or project's Blueprints switch doesn't allow it.
      * @throws AuthorizationException When the caller may not create Blueprints in the project.
      *
      * @api
@@ -1071,6 +1072,12 @@ class Blueprints extends BaseService
         }
 
         $this->authorize(BlueprintsPermissions::CREATE, $projectId);
+
+        // Admins pass the check for any id, so make sure the project exists: no orphan boards.
+        if (app()->make(ProjectRepository::class)->getProject($projectId) === false) {
+            throw $this->invalid('projectId', 'There is no project with that ID.');
+        }
+
         $this->requireBlueprintsOn($projectId);
 
         $title = trim($title);
@@ -1166,6 +1173,7 @@ class Blueprints extends BaseService
      *
      * @param  int  $itemId  Item id
      * @param  array<string, mixed>  $changes  description, box, status, relates, or a text field of the type
+     * @return bool Always true: a change that can't be made throws.
      *
      * @throws NotFoundException When the item doesn't exist, isn't on a hub board, or the caller can't view it.
      * @throws ValidationException When a change doesn't fit the board's type.
@@ -1189,7 +1197,7 @@ class Blueprints extends BaseService
         // success. `modified` is set like the item dialog's save, so the board shows as updated.
         $this->blueprintsRepo->patchCanvasItem($itemId, $values);
         $this->blueprintsRepo->touchCanvasItem($itemId);
-        CanvasItemUpdated::dispatch(canvasItemId: $itemId, changedFields: array_keys($values), legacyHook: __FUNCTION__);
+        CanvasItemUpdated::dispatch(canvasItemId: $itemId, changedFields: array_keys($values));
 
         return true;
     }

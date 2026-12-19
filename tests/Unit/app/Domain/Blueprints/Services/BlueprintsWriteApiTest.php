@@ -16,6 +16,7 @@ use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
 use Leantime\Domain\ContentTemplates\Services\ContentTemplateRegistry;
+use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Unit\TestCase;
 
 /**
@@ -42,7 +43,7 @@ class BlueprintsWriteApiTest extends TestCase
     /** @var list<array<string, mixed>> */
     private array $boards = [];
 
-    /** Board 12 is a SWOT in project 5 and board 13 a Lean Canvas there; 20 is in 6 (Blueprints off), 21 in 7 (not viewable), 22 in 8 (view only). Item 40 is on board 12. */
+    /** Board 12 is a SWOT in project 5 and board 13 a Lean Canvas there; 20 is in 6 (Blueprints off), 21 in 7 (not viewable), 22 in 8 (view only). Item 40 is on board 12, 41 on board 22, 42 on the idea board, 43 on board 20. */
     private const BOARDS = [12 => [5, 'swotcanvas'], 13 => [5, 'leancanvas'], 20 => [6, 'swotcanvas'], 21 => [7, 'swotcanvas'], 22 => [8, 'swotcanvas'], 30 => [5, 'ideacanvas']];
 
     protected function setUp(): void
@@ -62,7 +63,7 @@ class BlueprintsWriteApiTest extends TestCase
         $repo = $this->make(BlueprintsRepository::class, $repoMethods + [
             'getCanvasType' => fn (int $id) => self::BOARDS[$id][1] ?? null,
             'getCanvasProjectId' => fn (int $id, ?string $type = null) => isset(self::BOARDS[$id]) && ($type === null || $type === self::BOARDS[$id][1]) ? self::BOARDS[$id][0] : null,
-            'getCanvasItemBoardId' => fn (int $id) => [40 => 12, 41 => 22, 42 => 30][$id] ?? null,
+            'getCanvasItemBoardId' => fn (int $id) => [40 => 12, 41 => 22, 42 => 30, 43 => 20][$id] ?? null,
             'getCanvasItemProjectId' => fn (int $id, ?string $type = null) => [40 => 5, 41 => 8][$id] ?? null,
             'getCanvasItemText' => fn (int $id) => 'Loyal members',
             'existCanvas' => fn (int $projectId, string $title) => $title === 'Taken',
@@ -93,6 +94,11 @@ class BlueprintsWriteApiTest extends TestCase
                 $this->deleted[] = $id;
             },
         ]);
+
+        // Project 404 doesn't exist; the others do.
+        app()->instance(ProjectRepository::class, $this->make(ProjectRepository::class, [
+            'getProject' => fn ($id) => (int) $id === 404 ? false : ['id' => (int) $id],
+        ]));
 
         $service = new BlueprintsService(
             $repo,
@@ -143,6 +149,7 @@ class BlueprintsWriteApiTest extends TestCase
             'title too long' => [fn ($s) => $s->createBlueprint(5, 'swot', str_repeat('a', 256)), ValidationException::class, 'at most 255'],
             'Blueprints off' => [fn ($s) => $s->createBlueprint(6, 'swot', 'X'), ValidationException::class, 'switched off'],
             'view only' => [fn ($s) => $s->createBlueprint(8, 'swot', 'X'), AuthorizationException::class, ''],
+            'no such project' => [fn ($s) => $s->createBlueprint(404, 'swot', 'X'), ValidationException::class, 'There is no project with that ID.'],
         ];
 
         foreach ($cases as $name => [$call, $exception, $message]) {
@@ -269,7 +276,7 @@ class BlueprintsWriteApiTest extends TestCase
 
     public function test_items_the_caller_cant_see_read_as_missing(): void
     {
-        foreach ([42 => 'on an idea board', 99 => 'no such item'] as $item => $why) {
+        foreach ([42 => 'on an idea board', 99 => 'no such item', 43 => 'in a project with Blueprints switched off'] as $item => $why) {
             foreach (['edit' => fn ($s) => $s->editBlueprintItem($item, ['description' => 'x']), 'delete' => fn ($s) => $s->deleteBlueprintItem($item)] as $what => $call) {
                 try {
                     $call($this->service());
@@ -278,6 +285,12 @@ class BlueprintsWriteApiTest extends TestCase
                     $this->assertSame('Item not found, or you can\'t view it.', $e->getMessage());
                 }
             }
+        }
+
+        try {
+            $this->service()->editBlueprintItem(41, ['description' => 'x']);
+            $this->fail('view only must not edit');
+        } catch (AuthorizationException) {
         }
 
         $this->expectException(AuthorizationException::class);
