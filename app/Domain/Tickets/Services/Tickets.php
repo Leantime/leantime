@@ -808,8 +808,7 @@ class Tickets extends BaseService
      * default statuses that is the default Blocked status whatever the language; in a project
      * with its own statuses, the one named Blocked.
      *
-     * Due dates come back like TicketFormatter's: a plain calendar date as YYYY-MM-DD, a date with
-     * a time as ISO 8601 in the caller's timezone.
+     * Due dates come back as ISO 8601 in the caller's timezone, like TicketFormatter's.
      *
      * Results stay limited to projects the caller can access (the search behind it scopes them),
      * and to projects where the caller has tickets.view: a named project is checked up front,
@@ -933,9 +932,8 @@ class Tickets extends BaseService
     }
 
     /**
-     * A getNextWork() due date as TicketFormatter shows it: a plain calendar date (stored at
-     * 00:00, from the mobile app) as YYYY-MM-DD, so it doesn't move a day west of UTC; a date with
-     * a time as ISO 8601 in the caller's timezone.
+     * A getNextWork() due date as TicketFormatter shows it: the stored UTC date as ISO 8601 in the
+     * caller's timezone.
      *
      * @param  string  $due  The stored dateToFinish.
      * @return string|null The due date, or null when none is set.
@@ -944,10 +942,6 @@ class Tickets extends BaseService
     {
         if (! dtHelper()->isValidDateString($due)) {
             return null;
-        }
-
-        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T]00:00:00$/', $due, $match) === 1) {
-            return $match[1];
         }
 
         return dtHelper()->parseDbDateTime($due)->setToUserTimezone()->toIso8601String();
@@ -3092,9 +3086,6 @@ class Tickets extends BaseService
             $submittedValues['status'] = $values['status'];
         }
 
-        // Read before prepareTicketDates() turns the date into a stored datetime.
-        $dueDateIsCalendarDate = self::isCalendarDateInput($values);
-
         $values = $this->prepareTicketDates($values);
 
         $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues, $currentTicket);
@@ -3111,7 +3102,6 @@ class Tickets extends BaseService
                 array_key_exists('status', $submittedValues) ? $values['status'] : null,
                 $dueDateChanged,
                 $newDueDate,
-                $dueDateIsCalendarDate,
                 forPush: $forPush,
             );
             $message = $updateLine(false);
@@ -3457,10 +3447,8 @@ class Tickets extends BaseService
      * to <date>" for a due date. Anything else, or a status whose label can't be found, keeps
      * the generic "Sam updated the To-Do: 'X'". A status change wins when both changed.
      *
-     * A timed due date is shown in the author's timezone and date format: the line is built once
-     * for every recipient, so it can't follow each recipient's settings. A calendar date (a date
-     * without a time, like the mobile app sends) is stored as that day's midnight without timezone
-     * conversion, so it is shown as that same day, never shifted into the author's timezone.
+     * The due date is stored in UTC and shown in the author's timezone and date format: the line
+     * is built once for every recipient, so it can't follow each recipient's settings.
      *
      * @param  string  $headline  The ticket headline.
      * @param  int  $projectId  The ticket's project after the write (status ids are per project).
@@ -3468,9 +3456,8 @@ class Tickets extends BaseService
      * @param  mixed  $newStatus  The status after the write, or null when the write didn't set one.
      * @param  bool  $dueDateChanged  Whether the due date changed.
      * @param  string|null  $newDueDate  The new due date (DB format, UTC), null when removed.
-     * @param  bool  $dueDateIsCalendarDate  Whether the due date was written as a calendar date (no time).
      */
-    private function ticketUpdateMessage(string $headline, int $projectId, mixed $previousStatus = null, mixed $newStatus = null, bool $dueDateChanged = false, ?string $newDueDate = null, bool $dueDateIsCalendarDate = false, bool $forPush = false): string
+    private function ticketUpdateMessage(string $headline, int $projectId, mixed $previousStatus = null, mixed $newStatus = null, bool $dueDateChanged = false, ?string $newDueDate = null, bool $forPush = false): string
     {
         // The push line names the task in its title, so its wording says "this" instead.
         $key = static fn (string $email, string $push): string => $forPush ? 'notification.'.$push : 'email_notifications.'.$email;
@@ -3490,11 +3477,8 @@ class Tickets extends BaseService
             }
 
             try {
-                $day = $dueDateIsCalendarDate
-                    // The same calendar day, placed in the author's timezone so formatting doesn't shift it.
-                    ? CarbonImmutable::createFromFormat('!Y-m-d', substr($newDueDate, 0, 10), dtHelper()->userNow()->getTimezone())
-                    // A timed due date, stored in UTC; the macros show it in the author's timezone.
-                    : dtHelper()->parseDbDateTime($newDueDate);
+                // Stored in UTC; the macros show it in the author's timezone.
+                $day = dtHelper()->parseDbDateTime($newDueDate);
                 // The push and the digest say the day the way people do ("Fri, Nov 28"); the
                 // email keeps the date format the author chose.
                 $dueDate = $forPush ? $day->formatFriendlyDateForUser() : $day->formatDateForUser();
@@ -5005,9 +4989,6 @@ class Tickets extends BaseService
             unset($params['collaborators']);
         }
 
-        // Read before prepareTicketDates() turns the date into a stored datetime.
-        $dueDateIsCalendarDate = self::isCalendarDateInput($params);
-
         $params = $this->prepareTicketDates($params);
 
         $return = $this->ticketRepository->patchTicket($id, $params);
@@ -5063,7 +5044,6 @@ class Tickets extends BaseService
                 $statusSet ? $params['status'] : null,
                 $dueDateChanged,
                 $newDueDate,
-                $dueDateIsCalendarDate,
                 forPush: $forPush,
             );
             $message = $updateLine(false);
@@ -7571,21 +7551,6 @@ class Tickets extends BaseService
      * @param  array  $values  The values of the ticket fields.
      * @return array The values of the ticket fields after preparing the dates.
      */
-    /**
-     * Whether the values carry the due date as a calendar date: 'YYYY-MM-DD' with no time
-     * (what the mobile app sends). {@see prepareTicketDates()} stores such a date as midnight
-     * without timezone conversion.
-     *
-     * @param  array<string, mixed>  $values  The submitted ticket values, before prepareTicketDates().
-     */
-    private static function isCalendarDateInput(array $values): bool
-    {
-        return isset($values['dateToFinish'])
-            && is_string($values['dateToFinish'])
-            && empty($values['timeToFinish'])
-            && preg_match('/^\d{4}-\d{2}-\d{2}$/', $values['dateToFinish']) === 1;
-    }
-
     public function prepareTicketDates(&$values)
     {
         // Prepare dates for db
@@ -7594,26 +7559,6 @@ class Tickets extends BaseService
             try {
                 if ($values['dateToFinish'] instanceof CarbonImmutable) {
                     $values['dateToFinish'] = $values['dateToFinish']->formatDateTimeForDb();
-                } elseif (self::isCalendarDateInput($values)) {
-                    // Calendar-date input (e.g. "2026-05-21" from mobile) — store as
-                    // midnight without any timezone conversion.
-                    //
-                    // dateToFinish is semantically a calendar-date field: "due on
-                    // this day on the user's calendar", no time, no TZ. Running it
-                    // through parseUserDateTime (which interprets it as user-local
-                    // wall-clock end-of-day and converts to UTC for storage) caused
-                    // the visible "Hi Claude due May 21 stored as May 22" bug, because
-                    // the LA-default end-of-day rolls past UTC midnight. Per the
-                    // mobile audit (date-handling Tier 1), calendar-date fields
-                    // should round-trip as YYYY-MM-DD strings with no TZ math.
-                    //
-                    // This branch only activates when:
-                    //   - dateToFinish looks like "YYYY-MM-DD" with no time, AND
-                    //   - timeToFinish is absent
-                    // so existing web UI paths that submit dates with companion times
-                    // continue to use parseUserDateTime unchanged.
-                    $values['dateToFinish'] = $values['dateToFinish'].' 00:00:00';
-                    unset($values['timeToFinish']);
                 } else {
                     if (isset($values['timeToFinish']) && $values['timeToFinish'] != null) {
                         $values['dateToFinish'] = dtHelper()->parseUserDateTime(
