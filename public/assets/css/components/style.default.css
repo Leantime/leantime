@@ -516,6 +516,15 @@ body.loginpage .row .regRight {
     background:none;
 }
 
+/* The Leantime logo at the top of the registration panel: the 387px-wide image shown at
+   200px, so it stays sharp on high-resolution screens. */
+.regpanelinner .regLogo {
+    display: block;
+    width: 200px;
+    max-width: 100%;
+    height: auto;
+}
+
 .regpanelinner .pageheader .pagetitle h1,
 .regpanelinner .pageheader .pageicon {
     color:var(--main-action-bg);

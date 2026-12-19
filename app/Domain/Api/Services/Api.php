@@ -171,10 +171,14 @@ class Api
      * Loads the stored values of an existing API key (user row) and maps them
      * into the value array used by the API key edit form.
      *
+     * Only API-key accounts can be loaded here, and only when the key's role is not above the
+     * caller's own, the same as updating or deleting one.
+     *
      * @param  int  $id  API key (user) id
      * @return array Mapped value array
      *
      * @throws Exception When the id is not a positive integer
+     * @throws AuthorizationException When the id is not an API key or its role is above the caller's.
      *
      * @api
      */
@@ -187,6 +191,12 @@ class Api
 
         $row = $this->userRepo->getUser($id);
 
+        if (! is_array($row) || ($row['source'] ?? '') !== 'api') {
+            throw new AuthorizationException('Only API keys can be loaded here.');
+        }
+
+        $this->assertRoleAssignable($row['role'] ?? '');
+
         return [
             'firstname' => $row['firstname'],
             'lastname' => $row['lastname'],
@@ -198,7 +208,6 @@ class Api
             'wage' => $row['wage'],
             'clientId' => $row['clientId'],
             'source' => $row['source'],
-            'pwReset' => $row['pwReset'],
         ];
     }
 

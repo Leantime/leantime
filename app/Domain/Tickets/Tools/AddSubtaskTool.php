@@ -76,8 +76,8 @@ class AddSubtaskTool extends Tool
                 ->description('Scheduled end date in ISO8601 format.'),
             'effort' => $schema->integer()
                 ->description('Effort T-shirt size: 1=XS, 2=S, 3=M, 5=L, 8=XL, 13=XXL.'),
-            'planHours' => $schema->integer()
-                ->description('Planned hours for this subtask.'),
+            'planHours' => $schema->number()
+                ->description('Planned hours for this subtask, for example 0.5 for 30 minutes.'),
             'priority' => $schema->integer()
                 ->description('Priority: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest.'),
         ];

@@ -242,12 +242,30 @@ class ReminderSettings
         return $default !== '' && $default !== 'language.timeformat' ? $default : 'H:i';
     }
 
-    /** A stored 'HH:MM' time in a PHP time format: '14:00' → '02:00 PM' with 'h:i A'. */
+    /**
+     * A stored 'HH:MM' time in a PHP time format, for reading in a sentence: '14:00' → '2:00 PM'
+     * with 'h:i A'. A 12-hour hour drops its leading zero ('8:00 AM', not '08:00 AM'); 24-hour
+     * formats stay as they are ('08:00').
+     */
     public static function formatTime(string $time, string $format): string
     {
         $parsed = \DateTimeImmutable::createFromFormat('!H:i', $time);
 
+        // 'h' → 'g' unless escaped ('\h' is a literal h).
+        $format = (string) preg_replace('/(?<!\\\\)h/', 'g', $format);
+
         return $parsed === false ? $time : $parsed->format($format);
+    }
+
+    /**
+     * When the weekly summary goes out: at the morning summary's time while that is on, so the two
+     * come as one message on the weekly day; at its own time otherwise.
+     *
+     * @param  array{summary?: bool, summaryTime?: string, weeklyTime: string}  $mine
+     */
+    public static function weeklySendTime(array $mine): string
+    {
+        return ! empty($mine['summary']) && isset($mine['summaryTime']) ? $mine['summaryTime'] : $mine['weeklyTime'];
     }
 
     /** 'HH:MM', 00:00 to 23:59. */

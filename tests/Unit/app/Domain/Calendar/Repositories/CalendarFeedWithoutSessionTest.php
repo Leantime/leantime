@@ -73,6 +73,24 @@ class CalendarFeedWithoutSessionTest extends TestCase
         $this->assertSame([1], $this->personalEventIds($events));
     }
 
+    public function test_a_todo_in_the_feed_names_its_project_after_the_title(): void
+    {
+        $events = $this->calendar->getCalendar(self::OWNER_ID, 0);
+        $todoTitles = array_column(array_filter($events, fn ($event) => $event['eventType'] === 'ticket'), 'title');
+
+        // Calendar apps show only the title, so the project goes there.
+        $this->assertNotEmpty($todoTitles);
+        foreach ($todoTitles as $title) {
+            $this->assertStringContainsString('Owner To-Do', $title);
+            $this->assertStringEndsWith(' · Owner project', $title);
+        }
+
+        // Personal events have no project.
+        foreach (array_filter($events, fn ($event) => $event['eventType'] === 'calendar') as $event) {
+            $this->assertStringNotContainsString(' · ', $event['title']);
+        }
+    }
+
     public function test_owner_with_only_todos_gets_a_non_empty_feed_without_a_session(): void
     {
         $events = $this->calendar->getCalendar(self::OTHER_USER_ID, 0);

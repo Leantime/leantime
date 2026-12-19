@@ -88,6 +88,35 @@ class Reminders
     }
 
     /**
+     * Saves the Notifications tab's summary settings form. The form always posts every field,
+     * so a time field that's hidden there can't be corrected: the morning time while the
+     * morning summary is off, and the weekly time while the weekly summary is off or the
+     * morning summary sets its time. An empty or broken hidden time keeps the saved one; a
+     * visible one goes to {@see saveSettings()}, which refuses it as before.
+     *
+     * @return array{summary: bool, summaryTime: string, taskPreset: string, timezone: string, weekly: bool, weeklyDay: int, weeklyTime: string, weeklyLookBack: bool, workspaceEnabled: bool}
+     */
+    public function saveSettingsForm(
+        bool $summary,
+        string $summaryTime,
+        string $taskPreset,
+        ?bool $weekly,
+        ?int $weeklyDay,
+        ?string $weeklyTime,
+        ?bool $weeklyLookBack,
+    ): array {
+        $stored = $this->getSettings();
+        if (! $summary && ! ReminderSettings::isValidTime($summaryTime)) {
+            $summaryTime = $stored['summaryTime'];
+        }
+        if ($weeklyTime !== null && ($summary || $weekly === false) && ! ReminderSettings::isValidTime($weeklyTime)) {
+            $weeklyTime = $stored['weeklyTime'];
+        }
+
+        return $this->saveSettings($summary, $summaryTime, $taskPreset, $weekly, $weeklyDay, $weeklyTime, $weeklyLookBack);
+    }
+
+    /**
      * Changes your reminder settings. Leave a value out to keep it.
      *
      * @param  bool|null  $summary  Morning summary on or off.

@@ -32,10 +32,7 @@ class Messengers
     private string $projectName = '';
 
     /**
-     * __construct - get database connection
-     *
-     *
-     * @api
+     * Builds the messengers service.
      */
     public function __construct(
         OutboundHttpClient $httpClient,
@@ -47,9 +44,6 @@ class Messengers
         $this->language = $language;
     }
 
-    /**
-     * @api
-     */
     /**
      * @internal Not exposed over JSON-RPC: it posts a caller-built message to a project's
      *           Slack/Mattermost/Teams webhooks with no permission check. Projects service only.
@@ -76,9 +70,6 @@ class Messengers
 
     /**
      * slackWebhook
-     *
-     *
-     * @api
      */
     private function slackWebhook(NotificationModel $notification): bool
     {
@@ -113,9 +104,6 @@ class Messengers
 
     /**
      * mattermostWebhook
-     *
-     *
-     * @api
      */
     private function mattermostWebhook(NotificationModel $notification): bool
     {
@@ -153,9 +141,6 @@ class Messengers
 
     /**
      *  zulipWebhook
-     *
-     *
-     * @api
      */
     private function zulipWebhook(NotificationModel $notification): bool
     {
@@ -414,12 +399,10 @@ class Messengers
     }
 
     /**
-     * mattermostWebhook
-     *
-     *
-     * @api
+     * Posts the notification to the project's Discord webhooks. Only sendNotificationToMessengers()
+     * calls it, like the other messengers.
      */
-    public function discordWebhook(NotificationModel $notification): bool
+    private function discordWebhook(NotificationModel $notification): bool
     {
         $ticketService = app()->make(Tickets::class);
 
@@ -505,11 +488,11 @@ class Messengers
     }
 
     /**
-     * @return array[]
+     * The Slack-style message for a notification, used by the messengers above.
      *
-     * @api
+     * @return array[]
      */
-    public function prepareMessage(NotificationModel $notification): array
+    private function prepareMessage(NotificationModel $notification): array
     {
         $ticketService = app()->make(Tickets::class);
         if (is_array($notification->entity)) {
