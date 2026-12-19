@@ -40,17 +40,19 @@ class ImportReview extends BaseService
     ) {}
 
     /**
-     * The value translations of the tool a file comes from, as choices the person can undo:
-     * Jira's "To Do" becomes a new status, "Highest" Critical.
+     * The choices the check step starts with, each one the person can change or undo: the value
+     * translations of the tool a file comes from (Jira's "To Do" becomes a new status, "Highest"
+     * Critical), and for a cell that names several people, the first one Leantime knows.
      *
-     * @param  array<string, mixed>|null  $preset  The recognised preset.
+     * @param  array<string, mixed>|null  $preset  The recognised preset, when the person matched with it.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $values  The rows as in the file.
+     * @param  string  $entity  What the rows are (tickets, milestones, …).
      * @return array<string, array{column: string, from: string, to: string}> Keyed by ReviewFixes::fixKey().
      */
-    public function presetChoices(?array $preset, array $fields, array $values): array
+    public function startingChoices(?array $preset, array $fields, array $values, string $entity): array
     {
-        $choices = [];
+        $choices = $this->reviewFixes->firstKnownPeople($entity, $fields, $values);
         foreach ($preset !== null ? $this->presets->valueChoices($preset, $fields, $values) : [] as $choice) {
             $choices[ReviewFixes::fixKey($choice['column'], $choice['from'])] = $choice;
         }
@@ -87,6 +89,7 @@ class ImportReview extends BaseService
      *     parseFields: array<int, array{sourceField: string, leantimeField: string}>,
      *     flags: array<int, string>,
      *     problems: array{cells: array<int, array<string, array<int, string>>>, general: array<int, string>, fixable: array<string, mixed>},
+     *     projectMissing: bool,
      *     fixes: array<string, array{column: string, from: string, to: string}>,
      *     fixChoices: array{open: array<int, array<string, mixed>>, applied: array<int, array<string, mixed>>},
      *     table: array<string, mixed>,
@@ -137,7 +140,7 @@ class ImportReview extends BaseService
                     $milestoneKeys[] = $key;
                 }
             }
-            $importedBefore = $this->connector->importedBefore((string) $recognised['id'], $refsByKey, $milestoneKeys);
+            $importedBefore = $this->connector->importedBefore(Presets::source($recognised), $refsByKey, $milestoneKeys);
         }
         if ($importedBefore !== [] && $beforeChoice === 'update') {
             foreach ($values as &$row) {
@@ -158,15 +161,16 @@ class ImportReview extends BaseService
         $parseFields = $fields;
         $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
         if ($keyColumn !== null && ! in_array($keyColumn, $idColumns, true)) {
-            $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.$recognised['id']];
+            $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.Presets::source($recognised)];
             if ($refColumn !== null) {
-                $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.$recognised['id']];
+                $parseFields[] = ['sourceField' => $refColumn, 'leantimeField' => Connector::SOURCE_REF.':'.Presets::source($recognised)];
             }
         }
 
         // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
-        // are read as hours. The check table still shows the file's value under each one.
-        $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
+        // are read as hours, and Trello's label colours are left out of the tags. The check table
+        // still shows the file's value under each one.
+        $inHours = $this->presets->withoutLabelColours($recognised, $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields), $fields);
         $completed = $this->completedRows($recognised, $fields, $values, $inHours, $completedChoice === 'done');
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
@@ -200,6 +204,8 @@ class ImportReview extends BaseService
             'parseFields' => $parseFields,
             'flags' => $flags,
             'problems' => $problems,
+            // No project chosen and no column for it: people and statuses can't be checked yet.
+            'projectMissing' => in_array($this->language->__('notification.import_choose_project'), $problems['general'], true),
             'fixes' => $fixes,
             'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields),
             'table' => $this->reviewTable->build($entity, $fields, $values, $reviewedValues, $problems, $leantimeFields),
@@ -391,7 +397,7 @@ class ImportReview extends BaseService
 
             return $parentKey;
         };
-        $imported = $outside !== [] ? $this->connector->importedParents((string) $preset['id'], $outside) : [];
+        $imported = $outside !== [] ? $this->connector->importedParents(Presets::source($preset), $outside) : [];
 
         $asMilestones = $epicChoice === 'milestones';
         foreach ($values as &$row) {
@@ -464,8 +470,9 @@ class ImportReview extends BaseService
      * the MCP import tools and JSON-RPC, which send everything in one call.
      *
      * The columns start with the matches the page suggests after "Match the columns for me", and
-     * the values with the recognised tool's translations (Jira's "Highest" is Critical). $matches
-     * and $choices change them. The import page itself calls review() with its form's matching.
+     * the values with the recognised tool's translations (Jira's "Highest" is Critical) and, for a
+     * cell naming several people, the first one Leantime knows. $matches and $choices change them.
+     * The import page itself calls review() with its form's matching.
      *
      * @api
      *
@@ -526,7 +533,7 @@ class ImportReview extends BaseService
             }
         }
 
-        $fixes = $this->presetChoices($preset, $fields, $values);
+        $fixes = $this->startingChoices($preset, $fields, $values, $entity);
         foreach ($choices as $choice) {
             if (! is_array($choice) || ! isset($choice['column']) || ! is_string($choice['column'])) {
                 continue;

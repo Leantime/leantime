@@ -4,6 +4,7 @@ namespace Leantime\Domain\Calendar\Support;
 
 use Illuminate\Support\Str;
 use Leantime\Core\Support\AbstractEntityFormatter;
+use Leantime\Core\Support\PeopleText;
 
 /**
  * Calendar event formatter for AI consumption.
@@ -67,7 +68,7 @@ class CalendarEventFormatter extends AbstractEntityFormatter
         $data = [
             'id' => $this->event['id'] ?? null,
             'title' => $this->sanitizeValue($this->event['title'] ?? ''),
-            'description' => $this->sanitizeValue($this->event['description'] ?? ''),
+            'description' => PeopleText::wrap($this->event['description'] ?? ''),
             'eventType' => $this->sanitizeValue($this->event['eventType'] ?? ''),
             'dateContext' => $this->sanitizeValue($this->event['dateContext'] ?? ''),
             'startDate' => $this->formatDate($this->event['dateFrom'] ?? ''),

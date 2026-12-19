@@ -164,4 +164,22 @@ class TicketHistory
             'userId' => (int) $row->userId,
         ], $rows->all());
     }
+
+    /**
+     * The status a to-do had before it was last archived (status -1), from its status history:
+     * the newest recorded status that isn't -1. Null when the history has none.
+     *
+     * @param  int  $ticketId  The to-do.
+     */
+    public function getStatusBeforeArchive(int $ticketId): ?int
+    {
+        $value = $this->db->table('zp_tickethistory')
+            ->where('ticketId', $ticketId)
+            ->where('changeType', 'status')
+            ->where('changeValue', '<>', '-1')
+            ->orderByDesc('id')
+            ->value('changeValue');
+
+        return is_numeric($value) ? (int) $value : null;
+    }
 }
