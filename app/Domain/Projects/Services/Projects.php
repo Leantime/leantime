@@ -2561,8 +2561,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  mixed  $id  The ID of the project.
      * @return SVG|Response|string Returns either an SVG file, a file response or a path to a file
      *
+     * Needs view rights in the project.
+     *
      * @api
      */
+    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'id')]
     public function getProjectAvatar($id): SVG|Response|string
     {
         $project = $this->projectRepository->getProjectAvatar($id);
