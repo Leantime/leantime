@@ -434,6 +434,89 @@
         left: auto;
         right: 24px;
     }
+
+    /* Very tight headers reclaim space only after searchController.js determines that
+       even the compact search toggle cannot fit. Keep the timer readable but ellipsized;
+       if that is still not enough, the work-mode links keep their icons only. */
+    .headerinner--compact-timer .timerHeadMenu > a {
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .headerinner--compact-work-modes .headmenu.work-modes .headmenu-label {
+        display: none;
+    }
+
+    /* Compact desktop state: not enough room for a usable input (for example while
+       a timer runs), so use the same icon + overlay panel as below the breakpoint. */
+    .headmenu > li.globalSearch.globalSearch--compact > a.globalSearch__toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-width: 0;
+        height: 50px;
+        padding: 0;
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact > .globalSearch__form {
+        display: none;
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact.expanded > .globalSearch__form {
+        display: flex;
+        position: fixed;
+        top: 50px;
+        left: 0;
+        right: 0;
+        z-index: var(--zlayer-9);
+        height: 56px;
+        padding: 0 10px;
+        background: var(--secondary-background);
+        box-shadow: var(--regular-shadow);
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact.expanded .globalSearch__icon,
+    .headmenu > li.globalSearch.globalSearch--compact.expanded .globalSearch__spinner {
+        color: var(--secondary-font-color);
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact.expanded .globalSearch__icon {
+        left: 24px;
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact.expanded .globalSearch__form input.globalSearch__input,
+    .headmenu > li.globalSearch.globalSearch--compact.expanded .globalSearch__form input.globalSearch__input:focus {
+        height: 38px;
+        padding-right: 14px;
+        border-color: var(--main-border-color);
+        background: var(--primary-background);
+        color: var(--primary-font-color);
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact.expanded .globalSearch__form input.globalSearch__input::placeholder {
+        color: var(--secondary-font-color);
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact .globalSearch__kbd {
+        display: none;
+    }
+
+    .header .headmenu > li.globalSearch.globalSearch--compact > .globalSearch__results {
+        position: fixed;
+        top: 106px;
+        left: 5px;
+        right: 5px;
+        width: auto;
+        max-width: calc(100vw - 10px);
+        max-height: calc(100vh - 116px);
+    }
+
+    .headmenu > li.globalSearch.globalSearch--compact > .dropdown-menu::after {
+        display: none;
+    }
 }
 
 /* --- Below desktop: icon in the right list, panel under the header ------ */
