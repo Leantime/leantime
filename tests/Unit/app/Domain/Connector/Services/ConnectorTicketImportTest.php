@@ -340,6 +340,26 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
     }
 
+    public function test_a_row_a_re_import_updates_is_not_flagged_for_an_empty_title(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        // The review matches the to-do an earlier import made first, as the Id (see ImportReview).
+        $fields = [
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+        ];
+        $rows = [
+            [Connector::IMPORTED_ID => '12', 'Summary' => ''],
+            [Connector::IMPORTED_ID => '', 'Summary' => ''],
+        ];
+
+        $flags = implode("\n", $connector->parseValues($fields, $rows, 'tickets', 9));
+
+        $this->assertStringNotContainsString('notification.import_row_title_empty|2', $flags);
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags);
+    }
+
     public function test_an_update_with_an_empty_title_keeps_the_title_it_has(): void
     {
         $calls = [];

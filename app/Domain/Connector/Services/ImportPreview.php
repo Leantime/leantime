@@ -264,7 +264,8 @@ class ImportPreview
         }
 
         return [
-            'title' => $row['title'],
+            // An update with an empty title keeps its own (see Connector::withoutEmptyUpdateTitle()).
+            'title' => $row['title'] === '' && $isUpdate ? $this->language->__('text.import_value_keeps') : $row['title'],
             'status' => $status,
             'statusClass' => is_array($label) ? (string) ($label['class'] ?? '') : null,
             'person' => $keeps('editorId') ? $this->language->__('text.import_value_keeps') : $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
