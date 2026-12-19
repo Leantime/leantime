@@ -8,7 +8,6 @@ return [
     'key' => 'todos',
     'routes' => ['tickets.showKanban', 'tickets.showAll', 'tickets.showList'],
     'title' => 'help.guide.todos.title',
-    'lead' => 'help.guide.todos.lead',
     'items' => [
         ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_text', 'check' => 'todos.exists',
             'target' => '.lt-tabs-actions .btn-group.pull-left', 'point' => 'help.guide.todos.add_point'],

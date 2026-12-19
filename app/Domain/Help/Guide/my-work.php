@@ -7,7 +7,6 @@ return [
     'key' => 'my-work',
     'routes' => ['dashboard.home'],
     'title' => 'help.guide.my_work.title',
-    'lead' => 'help.guide.my_work.lead',
     'items' => [
         // The Getting started steps: they tick themselves (OnboardingProgress).
         // 'target': what "Show me" points at on this page; 'point': the arrow's words.

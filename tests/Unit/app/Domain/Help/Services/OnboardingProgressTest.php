@@ -200,7 +200,7 @@ class OnboardingProgressTest extends TestCase
         $line = $this->line();
 
         $this->assertSame('extras', $line['stage']);
-        $this->assertSame(['app' => false, 'logicmodel' => false, 'community' => false, 'docs' => false], $line['extras']);
+        $this->assertSame(['app' => false, 'docs' => false], $line['extras']);
     }
 
     public function test_signing_in_from_the_phone_app_ticks_the_app(): void
@@ -214,27 +214,12 @@ class OnboardingProgressTest extends TestCase
         $this->assertTrue($this->line()['extras']['app']);
     }
 
-    public function test_a_logic_model_ticks_only_with_an_item_in_a_project_of_theirs(): void
-    {
-        $this->finishSteps();
-        $this->db->table('zp_relationuserproject')->insert(['userId' => self::USER, 'projectId' => 1]);
-        $board = $this->db->table('zp_canvas')->insertGetId(['projectId' => 1, 'type' => 'logicmodelcanvas']);
-        $this->assertFalse($this->line()['extras']['logicmodel'], 'Opening the page creates an empty board');
-
-        $otherBoard = $this->db->table('zp_canvas')->insertGetId(['projectId' => 2, 'type' => 'logicmodelcanvas']);
-        $this->db->table('zp_canvas_items')->insert(['canvasId' => $otherBoard]);
-        $this->assertFalse($this->line()['extras']['logicmodel'], 'Not their project');
-
-        $this->db->table('zp_canvas_items')->insert(['canvasId' => $board]);
-        $this->assertTrue($this->line()['extras']['logicmodel']);
-    }
-
     public function test_click_ticks_saved_by_the_page_count(): void
     {
         $this->finishSteps();
-        $this->setState(OnboardingProgress::STATE_DONE.'community', '1');
+        $this->setState(OnboardingProgress::STATE_DONE.'docs', '1');
 
-        $this->assertTrue($this->line()['extras']['community']);
+        $this->assertTrue($this->line()['extras']['docs']);
     }
 
     public function test_it_goes_away_when_every_extra_is_done(): void

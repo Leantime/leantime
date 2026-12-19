@@ -7,7 +7,6 @@ return [
     'key' => 'projects',
     'routes' => ['projects.showMy'],
     'title' => 'help.guide.projects.title',
-    'lead' => 'help.guide.projects.lead',
     'items' => [
         ['title' => 'help.guide.projects.open', 'text' => 'help.guide.projects.open_text', 'check' => 'projects.opened',
             'target' => '.projectBox', 'point' => 'help.guide.projects.open_point'],

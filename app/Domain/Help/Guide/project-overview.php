@@ -8,7 +8,6 @@ return [
     'key' => 'project-overview',
     'routes' => ['dashboard.show'],
     'title' => 'help.guide.overview.title',
-    'lead' => 'help.guide.overview.lead',
     // The three things that get a project going, in the order it fits together: what you want to
     // reach, a step toward it, the work. Done once the project has each, or once its old Project
     // Checklist was finished (PageChecklist::OVERVIEW).
@@ -23,11 +22,4 @@ return [
             'target' => '.maincontentinner a.btn-link[href="#/tickets/newTicket"]', 'point' => 'help.guide.todos.add_point'],
     ],
     'fits' => 'help.guide.overview.fits',
-    // Other parts of the project, shown as tiles under How it fits.
-    'also' => [
-        ['title' => 'help.guide.also.ideas', 'text' => 'help.guide.also.ideas_what', 'icon' => 'fa-lightbulb', 'href' => '/ideas/showBoards'],
-        ['title' => 'help.guide.also.docs', 'text' => 'help.guide.also.docs_what', 'icon' => 'fa-book', 'href' => '/wiki/show'],
-        ['title' => 'help.guide.also.files', 'text' => 'help.guide.also.files_what', 'icon' => 'fa-file', 'href' => '/files/browse'],
-        ['title' => 'help.guide.also.blueprints', 'text' => 'help.guide.also.blueprints_what', 'icon' => 'fa-compass-drafting', 'href' => '/blueprints/showBoards'],
-    ],
 ];

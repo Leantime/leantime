@@ -44,7 +44,6 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *              // starts): both get a ring, marked 1 and 2. 'empty' => ['target' => …, 'point' => …]
  *              // is where "Show me" points when there's nothing to drag yet.
  *          'fits' => 'myweek.guide.fits',
- *          'also' => [['title' => '…', 'text' => '…', 'icon' => 'fa-book', 'href' => '/wiki/show'], …], // optional, up to 4 tiles
  *      ];
  *    Params: route, userId.
  *
@@ -58,9 +57,7 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *          (a tab next to Guide; 'icon' is 'leo' for Leo's head or a Font Awesome class, 'wide'
  *          widens the card while the tab shows, for a chat. The guide remembers the last tab and
  *          dispatches "lt:guide:view" on document, detail {view, open}, when the view changes.)
- *    Rows show with the quiet links on Hello. Params: route, userId.
- *
- * Plugin helper modals ("addHelperModal" on {@see Helper}) show as a row in This page.
+ *    Rows show with the links under the steps. Params: route, userId.
  *
  * All state is per user (Core UiState, "usersetting.{userId}.ui.{name}") and always belongs to the
  * signed-in user, so the JSON-RPC methods below only change the caller's own guide.
@@ -84,7 +81,7 @@ class HelpGuide
     /** UI state: comma-separated page keys the person opened the guide on (no dot there any more). */
     public const STATE_SEEN = 'helpGuide.seen';
 
-    public const VIEWS = ['hello', 'page'];
+    public const VIEWS = ['page'];
 
     /** UI state: "1" once the arrow on My ToDos' + was used or closed. It never shows again. */
     public const STATE_COACH = 'helpGuide.coach.addTodo';
@@ -106,15 +103,12 @@ class HelpGuide
 
     public const APP_GUIDE_URL = 'https://docs.leantime.io/using-leantime/mobile-app/';
 
-    public const COMMUNITY_URL = 'https://discord.gg/4zMzJtAq9z';
-
     /** Folder with the core page entries. */
     private string $pagesPath;
 
     public function __construct(
         private UiState $uiState,
         private ?OnboardingProgress $progress = null,
-        private ?Helper $helper = null,
         ?string $pagesPath = null,
         private ?PageChecklist $checklist = null,
     ) {
@@ -292,7 +286,7 @@ class HelpGuide
         }
         $quiet = $mode === 'quiet';
 
-        // Quiet: no Getting started (ring, hello, extras), no first-to-do flag, no dots.
+        // Quiet: no Getting started (ring, extras), no first-to-do flag, no dots.
         $progress = null;
         if (! $quiet) {
             try {
@@ -321,9 +315,7 @@ class HelpGuide
         $autoOpen = $autoOpen && ! $coach;
 
         $open = $autoOpen || (! $coach && $this->uiState->get(self::STATE_OPEN) === '1');
-        // Opening by itself shows the checklist. Hello is for My Work and new accounts only.
         $seen = $this->seen();
-        $pageHelpModal = $this->helper !== null && $this->helper->hasHelperModalForRoute($route);
         $projectId = is_numeric(session('currentProject')) ? (int) session('currentProject') : null;
 
         $pageIsNew = $page !== null && ! in_array($page['key'], $seen, true);
@@ -338,9 +330,6 @@ class HelpGuide
         $sections = $this->sections($route, $userId);
 
         $view = $autoOpen ? 'page' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
-        if ($view === 'hello' && ($progress === null || ! $onMyWork)) {
-            $view = 'page';
-        }
         $view = self::viewFor(
             $view,
             array_map(fn (array $tab) => 'tab-'.$tab['key'], $sections['tabs']),
@@ -365,7 +354,6 @@ class HelpGuide
             // How it fits shows in full the first time the guide opens on a page, then as a link.
             'fitsOpen' => $pageIsNew,
             'page' => $presentedPage,
-            'pageHelpModal' => $pageHelpModal,
             'gettingStarted' => $gettingStarted,
             'sections' => $sections,
         ];
@@ -589,20 +577,6 @@ class HelpGuide
             }
         }
 
-        $also = [];
-        foreach (array_slice((array) ($page['also'] ?? []), 0, 4) as $tile) {
-            if (! is_array($tile) || empty($tile['title']) || empty($tile['href'])) {
-                continue;
-            }
-            $tileHref = (string) $tile['href'];
-            $also[] = [
-                'title' => self::text($tile['title']),
-                'text' => self::text($tile['text'] ?? ''),
-                'icon' => preg_match('/^fa-[a-z0-9-]+$/', (string) ($tile['icon'] ?? '')) === 1 ? (string) $tile['icon'] : 'fa-circle',
-                'href' => str_starts_with($tileHref, '/') ? BASE_URL.$tileHref : $tileHref,
-            ];
-        }
-
         return [
             'key' => (string) $page['key'],
             'title' => self::text($page['title'] ?? ''),
@@ -615,7 +589,6 @@ class HelpGuide
             'extras' => $extras,
             'autoTick' => $autoTick,
             'fits' => self::text($page['fits'] ?? ''),
-            'also' => $also,
         ];
     }
 
@@ -701,8 +674,6 @@ class HelpGuide
         if ($progress['stage'] === 'extras') {
             $links = [
                 'app' => [self::APP_GUIDE_URL, true, 'fa-mobile-screen'],
-                'logicmodel' => [BASE_URL.'/logicmodelcanvas/showCanvas', false, 'fa-diagram-project'],
-                'community' => [self::COMMUNITY_URL, true, 'fa-comments'],
                 'docs' => [self::DOCS_URL, true, 'fa-book'],
             ];
             foreach (OnboardingProgress::EXTRAS as $key) {

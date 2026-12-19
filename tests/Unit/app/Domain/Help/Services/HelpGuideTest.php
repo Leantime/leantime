@@ -7,7 +7,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\UI\UiState;
-use Leantime\Domain\Help\Services\Helper;
 use Leantime\Domain\Help\Services\HelpGuide;
 use Leantime\Domain\Help\Services\OnboardingProgress;
 use Leantime\Domain\Help\Services\PageChecklist;
@@ -67,19 +66,16 @@ class HelpGuideTest extends TestCase
     /**
      * A guide whose Getting started part shows the given stage (or nothing).
      */
-    private function guide(?string $stage = 'steps', bool $pluginModal = false, bool $todoDone = true, ?string $mode = 'full'): HelpGuide
+    private function guide(?string $stage = 'steps', bool $todoDone = true, ?string $mode = 'full'): HelpGuide
     {
         $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
         $progress->method('forUser')->willReturn($stage === null ? null : [
             'stage' => $stage,
             'steps' => $steps,
-            'extras' => $stage === 'extras' ? ['app' => false, 'logicmodel' => true, 'community' => false, 'docs' => false] : [],
+            'extras' => $stage === 'extras' ? ['app' => false, 'docs' => false] : [],
         ]);
         $progress->method('stepDone')->willReturnCallback(fn (string $key) => $steps[$key] ?? false);
-
-        $helper = $this->createMock(Helper::class);
-        $helper->method('hasHelperModalForRoute')->willReturn($pluginModal);
 
         $ui = new UiState($this->db);
         // Most tests look at the full guide; a person's mode is kept once it is set.
@@ -87,7 +83,7 @@ class HelpGuideTest extends TestCase
             $ui->set(HelpGuide::STATE_MODE, $mode);
         }
 
-        return new HelpGuide($ui, $progress, $helper, null, new PageChecklist($this->db, $ui, $progress));
+        return new HelpGuide($ui, $progress, null, new PageChecklist($this->db, $ui, $progress));
     }
 
     private function state(string $name): ?string
@@ -214,7 +210,7 @@ class HelpGuideTest extends TestCase
         $this->assertSame('quiet', HelpGuide::modeFor('quiet', true), 'kept once set');
 
         // No mode yet and the first login long done: quiet, and it is saved.
-        $view = $this->guide('steps', false, false, null)->forPage(self::USER, 'dashboard.home', false, false);
+        $view = $this->guide('steps', false, null)->forPage(self::USER, 'dashboard.home', false, false);
         $this->assertSame('quiet', $view['mode']);
         $this->assertSame('quiet', $this->state(HelpGuide::STATE_MODE));
         $this->assertNull($view['gettingStarted'], 'no Getting started');
@@ -222,17 +218,17 @@ class HelpGuideTest extends TestCase
         $this->assertFalse($view['coach'], 'no first-to-do flag');
         $this->assertFalse($view['dot'], 'no dots');
         $this->assertNotNull($view['page'], 'the page guide is there once opened');
-        $this->assertFalse($this->guide('steps', false, false, null)->forPage(self::USER, 'tickets.showKanban', false, false)['dot']);
+        $this->assertFalse($this->guide('steps', false, null)->forPage(self::USER, 'tickets.showKanban', false, false)['dot']);
     }
 
     public function test_a_new_account_keeps_the_full_guide_after_its_first_login(): void
     {
-        $first = $this->guide('steps', false, false, null)->forPage(self::USER, 'dashboard.home', true, false);
+        $first = $this->guide('steps', false, null)->forPage(self::USER, 'dashboard.home', true, false);
         $this->assertSame('full', $first['mode']);
         $this->assertTrue($first['coach']);
 
         // First login done: still the full guide.
-        $later = $this->guide('steps', false, true, null)->forPage(self::USER, 'tickets.showKanban', false, false);
+        $later = $this->guide('steps', true, null)->forPage(self::USER, 'tickets.showKanban', false, false);
         $this->assertSame('full', $later['mode']);
         $this->assertTrue($later['dot']);
     }
@@ -369,8 +365,8 @@ class HelpGuideTest extends TestCase
         $this->assertFalse(HelpGuide::showCoach('dashboard.home', true, true, false), 'closed before');
         $this->assertFalse(HelpGuide::showCoach('dashboard.home', true, false, true), 'already has a to-do');
 
-        $this->assertTrue($this->guide('steps', false, false)->forPage(self::USER, 'dashboard.home', true, false)['coach']);
-        $this->assertFalse($this->guide('steps', false, true)->forPage(self::USER, 'dashboard.home', true, false)['coach']);
+        $this->assertTrue($this->guide('steps', false)->forPage(self::USER, 'dashboard.home', true, false)['coach']);
+        $this->assertFalse($this->guide('steps', true)->forPage(self::USER, 'dashboard.home', true, false)['coach']);
         $this->assertFalse($this->guide(null)->forPage(self::USER, 'dashboard.home', true, false)['coach'], 'existing users');
     }
 
@@ -381,11 +377,9 @@ class HelpGuideTest extends TestCase
         $extras = $page['extras'];
 
         $byKey = array_column($extras, null, 'key');
+        $this->assertSame(['app', 'docs'], array_keys($byKey), 'the phone app and the docs only');
         $this->assertTrue($byKey['app']['external']);
-        $this->assertTrue($byKey['community']['external']);
         $this->assertTrue($byKey['docs']['external']);
-        $this->assertFalse($byKey['logicmodel']['external']);
-        $this->assertTrue($byKey['logicmodel']['done']);
     }
 
     public function test_hide_for_good_hides_only_getting_started(): void
@@ -410,14 +404,8 @@ class HelpGuideTest extends TestCase
 
         $this->assertTrue($guide->tickExtra('docs'));
         $this->assertSame('1', $this->state(OnboardingProgress::STATE_DONE.'docs'));
-        $this->assertFalse($guide->tickExtra('logicmodel'));
+        $this->assertFalse($guide->tickExtra('community'), 'no longer an extra');
         $this->assertFalse($guide->tickExtra('todo'));
-    }
-
-    public function test_a_plugin_helper_modal_shows_on_this_page(): void
-    {
-        $this->assertTrue($this->guide('steps', true)->forPage(self::USER, 'wiki.show', false, false)['pageHelpModal']);
-        $this->assertFalse($this->guide()->forPage(self::USER, 'wiki.show', false, false)['pageHelpModal']);
     }
 
     public function test_language_keys_are_translated_and_plain_text_is_kept(): void
@@ -430,15 +418,15 @@ class HelpGuideTest extends TestCase
     public function test_the_guide_waits_closed_while_the_first_to_do_arrow_shows(): void
     {
         // A new account on its first visit to My Work, no to-do of its own yet.
-        $first = $this->guide('steps', false, false)->forPage(self::USER, 'dashboard.home', true, false);
+        $first = $this->guide('steps', false)->forPage(self::USER, 'dashboard.home', true, false);
         $this->assertTrue($first['coach'], 'only the arrow on the +');
         $this->assertFalse($first['open'], 'the guide waits closed');
         $this->assertFalse($first['autoOpen']);
         $this->assertTrue($first['openAfterTodo'], 'it opens once the first to-do is saved');
 
         // Once it opened (or was opened), it never opens by itself again.
-        $this->guide('steps', false, false)->saveState(false, 'page');
-        $again = $this->guide('steps', false, false)->forPage(self::USER, 'dashboard.home', true, false);
+        $this->guide('steps', false)->saveState(false, 'page');
+        $again = $this->guide('steps', false)->forPage(self::USER, 'dashboard.home', true, false);
         $this->assertFalse($again['openAfterTodo']);
     }
 

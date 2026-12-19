@@ -25,8 +25,6 @@ use Leantime\Core\UI\UiState;
  *
  * Extras, shown once all three steps are done:
  *  - app:        signed in from the phone app (a bearer token named by the app), or clicked the link.
- *  - logicmodel: a Logic Model board with at least one item in a project they belong to.
- *  - community:  clicked the link.
  *  - docs:       clicked the link.
  *
  * Who sees it: only people whose account was created in the last NEW_USER_DAYS days, so nobody
@@ -51,10 +49,10 @@ class OnboardingProgress
 
     public const STEPS = ['todo', 'plan', 'timer'];
 
-    public const EXTRAS = ['app', 'logicmodel', 'community', 'docs'];
+    public const EXTRAS = ['app', 'docs'];
 
     /** Extras that tick when their link is clicked. */
-    public const CLICK_TICKED = ['app', 'community', 'docs'];
+    public const CLICK_TICKED = ['app', 'docs'];
 
     /** Bearer token names the phone app signs in with (password login, SSO). */
     public const MOBILE_TOKEN_NAMES = ['Leantime Mobile', 'mobile-sso'];
@@ -187,7 +185,6 @@ class OnboardingProgress
     {
         return match ($key) {
             'app' => $this->hasSignedInFromApp($userId),
-            'logicmodel' => $this->hasLogicModel($userId),
             // Click-ticked only: the page saves the done state.
             default => false,
         };
@@ -290,20 +287,6 @@ class OnboardingProgress
             ->where(fn (Builder $q) => $q
                 ->whereIn('name', self::MOBILE_TOKEN_NAMES)
                 ->orWhereNotNull('push_token'))
-            ->exists();
-    }
-
-    /**
-     * A Logic Model board with at least one item, in a project the person belongs to. Opening the
-     * Logic Model page creates an empty board, so an empty board does not count.
-     */
-    private function hasLogicModel(int $userId): bool
-    {
-        return (bool) $this->db()?->table('zp_canvas as canvas')
-            ->join('zp_canvas_items as item', 'item.canvasId', '=', 'canvas.id')
-            ->join('zp_relationuserproject as member', 'member.projectId', '=', 'canvas.projectId')
-            ->where('canvas.type', 'logicmodelcanvas')
-            ->where('member.userId', $userId)
             ->exists();
     }
 

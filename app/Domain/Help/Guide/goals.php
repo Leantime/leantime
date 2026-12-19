@@ -7,7 +7,6 @@ return [
     'key' => 'goals',
     'routes' => ['goalcanvas.dashboard', 'goalcanvas.showCanvas'],
     'title' => 'help.guide.goals.title',
-    'lead' => 'help.guide.goals.lead',
     'items' => [
         ['title' => 'help.guide.goals.add', 'text' => 'help.guide.goals.add_text', 'check' => 'goals.exists',
             'target' => '.lt-section-hd-actions .btn-primary', 'point' => 'help.guide.goals.add_point'],

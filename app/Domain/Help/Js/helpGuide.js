@@ -1,7 +1,7 @@
 /**
  * The help guide in the bottom-right corner (Help/Templates/partials/helpGuide.blade.php).
  *
- * Opens and closes, switches views (page, hello, plugin tabs), ticks steps that tick on a click or
+ * Opens and closes, switches views (page, plugin tabs), ticks steps that tick on a click or
  * a visit, and points an arrow at things: the + in My ToDos for a new
  * account (the guide waits closed, then opens once the first to-do is saved), and a step's target
  * when someone presses "Show me". One thing asks for attention at a time. Saves the person's own
@@ -108,11 +108,6 @@ leantime.helpGuide = (function () {
         var el = root();
         if (!el) {
             return;
-        }
-        if (view === 'hello') {
-            if (!el.querySelector('[data-lt-guide-panel="' + view + '"]')) {
-                view = 'page';
-            }
         }
         el.setAttribute('data-view', view);
         markTabs();
@@ -649,18 +644,8 @@ leantime.helpGuide = (function () {
 
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-view]', function (event) {
         event.preventDefault();
-        closeMenus();
         setView(this.getAttribute('data-lt-guide-view'));
     });
-
-    var closeMenus = function () {
-        document.querySelectorAll('#lt-help-guide .lt-help-guide__menu').forEach(function (menu) {
-            menu.setAttribute('hidden', '');
-        });
-        document.querySelectorAll('#lt-help-guide [data-lt-guide-more]').forEach(function (button) {
-            button.setAttribute('aria-expanded', 'false');
-        });
-    };
 
     // Help menu: "Help for this page" opens the guide on This page.
     jQuery(document).on('click', '[data-lt-help-guide-page]', function (event) {
@@ -709,9 +694,6 @@ leantime.helpGuide = (function () {
             var done = list.querySelectorAll('.lt-help-guide__step.is-done').length;
             var format = data().countFormat || '%1$s of %2$s done';
             count.textContent = '· ' + format.replace('%1$s', done).replace('%2$s', total);
-            el.querySelectorAll('.lt-help-guide__progress i').forEach(function (bar, index) {
-                bar.classList.toggle('is-on', index < done);
-            });
             // My Work: the corner button's ring and "Getting started · 1 of 3" too.
             var small = el.querySelector('.lt-help-guide__launch small');
             if (small && data().launchFormat) {
@@ -766,21 +748,11 @@ leantime.helpGuide = (function () {
         }));
     });
 
-    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-more]', function (event) {
-        event.preventDefault();
-        var menu = this.parentElement.querySelector('.lt-help-guide__menu');
-        var show = menu.hasAttribute('hidden');
-        menu.toggleAttribute('hidden', !show);
-        this.setAttribute('aria-expanded', show ? 'true' : 'false');
-    });
-
-    // "Hide for good" (My Work): the hello, the ring and "Start here" go; the checklist stays.
+    // "Hide for good" (My Work): the ring and the count go; the checklist stays.
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-hide-steps]', function (event) {
         event.preventDefault();
         var el = root();
-        el.querySelectorAll('[data-lt-guide-panel="hello"], .lt-help-guide__bar .lt-help-guide__more').forEach(function (node) {
-            node.remove();
-        });
+        this.remove();
         // Leo's outline turns into one full ring.
         var ring = el.querySelector('.lt-help-guide__launch .lt-help-guide__ring');
         if (ring) {

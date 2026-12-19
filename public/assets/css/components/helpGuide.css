@@ -57,7 +57,6 @@
     color: var(--lt-guide-soft);
 }
 
-
 .lt-help-guide__dot {
     position: absolute;
     top: 2px;
@@ -216,27 +215,13 @@
     display: none;
 }
 
-.lt-help-guide[data-view="hello"] [data-lt-guide-panel="hello"],
 .lt-help-guide[data-view="page"] [data-lt-guide-panel="page"] {
     display: block;
 }
 
-/* Hello has no tabs: it's the way in. */
-.lt-help-guide[data-view="hello"] .lt-help-guide__tabs {
-    display: none;
-}
-
-
-
 .lt-help-guide h2 {
     margin: 0;
     color: var(--lt-guide-ink);
-}
-
-.lt-help-guide__hi {
-    font-size: 22px;
-    font-weight: 600;
-    margin-bottom: 8px !important;
 }
 
 .lt-help-guide__title {
@@ -259,23 +244,7 @@
     color: var(--lt-guide-soft);
 }
 
-.lt-help-guide__hello .lt-help-guide__lead {
-    font-size: 15px;
-    color: var(--lt-guide-ink);
-    margin-bottom: 10px;
-}
-
-.lt-help-guide__note {
-    margin: 0 0 18px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: var(--lt-guide-faint);
-    font-size: 13px;
-    line-height: 1.55;
-}
-
 /* The one primary of a view. */
-.lt-help-guide__primary,
 .lt-help-guide__secondary {
     display: flex;
     align-items: center;
@@ -290,18 +259,6 @@
     cursor: pointer;
 }
 
-.lt-help-guide .lt-help-guide__primary,
-.lt-help-guide .lt-help-guide__primary:hover,
-.lt-help-guide .lt-help-guide__primary:focus,
-.lt-help-guide .lt-help-guide__primary:active {
-    background: var(--lt-guide-gradient);
-    color: var(--lt-guide-on-brand);
-}
-
-.lt-help-guide .lt-help-guide__primary:hover {
-    filter: brightness(1.1);
-}
-
 .lt-help-guide .lt-help-guide__secondary,
 .lt-help-guide .lt-help-guide__secondary:hover,
 .lt-help-guide .lt-help-guide__secondary:focus,
@@ -309,16 +266,6 @@
     background: var(--lt-guide-faint);
     color: var(--lt-guide-ink);
     font-weight: 500;
-}
-
-.lt-help-guide__primary-text {
-    flex: 1;
-}
-
-.lt-help-guide__primary-meta {
-    font-size: 13px;
-    font-weight: 400;
-    opacity: 0.85;
 }
 
 .lt-help-guide__links {
@@ -399,62 +346,6 @@
     display: inline;
 }
 
-/* My Work: "Start here" (back to the hello) and "Hide for good", in the top bar. */
-.lt-help-guide__bar .lt-help-guide__back {
-    margin-right: auto;
-}
-
-.lt-help-guide[data-view="hello"] .lt-help-guide__bar .lt-help-guide__back,
-.lt-help-guide[data-view="hello"] .lt-help-guide__bar .lt-help-guide__more {
-    display: none;
-}
-
-.lt-help-guide__back {
-    border: 0;
-    background: none;
-    padding: 4px 0;
-    color: var(--lt-guide-soft);
-    font-size: 13px;
-    cursor: pointer;
-}
-
-.lt-help-guide__back:hover {
-    color: var(--lt-guide-brand);
-}
-
-.lt-help-guide__more {
-    position: relative;
-}
-
-.lt-help-guide__menu {
-    position: absolute;
-    right: 0;
-    top: 32px;
-    z-index: 2;
-    background: var(--lt-guide-bg);
-    border-radius: 10px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-    padding: 4px;
-    min-width: 150px;
-}
-
-.lt-help-guide__menu button {
-    display: block;
-    width: 100%;
-    border: 0;
-    background: none;
-    text-align: left;
-    padding: 8px 10px;
-    border-radius: 8px;
-    font-size: 13px;
-    color: var(--lt-guide-ink);
-    cursor: pointer;
-}
-
-.lt-help-guide__menu button:hover {
-    background: var(--lt-guide-faint);
-}
-
 /* This page */
 .lt-help-guide__items {
     list-style: none;
@@ -495,7 +386,6 @@
     margin-top: 2px;
 }
 
-
 .lt-help-guide__fits {
     margin: 12px 0 0;
     font-size: 13px;
@@ -510,8 +400,6 @@
 .lt-help-guide__fits strong {
     font-weight: 600;
 }
-
-
 
 .lt-help-guide .sr-only {
     position: absolute;
@@ -545,70 +433,6 @@
 /* The card takes focus when it opens so keyboard users land in it; no ring around the whole card. */
 .lt-help-guide__card:focus {
     outline: none;
-}
-
-/* Hello: "You can also", a quiet 2x2 under the primary. */
-.lt-help-guide__also {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.lt-help-guide .lt-help-guide__also a {
-    display: flex;
-    gap: 8px;
-    height: 100%;
-    padding: 7px 10px;
-    border-radius: 10px;
-    background: var(--lt-guide-faint);
-    color: var(--lt-guide-soft);
-    font-size: 12px;
-    line-height: 1.3;
-    text-decoration: none;
-}
-
-.lt-help-guide .lt-help-guide__also a:hover {
-    background: var(--lt-guide-tint);
-}
-
-.lt-help-guide__also i {
-    margin-top: 2px;
-    color: var(--accent1-text, var(--lt-guide-brand));
-}
-
-.lt-help-guide__also strong {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--lt-guide-ink);
-}
-
-.lt-help-guide__fits + .lt-help-guide__also {
-    margin-top: 10px;
-}
-
-.lt-help-guide__map {
-    display: grid;
-    gap: 8px;
-    list-style: none;
-}
-
-.lt-help-guide__map li {
-    display: flex;
-    gap: 10px;
-    line-height: 1.35;
-}
-
-.lt-help-guide__map i {
-    margin-top: 2px;
-    color: var(--accent1-text, var(--lt-guide-brand));
-}
-
-.lt-help-guide__map strong {
-    font-weight: 600;
 }
 
 /* The arrow on My ToDos' + for a new account (takes the place of the first-login pop-up). */
@@ -715,24 +539,6 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent1) 35%, transparent);
 }
 
-/* The next-step card: a thin bar for progress, one open step, the rest one quiet line each. */
-.lt-help-guide__progress {
-    display: flex;
-    gap: 4px;
-    margin: 8px 0 4px;
-}
-
-.lt-help-guide__progress i {
-    flex: 1;
-    height: 4px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--lt-guide-ink) 12%, transparent);
-}
-
-.lt-help-guide__progress i.is-on {
-    background: var(--lt-guide-gradient);
-}
-
 .lt-help-guide__steps {
     display: flex;
     flex-direction: column;
@@ -764,17 +570,9 @@
     color: var(--lt-guide-ink);
 }
 
-.lt-help-guide__next-label,
 .lt-help-guide__step-text,
 .lt-help-guide__show {
     display: none;
-}
-
-.lt-help-guide__step.is-next .lt-help-guide__next-label {
-    display: block;
-    margin-bottom: 2px;
-    font-size: 12px;
-    color: var(--lt-guide-soft);
 }
 
 .lt-help-guide__step.is-next .lt-help-guide__step-title {
@@ -907,11 +705,6 @@
 
 .lt-help-guide__extras .lt-help-guide__mark {
     margin-top: 7px;
-}
-
-/* The hello sits under the bar's icons. */
-.lt-help-guide__hello .lt-help-guide__hi {
-    padding-right: 60px;
 }
 
 /* Up to 1366px wide: a smaller card; done and remaining steps fold into the bar above. */
