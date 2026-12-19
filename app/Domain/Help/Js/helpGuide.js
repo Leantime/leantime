@@ -147,6 +147,8 @@ leantime.helpGuide = (function () {
         endDrag();
         el.classList.toggle('is-growing', !!grow);
         el.classList.add('is-open');
+        // Opened once (by the person or by itself): it never opens by itself after that.
+        openedAfterTodo = true;
         el.querySelector('[data-lt-guide-open]').setAttribute('aria-expanded', 'true');
         if (view) {
             el.setAttribute('data-view', view);
@@ -594,7 +596,7 @@ leantime.helpGuide = (function () {
         var step = button.closest('.lt-help-guide__step');
         if (step && step.hasAttribute('data-lt-guide-tick-item')) {
             tickRow(step);
-            rpc('tickItem', { check: step.getAttribute('data-lt-guide-tick-item') });
+            rpc('tickItem', { check: step.getAttribute('data-lt-guide-tick-item'), route: data().route || '' });
         }
         var match = selector ? findOption(selector) : null;
         var target = match ? match.el : null;
@@ -650,7 +652,7 @@ leantime.helpGuide = (function () {
 
         // A visit that ticks a checklist item (a To-Dos view other than Kanban): save it.
         (info.autoTick || []).forEach(function (check) {
-            rpc('tickItem', { check: check });
+            rpc('tickItem', { check: check, route: data().route || '' });
         });
 
         if (info.coach) {

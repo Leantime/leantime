@@ -210,7 +210,10 @@ class PageChecklist
             'milestones.exists' => (bool) $milestones()?->exists(),
             'milestones.grouped' => (bool) $todos()?->where('milestoneid', '>', 0)->exists(),
             'goals.exists' => (bool) $goals()?->exists(),
-            'goals.tracked' => (bool) $goals()?->whereNotNull('item.currentValue')->where('item.currentValue', '<>', '')->where('item.currentValue', '<>', '0')->exists(),
+            // A current value someone entered. A new goal stores 0.00, so 0 only counts when the
+            // goal's value history has it (a goal counting down can be at 0).
+            'goals.tracked' => (bool) $goals()?->whereNotNull('item.currentValue')->where('item.currentValue', '<>', '')->where('item.currentValue', '<>', '0')->exists()
+                || $this->goalHasHistory($projectId),
             'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists() || $this->goalTracksMilestone($projectId),
             default => false,
         };
@@ -237,6 +240,24 @@ class PageChecklist
         }
 
         return $this->oldChecklistDone[$projectId];
+    }
+
+    /** A goal in the project with a value someone entered (zp_goal_history, zero included). */
+    private function goalHasHistory(int $projectId): bool
+    {
+        try {
+            return (bool) $this->db()?->table('zp_goal_history as history')
+                ->join('zp_canvas_items as item', 'item.id', '=', 'history.itemId')
+                ->join('zp_canvas as canvas', 'canvas.id', '=', 'item.canvasId')
+                ->where('canvas.type', 'goalcanvas')
+                ->where('canvas.projectId', $projectId)
+                ->where('item.box', 'goal')
+                ->exists();
+        } catch (\Throwable $e) {
+            Log::error('Help guide: could not read goal history: '.$e->getMessage());
+
+            return false;
+        }
     }
 
     /**

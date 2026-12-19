@@ -121,11 +121,13 @@ class HelpGuide
      * Whether the guide opens by itself on this page load: only on My Work, only for someone who
      * still has "Getting started" to do, and only once.
      */
-    public static function shouldAutoOpen(string $route, bool $autoOpened, bool $hasGettingStarted): bool
+    public static function shouldAutoOpen(string $route, bool $autoOpened, bool $hasGettingStarted, bool $firstTodoDone = true): bool
     {
+        // Only after the first to-do: closing the arrow without one doesn't bring the guide up instead.
         return strtolower($route) === self::AUTO_OPEN_ROUTE
             && ! $autoOpened
-            && $hasGettingStarted;
+            && $hasGettingStarted
+            && $firstTodoDone;
     }
 
     /**
@@ -302,7 +304,8 @@ class HelpGuide
         $autoOpen = self::shouldAutoOpen(
             $route,
             $this->uiState->get(self::STATE_AUTO_OPENED) === '1',
-            $progress !== null && $progress['stage'] === 'steps'
+            $progress !== null && $progress['stage'] === 'steps',
+            (bool) ($progress['steps']['todo'] ?? false)
         );
 
         $coach = ! $quiet && self::showCoach(
@@ -437,11 +440,13 @@ class HelpGuide
      *
      * @api
      */
-    public function tickItem(string $check): bool
+    public function tickItem(string $check, string $route = ''): bool
     {
-        // Only a step that a page entry declares (so the saved keys stay a short, known list).
+        // Only a step that a page entry declares (so the saved keys stay a short, known list). The
+        // page's route and the person go to the pages filter, as when the guide was drawn.
         $declared = [];
-        foreach ($this->pages() as $page) {
+        $route = preg_match('/^[a-z0-9._-]{1,80}$/i', $route) === 1 ? $route : '';
+        foreach ($this->pages($route, (int) session('userdata.id')) as $page) {
             foreach ((array) ($page['items'] ?? []) as $item) {
                 if (is_array($item) && is_string($item['check'] ?? null)) {
                     $declared[] = $item['check'];

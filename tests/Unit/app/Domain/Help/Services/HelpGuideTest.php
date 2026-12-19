@@ -428,6 +428,13 @@ class HelpGuideTest extends TestCase
         $this->assertSame('', HelpGuide::safeHref(['x']));
     }
 
+    public function test_it_opens_by_itself_only_after_the_first_to_do(): void
+    {
+        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', false, true, false), 'arrow closed, no to-do yet');
+        $this->assertTrue(HelpGuide::shouldAutoOpen('dashboard.home', false, true, true));
+        $this->assertFalse(HelpGuide::shouldAutoOpen('dashboard.home', true, true, true), 'only once');
+    }
+
     public function test_language_keys_are_translated_and_plain_text_is_kept(): void
     {
         $this->assertSame(__('help.guide.todos.title'), HelpGuide::text('help.guide.todos.title'));
