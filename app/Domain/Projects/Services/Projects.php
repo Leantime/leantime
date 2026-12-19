@@ -2162,52 +2162,36 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Duplicate all todos without dependent Ticket set
         $allTickets = $this->ticketRepository->getAllByProjectId($projectId);
 
-        // Checks the oldest editFrom date and makes this the start date
-        $oldestTicket = dtHelper()->now();
-
+        // Only work starts and due dates can anchor the copy, even if they are all in the future.
+        $oldestTicket = null;
         foreach ($allTickets as $ticket) {
-
-            if (dtHelper()->isValidDateString($ticket->editFrom)) {
-                $ticketDateTimeObject = dtHelper()->parseDbDateTime($ticket->editFrom);
-                if ($oldestTicket > $ticketDateTimeObject) {
-                    $oldestTicket = $ticketDateTimeObject;
-                }
-            }
-
-            if (dtHelper()->isValidDateString($ticket->dateToFinish)) {
-                $ticketDateTimeObject = dtHelper()->parseDbDateTime($ticket->dateToFinish);
-                if ($oldestTicket > $ticketDateTimeObject) {
-                    $oldestTicket = $ticketDateTimeObject;
+            foreach ([$ticket->editFrom, $ticket->dateToFinish] as $date) {
+                if (dtHelper()->isValidDateString($date)) {
+                    $candidate = dtHelper()->parseDbDateTime($date);
+                    if ($oldestTicket === null || $candidate < $oldestTicket) {
+                        $oldestTicket = $candidate;
+                    }
                 }
             }
         }
 
-        $projectStart = $startDate ?? dtHelper()->now()->startOfDay();
+        $projectStart = $startDate ?? dtHelper()->userNow()->startOfDay();
+        $firstDay = $oldestTicket?->setToUserTimezone()->startOfDay() ?? $projectStart;
 
-        // Get interval from oldest ticket to project start date
-        $interval = $oldestTicket->diff($projectStart);
+        // Keep the diff for projectDuplicated. Adding its months to each To-Do would change the gaps.
+        $interval = $firstDay->diff($projectStart);
+        $daysToShift = (int) round($firstDay->diffInDays($projectStart, false));
 
         // oldId = > newId
         $ticketIdList = [];
 
         // Create all tickets first
         foreach ($allTickets as $ticket) {
-            $dateToFinishValue = '';
-            if (dtHelper()->isValidDateString($ticket->dateToFinish)) {
-                $dateToFinish = dtHelper()->parseDbDateTime($ticket->dateToFinish);
-                $dateToFinishValue = $dateToFinish->add($interval)->formatDateTimeForDb();
-            }
-
-            $editFromValue = '';
-            if (dtHelper()->isValidDateString($ticket->editFrom)) {
-                $editFrom = dtHelper()->parseDbDateTime($ticket->editFrom);
-                $editFromValue = $editFrom->add($interval)->formatDateTimeForDb();
-            }
-
-            $editToValue = '';
-            if (dtHelper()->isValidDateString($ticket->editTo)) {
-                $editTo = dtHelper()->parseDbDateTime($ticket->editTo);
-                $editToValue = $editTo->add($interval)->formatDateTimeForDb();
+            $dates = [];
+            foreach (['dateToFinish', 'editFrom', 'editTo'] as $field) {
+                $dates[$field] = dtHelper()->isValidDateString($ticket->$field)
+                    ? dtHelper()->parseDbDateTime($ticket->$field)->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
+                    : '';
             }
 
             $ticketValues = [
@@ -2218,7 +2202,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'editorId' => $ticket->editorId,
                 'userId' => session('userdata.id'),
                 'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
-                'dateToFinish' => $dateToFinishValue,
+                'dateToFinish' => $dates['dateToFinish'],
                 'status' => $ticket->status,
                 'storypoints' => $ticket->storypoints,
                 'hourRemaining' => $ticket->hourRemaining,
@@ -2227,8 +2211,8 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'sprint' => '',
                 'acceptanceCriteria' => $ticket->acceptanceCriteria,
                 'tags' => $ticket->tags,
-                'editFrom' => $editFromValue,
-                'editTo' => $editToValue,
+                'editFrom' => $dates['editFrom'],
+                'editTo' => $dates['editTo'],
                 'dependingTicketId' => '',
                 'milestoneid' => '',
             ];
