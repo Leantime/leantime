@@ -435,6 +435,20 @@
         right: 24px;
     }
 
+    /* Very tight headers reclaim space only after searchController.js determines that
+       even the compact search toggle cannot fit. Keep the timer readable but ellipsized;
+       if that is still not enough, the work-mode links keep their icons only. */
+    .headerinner--compact-timer .timerHeadMenu > a {
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .headerinner--compact-work-modes .headmenu.work-modes .headmenu-label {
+        display: none;
+    }
+
     /* Compact desktop state: not enough room for a usable input (for example while
        a timer runs), so use the same icon + overlay panel as below the breakpoint. */
     .headmenu > li.globalSearch.globalSearch--compact > a.globalSearch__toggle {

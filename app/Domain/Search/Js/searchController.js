@@ -99,6 +99,32 @@ leantime.searchController = (function () {
     // Both lists are floats, so their widths are only known at runtime. The search bar takes
     // the space left between them; when there is not enough for a usable input it becomes the
     // same icon + overlay panel used below the desktop breakpoint.
+    function measureDesktopLayout(headerInner, rightList) {
+        var headerRect = headerInner.getBoundingClientRect();
+        var rightItems = Array.prototype.filter.call(rightList.children, function (item) { return item !== root; });
+        var rightEdge = headerRect.right - GAP;
+        rightItems.forEach(function (item) {
+            var rect = item.getBoundingClientRect();
+            if (rect.width > 0 && rect.left < rightEdge) {
+                rightEdge = rect.left;
+            }
+        });
+
+        var width = DESKTOP_WIDTH;
+        var leftList = headerInner.querySelector('.headmenu.work-modes');
+        if (leftList) {
+            var leftRect = leftList.getBoundingClientRect();
+            if (leftRect.width > 0) {
+                width = Math.min(width, Math.floor(rightEdge - leftRect.right - (GAP * 2)));
+            }
+        }
+
+        return {
+            right: Math.round(headerRect.right - rightEdge + GAP),
+            width: width
+        };
+    }
+
     function positionDesktop() {
         if (window.innerWidth < DESKTOP_MIN_WIDTH) {
             root.classList.remove('globalSearch--compact');
@@ -111,27 +137,27 @@ leantime.searchController = (function () {
         if (!headerInner || !rightList) {
             return;
         }
-        var headerRect = headerInner.getBoundingClientRect();
-        var rightItems = Array.prototype.filter.call(rightList.children, function (item) { return item !== root; });
-        var rightEdge = headerRect.right - GAP;
-        rightItems.forEach(function (item) {
-            var rect = item.getBoundingClientRect();
-            if (rect.width > 0 && rect.left < rightEdge) {
-                rightEdge = rect.left;
-            }
-        });
-        root.style.right = Math.round(headerRect.right - rightEdge + GAP) + 'px';
 
-        var width = DESKTOP_WIDTH;
-        var leftList = headerInner.querySelector('.headmenu.work-modes');
-        if (leftList) {
-            var leftRect = leftList.getBoundingClientRect();
-            if (leftRect.width > 0) {
-                width = Math.min(width, Math.floor(rightEdge - leftRect.right - (GAP * 2)));
-            }
+        // Measure the natural header first. Only when even a compact search cannot fit
+        // do we reclaim space, first from the timer text and then from work-mode labels.
+        headerInner.classList.remove('headerinner--compact-timer');
+        headerInner.classList.remove('headerinner--compact-work-modes');
+        var layout = measureDesktopLayout(headerInner, rightList);
+        var useCompact = layout.width < MIN_USABLE_WIDTH;
+
+        if (useCompact && layout.width < COMPACT_WIDTH) {
+            headerInner.classList.add('headerinner--compact-timer');
+            layout = measureDesktopLayout(headerInner, rightList);
+        }
+        if (useCompact && layout.width < COMPACT_WIDTH) {
+            headerInner.classList.add('headerinner--compact-work-modes');
+            layout = measureDesktopLayout(headerInner, rightList);
         }
 
-        if (width < MIN_USABLE_WIDTH) {
+        root.style.right = layout.right + 'px';
+
+        var width = layout.width;
+        if (useCompact) {
             root.classList.add('globalSearch--compact');
             width = Math.min(COMPACT_WIDTH, Math.max(width, 0));
         } else {
