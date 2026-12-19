@@ -2140,6 +2140,53 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('task', $calls[1][1]['type']);
     }
 
+    public function test_a_to_do_the_file_gives_no_parent_leaves_its_old_parent_on_an_update(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, (int) $id === 12 ? 'subtask' : 'story')]);
+
+        // Asana: no Type column; the review marks each row without a parent as a to-do.
+        $connector->importValues(
+            [['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'], ['sourceField' => 'Name', 'leantimeField' => 'headline']],
+            [
+                [Connector::IMPORTED_ID => '12', 'Name' => 'Was a subtask', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+                [Connector::IMPORTED_ID => '13', 'Name' => 'A story', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+                [Connector::IMPORTED_ID => '', 'Name' => 'New', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame([0, 'task'], [$calls[0][1]['dependingTicketId'], $calls[0][1]['type']], 'a former subtask becomes a task of its own');
+        $this->assertSame(0, $calls[1][1]['dependingTicketId']);
+        $this->assertArrayNotHasKey('type', $calls[1][1], 'a story stays a story');
+        $this->assertSame(['add', 'task'], [$calls[2][0], $calls[2][1]['type']]);
+        $this->assertArrayNotHasKey('dependingTicketId', $calls[2][1]);
+    }
+
+    public function test_a_subtask_is_linked_to_its_parent_by_sheet_row_when_the_file_names_no_rows(): void
+    {
+        $calls = [];
+        $nextId = 40;
+        $connector = $this->connector($calls, ['addTicket' => function ($values) use (&$calls, &$nextId) {
+            $calls[] = ['add', $values];
+
+            return ++$nextId;
+        }]);
+
+        $connector->importValues(
+            [['sourceField' => 'Name', 'leantimeField' => 'headline']],
+            [
+                // The subitem first: subtasks are saved after to-dos anyway.
+                ['Name' => 'Buy posts', Connector::ROW_KEY => '8', Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => Connector::ROW_LINK.'6', 'projectId' => 9, 'editorId' => 1],
+                ['Name' => 'Fix the fence', Connector::ROW_KEY => '6', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame(['Fix the fence', 'Buy posts'], array_column(array_column($calls, 1), 'headline'));
+        $this->assertSame([41, 'subtask'], [$calls[1][1]['dependingTicketId'], $calls[1][1]['type']]);
+    }
+
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void
     {
         $calls = [];

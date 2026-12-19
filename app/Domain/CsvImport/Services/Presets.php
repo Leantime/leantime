@@ -134,9 +134,15 @@ class Presets
         // are never suggested, even when a Leantime field has the same name.
         $leftovers = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['leftovers'] ?? []));
 
+        // The preset's own columns take their field first, wherever they are in the file: Asana's
+        // Assignee Email wins Assigned To over its Assignee, which only shows a name.
+        $presetHeadings = array_map(fn ($heading) => mb_strtolower((string) $heading), array_keys((array) ($preset['columns'] ?? [])));
+        $isPresets = fn ($heading) => in_array(mb_strtolower(self::baseHeading((string) $heading)), $presetHeadings, true);
+        $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn ($heading) => ! $isPresets($heading)));
+
         $suggested = [];
         $taken = [];
-        foreach ($headings as $heading) {
+        foreach ($ordered as $heading) {
             $base = mb_strtolower(self::baseHeading((string) $heading));
             if (in_array($base, $leftovers, true)) {
                 continue;
@@ -152,7 +158,15 @@ class Presets
             $taken[$field] = true;
         }
 
-        return $suggested;
+        // In the file's column order, as the matching page lists them.
+        $inFileOrder = [];
+        foreach ($headings as $heading) {
+            if (isset($suggested[(string) $heading])) {
+                $inFileOrder[(string) $heading] = $suggested[(string) $heading];
+            }
+        }
+
+        return $inFileOrder;
     }
 
     /**
@@ -250,6 +264,18 @@ class Presets
     public function keyColumn(?array $preset, array $headings): ?string
     {
         return $this->presetColumn($preset, 'key', $headings);
+    }
+
+    /**
+     * The file's column that says a row was completed in the tool it came from (Asana's
+     * "Completed At"), or null when the preset has none or the file lacks it.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function doneColumn(?array $preset, array $headings): ?string
+    {
+        return $this->presetColumn($preset, 'done', $headings);
     }
 
     /**

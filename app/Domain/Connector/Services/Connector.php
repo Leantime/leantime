@@ -67,6 +67,12 @@ class Connector
      */
     public const ROW_KIND = '__kind';
 
+    /**
+     * The key a row of a file without a key column is linked by within one import: its sheet
+     * row number ("row:12"). Only for links between rows of the same import; never remembered.
+     */
+    public const ROW_LINK = 'row:';
+
     /** The key of the row (a milestone in the same file) a to-do goes into. */
     public const MILESTONE_KEY = '__milestoneKey';
 
@@ -1306,6 +1312,20 @@ class Connector
             }
         }
         $projectOfId = $linkedIds === [] ? [] : $this->ticketRepository->getProjectIdsOfTickets($linkedIds);
+        // The stored type of each update the file says is a to-do without a parent (Asana's).
+        $idColumn = null;
+        for ($i = 0; $i < count($finalMappings); $i += 2) {
+            if ($finalMappings[$i + 1] === 'id') {
+                $idColumn = $finalMappings[$i];
+            }
+        }
+        $todoIds = [];
+        foreach ($idColumn !== null ? $finalValues : [] as $row) {
+            if (($row[self::ROW_KIND] ?? '') === 'todo' && (int) ($row[$idColumn] ?? 0) > 0) {
+                $todoIds[] = (int) $row[$idColumn];
+            }
+        }
+        $storedTodos = $todoIds === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject($todoIds);
         $leftOut = 0;
 
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
@@ -1422,6 +1442,14 @@ class Connector
                     $ticket['type'] = 'task';
                 }
             }
+            // A to-do without a parent in the file: an update leaves its old parent, and one that
+            // was a subtask becomes a task. Other types (a story) stay.
+            if ($kind === 'todo' && $this->hasId($ticket['id'] ?? null)) {
+                $ticket['dependingTicketId'] = 0;
+                if (($storedTodos[(int) $ticket['id']]['type'] ?? '') === 'subtask') {
+                    $ticket['type'] = 'task';
+                }
+            }
 
             try {
                 if ($this->hasId($ticket['id'] ?? null)) {
@@ -1472,6 +1500,10 @@ class Connector
                 if ($source !== null) {
                     $idsByKey[$source[1]] = $ticketId;
                     $projectByKey[$source[1]] = $this->projectOf($row);
+                }
+                if (isset($row[self::ROW_KEY])) {
+                    $idsByKey[self::ROW_LINK.$row[self::ROW_KEY]] = $ticketId;
+                    $projectByKey[self::ROW_LINK.$row[self::ROW_KEY]] = $this->projectOf($row);
                 }
             }
             if ($source !== null && $ticketId > 0) {

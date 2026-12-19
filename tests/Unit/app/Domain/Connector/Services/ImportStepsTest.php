@@ -163,7 +163,7 @@ class ImportStepsTest extends TestCase
         );
 
         // With Leantime's own answers for epics, new sprints and rows imported before, which "Ready" says and Customize changes.
-        $this->assertSame(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline', 'importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update'], $page['matchParams']);
+        $this->assertSame(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'field_0' => 'headline', 'importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update', 'completedTasks' => 'done'], $page['matchParams']);
         $this->assertSame('ready', $page['checkView']);
         $this->assertSame('token', $page['importToken']);
     }
