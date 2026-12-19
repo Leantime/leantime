@@ -1177,7 +1177,7 @@ class Plugins
             : $this->fetchLatestReleases(
                 $marketplacePlugins->map(fn (InstalledPlugin $plugin) => $plugin->getIdentifier())->values()->all(),
                 $marketplacePlugins
-                    ->filter(fn (InstalledPlugin $plugin) => ! empty($plugin->license))
+                    ->filter(fn (InstalledPlugin $plugin) => $this->marketplaceIsHttps() && ! empty($plugin->license))
                     ->mapWithKeys(fn (InstalledPlugin $plugin) => [$plugin->getIdentifier() => (string) $plugin->license])
                     ->all()
             );
@@ -1290,7 +1290,7 @@ class Plugins
 
         // Verified TLS: this answer picks the version that gets installed.
         $response = $this->verifiedHttpClient()
-            ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) ? [] : ['X-License-Key' => (string) $plugin->license]))
+            ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) || ! $this->marketplaceIsHttps() ? [] : ['X-License-Key' => (string) $plugin->license]))
             ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
                 'lt-v' => $this->appSettings->appVersion,
             ]);
@@ -1328,6 +1328,16 @@ class Plugins
         }
 
         return ['version' => ltrim($version, 'v'), 'endedOn' => $endedOn];
+    }
+
+    /**
+     * Stored license keys only ever leave over https. With a plain-http marketplace URL the update
+     * check still runs, without keys: it then lists every release, and the download (https only)
+     * decides.
+     */
+    private function marketplaceIsHttps(): bool
+    {
+        return strtolower((string) parse_url($this->marketplaceUrl, PHP_URL_SCHEME)) === 'https';
     }
 
     /**

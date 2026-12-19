@@ -248,6 +248,24 @@ class PluginAutoUpdateTest extends TestCase
         $this->assertSame('[]', $saved['plugins.renewalUpdates']);
     }
 
+    /** Over plain http the check still runs, but no stored license key is sent on either path. */
+    public function test_license_keys_are_not_sent_to_a_plain_http_marketplace(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response('Not found', 404),
+            '*/ltmp-api/details/*' => Http::response(['compatibility' => []]),
+        ]);
+
+        $saved = [];
+        $plugins = $this->serviceForRenewalCheck($saved);
+        $plugins->marketplaceUrl = 'http://marketplace.test';
+
+        $this->assertSame(['updates' => [], 'failed' => []], $plugins->checkForUpdates());
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/latest') && $request->method() === 'GET');
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/'));
+        Http::assertNotSent(fn ($request) => $request->hasHeader('X-License-Key') || str_contains($request->body(), 'key') || str_contains($request->url(), 'licenses'));
+    }
+
     public function test_an_impossible_plan_end_date_is_ignored(): void
     {
         Http::fake([
