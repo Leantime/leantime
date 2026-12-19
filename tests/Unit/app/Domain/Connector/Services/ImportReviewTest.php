@@ -325,4 +325,46 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['', '2024-12-02T12:40:52Z'], [$parsed[0]['Task Content'], $parsed[0]['Date Created']]);
         $this->assertSame([1, 1], [$result['structure']['subtasks'], $result['structure']['withoutParent']]);
     }
+
+    public function test_without_types_a_subtask_goes_under_the_top_task_also_one_an_earlier_import_made(): void
+    {
+        $tool = ['id' => 'tool', 'name' => 'Tool', 'key' => 'ID', 'entities' => ['tickets'], 'structure' => ['parent' => ['Parent'], 'subtaskWhenParent' => true]];
+        $parsed = [];
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => fn () => [],
+            'importedParents' => fn (string $source, array $keys) => array_intersect_key(['OLD-1' => ['id' => 70, 'milestone' => false]], array_flip($keys)),
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = $values;
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'newSprints' => fn () => [],
+            'newProjects' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            $this->make(Presets::class, ['recognise' => fn () => $tool]),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        );
+        $rows = [
+            // C's parent B is listed after it, and B's parent OLD-1 is a to-do an earlier import made.
+            ['ID' => 'C', 'Title' => 'Pick a colour', 'Parent' => 'B'],
+            ['ID' => 'B', 'Title' => 'Buy posts', 'Parent' => 'OLD-1'],
+            // Parents that go round in a circle.
+            ['ID' => 'X', 'Title' => 'Chicken', 'Parent' => 'Y'],
+            ['ID' => 'Y', 'Title' => 'Egg', 'Parent' => 'X'],
+        ];
+
+        $result = $review->review($rows, [['sourceField' => 'Title', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
+
+        $this->assertSame(['subtask', '70'], [$parsed[0][Connector::ROW_KIND], $parsed[0][Connector::PARENT_ID]], 'under the top task, whatever the file order');
+        $this->assertSame(['subtask', '70'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_ID]]);
+        $this->assertSame(['todo', 'todo'], [$parsed[2][Connector::ROW_KIND], $parsed[3][Connector::ROW_KIND]], 'a circle: to-dos');
+        $this->assertSame([2, 2], [$result['structure']['subtasks'], $result['structure']['withoutParent']], 'Ready says the circle came in as to-dos');
+    }
 }

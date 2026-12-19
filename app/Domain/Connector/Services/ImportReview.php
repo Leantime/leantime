@@ -363,14 +363,20 @@ class ImportReview extends BaseService
         // Without types, a task whose parent has a parent too would be a subtask's subtask. It goes
         // under the top task instead, so it doesn't depend on the parent being saved first.
         $parentInFile = [];
+        // And a task whose parent isn't in the file: an earlier import may have made it.
+        $parentOutside = [];
         foreach ($values as $row) {
             $parentKey = $parentOf($row);
             if ($parentKey !== '' && ! isset($inFile[$parentKey])) {
                 $outside[] = $parentKey;
             }
             $key = trim((string) ($row[$keyColumn] ?? ''));
-            if ($subtaskWhenParent && $key !== '' && $parentKey !== $key && isset($inFile[$parentKey])) {
-                $parentInFile[$key] = $parentKey;
+            if ($subtaskWhenParent && $key !== '' && $parentKey !== '' && $parentKey !== $key) {
+                if (isset($inFile[$parentKey])) {
+                    $parentInFile[$key] = $parentKey;
+                } else {
+                    $parentOutside[$key] = $parentKey;
+                }
             }
         }
         // The top task above a parent; '' when the parents go round in a circle.
@@ -402,15 +408,21 @@ class ImportReview extends BaseService
             }
 
             $parentKey = $parentOf($row);
+            // Whether the file gives it a parent, found or not: one that isn't found is said on Ready.
+            $hadParent = $parentKey !== '';
             // A task named after its own parent isn't its own subtask.
             if ($parentKey !== '' && $parentKey === trim((string) ($row[$keyColumn] ?? ''))) {
                 $parentKey = '';
             }
             if ($subtaskWhenParent && isset($inFile[$parentKey])) {
                 $parentKey = $topOf($parentKey);
+                // The top task in the file is itself under a to-do an earlier import made: that is the top.
+                if ($parentKey !== '' && isset($parentOutside[$parentKey], $imported[$parentOutside[$parentKey]])) {
+                    $parentKey = $parentOutside[$parentKey];
+                }
             }
             $isSubtask = in_array($type, $subtaskTypes, true)
-                || ($subtaskWhenParent && ($parentKey !== '' || ($parentNameColumn !== null && trim((string) ($row[$parentNameColumn] ?? '')) !== '')));
+                || ($subtaskWhenParent && ($hadParent || ($parentNameColumn !== null && trim((string) ($row[$parentNameColumn] ?? '')) !== '')));
             $parentIsEpic = $parentKey !== '' && (isset($inFile[$parentKey]) ? $inFile[$parentKey] : ($imported[$parentKey]['milestone'] ?? false));
             if ($parentIsEpic && $asMilestones && isset($inFile[$parentKey])) {
                 $row[Connector::MILESTONE_KEY] = $parentKey;
