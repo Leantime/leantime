@@ -353,7 +353,11 @@ class Onboarding
             return false;
         }
 
-        $this->settingService->saveSetting('usersettings.'.$userInvite['id'].'.'.$choice, $value);
+        $key = 'usersettings.'.$userInvite['id'].'.'.$choice;
+        // saveSetting() also returns false when the value was already there; only a real failure stops here.
+        if (! $this->settingService->saveSetting($key, $value) && $this->settingService->getSetting($key) !== $value) {
+            return false;
+        }
 
         $this->themeCore->clearCache();
         match ($choice) {
@@ -361,10 +365,17 @@ class Onboarding
             'theme' => $this->themeCore->setActive($value),
             'themeFont' => $this->themeCore->setFont($value),
             'colorScheme' => $this->themeCore->setColorScheme($value),
+            default => null,
         };
         $this->themeCore->clearCache();
 
         self::dispatchEvent('onboarding_setup_'.$choice.'_'.$value, [], self::EVENT_CONTEXT);
+        // The names the earlier sign-up used, for anything that still listens for them.
+        self::dispatchEvent(
+            (in_array($choice, ['theme', 'themeFont'], true) ? 'onboarding_themechoice_' : 'onboarding_colorchoice_').$value,
+            [],
+            self::EVENT_CONTEXT
+        );
 
         return true;
     }

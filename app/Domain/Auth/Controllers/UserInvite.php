@@ -199,8 +199,11 @@ class UserInvite extends Controller
 
             if (! isset($_POST['skip']) && isset(self::SETUP_STEPS[$setupStep])) {
                 $choice = self::SETUP_STEPS[$setupStep]['choice'];
-                if (isset($_POST[$choice]) && is_string($_POST[$choice])) {
-                    $this->onboardingService->saveSetupChoice($userInvite, $choice, $_POST[$choice]);
+                if (isset($_POST[$choice]) && is_string($_POST[$choice])
+                    && ! $this->onboardingService->saveSetupChoice($userInvite, $choice, $_POST[$choice])) {
+                    $this->tpl->setNotification($this->language->__('notifications.problem_updating_user'), 'error');
+
+                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$invitationId.'?step='.$setupStep);
                 }
             }
 

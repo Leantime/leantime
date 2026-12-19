@@ -92,9 +92,8 @@
 
         <div class="tw-mt-6">
             <x-global::forms.button inputType="submit" contentRole="primary" :labelText="$isLast ? __('setup.go') : __('setup.continue')" />
-            @unless ($isLast)
-                <x-global::forms.button inputType="submit" contentRole="link" name="skip" value="1" :labelText="__('setup.skip')" />
-            @endunless
+            {{-- On every screen, the last too: finish without saving this one. --}}
+            <x-global::forms.button inputType="submit" contentRole="link" name="skip" value="1" :labelText="__('setup.skip')" />
         </div>
     </form>
 

@@ -56,8 +56,10 @@
 }
 
 .lt-setup__ask {
-    flex: 0 0 380px;
+    /* 380px, or the whole width on a phone. */
+    flex: 0 1 380px;
     min-width: 0;
+    max-width: 100%;
 }
 
 /* The entry pages give the form, its inputs and its button a fixed 550px; here they fit the column. */
