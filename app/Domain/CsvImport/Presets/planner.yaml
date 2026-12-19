@@ -1,6 +1,6 @@
-# Microsoft Planner's export (a plan's ⋯ menu → Export plan to Excel; new Planner: Export as
-# Excel). The Tasks sheet has the plan's name, ID and export date above the table; the file
-# reader finds the heading row below them. Assigned To and Labels hold lists separated by ";".
+# Microsoft Planner's export (a plan's ⋯ menu → Export plan to Excel). The Tasks sheet has the
+# plan's name, ID and export date above the table; the file reader finds the heading row below
+# them. Assigned To and Labels hold lists separated by ";" (the import reads ";" between tags).
 id: planner
 name: Microsoft Planner
 
@@ -12,16 +12,12 @@ recognise:
 # What each row can be imported as.
 entities: [tickets]
 
-# File heading => Leantime field (keys as in LeantimeEntities). New Planner's names (Task title,
-# Status, Assignments) are matched too.
+# File heading => Leantime field (keys as in LeantimeEntities).
 columns:
   Task Name: headline
-  Task title: headline
   Description: description
   Progress: status
-  Status: status
   Assigned To: editorId
-  Assignments: editorId
   Priority: priority
   Labels: tags
   Start Date: editFrom
@@ -32,10 +28,6 @@ columns:
 # The column that names each task in Planner. Leantime remembers it with the to-do, so importing
 # the same plan again can update the to-dos instead of adding them twice.
 key: Task ID
-
-# Columns that hold a list separated by ";": several labels become several tags.
-listSeparator:
-  Labels: ";"
 
 # Cell value => Leantime value, per field (case-insensitive). Each translation shows on the check
 # step as a choice the person can undo.

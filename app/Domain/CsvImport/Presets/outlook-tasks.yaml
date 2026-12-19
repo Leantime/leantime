@@ -1,6 +1,7 @@
 # Microsoft To Do tasks, as Outlook exports them: To Do and Outlook share their tasks, and
 # Outlook (classic) exports them as CSV (File → Open & Export → Import/Export → Export to a file →
-# Comma Separated Values → Tasks). Categories hold a list separated by ";".
+# Comma Separated Values → Tasks). Categories hold a list separated by ";" (the import reads ";"
+# between tags).
 id: outlook-tasks
 name: Microsoft To Do
 
@@ -21,10 +22,6 @@ columns:
   Categories: tags
   Start Date: editFrom
   Due Date: dateToFinish
-
-# Columns that hold a list separated by ";": several categories become several tags.
-listSeparator:
-  Categories: ";"
 
 # Cell value => Leantime value, per field (case-insensitive). Each translation shows on the check
 # step as a choice the person can undo.

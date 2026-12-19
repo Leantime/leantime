@@ -163,9 +163,8 @@ class ImportReview extends BaseService
         }
 
         // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
-        // are read as hours, and Planner's ";" lists of labels become several tags. The check
-        // table still shows the file's value under each one.
-        $inHours = $this->presets->withCommaLists($recognised, $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields), $fields);
+        // are read as hours.
+        $inHours = $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields);
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);

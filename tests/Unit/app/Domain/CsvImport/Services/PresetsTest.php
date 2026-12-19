@@ -196,7 +196,7 @@ class PresetsTest extends TestCase
         $this->assertNull($presets->keyColumn(null, self::JIRA));
     }
 
-    public function test_a_planner_export_is_recognised_matched_and_its_labels_become_several_tags(): void
+    public function test_a_planner_export_is_recognised_and_matched(): void
     {
         $presets = new Presets;
         $classic = ['Task ID', 'Task Name', 'Bucket Name', 'Progress', 'Priority', 'Assigned To', 'Created By', 'Created Date', 'Start Date', 'Due Date', 'Late', 'Completed Date', 'Completed By', 'Description', 'Completed Checklist Items', 'Checklist Items', 'Labels'];
@@ -215,10 +215,6 @@ class PresetsTest extends TestCase
             [['Progress' => 'Not started', 'Priority' => 'Urgent'], ['Progress' => 'Completed', 'Priority' => 'Important'], ['Progress' => 'In progress', 'Priority' => 'Medium']]);
         $this->assertSame(['kind:new', 'kind:done', 'kind:inprogress', '1', '2'], array_column($choices, 'to'), 'Medium is Leantime\'s own');
 
-        $tags = [['sourceField' => 'Labels', 'leantimeField' => 'tags']];
-        $rows = $presets->withCommaLists($planner, [['Labels' => 'User Story;Functional; Sprint 1;'], ['Labels' => 'One']], $tags);
-        $this->assertSame(['User Story, Functional, Sprint 1', 'One'], array_column($rows, 'Labels'));
-        $this->assertSame([['Labels' => 'a;b']], $presets->withCommaLists($planner, [['Labels' => 'a;b']], [['sourceField' => 'Labels', 'leantimeField' => 'description']]), 'only when matched to Tags');
     }
 
     public function test_an_outlook_task_export_is_recognised_as_microsoft_to_do(): void
@@ -234,6 +230,5 @@ class PresetsTest extends TestCase
 
         $choices = $presets->valueChoices($outlook, [['sourceField' => 'Status', 'leantimeField' => 'status']], [['Status' => 'Waiting on someone else'], ['Status' => 'Completed'], ['Status' => 'Deferred']]);
         $this->assertSame(['kind:inprogress', 'kind:done', 'kind:new'], array_column($choices, 'to'));
-        $this->assertSame([['Categories' => 'Home, Errands']], $presets->withCommaLists($outlook, [['Categories' => 'Home;Errands']], [['sourceField' => 'Categories', 'leantimeField' => 'tags']]));
     }
 }
