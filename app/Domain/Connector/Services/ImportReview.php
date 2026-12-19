@@ -158,6 +158,11 @@ class ImportReview extends BaseService
             // First, where the check table shows a file's own Id column: "Updates #2146".
             array_unshift($fields, ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id']);
         }
+        // Only an update can leave a list milestone (and only while it's still in it, see
+        // Connector::LEFT_MILESTONE): a new row is counted for nothing.
+        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
+        $structure['leavingLists'] = count(array_filter($values, fn (array $row) => isset($row[Connector::LEFT_MILESTONE])
+            && array_filter($idColumns, fn (string $column) => trim((string) ($row[$column] ?? '')) !== '') !== []));
         $this->connector->withChoices(['newSprints' => $sprintChoice]);
 
         // The key goes along as a field of its own, so the import remembers it with each to-do and
@@ -260,7 +265,8 @@ class ImportReview extends BaseService
      *
      * Besides the counts, it returns: lists (the list names), listsKnown (the preset knows every
      * name), listChoice (the choice, "statuses" when none is made and the names are known),
-     * leavingLists (cards that leave a milestone an earlier import made of their list),
+     * leavingLists (set by review(): updates that leave a milestone an earlier import made of
+     * their list, while they're still in it),
      * listOnlyStatuses (list names, lower case, no other row has as its status, when lists are
      * milestones) and listStatuses (row index => [status column, kind] of the cards in a list
      * milestone; review() takes it out).
@@ -393,7 +399,6 @@ class ImportReview extends BaseService
             }
             if (isset($listMilestones[$listKey])) {
                 $row[Connector::LEFT_MILESTONE] = (string) $listMilestones[$listKey];
-                $info['leavingLists']++;
             }
             if ($listsAsMilestones && isset($listKeys[$listKey])) {
                 $row[Connector::MILESTONE_KEY] = $listKey;
@@ -476,8 +481,17 @@ class ImportReview extends BaseService
     {
         $listTypes = array_map(fn ($type) => mb_strtolower(trim((string) $type)), (array) ($preset['structure']['lists'] ?? []));
         $typeHeading = array_key_first(array_filter((array) ($preset['columns'] ?? []), fn ($field) => $field === 'type'));
+        if ($listTypes === [] || $typeHeading === null) {
+            return false;
+        }
+        // The row's own heading for it, compared as Presets matches headings (any case, "(2)" numbering).
+        foreach ($row as $heading => $cell) {
+            if (mb_strtolower(Presets::baseHeading((string) $heading)) === mb_strtolower((string) $typeHeading)) {
+                return in_array(mb_strtolower(trim((string) $cell)), $listTypes, true);
+            }
+        }
 
-        return $listTypes !== [] && $typeHeading !== null && in_array(mb_strtolower(trim((string) ($row[$typeHeading] ?? ''))), $listTypes, true);
+        return false;
     }
 
     /**

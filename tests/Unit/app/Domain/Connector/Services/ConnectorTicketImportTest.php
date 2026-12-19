@@ -194,7 +194,9 @@ class ConnectorTicketImportTest extends TestCase
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
         ];
-        $stored = function ($id) {
+        $reads = [];
+        $stored = function ($id) use (&$reads) {
+            $reads[] = (int) $id;
             $ticket = $this->ticket((int) $id, 'task');
             // To-do 5 is still in list milestone 60; to-do 6 was moved into milestone 70 by hand.
             $ticket->milestoneid = (int) $id === 5 ? 60 : 70;
@@ -210,6 +212,7 @@ class ConnectorTicketImportTest extends TestCase
 
         $this->assertSame(0, $calls[0][1]['milestoneid'] ?? null);
         $this->assertArrayNotHasKey('milestoneid', $calls[1][1], 'a milestone set by hand stays');
+        $this->assertSame([5, 6], $reads, 'each to-do is read once for both checks');
     }
 
     public function test_unresolved_status_is_omitted_and_resolved_status_is_kept(): void

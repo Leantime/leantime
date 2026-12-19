@@ -1306,6 +1306,7 @@ class Connector
      */
     private function importTickets(array $finalMappings, array $finalValues): ImportResult
     {
+        $this->storedTickets = [];
         $result = new ImportResult;
         $items = [];
         $milestoneItems = [];
@@ -1446,7 +1447,7 @@ class Connector
                     $leftOut++;
                 }
             } elseif (isset($row[self::LEFT_MILESTONE]) && $this->hasId($ticket['id'] ?? null)) {
-                $stored = $this->ticketService->getTicket((int) $ticket['id']);
+                $stored = $this->storedTicket((int) $ticket['id']);
                 if ($stored && (int) ($stored->milestoneid ?? 0) === (int) $row[self::LEFT_MILESTONE]) {
                     $ticket['milestoneid'] = 0;
                 }
@@ -1964,6 +1965,7 @@ class Connector
      */
     private function importMilestones(array $finalMappings, array $finalValues): ImportResult
     {
+        $this->storedTickets = [];
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
@@ -2470,6 +2472,23 @@ class Connector
         return preg_match('/^\d+$/', $id) === 1 && (int) $id > 0;
     }
 
+    /** @var array<int, mixed> The to-dos and milestones the import read, by id: each is read once. */
+    private array $storedTickets = [];
+
+    /**
+     * A to-do or milestone as stored, read once per import (an update's checks read it twice).
+     *
+     * @return mixed The ticket, or false when there is none the person can see.
+     */
+    private function storedTicket(int $id): mixed
+    {
+        if (! array_key_exists($id, $this->storedTickets)) {
+            $this->storedTickets[$id] = $this->ticketService->getTicket($id);
+        }
+
+        return $this->storedTickets[$id];
+    }
+
     /**
      * Whether an Id names a to-do (or, for a milestone import, a milestone) that the person
      * can see, so the row updates what it means to.
@@ -2479,7 +2498,7 @@ class Connector
      */
     private function isTicketToUpdate(mixed $id, bool $milestone): bool
     {
-        $existing = $this->isWholeId($id) ? $this->ticketService->getTicket((int) $id) : false;
+        $existing = $this->isWholeId($id) ? $this->storedTicket((int) $id) : false;
         if (! $existing) {
             return false;
         }

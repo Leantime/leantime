@@ -244,6 +244,25 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['kind:new', 'kind:done'], [$parsed[1]['Status'], $parsed[2]['Status']]);
     }
 
+    public function test_lists_are_found_whatever_the_case_of_the_type_heading(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // Rows an assistant passes, with its own heading case.
+        $rows = array_map(function (array $row) {
+            $row['type'] = $row['Type'];
+            unset($row['Type']);
+
+            return $row;
+        }, $rows);
+        $fields = array_map(fn (array $match) => $match['leantimeField'] === 'type' ? ['sourceField' => 'type', 'leantimeField' => 'type'] : $match, $fields);
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame(['Spring'], $result['structure']['lists']);
+        $this->assertSame('milestone', $parsed[0][Connector::ROW_KIND] ?? null);
+    }
+
     public function test_a_list_named_like_a_checklist_state_keeps_that_states_translation(): void
     {
         [$rows, $fields] = $this->trelloBoard('Complete');
@@ -270,8 +289,13 @@ class ImportReviewTest extends TestCase
 
         $parsed = [];
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame(0, $result['structure']['leavingLists'], 'new rows leave nothing');
 
-        $this->assertSame(2, $result['structure']['leavingLists'], 'Ready says so');
+        // Card c-1 updates to-do 12 (the file's own Id column): only it is counted.
+        $withId = array_map(fn (array $row) => $row + ['Leantime Id' => $row['Card ID'] === 'c-1' ? '12' : ''], $rows);
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($withId, [...$fields, ['sourceField' => 'Leantime Id', 'leantimeField' => 'id']], 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame(1, $result['structure']['leavingLists'], 'Ready says so');
         $this->assertSame(['60', '60'], [$parsed[1][Connector::LEFT_MILESTONE], $parsed[2][Connector::LEFT_MILESTONE]]);
         $this->assertArrayNotHasKey(Connector::LEFT_MILESTONE, $parsed[3], 'a checklist item\'s parent is its card');
 
