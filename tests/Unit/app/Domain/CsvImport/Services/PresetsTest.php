@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\CsvImport\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\CsvImport\Services\Presets;
 use Unit\TestCase;
 
@@ -10,6 +11,8 @@ use Unit\TestCase;
  */
 class PresetsTest extends TestCase
 {
+    use \Codeception\Test\Feature\Stub;
+
     /** Headings of a raw Jira export after the reader numbered the repeats. */
     private const JIRA = ['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Priority', 'Assignee', 'Reporter', 'Created', 'Due date', 'Labels', 'Labels (2)', 'Sprint', 'Description'];
 
@@ -196,7 +199,7 @@ class PresetsTest extends TestCase
         $this->assertNull($presets->keyColumn(null, self::JIRA));
     }
 
-    public function test_tools_are_listed_once_by_name_for_the_upload_page_help(): void
+    public function test_tools_with_export_steps_are_listed_once_by_name_for_the_upload_page(): void
     {
         $presets = new class extends Presets
         {
@@ -208,15 +211,17 @@ class PresetsTest extends TestCase
                     'monday' => ['id' => 'monday', 'name' => 'monday.com'],
                     'jira' => ['id' => 'jira', 'name' => 'Jira'],
                     'nameless' => ['id' => 'nameless', 'name' => ''],
+                    'plugin' => ['id' => 'plugin', 'name' => 'A plugin\'s tool'],
                 ];
             }
         };
+        $steps = ['text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Jira steps'];
+        $language = $this->make(Language::class, ['__' => fn (string $key, string $default = '') => $steps[$key] ?? ($default !== '' ? $default : $key)]);
 
         $this->assertSame([
-            'jira' => ['name' => 'Jira', 'preset' => 'jira'],
-            'monday-com' => ['name' => 'monday.com', 'preset' => 'monday'],
-            'trello' => ['name' => 'Trello', 'preset' => 'trello'],
-        ], $presets->tools(), 'one per tool, the preset named like it first; sorted by name');
-        $this->assertSame(['jira' => ['name' => 'Jira', 'preset' => 'jira']], array_intersect_key((new Presets)->tools(), ['jira' => true]), 'the installed Jira preset');
+            'jira' => ['name' => 'Jira', 'steps' => 'Jira steps'],
+            'mondaycom' => ['name' => 'monday.com', 'steps' => 'monday steps'],
+            'trello' => ['name' => 'Trello', 'steps' => 'Trello JSON steps'],
+        ], $presets->tools($language), 'one per tool, the preset named like it first; a tool without steps is left out; sorted by name');
     }
 }

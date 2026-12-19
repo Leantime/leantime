@@ -36,7 +36,7 @@ class Upload extends Controller
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function get(): Response
     {
-        $tools = $this->presets->tools();
+        $tools = $this->presets->tools($this->language);
         $from = (string) $this->incomingRequest->query->get('from', '');
 
         $this->tpl->assign('provider', $this->providerService);

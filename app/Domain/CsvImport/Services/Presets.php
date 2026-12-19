@@ -3,7 +3,9 @@
 namespace Leantime\Domain\CsvImport\Services;
 
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Language;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -62,28 +64,42 @@ class Presets
 
     /**
      * The tools Leantime recognises exports of, for the upload page's "Moving from another tool?"
-     * help: one per tool name, with the preset its export steps are for (when a tool has several
-     * presets, the one whose id is the tool's: Trello's board export before its CSV). Sorted by name.
+     * help: one per tool name, with how to export there (the language key
+     * text.import_from_{preset id}). When a tool has several presets, the one whose id is the
+     * tool's wins (Trello's board export before its CSV). A tool without steps is left out, so a
+     * plugin's preset shows once it adds its own. Sorted by name.
      *
-     * @return array<string, array{name: string, preset: string}> Keyed by the tool's slug ("monday-com").
+     * @param  Language  $language  To read each tool's steps.
+     * @return array<string, array{name: string, steps: string}> Keyed by the tool's slug ("mondaycom"),
+     *                                                           which ?from= and the docs' anchors use.
      */
-    public function tools(): array
+    public function tools(Language $language): array
     {
-        $tools = [];
+        $presetOf = [];
+        $names = [];
         foreach ($this->all() as $id => $preset) {
             $name = trim((string) ($preset['name'] ?? ''));
-            $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($name)), '-');
-            if ($slug === '') {
-                continue;
+            $slug = Str::slug($name);
+            if ($slug !== '' && (! isset($presetOf[$slug]) || (string) $id === $slug)) {
+                $presetOf[$slug] = (string) $id;
+                $names[$slug] = $name;
             }
-            if (! isset($tools[$slug]) || (string) $id === $slug) {
-                $tools[$slug] = ['name' => $name, 'preset' => (string) $id];
+        }
+
+        $tools = [];
+        foreach ($presetOf as $slug => $id) {
+            $steps = $language->__('text.import_from_'.$id, self::NO_STEPS);
+            if ($steps !== self::NO_STEPS) {
+                $tools[$slug] = ['name' => $names[$slug], 'steps' => $steps];
             }
         }
         uasort($tools, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
 
         return $tools;
     }
+
+    /** What Language::__() returns for a tool without export steps. */
+    private const NO_STEPS = "\0no-steps";
 
     /**
      * The preset a file's headings belong to, or null. The best match wins when several qualify.
