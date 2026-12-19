@@ -241,6 +241,46 @@ class Presets
     }
 
     /**
+     * The rows with the lists in the preset's listSeparator columns separated by commas, the way
+     * Leantime reads several tags: Planner writes "Sprint 1;Must have", which becomes the tags
+     * "Sprint 1" and "Must have". Only a column matched to Tags is changed.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function withCommaLists(?array $preset, array $rows, array $fields): array
+    {
+        $separators = [];
+        foreach ((array) ($preset['listSeparator'] ?? []) as $heading => $separator) {
+            $separators[mb_strtolower((string) $heading)] = (string) $separator;
+        }
+        $columns = [];
+        foreach ($fields as $field) {
+            $separator = $separators[mb_strtolower(self::baseHeading($field['sourceField']))] ?? '';
+            if ($field['leantimeField'] === 'tags' && $separator !== '') {
+                $columns[$field['sourceField']] = $separator;
+            }
+        }
+        if ($columns === []) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            foreach ($columns as $heading => $separator) {
+                $value = $row[$heading] ?? null;
+                if (is_string($value) && str_contains($value, $separator)) {
+                    $row[$heading] = implode(', ', array_filter(array_map('trim', explode($separator, $value)), fn (string $item) => $item !== ''));
+                }
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
      * The file's column that names each row in the tool it came from (Jira's "Issue key"), or
      * null when the preset has none or the file lacks it.
      *

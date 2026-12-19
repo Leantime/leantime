@@ -1,0 +1,43 @@
+# Microsoft To Do tasks, as Outlook exports them: To Do and Outlook share their tasks, and
+# Outlook (classic) exports them as CSV (File → Open & Export → Import/Export → Export to a file →
+# Comma Separated Values → Tasks). Categories hold a list separated by ";".
+id: outlook-tasks
+name: Microsoft To Do
+
+# A file is an Outlook task export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Subject, Start Date, Due Date, Reminder On/Off, Date Completed, "% Complete", Categories, Notes, Priority, Status]
+  minimum: 0.8
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities).
+columns:
+  Subject: headline
+  Notes: description
+  Status: status
+  Priority: priority
+  Categories: tags
+  Start Date: editFrom
+  Due Date: dateToFinish
+
+# Columns that hold a list separated by ";": several categories become several tags.
+listSeparator:
+  Categories: ";"
+
+# Cell value => Leantime value, per field (case-insensitive). Each translation shows on the check
+# step as a choice the person can undo.
+values:
+  status:
+    Not Started: new
+    Deferred: new
+    In Progress: inprogress
+    Waiting on someone else: inprogress
+    Completed: done
+  # High and Low are Leantime's own.
+  priority:
+    Normal: 3
+
+# Columns Outlook exports that the import doesn't use yet, so the matching step can say why.
+leftovers: [Reminder On/Off, Reminder Date, Reminder Time, Date Completed, "% Complete", Total Work, Actual Work, Billing Information, Companies, Contacts, Mileage, Private, Role, Schedule+ Priority, Sensitivity]
