@@ -1,0 +1,46 @@
+# Microsoft Planner's export (a plan's ⋯ menu → Export plan to Excel). The Tasks sheet has the
+# plan's name, ID and export date above the table; the file reader finds the heading row below
+# them. Assigned To and Labels hold lists separated by ";" (the import reads ";" between tags).
+id: planner
+name: Microsoft Planner
+
+# A file is a Planner export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Task ID, Bucket Name, Priority, Created By, Created Date, Start Date, Due Date, Completed Date, Completed By, Checklist Items, Labels, Late]
+  minimum: 0.7
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities).
+columns:
+  Task Name: headline
+  Description: description
+  Progress: status
+  Assigned To: editorId
+  Priority: priority
+  Labels: tags
+  Start Date: editFrom
+  Due Date: dateToFinish
+  # When the task was made: a new to-do keeps it.
+  Created Date: date
+
+# The column that names each task in Planner. Leantime remembers it with the to-do, so importing
+# the same plan again can update the to-dos instead of adding them twice.
+key: Task ID
+
+# Cell value => Leantime value, per field (case-insensitive). Each translation shows on the check
+# step as a choice the person can undo.
+values:
+  status:
+    Not started: new
+    In progress: inprogress
+    Completed: done
+  # Medium and Low are Leantime's own.
+  priority:
+    Urgent: 1
+    Important: 2
+
+# Columns Planner exports that the import doesn't use yet, so the matching step can say why.
+# Bucket Name is the plan's bucket each task is in: kept in the file, not imported yet.
+leftovers: [Bucket Name, Created By, Completed By, Completed Date, Late, Is Recurring, Completed Checklist Items, Checklist Items]

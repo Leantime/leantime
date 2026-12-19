@@ -199,6 +199,42 @@ class PresetsTest extends TestCase
         $this->assertNull($presets->keyColumn(null, self::JIRA));
     }
 
+    public function test_a_planner_export_is_recognised_and_matched(): void
+    {
+        $presets = new Presets;
+        $classic = ['Task ID', 'Task Name', 'Bucket Name', 'Progress', 'Priority', 'Assigned To', 'Created By', 'Created Date', 'Start Date', 'Due Date', 'Late', 'Completed Date', 'Completed By', 'Description', 'Completed Checklist Items', 'Checklist Items', 'Labels'];
+        $planner = $presets->recognise($classic, 'tickets');
+        $this->assertSame(['planner', 'Microsoft Planner'], [$planner['id'] ?? null, $planner['name'] ?? null]);
+        $newer = ['Task ID', 'Task Name', 'Bucket Name', 'Progress', 'Priority', 'Assigned To', 'Created By', 'Created Date', 'Start date', 'Due date', 'Is Recurring', 'Late', 'Completed Date', 'Completed By', 'Completed Checklist Items', 'Checklist Items', 'Labels', 'Description'];
+        $this->assertSame('planner', $presets->recognise($newer)['id'] ?? null, 'with Is Recurring and lower-case dates');
+
+        $this->assertSame([
+            'Task Name' => 'headline', 'Progress' => 'status', 'Priority' => 'priority', 'Assigned To' => 'editorId', 'Created Date' => 'date',
+            'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Description' => 'description', 'Labels' => 'tags',
+        ], $presets->suggest($classic, self::FIELDS, $planner, 'tickets'), 'the bucket isn\'t a status');
+        $this->assertSame('Task ID', $presets->keyColumn($planner, $classic));
+
+        $choices = $presets->valueChoices($planner, [['sourceField' => 'Progress', 'leantimeField' => 'status'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']],
+            [['Progress' => 'Not started', 'Priority' => 'Urgent'], ['Progress' => 'Completed', 'Priority' => 'Important'], ['Progress' => 'In progress', 'Priority' => 'Medium']]);
+        $this->assertSame(['kind:new', 'kind:done', 'kind:inprogress', '1', '2'], array_column($choices, 'to'), 'Medium is Leantime\'s own');
+
+    }
+
+    public function test_an_outlook_task_export_is_recognised_as_microsoft_to_do(): void
+    {
+        $presets = new Presets;
+        $headings = ['Subject', 'Start Date', 'Due Date', 'Reminder On/Off', 'Reminder Date', 'Reminder Time', 'Date Completed', '% Complete', 'Total Work', 'Actual Work', 'Billing Information', 'Categories', 'Companies', 'Contacts', 'Mileage', 'Notes', 'Priority', 'Private', 'Role', 'Schedule+ Priority', 'Sensitivity', 'Status'];
+        $outlook = $presets->recognise($headings, 'tickets');
+        $this->assertSame(['outlook-tasks', 'Microsoft To Do'], [$outlook['id'] ?? null, $outlook['name'] ?? null]);
+
+        $this->assertSame([
+            'Subject' => 'headline', 'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Categories' => 'tags', 'Notes' => 'description', 'Priority' => 'priority', 'Status' => 'status',
+        ], $presets->suggest($headings, self::FIELDS, $outlook, 'tickets'));
+
+        $choices = $presets->valueChoices($outlook, [['sourceField' => 'Status', 'leantimeField' => 'status']], [['Status' => 'Waiting on someone else'], ['Status' => 'Completed'], ['Status' => 'Deferred']]);
+        $this->assertSame(['kind:inprogress', 'kind:done', 'kind:new'], array_column($choices, 'to'));
+    }
+
     public function test_a_trello_csv_export_is_recognised_matched_and_its_list_names_translated(): void
     {
         $presets = new Presets;
