@@ -199,11 +199,39 @@ class Comments
         return $id ? (string) $id : false;
     }
 
+    /**
+     * Delete a comment and every reply beneath it.
+     *
+     * Threads are one level deep, but older rows can nest further. Walk descendants iteratively
+     * and delete the collected thread in one transaction, so no reply is left hidden under a
+     * missing parent while still counted on its entity.
+     */
     public function deleteComment(int $id): bool
     {
-        return $this->db->table('zp_comment')
-            ->where('id', $id)
-            ->delete() > 0;
+        return $this->db->transaction(function () use ($id): bool {
+            if (! $this->db->table('zp_comment')->where('id', $id)->exists()) {
+                return false;
+            }
+
+            $commentIds = [$id];
+            $parentIds = [$id];
+
+            while ($parentIds !== []) {
+                $childIds = $this->db->table('zp_comment')
+                    ->whereIn('commentParent', $parentIds)
+                    ->pluck('id')
+                    ->map(fn ($childId) => (int) $childId)
+                    ->all();
+
+                $childIds = array_values(array_diff(array_unique($childIds), $commentIds));
+                $commentIds = array_merge($commentIds, $childIds);
+                $parentIds = $childIds;
+            }
+
+            return $this->db->table('zp_comment')
+                ->whereIn('id', $commentIds)
+                ->delete() > 0;
+        });
     }
 
     public function editComment(string $text, int $id): bool
