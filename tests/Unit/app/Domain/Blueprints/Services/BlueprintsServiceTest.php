@@ -36,6 +36,7 @@ class BlueprintsServiceTest extends TestCase
             $registry ?? new TemplateRegistry,
             $language,
             new ContentTemplateRegistry,
+            $this->allModulesOn(),
         );
     }
 
@@ -81,6 +82,7 @@ class BlueprintsServiceTest extends TestCase
             new TemplateRegistry,
             $language,
             new ContentTemplateRegistry,
+            $this->allModulesOn(),
         );
 
         $valueTemplate = new CanvasTemplate([
@@ -1051,7 +1053,7 @@ XML;
         ]);
 
         $language = $this->make(LanguageCore::class, ['__' => fn (string $index) => 'T:'.$index]);
-        $service = new BlueprintsService($repo, $registry, $language, $contentTemplates);
+        $service = new BlueprintsService($repo, $registry, $language, $contentTemplates, $this->allModulesOn());
         $service->setPermissionService($this->allowingPermissions());
 
         $service->createBoard(['projectId' => 5, 'title' => 't'], 'swotcanvas');
