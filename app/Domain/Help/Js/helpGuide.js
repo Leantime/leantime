@@ -55,6 +55,8 @@ leantime.helpGuide = (function () {
             var on = tab.getAttribute('data-lt-guide-view') === view;
             tab.classList.toggle('is-active', on);
             tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            // Roving tabindex: Tab reaches the chosen tab; the arrow keys move between tabs.
+            tab.setAttribute('tabindex', on ? '0' : '-1');
             if (on && tab.hasAttribute('data-lt-guide-wide')) {
                 wide = true;
             }
@@ -647,6 +649,28 @@ leantime.helpGuide = (function () {
         setView(this.getAttribute('data-lt-guide-view'));
     });
 
+    // Tabs: Left/Right (and Home/End) move between Guide and plugin tabs, like any tab list.
+    jQuery(document).on('keydown', '#lt-help-guide .lt-help-guide__tabs [role="tab"]', function (event) {
+        var tabs = Array.prototype.slice.call(this.parentElement.querySelectorAll('[role="tab"]'));
+        var index = tabs.indexOf(this);
+        var next = null;
+        if (event.key === 'ArrowRight') {
+            next = tabs[(index + 1) % tabs.length];
+        } else if (event.key === 'ArrowLeft') {
+            next = tabs[(index - 1 + tabs.length) % tabs.length];
+        } else if (event.key === 'Home') {
+            next = tabs[0];
+        } else if (event.key === 'End') {
+            next = tabs[tabs.length - 1];
+        }
+        if (!next) {
+            return;
+        }
+        event.preventDefault();
+        setView(next.getAttribute('data-lt-guide-view'));
+        next.focus();
+    });
+
     // Help menu: "Help for this page" opens the guide on This page.
     jQuery(document).on('click', '[data-lt-help-guide-page]', function (event) {
         event.preventDefault();
@@ -698,7 +722,7 @@ leantime.helpGuide = (function () {
         if (small && data().launchFormat) {
             small.textContent = data().launchFormat.replace('%1$s', done).replace('%2$s', total);
         }
-        el.querySelectorAll('.lt-help-guide__launch .lt-help-guide__ring circle').forEach(function (part, index) {
+        el.querySelectorAll('.lt-help-guide__launch .lt-help-guide__leo-steps circle').forEach(function (part, index) {
             part.classList.toggle('is-on', index < done);
             part.classList.toggle('is-off', index >= done);
         });

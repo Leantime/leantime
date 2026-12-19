@@ -8,8 +8,10 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Support\EntityRelationshipEnum;
 use Leantime\Core\UI\UiState;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 
 /**
  * Ticks for the help guide's page checklists: three things to do on a page, each ticked by what the
@@ -52,7 +54,7 @@ class PageChecklist
     /** To-Do views other than the default Kanban: visiting one ticks "See them another way". */
     public const OTHER_TODO_VIEWS = ['tickets.showall', 'tickets.showlist'];
 
-    /** The status a new to-do gets. Any other status means it moved along. */
+    /** The default New status, when a project's own status list can't be read. */
     private const NEW_STATUS = 3;
 
     /** A milestone changed later than this after it was made counts as changed. */
@@ -90,7 +92,7 @@ class PageChecklist
             try {
                 return (bool) $check($userId, $projectId);
             } catch (\Throwable $e) {
-                Log::warning('Help guide: a plugin check failed: '.$e->getMessage());
+                Log::error('Help guide: a plugin check failed: '.$e->getMessage());
 
                 return false;
             }
@@ -132,7 +134,7 @@ class PageChecklist
                 return $done;
             }
         } catch (\Throwable $e) {
-            Log::warning('Help guide: could not check "'.$check.'": '.$e->getMessage());
+            Log::error('Help guide: could not check "'.$check.'": '.$e->getMessage());
         }
 
         return false;
@@ -196,12 +198,12 @@ class PageChecklist
 
         return match ($check) {
             'todos.exists' => (bool) $todos()?->exists(),
-            'todos.moved' => (bool) $todos()?->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '<>', self::NEW_STATUS))->exists(),
+            'todos.moved' => (bool) $todos()?->where(fn (Builder $q) => $q->whereNull('status')->orWhereNotIn('status', $this->newStatuses($projectId)))->exists(),
             'milestones.exists' => (bool) $milestones()?->exists(),
             'milestones.grouped' => (bool) $todos()?->where('milestoneid', '>', 0)->exists(),
             'goals.exists' => (bool) $goals()?->exists(),
             'goals.tracked' => (bool) $goals()?->whereNotNull('item.currentValue')->where('item.currentValue', '<>', '')->where('item.currentValue', '<>', '0')->exists(),
-            'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists(),
+            'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists() || $this->goalTracksMilestone($projectId),
             default => false,
         };
     }
@@ -227,6 +229,60 @@ class PageChecklist
         }
 
         return $this->oldChecklistDone[$projectId];
+    }
+
+    /**
+     * A goal in the project tracked by one of the project's milestones: the link the goal dialog
+     * makes (zp_entity_relationship, tracked_by), beside the older milestoneId column.
+     */
+    private function goalTracksMilestone(int $projectId): bool
+    {
+        try {
+            return (bool) $this->db()?->table('zp_entity_relationship as link')
+                ->join('zp_canvas_items as item', 'item.id', '=', 'link.entityA')
+                ->join('zp_canvas as canvas', 'canvas.id', '=', 'item.canvasId')
+                ->join('zp_tickets as milestone', 'milestone.id', '=', 'link.entityB')
+                ->where('link.entityAType', 'GoalItem')
+                ->where('link.entityBType', 'Ticket')
+                ->where('link.relationship', EntityRelationshipEnum::TrackedBy->value)
+                ->where('canvas.type', 'goalcanvas')
+                ->where('canvas.projectId', $projectId)
+                ->where('item.box', 'goal')
+                ->where('milestone.type', 'milestone')
+                ->where('milestone.projectId', $projectId)
+                ->where('milestone.status', '<>', -1)
+                ->exists();
+        } catch (\Throwable $e) {
+            Log::error('Help guide: could not read goal links: '.$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * The project's "not started" statuses (statusType NEW), from its own status list. Projects can
+     * rename or renumber statuses, so this reads the list instead of assuming New is 3.
+     *
+     * @return list<int>
+     */
+    private function newStatuses(int $projectId): array
+    {
+        try {
+            $labels = app(TicketRepository::class)->getStateLabels($projectId);
+            $ids = [];
+            foreach ((array) $labels as $id => $label) {
+                if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) === 'NEW') {
+                    $ids[] = (int) $id;
+                }
+            }
+            if ($ids !== []) {
+                return $ids;
+            }
+        } catch (\Throwable $e) {
+            Log::error('Help guide: could not read the status list: '.$e->getMessage());
+        }
+
+        return [self::NEW_STATUS];
     }
 
     private function personCheck(string $check, int $userId): bool

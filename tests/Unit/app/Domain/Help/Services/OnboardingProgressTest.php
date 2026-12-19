@@ -46,6 +46,7 @@ class OnboardingProgressTest extends TestCase
             $t->integer('userId')->nullable();
             $t->string('editorId')->nullable();
             $t->integer('milestoneid')->nullable();
+            $t->string('headline')->nullable();
             $t->dateTime('date')->nullable();
             $t->dateTime('editFrom')->nullable();
             $t->dateTime('editTo')->nullable();
@@ -136,12 +137,22 @@ class OnboardingProgressTest extends TestCase
     public function test_seeded_to_dos_and_milestones_do_not_count_as_added(): void
     {
         $this->db->table('zp_settings')->insert(['key' => 'user.7.onboardingProjectId', 'value' => '1']);
-        $seedMilestone = $this->addTodo(['type' => 'milestone', 'date' => '2026-12-10 09:00:05']);
+        $seedMilestone = $this->addTodo(['type' => 'milestone', 'headline' => '🚀 Getting Started', 'date' => '2026-12-10 09:00:05']);
         $this->addTodo(['milestoneid' => $seedMilestone, 'date' => '2026-12-10 09:00:06']);
 
         $this->assertFalse($this->line()['steps']['todo']);
 
         $this->addTodo(['date' => '2026-12-10 09:03:00']);
+        $this->assertTrue($this->line()['steps']['todo']);
+    }
+
+    public function test_a_first_to_do_under_their_own_first_milestone_counts(): void
+    {
+        // A starter project made after #4272 has no seeded milestone.
+        $this->db->table('zp_settings')->insert(['key' => 'user.7.onboardingProjectId', 'value' => '1']);
+        $mine = $this->addTodo(['type' => 'milestone', 'headline' => 'Launch', 'date' => '2026-12-10 09:00:05']);
+        $this->addTodo(['milestoneid' => $mine, 'date' => '2026-12-10 09:00:30']);
+
         $this->assertTrue($this->line()['steps']['todo']);
     }
 

@@ -739,3 +739,9 @@
     font-weight: 700;
     box-shadow: 0 2px 6px rgba(0, 20, 40, 0.3);
 }
+
+/* Hidden means hidden, whatever display a rule above gives these. */
+.lt-help-guide [hidden],
+.lt-help-coach[hidden] {
+    display: none !important;
+}

@@ -225,7 +225,7 @@ class HelpGuide
     /**
      * Extra rows and tabs from plugins, cleaned up.
      *
-     * @return array{rows: list<array<string, string>>, tabs: list<array<string, string>>}
+     * @return array{rows: list<array<string, string>>, tabs: list<array<string, string|bool>>}
      */
     public function sections(string $route = '', int $userId = 0): array
     {
@@ -237,7 +237,7 @@ class HelpGuide
             if (! is_array($section) || empty($section['key']) || empty($section['label'])) {
                 continue;
             }
-            $key = preg_replace('/[^a-z0-9_-]/i', '', (string) $section['key']);
+            $key = (string) preg_replace('/[^a-z0-9_-]/i', '', (string) $section['key']);
             if ($key === '') {
                 continue;
             }
@@ -261,7 +261,7 @@ class HelpGuide
                 'label' => self::text($section['label']),
                 'href' => self::safeHref($section['href'] ?? ''),
                 'target' => isset($section['target']) ? (string) $section['target'] : '',
-                'event' => isset($section['event']) ? preg_replace('/[^a-z0-9:._-]/i', '', (string) $section['event']) : '',
+                'event' => isset($section['event']) ? (string) preg_replace('/[^a-z0-9:._-]/i', '', (string) $section['event']) : '',
             ];
         }
 
@@ -292,7 +292,7 @@ class HelpGuide
             try {
                 $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId);
             } catch (\Throwable $e) {
-                Log::warning('Help guide: could not read Getting started: '.$e->getMessage());
+                Log::error('Help guide: could not read Getting started: '.$e->getMessage());
             }
         }
         $gettingStarted = $progress === null ? null : $this->presentProgress($progress);
@@ -482,7 +482,9 @@ class HelpGuide
                 app(\Leantime\Domain\Setting\Repositories\Setting::class)
                     ->saveSetting('user.'.$userId.'.firstLoginCompleted', true);
             } catch (\Throwable $e) {
-                Log::warning('Help guide: could not save the first login: '.$e->getMessage());
+                Log::error('Help guide: could not save the first login: '.$e->getMessage());
+
+                return false;
             }
         }
 
@@ -712,7 +714,8 @@ class HelpGuide
                     'icon' => $links[$key][2],
                     'href' => $links[$key][0],
                     'external' => $links[$key][1],
-                    'clickTicked' => in_array($key, OnboardingProgress::CLICK_TICKED, true),
+                    // Both extras tick on a click (the app also ticks once the person signs in from it).
+                    'clickTicked' => true,
                     'done' => (bool) ($progress['extras'][$key] ?? false),
                 ];
             }

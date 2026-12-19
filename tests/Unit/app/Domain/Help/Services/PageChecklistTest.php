@@ -100,6 +100,24 @@ class PageChecklistTest extends TestCase
         $this->assertTrue($this->done('todos.moved'));
     }
 
+    public function test_moved_follows_the_projects_own_new_statuses(): void
+    {
+        // A project whose "not started" status is 5, and whose 3 means in progress.
+        $tickets = $this->createMock(\Leantime\Domain\Tickets\Repositories\Tickets::class);
+        $tickets->method('getStateLabels')->willReturn([
+            5 => ['name' => 'Inbox', 'statusType' => 'NEW'],
+            3 => ['name' => 'Doing', 'statusType' => 'INPROGRESS'],
+            0 => ['name' => 'Done', 'statusType' => 'DONE'],
+        ]);
+        app()->instance(\Leantime\Domain\Tickets\Repositories\Tickets::class, $tickets);
+
+        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'task', 'status' => 5]);
+        $this->assertFalse($this->done('todos.moved'), 'still in its project\'s New');
+
+        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'task', 'status' => 3]);
+        $this->assertTrue($this->done('todos.moved'));
+    }
+
     public function test_milestone_checks(): void
     {
         $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'milestone', 'date' => '2026-12-01 10:00:00']);
@@ -156,6 +174,32 @@ class PageChecklistTest extends TestCase
         $this->assertFalse($this->done('goals.exists'), 'the Goals page keeps its own step');
         $this->assertFalse($this->done('overview.goal', null), 'no project open');
         $this->assertFalse(PageChecklist::isClickTicked('overview.goal'), 'computed from data, not ticked by a click');
+    }
+
+    public function test_a_goal_linked_from_the_goal_dialog_counts(): void
+    {
+        $this->db->getSchemaBuilder()->create('zp_entity_relationship', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('entityA');
+            $t->string('entityAType');
+            $t->integer('entityB');
+            $t->string('entityBType');
+            $t->string('relationship');
+        });
+        $this->db->table('zp_canvas')->insert(['id' => 1, 'type' => 'goalcanvas', 'projectId' => self::PROJECT]);
+        $goal = $this->db->table('zp_canvas_items')->insertGetId(['canvasId' => 1, 'box' => 'goal']);
+        $other = $this->db->table('zp_tickets')->insertGetId(['projectId' => 9, 'type' => 'milestone', 'status' => 3]);
+        $milestone = $this->db->table('zp_tickets')->insertGetId(['projectId' => self::PROJECT, 'type' => 'milestone', 'status' => 3]);
+        $link = fn (int $to) => $this->db->table('zp_entity_relationship')->insert([
+            'entityA' => $goal, 'entityAType' => 'GoalItem', 'entityB' => $to, 'entityBType' => 'Ticket',
+            'relationship' => \Leantime\Core\Support\EntityRelationshipEnum::TrackedBy->value,
+        ]);
+
+        $link($other);
+        $this->assertFalse($this->done('goals.linked'), 'a milestone from another project');
+
+        $link($milestone);
+        $this->assertTrue($this->done('goals.linked'));
     }
 
     public function test_project_hub_checks_stay_done(): void

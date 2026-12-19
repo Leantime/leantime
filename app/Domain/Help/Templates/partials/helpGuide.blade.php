@@ -58,9 +58,9 @@
             <div class="lt-help-guide__bar">
                 @if ($hasTabs)
                     <div class="lt-help-guide__tabs" role="tablist">
-                        <button type="button" role="tab" data-lt-guide-view="page">{{ __('help.guide.tab_guide') }}</button>
+                        <button type="button" role="tab" id="lt-help-guide-tab-page" aria-controls="lt-help-guide-panel-page" data-lt-guide-view="page">{{ __('help.guide.tab_guide') }}</button>
                         @foreach ($pluginTabs as $tab)
-                            <button type="button" role="tab" data-lt-guide-view="tab-{{ $tab['key'] }}" @if ($tab['wide']) data-lt-guide-wide @endif
+                            <button type="button" role="tab" id="lt-help-guide-tab-tab-{{ $tab['key'] }}" aria-controls="lt-help-guide-panel-tab-{{ $tab['key'] }}" data-lt-guide-view="tab-{{ $tab['key'] }}" @if ($tab['wide']) data-lt-guide-wide @endif
                                     @if ($tab['hint'] !== '') data-tippy-content="{{ $tab['hint'] }}" data-tippy-placement="top" aria-description="{{ $tab['hint'] }}" @endif>
                                 @if ($tab['icon'] === 'leo')
                                     @include('help::partials.helpGuideLeo', ['plain' => true])
@@ -82,7 +82,7 @@
                 with a sentence and "Show me". All done: a calm line. How it fits shows in full the
                 first time the guide opens on a page, then behind a link.
             --}}
-            <div class="lt-help-guide__view lt-help-guide__page" data-lt-guide-panel="page">
+            <div class="lt-help-guide__view lt-help-guide__page" id="lt-help-guide-panel-page" data-lt-guide-panel="page" @if ($hasTabs) role="tabpanel" aria-labelledby="lt-help-guide-tab-page" @endif>
                 @php
                     // Pages without steps (the project overview, plugin pages) and finished pages show it in full.
                     $fitsShown = $page !== null && $page['fits'] !== '' && ($guide['fitsOpen'] || $page['mode'] !== 'checklist');
@@ -176,7 +176,7 @@
                         <a href="javascript:void(0);" data-lt-guide-fits aria-controls="lt-help-guide-fits" aria-expanded="false" @if ($fitsShown) hidden @endif>{{ __('help.guide.how_it_fits_link') }}</a>
                     @endif
                     @if ($page === null || $page['mode'] === 'extras')
-                        <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener">{{ __('help.guide.read_docs') }} <i class="fa fa-arrow-up-right-from-square lt-help-guide__ext" aria-hidden="true"></i></a>
+                        <a href="{{ \Leantime\Domain\Help\Services\HelpGuide::DOCS_URL }}" target="_blank" rel="noopener" @if ($page !== null && $page['mode'] === 'extras') data-lt-guide-tick="docs" @endif>{{ __('help.guide.read_docs') }} <i class="fa fa-arrow-up-right-from-square lt-help-guide__ext" aria-hidden="true"></i></a>
                     @endif
                     @foreach ($pluginRows as $row)
                         <a href="{{ $row['href'] !== '' ? $row['href'] : 'javascript:void(0);' }}"
@@ -191,7 +191,7 @@
             </div>
 
             @foreach ($pluginTabs as $tab)
-                <div class="lt-help-guide__view lt-help-guide__tab-panel" data-lt-guide-panel="tab-{{ $tab['key'] }}">
+                <div class="lt-help-guide__view lt-help-guide__tab-panel" id="lt-help-guide-panel-tab-{{ $tab['key'] }}" role="tabpanel" aria-labelledby="lt-help-guide-tab-tab-{{ $tab['key'] }}" data-lt-guide-panel="tab-{{ $tab['key'] }}">
                     @includeIf($tab['view'])
                 </div>
             @endforeach

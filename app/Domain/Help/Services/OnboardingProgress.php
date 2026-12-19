@@ -131,7 +131,7 @@ class OnboardingProgress
         try {
             $createdOn = $this->db()?->table('zp_user')->where('id', $userId)->value('createdOn');
         } catch (\Throwable $e) {
-            Log::warning('Getting started: could not read the user: '.$e->getMessage());
+            Log::error('Getting started: could not read the user: '.$e->getMessage());
 
             return false;
         }
@@ -159,7 +159,7 @@ class OnboardingProgress
         try {
             $done = (bool) $check();
         } catch (\Throwable $e) {
-            Log::warning('Getting started: could not check "'.$key.'": '.$e->getMessage());
+            Log::error('Getting started: could not check "'.$key.'": '.$e->getMessage());
 
             return false;
         }
@@ -235,9 +235,12 @@ class OnboardingProgress
             return null;
         }
 
+        // Only the milestone Leantime itself seeded ("🚀 Getting Started" in any language): a
+        // starter project made since #4272 has none, and a person's own first milestone isn't one.
         $milestone = $db->table('zp_tickets')
             ->where('projectId', (int) $projectId)
             ->where('type', 'milestone')
+            ->where('headline', 'like', '🚀 %')
             ->orderBy('id')
             ->first(['id', 'date']);
 
