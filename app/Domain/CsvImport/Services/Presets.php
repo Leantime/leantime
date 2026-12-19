@@ -281,9 +281,9 @@ class Presets
      * "August 12, 2024 → August 14, 2024"), as a date Leantime reads: a day "2024-07-30"; a time
      * with its zone "2024-07-30T13:30:00+05:30"; a time without a zone "2024-07-30 13:30", which is
      * read in the importing person's time zone like any file's. A JavaScript date, as Linear
-     * writes them ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)"), keeps its offset; at midnight
-     * (how Linear writes a due date) it's the day. Null when it
-     * isn't one.
+     * writes them ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)"), keeps its offset; a due or end
+     * date at midnight (how Linear writes one) is the day. Null when the
+     * text isn't a date.
      *
      * @param  string  $text  The cell.
      * @param  bool  $end  Whether the range's end is wanted (a due or end date), else its start.
@@ -293,18 +293,26 @@ class Presets
         // A JavaScript date (Linear's export): "Sun May 11 2025 07:39:40 GMT+0000 (GMT)". The
         // offset is the zone; the name in brackets after it says the same.
         if (preg_match('/^[A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/', $text, $match)) {
+            $format = 'D M d Y H:i:s \G\M\TO';
             try {
-                $date = CarbonImmutable::createFromFormat('D M d Y H:i:s \G\M\TO', $match[0]);
+                $date = CarbonImmutable::createFromFormat('!'.$format, $match[0]);
             } catch (\Exception) {
                 return null;
             }
-
-            if ($date === null) {
+            // "Feb 30" or a wrong weekday would roll over to another day: not a date.
+            if ($date === null || $date->format($format) !== $match[0]) {
                 return null;
             }
+            // A due or end date is written as midnight, in UTC or in the export's offset: a day.
+            if ($end) {
+                foreach ([$date, $date->utc()] as $moment) {
+                    if ($moment->format('H:i:s') === '00:00:00') {
+                        return $moment->format('Y-m-d');
+                    }
+                }
+            }
 
-            // A due date is written as midnight: it's a day.
-            return $date->format('H:i:s') === '00:00:00' ? $date->format('Y-m-d') : $date->format('Y-m-d\TH:i:sP');
+            return $date->format('Y-m-d\TH:i:sP');
         }
 
         $zone = null;
@@ -380,8 +388,9 @@ class Presets
     }
 
     /**
-     * The rows with a tool's own way of writing values read as plain ones (ClickUp's export):
-     * - "empty": cells that say nothing ("null", "NaN") are empty;
+     * The rows with a tool's own way of writing values read as plain ones (ClickUp, Notion, Linear):
+     * - "empty": cells that say nothing ("null", "NaN") are empty; given per column ({Priority:
+     *   [No priority]}), only in that column;
      * - "lists": a list in brackets ("[Ada Park, Sam Rivera]", "[]") loses its brackets;
      * - "milliseconds": a time in milliseconds since 1970 in a column matched to a date field
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
@@ -390,9 +399,10 @@ class Presets
      * - "pageLinks": the links Notion adds after a linked page's title ("Garden (https://www.
      *   notion.so/…)", "Garden (Garden%20a1b2….html)") are left out of every cell but those of a
      *   column matched to the description, where a link is part of the text;
-     * - "writtenDates": dates written out with a time zone and as ranges, as Notion writes them
-     *   ("July 30, 2024 1:30 PM (GMT+5:30) → 3:00 PM"), in a column matched to a date field,
-     *   become a date: a due or end date takes the range's end, other dates its start.
+     * - "writtenDates": dates written out, as Notion writes them ("July 30, 2024 1:30 PM
+     *   (GMT+5:30) → 3:00 PM") or as JavaScript does (Linear), in a column matched to a date
+     *   field, become a date (see writtenDate()): a due or end date takes a range's end, other
+     *   dates its start.
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -402,7 +412,14 @@ class Presets
      */
     public function cleaned(?array $preset, array $rows, array $fields): array
     {
-        $empty = array_map(fn ($value) => mb_strtolower((string) $value), (array) ($preset['empty'] ?? []));
+        // "empty" is a list for every cell, or per column: {Priority: [No priority]}.
+        $emptyConfig = (array) ($preset['empty'] ?? []);
+        $lower = fn (array $values) => array_map(fn ($value) => mb_strtolower((string) $value), $values);
+        $empty = array_is_list($emptyConfig) ? $lower($emptyConfig) : [];
+        $emptyIn = [];
+        foreach (array_is_list($emptyConfig) ? [] : $emptyConfig as $heading => $values) {
+            $emptyIn[mb_strtolower((string) $heading)] = $lower((array) $values);
+        }
         $named = fn (string $key) => array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset[$key] ?? []));
         $lists = $named('lists');
         $milliseconds = [];
@@ -424,7 +441,7 @@ class Presets
                 $writtenDates[$field['sourceField']] = $field['leantimeField'];
             }
         }
-        if ($empty === [] && $lists === [] && $milliseconds === [] && ! $pageLinks && $writtenDates === []) {
+        if ($empty === [] && $emptyIn === [] && $lists === [] && $milliseconds === [] && ! $pageLinks && $writtenDates === []) {
             return $rows;
         }
 
@@ -434,7 +451,7 @@ class Presets
                     continue;
                 }
                 $cell = trim($value);
-                if (in_array(mb_strtolower($cell), $empty, true)) {
+                if (in_array(mb_strtolower($cell), $empty, true) || in_array(mb_strtolower($cell), $emptyIn[mb_strtolower(self::baseHeading((string) $heading))] ?? [], true)) {
                     $cell = '';
                 }
                 if (in_array(mb_strtolower(self::baseHeading((string) $heading)), $lists, true) && preg_match('/^\[(.*)\]$/s', $cell, $match)) {

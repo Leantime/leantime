@@ -365,5 +365,13 @@ class PresetsTest extends TestCase
         $this->assertSame(['2025-05-11T07:39:40+00:00', '2023-02-28', ''], [$read[0]['Created'], $read[0]['Due Date'], $read[0]['Priority']], 'a due date at midnight is the day');
         $this->assertSame(['2026-10-01T10:00:00.000Z', '2026-11-07', 'Urgent'], [$read[1]['Created'], $read[1]['Due Date'], $read[1]['Priority']], 'ISO dates stay as they are');
         $this->assertSame('2023-02-06T05:00:00-05:00', Presets::writtenDate('Mon Feb 06 2023 05:00:00 GMT-0500 (Eastern Standard Time)', false));
+        $this->assertSame('2025-05-11T00:00:00+00:00', Presets::writtenDate('Sun May 11 2025 00:00:00 GMT+0000 (GMT)', false), 'a created time at midnight stays a time');
+        $this->assertSame('2023-02-06', Presets::writtenDate('Sun Feb 05 2023 19:00:00 GMT-0500 (Eastern Standard Time)', true), 'a due date at UTC midnight shown west of UTC');
+        $this->assertNull(Presets::writtenDate('Thu Feb 30 2023 10:00:00 GMT+0000 (GMT)', false), 'no rolling over to March');
+        $this->assertNull(Presets::writtenDate('Mon May 11 2025 07:39:40 GMT+0000 (GMT)', false), 'a wrong weekday');
+
+        $titled = $presets->cleaned($linear, [['Title' => 'No priority', 'Priority' => 'No priority']], [])[0];
+        $this->assertSame(['No priority', ''], [$titled['Title'], $titled['Priority']], '"No priority" is empty only in Priority');
+        $this->assertContains(['column' => 'Estimate', 'from' => '16', 'to' => '13'], $presets->valueChoices($linear, [['sourceField' => 'Estimate', 'leantimeField' => 'storypoints']], [['Estimate' => '16'], ['Estimate' => '3']]), 'Linear\'s exponential scale');
     }
 }

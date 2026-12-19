@@ -34,7 +34,8 @@ key: ID
 writtenDates: true
 
 # An issue without a priority says so; it's an empty priority.
-empty: [No priority]
+empty:
+  Priority: [No priority]
 
 # Cell value => Leantime value, per field (case-insensitive). Linear's default workflow states go
 # to a kind of status (new, inprogress, done); Canceled and Duplicate are left for the person to
@@ -47,11 +48,16 @@ values:
     In Progress: inprogress
     In Review: inprogress
     Done: done
+  # High, Medium and Low are Leantime's own.
   priority:
     Urgent: 1
-    High: 2
-    Medium: 3
-    Low: 4
+  # Linear's exponential and linear estimate scales, to the nearest of Leantime's efforts
+  # (0.5, 1, 2, 3, 5, 8, 13).
+  storypoints:
+    "4": 5
+    "16": 13
+    "32": 13
+    "64": 13
 
 # Columns Linear adds that the import doesn't use yet, so the matching step can say why.
 leftovers: [Team, Project ID, Creator, Cycle Number, Cycle Start, Cycle End, Updated, Started, Triaged, Completed, Canceled, Archived, Initiatives, Project Milestone ID, Project Milestone, Milestone, SLA Status, Roadmaps]
