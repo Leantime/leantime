@@ -8,14 +8,21 @@ use Carbon\CarbonImmutable;
  * Turns a Trello board export (Board menu → Print, export and share → Export as JSON) into
  * rows, so the import's Match and Check steps read it like a spreadsheet.
  *
- * Each open card is a row, followed by a row per item of its checklists:
+ * Each open list is a row (Type List), followed by its open cards, each followed by a row per item
+ * of its checklists:
  * - Name, Description, Due date, Start date and the card's custom fields come from the card;
  * - Status is the card's list, or Complete / Incomplete for a checklist item;
+ * - Board is the board's name on every row, so the board can become a project;
+ * - Due complete is Yes when the card's due date is marked complete;
  * - Assigned to is the card's first member (Other members holds the rest);
  * - Labels repeat once per label, so every one of them can become a tag;
  * - Created is when Trello made the card (it is in the card's id);
- * - Type (Card or Checklist item) and Parent (the card's id) let the trello preset make the
- *   checklist items subtasks of their card.
+ * - Type (List, Card or Checklist item) and Parent (a card's list, a checklist item's card) let
+ *   the trello preset make lists statuses or milestones, as the person chooses, and checklist
+ *   items subtasks of their card.
+ *
+ * A link card (a card that is only a link) keeps the link as its name and gets it as its
+ * description too; linkCards() says how many.
  *
  * A custom field named like one of these columns (any case) gets "(custom field)" after its name,
  * so it never takes the place of the board's own column.
@@ -25,6 +32,8 @@ use Carbon\CarbonImmutable;
  */
 class TrelloBoard
 {
+    public const TYPE_LIST = 'List';
+
     public const TYPE_CARD = 'Card';
 
     public const TYPE_CHECKLIST_ITEM = 'Checklist item';
@@ -33,12 +42,14 @@ class TrelloBoard
      * Headings every board gets, in this order: what people read first, then the card's custom
      * fields and one Labels column per label, then the ids that link rows (LAST_HEADINGS).
      */
-    private const HEADINGS = ['Name', 'Status', 'Assigned to', 'Due date', 'Start date', 'Description', 'Type', 'Created'];
+    private const HEADINGS = ['Name', 'Status', 'Assigned to', 'Due date', 'Start date', 'Description', 'Type', 'Board', 'Created'];
 
     /** Headings after the custom fields and labels. */
-    private const LAST_HEADINGS = ['Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'];
+    private const LAST_HEADINGS = ['Due complete', 'Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'];
 
     private int $archived = 0;
+
+    private int $linkCards = 0;
 
     /**
      * Whether decoded JSON is a Trello board export: a board with its lists and cards.
@@ -66,6 +77,8 @@ class TrelloBoard
     public function grid(array $board, int $maxCells = PHP_INT_MAX): array
     {
         $this->archived = 0;
+        $this->linkCards = 0;
+        $boardName = trim((string) ($board['name'] ?? ''));
 
         $lists = [];
         foreach ($this->records($board, 'lists') as $list) {
@@ -110,15 +123,40 @@ class TrelloBoard
             }
             $cards[] = $card + ['__list' => $list];
         }
-        // Left to right, top to bottom, as the board shows them.
-        usort($cards, fn (array $a, array $b) => [(float) ($a['__list']['pos'] ?? 0), (float) ($a['pos'] ?? 0)]
-            <=> [(float) ($b['__list']['pos'] ?? 0), (float) ($b['pos'] ?? 0)]);
+        // Left to right, top to bottom, as the board shows them. Each open list comes before its
+        // cards (only when the board has cards: a board without any has nothing to import).
+        $openLists = $cards === [] ? [] : array_filter($lists, fn (array $list) => empty($list['closed']));
+        foreach ($openLists as $list) {
+            $cards[] = ['__list' => $list, '__isList' => true];
+        }
+        usort($cards, fn (array $a, array $b) => [(float) ($a['__list']['pos'] ?? 0), empty($a['__isList']), (float) ($a['pos'] ?? 0)]
+            <=> [(float) ($b['__list']['pos'] ?? 0), empty($b['__isList']), (float) ($b['pos'] ?? 0)]);
 
         $rows = [];
         $mostLabels = 0;
         $fieldHeadings = [];
         foreach ($cards as $card) {
+            if (! empty($card['__isList'])) {
+                $listId = (string) ($card['__list']['id'] ?? '');
+                $rows[] = [
+                    'Card ID' => $listId,
+                    'Type' => self::TYPE_LIST,
+                    'Name' => trim((string) ($card['__list']['name'] ?? '')),
+                    'Board' => $boardName,
+                    'Created' => $this->createdAt($listId),
+                ];
+
+                continue;
+            }
             $cardId = (string) ($card['id'] ?? '');
+            $name = (string) ($card['name'] ?? '');
+            $description = (string) ($card['desc'] ?? '');
+            // A link card: Trello shows the page it links to; the link is all the export has.
+            $isLink = ($card['cardRole'] ?? null) === 'link' || preg_match('#^https?://\S+$#i', trim($name)) === 1;
+            if ($isLink) {
+                $this->linkCards++;
+                $description = trim($description) === '' ? trim($name) : $description;
+            }
             $cardMembers = array_values(array_filter(array_map(fn ($id) => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? [])), self::filled(...)));
             $cardLabels = array_values(array_filter(array_map(fn ($id) => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? [])), self::filled(...)));
             $mostLabels = max($mostLabels, count($cardLabels));
@@ -138,14 +176,16 @@ class TrelloBoard
             $rows[] = [
                 'Card ID' => $cardId,
                 'Type' => self::TYPE_CARD,
-                'Name' => (string) ($card['name'] ?? ''),
-                'Description' => (string) ($card['desc'] ?? ''),
+                'Name' => $name,
+                'Description' => $description,
                 'Status' => trim((string) ($card['__list']['name'] ?? '')),
+                'Board' => $boardName,
                 'Assigned to' => $cardMembers[0] ?? '',
                 'Due date' => (string) ($card['due'] ?? ''),
                 'Start date' => (string) ($card['start'] ?? ''),
                 'Created' => $this->createdAt($cardId),
-                'Parent' => '',
+                'Parent' => (string) ($card['__list']['id'] ?? ''),
+                'Due complete' => ! empty($card['dueComplete']) ? 'Yes' : '',
                 'Checklist' => '',
                 'Other members' => implode(', ', array_slice($cardMembers, 1)),
                 'Comments' => implode("\n\n", array_reverse(array_filter($comments[$cardId] ?? [], self::filled(...)))),
@@ -168,6 +208,7 @@ class TrelloBoard
                         'Assigned to' => $members[(string) ($item['idMember'] ?? '')] ?? '',
                         'Due date' => (string) ($item['due'] ?? ''),
                         'Created' => $this->createdAt((string) ($item['id'] ?? '')),
+                        'Board' => $boardName,
                         'Parent' => $cardId,
                         'Checklist' => trim((string) ($checklist['name'] ?? '')),
                     ];
@@ -216,6 +257,14 @@ class TrelloBoard
     public function archived(): int
     {
         return $this->archived;
+    }
+
+    /**
+     * How many link cards the last grid() read (see the class description).
+     */
+    public function linkCards(): int
+    {
+        return $this->linkCards;
     }
 
     /**

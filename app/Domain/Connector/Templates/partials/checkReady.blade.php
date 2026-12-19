@@ -11,6 +11,9 @@
     $more = fn (int $shown, int $all) => $all > $shown ? sprintf(__('text.import_ready_more'), number_format($all - $shown)) : '';
     $epics = (int) ($structure['epics'] ?? 0);
     $epicsAsMilestones = ($epicsAndSprints['epics'] ?? '') === 'milestones';
+    // A Trello board's lists: statuses, or milestones with their cards inside.
+    $lists = $structure['lists'] ?? [];
+    $listsAs = $lists !== [] ? ($epicsAndSprints['lists'] ?? '') : '';
     $newSprints = $structure['newSprints'] ?? [];
     $createSprints = ($epicsAndSprints['newSprints'] ?? '') === 'create';
     $newProjects = $preview['projects'] ?? [];
@@ -49,13 +52,19 @@
         </x-global::elements.accordion>
     @endif
 
-    @if ($epics > 0 && $preview !== null)
-        @if ($epicsAsMilestones)
+    @if ($listsAs === 'statuses')
+        <x-global::elements.accordion icon="fa-solid fa-table-columns" :title="__('label.import_ready_lists_statuses')">
+            <p class="lt-import-hint">{{ sprintf(__('text.import_ready_lists_statuses'), implode(', ', $lists)) }}</p>
+        </x-global::elements.accordion>
+    @endif
+
+    @if (($epics > 0 || $listsAs === 'milestones') && $preview !== null)
+        @if ($epicsAsMilestones || $listsAs === 'milestones')
             @php
                 $milestones = $preview['milestones'];
                 $milestoneTitle = count($milestones) === 1
                     ? sprintf(__('label.import_ready_milestone_one'), $milestones[0]['title'])
-                    : sprintf(__('label.import_ready_milestones'), number_format(count($milestones)));
+                    : sprintf(__($listsAs === 'milestones' ? 'label.import_ready_lists_milestones' : 'label.import_ready_milestones'), number_format(count($milestones)));
             @endphp
             <x-global::elements.accordion icon="fa-solid fa-flag" :title="$milestoneTitle">
                 <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
@@ -74,6 +83,9 @@
                     </x-tickets::milestone-card>
                 @endforeach
                 <p class="lt-import-hint">{{ __('text.import_ready_milestone_note') }}</p>
+                @if ($listsAs === 'milestones')
+                    <p class="lt-import-hint">{{ __('text.import_ready_lists_done') }}</p>
+                @endif
             </x-global::elements.accordion>
         @else
             <x-global::elements.accordion icon="fa-solid fa-flag" :title="sprintf(__($epics === 1 ? 'label.import_ready_epics_todos_one' : 'label.import_ready_epics_todos'), number_format($epics))">

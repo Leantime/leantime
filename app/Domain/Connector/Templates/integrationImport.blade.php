@@ -15,7 +15,7 @@
     $checkView = $checkView ?? 'ready';
     $importedBefore = $importedBefore ?? [];
     $beforeChoice = $beforeChoice ?? '';
-    $structure = ($structure ?? []) + ['epics' => 0, 'epicChoice' => '', 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'newSprints' => [], 'sprintChoice' => ''];
+    $structure = ($structure ?? []) + ['epics' => 0, 'epicChoice' => '', 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'lists' => [], 'listChoice' => '', 'inLists' => 0, 'newSprints' => [], 'sprintChoice' => ''];
     // Problems no question can answer (a column missing, a due date that isn't a date): fix those
     // first, so nobody answers questions and then finds out the file can't be imported as it is.
     $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== [] || ($cellsNeedFix ?? false));
@@ -56,7 +56,10 @@
 
         {!! $tpl->displayNotification() !!}
 
-        @if ($needsFix)
+        @if ($checkView === 'lists')
+            {{-- What a board's lists are comes first: the other questions depend on it. --}}
+            @include('connector::partials.checkLists')
+        @elseif ($needsFix)
             {{-- Problems only a changed file can fix: what they are, the rows they're in, and how to go on. --}}
             <x-global::elements.section-header as="h3">{{ __('headlines.integration_review') }}</x-global::elements.section-header>
             <x-global::feedback.alert tone="danger" :title="$review['problemRows'] > 0

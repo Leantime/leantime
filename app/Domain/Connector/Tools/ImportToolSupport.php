@@ -57,6 +57,9 @@ trait ImportToolSupport
             'epics' => $schema->string()
                 ->enum(['milestones', 'todos'])
                 ->description('What Jira epics become: "milestones" (the issues whose parent is the epic go into it) or "todos". Required when previewImport lists structure.epics.'),
+            'lists' => $schema->string()
+                ->enum(['statuses', 'milestones'])
+                ->description('What a Trello board\'s lists are: "statuses" (steps the work moves through; each card gets its list as status) or "milestones" (groups of work; each list becomes a milestone with its cards inside, done when the card\'s due date is marked complete). Required when previewImport lists structure.lists without a choice.'),
             'newSprints' => $schema->string()
                 ->enum(['create', 'leave'])
                 ->description('For sprint names the projects don\'t have yet: "create" them (dates from their to-dos) or "leave" their to-dos out of sprints. Required when previewImport lists structure.newSprints.'),
@@ -98,6 +101,7 @@ trait ImportToolSupport
             'importedBefore' => (string) ($arguments['importedBefore'] ?? ''),
             'epics' => (string) ($arguments['epics'] ?? ''),
             'newSprints' => (string) ($arguments['newSprints'] ?? ''),
+            'lists' => (string) ($arguments['lists'] ?? ''),
         ];
     }
 
@@ -118,7 +122,7 @@ trait ImportToolSupport
     }
 
     /**
-     * Epics, sub-tasks and new sprints, for the assistant: what was found and what was chosen.
+     * Epics, lists, sub-tasks and new sprints, for the assistant: what was found and what was chosen.
      *
      * @param  array<string, mixed>  $structure  ImportReview's structure.
      * @return array<string, mixed>|null Null when the file has none of them.
@@ -127,7 +131,8 @@ trait ImportToolSupport
     {
         $epics = (int) ($structure['epics'] ?? 0);
         $newSprints = (array) ($structure['newSprints'] ?? []);
-        if ($epics === 0 && $newSprints === [] && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
+        $lists = (array) ($structure['lists'] ?? []);
+        if ($epics === 0 && $lists === [] && $newSprints === [] && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
             return null;
         }
 
@@ -136,6 +141,11 @@ trait ImportToolSupport
                 'count' => $epics,
                 'choice' => ($structure['epicChoice'] ?? '') !== '' ? $structure['epicChoice'] : 'not chosen yet: pass epics "milestones" or "todos"',
                 'toDosInMilestones' => (int) ($structure['inMilestones'] ?? 0),
+            ],
+            'lists' => $lists === [] ? null : [
+                'names' => $lists,
+                'choice' => ($structure['listChoice'] ?? '') !== '' ? $structure['listChoice'] : 'not chosen yet: ask the person whether the lists are steps of the work or groups of work, then pass lists "statuses" or "milestones"',
+                'toDosInMilestones' => (int) ($structure['inLists'] ?? 0),
             ],
             'subtasks' => (int) ($structure['subtasks'] ?? 0),
             'subTasksWithoutParent' => (int) ($structure['withoutParent'] ?? 0),

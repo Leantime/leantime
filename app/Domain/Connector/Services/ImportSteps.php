@@ -43,6 +43,9 @@ class ImportSteps
     /** The views of the check step besides its questions. */
     private const CHECK_VIEWS = ['ready', 'customize'];
 
+    /** The check step's question about a board's lists, asked before the questions about values. */
+    private const LISTS_QUESTION = 'lists';
+
     /**
      * What the matching step shows: the file's columns with an example value each, the
      * Leantime fields they can go into, the tool the file comes from when Leantime knows it,
@@ -157,11 +160,26 @@ class ImportSteps
             }
         }
 
+        // What a board's lists are (statuses or milestones) has no default: Leantime only
+        // decides it when it knows every list's name (see ImportReview::structure()).
+        if (! in_array((string) ($params['importLists'] ?? ''), ['statuses', 'milestones'], true)) {
+            unset($params['importLists']);
+        }
+
         // Back on a question: the answers given on the one before it are asked again.
         $asked = $this->askedQuestions($params, 'asked');
         // Answers given on the question still open, when some of its values were refused.
         $answering = $this->askedQuestions($params, 'answering');
         $back = (string) ($params['backTo'] ?? '');
+        // Back to the lists question: it's asked again, the answers after it with it.
+        if ($back === self::LISTS_QUESTION) {
+            unset($params['choose']);
+            foreach (array_merge([], ...array_values($asked), ...array_values($answering)) as $key) {
+                unset($params['fixes'][$key]);
+            }
+            unset($params['importLists']);
+            $asked = $answering = [];
+        }
         if ($back !== '' && isset($asked[$back])) {
             // What was picked on the screen Back was pressed on isn't kept either, on an earlier
             // try of that screen included.
@@ -177,7 +195,12 @@ class ImportSteps
         $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''), [
             'epics' => (string) ($params['importEpics'] ?? ''),
             'newSprints' => (string) ($params['newSprints'] ?? ''),
+            'lists' => (string) ($params['importLists'] ?? ''),
         ], keepForImport: true);
+        $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => ''];
+        $lists = $review['structure']['lists'];
+        // The lists question was asked (Leantime didn't know every list): it counts as the first.
+        $listsAsked = $lists !== [] && ! $review['structure']['listsKnown'] && isset($params['importLists']);
 
         // The questions: values Leantime can't import without an answer, one kind per screen.
         // Filling empty cells is optional and offered under Customize.
@@ -219,16 +242,27 @@ class ImportSteps
         uksort($asked, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
         $current = array_key_first($questions);
         $before = $current === null ? [] : array_keys(array_filter($asked, fn ($keys, $kind) => $this->questionRank((string) $kind) < $this->questionRank((string) $current), ARRAY_FILTER_USE_BOTH));
+        if ($listsAsked) {
+            array_unshift($before, self::LISTS_QUESTION);
+        }
         // Jira's Epic and Sub-task types are what the structure turns into milestones and
         // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
         $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
+        // Lists that become milestones: their cards' status comes from the card, not the list.
+        $listStatuses = $review['structure']['listChoice'] === 'milestones' ? array_map(fn ($name) => mb_strtolower($name), $lists) : [];
         foreach ($review['fixChoices']['applied'] as &$fix) {
-            $fix['structural'] = ($fix['kind'] ?? '') === 'type' && in_array(mb_strtolower(trim((string) $fix['from'])), $structural, true);
+            $from = mb_strtolower(trim((string) $fix['from']));
+            $fix['structural'] = (($fix['kind'] ?? '') === 'type' && in_array($from, $structural, true))
+                || (($fix['kind'] ?? '') === 'status' && in_array($from, $listStatuses, true));
         }
         unset($fix);
         $view = in_array($params['checkView'] ?? '', self::CHECK_VIEWS, true) ? (string) $params['checkView'] : 'ready';
         if ($questions !== [] && $view !== 'customize') {
             $view = 'question';
+        }
+        // What the board's lists are comes before every other question.
+        if ($lists !== [] && $review['structure']['listChoice'] === '') {
+            $view = self::LISTS_QUESTION;
         }
 
         // A question still open (a status Leantime doesn't know) or the choice about rows imported
@@ -249,8 +283,10 @@ class ImportSteps
             // The question shown: its number, and the answered one Back asks again (null: none).
             'questionNumber' => count($before) + 1,
             'previousQuestion' => $before === [] ? null : end($before),
+            // The lists question, asked or still to ask, counts in "Question 1 of 3".
+            'listsQuestion' => $view === self::LISTS_QUESTION || in_array(self::LISTS_QUESTION, $before, true),
             'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
-            'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints']],
+            'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints'], 'lists' => $review['structure']['listChoice']],
             // Customize changes the choices already made: each kind's values.
             'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
             'flags' => $review['flags'],
@@ -262,7 +298,7 @@ class ImportSteps
             // The matching is sent again with the choices, so the check runs on the same columns.
             'matchParams' => array_filter(
                 $params,
-                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'newSprints', 'importUpload', 'importEntity', 'importTable'], true)),
+                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'importLists', 'newSprints', 'importUpload', 'importEntity', 'importTable'], true)),
                 ARRAY_FILTER_USE_BOTH
             ),
             'importedBefore' => array_keys($review['importedBefore']),

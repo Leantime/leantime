@@ -125,6 +125,74 @@ class ImportReviewTest extends TestCase
         );
     }
 
+    /**
+     * A Trello board as the file reader writes it: a list, two cards in it, a checklist item.
+     *
+     * @return array{0: array<int, array<string, string>>, 1: array<int, array{sourceField: string, leantimeField: string}>}
+     */
+    private function trelloBoard(string $list = 'Spring'): array
+    {
+        $empty = ['Board' => 'Garden club', 'Checklist' => '', 'Due complete' => ''];
+        $rows = [
+            ['Card ID' => 'l-1', 'Type' => 'List', 'Name' => $list, 'Status' => '', 'Parent' => ''] + $empty,
+            ['Card ID' => 'c-1', 'Type' => 'Card', 'Name' => 'Order seeds', 'Status' => $list, 'Parent' => 'l-1', 'Due complete' => 'Yes'] + $empty,
+            ['Card ID' => 'c-2', 'Type' => 'Card', 'Name' => 'Book the hall', 'Status' => $list, 'Parent' => 'l-1'] + $empty,
+            ['Card ID' => 'i-1', 'Type' => 'Checklist item', 'Name' => 'Beans', 'Status' => 'Complete', 'Parent' => 'c-1'] + $empty,
+        ];
+        $fields = [
+            ['sourceField' => 'Name', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+
+        return [$rows, $fields];
+    }
+
+    public function test_a_boards_lists_leantime_doesnt_know_are_asked_about_and_not_imported_until_then(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['text.import_lists_choose|%s'], $result['flags']);
+        $this->assertTrue($result['undecided']);
+        $this->assertSame([['Spring'], false, ''], [$result['structure']['lists'], $result['structure']['listsKnown'], $result['structure']['listChoice']]);
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'), 'the list row isn\'t a to-do');
+        $this->assertSame('Spring', $parsed[1]['Status'], 'cards keep their list as status');
+    }
+
+    public function test_lists_as_milestones_hold_their_cards_done_when_the_due_date_is_marked_complete(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame([], $result['flags']);
+        $this->assertSame(['milestones', 2], [$result['structure']['listChoice'], $result['structure']['inLists']]);
+        $this->assertArrayNotHasKey('listStatuses', $result['structure']);
+        $this->assertSame(['milestone', 'milestone'], [$parsed[0][Connector::ROW_KIND], $parsed[0]['Type']]);
+        $this->assertSame(['l-1', 'kind:done'], [$parsed[1][Connector::MILESTONE_KEY], $parsed[1]['Status']]);
+        $this->assertSame(['l-1', 'kind:new'], [$parsed[2][Connector::MILESTONE_KEY], $parsed[2]['Status']]);
+        $this->assertSame(['subtask', 'c-1', 'Complete'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_KEY], $parsed[3]['Status']], 'a checklist item stays a subtask with its own state');
+        $this->assertSame('Spring', $result['values'][1]['Status'], 'the check table still shows the list the card is in');
+    }
+
+    public function test_lists_leantime_knows_are_statuses_without_asking(): void
+    {
+        [$rows, $fields] = $this->trelloBoard('Doing');
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame([], $result['flags']);
+        $this->assertSame([true, 'statuses'], [$result['structure']['listsKnown'], $result['structure']['listChoice']]);
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'));
+        $this->assertArrayNotHasKey(Connector::MILESTONE_KEY, $parsed[1], 'rows keep their spreadsheet place without the list row');
+        $this->assertSame('Doing', $parsed[1]['Status']);
+    }
+
     public function test_epics_sub_tasks_and_their_parents_are_marked_for_the_import(): void
     {
         $jira = ['Summary' => 'x', 'Status' => 'To Do', 'Priority' => 'High', 'Assignee' => '', 'Reporter' => '', 'Created' => ''];
@@ -144,7 +212,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => ''], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => ''], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);

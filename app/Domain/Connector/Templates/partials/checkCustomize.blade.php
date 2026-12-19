@@ -10,7 +10,7 @@
 @endphp
 
 <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}">
-    @include('connector::partials.checkState', ['except' => ['importedBefore', 'importEpics', 'newSprints']])
+    @include('connector::partials.checkState', ['except' => ['importedBefore', 'importEpics', 'importLists', 'newSprints']])
     <input type="hidden" name="checkView" value="ready" />
 
     <x-global::elements.section-header as="h3" :description="__('text.import_customize')">{{ __('headlines.import_customize') }}</x-global::elements.section-header>
@@ -46,6 +46,20 @@
                 </x-global::elements.list-item>
             @else
                 <input type="hidden" name="importEpics" value="{{ $matchParams['importEpics'] ?? '' }}" />
+            @endif
+
+            @if (($structure['lists'] ?? []) !== [])
+                <x-global::elements.list-item icon="fa-solid fa-table-columns" :title="__('label.import_customize_lists')">
+                    {{ implode(', ', $structure['lists']) }}
+                    <x-slot:trailing>
+                        <x-global::forms.select name="importLists" aria-label="{{ __('label.import_customize_lists') }}">
+                            <option value="statuses" @selected(($structure['listChoice'] ?? '') === 'statuses')>{{ __('label.import_lists_statuses') }}</option>
+                            <option value="milestones" @selected(($structure['listChoice'] ?? '') === 'milestones')>{{ __('label.import_lists_milestones') }}</option>
+                        </x-global::forms.select>
+                    </x-slot:trailing>
+                </x-global::elements.list-item>
+            @else
+                <input type="hidden" name="importLists" value="{{ $matchParams['importLists'] ?? '' }}" />
             @endif
 
             @if (($structure['newSprints'] ?? []) !== [])
