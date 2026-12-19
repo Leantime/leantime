@@ -74,6 +74,13 @@ class Connector
     /** The id of a milestone an earlier import made, which a to-do goes into. */
     public const MILESTONE_ID = '__milestoneId';
 
+    /**
+     * The id of a milestone an earlier import made from the row's list (a Trello board's lists,
+     * imported as milestones then, as statuses now): an update takes the to-do out of it, and only
+     * out of it, so a milestone set by hand stays.
+     */
+    public const LEFT_MILESTONE = '__leftMilestone';
+
     /** The key of the row (a to-do in the same file) a subtask belongs to. */
     public const PARENT_KEY = '__parentKey';
 
@@ -159,7 +166,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -1429,6 +1436,11 @@ class Connector
                     $ticket['milestoneid'] = (int) $milestoneId;
                 } else {
                     $leftOut++;
+                }
+            } elseif (isset($row[self::LEFT_MILESTONE]) && $this->hasId($ticket['id'] ?? null)) {
+                $stored = $this->ticketService->getTicket((int) $ticket['id']);
+                if ($stored && (int) ($stored->milestoneid ?? 0) === (int) $row[self::LEFT_MILESTONE]) {
+                    $ticket['milestoneid'] = 0;
                 }
             }
             if ($kind === 'subtask') {

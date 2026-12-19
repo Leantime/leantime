@@ -257,6 +257,29 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['spring'], $result['structure']['listOnlyStatuses']);
     }
 
+    public function test_as_statuses_cards_leave_the_milestone_an_earlier_import_made_of_their_list(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // An earlier import made list OLD-1 a milestone (60); see structureReview().
+        foreach ($rows as &$row) {
+            foreach (['Card ID', 'Parent'] as $column) {
+                $row[$column] = $row[$column] === 'l-1' ? 'OLD-1' : $row[$column];
+            }
+        }
+        unset($row);
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'statuses']);
+
+        $this->assertSame(2, $result['structure']['leavingLists'], 'Ready says so');
+        $this->assertSame(['60', '60'], [$parsed[1][Connector::LEFT_MILESTONE], $parsed[2][Connector::LEFT_MILESTONE]]);
+        $this->assertArrayNotHasKey(Connector::LEFT_MILESTONE, $parsed[3], 'a checklist item\'s parent is its card');
+
+        $parsed = [];
+        $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+        $this->assertArrayNotHasKey(Connector::LEFT_MILESTONE, $parsed[1], 'as milestones, they go into it');
+    }
+
     public function test_lists_leantime_knows_are_statuses_without_asking(): void
     {
         [$rows, $fields] = $this->trelloBoard('Doing');
@@ -290,7 +313,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'listOnlyStatuses' => [], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => ''], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => ''], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);

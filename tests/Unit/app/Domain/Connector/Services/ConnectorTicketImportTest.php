@@ -187,6 +187,31 @@ class ConnectorTicketImportTest extends TestCase
         ]);
     }
 
+    public function test_an_update_leaves_only_the_milestone_an_earlier_import_made_of_its_list(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+        ];
+        $stored = function ($id) {
+            $ticket = $this->ticket((int) $id, 'task');
+            // To-do 5 is still in list milestone 60; to-do 6 was moved into milestone 70 by hand.
+            $ticket->milestoneid = (int) $id === 5 ? 60 : 70;
+
+            return $ticket;
+        };
+        $rows = [
+            ['ID' => '5', 'Title' => 'Order seeds', 'projectId' => 9, Connector::LEFT_MILESTONE => '60'],
+            ['ID' => '6', 'Title' => 'Book the hall', 'projectId' => 9, Connector::LEFT_MILESTONE => '60'],
+        ];
+
+        $this->connector($calls, ['getTicket' => $stored])->importValues($fields, $rows, 'tickets');
+
+        $this->assertSame(0, $calls[0][1]['milestoneid'] ?? null);
+        $this->assertArrayNotHasKey('milestoneid', $calls[1][1], 'a milestone set by hand stays');
+    }
+
     public function test_unresolved_status_is_omitted_and_resolved_status_is_kept(): void
     {
         $calls = [];

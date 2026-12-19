@@ -98,7 +98,7 @@ class ImportReview extends BaseService
      *     undecided: bool,
      *     listsAsk: string|null,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -247,12 +247,14 @@ class ImportReview extends BaseService
      *   as a to-do;
      * - a parent that isn't in the file counts when an earlier import of the tool made it;
      * - lists (a Trello board's, by the Type column) are what the person chose: statuses (the
-     *   list rows aren't imported; each card's status is its list), or milestones with their
+     *   list rows aren't imported; each card's status is its list, and it leaves a milestone an
+     *   earlier import made of its list, see Connector::LEFT_MILESTONE), or milestones with their
      *   cards inside, each card done when the preset's "done" column says so, new otherwise.
      *   Lists are statuses without asking when the preset's status values know every name.
      *
      * Besides the counts, it returns: lists (the list names), listsKnown (the preset knows every
      * name), listChoice (the choice, "statuses" when none is made and the names are known),
+     * leavingLists (cards that leave a milestone an earlier import made of their list),
      * listOnlyStatuses (list names, lower case, no other row has as its status, when lists are
      * milestones) and listStatuses (row index => [status column, kind] of the cards in a list
      * milestone; review() takes it out).
@@ -261,11 +263,11 @@ class ImportReview extends BaseService
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $values  Rows; epics and sub-tasks get their kind and links.
      * @param  string  $listChoice  What lists become: "statuses", "milestones" or "" (not chosen yet).
-     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, listOnlyStatuses: array<int, string>, listStatuses: array<int|string, array{0: string, 1: string}>}
+     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listOnlyStatuses: array<int, string>, listStatuses: array<int|string, array{0: string, 1: string}>}
      */
     private function structure(?array $preset, array $fields, array &$values, ?string $keyColumn, ?string $refColumn, string $entity, string $epicChoice, string $listChoice = ''): array
     {
-        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'listOnlyStatuses' => [], 'listStatuses' => []];
+        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'listStatuses' => []];
         $config = (array) ($preset['structure'] ?? []);
         $typeColumn = null;
         $columnOf = [];
@@ -322,6 +324,15 @@ class ImportReview extends BaseService
         $notImported = [];
         // A status value only cards in a list milestone have: its translation doesn't apply then.
         $otherStatuses = [];
+        // Lists an earlier import of the board made milestones: as statuses now, their cards leave them.
+        $listMilestones = [];
+        if (! $listsAsMilestones && $listKeys !== []) {
+            foreach ($this->connector->importedParents((string) $preset['id'], array_keys($listKeys)) as $key => $item) {
+                if ($item['milestone']) {
+                    $listMilestones[$key] = $item['id'];
+                }
+            }
+        }
 
         $inFile = [];
         $keyOfRef = [];
@@ -373,6 +384,10 @@ class ImportReview extends BaseService
             $listKey = $parentOf($row);
             if (! isset($listKeys[$listKey]) && $statusColumn !== null) {
                 $otherStatuses[] = mb_strtolower(trim((string) ($row[$statusColumn] ?? '')));
+            }
+            if (isset($listMilestones[$listKey])) {
+                $row[Connector::LEFT_MILESTONE] = (string) $listMilestones[$listKey];
+                $info['leavingLists']++;
             }
             if ($listsAsMilestones && isset($listKeys[$listKey])) {
                 $row[Connector::MILESTONE_KEY] = $listKey;

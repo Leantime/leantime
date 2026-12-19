@@ -55,6 +55,10 @@
     @if ($listsAs === 'statuses')
         <x-global::elements.accordion icon="fa-solid fa-table-columns" :title="__('label.import_ready_lists_statuses')">
             <p class="lt-import-hint">{{ sprintf(__('text.import_ready_lists_statuses'), implode(', ', $lists)) }}</p>
+            @if (($structure['leavingLists'] ?? 0) > 0)
+                {{-- A re-import as statuses of a board imported as milestones before. --}}
+                <p class="lt-import-hint">{{ sprintf(__(($structure['leavingLists'] === 1) ? 'text.import_ready_lists_leave_one' : 'text.import_ready_lists_leave'), number_format($structure['leavingLists'])) }}</p>
+            @endif
         </x-global::elements.accordion>
     @endif
 
