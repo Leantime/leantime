@@ -463,14 +463,14 @@ body .btn.btn-outline {
     }
 }
 
-/* Old-style message boxes (.alert) were white with grey text. Plugins such as CalDAV still use them. */
+/* Old-style message boxes (.alert) were white with grey text. Some plugins still use them. */
 .alert {
     background-color: var(--secondary-background);
     border-color: var(--main-border-color);
     color: var(--primary-font-color);
 }
 
-/* The Notes editor toolbar used --main-background, which no theme sets, so it stayed white. */
+/* The note form's editor toolbar used --main-background, which no theme sets, so it stayed white. */
 .noteForm .tiptap-toolbar {
     background: var(--toolbar-background);
 }
