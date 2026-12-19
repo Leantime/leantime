@@ -213,6 +213,29 @@ class DateTimeHelperTest extends TestCase
     }
 
     /**
+     * A bare YYYY-MM-DD from a user whose format is m/d/Y goes through the standard-format
+     * fallback; 'start' and 'end' still mean the start and end of that day, not noon. A value
+     * with a time keeps its time.
+     */
+    public function test_iso_date_with_start_or_end_of_day_for_another_user_format(): void
+    {
+        $start = $this->dateTimeHelper->parseUserDateTime('2026-12-10', 'start');
+        $this->assertSame('2026-12-10 00:00:00', $start->format('Y-m-d H:i:s'));
+
+        $end = $this->dateTimeHelper->parseUserDateTime('2026-12-10', 'end');
+        $this->assertSame('2026-12-10 23:59:59', $end->format('Y-m-d H:i:s'));
+
+        $withTime = $this->dateTimeHelper->parseUserDateTime('2026-12-10T15:30:00', 'start');
+        $this->assertSame('2026-12-10 15:30:00', $withTime->format('Y-m-d H:i:s'), 'a scheduled time is kept');
+
+        $withOffset = $this->dateTimeHelper->parseUserDateTime('2026-12-10T09:00:00Z', 'end');
+        $this->assertSame('2026-12-10 09:00:00', $withOffset->format('Y-m-d H:i:s'), 'a time with an offset is kept');
+
+        // Without 'start' or 'end', a plain date keeps its noon (unchanged).
+        $this->assertSame('12', $this->dateTimeHelper->parseUserDateTime('2026-12-10')->format('H'));
+    }
+
+    /**
      * Days that don't exist are caught before the parser rolls them over to another day.
      */
     public function test_impossible_days(): void
