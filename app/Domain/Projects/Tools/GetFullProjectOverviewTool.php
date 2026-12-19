@@ -65,7 +65,7 @@ class GetFullProjectOverviewTool extends Tool
 
     public function description(): string
     {
-        return 'Gets comprehensive project information in a single call, combining project details, progress, comments, and optionally timesheets.';
+        return 'Gets comprehensive project information in a single call, combining project details, progress, comments, and optionally timesheets. Project start and end dates and status update dates are UTC (YYYY-MM-DD hh:mm:ss).';
     }
 
     /**
@@ -95,8 +95,8 @@ class GetFullProjectOverviewTool extends Tool
             $response .= '**Client:** '.Str::sanitizeForLLM((string) ($project['clientName'] ?? 'No client'), true)."\n";
             $response .= "**Type:** {$project['type']}\n";
             $response .= '**Status:** '.($project['state'] ?? 'Not set')."\n";
-            $response .= '**Start Date:** '.($project['start'] ?? 'Not set')."\n";
-            $response .= '**End Date:** '.($project['end'] ?? 'Not set')."\n";
+            $response .= '**Start Date (UTC):** '.($project['start'] ?? 'Not set')."\n";
+            $response .= '**End Date (UTC):** '.($project['end'] ?? 'Not set')."\n";
             $response .= "**Description:**\n".PeopleText::wrap($project['details'] ?? '')."\n\n";
 
             // Get project progress (equivalent to getProjectProgress tool)
@@ -117,7 +117,7 @@ class GetFullProjectOverviewTool extends Tool
             } else {
                 foreach ($comments as $comment) {
                     $status = $this->formatRagStatus($comment['status'] ?? '');
-                    $response .= "**{$comment['date']}** - {$status}\n";
+                    $response .= "**{$comment['date']} UTC** - {$status}\n";
                     $response .= '*'.Str::sanitizeForLLM(trim($comment['firstname'].' '.$comment['lastname']), true).":*\n".PeopleText::wrap($comment['text'])."\n\n";
                 }
             }
