@@ -1,0 +1,68 @@
+# A Notion database exported as CSV (the database's ⋯ menu → Export → Markdown & CSV; the zip
+# holds a "<name> <id>.csv" and a "_all.csv"). Each database names its own columns, so Notion is
+# recognised by the columns Notion adds: its sub-items (Parent item, Sub-item) and its created
+# and edited properties. Linked pages come with their link, dates written out with a time zone.
+id: notion
+name: Notion
+
+# A file is a Notion export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Parent item, Sub-item, Created time, Last edited time, Created by, Last edited by]
+  minimum: 0.33
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities): the names Notion's templates use.
+columns:
+  Name: headline
+  Task name: headline
+  Status: status
+  Assign: editorId
+  Assignee: editorId
+  Assignees: editorId
+  Owner: editorId
+  Person: editorId
+  Due: dateToFinish
+  Due date: dateToFinish
+  Deadline: dateToFinish
+  Date: dateToFinish
+  Priority: priority
+  Tags: tags
+  Description: description
+  Summary: description
+  Notes: description
+  # When the page was made: a new to-do keeps it.
+  Created time: date
+
+# The first column is the database's title, whatever it's called ("Deliverable", "Task").
+titleFirstColumn: true
+
+# Linked pages come as "Garden (https://www.notion.so/…)": the link is left out.
+pageLinks: true
+
+# Dates come as "July 30, 2024 1:30 PM (GMT+5:30)", and ranges with "→".
+writtenDates: true
+
+# Cell value => Leantime value, per field (case-insensitive). Notion's default statuses go to a
+# kind of status (new, inprogress, done). Each translation shows on the check step as a choice
+# the person can undo.
+values:
+  status:
+    Not started: new
+    To do: new
+    Backlog: new
+    In progress: inprogress
+    Doing: inprogress
+    Done: done
+    Completed: done
+
+# Columns Notion adds that the import doesn't use yet, so the matching step can say why. Sub-item
+# lists a page's sub-items by name; they come in as rows of their own.
+leftovers: [Sub-item, Last edited time, Last edited by, Created by]
+
+# How pages hang together: a page whose Parent item names another page in the file becomes its
+# subtask. Notion has no type column, so any page with a parent is a subtask.
+structure:
+  parentName: [Parent item]
+  subtaskWhenParent: true
