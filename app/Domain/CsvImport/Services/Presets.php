@@ -161,10 +161,11 @@ class Presets
         }
 
         // A tool whose title column is named by its owner (Notion's first column): that column is
-        // the title when no other column is.
+        // the title when no other column is, even when its name ("Summary", "Notes") suggested
+        // another field.
         $first = (string) ($headings[array_key_first($headings)] ?? '');
         if (! empty($preset['titleFirstColumn']) && $first !== '' && ! in_array('headline', $suggested, true)
-            && ! isset($suggested[$first]) && isset($leantimeFields['headline'])) {
+            && isset($leantimeFields['headline'])) {
             $suggested[$first] = 'headline';
         }
 
@@ -467,7 +468,15 @@ class Presets
                     $cell = trim((string) preg_replace(self::PAGE_LINK, '', $cell));
                 }
                 if (isset($writtenDates[$heading]) && $cell !== '') {
-                    $cell = self::writtenDate($cell, in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true)) ?? $cell;
+                    $end = in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true);
+                    $read = self::writtenDate($cell, $end);
+                    // A range in another date format ("08/12/2024 → 08/14/2024"): the end or the
+                    // start, read in the person's date format like any file's dates.
+                    if ($read === null && str_contains($cell, '→')) {
+                        $parts = array_map('trim', explode('→', $cell, 2));
+                        $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
+                    }
+                    $cell = $read ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }
