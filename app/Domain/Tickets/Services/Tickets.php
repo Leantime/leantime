@@ -6094,41 +6094,41 @@ class Tickets extends BaseService
         // Editor+ in the ticket's project AND access to it (was access-only, no role gate).
         $this->authorize(TicketsPermissions::DELETE, (int) $ticket->projectId);
 
-        // The same check as the delete screen (canDelete()), so it holds for JSON-RPC, MCP and
-        // the subtask list too.
-        $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
-        if ($refusal !== null) {
-            return ['msg' => $refusal, 'type' => 'error'];
-        }
-
-        // Check every subtask with the same rule before deleting anything, so a refusal never
-        // leaves a half-deleted tree.
         $subtasks = $deleteSubtasks ? $this->getSubtasksDeepestFirst((int) $id) : [];
+        $ticketIds = [(int) $id, ...array_map(fn (array $subtask) => (int) $subtask['id'], $subtasks)];
+        $deleted = [];
 
-        foreach ($subtasks as $subtask) {
-            if ($this->deleteRefusal((int) $subtask['id'], (int) $subtask['projectId']) !== null) {
-                return ['msg' => 'notifications.ticket_delete_subtasks_error', 'type' => 'error'];
+        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted) {
+            $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
+            if ($refusal !== null) {
+                return ['msg' => $refusal, 'type' => 'error'];
             }
+
+            foreach ($subtasks as $subtask) {
+                if ($this->deleteRefusal((int) $subtask['id'], (int) $subtask['projectId']) !== null) {
+                    return ['msg' => 'notifications.ticket_delete_subtasks_error', 'type' => 'error'];
+                }
+            }
+
+            foreach ($subtasks as $subtask) {
+                if ($this->ticketRepository->delticket($subtask['id'])) {
+                    $deleted[] = (int) $subtask['id'];
+                }
+            }
+
+            return $this->ticketRepository->delticket($id);
+        });
+
+        foreach ($deleted as $subtaskId) {
+            TicketDeleted::dispatch(ticketId: $subtaskId, legacyHook: __FUNCTION__);
         }
 
-        foreach ($subtasks as $subtask) {
-            if ($this->ticketRepository->delticket($subtask['id'])) {
-                TicketDeleted::dispatch(ticketId: (int) $subtask['id'], legacyHook: __FUNCTION__);
-            }
-        }
-
-        // Collaborator relationship rows are cleaned up inside the repository's delticket().
-        if ($this->ticketRepository->delticket($id)) {
-
+        if ($result === true) {
             TicketDeleted::dispatch(ticketId: (int) $id, legacyHook: __FUNCTION__);
-
-            // The parent's subtask list selects children by dependingTicketId, whatever their type.
             $this->dispatchSubtasksUpdatedForParents($ticket->dependingTicketId ?? 0);
-
-            return true;
         }
 
-        return false;
+        return $result ?? ['msg' => 'notifications.ticket_delete_error', 'type' => 'error'];
     }
 
     /**
