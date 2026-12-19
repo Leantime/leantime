@@ -42,10 +42,15 @@ class CommentDeletionTest extends TestCase
         $this->connection->statement('CREATE TABLE zp_relationuserproject (projectId INTEGER, userId INTEGER)');
         $this->connection->statement('CREATE TABLE zp_settings (key TEXT, value TEXT)');
         $this->connection->statement('CREATE TABLE zp_tickets (
-            id INTEGER PRIMARY KEY, headline TEXT, type TEXT, projectId INTEGER, status INTEGER,
-            editorId TEXT, dependingTicketId INTEGER, milestoneid INTEGER, dateToFinish TEXT,
-            modified TEXT, date TEXT
+            id INTEGER PRIMARY KEY, headline TEXT, description TEXT, date TEXT, sprint INTEGER,
+            storypoints TEXT, sortindex INTEGER, dateToFinish TEXT, projectId INTEGER, priority TEXT,
+            status INTEGER, tags TEXT, userId INTEGER, editorId TEXT, dependingTicketId INTEGER, milestoneid INTEGER,
+            planHours TEXT, editFrom TEXT, editTo TEXT, hourRemaining TEXT, type TEXT, modified TEXT
         )');
+        $this->connection->statement('CREATE TABLE zp_clients (id INTEGER PRIMARY KEY, name TEXT)');
+        $this->connection->statement('CREATE TABLE zp_sprints (id INTEGER PRIMARY KEY, name TEXT)');
+        $this->connection->statement('CREATE TABLE zp_timesheets (ticketId INTEGER, hours REAL)');
+        $this->connection->statement('CREATE TABLE zp_file (moduleId INTEGER, module TEXT)');
 
         $this->connection->table('zp_user')->insert([
             'id' => 1, 'firstname' => 'Ada', 'lastname' => 'Lovelace', 'profileId' => null,
@@ -66,7 +71,7 @@ class CommentDeletionTest extends TestCase
         ]);
         $this->connection->table('zp_tickets')->insert([
             'id' => 7, 'headline' => 'Ticket', 'type' => 'task', 'projectId' => 9, 'status' => 3,
-            'editorId' => '1', 'dependingTicketId' => 0, 'milestoneid' => null,
+            'userId' => 1, 'editorId' => '1', 'dependingTicketId' => 0, 'milestoneid' => null,
             'dateToFinish' => null, 'modified' => null, 'date' => '2026-12-01 10:00:00',
         ]);
 
@@ -93,9 +98,14 @@ class CommentDeletionTest extends TestCase
 
     private function kanbanCommentCount(): int
     {
-        $summary = $this->tickets->getActiveTicketSummaries(9, '', true, 'NEW,INPROGRESS,DONE,NOT_DONE', 10);
+        $tickets = $this->tickets->getAllBySearchCriteria(['currentProject' => 9], limit: 10);
+        if (! is_array($tickets)) {
+            return -1;
+        }
 
-        return (int) ($summary['rows'][0]['commentCount'] ?? -1);
+        $ticket = array_values(array_filter($tickets, fn ($row) => (int) $row['id'] === 7))[0] ?? [];
+
+        return (int) ($ticket['commentCount'] ?? -1);
     }
 
     public function test_deleting_a_top_level_comment_deletes_its_replies_and_updates_the_card_count(): void
