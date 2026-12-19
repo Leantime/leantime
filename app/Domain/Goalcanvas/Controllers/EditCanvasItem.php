@@ -207,6 +207,13 @@ class EditCanvasItem extends Controller
 
             if ($params['text'] != '') {
                 $commentId = $this->commentsRepo->addComment($values, 'goalcanvasitem');
+                // false = the parent vanished underneath this reply: nothing was stored.
+                if ($commentId === false) {
+                    $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                    return Frontcontroller::redirect(BASE_URL.'/goalcanvas/editCanvasItem/'.$itemId);
+                }
+
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
                 $values['id'] = $commentId;
 
