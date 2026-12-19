@@ -383,44 +383,6 @@ class ImportStepsTest extends TestCase
 
         $this->assertSame('customize', $page['checkView']);
     }
-}
-
-/**
- * A provider with one upload ('upload-1') and the given table (null: the file is gone).
- */
-class FakeImportProvider
-{
-    public function __construct(private bool $currentUpload, private ?ImportTable $table) {}
-
-    public function isCurrentUpload(int $integrationId): bool
-    {
-        return $this->currentUpload;
-    }
-
-    public function currentUploadId(): ?string
-    {
-        return 'upload-1';
-    }
-
-    public function currentTable(): ?ImportTable
-    {
-        return $this->table;
-    }
-
-    public function tableVersion(?ImportTable $table = null): ?string
-    {
-        $table ??= $this->table;
-
-        return $table === null ? null : 'v-'.implode(',', $table->headers);
-    }
-
-    /**
-     * @return array<int, array<string, string>>
-     */
-    public function geValues(): array
-    {
-        return $this->table->rows ?? [];
-    }
 
     public function test_a_boards_lists_are_asked_about_first_and_back_asks_again(): void
     {
@@ -481,5 +443,43 @@ class FakeImportProvider
         $page = $this->steps(structure: ['lists' => ['Spring'], 'listsKnown' => false, 'listChoice' => 'milestones'])
             ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'importLists' => 'milestones'], $this->provider(), $this->integration());
         $this->assertSame(['ready', true], [$page['checkView'], $page['listsAsked']]);
+    }
+}
+
+/**
+ * A provider with one upload ('upload-1') and the given table (null: the file is gone).
+ */
+class FakeImportProvider
+{
+    public function __construct(private bool $currentUpload, private ?ImportTable $table) {}
+
+    public function isCurrentUpload(int $integrationId): bool
+    {
+        return $this->currentUpload;
+    }
+
+    public function currentUploadId(): ?string
+    {
+        return 'upload-1';
+    }
+
+    public function currentTable(): ?ImportTable
+    {
+        return $this->table;
+    }
+
+    public function tableVersion(?ImportTable $table = null): ?string
+    {
+        $table ??= $this->table;
+
+        return $table === null ? null : 'v-'.implode(',', $table->headers);
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    public function geValues(): array
+    {
+        return $this->table->rows ?? [];
     }
 }
