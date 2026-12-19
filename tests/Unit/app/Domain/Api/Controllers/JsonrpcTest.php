@@ -364,6 +364,7 @@ class JsonrpcTest extends \Unit\TestCase
         // context (client/role, or post to project webhooks unauthenticated), so they stay internal.
         $mustBeInternal[] = [\Leantime\Domain\Users\Services\Users::class, 'inviteNewUser'];
         $mustBeInternal[] = [\Leantime\Domain\Notifications\Services\Messengers::class, 'sendNotificationToMessengers'];
+        $mustBeInternal[] = [\Leantime\Domain\Widgets\Services\Dashboard::class, 'sendAnonymousTelemetry'];
 
         foreach ($mustBeInternal as [$class, $method]) {
             $this->assertFalse($invoke($class, $method), "$class::$method must not be reachable over JSON-RPC");

@@ -1939,8 +1939,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  int  $projectId  - The ID of the project.
      * @return bool - Returns true if the user is a member of the project, otherwise false.
      *
+     * Needs view rights in the project, like its team list.
+     *
      * @api
      */
+    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
     public function isUserMemberOfProject(int $userId, int $projectId): bool
     {
         return $this->projectRepository->isUserMemberOfProject($userId, $projectId);
@@ -2558,8 +2561,11 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  mixed  $id  The ID of the project.
      * @return SVG|Response|string Returns either an SVG file, a file response or a path to a file
      *
+     * Needs view rights in the project.
+     *
      * @api
      */
+    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'id')]
     public function getProjectAvatar($id): SVG|Response|string
     {
         $project = $this->projectRepository->getProjectAvatar($id);
@@ -3369,6 +3375,19 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * A project's messenger settings hold credentials: reading or changing them needs
+     * projects.edit and access to that project, the same as the project settings page.
+     *
+     * @throws AuthorizationException
+     */
+    private function assertCanManageIntegrations(int $projectId): void
+    {
+        if (! $this->userCanManageProject($projectId)) {
+            throw new AuthorizationException('You cannot manage this project\'s integrations.');
+        }
+    }
+
+    /**
      * Authorized JSON-RPC entry point for kanban status + sort of projects.
      *
      * The JSON-RPC endpoint has no controller-level role gate, so this wrapper
@@ -3477,14 +3496,16 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Callers without projects.viewAll are pinned to their own user id AND their own session
      * client — they can never list another client's projects by passing a foreign clientId.
+     * Needs projects.edit, like the project list page that uses it.
      *
      * @param  int  $userId  The ID of the user.
      * @param  int  $clientId  The ID of the client.
      * @param  bool  $showClosedProjects  (optional) Set to false to leave out closed projects.
      * @return array The projects for the client manager.
      *
-     *  @api
+     * @api
      */
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getClientManagerProjects(int $userId, int $clientId, bool $showClosedProjects = true): array
     {
         $userId = $this->resolveScopedUserId($userId);
@@ -3874,6 +3895,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveMattermostWebhook(int $projectId, string $webhookUrl): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $this->saveProjectSetting($projectId, 'mattermostWebhookURL', strip_tags($webhookUrl));
     }
 
@@ -3888,6 +3911,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveSlackWebhook(int $projectId, string $webhookUrl): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $this->saveProjectSetting($projectId, 'slackWebhookURL', strip_tags($webhookUrl));
     }
 
@@ -3907,6 +3932,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveZulipWebhook(int $projectId, array $hookData): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $zulipHook = [
             'zulipURL' => strip_tags($hookData['zulipURL'] ?? ''),
             'zulipEmail' => strip_tags($hookData['zulipEmail'] ?? ''),
@@ -3956,6 +3983,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveTelegramWebhook(int $projectId, array $hookData): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $rawTopicId = trim(strip_tags($hookData['telegramTopicId'] ?? ''));
         $telegramTopicId = (is_numeric($rawTopicId) && (int) $rawTopicId > 0) ? (string) (int) $rawTopicId : '';
 
@@ -4065,6 +4094,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveDiscordWebhooks(int $projectId, array $postData): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         for ($i = 1; $i <= 3; $i++) {
             $webhook = trim(strip_tags($postData['discordWebhookURL'.$i] ?? ''));
             $this->saveProjectSetting($projectId, 'discordWebhookURL'.$i, $webhook);
@@ -4076,15 +4107,18 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Returns the Mattermost and Slack URLs, the three Discord URLs and the
      * (safely unserialized) Zulip hook configuration ready for the template.
+     * Needs the same rights as saving them (projects.edit), since the values are credentials.
      *
      * @param  int  $projectId  The project id.
      * @return array The integration settings keyed by template variable name.
      *
      * @api
      */
-    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getProjectIntegrationSettings(int $projectId): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $settings = [
             'mattermostWebhookURL' => $this->getProjectSetting($projectId, 'mattermostWebhookURL'),
             'slackWebhookURL' => $this->getProjectSetting($projectId, 'slackWebhookURL'),
