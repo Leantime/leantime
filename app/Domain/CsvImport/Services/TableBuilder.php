@@ -22,6 +22,7 @@ use Leantime\Domain\CsvImport\Models\ImportTable;
  * - Cells: trimmed, including byte order marks, zero-width and non-breaking spaces at either
  *   end. Characters inside a value are kept (joiners belong to emoji and some scripts).
  * - Rows: empty rows are skipped; every row keeps its sheet row number for messages.
+ * - monday.com boards: read as one table with Group, Board and Parent item columns (MondayBoard).
  */
 class TableBuilder
 {
@@ -51,6 +52,11 @@ class TableBuilder
 
         if ($grid === []) {
             throw new ImportFileException($this->language->__('notification.import_file_empty'));
+        }
+
+        // A monday.com board (groups, repeated headings, subitems) is read as one table first.
+        if (MondayBoard::isBoard($grid)) {
+            $grid = MondayBoard::table($grid);
         }
 
         if ($headerRow === null || ! isset($grid[$headerRow])) {

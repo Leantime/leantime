@@ -1,0 +1,61 @@
+# A monday.com board export (board menu → Export board to Excel, or the same file saved as CSV).
+# The file reader turns the board's groups and subitem blocks into one table (MondayBoard) with
+# three more columns: Group, Board and Parent item (the item a subitem belongs to, by name).
+# Columns are named by the board's owner; the usual names are matched here.
+id: monday
+name: monday.com
+
+# A file is a monday.com board when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Group, Board, Parent item, Subitems]
+  minimum: 0.75
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities).
+columns:
+  Name: headline
+  # A board is one project: a board Leantime doesn't have yet can be created on the check step.
+  Board: projectName
+  Person: editorId
+  People: editorId
+  Owner: editorId
+  Status: status
+  Priority: priority
+  Date: dateToFinish
+  Due date: dateToFinish
+  Timeline - Start: editFrom
+  Timeline - End: editTo
+  Notes: description
+  Text: description
+  Tags: tags
+
+# The column monday.com adds when it's on the board. Leantime remembers it with the to-do, so
+# importing the same board again can update the to-dos instead of adding them twice.
+key: Item ID
+
+# Cell value => Leantime value, per field (case-insensitive). monday.com's default statuses go to
+# a kind of status (new, inprogress, done): the import uses the project's own status of that kind.
+# Each translation shows on the check step as a choice the person can undo.
+values:
+  status:
+    Not Started: new
+    Working on it: inprogress
+    Stuck: inprogress
+    Done: done
+  priority:
+    Critical ⚠️: 1
+
+# Columns monday.com exports that the import doesn't use yet, so the matching step can say why.
+# Subitems lists each item's subitems by name; they come in as rows of their own.
+# Group is the board's group each item is in: kept in the file, not imported yet.
+leftovers: [Subitems, Files, Creation Log, Last Updated, Group]
+
+# How items hang together: a subitem comes in as a subtask of the item above it (Parent item).
+# Items can share a name ("Kickoff" in every group), so a subitem's parent is the nearest item
+# above it with that name: monday.com writes subitems right below their item.
+structure:
+  parentName: [Parent item]
+  parentAbove: true
+  subtaskWhenParent: true
