@@ -105,6 +105,13 @@
         @endif
     @endif
 
+    @if (($structure['withoutParent'] ?? 0) > 0)
+        {{-- Subtasks whose parent can't be found: said before the import, not only seen after it. --}}
+        <x-global::elements.accordion icon="fa-solid fa-sitemap" :title="sprintf(__($structure['withoutParent'] === 1 ? 'label.import_ready_without_parent_one' : 'label.import_ready_without_parent'), number_format($structure['withoutParent']))">
+            <p class="lt-import-hint">{{ __('text.import_ready_without_parent') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
     @if (($structure['completed'] ?? 0) > 0)
         {{-- Tasks completed in the tool (Asana's Completed At): done, unless kept under Customize. --}}
         @php($keepCompleted = ($structure['completedChoice'] ?? '') === 'keep')

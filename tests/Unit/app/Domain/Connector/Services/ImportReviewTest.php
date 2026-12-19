@@ -244,25 +244,31 @@ class ImportReviewTest extends TestCase
     public function test_an_asana_subtask_goes_under_the_task_its_parent_column_names(): void
     {
         $rows = [
+            // A subtask's subtask, listed before its parent.
+            $this->asanaRow('3', 'Pick a colour', 'Buy posts'),
             $this->asanaRow('1', 'Fix the fence'),
             $this->asanaRow('2', 'Buy posts', 'Fix the fence'),
-            $this->asanaRow('3', 'Pick a colour', 'Buy posts'),
             $this->asanaRow('4', 'Water', 'Plan party'),
             $this->asanaRow('5', 'Plan party'),
             $this->asanaRow('6', 'Plan party'),
             $this->asanaRow('7', 'Ask the council', 'Not in this file'),
+            // Parents that go round in a circle.
+            $this->asanaRow('8', 'Chicken', 'Egg'),
+            $this->asanaRow('9', 'Egg', 'Chicken'),
         ];
         $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline']];
 
         $parsed = [];
         $result = $this->plainReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
-        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'a task without a parent is a to-do');
-        $this->assertSame(['subtask', '1'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]]);
-        $this->assertSame(['subtask', '2'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY]], 'a subtask\'s subtask too');
+        $this->assertSame(['subtask', '1'], [$parsed[0][Connector::ROW_KIND], $parsed[0][Connector::PARENT_KEY]], 'a subtask\'s subtask goes under the top task, wherever it is in the file');
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[1], 'a task without a parent is a to-do');
+        $this->assertSame(['subtask', '1'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY]]);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[3], 'two tasks with that name: neither is taken for the parent');
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[6], 'a parent outside the file');
-        $this->assertSame([2, 2], [$result['structure']['subtasks'], $result['structure']['withoutParent']]);
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[7], 'parents in a circle: to-dos');
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[8]);
+        $this->assertSame([2, 4], [$result['structure']['subtasks'], $result['structure']['withoutParent']], 'Ready says how many came in as to-dos');
     }
 
     public function test_asana_tasks_completed_come_in_as_done_unless_kept(): void

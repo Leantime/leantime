@@ -345,12 +345,32 @@ class ImportReview extends BaseService
         };
 
         $outside = [];
+        // Without types, a task whose parent has a parent too would be a subtask's subtask. It goes
+        // under the top task instead, so it doesn't depend on the parent being saved first.
+        $parentInFile = [];
         foreach ($values as $row) {
             $parentKey = $parentOf($row);
             if ($parentKey !== '' && ! isset($inFile[$parentKey])) {
                 $outside[] = $parentKey;
             }
+            $key = trim((string) ($row[$keyColumn] ?? ''));
+            if ($subtaskWhenParent && $key !== '' && $parentKey !== $key && isset($inFile[$parentKey])) {
+                $parentInFile[$key] = $parentKey;
+            }
         }
+        // The top task above a parent; '' when the parents go round in a circle.
+        $topOf = function (string $parentKey) use ($parentInFile): string {
+            $seen = [];
+            while (isset($parentInFile[$parentKey])) {
+                if (isset($seen[$parentKey])) {
+                    return '';
+                }
+                $seen[$parentKey] = true;
+                $parentKey = $parentInFile[$parentKey];
+            }
+
+            return $parentKey;
+        };
         $imported = $outside !== [] ? $this->connector->importedParents((string) $preset['id'], $outside) : [];
 
         $asMilestones = $epicChoice === 'milestones';
@@ -370,6 +390,9 @@ class ImportReview extends BaseService
             // A task named after its own parent isn't its own subtask.
             if ($parentKey !== '' && $parentKey === trim((string) ($row[$keyColumn] ?? ''))) {
                 $parentKey = '';
+            }
+            if ($subtaskWhenParent && isset($inFile[$parentKey])) {
+                $parentKey = $topOf($parentKey);
             }
             $isSubtask = in_array($type, $subtaskTypes, true)
                 || ($subtaskWhenParent && ($parentKey !== '' || ($parentNameColumn !== null && trim((string) ($row[$parentNameColumn] ?? '')) !== '')));
@@ -429,6 +452,7 @@ class ImportReview extends BaseService
      * @param  string  $importedBefore  For rows a former import of the same file made: "update" or "new".
      * @param  string  $epics  What Jira epics become: "milestones" or "todos".
      * @param  string  $newSprints  For sprint names the projects don't have: "create" or "leave".
+     * @param  string  $completed  For rows the tool marks completed (Asana's Completed At): "done" (the default) or "keep" their status from the file.
      * @return array<string, mixed> The review (see review()), plus the matches, headings and the
      *                              entity's fields.
      *
@@ -436,7 +460,7 @@ class ImportReview extends BaseService
      *                             field is unknown.
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function reviewRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    public function reviewRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = '', string $completed = ''): array
     {
         // Checked here too: the MCP tools call this in-process, past the JSON-RPC check.
         $this->authorize(ConnectorPermissions::MANAGE, forceGlobal: true);
@@ -485,7 +509,7 @@ class ImportReview extends BaseService
             }
         }
 
-        return $this->review($values, $fields, $entity, $projectId, $fixes, $importedBefore, ['epics' => $epics, 'newSprints' => $newSprints])
+        return $this->review($values, $fields, $entity, $projectId, $fixes, $importedBefore, ['epics' => $epics, 'newSprints' => $newSprints, 'completed' => $completed])
             + ['matches' => $suggested, 'headings' => $headings, 'entityFields' => $entityFields];
     }
 
@@ -505,9 +529,9 @@ class ImportReview extends BaseService
      * @throws ValidationException See reviewRows().
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function importRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    public function importRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = '', string $completed = ''): array
     {
-        $review = $this->reviewRows($rows, $entity, $matches, $choices, $projectId, $importedBefore, $epics, $newSprints);
+        $review = $this->reviewRows($rows, $entity, $matches, $choices, $projectId, $importedBefore, $epics, $newSprints, $completed);
         $result = $this->import($review);
 
         return ['result' => $result === false ? null : $result, 'review' => $review];
