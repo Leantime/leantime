@@ -4046,13 +4046,14 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Returns the Mattermost and Slack URLs, the three Discord URLs and the
      * (safely unserialized) Zulip hook configuration ready for the template.
+     * Needs the same rights as saving them (projects.edit), since the values are credentials.
      *
      * @param  int  $projectId  The project id.
      * @return array The integration settings keyed by template variable name.
      *
      * @api
      */
-    #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getProjectIntegrationSettings(int $projectId): array
     {
         $settings = [
