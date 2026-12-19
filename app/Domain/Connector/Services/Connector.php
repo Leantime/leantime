@@ -67,6 +67,12 @@ class Connector
      */
     public const ROW_KIND = '__kind';
 
+    /**
+     * The key a row of a file without a key column is linked by within one import: its sheet
+     * row number ("row:12"). Only for links between rows of the same import; never remembered.
+     */
+    public const ROW_LINK = 'row:';
+
     /** The key of the row (a milestone in the same file) a to-do goes into. */
     public const MILESTONE_KEY = '__milestoneKey';
 
@@ -1494,6 +1500,10 @@ class Connector
                 if ($source !== null) {
                     $idsByKey[$source[1]] = $ticketId;
                     $projectByKey[$source[1]] = $this->projectOf($row);
+                }
+                if (isset($row[self::ROW_KEY])) {
+                    $idsByKey[self::ROW_LINK.$row[self::ROW_KEY]] = $ticketId;
+                    $projectByKey[self::ROW_LINK.$row[self::ROW_KEY]] = $this->projectOf($row);
                 }
             }
             if ($source !== null && $ticketId > 0) {

@@ -296,9 +296,14 @@ class ImportReview extends BaseService
         }
         // Asana has no type: any task whose parent is found is a subtask.
         $subtaskWhenParent = ! empty($config['subtaskWhenParent']);
-        if ($entity !== 'tickets' || $config === [] || $keyColumn === null || ($typeColumn === null && ! $subtaskWhenParent)) {
+        // Without types, a file needn't name its rows (monday.com's Item ID is optional): its rows are
+        // linked by their sheet row within this import (Connector::ROW_LINK), and not remembered.
+        if ($entity !== 'tickets' || $config === [] || (($keyColumn === null || $typeColumn === null) && ! $subtaskWhenParent)) {
             return $info;
         }
+        $keyOf = fn (array $row): string => $keyColumn !== null
+            ? trim((string) ($row[$keyColumn] ?? ''))
+            : Connector::ROW_LINK.($row[Connector::ROW_KEY] ?? '');
 
         $headings = $this->headings($values);
         $find = function (array $names) use ($headings): ?string {
@@ -328,7 +333,7 @@ class ImportReview extends BaseService
         $keyOfRef = [];
         $keysOfTitle = [];
         foreach ($values as $row) {
-            $key = trim((string) ($row[$keyColumn] ?? ''));
+            $key = $keyOf($row);
             if ($key === '') {
                 continue;
             }
@@ -369,7 +374,7 @@ class ImportReview extends BaseService
             if ($parentKey !== '' && ! isset($inFile[$parentKey])) {
                 $outside[] = $parentKey;
             }
-            $key = trim((string) ($row[$keyColumn] ?? ''));
+            $key = $keyOf($row);
             if ($subtaskWhenParent && $key !== '' && $parentKey !== '' && $parentKey !== $key) {
                 if (isset($inFile[$parentKey])) {
                     $parentInFile[$key] = $parentKey;
@@ -410,7 +415,7 @@ class ImportReview extends BaseService
             // Whether the file gives it a parent, found or not: one that isn't found is said on Ready.
             $hadParent = $parentKey !== '';
             // A task named after its own parent isn't its own subtask.
-            if ($parentKey !== '' && $parentKey === trim((string) ($row[$keyColumn] ?? ''))) {
+            if ($parentKey !== '' && $parentKey === $keyOf($row)) {
                 $parentKey = '';
             }
             if ($subtaskWhenParent && isset($inFile[$parentKey])) {

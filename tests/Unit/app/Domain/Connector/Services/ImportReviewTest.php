@@ -388,4 +388,17 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['Doing', 'kind:done'], array_column($parsed, 'Section/Column'), 'only the task completed in the file');
         $this->assertSame(1, $result['structure']['completed']);
     }
+
+    public function test_monday_subitems_without_an_item_id_go_under_their_item_by_row(): void
+    {
+        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Name' => $name, 'Subitems' => '', 'Person' => '', 'Status' => 'Done', 'Group' => 'Spring', 'Board' => 'Garden club', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
+        $rows = [$row('6', 'Fix the fence'), $row('8', 'Buy posts', 'Fix the fence'), $row('10', 'Order seeds')];
+
+        $parsed = [];
+        $result = $this->plainReview($parsed)->review($rows, [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
+
+        $this->assertSame(['subtask', Connector::ROW_LINK.'6'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]], 'linked by the item\'s sheet row');
+        $this->assertSame(['todo', 'todo'], [$parsed[0][Connector::ROW_KIND], $parsed[2][Connector::ROW_KIND]]);
+        $this->assertSame(1, $result['structure']['subtasks']);
+    }
 }
