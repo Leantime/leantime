@@ -4,6 +4,7 @@ namespace Leantime\Domain\Tickets\Support;
 
 use Illuminate\Support\Str;
 use Leantime\Core\Support\AbstractEntityFormatter;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Projects\Models\Project;
 use Leantime\Domain\Tickets\Models\Tickets;
 
@@ -89,7 +90,7 @@ class TicketFormatter extends AbstractEntityFormatter
             'id' => $this->ticket->id,
             'headline' => $this->sanitizeValue($this->ticket->headline),
             'type' => $this->sanitizeValue($this->ticket->type),
-            'description' => $this->sanitizeValue($this->ticket->description),
+            'description' => PeopleText::wrap($this->ticket->description),
             'status' => $this->formatStatus($this->ticket->status),
             'priority' => $this->ticket->priority,
             'storypoints' => $this->sanitizeValue($this->ticket->storypoints),
@@ -103,7 +104,7 @@ class TicketFormatter extends AbstractEntityFormatter
             'projectName' => $this->sanitizeValue($this->ticket->projectName),
             'clientName' => $this->sanitizeValue($this->ticket->clientName),
             'milestone' => $this->formatMilestone(),
-            'acceptanceCriteria' => $this->sanitizeValue($this->ticket->acceptanceCriteria),
+            'acceptanceCriteria' => PeopleText::wrap($this->ticket->acceptanceCriteria),
             'tags' => $this->sanitizeValue($this->ticket->tags),
             'dependingTicketId' => $this->ticket->dependingTicketId,
             'parentHeadline' => $this->sanitizeValue($this->ticket->parentHeadline),

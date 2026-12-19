@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
@@ -76,6 +77,21 @@ class GetMilestoneTool extends Tool
             return Response::error("Milestone with ID {$id} not found.");
         }
 
-        return Response::text(Str::toMarkdown($ticket)."\n");
+        // The fields the milestone showed before, with its description marked as people's text.
+        $ticket = (object) $ticket;
+        $assignee = trim(($ticket->editorFirstname ?? '').' '.($ticket->editorLastname ?? ''));
+
+        return Response::text(Str::toMarkdown(array_filter([
+            'id' => (int) ($ticket->id ?? 0),
+            'headline' => (string) ($ticket->headline ?? ''),
+            'type' => (string) ($ticket->type ?? ''),
+            'status' => (string) ($ticket->status ?? ''),
+            'priority' => (string) ($ticket->priority ?? ''),
+            'description' => PeopleText::wrap(strip_tags((string) ($ticket->description ?? ''))),
+            'dueDate' => (string) ($ticket->dateToFinish ?? ''),
+            'assignedTo' => $assignee,
+            'storyPoints' => (string) ($ticket->storypoints ?? ''),
+            'projectId' => (int) ($ticket->projectId ?? 0),
+        ], fn ($value) => $value !== '' && $value !== 0))."\n");
     }
 }
