@@ -107,7 +107,8 @@ class Timesheets extends Repository
         if ($invEmpl == '1') {
             $query->where('zp_timesheets.invoicedEmpl', 1);
         } elseif ($invEmpl == '0') {
-            $query->where('zp_timesheets.invoicedEmpl', 0);
+            // Time from the timer is saved without the flag (NULL): that is not invoiced either.
+            $query->where(fn ($query) => $query->where('zp_timesheets.invoicedEmpl', 0)->orWhereNull('zp_timesheets.invoicedEmpl'));
         }
 
         if ($paid == '1') {
@@ -1037,6 +1038,75 @@ class Timesheets extends Repository
         }
 
         return true;
+    }
+
+    /**
+     * Writes only the given columns of a time entry (hours, workDate, kind, description) and its
+     * modified time, in one UPDATE.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    public function patchTime(int $id, array $fields): bool
+    {
+        $fields = array_intersect_key($fields, array_flip(['hours', 'workDate', 'kind', 'description']));
+        if ($fields === []) {
+            return false;
+        }
+
+        // Only while the entry isn't invoiced or paid, checked in the same statement.
+        return $this->db->table('zp_timesheets')
+            ->where('id', $id)
+            ->where(fn ($query) => $query->whereNull('invoicedEmpl')->orWhere('invoicedEmpl', '<>', 1))
+            ->where(fn ($query) => $query->whereNull('paid')->orWhere('paid', '<>', 1))
+            ->update($fields + ['modified' => date('Y-m-d H:i:s')]) > 0;
+    }
+
+    /**
+     * Deletes a time entry only while it isn't invoiced or paid, in one statement.
+     */
+    public function deleteTimeIfNotInvoiced(int $id): bool
+    {
+        return $this->db->table('zp_timesheets')
+            ->where('id', $id)
+            ->where(fn ($query) => $query->whereNull('invoicedEmpl')->orWhere('invoicedEmpl', '<>', 1))
+            ->where(fn ($query) => $query->whereNull('paid')->orWhere('paid', '<>', 1))
+            ->delete() > 0;
+    }
+
+    /**
+     * Marks the given entries invoiced (invoicedEmpl) or paid with today's date, only where they
+     * aren't marked yet, in one statement.
+     *
+     * @param  array<int, int>  $ids
+     * @param  'invoicedEmpl'|'paid'  $column
+     * @return int How many entries changed.
+     */
+    public function markWhereUnmarked(array $ids, string $column): int
+    {
+        $dateColumn = $column === 'paid' ? 'paidDate' : 'invoicedEmplDate';
+        $now = Carbon::now(session('usersettings.timezone'))->setTimezone('UTC')->format('Y-m-d H:i:s');
+
+        return $this->db->table('zp_timesheets')
+            ->whereIn('id', $ids)
+            ->where(fn ($query) => $query->whereNull($column)->orWhere($column, '<>', 1))
+            ->update([$column => 1, $dateColumn => $now, 'modified' => date('Y-m-d H:i:s')]);
+    }
+
+    /**
+     * The given time entries with their invoiced and paid flags and their to-do's project.
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, array{id: int, invoicedEmpl: int|null, paid: int|null, projectId: int}>
+     */
+    public function getEntriesForInvoicing(array $ids): array
+    {
+        return $this->db->table('zp_timesheets')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_timesheets.ticketId')
+            ->whereIn('zp_timesheets.id', $ids)
+            ->select('zp_timesheets.id', 'zp_timesheets.invoicedEmpl', 'zp_timesheets.paid', 'zp_tickets.projectId')
+            ->get()
+            ->map(fn ($row): array => (array) $row)
+            ->all();
     }
 
     public function deleteTime(int $id): void
