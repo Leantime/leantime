@@ -377,7 +377,7 @@ class Notifications
                     return (int) $current->id;
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Sanctum guard not bound or user model doesn't support
             // currentAccessToken — fall through to the lookup below.
         }

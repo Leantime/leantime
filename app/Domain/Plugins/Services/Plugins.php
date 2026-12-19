@@ -171,7 +171,7 @@ class Plugins
     {
         try {
             $installedPlugins = $this->pluginRepository->getAllPlugins($enabledOnly);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             $installedPlugins = [];
         }
 
@@ -1570,7 +1570,7 @@ class Plugins
             $response = $licenses === []
                 ? $client->get("{$this->marketplaceUrl}/ltmp-api/latest", $request)
                 : $client->post("{$this->marketplaceUrl}/ltmp-api/latest", $request + ['licenses' => $licenses]);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return null;
         }
 
@@ -1790,7 +1790,7 @@ class Plugins
         // Also read on the plugin list's database-error path: no update badges then, never an error.
         try {
             $stored = json_decode((string) $this->settingsService->getSetting('plugins.availableUpdates', '[]'), true);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return [];
         }
 
@@ -1808,7 +1808,7 @@ class Plugins
         // Read for the plugin list like getAvailableUpdates(): no hint on a database error, never an error.
         try {
             $stored = json_decode((string) $this->settingsService->getSetting('plugins.renewalUpdates', '[]'), true);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return [];
         }
 

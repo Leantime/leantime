@@ -361,7 +361,7 @@ class PluginUpdateFlowTest extends TestCase
         try {
             $plugins->installMarketplacePlugin($this->notes(), '1.5.0');
             $this->fail('A new install that cannot be saved must fail');
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             $this->assertSame(0, $this->restores, 'Nothing to restore for a new install');
             $this->assertNull($this->archiveInstalls[0][3] ?? null, 'A new install keeps no previous version');
         }
@@ -372,7 +372,7 @@ class PluginUpdateFlowTest extends TestCase
         try {
             $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0', 'PgmPro');
             $this->fail('A package for another folder must be refused');
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException) {
             // Refused before the archive step (the message names both folders in the language file).
         }
 
@@ -457,7 +457,7 @@ class PluginUpdateFlowTest extends TestCase
         try {
             $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
             $this->fail('An update without its installed files must be refused');
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException) {
             // Refused (the message is in the language file).
         }
 

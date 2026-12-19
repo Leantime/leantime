@@ -174,7 +174,7 @@ class Calendar extends BaseService
                     $values['dateFrom'],
                     $timeFrom
                 )->formatDateTimeForDb();
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Silent exception handling
             }
         }
@@ -186,7 +186,7 @@ class Calendar extends BaseService
                     $values['dateTo'],
                     $timeTo
                 )->formatDateTimeForDb();
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Silent exception handling
             }
         }
@@ -271,7 +271,7 @@ class Calendar extends BaseService
                         $values['dateFrom'],
                         $timeFrom
                     )->formatDateTimeForDb();
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Silent exception handling
                 }
             }
@@ -283,7 +283,7 @@ class Calendar extends BaseService
                         $values['dateTo'],
                         $timeTo
                     )->formatDateTimeForDb();
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Silent exception handling
                 }
             }
@@ -702,7 +702,7 @@ class Calendar extends BaseService
                 try {
                     $eventStart = dtHelper()->parseDbDateTime($value['dateFrom'] ?? '');
                     $eventEnd = dtHelper()->parseDbDateTime($value['dateTo'] ?? '');
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Invalid stored date — skip this event rather than
                     // killing the feed. SQL audit + cleanup of zero-date
                     // rows is a separate operations task.

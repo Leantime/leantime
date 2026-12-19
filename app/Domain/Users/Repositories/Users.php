@@ -601,7 +601,7 @@ class Users
             }
 
             return $settings;
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // If there's an error unserializing, return empty array
             return [];
         }

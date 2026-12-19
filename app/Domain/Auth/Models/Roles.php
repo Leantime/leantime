@@ -189,7 +189,7 @@ class Roles
 
         try {
             return app(PermissionService::class)->roleSeesAllProjects($roleName);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // No database (install, unit tests). Not logged: this runs on every access check.
             return self::isAtLeast($roleName, self::$admin);
         }
@@ -304,7 +304,7 @@ class Roles
 
         try {
             Cache::store()->forget(self::CACHE_KEY);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // No cache store yet (early boot / install): nothing to forget.
         }
     }
@@ -418,7 +418,7 @@ class Roles
     {
         try {
             return (string) get_domain_key();
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return 'default';
         }
     }

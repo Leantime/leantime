@@ -2514,7 +2514,7 @@ class Connector
                 }
                 try {
                     $this->parseImportDate($value);
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Another tool's format (Jira's 01/Dec/26 9:00 AM) becomes a standard date and time.
                     $exported = self::exportDate($value);
                     if ($exported === null) {
@@ -2556,7 +2556,7 @@ class Connector
         foreach (self::EXPORT_DATE_FORMATS as $format) {
             try {
                 $date = CarbonImmutable::createFromFormat('!'.$format, $value, $timezone);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 continue;
             }
             $errors = CarbonImmutable::getLastErrors();
@@ -2772,7 +2772,7 @@ class Connector
 
         try {
             $date = $this->parseImportDate($value);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
 

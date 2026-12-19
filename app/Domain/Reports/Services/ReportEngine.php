@@ -728,7 +728,7 @@ class ReportEngine extends BaseService
 
         try {
             return dtHelper()->parseDbDateTime((string) $dbDate);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
     }

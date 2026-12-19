@@ -237,7 +237,7 @@ class ExceptionHandler implements ExceptionHandlerContract
 
         try {
             $logger = app(LoggerInterface::class);
-        } catch (Exception $ex) {
+        } catch (Exception) {
             throw $e; // throw the original exception
         }
 
@@ -460,7 +460,7 @@ class ExceptionHandler implements ExceptionHandlerContract
     {
         try {
             return app(HandlerInterface::class);
-        } catch (BindingResolutionException $e) {
+        } catch (BindingResolutionException) {
             return (new WhoopsHandler)->forDebug();
         }
     }

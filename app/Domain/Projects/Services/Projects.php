@@ -2188,7 +2188,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
             try {
                 $startDate = dtHelper()->parseUserDateTime($userStartDate)->startOfDay();
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $startDate = dtHelper()->userNow()->startOfDay();
             }
 

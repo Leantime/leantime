@@ -872,7 +872,7 @@ class Tickets extends BaseService
         if (isset($searchCriteria['dateFrom'])) {
             try {
                 $searchCriteria['dateFrom'] = dtHelper()->parseUserDateTime($searchCriteria['dateFrom']);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 Log::warning('Tickets::getAll: Could not parse dateFrom: '.$searchCriteria['dateFrom'].'');
             }
         }
@@ -880,7 +880,7 @@ class Tickets extends BaseService
         if (isset($searchCriteria['dateTo'])) {
             try {
                 $searchCriteria['dateTo'] = dtHelper()->parseUserDateTime($searchCriteria['dateTo']);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 Log::warning('Tickets::getAll: Could not parse dateTo: '.$searchCriteria['dateTo'].'');
             }
         }
@@ -1192,7 +1192,7 @@ class Tickets extends BaseService
 
             try {
                 $searchCriteria[$dateFilter] = dtHelper()->parseUserDateTime((string) $searchCriteria[$dateFilter])->formatDateTimeForDb();
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 $message = "{$dateFilter} must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).";
 
                 throw new ValidationException([$dateFilter => [$message]], $message);
@@ -1508,13 +1508,13 @@ class Tickets extends BaseService
 
                                 try {
                                     $startDate = dtHelper()->parseDbDateTime($milestone->editFrom)->formatDateForUser();
-                                } catch (\Exception $e) {
+                                } catch (\Exception) {
                                     $startDate = $this->language->__('text.no_date_defined');
                                 }
 
                                 try {
                                     $endDate = dtHelper()->parseDbDateTime($milestone->editTo)->formatDateForUser();
-                                } catch (\Exception $e) {
+                                } catch (\Exception) {
                                     $endDate = $this->language->__('text.no_date_defined');
                                 }
 
@@ -6949,7 +6949,7 @@ class Tickets extends BaseService
             }
             try {
                 return $dt->parseDbDateTime((string) $value);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 return null;
             }
         };
@@ -8028,7 +8028,7 @@ class Tickets extends BaseService
                         )->formatDateTimeForDb();
                     }
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $values['dateToFinish'] = '';
                 unset($values['timeToFinish']);
             }
@@ -8053,7 +8053,7 @@ class Tickets extends BaseService
                         )->formatDateTimeForDb();
                     }
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $values['editFrom'] = '';
                 unset($values['timeFrom']);
             }
@@ -8080,7 +8080,7 @@ class Tickets extends BaseService
                     }
                 }
 
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $values['editTo'] = '';
                 unset($values['timeTo']);
             }
