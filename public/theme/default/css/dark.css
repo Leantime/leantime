@@ -429,13 +429,16 @@
 }
 
 /* Text that used the scheme colour as is (dark on the dark surfaces): outline buttons, the
-   active person in a list, the upload bar's button and Tailwind's text-primary (the
+   active person in a list, the dark upload bar's button and Tailwind's text-primary (the
    marketplace's Certified badge) get the readable text version. The editor's toolbar sits on
    a raised panel instead of near-white. */
 :root {
     --toolbar-background: #334155;
     /* The editor colors its menus, buttons and labels with --main-text-color, which no theme set. */
     --main-text-color: var(--primary-font-color);
+    /* And its pop-ups (Mermaid, Math, table of contents) and hover states use these two. */
+    --main-background: var(--secondary-background);
+    --element-hover: var(--col-hover-bg);
 }
 
 body .btn.btn-outline {
@@ -444,8 +447,8 @@ body .btn.btn-outline {
 }
 
 .profileBox.active .userName,
-.uppy-StatusBar-actionBtn,
-.uppy-StatusBar:not(.is-waiting) .uppy-StatusBar-actionBtn--upload,
+[data-uppy-theme=dark] .uppy-StatusBar-actionBtn,
+[data-uppy-theme=dark] .uppy-StatusBar:not(.is-waiting) .uppy-StatusBar-actionBtn--upload,
 .tw-text-primary {
     color: var(--accent1-text);
 }
