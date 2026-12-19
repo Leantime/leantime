@@ -49,10 +49,10 @@ use Leantime\Domain\Plugins\Services\Plugins;
  *
  *  - leantime.domain.help.services.helpguide.sections
  *    Payload: list of extra rows and tabs for the widget:
- *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'href' => '…', 'target' => '_blank']
- *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open']
+ *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask a question', 'href' => '…', 'target' => '_blank']
+ *      ['type' => 'row', 'key' => 'leo', 'label' => 'Ask a question', 'event' => 'lt:myplugin:open']
  *          (a click dispatches that CustomEvent on document, detail {key})
- *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab',
+ *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'myplugin::partials.chatTab',
  *       'icon' => 'leo', 'wide' => true, 'hint' => 'Who Leo is, as hover text']
  *          (a tab next to Guide; 'icon' is 'leo' for Leo's head or a Font Awesome class, 'wide'
  *          widens the card while the tab shows, for a chat. The guide remembers the last tab and
@@ -259,7 +259,7 @@ class HelpGuide
             $rows[] = [
                 'key' => $key,
                 'label' => self::text($section['label']),
-                'href' => isset($section['href']) ? (string) $section['href'] : '',
+                'href' => self::safeHref($section['href'] ?? ''),
                 'target' => isset($section['target']) ? (string) $section['target'] : '',
                 'event' => isset($section['event']) ? preg_replace('/[^a-z0-9:._-]/i', '', (string) $section['event']) : '',
             ];
@@ -436,7 +436,34 @@ class HelpGuide
      */
     public function tickItem(string $check): bool
     {
+        // Only a step that a page entry declares (so the saved keys stay a short, known list).
+        $declared = [];
+        foreach ($this->pages() as $page) {
+            foreach ((array) ($page['items'] ?? []) as $item) {
+                if (is_array($item) && is_string($item['check'] ?? null)) {
+                    $declared[] = $item['check'];
+                }
+            }
+        }
+        if (! in_array($check, $declared, true)) {
+            return false;
+        }
+
         return ($this->checklist ?? app(PageChecklist::class))->tick($check);
+    }
+
+    /**
+     * A plugin row's link: a page in Leantime, an anchor, or a web address. Anything else (a
+     * javascript: link, for one) becomes no link.
+     */
+    public static function safeHref(mixed $href): string
+    {
+        $href = trim((string) (is_scalar($href) ? $href : ''));
+        if ($href === '' || preg_match('#^(/(?!/)|\#|https?://)#i', $href) === 1) {
+            return $href;
+        }
+
+        return '';
     }
 
     /**

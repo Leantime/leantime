@@ -141,8 +141,8 @@ class HelpGuideTest extends TestCase
     public function test_a_plugin_adds_rows_and_tabs_through_the_sections_filter(): void
     {
         EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
-            ['type' => 'row', 'key' => 'leo', 'label' => 'Ask Leo', 'event' => 'lt:copilot:open'],
-            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab', 'icon' => 'leo', 'wide' => true, 'hint' => 'Leo is Leantime\'s AI assistant.'],
+            ['type' => 'row', 'key' => 'leo', 'label' => 'Ask a question', 'event' => 'lt:myplugin:open'],
+            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'myplugin::partials.chatTab', 'icon' => 'leo', 'wide' => true, 'hint' => 'Answers questions about your work.'],
             ['type' => 'tab', 'key' => 'notes', 'label' => 'Notes', 'view' => 'notes::guideTab', 'icon' => 'fa-x" onclick="y'],
             ['type' => 'row', 'key' => '', 'label' => 'No key, left out'],
             ['type' => 'tab', 'key' => 'noview', 'label' => 'No view, left out'],
@@ -151,12 +151,12 @@ class HelpGuideTest extends TestCase
         $sections = $this->guide()->sections('dashboard.home', self::USER);
 
         $this->assertCount(1, $sections['rows']);
-        $this->assertSame('lt:copilot:open', $sections['rows'][0]['event']);
+        $this->assertSame('lt:myplugin:open', $sections['rows'][0]['event']);
         $this->assertCount(2, $sections['tabs']);
-        $this->assertSame('copilot::partials.guideTab', $sections['tabs'][0]['view']);
+        $this->assertSame('myplugin::partials.chatTab', $sections['tabs'][0]['view']);
         $this->assertSame('leo', $sections['tabs'][0]['icon']);
         $this->assertTrue($sections['tabs'][0]['wide']);
-        $this->assertSame("Leo is Leantime's AI assistant.", $sections['tabs'][0]['hint']);
+        $this->assertSame('Answers questions about your work.', $sections['tabs'][0]['hint']);
         $this->assertSame('', $sections['tabs'][1]['hint']);
         $this->assertSame('', $sections['tabs'][1]['icon'], 'odd icon classes are dropped');
         $this->assertFalse($sections['tabs'][1]['wide']);
@@ -246,7 +246,7 @@ class HelpGuideTest extends TestCase
 
         // The last tab is saved and comes back where there are no steps left.
         EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
-            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'copilot::partials.guideTab'],
+            ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'myplugin::partials.chatTab'],
         ]);
         $this->assertTrue($this->guide()->saveState(true, 'tab-leo'));
         $this->assertSame('tab-leo', $this->state(HelpGuide::STATE_VIEW));
@@ -346,11 +346,19 @@ class HelpGuideTest extends TestCase
 
     public function test_click_ticks_save_only_keys_not_computed_from_data(): void
     {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+            $pages['weekly-planner'] = ['key' => 'weekly-planner', 'routes' => ['myWeek.show'], 'title' => 'Weekly Planner',
+                'items' => [['title' => 'Try it', 'check' => 'planner.tried']]];
+
+            return $pages;
+        });
         $guide = $this->guide();
 
         $this->assertTrue($guide->tickItem('todos.views'));
         $this->assertSame('1', $this->state(PageChecklist::STATE_DONE.'todos.views'));
         $this->assertTrue($guide->tickItem('planner.tried'), 'a plugin item without a core check');
+        $this->assertFalse($guide->tickItem('x1'), 'only steps a page declares');
+        $this->assertNull($this->state(PageChecklist::STATE_DONE.'x1'));
         $this->assertFalse($guide->tickItem('todos.exists'));
         $this->assertFalse($guide->tickItem('mywork.todo'));
         $this->assertFalse($guide->tickItem('projects.starred'));
@@ -408,10 +416,22 @@ class HelpGuideTest extends TestCase
         $this->assertFalse($guide->tickExtra('todo'));
     }
 
+    public function test_plugin_row_links_are_pages_anchors_or_web_addresses(): void
+    {
+        $this->assertSame('/my-week/show', HelpGuide::safeHref('/my-week/show'));
+        $this->assertSame('#chat', HelpGuide::safeHref('#chat'));
+        $this->assertSame('https://docs.leantime.io/', HelpGuide::safeHref('https://docs.leantime.io/'));
+        $this->assertSame('', HelpGuide::safeHref('javascript:alert(1)'));
+        $this->assertSame('', HelpGuide::safeHref(' JavaScript:alert(1)'));
+        $this->assertSame('', HelpGuide::safeHref('//evil.example'));
+        $this->assertSame('', HelpGuide::safeHref('data:text/html,x'));
+        $this->assertSame('', HelpGuide::safeHref(['x']));
+    }
+
     public function test_language_keys_are_translated_and_plain_text_is_kept(): void
     {
         $this->assertSame(__('help.guide.todos.title'), HelpGuide::text('help.guide.todos.title'));
-        $this->assertSame('Ask Leo', HelpGuide::text('Ask Leo'));
+        $this->assertSame('Ask a question', HelpGuide::text('Ask a question'));
         $this->assertSame('', HelpGuide::text(null));
     }
 

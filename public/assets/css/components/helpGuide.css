@@ -174,7 +174,7 @@
     flex: none;
 }
 
-/* A plugin tab's panel (Leo's chat), shown by helpGuide.js while its tab is chosen. */
+/* A plugin tab's panel (a chat, for example), shown by helpGuide.js while its tab is chosen. */
 .lt-help-guide__view.is-shown {
     display: block;
 }
@@ -184,7 +184,7 @@
     width: min(380px, calc(100vw - 24px));
 }
 
-/* Room in the bar for the chat tab's own button (Leo's full screen). */
+/* Room in the bar for a tab's own button (a full-screen button, for example). */
 .lt-help-guide.is-wide .lt-help-guide__tabs {
     margin-right: 32px;
 }
