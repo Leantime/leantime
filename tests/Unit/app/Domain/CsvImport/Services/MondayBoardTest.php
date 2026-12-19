@@ -94,4 +94,36 @@ class MondayBoardTest extends TestCase
         $this->assertSame([2 => 'Stuck', 3 => 'Spring', 4 => 'Board'], $table[5], 'in the middle of a group: kept, the check step says its name is missing');
         $this->assertArrayNotHasKey(7, $table, 'the summary at the end');
     }
+
+    public function test_a_board_column_named_like_an_added_one_keeps_its_values(): void
+    {
+        $grid = [1 => [0 => 'Sites'], 2 => [0 => 'North'], 3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Board', 3 => 'Parent item'], 4 => [0 => 'Fence', 2 => 'Plywood', 3 => 'Garden']];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame([0 => 'Name', 1 => 'Subitems', 2 => 'Board (column)', 3 => 'Parent item (column)', 4 => 'Group', 5 => 'Board', 6 => 'Parent item'], $table[3]);
+        $this->assertSame([0 => 'Fence', 2 => 'Plywood', 3 => 'Garden', 4 => 'North', 5 => 'Sites'], $table[4], 'the board is the board, not the column\'s value');
+    }
+
+    public function test_repeated_subitem_headings_unnamed_subitems_and_an_item_called_subitems(): void
+    {
+        $grid = [
+            1 => [0 => 'Board'], 2 => [0 => 'Spring'], 3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Status'],
+            4 => [0 => 'Fix the fence'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Status', 3 => 'Status'],
+            6 => [3 => 'Waiting'],
+            7 => [1 => 'Buy posts', 2 => 'Done', 3 => 'Paid'],
+            // An item that is called "Subitems", followed by another item: not a heading.
+            8 => [0 => 'Subitems', 1 => 'Buy posts', 2 => 'Done'],
+            9 => [0 => 'Order seeds'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame([0 => 'Name', 1 => 'Subitems', 2 => 'Status', 4 => 'Status', 5 => 'Group', 6 => 'Board', 7 => 'Parent item'], $table[3], 'the second Status gets a column of its own');
+        $this->assertSame([4 => 'Waiting', 5 => 'Spring', 6 => 'Board', 7 => 'Fix the fence'], $table[6], 'a subitem without a name is kept as a subitem');
+        $this->assertSame([0 => 'Buy posts', 2 => 'Done', 4 => 'Paid', 5 => 'Spring', 6 => 'Board', 7 => 'Fix the fence'], $table[7], 'and the next one still is one');
+        $this->assertSame([0 => 'Subitems', 1 => 'Buy posts', 2 => 'Done', 5 => 'Spring', 6 => 'Board'], $table[8]);
+        $this->assertArrayHasKey(9, $table);
+    }
 }

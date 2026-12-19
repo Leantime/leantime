@@ -95,43 +95,56 @@ class MondayBoard
         $heading = $grid[$headerRow];
         $board = (string) reset($grid)[0];
 
-        // The subitems' own columns, after the board's: one per heading the board doesn't have.
-        $columnOf = [];
+        // A board column named like one the table adds keeps its values, as "Board (column)".
+        $added = array_map('mb_strtolower', [self::GROUP, self::BOARD, self::PARENT]);
         foreach ($heading as $column => $name) {
-            $columnOf[mb_strtolower($name)] ??= $column;
+            if (in_array(mb_strtolower($name), $added, true)) {
+                $heading[$column] = $name.' (column)';
+            }
+        }
+
+        // The board's columns by heading and occurrence, so two "Status" columns stay apart.
+        $columnOf = [];
+        foreach (self::occurrences($heading) as $column => [$name, $occurrence]) {
+            $columnOf[$name."\0".$occurrence] = $column;
         }
         // After the widest row, so a note typed right of the last heading keeps its own column.
         $next = max(array_map(fn (array $cells) => max(array_keys($cells)), $grid)) + 1;
         $extra = [];
-        foreach ($grid as $cells) {
-            if (! self::isSubitemHeading($cells)) {
+        // Per subitem heading row: the column each of its columns goes into. Column B is the
+        // subitem's name: it goes into the board's item column, whatever that one is called.
+        $subitemColumns = [];
+        foreach ($rowNumbers as $index => $rowNumber) {
+            if ($rowNumber <= $headerRow || ! self::isSubitemHeading($grid, $rowNumbers, $index)) {
                 continue;
             }
-            foreach ($cells as $column => $name) {
-                $key = mb_strtolower($name);
-                // Column B is the subitem's name: it goes into the board's item column, whatever
-                // that one is called.
-                if ($column <= 1 || isset($columnOf[$key])) {
+            $targets = [1 => 0];
+            foreach (self::occurrences($grid[$rowNumber]) as $column => [$name, $occurrence]) {
+                if ($column <= 1) {
                     continue;
                 }
-                $sameKind = self::sameKindColumn($key, $heading);
-                if ($sameKind !== null) {
-                    $columnOf[$key] = $sameKind;
-
-                    continue;
+                $key = $name."\0".$occurrence;
+                if (! isset($columnOf[$key])) {
+                    $sameKind = $occurrence === 1 ? self::sameKindColumn($name, $heading) : null;
+                    if ($sameKind !== null) {
+                        $columnOf[$key] = $sameKind;
+                    } else {
+                        $columnOf[$key] = $next;
+                        $extra[$next++] = $grid[$rowNumber][$column];
+                    }
                 }
-                $columnOf[$key] = $next;
-                $extra[$next++] = $name;
+                $targets[$column] = $columnOf[$key];
             }
+            $subitemColumns[$rowNumber] = $targets;
         }
         $groupColumn = $next;
         $boardColumn = $next + 1;
         $parentColumn = $next + 2;
 
         $table = [$headerRow => $heading + $extra + [$groupColumn => self::GROUP, $boardColumn => self::BOARD, $parentColumn => self::PARENT]];
-        $headingKey = self::lower($heading);
+        $headingKey = self::lower($grid[$headerRow]);
         $group = '';
-        $subitemHeading = null;
+        $subitems = null;
         $parent = '';
         foreach ($rowNumbers as $index => $rowNumber) {
             $cells = $grid[$rowNumber];
@@ -142,47 +155,49 @@ class MondayBoard
                 continue;
             }
             if ($rowNumber === $headerRow || self::lower($cells) === $headingKey) {
-                $subitemHeading = null;
+                $subitems = null;
 
                 continue;
             }
-            // A group's name: one value, with the board's headings on the next row.
-            $nextRow = $rowNumbers[$index + 1] ?? null;
             if (self::isGroupRow($grid, $rowNumbers, $index, $headingKey)) {
                 $group = $cells[0];
-                $subitemHeading = null;
+                $subitems = null;
 
                 continue;
             }
-            if (self::isSubitemHeading($cells)) {
-                $subitemHeading = $cells;
+            if (isset($subitemColumns[$rowNumber])) {
+                $subitems = $subitemColumns[$rowNumber];
 
                 continue;
             }
 
+            // At a group's end: before the next group, the board's headings or the end of the file.
+            $nextRow = $rowNumbers[$index + 1] ?? null;
+            $atEnd = $nextRow === null || self::lower($grid[$nextRow]) === $headingKey || self::isGroupRow($grid, $rowNumbers, $index + 1, $headingKey);
             $row = [];
-            if (! isset($cells[0]) && $subitemHeading !== null && isset($cells[1])) {
-                // A subitem under the last item: its name into the item column, the rest by heading.
+            if (! isset($cells[0]) && $subitems !== null) {
+                // A summary after the last subitem has no name; a subitem without a name is kept,
+                // so the check step says what's missing, and the subitems after it stay subitems.
+                if ($atEnd && ! isset($cells[1])) {
+                    continue;
+                }
                 foreach ($cells as $column => $value) {
-                    $name = mb_strtolower((string) ($subitemHeading[$column] ?? ''));
-                    if ($column === 1) {
-                        $row[0] = $value;
-                    } elseif ($column > 1 && $name !== '' && isset($columnOf[$name])) {
-                        $row[$columnOf[$name]] = $value;
+                    if (isset($subitems[$column])) {
+                        $row[$subitems[$column]] = $value;
                     }
                 }
                 $row[$parentColumn] = $parent;
-            } elseif (! isset($cells[0]) && ($nextRow === null || self::lower($grid[$nextRow]) === $headingKey || self::isGroupRow($grid, $rowNumbers, $index + 1, $headingKey))) {
-                // A group's summary row (totals, date ranges) at its end: left out.
-                continue;
             } elseif (! isset($cells[0])) {
-                // A row without a name elsewhere: kept, so the check step says what's missing.
+                // A group's summary row (totals, date ranges) at its end: left out. Elsewhere a
+                // row without a name is kept, so the check step says what's missing.
+                if ($atEnd) {
+                    continue;
+                }
                 $row = $cells;
-                $subitemHeading = null;
             } else {
                 $row = $cells;
                 $parent = $cells[0];
-                $subitemHeading = null;
+                $subitems = null;
             }
             if ($group !== '') {
                 $row[$groupColumn] = $group;
@@ -193,6 +208,26 @@ class MondayBoard
         }
 
         return $table;
+    }
+
+    /**
+     * Each heading of a row in lower case with how often it came before, counting itself
+     * (status, 1; status, 2), so repeated headings can be told apart.
+     *
+     * @param  array<int, string>  $cells
+     * @return array<int, array{0: string, 1: int}>
+     */
+    private static function occurrences(array $cells): array
+    {
+        $seen = [];
+        $result = [];
+        foreach ($cells as $column => $name) {
+            $key = mb_strtolower($name);
+            $seen[$key] = ($seen[$key] ?? 0) + 1;
+            $result[$column] = [$key, $seen[$key]];
+        }
+
+        return $result;
     }
 
     /**
@@ -258,13 +293,23 @@ class MondayBoard
     }
 
     /**
-     * Whether a row is the heading row of a subitem block: "Subitems", "Name", ….
+     * Whether the row at a position is the heading row of a subitem block: "Subitems" and then
+     * "Name", or the subitems' own name for it when a subitem (no first value) follows. An item
+     * that is itself called "Subitems" is neither.
      *
-     * @param  array<int, string>  $cells
+     * @param  array<int, array<int, string>>  $grid
+     * @param  array<int, int>  $rowNumbers  The grid's row numbers in order.
+     * @param  int  $index  The row's position in $rowNumbers.
      */
-    private static function isSubitemHeading(array $cells): bool
+    private static function isSubitemHeading(array $grid, array $rowNumbers, int $index): bool
     {
-        return mb_strtolower($cells[0] ?? '') === 'subitems' && isset($cells[1]);
+        $cells = $grid[$rowNumbers[$index]];
+        if (mb_strtolower($cells[0] ?? '') !== 'subitems' || ! isset($cells[1])) {
+            return false;
+        }
+        $next = isset($rowNumbers[$index + 1]) ? $grid[$rowNumbers[$index + 1]] : null;
+
+        return mb_strtolower($cells[1]) === 'name' || ($next !== null && ! isset($next[0]) && isset($next[1]));
     }
 
     /**
