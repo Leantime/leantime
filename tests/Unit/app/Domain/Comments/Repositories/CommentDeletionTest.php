@@ -1,0 +1,153 @@
+<?php
+
+namespace Unit\app\Domain\Comments\Repositories;
+
+use Illuminate\Database\SQLiteConnection;
+use Leantime\Core\Db\DatabaseHelper;
+use Leantime\Domain\Comments\Repositories\Comments;
+use Leantime\Domain\Tickets\Repositories\Tickets;
+use Unit\TestCase;
+
+/**
+ * Deleting a comment must remove its thread: the Discussion section only reads replies through
+ * their top-level comment, while the ticket card count counts every comment row for the ticket.
+ *
+ * Runs against a real in-memory SQLite database.
+ */
+class CommentDeletionTest extends TestCase
+{
+    private SQLiteConnection $connection;
+
+    private Comments $comments;
+
+    private Tickets $tickets;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        session(['userdata' => ['id' => 1, 'clientId' => -1]]);
+
+        $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $this->connection->statement('CREATE TABLE zp_comment (
+            id INTEGER PRIMARY KEY, module TEXT, text TEXT, date TEXT, moduleId INTEGER,
+            userId INTEGER, commentParent INTEGER, status TEXT
+        )');
+        $this->connection->statement('CREATE TABLE zp_user (
+            id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT, profileId TEXT, modified TEXT, role TEXT
+        )');
+        $this->connection->statement('CREATE TABLE zp_projects (
+            id INTEGER PRIMARY KEY, name TEXT, psettings TEXT, state INTEGER, clientId INTEGER
+        )');
+        $this->connection->statement('CREATE TABLE zp_relationuserproject (projectId INTEGER, userId INTEGER)');
+        $this->connection->statement('CREATE TABLE zp_settings (key TEXT, value TEXT)');
+        $this->connection->statement('CREATE TABLE zp_tickets (
+            id INTEGER PRIMARY KEY, headline TEXT, type TEXT, projectId INTEGER, status INTEGER,
+            editorId TEXT, dependingTicketId INTEGER, milestoneid INTEGER, dateToFinish TEXT,
+            modified TEXT, date TEXT
+        )');
+
+        $this->connection->table('zp_user')->insert([
+            'id' => 1, 'firstname' => 'Ada', 'lastname' => 'Lovelace', 'profileId' => null,
+            'modified' => null, 'role' => 'manager',
+        ]);
+        $this->connection->table('zp_projects')->insert([
+            'id' => 9, 'name' => 'Project', 'psettings' => '', 'state' => 0, 'clientId' => 1,
+        ]);
+        $this->connection->table('zp_relationuserproject')->insert(['projectId' => 9, 'userId' => 1]);
+        $this->connection->table('zp_settings')->insert([
+            'key' => 'projectsettings.9.ticketlabels',
+            'value' => serialize([
+                3 => ['name' => 'status.new', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1],
+                1 => ['name' => 'status.blocked', 'class' => 'label-important', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 2],
+                0 => ['name' => 'status.done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 5],
+                -1 => ['name' => 'status.archived', 'class' => 'label-default', 'statusType' => 'DONE', 'kanbanCol' => false, 'sortKey' => 6],
+            ]),
+        ]);
+        $this->connection->table('zp_tickets')->insert([
+            'id' => 7, 'headline' => 'Ticket', 'type' => 'task', 'projectId' => 9, 'status' => 3,
+            'editorId' => '1', 'dependingTicketId' => 0, 'milestoneid' => null,
+            'dateToFinish' => null, 'modified' => null, 'date' => '2026-12-01 10:00:00',
+        ]);
+
+        $this->comments = (new \ReflectionClass(Comments::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Comments::class, 'db'))->setValue($this->comments, $this->connection);
+
+        $this->tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($this->tickets, $this->connection);
+        (new \ReflectionProperty(Tickets::class, 'dbHelper'))->setValue($this->tickets, new DatabaseHelper($this->connection));
+    }
+
+    private function addComment(int $id, int $parent = 0, int $ticketId = 7): void
+    {
+        $this->connection->table('zp_comment')->insert([
+            'id' => $id, 'module' => 'ticket', 'text' => "comment $id", 'date' => "2026-12-01 10:0$id:00",
+            'moduleId' => $ticketId, 'userId' => 1, 'commentParent' => $parent, 'status' => '',
+        ]);
+    }
+
+    private function remainingCommentIds(): array
+    {
+        return array_map('intval', $this->connection->table('zp_comment')->orderBy('id')->pluck('id')->all());
+    }
+
+    private function kanbanCommentCount(): int
+    {
+        $summary = $this->tickets->getActiveTicketSummaries(9, '', true, 'NEW,INPROGRESS,DONE,NOT_DONE', 10);
+
+        return (int) ($summary['rows'][0]['commentCount'] ?? -1);
+    }
+
+    public function test_deleting_a_top_level_comment_deletes_its_replies_and_updates_the_card_count(): void
+    {
+        $this->addComment(1);
+        $this->addComment(2, parent: 1);
+        $this->addComment(3, parent: 1);
+        $this->addComment(4, ticketId: 8);
+
+        $this->assertSame([1], array_map('intval', array_column($this->comments->getComments('ticket', 7), 'id')));
+        $this->assertSame([2, 3], array_map('intval', array_column($this->comments->getReplies(1), 'id')));
+        $this->assertSame(3, $this->kanbanCommentCount());
+
+        $this->assertTrue($this->comments->deleteComment(1));
+
+        $this->assertSame([], $this->comments->getComments('ticket', 7));
+        $this->assertSame([], $this->comments->getReplies(1));
+        $this->assertSame(0, $this->kanbanCommentCount());
+        $this->assertSame([4], $this->remainingCommentIds());
+    }
+
+    public function test_deleting_a_comment_deletes_legacy_nested_descendants(): void
+    {
+        $this->addComment(1);
+        $this->addComment(2, parent: 1);
+        $this->addComment(3, parent: 2);
+        $this->addComment(4);
+
+        $this->assertTrue($this->comments->deleteComment(1));
+
+        $this->assertSame([4], $this->remainingCommentIds());
+        $this->assertSame(1, $this->kanbanCommentCount());
+    }
+
+    public function test_deleting_a_reply_keeps_its_parent_but_deletes_its_descendants(): void
+    {
+        $this->addComment(1);
+        $this->addComment(2, parent: 1);
+        $this->addComment(3, parent: 2);
+
+        $this->assertTrue($this->comments->deleteComment(2));
+
+        $this->assertSame([1], $this->remainingCommentIds());
+        $this->assertSame(1, $this->kanbanCommentCount());
+    }
+
+    public function test_deleting_a_missing_comment_returns_false_and_changes_nothing(): void
+    {
+        $this->addComment(1);
+        $this->addComment(2, parent: 1);
+
+        $this->assertFalse($this->comments->deleteComment(99));
+        $this->assertSame([1, 2], $this->remainingCommentIds());
+    }
+}
