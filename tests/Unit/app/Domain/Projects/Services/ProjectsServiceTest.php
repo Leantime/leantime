@@ -1207,6 +1207,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_zulip_webhook_with_every_field_empty_switches_the_integration_off(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $deletedKey = null;
         $settingsRepo = $this->make(SettingRepository::class, [
@@ -1236,6 +1237,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_zulip_webhook_keeps_the_stored_hook_when_a_field_is_missing(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $deleteCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
             'deleteSetting' => function () use (&$deleteCalls) {
@@ -1257,6 +1259,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_zulip_webhook_keeps_the_stored_hook_when_a_field_holds_only_markup(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $deleteCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
             'deleteSetting' => function () use (&$deleteCalls) {
@@ -1337,6 +1340,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_telegram_webhook_with_every_field_empty_switches_the_integration_off(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $deletedKey = null;
         $settingsRepo = $this->make(SettingRepository::class, [
@@ -1365,6 +1369,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_save_telegram_webhook_keeps_the_stored_hook_when_only_an_invalid_topic_is_given(): void
     {
+        session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         foreach (['0', '-5', 'not-a-topic'] as $topic) {
             $deleteCalls = 0;
             $settingsRepo = $this->make(SettingRepository::class, [
