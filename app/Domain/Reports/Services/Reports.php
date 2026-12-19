@@ -529,7 +529,7 @@ class Reports extends BaseService
             }
         }
 
-        $systemPlugins = array_filter(array_map('trim', explode(',', (string) ($this->config->plugins ?? ''))));
+        $systemPlugins = array_filter(array_map(trim(...), explode(',', (string) ($this->config->plugins ?? ''))));
         foreach ($systemPlugins as $systemPlugin) {
             $folderPlugins[] = strtolower($systemPlugin);
         }

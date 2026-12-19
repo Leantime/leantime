@@ -109,7 +109,7 @@ class Comments extends BaseService
             $ids[] = $collaborator;
         }
 
-        $ids = array_map('intval', array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
+        $ids = array_map(intval(...), array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
 
         return array_values(array_unique(array_filter($ids, fn ($id) => $id > 0)));
     }

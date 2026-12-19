@@ -421,7 +421,7 @@ class Comments
      */
     public function getLatestComments(string $module, array $moduleIds): array
     {
-        $moduleIds = array_values(array_unique(array_filter(array_map('intval', $moduleIds))));
+        $moduleIds = array_values(array_unique(array_filter(array_map(intval(...), $moduleIds))));
 
         if ($moduleIds === []) {
             return [];

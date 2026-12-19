@@ -1170,7 +1170,7 @@ class Goalcanvas extends Blueprints
      */
     public function getGoalValuesAtSeries(array $itemIds, array $dates): array
     {
-        $itemIds = array_values(array_unique(array_map('intval', $itemIds)));
+        $itemIds = array_values(array_unique(array_map(intval(...), $itemIds)));
         $itemIds = array_values(array_filter($itemIds, static fn (int $id): bool => $id > 0));
         if ($itemIds === [] || $dates === []) {
             return [];
@@ -1275,7 +1275,7 @@ class Goalcanvas extends Blueprints
      */
     public function filterGoalItemIds(array $itemIds): array
     {
-        $itemIds = array_values(array_unique(array_map('intval', $itemIds)));
+        $itemIds = array_values(array_unique(array_map(intval(...), $itemIds)));
         $itemIds = array_values(array_filter($itemIds, static fn (int $id): bool => $id > 0));
         if ($itemIds === []) {
             return [];
@@ -1378,7 +1378,7 @@ class Goalcanvas extends Blueprints
      */
     public function getCanvasItemProjectIds(array $itemIds, string $canvasType): array
     {
-        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds))));
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds))));
         if ($itemIds === []) {
             return [];
         }
@@ -1405,7 +1405,7 @@ class Goalcanvas extends Blueprints
      */
     public function getMilestonesForGoals(array $goalIds): array
     {
-        $goalIds = array_values(array_unique(array_filter(array_map('intval', $goalIds))));
+        $goalIds = array_values(array_unique(array_filter(array_map(intval(...), $goalIds))));
         if ($goalIds === []) {
             return [];
         }
@@ -1550,7 +1550,7 @@ class Goalcanvas extends Blueprints
      */
     public function getMilestoneProgressForIds(array $milestoneIds): array
     {
-        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', $milestoneIds))));
+        $milestoneIds = array_values(array_unique(array_filter(array_map(intval(...), $milestoneIds))));
         if ($milestoneIds === []) {
             return [];
         }

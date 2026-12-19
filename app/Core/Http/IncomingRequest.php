@@ -228,7 +228,7 @@ class IncomingRequest extends \Illuminate\Http\Request
      */
     public function normalizedSegments(): array
     {
-        return array_map('strtolower', $this->segments());
+        return array_map(strtolower(...), $this->segments());
     }
 
     /**

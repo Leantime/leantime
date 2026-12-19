@@ -733,7 +733,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        $known = array_map('intval', $notification->involvedUserIds);
+        $known = array_map(intval(...), $notification->involvedUserIds);
         foreach ($people as $userId) {
             if (! in_array($userId, $known, true)) {
                 $notification->involvedUserIds[] = $userId;
@@ -777,7 +777,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     private function isUserInvolvedInNotification(int $userId, Notification $notification): bool
     {
         // People the notification names apart from its entity (e.g. a ticket comment's ticket people).
-        if (in_array($userId, array_map('intval', $notification->involvedUserIds), true)) {
+        if (in_array($userId, array_map(intval(...), $notification->involvedUserIds), true)) {
             return true;
         }
 
@@ -788,7 +788,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             if (isset($entity['editorId']) && (int) $entity['editorId'] === $userId) {
                 return true;
             }
-            if (isset($entity['collaborators']) && is_array($entity['collaborators']) && in_array($userId, array_map('intval', $entity['collaborators']), true)) {
+            if (isset($entity['collaborators']) && is_array($entity['collaborators']) && in_array($userId, array_map(intval(...), $entity['collaborators']), true)) {
                 return true;
             }
             if (isset($entity['userId']) && (int) $entity['userId'] === $userId) {
@@ -805,7 +805,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             if (isset($entity->editorId) && (int) $entity->editorId === $userId) {
                 return true;
             }
-            if (isset($entity->collaborators) && is_array($entity->collaborators) && in_array($userId, array_map('intval', $entity->collaborators), true)) {
+            if (isset($entity->collaborators) && is_array($entity->collaborators) && in_array($userId, array_map(intval(...), $entity->collaborators), true)) {
                 return true;
             }
             if (isset($entity->userId) && (int) $entity->userId === $userId) {
@@ -987,7 +987,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Only keep scalar, numeric values so non-scalars can't become bogus IDs (e.g. intval([]) === 0).
         $scalarNumeric = array_filter($collaborators, fn ($c) => is_scalar($c) && is_numeric($c));
-        $ids = array_filter(array_map('intval', $scalarNumeric), fn ($id) => $id > 0);
+        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn ($id) => $id > 0);
 
         return array_values(array_unique($ids));
     }
@@ -1033,7 +1033,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             return [];
         }
 
-        return array_values(array_filter(array_unique(array_map('intval', $userIds)), function (int $userId) use ($projectId): bool {
+        return array_values(array_filter(array_unique(array_map(intval(...), $userIds)), function (int $userId) use ($projectId): bool {
             $user = $this->userRepo->getUser($userId);
             if ($user === false || strtolower((string) ($user['status'] ?? '')) !== 'a') {
                 return false;
@@ -2758,7 +2758,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $accessibleProjects = $this->getProjectsUserHasAccessTo() ?: [];
-        $accessibleIds = array_flip(array_map('intval', array_column($accessibleProjects, 'id')));
+        $accessibleIds = array_flip(array_map(intval(...), array_column($accessibleProjects, 'id')));
 
         return array_values(array_filter(
             $projects,
@@ -3003,7 +3003,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $result = $this->projectRepository->editUserProjectRelations($id, $projects);
 
-        foreach (array_unique(array_map('intval', (array) $projects)) as $projectId) {
+        foreach (array_unique(array_map(intval(...), (array) $projects)) as $projectId) {
             if ($projectId > 0 && ! in_array($projectId, $previousProjectIds, true)) {
                 ProjectMemberAdded::dispatch(projectId: $projectId, userId: (int) $id);
             }
@@ -3378,7 +3378,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $this->projectRepository->editProjectRelations($values, $projectId);
 
-        foreach (array_unique(array_map('intval', $assignedUsers)) as $userId) {
+        foreach (array_unique(array_map(intval(...), $assignedUsers)) as $userId) {
             if ($userId > 0 && ! in_array($userId, $previousUserIds, true)) {
                 ProjectMemberAdded::dispatch(projectId: $projectId, userId: $userId);
             }

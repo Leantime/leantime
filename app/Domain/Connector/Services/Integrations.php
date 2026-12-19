@@ -201,7 +201,7 @@ class Integrations
             // Stored as a JSON list (headings may contain commas), or comma-separated by older uploads.
             $decoded = json_decode((string) $currentIntegration->fields, true);
             if (is_array($decoded)) {
-                return array_values(array_map('strval', $decoded));
+                return array_values(array_map(strval(...), $decoded));
             }
 
             return explode(',', $currentIntegration->fields);

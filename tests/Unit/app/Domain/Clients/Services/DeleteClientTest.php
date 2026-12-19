@@ -155,13 +155,13 @@ class DeleteClientTest extends TestCase
     /** @return array<int, int> */
     private function projectIds(): array
     {
-        return array_map('intval', $this->connection->table('zp_projects')->orderBy('id')->pluck('id')->all());
+        return array_map(intval(...), $this->connection->table('zp_projects')->orderBy('id')->pluck('id')->all());
     }
 
     /** @return array<int, int> */
     private function membershipProjectIds(): array
     {
-        return array_map('intval', $this->connection->table('zp_relationuserproject')->orderBy('projectId')->pluck('projectId')->all());
+        return array_map(intval(...), $this->connection->table('zp_relationuserproject')->orderBy('projectId')->pluck('projectId')->all());
     }
 
     public function test_deleting_a_client_removes_its_projects_and_their_team_memberships(): void

@@ -162,7 +162,7 @@ class ReminderDispatcher implements ScheduledSummary
 
     private static function minutesOfDay(string $time): int
     {
-        [$hours, $minutes] = array_map('intval', explode(':', $time));
+        [$hours, $minutes] = array_map(intval(...), explode(':', $time));
 
         return $hours * 60 + $minutes;
     }

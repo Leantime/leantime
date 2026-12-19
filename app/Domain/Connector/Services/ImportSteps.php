@@ -70,7 +70,7 @@ class ImportSteps
         }
 
         $providerFields = $this->integrationService->resolveProviderFields($integration, $provider);
-        $headings = array_map('strval', $providerFields);
+        $headings = array_map(strval(...), $providerFields);
         $leantimeFields = $this->integrationService->getEntityFields($entity);
 
         // A file from a tool Leantime knows is said so; its matching is only filled in after one click.
@@ -118,7 +118,7 @@ class ImportSteps
             // The tool's value translations start the check step when the person matched with it.
             'presetId' => $presetUsed ? (string) $preset['id'] : null,
             'chosenProjectId' => $samePage && is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null,
-            'leftovers' => array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])),
+            'leftovers' => array_map(mb_strtolower(...), (array) ($preset['leftovers'] ?? [])),
             'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
             // Jira's Issue key: remembered with each to-do, so the same file can update them later.
             'keyColumn' => $entity === 'tickets' ? $this->presets->keyColumn($preset, $headings) : null,
@@ -496,7 +496,7 @@ class ImportSteps
         if ($table === null) {
             return '';
         }
-        if (array_values(array_map('strval', $headings)) !== array_values($table->headers)) {
+        if (array_values(array_map(strval(...), $headings)) !== array_values($table->headers)) {
             return self::STALE_TABLE;
         }
 
@@ -534,7 +534,7 @@ class ImportSteps
     private function firstValues(object $provider, array $headings): array
     {
         $rows = method_exists($provider, 'geValues') ? (array) $provider->geValues() : [];
-        $examples = array_fill_keys(array_map('strval', $headings), '');
+        $examples = array_fill_keys(array_map(strval(...), $headings), '');
 
         foreach ($rows as $row) {
             foreach ($examples as $heading => $example) {

@@ -139,7 +139,7 @@ class PresetsTest extends TestCase
     {
         $presets = new Presets;
         $jira = $presets->all()['jira'];
-        $translated = array_map('mb_strtolower', array_keys((array) $jira['values']['type']));
+        $translated = array_map(mb_strtolower(...), array_keys((array) $jira['values']['type']));
         foreach ((array) $jira['structure']['subtasks'] as $name) {
             $this->assertContains(mb_strtolower((string) $name), $translated, '"'.$name.'" has a type, so the check step doesn\'t stop on it');
         }

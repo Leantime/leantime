@@ -417,8 +417,8 @@ class Presets
         }
 
         $common = $this->load(__DIR__.'/../Presets/common.yaml');
-        $this->common = array_map(fn ($names) => array_map('strval', (array) $names), (array) ($common['columns'] ?? []));
-        $this->commonEntities = array_map('strval', (array) ($common['entities'] ?? []));
+        $this->common = array_map(fn ($names) => array_map(strval(...), (array) $names), (array) ($common['columns'] ?? []));
+        $this->commonEntities = array_map(strval(...), (array) ($common['entities'] ?? []));
     }
 
     /**

@@ -95,7 +95,7 @@ class ConnectorTicketImportTest extends TestCase
             $tickets,
             $this->make(TicketRepository::class, array_merge([
                 // To-dos the rows update are in project 9, unless a test says otherwise.
-                'getProjectIdsOfTickets' => fn (array $ids) => array_fill_keys(array_map('intval', $ids), 9),
+                'getProjectIdsOfTickets' => fn (array $ids) => array_fill_keys(array_map(intval(...), $ids), 9),
                 // The items an earlier import made, as the stubbed getTicket() describes them.
                 'getTicketsTypeAndProject' => function (array $ids) use ($tickets) {
                     $stored = [];
@@ -2699,7 +2699,7 @@ class ConnectorTicketImportTest extends TestCase
             return 100 + count($calls);
         }], ticketRepoOverrides: [
             // The milestone an earlier import made (#60) is in project 10; parent #50 is in 9.
-            'getProjectIdsOfTickets' => fn (array $ids) => array_intersect_key([60 => 10, 50 => 9], array_flip(array_map('intval', $ids))),
+            'getProjectIdsOfTickets' => fn (array $ids) => array_intersect_key([60 => 10, 50 => 9], array_flip(array_map(intval(...), $ids))),
         ]);
         $fields = [
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],

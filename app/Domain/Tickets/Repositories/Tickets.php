@@ -408,7 +408,7 @@ class Tickets
     {
         if (isset($searchCriteria['projects']) && $searchCriteria['projects'] != '') {
             return array_values(array_filter(
-                array_map('intval', explode(',', (string) $searchCriteria['projects'])),
+                array_map(intval(...), explode(',', (string) $searchCriteria['projects'])),
                 static fn ($id) => $id > 0
             ));
         }
@@ -947,7 +947,7 @@ class Tickets
 
         // Comma-separated ticket ids (callers load a known set in one query).
         if (isset($searchCriteria['ids']) && $searchCriteria['ids'] !== '') {
-            $query->whereIn('zp_tickets.id', array_map('intval', explode(',', (string) $searchCriteria['ids'])));
+            $query->whereIn('zp_tickets.id', array_map(intval(...), explode(',', (string) $searchCriteria['ids'])));
         }
 
         if (isset($searchCriteria['milestone']) && $searchCriteria['milestone'] != '') {
@@ -984,7 +984,7 @@ class Tickets
             } elseif (array_search('done', $statusArray) !== false) {
                 $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
-                $statuses = array_map('intval', explode(',', $searchCriteria['status']));
+                $statuses = array_map(intval(...), explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
             }
         } else {
@@ -1010,18 +1010,18 @@ class Tickets
         }
 
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
-            $types = array_map('strtolower', explode(',', $searchCriteria['type']));
+            $types = array_map(strtolower(...), explode(',', $searchCriteria['type']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.type)'), $types);
         }
 
         if (isset($searchCriteria['priority']) && $searchCriteria['priority'] != '') {
-            $priorities = array_map('strtolower', explode(',', $searchCriteria['priority']));
+            $priorities = array_map(strtolower(...), explode(',', $searchCriteria['priority']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.priority)'), $priorities);
         }
 
         if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
             $tags = array_values(array_filter(
-                array_map('trim', explode(',', (string) $searchCriteria['tags'])),
+                array_map(trim(...), explode(',', (string) $searchCriteria['tags'])),
                 static fn ($tag) => $tag !== ''
             ));
             if ($tags !== []) {
@@ -1048,12 +1048,12 @@ class Tickets
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
-                array_map('trim', explode(',', (string) $searchCriteria['sprint'])),
+                array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
                 static fn ($token) => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
-                $query->whereIn('zp_tickets.sprint', array_map('intval', $sprintIds));
+                $query->whereIn('zp_tickets.sprint', array_map(intval(...), $sprintIds));
             }
         }
 
@@ -1194,7 +1194,7 @@ class Tickets
         }
 
         if ($ticketIds !== null) {
-            $query->whereIn('zp_tickets.id', array_map('intval', $ticketIds));
+            $query->whereIn('zp_tickets.id', array_map(intval(...), $ticketIds));
         }
 
         if (count($types) > 0) {
@@ -1390,7 +1390,7 @@ class Tickets
      */
     public function getAllByProjectIds(array $projectIds): array
     {
-        $projectIds = array_values(array_unique(array_map('intval', $projectIds)));
+        $projectIds = array_values(array_unique(array_map(intval(...), $projectIds)));
         if ($projectIds === []) {
             return [];
         }
@@ -1852,7 +1852,7 @@ class Tickets
             } elseif (array_search('done', $statusArray) !== false) {
                 $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
-                $statuses = array_map('intval', explode(',', $searchCriteria['status']));
+                $statuses = array_map(intval(...), explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
             }
         } else {
@@ -1860,12 +1860,12 @@ class Tickets
         }
 
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
-            $types = array_map('strtolower', explode(',', $searchCriteria['type']));
+            $types = array_map(strtolower(...), explode(',', $searchCriteria['type']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.type)'), $types);
         }
 
         if (isset($searchCriteria['priority']) && $searchCriteria['priority'] != '') {
-            $priorities = array_map('strtolower', explode(',', $searchCriteria['priority']));
+            $priorities = array_map(strtolower(...), explode(',', $searchCriteria['priority']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.priority)'), $priorities);
         }
 
@@ -1883,12 +1883,12 @@ class Tickets
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
-                array_map('trim', explode(',', (string) $searchCriteria['sprint'])),
+                array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
                 static fn ($token) => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
-                $intSprintIds = array_map('intval', $sprintIds);
+                $intSprintIds = array_map(intval(...), $sprintIds);
                 $query->where(function ($q) use ($intSprintIds) {
                     $q->whereIn('zp_tickets.sprint', $intSprintIds)
                         ->orWhere('zp_tickets.type', 'milestone');
@@ -2732,7 +2732,7 @@ class Tickets
      */
     public function getTicketsTypeAndProject(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
         $tickets = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
@@ -2751,7 +2751,7 @@ class Tickets
      */
     public function getProjectIdsOfTickets(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
         $projects = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'projectId']) as $row) {
@@ -2967,7 +2967,7 @@ class Tickets
      */
     public function getCollaboratorsByTicketIds(array $ticketIds): array
     {
-        $ticketIds = array_values(array_filter(array_map('intval', $ticketIds)));
+        $ticketIds = array_values(array_filter(array_map(intval(...), $ticketIds)));
 
         if (empty($ticketIds)) {
             return [];

@@ -249,7 +249,7 @@ class Blueprints extends BaseService
     {
         $transportKeys = ['id', 'itemId', 'canvasId', 'changeItem', 'action', 'module'];
 
-        return array_values(array_diff(array_map('strval', array_keys($payload)), $transportKeys));
+        return array_values(array_diff(array_map(strval(...), array_keys($payload)), $transportKeys));
     }
 
     /**
@@ -1276,7 +1276,7 @@ class Blueprints extends BaseService
         $choices = ['box' => $type['boxes'], 'status' => $type['statuses'], 'relates' => $type['relates']];
         $allowed = ['description', ...array_keys($choices), ...array_keys($type['fields'])];
 
-        $unknown = array_diff(array_map('strval', array_keys($values)), $allowed);
+        $unknown = array_diff(array_map(strval(...), array_keys($values)), $allowed);
         if ($unknown !== []) {
             throw $this->invalid($new ? 'items' : 'changes', "{$label} has fields this type doesn't have: ".implode(', ', $unknown).'. Fields: '.implode(', ', $allowed).'.');
         }

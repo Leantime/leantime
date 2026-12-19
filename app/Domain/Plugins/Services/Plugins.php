@@ -1794,7 +1794,7 @@ class Plugins
             return [];
         }
 
-        return is_array($stored) ? array_filter($stored, 'is_string') : [];
+        return is_array($stored) ? array_filter($stored, is_string(...)) : [];
     }
 
     /**

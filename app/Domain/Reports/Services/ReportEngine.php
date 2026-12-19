@@ -391,7 +391,7 @@ class ReportEngine extends BaseService
      */
     private function filterAuthorizedProjects(array $projectIds): array
     {
-        $projectIds = array_values(array_unique(array_map('intval', $projectIds)));
+        $projectIds = array_values(array_unique(array_map(intval(...), $projectIds)));
 
         // The permission check reads each project's module switches: load them in one query.
         $this->projectModules->preload($projectIds);

@@ -383,7 +383,7 @@ class Tickets extends BaseService
 
         // New ids continue after the highest one, as the settings screen numbers them. The new
         // status goes after the others and Archived stays last.
-        $newId = max(array_map('intval', array_keys($labels))) + 1;
+        $newId = max(array_map(intval(...), array_keys($labels))) + 1;
         $sortKeys = array_map(fn (array $label): int => (int) ($label['sortKey'] ?? 0), array_diff_key($labels, [-1 => true]));
         $sortKey = ($sortKeys === [] ? 0 : max($sortKeys)) + 1;
         if (isset($labels[-1]) && (int) ($labels[-1]['sortKey'] ?? 0) <= $sortKey) {
@@ -2814,7 +2814,7 @@ class Tickets extends BaseService
             throw new ValidationException([$field => [$message]], $message);
         }
 
-        return array_values(array_filter(array_map('trim', $tags), fn (string $tag): bool => $tag !== ''));
+        return array_values(array_filter(array_map(trim(...), $tags), fn (string $tag): bool => $tag !== ''));
     }
 
     /**
@@ -3551,7 +3551,7 @@ class Tickets extends BaseService
      */
     private function dispatchSubtasksUpdatedForParents(mixed ...$parentIds): void
     {
-        $parentTicketIds = array_unique(array_map('intval', $parentIds));
+        $parentTicketIds = array_unique(array_map(intval(...), $parentIds));
 
         foreach ($parentTicketIds as $parentTicketId) {
             if ($parentTicketId <= 0) {
@@ -4234,10 +4234,10 @@ class Tickets extends BaseService
 
         $collaboratorIds = match (true) {
             is_array($collaborators) => $collaborators,
-            is_string($collaborators) => array_map('trim', explode(',', $collaborators)),
+            is_string($collaborators) => array_map(trim(...), explode(',', $collaborators)),
             default => [$collaborators],
         };
-        $currentCollaborators = array_map('intval', $currentTicket->collaborators ?? []);
+        $currentCollaborators = array_map(intval(...), $currentTicket->collaborators ?? []);
 
         $userIds = array_values(array_unique(array_filter(
             array_map(fn ($userId) => $this->userIdOrFail('collaborators', $userId), $collaboratorIds),
@@ -5119,7 +5119,7 @@ class Tickets extends BaseService
             throw new ValidationException(['tags' => [$message]], $message);
         }
 
-        $removeKeys = array_map('mb_strtolower', $toRemove);
+        $removeKeys = array_map(mb_strtolower(...), $toRemove);
         $result = [];
 
         $changed = $this->ticketRepository->changeTicketTags($id, (int) $ticket->projectId, function (string $stored) use ($toAdd, $removeKeys, &$result): string {
@@ -7115,7 +7115,7 @@ class Tickets extends BaseService
         // Never trust the child list: keep only real ids the caller can view, so the board's
         // tickets, milestones and user rosters cannot be pulled from arbitrary projects.
         $childIds = array_values(array_unique(array_filter(
-            array_map('intval', array_filter($childIds, 'is_scalar')),
+            array_map(intval(...), array_filter($childIds, is_scalar(...))),
             fn (int $id) => $id > 0 && $this->can(TicketsPermissions::VIEW, $id)
         )));
 
@@ -7129,7 +7129,7 @@ class Tickets extends BaseService
         // child set — request-supplied project ids are never trusted on their own. When no
         // project is picked, the board spans every authorized child.
         $requestedProjects = array_values(array_filter(
-            array_map('intval', explode(',', (string) ($searchCriteria['projects'] ?? ''))),
+            array_map(intval(...), explode(',', (string) ($searchCriteria['projects'] ?? ''))),
             static fn ($id) => $id > 0
         ));
         $effectiveProjectIds = $requestedProjects !== []
@@ -7491,7 +7491,7 @@ class Tickets extends BaseService
         // Each shown to-do's milestone joins its group once; all of them load in one query.
         $milestoneRows = $this->widgetMilestoneRows($allTickets);
         foreach ($tickets as &$ticketGroup) {
-            $groupMilestoneIds = array_unique(array_map('intval', array_column($ticketGroup['tickets'] ?? [], 'milestoneid')));
+            $groupMilestoneIds = array_unique(array_map(intval(...), array_column($ticketGroup['tickets'] ?? [], 'milestoneid')));
             foreach ($groupMilestoneIds as $milestoneId) {
                 if (isset($milestoneRows[$milestoneId])) {
                     $ticketGroup['tickets'][] = $milestoneRows[$milestoneId];
@@ -7661,7 +7661,7 @@ class Tickets extends BaseService
      */
     private function widgetMilestoneRows(array $todos): array
     {
-        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', array_column($todos, 'milestoneid')))));
+        $milestoneIds = array_values(array_unique(array_filter(array_map(intval(...), array_column($todos, 'milestoneid')))));
         if ($milestoneIds === []) {
             return [];
         }
@@ -7670,10 +7670,10 @@ class Tickets extends BaseService
             searchCriteria: $this->prepareTicketSearchArray(['currentProject' => '', 'users' => '', 'sprint' => '', ...$criteria]),
             includeCounts: false
         ) ?: [];
-        $projectList = fn (array $rows): string => implode(',', array_unique(array_map('intval', array_column($rows, 'projectId'))));
+        $projectList = fn (array $rows): string => implode(',', array_unique(array_map(intval(...), array_column($rows, 'projectId'))));
 
         $milestones = $search(['projects' => $projectList($todos), 'ids' => implode(',', $milestoneIds), 'type' => 'milestone', 'status' => 'all']);
-        $missingIds = array_diff($milestoneIds, array_map('intval', array_column($milestones, 'id')));
+        $missingIds = array_diff($milestoneIds, array_map(intval(...), array_column($milestones, 'id')));
         if ($missingIds !== []) {
             $milestones = [...$milestones, ...$search(['ids' => implode(',', $missingIds), 'type' => 'milestone', 'status' => 'all'])];
         }

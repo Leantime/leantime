@@ -58,7 +58,7 @@ class ActiveUserStatusTest extends TestCase
         $ids = array_column($this->usersRepository()->getAll(true), 'id');
         sort($ids);
 
-        $this->assertSame([1, 2], array_map('intval', $ids));
+        $this->assertSame([1, 2], array_map(intval(...), $ids));
     }
 
     public function test_a_password_reset_link_works_for_a_user_stored_with_a_capital_a(): void
@@ -96,7 +96,7 @@ class ActiveUserStatusTest extends TestCase
         $repo->project = $project;
         (new \ReflectionProperty(ProjectRepository::class, 'connection'))->setValue($repo, $this->connection);
 
-        $ids = array_map('intval', array_column($repo->getUsersWithAccessToProject($project['id']), 'id'));
+        $ids = array_map(intval(...), array_column($repo->getUsersWithAccessToProject($project['id']), 'id'));
         sort($ids);
 
         return $ids;

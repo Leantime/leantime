@@ -260,7 +260,7 @@ class GuardedServicesTest extends TestCase
 
         $this->assertNotSame($before, $version->invoke(null, $reflection));
 
-        array_map('unlink', glob($dir.'/*.php'));
+        array_map(unlink(...), glob($dir.'/*.php'));
         rmdir($dir);
     }
 
