@@ -3375,6 +3375,19 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * A project's messenger settings hold credentials: reading or changing them needs
+     * projects.edit and access to that project, the same as the project settings page.
+     *
+     * @throws AuthorizationException
+     */
+    private function assertCanManageIntegrations(int $projectId): void
+    {
+        if (! $this->userCanManageProject($projectId)) {
+            throw new AuthorizationException('You cannot manage this project\'s integrations.');
+        }
+    }
+
+    /**
      * Authorized JSON-RPC entry point for kanban status + sort of projects.
      *
      * The JSON-RPC endpoint has no controller-level role gate, so this wrapper
@@ -3882,6 +3895,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveMattermostWebhook(int $projectId, string $webhookUrl): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $this->saveProjectSetting($projectId, 'mattermostWebhookURL', strip_tags($webhookUrl));
     }
 
@@ -3896,6 +3911,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveSlackWebhook(int $projectId, string $webhookUrl): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $this->saveProjectSetting($projectId, 'slackWebhookURL', strip_tags($webhookUrl));
     }
 
@@ -3914,6 +3931,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveZulipWebhook(int $projectId, array $hookData): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $zulipHook = [
             'zulipURL' => strip_tags($hookData['zulipURL'] ?? ''),
             'zulipEmail' => strip_tags($hookData['zulipEmail'] ?? ''),
@@ -3955,6 +3974,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveTelegramWebhook(int $projectId, array $hookData): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $rawTopicId = trim(strip_tags($hookData['telegramTopicId'] ?? ''));
         $telegramTopicId = (is_numeric($rawTopicId) && (int) $rawTopicId > 0) ? (string) (int) $rawTopicId : '';
 
@@ -4043,6 +4064,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function saveDiscordWebhooks(int $projectId, array $postData): void
     {
+        $this->assertCanManageIntegrations($projectId);
+
         for ($i = 1; $i <= 3; $i++) {
             $webhook = trim(strip_tags($postData['discordWebhookURL'.$i] ?? ''));
             $this->saveProjectSetting($projectId, 'discordWebhookURL'.$i, $webhook);
@@ -4064,6 +4087,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::EDIT, global: true)]
     public function getProjectIntegrationSettings(int $projectId): array
     {
+        $this->assertCanManageIntegrations($projectId);
+
         $settings = [
             'mattermostWebhookURL' => $this->getProjectSetting($projectId, 'mattermostWebhookURL'),
             'slackWebhookURL' => $this->getProjectSetting($projectId, 'slackWebhookURL'),
