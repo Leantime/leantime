@@ -1,0 +1,32 @@
+<?php
+
+/**
+ * Help guide entry for My Work (the dashboard home). See Leantime\Domain\Help\Services\HelpGuide.
+ */
+return [
+    'key' => 'my-work',
+    'routes' => ['dashboard.home'],
+    'title' => 'help.guide.my_work.title',
+    'items' => [
+        // The Getting started steps: they tick themselves (OnboardingProgress).
+        // 'target': what "Show me" points at on this page; 'point': the arrow's words.
+        ['title' => 'help.guide.steps.todo', 'text' => 'help.guide.steps.todo_text', 'check' => 'mywork.todo',
+            // Invited people (who can't add users) start from what's assigned to them.
+            'title_invited' => 'help.guide.steps.todo_invited', 'text_invited' => 'help.guide.steps.todo_text_invited',
+            'target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.coach.text'],
+        // A drag step: "Show me" rings a to-do (source) and today in the calendar (target), with an
+        // arrow between them. Targets are tried in order.
+        ['title' => 'help.guide.steps.plan', 'text' => 'help.guide.steps.plan_text_calendar', 'check' => 'mywork.plan',
+            'text_planner' => 'help.guide.steps.plan_text_planner',
+            // With one open to-do, the sentence asks for one more.
+            'text_one' => 'help.guide.steps.plan_text_one',
+            'source' => '#yourToDoContainer .draggable-todo',
+            // Nothing to drag yet: "Show me" points at the + instead.
+            'empty' => ['target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.steps.plan_point_empty'],
+            'target' => ['#calendar .fc-timegrid-col.fc-day-today', '#calendar .fc-daygrid-day.fc-day-today', '#calendar .fc-view-harness', '#widget_wrapper_calendar'],
+            'point' => 'help.guide.steps.plan_point', 'point_planner' => 'help.guide.steps.plan_point_planner'],
+        ['title' => 'help.guide.steps.timer', 'text' => 'help.guide.steps.timer_text', 'check' => 'mywork.timer',
+            'target' => '#yourToDoContainer .timerContainer .fa-circle-play', 'point' => 'help.guide.steps.timer_point'],
+    ],
+    'fits' => 'help.guide.my_work.fits',
+];

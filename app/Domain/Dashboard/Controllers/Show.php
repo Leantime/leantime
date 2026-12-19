@@ -76,10 +76,6 @@ class Show extends Controller
             return FrontcontrollerCore::redirect(BASE_URL.$projectRedirectFilter);
         }
 
-        [$progressSteps, $percentDone] = $this->projectService->getProjectSetupChecklist($currentProjectId);
-        $this->tpl->assign('progressSteps', $progressSteps);
-        $this->tpl->assign('percentDone', $percentDone);
-
         $project['assignedUsers'] = $this->projectService->getUsersAssignedToProject($currentProjectId);
         $this->tpl->assign('project', $project);
 

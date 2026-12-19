@@ -139,8 +139,8 @@
             {{ __("headline.support") }}
         </li>
         <li>
-            <a href='#/help/showOnboardingDialog?route={{ $request->getCurrentRoute() }}'>
-            {!! __("menu.what_is_this_page") !!}
+            <a href="javascript:void(0);" data-lt-help-guide-page>
+                {!! __("menu.help_for_this_page") !!}
             </a>
         </li>
         <li>

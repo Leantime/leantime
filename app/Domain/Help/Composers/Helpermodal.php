@@ -2,81 +2,24 @@
 
 namespace Leantime\Domain\Help\Composers;
 
-use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Controller\Composer;
-use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
-use Leantime\Domain\Auth\Services\Auth;
-use Leantime\Domain\Help\Services\Helper;
-use Leantime\Domain\Setting\Repositories\Setting;
 
+/**
+ * The first-login pop-up no longer opens by itself: on a new account's first visit to My Work
+ * the help guide opens on its checklist and an arrow points at the + in My ToDos instead (see the
+ * HelpGuide service). Closing the arrow or adding a to-do finishes the first login. The pop-up's
+ * route (/help/firstLogin) still works.
+ *
+ * Per-page helper pop-ups are gone too: the help guide in the corner holds page help.
+ */
 class Helpermodal extends Composer
 {
-    private Setting $settingsRepo;
-
-    private Helper $helperService;
-
-    private Auth $authService;
-
     public static array $views = [
         'help::helpermodal',
     ];
 
-    public function init(
-        Setting $settingsRepo,
-        Helper $helperService,
-        Auth $authService
-    ): void {
-        $this->settingsRepo = $settingsRepo;
-        $this->helperService = $helperService;
-        $this->authService = $authService;
-    }
-
-    /**
-     * @throws BindingResolutionException
-     */
     public function with(): array
     {
-        $action = FrontcontrollerCore::getCurrentRoute();
-
-        // Don't show modals in test environment
-        if (app()->environment('testing')) {
-            return ['showHelperModal' => false, 'currentModal' => [], 'isFirstLogin' => false];
-        }
-
-        $showHelperModal = false;
-        $completedOnboarding = $this->settingsRepo->getSetting('companysettings.completedOnboarding');
-        $isFirstLogin = $this->helperService->isFirstLogin($this->authService->getUserId());
-
-        // Backwards compatibilty
-        if ($isFirstLogin && $completedOnboarding) {
-            $isFirstLogin = false;
-        }
-
-        $currentModal = $this->helperService->getHelperModalByRoute($action);
-
-        if (
-            $isFirstLogin === false
-            && $currentModal['template'] !== 'notfound'
-            && (
-                session()->exists('usersettings.modals.'.$currentModal['template']) === false
-                || session('usersettings.modals.'.$currentModal['template']) === false)
-        ) {
-            if (! session()->exists('usersettings.modals')) {
-                session(['usersettings.modals' => []]);
-            }
-
-            if (! session()->exists('usersettings.modals.'.$currentModal['template'])) {
-                session(['usersettings.modals.'.$currentModal['template'] => 1]);
-                $showHelperModal = true;
-            }
-        }
-
-        // For development purposes, always show the modal
-        return [
-            'completedOnboarding' => $completedOnboarding,
-            'showHelperModal' => $showHelperModal,
-            'currentModal' => $currentModal['template'],
-            'isFirstLogin' => $isFirstLogin,
-        ];
+        return ['isFirstLogin' => false];
     }
 }

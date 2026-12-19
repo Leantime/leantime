@@ -69,13 +69,6 @@
 
                 <br/>
 
-                @include('projects::partials.checklist', [
-                    'progressSteps' => $progressSteps,
-                    'percentDone' => $percentDone
-                ])
-
-                <br/><br/>
-
                     <strong>{{ __('label.background') }}</strong><br/>
                 <div class="readMoreBox">
                     <div class="tiptap-content kanbanContent closed tw-max-h-[200px] readMoreContent tw-pb-[30px]" id="projectDescription">
@@ -483,8 +476,6 @@
         leantime.ticketsController.initDueDateTimePickers();
         leantime.ticketsController.initDueDateTimePickers();
 
-
-        @php(session(["usersettings.modals.projectDashboardTour" => 1]));
     });
 
     @dispatchEvent('scripts.beforeClose')

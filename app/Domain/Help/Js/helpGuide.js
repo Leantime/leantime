@@ -1,0 +1,886 @@
+/**
+ * The help guide in the bottom-right corner (Help/Templates/partials/helpGuide.blade.php).
+ *
+ * Opens and closes, switches views (page, plugin tabs), ticks steps that tick on a click or
+ * a visit, and points an arrow at things: the + in My ToDos for a new
+ * account (the guide waits closed, then opens once the first to-do is saved), and a step's target
+ * when someone presses "Show me". One thing asks for attention at a time. Saves the person's own
+ * state through JSON-RPC (Help.HelpGuide.*). Listeners are on document so they survive in-place
+ * page refreshes.
+ */
+leantime.helpGuide = (function () {
+
+    var root = function () {
+        return document.getElementById('lt-help-guide');
+    };
+
+    var data = function () {
+        var el = document.getElementById('lt-help-guide-data');
+        if (!el) {
+            return {};
+        }
+        try {
+            return JSON.parse(el.textContent || '{}');
+        } catch (e) {
+            return {};
+        }
+    };
+
+    var rpc = function (method, params) {
+        if (!leantime.rpc) {
+            return;
+        }
+        leantime.rpc('Help.HelpGuide.' + method, params || {})
+            .catch(function (e) { console.error('Help guide: could not save', e); });
+    };
+
+    var currentView = function () {
+        var el = root();
+        return el ? el.getAttribute('data-view') : 'page';
+    };
+
+    var isOpen = function () {
+        var el = root();
+        return !!el && el.classList.contains('is-open');
+    };
+
+    var markTabs = function () {
+        var el = root();
+        if (!el) {
+            return;
+        }
+        var view = currentView();
+        var wide = false;
+        el.querySelectorAll('.lt-help-guide__tabs [data-lt-guide-view]').forEach(function (tab) {
+            var on = tab.getAttribute('data-lt-guide-view') === view;
+            tab.classList.toggle('is-active', on);
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            // Roving tabindex: Tab reaches the chosen tab; the arrow keys move between tabs.
+            tab.setAttribute('tabindex', on ? '0' : '-1');
+            if (on && tab.hasAttribute('data-lt-guide-wide')) {
+                wide = true;
+            }
+        });
+        // A plugin tab's panel shows while its tab is chosen; a chat tab widens the card.
+        el.querySelectorAll('.lt-help-guide__tab-panel').forEach(function (panel) {
+            panel.classList.toggle('is-shown', panel.getAttribute('data-lt-guide-panel') === view);
+        });
+        el.classList.toggle('is-wide', wide);
+        announceView();
+    };
+
+    // Tells plugins which view shows, so a chat tab can wake up (focus, load) when it opens.
+    var lastAnnounced = '';
+    var announceView = function () {
+        var el = root();
+        var state = (el && el.classList.contains('is-open') ? 'open:' : 'closed:') + currentView();
+        if (state === lastAnnounced) {
+            return;
+        }
+        lastAnnounced = state;
+        document.dispatchEvent(new CustomEvent('lt:guide:view', {
+            detail: { view: currentView(), open: !!el && el.classList.contains('is-open') }
+        }));
+    };
+
+    /**
+     * Says something to screen readers through the guide's polite live region (the text is set
+     * after a moment, so a repeated message is read again).
+     */
+    var announce = function (text) {
+        var live = document.getElementById('lt-help-guide-live');
+        if (!live || !text) {
+            return;
+        }
+        live.textContent = '';
+        window.setTimeout(function () {
+            live.textContent = text;
+        }, 60);
+    };
+
+    var nextStepTitle = function () {
+        var next = document.querySelector('#lt-help-guide .lt-help-guide__step.is-next .lt-help-guide__step-title');
+        return next ? next.firstChild ? next.firstChild.textContent.trim() : next.textContent.trim() : '';
+    };
+
+    var save = function () {
+        var view = currentView();
+        rpc('saveState', { open: isOpen(), view: view });
+    };
+
+    var seenSaved = false;
+
+    /**
+     * Opening the guide on a page counts as seeing that page's guide: the dot goes away for good.
+     */
+    var clearDot = function () {
+        var el = root();
+        var dot = el && el.querySelector('[data-lt-guide-dot]');
+        if (dot) {
+            dot.remove();
+        }
+        var page = data().page;
+        if (page && !seenSaved) {
+            seenSaved = true;
+            rpc('markSeen', { page: page });
+        }
+    };
+
+    var setView = function (view, persist) {
+        var el = root();
+        if (!el) {
+            return;
+        }
+        el.setAttribute('data-view', view);
+        markTabs();
+        if (persist !== false) {
+            save();
+        }
+    };
+
+    var open = function (view, grow, quiet) {
+        var el = root();
+        if (!el) {
+            return;
+        }
+        endCoach();
+        endDrag();
+        el.classList.toggle('is-growing', !!grow);
+        el.classList.add('is-open');
+        // Opened once (by the person or by itself): it never opens by itself after that.
+        openedAfterTodo = true;
+        el.querySelector('[data-lt-guide-open]').setAttribute('aria-expanded', 'true');
+        if (view) {
+            el.setAttribute('data-view', view);
+        }
+        markTabs();
+        clearDot();
+        save();
+        // Opened by itself: it doesn't take focus from what the person is doing; screen readers
+        // hear that it opened and what's next.
+        if (quiet) {
+            var title = nextStepTitle();
+            announce(title && data().announceOpened ? data().announceOpened.replace('%s', title) : '');
+            return;
+        }
+        var card = el.querySelector('.lt-help-guide__card');
+        if (card) {
+            card.focus({ preventScroll: true });
+        }
+    };
+
+    var close = function (focusLauncher) {
+        var el = root();
+        if (!el) {
+            return;
+        }
+        el.classList.remove('is-open');
+        var launch = el.querySelector('[data-lt-guide-open]');
+        launch.setAttribute('aria-expanded', 'false');
+        announceView();
+        save();
+        if (focusLauncher !== false) {
+            launch.focus({ preventScroll: true });
+        }
+    };
+
+    /**
+     * The arrow on My ToDos' + (a new account's first visit to My Work). It stays until they add a
+     * to-do or close it, then never shows again.
+     */
+    var coach = null;
+    var coachTarget = null;
+
+    // A selector, or several joined by "||" tried in order: the first visible match wins.
+    var findOption = function (selector) {
+        var options = String(selector || '').split('||');
+        for (var o = 0; o < options.length; o++) {
+            var found = [];
+            try {
+                found = document.querySelectorAll(options[o].trim());
+            } catch (e) {
+                continue;
+            }
+            for (var i = 0; i < found.length; i++) {
+                if (found[i].offsetParent !== null) {
+                    return { el: found[i], index: o };
+                }
+            }
+        }
+        return null;
+    };
+
+    var findCoachTarget = function (selector) {
+        var match = findOption(selector);
+        return match ? match.el : null;
+    };
+
+    /**
+     * A big target (a whole widget) is hard to spot from an arrow alone: it gets a ring and the
+     * rest of the page dims a little, and the words sit in clear space above or below it. A small
+     * target (the +, a button) keeps the bubble with an arrow beside it.
+     */
+    var spotlight = null;
+
+    var isLarge = function (rect) {
+        return rect.height > 140 || rect.width > 360;
+    };
+
+    var placeSpotlight = function (rect) {
+        if (!spotlight) {
+            spotlight = document.createElement('div');
+            spotlight.className = 'lt-help-spotlight';
+            spotlight.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(spotlight);
+        }
+        var pad = 6;
+        spotlight.style.left = (rect.left - pad) + 'px';
+        spotlight.style.top = (rect.top - pad) + 'px';
+        spotlight.style.width = (rect.width + pad * 2) + 'px';
+        spotlight.style.height = (rect.height + pad * 2) + 'px';
+    };
+
+    var removeSpotlight = function () {
+        if (spotlight) {
+            spotlight.remove();
+            spotlight = null;
+        }
+    };
+
+    var placeCoach = function () {
+        if (!coach || !coachTarget || !document.body.contains(coachTarget)) {
+            return;
+        }
+        var rect = coachTarget.getBoundingClientRect();
+        var width = coach.offsetWidth;
+        var height = coach.offsetHeight;
+        var clampLeft = function (x) {
+            return Math.max(8, Math.min(x, window.innerWidth - width - 8));
+        };
+        coach.classList.remove('is-left', 'is-below', 'is-above');
+        coach.style.removeProperty('--lt-coach-arrow-x');
+
+        if (isLarge(rect)) {
+            placeSpotlight(rect);
+            // Above the target when there's room, else below it, else inside its top edge.
+            var left = clampLeft(rect.left);
+            var top;
+            if (rect.top - height - 18 >= 56) {
+                top = rect.top - height - 18;
+                coach.classList.add('is-above');
+            } else if (rect.bottom + 18 + height <= window.innerHeight - 8) {
+                top = rect.bottom + 18;
+                coach.classList.add('is-below');
+            } else {
+                top = Math.max(rect.top, 56) + 12;
+                left = clampLeft(rect.left + 12);
+            }
+            coach.style.left = left + 'px';
+            coach.style.top = top + 'px';
+            coach.style.setProperty('--lt-coach-arrow-x', Math.max(16, Math.min(rect.left + 28 - left, width - 24)) + 'px');
+            return;
+        }
+
+        removeSpotlight();
+        // The + sits at the right edge of My ToDos: the arrow goes on its left, or below it.
+        var onLeft = rect.left - 14 - width >= 8;
+        if (onLeft) {
+            coach.classList.add('is-left');
+            coach.style.left = (rect.left - 14 - width) + 'px';
+            coach.style.top = (rect.top + rect.height / 2 - height / 2) + 'px';
+        } else {
+            coach.classList.add('is-below');
+            coach.style.left = clampLeft(rect.left + rect.width / 2 - 24) + 'px';
+            coach.style.top = (rect.bottom + 12) + 'px';
+        }
+    };
+
+    // The ring goes on the button itself: a target that is only a wrapper around one
+    // button (like New's btn-group) would get a square ring around a round button.
+    var coachRing = null;
+    var ringFor = function (target) {
+        if (parseFloat(getComputedStyle(target).borderTopLeftRadius) > 0) {
+            return target;
+        }
+        var a = target.getBoundingClientRect();
+        var kids = Array.prototype.slice.call(target.children);
+        for (var i = 0; i < kids.length; i++) {
+            var b = kids[i].getBoundingClientRect();
+            if (Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2) {
+                return kids[i];
+            }
+        }
+        return target;
+    };
+
+    var attachCoach = function (info) {
+        var target = findCoachTarget(info.selector);
+        if (coachRing && coachTarget !== target) {
+            coachRing.classList.remove('lt-help-coach-target');
+            coachRing = null;
+        }
+        coachTarget = target;
+        if (!coachTarget) {
+            if (coach) {
+                coach.hidden = true;
+            }
+            removeSpotlight();
+            return;
+        }
+        coachRing = ringFor(coachTarget);
+        coachRing.classList.add('lt-help-coach-target');
+        coach.hidden = false;
+        placeCoach();
+    };
+
+    var coachInfo = null;
+    // A "Show me" arrow gives focus back to the Guide button when it ends.
+    var coachFocusBack = false;
+
+    var endCoach = function () {
+        if (!coach) {
+            return;
+        }
+        var hadFocus = coach.contains(document.activeElement) || document.activeElement === document.body;
+        coach.remove();
+        coach = null;
+        if (coachFocusBack && hadFocus) {
+            var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
+            if (launch) {
+                launch.focus({ preventScroll: true });
+            }
+        }
+        coachFocusBack = false;
+        removeSpotlight();
+        if (coachRing) {
+            coachRing.classList.remove('lt-help-coach-target');
+            coachRing = null;
+        }
+        coachTarget = null;
+        // The first-login arrow ends for good; a "Show me" arrow is just gone.
+        if (coachInfo && coachInfo.first) {
+            rpc('finishCoach', {});
+        }
+        coachInfo = null;
+    };
+
+    var startCoach = function (info) {
+        if (!info || !info.selector) {
+            return;
+        }
+        if (coach) {
+            endCoach();
+        }
+        coachInfo = info;
+        coachFocusBack = !info.first;
+        coach = document.createElement('div');
+        coach.className = 'lt-help-coach';
+        coach.id = 'lt-help-coach';
+        coach.setAttribute('tabindex', '-1');
+        var text = document.createElement('span');
+        text.textContent = info.text;
+        var closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', info.close);
+        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
+        closeButton.addEventListener('click', endCoach);
+        coach.appendChild(text);
+        coach.appendChild(closeButton);
+        coach.hidden = true;
+        document.body.appendChild(coach);
+
+        attachCoach(info);
+        announce(info.text);
+        if (coachTarget && !info.first) {
+            // "Show me": the arrow takes focus, so keyboard and screen-reader users land on it.
+            coach.focus({ preventScroll: true });
+            // Scroll only when the start of the target is out of view (a tall widget stays put).
+            var rect = coachTarget.getBoundingClientRect();
+            if (rect.top < 60 || rect.top > window.innerHeight - 80) {
+                coachTarget.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+                window.setTimeout(placeCoach, 350);
+            }
+        }
+    };
+
+    var reducedMotion = function () {
+        return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    };
+
+    window.addEventListener('resize', placeCoach);
+    window.addEventListener('scroll', placeCoach, true);
+    // My ToDos swaps itself in place: point at the new + afterwards.
+    document.addEventListener('htmx:afterSettle', function () {
+        if (coach && coachInfo) {
+            attachCoach(coachInfo);
+        }
+    });
+    // Using what the arrow points at ends a "Show me" arrow.
+    document.addEventListener('pointerdown', function (event) {
+        if (coach && coachInfo && !coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
+            window.setTimeout(endCoach, 0);
+        }
+    }, true);
+
+    /**
+     * A drag step ("Plan two to-dos", "Move one along"): a ring marked 1 on where the drag starts,
+     * a ring marked 2 on where it ends, and the flag pointing at 2 from clear space beside it.
+     * Nothing is dimmed or moves, so the to-do to grab stays plain to see. Ends with ×, Escape, or
+     * a press on either end.
+     */
+    var drag = null;
+
+    // The part of an element you can actually see: clipped by any scrolling box around it (the
+    // calendar's time grid is taller than the calendar) and by the window.
+    var visibleRect = function (el) {
+        var r = el.getBoundingClientRect();
+        var box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            var style = window.getComputedStyle(p);
+            if (/(auto|scroll|hidden|clip)/.test(style.overflow + ' ' + style.overflowX + ' ' + style.overflowY)) {
+                var pr = p.getBoundingClientRect();
+                box.left = Math.max(box.left, pr.left);
+                box.top = Math.max(box.top, pr.top);
+                box.right = Math.min(box.right, pr.right);
+                box.bottom = Math.min(box.bottom, pr.bottom);
+            }
+        }
+        box.top = Math.max(box.top, 56);
+        box.bottom = Math.max(Math.min(box.bottom, window.innerHeight - 8), box.top + 24);
+        box.right = Math.max(box.right, box.left + 24);
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.right - box.left, height: box.bottom - box.top };
+    };
+
+    var placeRing = function (ring, rect) {
+        var pad = 5;
+        ring.style.left = (rect.left - pad) + 'px';
+        ring.style.top = (rect.top - pad) + 'px';
+        ring.style.width = (rect.width + pad * 2) + 'px';
+        ring.style.height = (rect.height + pad * 2) + 'px';
+    };
+
+    var placeDrag = function () {
+        if (!drag || !document.body.contains(drag.source) || !document.body.contains(drag.target)) {
+            return;
+        }
+        var from = visibleRect(drag.source);
+        var to = visibleRect(drag.target);
+        placeRing(drag.ringFrom, from);
+        placeRing(drag.ringTo, to);
+
+        // The flag, pointing at ring 2 from space that covers no text: inside the drop zone's empty
+        // area first (pointing up at its edge), then beside it, then above it. Always fully on
+        // screen, never over ring 1 or over cards and events in the drop zone.
+        var label = drag.label;
+        label.style.maxWidth = Math.max(180, Math.min(260, to.width - 20)) + 'px';
+        var width = label.offsetWidth;
+        var height = label.offsetHeight;
+        var gap = 16;
+        var busy = [from];
+        drag.target.querySelectorAll('.ticketBox, .fc-event, .fc-timegrid-event, .fc-daygrid-event').forEach(function (item) {
+            var r = item.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+                busy.push(r);
+            }
+        });
+        var overlaps = function (box) {
+            return busy.some(function (r) {
+                return !(box.right < r.left - 6 || box.left > r.right + 6 || box.bottom < r.top - 6 || box.top > r.bottom + 6);
+            });
+        };
+        var midY = to.top + Math.min(60, to.height / 2) - height / 2;
+        var candidates = [
+            { cls: 'is-below', left: to.left + 10, top: to.top + 18 },
+            { cls: '', left: to.right + gap, top: midY },
+            { cls: 'is-left', left: to.left - gap - width, top: midY },
+            { cls: 'is-above', left: to.left, top: to.top - height - gap }
+        ];
+        var fits = function (box) {
+            return box.left >= 8 && box.right <= window.innerWidth - 8 && box.top >= 56 && box.bottom <= window.innerHeight - 8;
+        };
+        var pick = null;
+        for (var c = 0; c < candidates.length && !pick; c++) {
+            var box = { left: candidates[c].left, top: candidates[c].top, right: candidates[c].left + width, bottom: candidates[c].top + height };
+            if (fits(box) && !overlaps(box)) {
+                pick = candidates[c];
+            }
+        }
+        if (!pick) {
+            // Nowhere clear: inside the drop zone, kept on screen.
+            pick = { cls: 'is-below', left: Math.max(8, Math.min(to.left + 10, window.innerWidth - width - 8)), top: Math.max(56, Math.min(to.top + 18, window.innerHeight - height - 8)) };
+        }
+        label.classList.remove('is-left', 'is-above', 'is-below');
+        if (pick.cls) {
+            label.classList.add(pick.cls);
+        }
+        label.style.left = pick.left + 'px';
+        label.style.top = pick.top + 'px';
+        // The point aims at ring 2's edge.
+        label.style.setProperty('--lt-coach-arrow-x', Math.max(16, Math.min(to.left + 24 - pick.left, width - 24)) + 'px');
+    };
+
+    var endDrag = function () {
+        if (!drag) {
+            return;
+        }
+        var hadFocus = drag.label.contains(document.activeElement) || document.activeElement === document.body;
+        [drag.ringFrom, drag.ringTo, drag.label].forEach(function (node) {
+            if (node) {
+                node.remove();
+            }
+        });
+        drag = null;
+        if (hadFocus) {
+            var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
+            if (launch) {
+                launch.focus({ preventScroll: true });
+            }
+        }
+    };
+
+    var startDrag = function (source, target, text) {
+        endCoach();
+        endDrag();
+        if (source.getBoundingClientRect().top < 56) {
+            source.scrollIntoView({ block: 'center' });
+        }
+
+        var makeRing = function (number, kind) {
+            var ring = document.createElement('div');
+            ring.className = 'lt-help-ring ' + kind;
+            ring.setAttribute('aria-hidden', 'true');
+            var mark = document.createElement('span');
+            mark.className = 'lt-help-ring__number';
+            mark.textContent = number;
+            ring.appendChild(mark);
+            document.body.appendChild(ring);
+            return ring;
+        };
+        var ringFrom = makeRing('1', 'is-from');
+        var ringTo = makeRing('2', 'is-to');
+
+        var label = document.createElement('div');
+        label.className = 'lt-help-coach is-drag';
+        label.setAttribute('tabindex', '-1');
+        var words = document.createElement('span');
+        words.textContent = text;
+        var closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', data().closeLabel || 'Close');
+        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
+        closeButton.addEventListener('click', endDrag);
+        label.appendChild(words);
+        label.appendChild(closeButton);
+        document.body.appendChild(label);
+
+        drag = { source: source, target: target, ringFrom: ringFrom, ringTo: ringTo, label: label };
+        placeDrag();
+        announce(text);
+        label.focus({ preventScroll: true });
+    };
+
+    window.addEventListener('resize', placeDrag);
+    window.addEventListener('scroll', placeDrag, true);
+    document.addEventListener('pointerdown', function (event) {
+        if (drag && (drag.source.contains(event.target) || drag.target.contains(event.target))) {
+            window.setTimeout(endDrag, 0);
+        }
+    }, true);
+
+    /**
+     * "Show me": closes the card and points the arrow at the step's target. When the target isn't
+     * on the page (another view, nothing to point at yet), the button goes away and the card stays.
+     */
+    var showMe = function (button) {
+        var selector = button.getAttribute('data-lt-guide-show') || '';
+        var step = button.closest('.lt-help-guide__step');
+        if (step && step.hasAttribute('data-lt-guide-tick-item')) {
+            tickRow(step);
+            rpc('tickItem', { check: step.getAttribute('data-lt-guide-tick-item'), route: data().route || '' });
+        }
+        var match = selector ? findOption(selector) : null;
+        var target = match ? match.el : null;
+        // The found target may have its own words ("Drag a card to In Progress…").
+        var points = (button.getAttribute('data-lt-guide-points') || '').split('||');
+        var point = (match && points[match.index]) || button.getAttribute('data-lt-guide-point') || '';
+        var sourceSelector = button.getAttribute('data-lt-guide-source') || '';
+        if (sourceSelector) {
+            var source = findCoachTarget(sourceSelector);
+            var emptySelector = button.getAttribute('data-lt-guide-empty') || '';
+            // Nothing to drag yet: point at the add button instead.
+            if (!source && emptySelector && findCoachTarget(emptySelector)) {
+                close(false);
+                startCoach({ selector: emptySelector, text: button.getAttribute('data-lt-guide-empty-point') || point, close: data().closeLabel || 'Close' });
+                return;
+            }
+            if (!source || !target) {
+                button.hidden = true;
+                return;
+            }
+            close(false);
+            startDrag(source, target, point);
+            return;
+        }
+        if (!target) {
+            button.hidden = true;
+            return;
+        }
+        close(false);
+        startCoach({ selector: selector, text: point, close: data().closeLabel || 'Close' });
+    };
+
+    var init = function () {
+        var el = root();
+        if (!el || el.getAttribute('data-lt-guide-ready') === '1') {
+            return;
+        }
+        el.setAttribute('data-lt-guide-ready', '1');
+        markTabs();
+        fitNarrow();
+
+        var info = data();
+
+        // The one time the guide opens by itself (first visit to My Work): remember it.
+        if (info.autoOpen) {
+            save();
+        }
+
+        // Open on this page (left open, or opened by itself): the page counts as seen.
+        if (isOpen()) {
+            clearDot();
+        }
+
+        // A visit that ticks a checklist item (a To-Dos view other than Kanban): save it.
+        (info.autoTick || []).forEach(function (check) {
+            rpc('tickItem', { check: check, route: data().route || '' });
+        });
+
+        if (info.coach) {
+            startCoach(info.coach);
+        }
+    };
+
+    jQuery(document).on('click', '[data-lt-guide-open]', function (event) {
+        event.preventDefault();
+        open();
+    });
+
+    // Like any popover: a click on the page outside the card puts it back in the corner.
+    document.addEventListener('pointerdown', function (event) {
+        var el = root();
+        if (!el || !isOpen() || el.contains(event.target)) {
+            return;
+        }
+        if (event.target.closest('.lt-help-coach, .lt-help-ring, .nyroModalCont, .nyroModalBg, .modal, .tippy-box')) {
+            return;
+        }
+        close(false);
+    });
+
+    /**
+     * Narrow screens (up to 1366px): How it fits stays behind its link so the card stays small.
+     */
+    var fitNarrow = function () {
+        var fits = document.getElementById('lt-help-guide-fits');
+        var link = document.querySelector('#lt-help-guide [data-lt-guide-fits]');
+        if (!fits || !link || !window.matchMedia('(max-width: 1366px)').matches) {
+            return;
+        }
+        if (link.hasAttribute('hidden')) {
+            fits.setAttribute('hidden', '');
+            link.removeAttribute('hidden');
+        }
+    };
+
+    jQuery(document).on('click', '[data-lt-guide-close]', function (event) {
+        event.preventDefault();
+        close();
+    });
+
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-view]', function (event) {
+        event.preventDefault();
+        setView(this.getAttribute('data-lt-guide-view'));
+    });
+
+    // Tabs: Left/Right (and Home/End) move between Guide and plugin tabs, like any tab list.
+    jQuery(document).on('keydown', '#lt-help-guide .lt-help-guide__tabs [role="tab"]', function (event) {
+        var tabs = Array.prototype.slice.call(this.parentElement.querySelectorAll('[role="tab"]'));
+        var index = tabs.indexOf(this);
+        var next = null;
+        if (event.key === 'ArrowRight') {
+            next = tabs[(index + 1) % tabs.length];
+        } else if (event.key === 'ArrowLeft') {
+            next = tabs[(index - 1 + tabs.length) % tabs.length];
+        } else if (event.key === 'Home') {
+            next = tabs[0];
+        } else if (event.key === 'End') {
+            next = tabs[tabs.length - 1];
+        }
+        if (!next) {
+            return;
+        }
+        event.preventDefault();
+        setView(next.getAttribute('data-lt-guide-view'));
+        next.focus();
+    });
+
+    // Help menu: "Help for this page" opens the guide on This page.
+    jQuery(document).on('click', '[data-lt-help-guide-page]', function (event) {
+        event.preventDefault();
+        open('page');
+    });
+
+    jQuery(document).on('click', '[data-lt-guide-close-on-click]', function () {
+        close();
+    });
+
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-tick]', function () {
+        var key = this.getAttribute('data-lt-guide-tick');
+        var row = this.closest('li');
+        if (row) {
+            row.classList.add('is-done');
+        }
+        rpc('tickExtra', { extra: key });
+    });
+
+    /**
+     * Shows a step as done, moves "Next" to the next open step, and updates the count and the bar.
+     */
+    var tickRow = function (row) {
+        if (!row || row.classList.contains('is-done')) {
+            return;
+        }
+        var wasNext = row.classList.contains('is-next');
+        row.classList.add('is-done');
+        row.classList.remove('is-next');
+        var mark = row.querySelector('.lt-help-guide__mark');
+        if (mark) {
+            mark.classList.add('is-done');
+        }
+        var rowTitle = row.querySelector('.lt-help-guide__step-title');
+        if (rowTitle && !rowTitle.querySelector('.sr-only')) {
+            var doneText = document.createElement('span');
+            doneText.className = 'sr-only';
+            doneText.textContent = ' (' + (data().doneLabel || 'done') + ')';
+            rowTitle.appendChild(doneText);
+        }
+        if (rowTitle && data().announceDone) {
+            announce(data().announceDone.replace('%s', rowTitle.firstChild ? rowTitle.firstChild.textContent.trim() : ''));
+        }
+        var list = row.parentElement;
+        if (wasNext && list) {
+            var nextRow = list.querySelector('.lt-help-guide__step:not(.is-done)');
+            if (nextRow) {
+                nextRow.classList.add('is-next');
+            }
+        }
+        // My Work: the corner button's ring and "Getting started · 1 of 3" follow the ticks.
+        var el = root();
+        if (!el || !list) {
+            return;
+        }
+        var total = list.querySelectorAll('.lt-help-guide__step').length;
+        var done = list.querySelectorAll('.lt-help-guide__step.is-done').length;
+        var small = el.querySelector('.lt-help-guide__launch small');
+        if (small && data().launchFormat) {
+            small.textContent = data().launchFormat.replace('%1$s', done).replace('%2$s', total);
+        }
+        el.querySelectorAll('.lt-help-guide__launch .lt-help-guide__leo-steps circle').forEach(function (part, index) {
+            part.classList.toggle('is-on', index < done);
+            part.classList.toggle('is-off', index >= done);
+        });
+    };
+
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-show]', function (event) {
+        event.preventDefault();
+        showMe(this);
+    });
+
+    // "How it fits" behind its link (after the first time on a page).
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-fits]', function (event) {
+        event.preventDefault();
+        var fits = document.getElementById('lt-help-guide-fits');
+        if (!fits) {
+            return;
+        }
+        var show = fits.hasAttribute('hidden');
+        fits.toggleAttribute('hidden', !show);
+        this.setAttribute('aria-expanded', show ? 'true' : 'false');
+    });
+
+    // A to-do was added: "Add one to-do" / "Add a to-do" ticks right away. On a new account the
+    // first-login arrow goes and the guide opens by itself, once, on the next step.
+    var openedAfterTodo = false;
+    var onTodoCreated = function () {
+        document.querySelectorAll('#lt-help-guide [data-lt-guide-live="todo-created"]').forEach(tickRow);
+        var firstArrow = coach && coachInfo && coachInfo.first;
+        if (firstArrow) {
+            endCoach();
+        }
+        if (data().openAfterTodo && !openedAfterTodo && !isOpen()) {
+            openedAfterTodo = true;
+            window.setTimeout(function () {
+                open('page', true, true);
+            }, 500);
+        }
+    };
+    document.addEventListener('lt:tickets:ticket.created', onTodoCreated);
+
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-event]', function (event) {
+        event.preventDefault();
+        document.dispatchEvent(new CustomEvent(this.getAttribute('data-lt-guide-event'), {
+            detail: { key: this.getAttribute('data-lt-guide-key') }
+        }));
+    });
+
+    // "Hide for good" (My Work): the ring and the count go; the checklist stays.
+    jQuery(document).on('click', '#lt-help-guide [data-lt-guide-hide-steps]', function (event) {
+        event.preventDefault();
+        var el = root();
+        this.remove();
+        // Leo's outline turns into one full ring.
+        var ring = el.querySelector('.lt-help-guide__launch .lt-help-guide__ring');
+        if (ring) {
+            ring.classList.add('is-complete');
+        }
+        var small = el.querySelector('.lt-help-guide__launch small');
+        if (small) {
+            small.remove();
+        }
+        el.setAttribute('data-view', 'page');
+        markTabs();
+        rpc('hideGettingStarted', {});
+    });
+
+    jQuery(document).on('keydown', function (event) {
+        if (event.key !== 'Escape' || document.querySelector('.nyroModalCont')) {
+            return;
+        }
+        // Escape in another open widget (a menu, a picker, an editor, a field) is that widget's.
+        var target = event.target;
+        var inGuide = target.closest && (target.closest('#lt-help-guide') || target.closest('.lt-help-coach'));
+        if (!inGuide && target !== document.body && target.closest
+            && target.closest('input, textarea, select, [contenteditable="true"], .dropdown-menu, [role="menu"], [role="listbox"], .tippy-box, .select2-container')) {
+            return;
+        }
+        if (drag) {
+            endDrag();
+        } else if (coach) {
+            // The first-visit arrow too: Escape ends it like its ×.
+            endCoach();
+        } else if (isOpen()) {
+            close();
+        }
+    });
+
+    jQuery(function () {
+        init();
+    });
+
+    return {
+        init: init,
+        open: open,
+        close: close,
+        setView: setView
+    };
+})();

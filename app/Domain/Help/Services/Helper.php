@@ -10,105 +10,17 @@ class Helper
 {
     use DispatchesEvents;
 
-    private $availableModals = [
-        'dashboard.show' => [
-            'id' => 'dashboard.show',
-            'template' => 'projectDashboard',
-            'tour' => 'dashboard',
-            'autoLoad' => true,
-        ],
-        'dashboard.home' => [
-            'id' => 'dashboard.home',
-            'template' => 'home',
-            'tour' => 'myWorkDashboard',
-            'autoLoad' => true,
-        ],
-        'tickets.showKanban' => [
-            'id' => 'tickets.showKanban',
-            'template' => 'kanban',
-            'tour' => '',
-            'autoLoad' => true,
-        ],
-        'tickets.roadmap' => [
-            'id' => 'tickets.roadmap',
-            'template' => 'roadmap',
-            'tour' => '',
-            'autoLoad' => true,
-        ],
-        'goalcanvas.dashboard' => [
-            'id' => 'goalcanvas.dashboard',
-            'template' => 'goals',
-            'tour' => '',
-            'autoLoad' => true,
-        ],
-        'leancanvas.showCanvas' => [
-            'id' => 'leancanvas.showCanvas',
-            'template' => 'fullLeanCanvas',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'leancanvas.simpleCanvas' => [
-            'id' => 'leancanvas.simpleCanvas',
-            'template' => 'simpleLeanCanvas',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'ideas.showBoards' => [
-            'id' => 'ideas.showBoards',
-            'template' => 'ideaBoard',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'ideas.advancedBoards' => [
-            'id' => 'ideas.advancedBoards',
-            'template' => 'advancedBoards',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'retroscanvas.showBoards' => [
-            'id' => 'retroscanvas.showBoards',
-            'template' => 'retroscanvas',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'timesheets.showMy' => [
-            'id' => 'timesheets.showMy',
-            'template' => 'mytimesheets',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'projects.newProject' => [
-            'id' => 'projects.newProject',
-            'template' => 'newProject',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'projects.showAll' => [
-            'id' => 'projects.showAll',
-            'template' => 'showProjects',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'clients.showAll' => [
-            'id' => 'clients.showAll',
-            'template' => 'showClients',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'blueprints.showBoards' => [
-            'id' => 'blueprints.showBoards',
-            'template' => 'blueprints',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-        'wiki.show' => [
-            'id' => 'wiki.show',
-            'template' => 'wiki',
-            'tour' => '',
-            'autoLoad' => false,
-        ],
-
-    ];
+    /**
+     * Helper modals by route, shown on demand from the help guide ("More about this page").
+     *
+     * Core no longer ships any: the per-page pop-ups were replaced by the help guide in the corner
+     * (see HelpGuide). The "addHelperModal" filter still lets a plugin map a route to a template
+     * (rendered as "help.{template}" by ShowOnboardingDialog). Such a modal only opens from the
+     * guide's This page view; nothing opens these automatically any more.
+     *
+     * @var array<string, array{id?: string, template: string, tour?: string, autoLoad?: bool}>
+     */
+    private $availableModals = [];
 
     /**
      * Constructor for the class.
@@ -141,6 +53,16 @@ class Helper
     public function getHelperModalByRoute(string $route): array
     {
         return $this->availableModals[$route] ?? ['template' => 'notfound'];
+    }
+
+    /**
+     * Whether a helper modal is registered for the given route (only plugins register them).
+     *
+     * @param  string  $route  The route, e.g. "tickets.showKanban".
+     */
+    public function hasHelperModalForRoute(string $route): bool
+    {
+        return isset($this->availableModals[$route]['template']);
     }
 
     /**
@@ -328,6 +250,23 @@ class Helper
         $onboardingComplete = $this->settingsRepo->getSetting('user.'.$userId.'.firstLoginCompleted');
 
         return ! isset($onboardingComplete) || $onboardingComplete === false;
+    }
+
+    /**
+     * Whether the first-login pop-up still opens for this user on page load.
+     *
+     * Installs that finished onboarding before per-user tracking existed
+     * ("companysettings.completedOnboarding") never show it.
+     *
+     * @param  int  $userId  The user ID to check
+     */
+    public function isFirstLoginPending(int $userId): bool
+    {
+        if (! $this->isFirstLogin($userId)) {
+            return false;
+        }
+
+        return ! $this->settingsRepo->getSetting('companysettings.completedOnboarding');
     }
 
     /**

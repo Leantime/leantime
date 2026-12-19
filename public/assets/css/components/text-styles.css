@@ -1,13 +1,13 @@
 /* Base link styles - outline removed for mouse interaction only */
 a, a:hover, a:link, a:active {
     outline: none;
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     text-decoration: none;
 }
 
 /* Accessible keyboard focus indicator - WCAG 2.1 AA compliant */
 a:focus {
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     text-decoration: none;
 }
 
