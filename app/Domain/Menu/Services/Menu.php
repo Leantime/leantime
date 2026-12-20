@@ -127,9 +127,9 @@ class Menu
 
         $projectSelectGrouping =
             [
-                'structure' => 'Group by Project Structure',
-                'client' => 'Group by Client',
-                'none' => 'No Grouping',
+                'structure' => __('label.group_by_project_structure'),
+                'client' => __('label.group_by_client'),
+                'none' => __('label.no_group'),
             ];
 
         return self::dispatch_filter('projectSelectorGrouping', $projectSelectGrouping);

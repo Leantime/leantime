@@ -63,7 +63,8 @@
                         @else
                             {!! __('label.no') !!}
                         @endif</td>
-                        <td>@can('users.delete')<a href="{{ BASE_URL }}/users/delUser/{{ $row['id'] }}" class="delete"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>@endcan</td>
+                        {{-- Every row says "Delete"; the name says whose, so a screen reader's link list tells them apart. --}}
+                        <td>@can('users.delete')<a href="{{ BASE_URL }}/users/delUser/{{ $row['id'] }}" class="delete" aria-label="{{ sprintf(__('links.delete_named'), trim(sprintf(__('text.full_name'), $row['firstname'], $row['lastname'])) ?: $row['username']) }}"><i class="fa fa-trash" aria-hidden="true"></i> {!! __('links.delete') !!}</a>@endcan</td>
                     </tr>
             @endforeach
             </tbody>

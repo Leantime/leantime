@@ -89,4 +89,15 @@ class MenuServiceTest extends TestCase
             $service->getProjectSelectorRedirectUrl('/tickets/showKanban')
         );
     }
+
+    public function test_grouping_options_come_from_the_language_file(): void
+    {
+        $service = $this->makeService();
+
+        $this->assertSame([
+            'structure' => 'Group by Project Structure',
+            'client' => 'Group by Client',
+            'none' => 'No Grouping',
+        ], $service->getProjectSelectorGroupingOptions());
+    }
 }
