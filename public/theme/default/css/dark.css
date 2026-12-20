@@ -496,6 +496,16 @@ body .btn.btn-outline {
     background: rgba(0,0,0, 0.6);
 }
 
+/* The top bar paints the page's backdrop itself (structure.css), so it needs the same dark layer
+   the .overlay puts over the gradient, and the texture at the same opacity as .rightpanel::before. */
+.mainwrapper .header {
+    background-image: linear-gradient(rgba(0,0,0, 0.6), rgba(0,0,0, 0.6)), var(--header-gradient);
+}
+
+.mainwrapper .header::before {
+    opacity:0.9;
+}
+
 .mainwrapper.menuopen .header {
 }
 

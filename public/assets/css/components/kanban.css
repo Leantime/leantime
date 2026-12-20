@@ -1133,6 +1133,16 @@ body .maincontent .priority-text-5 a:link {
     }
 }
 
+/* Sticky column headers: .primaryContent clips sideways with overflow-x:hidden, which also makes
+   it a scroll container, and a sticky element sticks inside its nearest scroll container. That
+   box never scrolls (the window does), so the headers scrolled away with the page. overflow-x:
+   clip cuts off the same overflow without making a scroll container, so the headers stick to the
+   window, right under the top bar. flow-root keeps the floats contained, as hidden did. */
+.primaryContent:has(.kanban-column-headers) {
+    overflow-x: clip;
+    display: flow-root;
+}
+
 /* Column headers alignment with swimlane sidebar */
 .kanban-column-headers.groupby-active {
     /* Add left margin to align with kanban content when groupBy is active */
@@ -1160,6 +1170,9 @@ body .maincontent .priority-text-5 a:link {
         margin: -8px calc(-1 * var(--header-shadow-room)) 0;
         overflow-x: auto;
         overflow-y: hidden;
+        /* The row is sticky here: the content box's own background, so cards scrolling up under
+           it don't show through the gaps between the headers. Looks the same at rest. */
+        background: var(--glass-background);
     }
 
     /* When grouped, the header is shifted right by the sidebar width, so
