@@ -66,6 +66,16 @@ class DropdownA11yTest extends TestCase
         $this->assertStringNotContainsString('aria-label', $filter);
     }
 
+    public function test_an_icon_only_panel_trigger_is_named_and_says_whether_it_is_open(): void
+    {
+        $html = $this->render('<x-global::actions.dropdown variant="panel" ariaLabel="Help"><x-slot:trigger data-tippy-content="Help"><i class="fa fa-question-circle" aria-hidden="true"></i></x-slot:trigger><li></li></x-global::actions.dropdown>');
+
+        $this->assertStringContainsString('aria-label="Help"', $html, 'ariaLabel names a trigger slot too');
+        $this->assertStringContainsString('data-tippy-content="Help"', $html, 'the tooltip stays');
+        $this->assertStringContainsString('aria-haspopup="true"', $html);
+        $this->assertStringContainsString('aria-expanded="false"', $html);
+    }
+
     public function test_floating_and_keyboard_menus_are_marked_for_the_menu_script(): void
     {
         $html = $this->render('<x-global::actions.dropdown class="lt-x" floating keyboard><li></li></x-global::actions.dropdown>');

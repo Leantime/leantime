@@ -356,7 +356,7 @@
                                         <div class="remove">
                                             <br />
                                             @if ($key != -1)
-                                                <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus({{ $key }})" class="delete"><span class="fa fa-trash"></span></a>
+                                                <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus({{ $key }})" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
                                             @endif
                                         </div>
                                     </div>
@@ -432,7 +432,7 @@
         </div>
         <div class="remove">
             <br />
-            <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus('XXNEWKEYXX')" class="delete"><span class="fa fa-trash"></span></a>
+            <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus('XXNEWKEYXX')" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
         </div>
     </div>
 </x-global::elements.card>

@@ -30,11 +30,11 @@
             </div>
             <div class="col-md-4">
 
-                <button class="fc-next-button btn btn-default right" type="button" style="margin-right:5px;">
-                    <span class="fc-icon fc-icon-chevron-right"></span>
+                <button class="fc-next-button btn btn-default right" type="button" aria-label="{{ __('datatables.next') }}" style="margin-right:5px;">
+                    <span class="fc-icon fc-icon-chevron-right" aria-hidden="true"></span>
                 </button>
-                <button class="fc-prev-button btn btn-default right" type="button" style="margin-right:5px;">
-                    <span class="fc-icon fc-icon-chevron-left"></span>
+                <button class="fc-prev-button btn btn-default right" type="button" aria-label="{{ __('datatables.previous') }}" style="margin-right:5px;">
+                    <span class="fc-icon fc-icon-chevron-left" aria-hidden="true"></span>
                 </button>
 
                 <button class="fc-today-button btn btn-default right" style="margin-right:5px;">{{ __('label.today_lowercase') }}</button>

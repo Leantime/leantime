@@ -12,8 +12,8 @@
 
     {{-- Plugin news is shown to manager-level roles and above. --}}
     @if (\Leantime\Domain\Auth\Models\Roles::isAtLeast(session('userdata.role'), \Leantime\Domain\Auth\Models\Roles::$manager))
-        <x-global::actions.dropdown variant="panel" as="li" menu-class="tw-p-m tw-h-screen tw-overflow-y-auto" menu-id="pluginNewsDropdown" class="notificationDropdown appsLink" keep-open>
-            <x-slot:trigger class="profileHandler newsDropDownHandler" hx-get="{{ BASE_URL }}/plugins/marketplaceplugins/getLatest" hx-target="#pluginNewsDropdown" hx-indicator=".htmx-news-indicator" hx-trigger="click" preload="mouseover" data-tippy-content="{{ __('popover.latest_plugins') }}"><i class="fa-solid fa-puzzle-piece"></i></x-slot:trigger>
+        <x-global::actions.dropdown variant="panel" as="li" menu-class="tw-p-m tw-h-screen tw-overflow-y-auto" menu-id="pluginNewsDropdown" class="notificationDropdown appsLink" keep-open :ariaLabel="__('popover.latest_plugins')">
+            <x-slot:trigger class="profileHandler newsDropDownHandler" hx-get="{{ BASE_URL }}/plugins/marketplaceplugins/getLatest" hx-target="#pluginNewsDropdown" hx-indicator=".htmx-news-indicator" hx-trigger="click" preload="mouseover" data-tippy-content="{{ __('popover.latest_plugins') }}"><i class="fa-solid fa-puzzle-piece" aria-hidden="true"></i></x-slot:trigger>
             <div class="htmx-indicator htmx-news-indicator">
                 <x-global::loadingText type="text" count="3" includeHeadline="true" />
             </div>
@@ -21,9 +21,9 @@
         </x-global::actions.dropdown>
     @endif
 
-    <x-global::actions.dropdown variant="panel" as="li" menu-class="tw-p-m tw-h-screen tw-overflow-y-auto" menu-id="newsDropdown" class="notificationDropdown" keep-open>
+    <x-global::actions.dropdown variant="panel" as="li" menu-class="tw-p-m tw-h-screen tw-overflow-y-auto" menu-id="newsDropdown" class="notificationDropdown" keep-open :ariaLabel="__('popover.latest_updates')">
         <x-slot:trigger class="profileHandler newsDropDownHandler" hx-get="{{ BASE_URL }}/notifications/news/get" hx-target="#newsDropdown" hx-indicator=".htmx-news-indicator" hx-trigger="click" preload="mouseover" data-tippy-content="{{ __('popover.latest_updates') }}">
-            <span class="fa-solid fa-bolt-lightning"></span>
+            <span class="fa-solid fa-bolt-lightning" aria-hidden="true"></span>
             <span hx-get="{{ BASE_URL }}/notifications/news-badge/get" hx-trigger="load" hx-target="this"></span>
         </x-slot:trigger>
         <div class="htmx-indicator htmx-news-indicator">
@@ -32,9 +32,9 @@
 
     </x-global::actions.dropdown>
 
-    <x-global::actions.dropdown variant="panel" as="li" menu-id="notificationsDropdown" class="notificationDropdown" keep-open>
+    <x-global::actions.dropdown variant="panel" as="li" menu-id="notificationsDropdown" class="notificationDropdown" keep-open :ariaLabel="__('popover.notifications')">
         <x-slot:trigger class="profileHandler notificationHandler" data-tippy-content="{{ __('popover.notifications') }}">
-            <span class="fa-solid fa-bell"></span>
+            <span class="fa-solid fa-bell" aria-hidden="true"></span>
             @if($newNotificationCount>0)
                 <span class='notificationCounter'>{{ $newNotificationCount }}</span>
             @endif
@@ -133,8 +133,8 @@
 
     </x-global::actions.dropdown>
 
-    <x-global::actions.dropdown variant="panel" as="li" menu-as="ul" menu-class="pull-right" class="userloggedinfo">
-        <x-slot:trigger data-tippy-content="{{ __('popover.help') }}"><span class="fa-solid fa-question-circle"></span></x-slot:trigger>
+    <x-global::actions.dropdown variant="panel" as="li" menu-as="ul" menu-class="pull-right" class="userloggedinfo" :ariaLabel="__('popover.help')">
+        <x-slot:trigger data-tippy-content="{{ __('popover.help') }}"><span class="fa-solid fa-question-circle" aria-hidden="true"></span></x-slot:trigger>
         <li class="nav-header">
             {{ __("headline.support") }}
         </li>
