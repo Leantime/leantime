@@ -364,8 +364,9 @@
 
 /* Footer under the table: info left, page length in the middle, pager right,
    in normal flow so the pager no longer rises into the last row. Info and pager
-   share the free space, which keeps the page length centred. Wraps on small
-   screens. */
+   grow from zero at the same rate (never narrower than their content), so they
+   end up equally wide and the page length stays centred whatever the page
+   count. When they don't fit on one line, the row wraps. */
 .maincontentinner .dataTables_wrapper  .bottom {
     display: flex;
     flex-wrap: wrap;
@@ -380,7 +381,8 @@
 }
 
 .maincontentinner .dataTables_wrapper  .dataTables_info {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: fit-content;
     height: auto;
     border:0px;
     font-size: var(--font-size-s);
@@ -400,7 +402,8 @@
 }
 
 .maincontentinner .dataTables_wrapper .dataTables_paginate{
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: fit-content;
     position: static;
     margin: 0;
     text-align: right;
