@@ -63,8 +63,14 @@
                         @else
                             {!! __('label.no') !!}
                         @endif</td>
-                        {{-- Every row says "Delete"; the name says whose, so a screen reader's link list tells them apart. --}}
-                        <td>@can('users.delete')<a href="{{ BASE_URL }}/users/delUser/{{ $row['id'] }}" class="delete" aria-label="{{ sprintf(__('links.delete_named'), trim(sprintf(__('text.full_name'), $row['firstname'], $row['lastname'])) ?: $row['username']) }}"><i class="fa fa-trash" aria-hidden="true"></i> {!! __('links.delete') !!}</a>@endcan</td>
+                        @php
+                            // Every row says "Delete"; the name says whose, so a screen reader's link list tells them apart.
+                            // Check the raw names: some languages' full_name format has words of its own.
+                            $deleteName = trim(($row['firstname'] ?? '').($row['lastname'] ?? '')) !== ''
+                                ? trim(sprintf(__('text.full_name'), $row['firstname'] ?? '', $row['lastname'] ?? ''))
+                                : $row['username'];
+                        @endphp
+                        <td>@can('users.delete')<a href="{{ BASE_URL }}/users/delUser/{{ $row['id'] }}" class="delete" aria-label="{{ sprintf(__('links.delete_named'), $deleteName) }}"><i class="fa fa-trash" aria-hidden="true"></i> {!! __('links.delete') !!}</a>@endcan</td>
                     </tr>
             @endforeach
             </tbody>
