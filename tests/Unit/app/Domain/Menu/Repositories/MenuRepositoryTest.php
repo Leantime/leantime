@@ -232,4 +232,78 @@ class MenuRepositoryTest extends TestCase
         session(['userdata' => ['id' => 5, 'role' => 'admin']]);
         $this->assertSame('item', $this->menu->getMenuStructure('company')[15]['submenu'][90]['type']);
     }
+
+    /**
+     * Forget the menu types worked out earlier: the cache lives for the whole request.
+     */
+    private function forgetSectionMenuTypes(): void
+    {
+        (new \ReflectionProperty(Menu::class, 'sectionMenuTypeCache'))->setValue(null, []);
+    }
+
+    public function test_personal_and_company_pages_get_their_menu_and_project_pages_the_project_menu(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        $expected = [
+            'dashboard.home' => 'personal',
+            'timesheets.showMyList' => 'personal',
+            'calendar.showAllGCals' => 'personal',
+            'users.editOwn' => 'personal',
+            'search.show' => 'personal',
+            'clients.editClient' => 'company',
+            'clients.delClient' => 'company',
+            'users.delUser' => 'company',
+            'users.editUser' => 'company',
+            'api.delAPIKey' => 'company',
+            'csvImport.upload' => 'company',
+            'timesheets.showAll' => 'company',
+            'dashboard.show' => 'project',
+            'tickets.showKanban' => 'project',
+            'timesheets.addTime' => 'project',
+            'blueprints.swot.showCanvas' => 'project',
+            '' => 'project',
+        ];
+
+        foreach ($expected as $route => $menuType) {
+            $this->assertSame($menuType, $this->menu->getSectionMenuType($route, 'project'), $route);
+        }
+    }
+
+    public function test_routes_match_in_any_case(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        // The profile page links to /twoFA/edit.
+        $this->assertSame('personal', $this->menu->getSectionMenuType('twoFA.edit', 'project'));
+        $this->assertSame('personal', $this->menu->getSectionMenuType('twofa.edit', 'project'));
+        $this->assertSame('company', $this->menu->getSectionMenuType('csvimport.preview', 'project'));
+    }
+
+    public function test_pages_outside_the_map_get_the_current_projects_menu(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        $this->assertSame('default', $this->menu->getSectionMenuType('wiki.show'));
+        $this->assertSame('someProjectType', $this->menu->getSectionMenuType('wiki.show', 'someProjectType'));
+    }
+
+    public function test_added_routes_and_modules_are_matched_and_a_route_beats_its_module(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        \Leantime\Core\Events\EventDispatcher::add_filter_listener(
+            'leantime.domain.menu.repositories.menu.getSectionMenuType.menuSections',
+            fn (array $sections): array => $sections + [
+                'menuTestModule.*' => 'company',
+                'menuTestModule.mine' => 'personal',
+                'menuTestOther.Show' => 'personal',
+            ],
+        );
+
+        $this->assertSame('company', $this->menu->getSectionMenuType('menuTestModule.list', 'project'));
+        $this->assertSame('personal', $this->menu->getSectionMenuType('menuTestModule.mine', 'project'));
+        $this->assertSame('personal', $this->menu->getSectionMenuType('menuTestOther.show', 'project'));
+        $this->assertSame('project', $this->menu->getSectionMenuType('menuTestOther.edit', 'project'));
+    }
 }
