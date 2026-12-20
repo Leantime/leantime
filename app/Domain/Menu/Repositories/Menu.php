@@ -403,6 +403,7 @@ class Menu
         $sections = [
             'dashboard.home' => 'personal',
             'projects.showMy' => 'personal',
+            'projects.newProject' => 'personal',
             'timesheets.showMy' => 'personal',
             'timesheets.showMyList' => 'personal',
             'calendar.*' => 'personal',
