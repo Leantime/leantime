@@ -919,7 +919,6 @@ class EventDispatcher implements Dispatcher
      *
      * @param  string|object  $event
      * @param  mixed  $payload
-     * @return null
      */
     public function until($event, $payload = [])
     {
