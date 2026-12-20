@@ -167,7 +167,7 @@
                                 <option value="{{ $project['id'] }}"
                                     @if ($ticket->projectId == $project['id'])
                                         selected
-                                    @elseif (session('currentProject') == $project['id'])
+                                    @elseif (empty($ticket->projectId) && session('currentProject') == $project['id'])
                                         selected
                                     @endif
                                 >{{ $tpl->escape($project['name']) }}</option>

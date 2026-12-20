@@ -43,8 +43,9 @@ class EditMilestone extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/tickets/roadmap/');
             }
 
-            // Ensure this ticket belongs to the current project
-            if (session('currentProject') != $milestone->projectId) {
+            // Opened as a page (a direct link), the milestone's project becomes the current project.
+            // Opened in a window, the page behind keeps its project (see ShowTicket).
+            if (! $this->incomingRequest->ajax() && (int) session('currentProject') !== (int) $milestone->projectId) {
                 $this->projectService->changeCurrentSessionProject($milestone->projectId);
 
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$milestone->id);
@@ -59,12 +60,15 @@ class EditMilestone extends Controller
         $allAssignedprojects = $this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open');
         $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
 
-        $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
+        // The milestone's own project; a new milestone starts in the current project.
+        $milestoneProjectId = ! empty($milestone->projectId) ? (int) $milestone->projectId : (int) session('currentProject');
+
+        $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($milestoneProjectId));
         $this->tpl->assign('comments', $comments);
 
-        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => session('currentProject')]);
+        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $milestoneProjectId]);
         $this->tpl->assign('milestones', $allProjectMilestones);
-        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject((int) session('currentProject')));
+        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject($milestoneProjectId));
         $this->tpl->assign('milestone', $milestone);
 
         return $this->tpl->displayPartial('tickets.milestoneDialog');
