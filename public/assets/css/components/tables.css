@@ -211,8 +211,7 @@
 .maincontentinner .reportTable th,
 .maincontentinner .table thead td,
 .maincontentinner .dataTable thead td,
-.maincontentinner .table.table-bordered th,
-.maincontentinner .table tr.dtrg-group td{
+.maincontentinner .table.table-bordered th{
     font-weight: normal;
     text-transform:none;
     font-size: var(--base-font-size);
@@ -298,20 +297,6 @@
 .maincontentinner .table th.sorting_asc {
 }
 
-
-/* Group header rows (group-by view) — a labelled band that separates runs of
-   rows. Same uppercase column-label language as the header, one step louder,
-   so a grouped table has a clear second level of structure. */
-.maincontentinner .table tr.dtrg-group td {
-    color: color-mix(in srgb, var(--primary-font-color) 68%, transparent);
-    padding: 22px 10px 7px 10px;
-    font-size: var(--font-size-s);
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    background: transparent;
-    border-bottom: 1px solid color-mix(in srgb, var(--primary-font-color) 14%, transparent);
-}
 
 .maincontentinner .table {
     margin-top:10px;
@@ -588,10 +573,6 @@ table td{
 
 }
 
-.maincontentinner .table.listStyleTable .dtrg-group td {
-    border:0px;
-}
-
 .maincontentinner .table.listStyleTable tr:hover {
     box-shadow: none;
     cursor:pointer;
@@ -624,10 +605,6 @@ table td{
 
 .maincontentinner .table.listStyleTable td.roundStatusBtn .f-left {
     float:none !important;
-}
-
-.maincontentinner .table.listStyleTable .dtrg-start:first-child td{
-    padding-top:0px
 }
 
 /* Totals row — separated from the data by a rule that is clearly heavier than
