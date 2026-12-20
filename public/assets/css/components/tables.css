@@ -362,28 +362,35 @@
     width:40px;
 }
 
+/* Footer under the table: info left, page length in the middle, pager right,
+   in normal flow so the pager no longer rises into the last row. Info and pager
+   share the free space, which keeps the page length centred. Wraps on small
+   screens. */
 .maincontentinner .dataTables_wrapper  .bottom {
-    position:relative;
-    border: 0px solid var(--main-border-color);
-    border-top:0px;
-    height:30px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: var(--lt-spacing-4);
+    border: 0px;
+}
+
+.maincontentinner .dataTables_wrapper  .bottom > .center {
+    flex: 1 1 100%;
 }
 
 .maincontentinner .dataTables_wrapper  .dataTables_info {
-    position:absolute;
-    left:0px;
-    top:10px;
+    flex: 1 1 auto;
+    height: auto;
     border:0px;
     font-size: var(--font-size-s);
 }
 
 .maincontentinner .dataTables_wrapper  .dataTables_length{
-    position:absolute;
-    left:50%;
-    top:10px;
-    margin-left:-65px;
+    flex: 0 0 auto;
+    height: auto;
     border:0px;
-    padding:5px;
+    padding:10px;
     font-size: var(--font-size-s);
 }
 
@@ -393,9 +400,10 @@
 }
 
 .maincontentinner .dataTables_wrapper .dataTables_paginate{
-    position:absolute;
-    right:0px;
-    bottom:10px;
+    flex: 1 1 auto;
+    position: static;
+    margin: 0;
+    text-align: right;
     border:0px;
     padding:10px 10px;
     font-size: var(--font-size-s);
