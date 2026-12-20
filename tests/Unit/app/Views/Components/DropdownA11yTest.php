@@ -72,7 +72,7 @@ class DropdownA11yTest extends TestCase
 
         $this->assertStringContainsString('aria-label="Help"', $html, 'ariaLabel names a trigger slot too');
         $this->assertStringContainsString('data-tippy-content="Help"', $html, 'the tooltip stays');
-        $this->assertStringContainsString('aria-haspopup="true"', $html);
+        $this->assertStringNotContainsString('aria-haspopup', $html, 'a panel is not a menu');
         $this->assertStringContainsString('aria-expanded="false"', $html);
     }
 

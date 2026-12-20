@@ -61,7 +61,8 @@
         'role' => $variant === 'subject' ? 'button' : null,
         'data-toggle' => 'dropdown',
         // core/menus.js keeps aria-expanded in step with the menu (panels too: it reads the wrapper's .open).
-        'aria-haspopup' => in_array($variant, ['subject', 'menu', 'header-menu', 'panel'], true) ? 'true' : null,
+        // A panel holds inputs, tabs or htmx content, not a menu, so it says open/closed but announces no menu.
+        'aria-haspopup' => in_array($variant, ['subject', 'menu', 'header-menu'], true) ? 'true' : null,
         'aria-expanded' => in_array($variant, ['subject', 'menu', 'header-menu', 'panel'], true) ? 'false' : null,
         'aria-label' => $ariaLabel ?? (in_array($variant, ['menu', 'header-menu'], true) && ! isset($trigger) && ($label ?? '') === '' ? __('label.actions') : null),
     ], fn ($value) => $value !== null));
