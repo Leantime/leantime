@@ -61,6 +61,7 @@ class ThemeHeaderTest extends TestCase
 
         return $factory->make('global::sections.header', [
             'sitename' => 'Leantime',
+            'pageTitle' => 'My Work · Leantime',
             'primaryColor' => $accents[0],
             'themeColorMode' => 'dark',
             'theme' => 'minimal',
@@ -75,6 +76,11 @@ class ThemeHeaderTest extends TestCase
                 public function needsComponent(string $component): bool
                 {
                     return false;
+                }
+
+                public function dispatchTplFilter(string $hookName, mixed $payload, array $available_params = []): mixed
+                {
+                    return $payload;
                 }
             },
         ])->render();

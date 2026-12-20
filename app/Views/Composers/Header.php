@@ -4,8 +4,11 @@ namespace Leantime\Views\Composers;
 
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\UI\Composer;
+use Leantime\Core\UI\PageTitle;
 use Leantime\Core\UI\Theme;
+use Leantime\Domain\Menu\Repositories\Menu;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 
@@ -23,16 +26,24 @@ class Header extends Composer
 
     private Setting $settingsRepo;
 
+    private Menu $menuRepo;
+
+    private PageTitle $pageTitle;
+
     public function init(
         Setting $settingsRepo,
         Environment $config,
         AppSettings $appSettings,
-        Theme $themeCore
+        Theme $themeCore,
+        Menu $menuRepo,
+        PageTitle $pageTitle
     ): void {
         $this->settingsRepo = $settingsRepo;
         $this->config = $config;
         $this->appSettings = $appSettings;
         $this->themeCore = $themeCore;
+        $this->menuRepo = $menuRepo;
+        $this->pageTitle = $pageTitle;
     }
 
     /**
@@ -68,8 +79,11 @@ class Header extends Composer
             $backgroundOpacity = 1;
         }
 
+        $sitename = session('companysettings.sitename') ?? '';
+
         return [
-            'sitename' => session('companysettings.sitename') ?? '',
+            'sitename' => $sitename,
+            'pageTitle' => PageTitle::build($this->pageTitle->name(), $this->titleProjectName(), $sitename),
             'primaryColor' => $this->themeCore->getPrimaryColor(),
             'theme' => $theme,
             'version' => $this->appSettings->appVersion ?? '',
@@ -102,6 +116,27 @@ class Header extends Composer
             'themeType' => $this->themeCore->getBackgroundType(),
             'emojiSuggestions' => $this->settingsRepo->getSetting(SettingService::SETTING_EMOJI_SUGGESTIONS) !== '0',
         ];
+    }
+
+    /**
+     * The current project's name for the tab title, on pages that belong to a project (the ones
+     * showing the project menu). Empty on personal and company pages, and when logged out.
+     */
+    private function titleProjectName(): string
+    {
+        if (! session()->exists('userdata') || empty(session('currentProject'))) {
+            return '';
+        }
+
+        $section = $this->menuRepo->getSectionMenuType(Frontcontroller::getCurrentRoute(), 'project');
+        if (in_array($section, ['personal', 'company', 'projecthub'], true)) {
+            return '';
+        }
+
+        // The session keeps long names cut to 25 characters plus " (...)".
+        $name = (string) session('currentProjectName');
+
+        return str_ends_with($name, ' (...)') ? mb_substr($name, 0, -6).'…' : $name;
     }
 
     /**

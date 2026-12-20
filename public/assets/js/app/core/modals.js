@@ -357,6 +357,10 @@ leantime.modals = (function () {
                 var oldContent = document.querySelector('.primaryContent');
                 releaseContent(oldContent, true);
                 oldContent.replaceWith(newContent);
+                // The tab title can change too (a renamed project, board or doc).
+                if (fetched.title) {
+                    document.title = fetched.title;
+                }
 
                 var currentScripts = document.getElementById('lt-page-scripts');
                 var freshScripts = fetched.getElementById('lt-page-scripts');

@@ -1,4 +1,4 @@
-<title>@dispatchFilter('page_title', $sitename)</title>
+<title>{{ $tpl->dispatchTplFilter('page_title', $pageTitle, ['sitename' => $sitename]) }}</title>
 
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="requestId" content="{{ \Illuminate\Support\Str::random(4) }}">
