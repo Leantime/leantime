@@ -38,9 +38,9 @@
 ])
 
 @php
-    // The first page header on a page names the browser tab (a subjectSwitcher in the
-    // switcher slot rendered first and already offered its name).
-    app(\Leantime\Core\UI\PageTitle::class)->offer($title ?? (string) $slot);
+    // The first page header on a page names the browser tab: the `title` prop, else the name
+    // the subjectSwitcher in the switcher slot offered (it rendered first), else the heading.
+    app(\Leantime\Core\UI\PageTitle::class)->claim((string) $slot, $title);
 @endphp
 
 @dispatchEvent('beforePageHeaderOpen')

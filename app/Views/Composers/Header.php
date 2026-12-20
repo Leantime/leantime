@@ -9,6 +9,7 @@ use Leantime\Core\UI\Composer;
 use Leantime\Core\UI\PageTitle;
 use Leantime\Core\UI\Theme;
 use Leantime\Domain\Menu\Repositories\Menu;
+use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 
@@ -30,13 +31,16 @@ class Header extends Composer
 
     private PageTitle $pageTitle;
 
+    private Projects $projectService;
+
     public function init(
         Setting $settingsRepo,
         Environment $config,
         AppSettings $appSettings,
         Theme $themeCore,
         Menu $menuRepo,
-        PageTitle $pageTitle
+        PageTitle $pageTitle,
+        Projects $projectService
     ): void {
         $this->settingsRepo = $settingsRepo;
         $this->config = $config;
@@ -44,6 +48,7 @@ class Header extends Composer
         $this->themeCore = $themeCore;
         $this->menuRepo = $menuRepo;
         $this->pageTitle = $pageTitle;
+        $this->projectService = $projectService;
     }
 
     /**
@@ -133,10 +138,9 @@ class Header extends Composer
             return '';
         }
 
-        // The session keeps long names cut to 25 characters plus " (...)".
-        $name = (string) session('currentProjectName');
-
-        return str_ends_with($name, ' (...)') ? mb_substr($name, 0, -6).'…' : $name;
+        // The full, current name: the session copy is cut to 25 characters and is not updated
+        // when the project is renamed.
+        return (string) ($this->projectService->getProjectName((int) session('currentProject')) ?? '');
     }
 
     /**

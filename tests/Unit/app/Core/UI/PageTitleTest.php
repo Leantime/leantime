@@ -2,6 +2,7 @@
 
 namespace Unit\app\Core\UI;
 
+use Illuminate\Support\HtmlString;
 use Leantime\Core\UI\PageTitle;
 use Unit\TestCase;
 
@@ -44,31 +45,68 @@ class PageTitleTest extends TestCase
         );
     }
 
-    public function test_turns_heading_markup_into_plain_text(): void
+    public function test_decodes_project_and_site_names_once_and_keeps_angle_brackets(): void
     {
-        $this->assertSame(
-            'Project Dashboard · R&D · Leantime',
-            PageTitle::build("<span class='fa fa-gauge-high'></span>\n   Project   Dashboard ", 'R&amp;D', 'Leantime')
-        );
+        $this->assertSame('Files · R&D · Cafe <PM>', PageTitle::build('Files', 'R&amp;D', 'Cafe <PM>'));
+        $this->assertSame('Files · A&amp;B · Leantime', PageTitle::build('Files', 'A&amp;amp;B', ''));
     }
 
-    public function test_keeps_angle_brackets_in_project_and_site_names(): void
-    {
-        $this->assertSame('Files · A<B · Cafe <PM>', PageTitle::build('Files', 'A<B', 'Cafe <PM>'));
-    }
-
-    public function test_the_first_offered_name_wins_and_set_replaces_it(): void
+    public function test_a_heading_is_turned_into_plain_text_once(): void
     {
         $title = new PageTitle;
-        $this->assertSame('', $title->name());
+        $title->claim("<span class='fa fa-gauge-high'></span>\n   Project: Cafe &lt;PM&gt; ");
 
-        $title->offer('   ');
-        $this->assertSame('', $title->name(), 'An empty heading does not claim the title.');
+        $this->assertSame('Project: Cafe <PM>', $title->name());
+        $this->assertSame('Project: Cafe <PM> · Leantime', PageTitle::build($title->name(), '', 'Leantime'));
+    }
 
-        $title->offer('To-Dos');
-        $title->offer('Edit Milestone');
+    public function test_the_first_header_keeps_the_name(): void
+    {
+        $title = new PageTitle;
+
+        $title->claim('   ');
+        $this->assertSame('', $title->name(), 'An empty heading does not name the page.');
+
+        $title->claim('To-Dos');
+        $title->claim('Edit Milestone');
+        $title->offer('Sprint 4');
         $this->assertSame('To-Dos', $title->name());
+    }
 
+    public function test_the_switcher_names_the_page_unless_its_header_has_a_title(): void
+    {
+        $fromSwitcher = new PageTitle;
+        $fromSwitcher->offer('To-Dos');
+        $fromSwitcher->claim('');
+        $this->assertSame('To-Dos', $fromSwitcher->name());
+
+        $explicit = new PageTitle;
+        $explicit->offer('To-Dos');
+        $explicit->claim('', 'Sprint board');
+        $this->assertSame('Sprint board', $explicit->name());
+
+        $later = new PageTitle;
+        $later->offer('Docs');
+        $later->claim('');
+        $later->claim('', 'Edit article');
+        $this->assertSame('Docs', $later->name(), 'A later header does not replace the first one.');
+    }
+
+    public function test_switcher_names_keep_plain_text_and_strip_markup_only_from_html(): void
+    {
+        $plain = new PageTitle;
+        $plain->offer('Sprint <4>');
+        $this->assertSame('Sprint <4>', $plain->name());
+
+        $html = new PageTitle;
+        $html->offer(new HtmlString('<strong>Goals</strong>'));
+        $this->assertSame('Goals', $html->name());
+    }
+
+    public function test_set_replaces_the_name(): void
+    {
+        $title = new PageTitle;
+        $title->claim('To-Dos');
         $title->set('Board');
         $this->assertSame('Board', $title->name());
     }
