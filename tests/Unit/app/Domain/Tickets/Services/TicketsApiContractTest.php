@@ -191,6 +191,29 @@ class TicketsApiContractTest extends TestCase
         $this->assertSame('alpha,beta', $written['tags']);
     }
 
+    public function test_update_ticket_rejects_a_save_from_a_stale_form_snapshot(): void
+    {
+        $seenExpectedModified = null;
+        $service = $this->service([
+            'getTicket' => fn () => $this->storedSubtask(),
+            'updateTicket' => function ($values, $id, $expectedModified = null) use (&$seenExpectedModified) {
+                $seenExpectedModified = $expectedModified;
+
+                return false;
+            },
+        ]);
+
+        $result = $service->updateTicket([
+            'id' => 977,
+            'headline' => 'Renamed in the stale tab',
+            'description' => '',
+            'expectedModified' => '2026-07-30 10:00:00',
+        ]);
+
+        $this->assertSame('2026-07-30 10:00:00', $seenExpectedModified);
+        $this->assertSame(['msg' => 'notifications.ticket_save_error_stale', 'type' => 'error'], $result);
+    }
+
     public function test_update_ticket_keeps_the_tickets_own_project_instead_of_the_session_project(): void
     {
         session(['currentProject' => 55]);

@@ -3135,6 +3135,8 @@ class Tickets extends BaseService
      *                         - 'timeTo': string|null, End time for ticket editing (optional).
      *                         - 'dependingTicketId': int|null, A ticket ID this ticket depends on (optional).
      *                         - 'milestoneid': int|null, The ID of the milestone associated with this ticket (optional).
+     *                         - 'expectedModified': string|null, The modified timestamp (or creation date when never
+     *                         modified) the caller loaded. When sent, the update is rejected if the ticket changed since.
      *                         Fields that are not sent keep their stored value (partial update, #3701);
      *                         send a field with an empty value to clear it.
      * @return array|bool Returns true if the ticket is successfully updated.
@@ -3163,6 +3165,15 @@ class Tickets extends BaseService
 
         if (! $this->can(TicketsPermissions::EDIT, (int) $currentTicket->projectId)) {
             return ['msg' => 'notifications.ticket_save_error_no_access', 'type' => 'error'];
+        }
+
+        $expectedModified = null;
+        if (array_key_exists('expectedModified', $values)) {
+            if (! is_scalar($values['expectedModified']) && $values['expectedModified'] !== null) {
+                return ['msg' => 'notifications.ticket_save_error_stale', 'type' => 'error'];
+            }
+
+            $expectedModified = $values['expectedModified'] === null ? null : (string) $values['expectedModified'];
         }
 
         if (! isset($values['headline'])) {
@@ -3270,7 +3281,7 @@ class Tickets extends BaseService
         $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues, $currentTicket);
 
         // Update Ticket
-        if ($this->ticketRepository->updateTicket($values, $values['id']) === true) {
+        if ($this->ticketRepository->updateTicket($values, $values['id'], $expectedModified) === true) {
             $subject = sprintf($this->language->__('email_notifications.todo_update_subject'), $values['id'], strip_tags($values['headline']));
             $actual_link = BASE_URL.'/dashboard/home#/tickets/showTicket/'.$values['id'];
             [$dueDateChanged, $newDueDate] = $this->dueDateChange($currentTicket, $values);
@@ -3322,6 +3333,10 @@ class Tickets extends BaseService
             }
 
             return true;
+        }
+
+        if ($expectedModified !== null) {
+            return ['msg' => 'notifications.ticket_save_error_stale', 'type' => 'error'];
         }
 
         return false;
