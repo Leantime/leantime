@@ -31,8 +31,6 @@ class Frontcontroller
 
     /**
      * __construct - Set the rootpath of the server
-     *
-     * @return void
      */
     public function __construct(IncomingRequest $request, private PermissionEnforcer $permissionEnforcer)
     {
