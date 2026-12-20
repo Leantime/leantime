@@ -33,7 +33,7 @@ class ImportRowsTest extends TestCase
             'presets' => new Presets,
             'permissions' => $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]),
             'recognise' => fn () => null,
-            'presetChoices' => fn () => [],
+            'startingChoices' => fn () => [],
             'review' => function (array $values) {
                 $this->reviews++;
 

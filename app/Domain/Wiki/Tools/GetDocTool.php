@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Wiki\Services\Wiki;
 
 /**
@@ -73,7 +74,7 @@ class GetDocTool extends Tool
             'status' => (string) $doc->status,
             'tags' => (string) ($doc->tags ?? ''),
             'modified' => (string) ($doc->modified ?? ''),
-            'content' => (string) ($doc->description ?? ''),
+            'content' => PeopleText::wrap($doc->description ?? ''),
         ]));
     }
 }

@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Ideas\Services\Ideas;
 
 /**
@@ -65,9 +66,9 @@ class GetIdeasTool extends Tool
 
         return Response::text("## Ideas\n".implode('', array_map(fn (array $idea) => Str::toMarkdown([
             'id' => (int) $idea['id'],
-            'title' => (string) ($idea['description'] ?? ''),
+            'title' => Str::sanitizeForLLM((string) ($idea['description'] ?? ''), true),
             'stage' => (string) (($idea['box'] ?? '') === '0' ? 'idea' : ($idea['box'] ?? '')),
-            'details' => (string) ($idea['data'] ?? ''),
+            'details' => PeopleText::wrap($idea['data'] ?? ''),
             'tags' => (string) ($idea['tags'] ?? ''),
             'milestone' => (string) ($idea['milestoneHeadline'] ?? ''),
             'comments' => (int) ($idea['commentCount'] ?? 0),
