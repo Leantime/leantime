@@ -44,7 +44,7 @@ class Update extends Controller
         if (isset($_POST['updateDB'])) {
             $success = $this->installService->runUpdate();
 
-            if (is_array($success) === true) {
+            if (is_array($success)) {
                 foreach ($success as $errorMessage) {
                     $this->tpl->setNotification($this->language->__('notification.update_problem_contact_support'), 'error');
                     // report($errorMessage);

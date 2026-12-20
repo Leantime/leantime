@@ -965,7 +965,7 @@ class Projects implements StoresProjectModules
         }
 
         // Add users to relation
-        if (is_array($values['assignedUsers']) === true && count($values['assignedUsers']) > 0) {
+        if (is_array($values['assignedUsers']) && count($values['assignedUsers']) > 0) {
             foreach ($values['assignedUsers'] as $user) {
                 if (is_array($user) && isset($user['id']) && isset($user['projectRole'])) {
                     $this->addProjectRelation($user['id'], $projectId, $user['projectRole']);
@@ -1028,7 +1028,7 @@ class Projects implements StoresProjectModules
         $this->deleteAllUserRelations($projectId);
 
         // Add users to relation
-        if (is_array($values['assignedUsers']) === true && count($values['assignedUsers']) > 0) {
+        if (is_array($values['assignedUsers']) && count($values['assignedUsers']) > 0) {
             // Roles that may be assigned as a per-project role: every role ranked below admin
             // (admin/owner are global-only and never scoped to a single project).
             $assignableRoles = Roles::getProjectAssignableRoles();
@@ -1213,7 +1213,7 @@ class Projects implements StoresProjectModules
         // Delete relations that were removed in select
         if (count($values)) {
             foreach ($values as $value) {
-                if (in_array($value['projectId'], $projects) !== true) {
+                if (! in_array($value['projectId'], $projects)) {
                     $this->deleteProjectRelation($id, $value['projectId']);
                 }
             }

@@ -1665,7 +1665,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     public function setCurrentProject(): void
     {
 
-        if (isset($_GET['projectId']) === true) {
+        if (isset($_GET['projectId'])) {
             $projectId = filter_var($_GET['projectId'], FILTER_SANITIZE_NUMBER_INT);
 
             if ($this->changeCurrentSessionProject($projectId) === true) {

@@ -38,7 +38,7 @@ class Notifications
             ->where('userId', $userId)
             ->whereNotIn('zp_notifications.type', self::NOT_IN_INBOX);
 
-        if ($showNewOnly === true) {
+        if ($showNewOnly) {
             $query->where('read', 0);
         }
 

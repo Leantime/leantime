@@ -31,7 +31,7 @@ class ResetPw extends Controller
      */
     public function get(array $params): Response
     {
-        if ((isset($params['id']) === true && $this->authService->validateResetLink($params['id']))) {
+        if ((isset($params['id']) && $this->authService->validateResetLink($params['id']))) {
             return $this->tpl->display('auth.resetPw', 'entry');
         }
 
@@ -58,7 +58,7 @@ class ResetPw extends Controller
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/');
         }
 
-        if (isset($_POST['username']) === true) {
+        if (isset($_POST['username'])) {
             // Always return success to prevent db attacks checking which email address are in there
             $this->authService->generateLinkAndSendEmail($_POST['username']);
             $this->tpl->setNotification($this->language->__('notifications.email_was_sent_to_reset'), 'success');
@@ -66,7 +66,7 @@ class ResetPw extends Controller
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/');
         }
 
-        if (isset($_POST['password']) === true && isset($_POST['password2']) === true) {
+        if (isset($_POST['password']) && isset($_POST['password2'])) {
             $result = $this->authService->resetPassword($_POST['password'], $_POST['password2'], $params['id']);
 
             if ($result === 'success') {

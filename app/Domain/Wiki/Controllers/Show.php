@@ -148,7 +148,7 @@ class Show extends Controller
     public function post(array $params): Response
     {
         // Delete comment (POST only: it changes data)
-        if (isset($_POST['delComment']) === true) {
+        if (isset($_POST['delComment'])) {
             if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'wikicomment_deleted');
             }
@@ -158,7 +158,7 @@ class Show extends Controller
             return Frontcontroller::redirect(BASE_URL.'/wiki/show'.$redirectId);
         }
 
-        if (isset($_GET['id']) === true) {
+        if (isset($_GET['id'])) {
             $id = (int) ($_GET['id']);
             $currentArticle = $this->wikiService->getArticle($id, session('currentProject'));
 
@@ -167,7 +167,7 @@ class Show extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/errors/error404');
             }
 
-            if (isset($_POST['comment']) === true) {
+            if (isset($_POST['comment'])) {
                 if ($this->commentService->addComment($_POST, 'article', $id, $currentArticle)) {
                     $this->tpl->setNotification(
                         $this->language->__('notifications.comment_create_success'),
