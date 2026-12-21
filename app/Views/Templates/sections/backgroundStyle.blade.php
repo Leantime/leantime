@@ -16,5 +16,11 @@
             mix-blend-mode: {{ $themeType == 'image' ? 'normal' : 'multiply' }};
             background-size: var(--background-size, cover);
         }
+        @if($themeType == 'image')
+            {{-- A photo, not the accent gradient, sits behind the default theme's top bar and left
+                 menu: their text stays white instead of following the accents
+                 (--accent-gradient-label-color, sections/header). --}}
+            :root { --nav-link-on-image-color: #fff; }
+        @endif
     @endif
 </style>

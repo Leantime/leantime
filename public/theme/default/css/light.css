@@ -11,9 +11,10 @@
     --accent2-hover: #555;
     --accent2-color:#fff;
 
-    /* Nav text sits on the accent gradient: dark when the accents are too light for white (sections/header). */
-    --nav-link-color: var(--accent-gradient-label-color, #fff);
-    --header-nav-link-color: var(--accent-gradient-label-color, #fff);
+    /* Nav text sits on the accent gradient: dark when the accents are too light for white (sections/header).
+       Over a background photo it stays white (sections/backgroundStyle). */
+    --nav-link-color: var(--nav-link-on-image-color, var(--accent-gradient-label-color, #fff));
+    --header-nav-link-color: var(--nav-link-on-image-color, var(--accent-gradient-label-color, #fff));
 
     --tab-background: rgba(245, 245, 245, 1);
     --tab-color: var(--accent1);

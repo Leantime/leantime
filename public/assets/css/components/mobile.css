@@ -92,6 +92,8 @@ min-width: 1200px
         top:50px;
         left:5px;
         background:#555;
+        /* The drawer is always this dark grey, so its menu text is white in every theme and colour. */
+        --nav-link-color: #fff;
         z-index: 999;
     }
 
