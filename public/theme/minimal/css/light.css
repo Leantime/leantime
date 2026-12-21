@@ -411,7 +411,7 @@
 
 
 .ss-option:hover {
-    color: white;
+    color: var(--main-action-label-color, var(--main-action-color));
     background-color: var(--accent1) !important;
 }
 

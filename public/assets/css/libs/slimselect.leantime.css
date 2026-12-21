@@ -136,6 +136,15 @@
     padding: 5px 10px;
 }
 
+/* The hovered or keyboard-highlighted row is the accent (--ss-primary-color). Its text is the label
+   colour for the accent: white, or dark on a light accent (sections/header sets
+   --main-action-label-color). SlimSelect's own rule uses --ss-bg-color, which is dark in dark mode. */
+.ss-content .ss-list .ss-option:not(.ss-disabled):hover,
+.ss-content .ss-list .ss-option.ss-highlighted,
+.ss-content .ss-list .ss-option:not(.ss-disabled).ss-selected:hover {
+    color: var(--main-action-label-color, var(--main-action-color));
+}
+
 /* Picked options: a quiet highlight, so they stay distinct from the accent hover row. */
 .ss-content .ss-list .ss-option:not(.ss-disabled).ss-selected:not(:hover) {
     color: var(--primary-font-color);
