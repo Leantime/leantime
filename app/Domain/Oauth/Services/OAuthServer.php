@@ -227,7 +227,7 @@ class OAuthServer
     }
 
     /**
-     * Whether a URL path has a "." or ".." segment, also when written as %2e or with "\\" as the
+     * Whether a URL path has a "." or ".." segment, also when written as %2e or with a backslash as the
      * separator. Browsers resolve these, so https://host/allowed/../other would leave the allowed
      * path even though it starts with the allowed prefix.
      */
