@@ -1778,8 +1778,12 @@ leantime.ticketsController = (function () {
         allTickets.tables().nodes().toArray().forEach(function (table) {
             observer.observe(table.parentNode);
         });
-        // Paging and sorting can change how wide a table is.
+        // Paging and sorting can change how wide a table is, and so can a chip picked in a
+        // cell (a longer label).
         allTickets.on('draw.dt', realign);
+        allTickets.tables().nodes().toArray().forEach(function (table) {
+            table.addEventListener('lt:chip:changed', realign);
+        });
 
         fit();
     };
