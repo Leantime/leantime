@@ -17,6 +17,8 @@
             'url' => $boardTabs[$key]['url'] . $searchParams,
             'label' => __($langKey),
             'active' => str_contains($currentRoute, $boardTabs[$key]['active']),
+            // Too many columns for a phone: phones use the List (showAll sends them there too).
+            'hideOnPhone' => $key === 'table',
         ];
     }
 @endphp

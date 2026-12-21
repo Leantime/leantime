@@ -1,5 +1,6 @@
 @props([
     'tabs' => [],     // [['url' => …, 'label' => … (raw HTML: icon + text), 'active' => bool], …] — the page's views
+                      //   optional 'hideOnPhone' => true: the tab is hidden below 576px (a view a phone can't show well)
     'label' => null,  // accessible name of the view nav; defaults to the tab labels joined by " / "
 ])
 
@@ -36,7 +37,7 @@
         <nav class="lt-tabs-group" aria-label="{{ $navLabel }}">
             <ul>
                 @foreach ($tabs as $tab)
-                    <li class="{{ ! empty($tab['active']) ? 'active' : '' }}">
+                    <li @class(['active' => ! empty($tab['active']), 'lt-tabs-hide-phone' => ! empty($tab['hideOnPhone'])])>
                         <a href="{{ $tab['url'] }}"
                            @if (! empty($tab['active'])) aria-current="page" @endif
                            preload="mouseover">
