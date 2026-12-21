@@ -235,6 +235,7 @@
         jQuery("#my-select").on("change", function(e){
 
             calendar.changeView(leantime.calendarController.viewForScreen(jQuery("#my-select option:selected").val()));
+            jQuery("#calendarTitle h2").text(calendar.getCurrentData().viewTitle);
 
             leantime.rpc('Api.Api.setSubmenuState', {
                 submenu: "myProjectCalendarView",

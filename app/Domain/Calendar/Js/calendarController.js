@@ -81,14 +81,22 @@ leantime.calendarController = (function () {
     };
 
     // Turning the phone (or resizing the window) across that width swaps the week grid and the week list,
-    // on the same week. pickedView returns the view picked in the page's view select.
+    // on the same week. pickedView returns the view picked in the page's view select. A calendar that's
+    // gone from the page (an in-place refresh after a dialog save renders a new one) drops its listener.
     var followScreenWidth = function (calendar, pickedView) {
-        phoneScreen.addEventListener('change', function () {
+        var onChange = function () {
+            if (!calendar.el || !calendar.el.isConnected) {
+                phoneScreen.removeEventListener('change', onChange);
+                return;
+            }
+
             var view = viewForScreen(pickedView());
             if (calendar.view.type !== view) {
                 calendar.changeView(view);
             }
-        });
+        };
+
+        phoneScreen.addEventListener('change', onChange);
     };
 
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,

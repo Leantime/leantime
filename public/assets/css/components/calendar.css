@@ -413,6 +413,11 @@
     padding: 5px 10px;
 }
 
+/* A long word in a title wraps instead of widening the list past a phone screen. */
+.fc .fc-list-event-title {
+    overflow-wrap: anywhere;
+}
+
 .maincontentinner .fc-theme-standard .fc-list {
     border:none;
 }
