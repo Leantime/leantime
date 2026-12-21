@@ -193,12 +193,24 @@ class Plugins
     /**
      * The install ID a plugin's license was activated with; null when none is recorded.
      *
-     * Read on its own, not with the plugin row: plugins load before a core update has migrated the
-     * database, when this column doesn't exist yet.
+     * Read on its own, not with the plugin row: after a core update the plugins load before the
+     * database is migrated, when this column doesn't exist yet. Then nothing is recorded either.
+     *
+     * @throws \Exception When the database can't be read.
      */
     public function getActivatedInstallId(int $id): ?string
     {
-        return $this->db->table('zp_plugins')->where('id', $id)->value('activatedInstallId');
+        try {
+            return $this->db->table('zp_plugins')->where('id', $id)->value('activatedInstallId');
+        } catch (\Exception $e) {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->db;
+            if (! $connection->getSchemaBuilder()->hasColumn('zp_plugins', 'activatedInstallId')) {
+                return null;
+            }
+
+            throw $e;
+        }
     }
 
     /**

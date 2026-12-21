@@ -15,8 +15,8 @@ use Unit\app\Domain\Install\SqliteStandInForInstalledDatabase;
 use Unit\TestCase;
 
 /**
- * A plugin's license is released from the install ID it was activated with, whatever the current
- * one is; without a readable install ID the marketplace isn't called at all.
+ * A plugin's license is checked with and released from the install ID it was activated with,
+ * whatever the current one is; without a readable install ID the marketplace isn't called at all.
  *
  * Runs the real plugin repository on in-memory SQLite, with the marketplace faked.
  */
@@ -30,7 +30,20 @@ class ActivatedInstallIdTest extends TestCase
     {
         parent::setUp();
 
-        $this->database = new SqliteStandInForInstalledDatabase;
+        $this->database = new class extends SqliteStandInForInstalledDatabase
+        {
+            /** Run instead of reading the recorded install ID, to make that read fail. */
+            public ?\Closure $failingReads = null;
+
+            public function select($query, $bindings = [], $useReadPdo = true)
+            {
+                if ($this->failingReads !== null && str_starts_with($query, 'select "activatedInstallId"')) {
+                    ($this->failingReads)();
+                }
+
+                return parent::select($query, $bindings, $useReadPdo);
+            }
+        };
         $this->database->statement('CREATE TABLE zp_plugins (id INTEGER PRIMARY KEY, name TEXT, enabled INTEGER, description TEXT, version TEXT, installdate TEXT, foldername TEXT, homepage TEXT, authors TEXT, license TEXT, format TEXT, "activatedInstallId" TEXT)');
     }
 
@@ -105,7 +118,7 @@ class ActivatedInstallIdTest extends TestCase
 
         $this->assertFalse($plugins->validLicense($this->repository()->getPlugin(3)));
 
-        $this->assertSame(['verify:current-id', 'deactivate:id-at-activation'], $this->marketplaceCalls());
+        $this->assertSame(['verify:id-at-activation', 'deactivate:id-at-activation'], $this->marketplaceCalls());
         $this->assertSame(0, (int) $this->database->table('zp_plugins')->where('id', 3)->value('enabled'));
     }
 
@@ -118,15 +131,18 @@ class ActivatedInstallIdTest extends TestCase
         $this->assertSame(['deactivate:current-id'], $this->marketplaceCalls());
     }
 
-    /** system:update disables the plugins before it migrates the database. */
+    /** After a core update, until the database is migrated. */
     public function test_disabling_works_before_the_column_exists(): void
     {
         $this->installNotes(null);
         $missingColumn = fn () => throw new \PDOException("Unknown column 'activatedInstallId'");
+        // SQLite reads an unknown quoted column as text, so the read is made to fail like MySQL's.
+        $this->database->statement('ALTER TABLE zp_plugins DROP COLUMN "activatedInstallId"');
+        $this->database->failingReads = $missingColumn;
         $repository = $this->construct(
             PluginRepository::class,
             [$this->make(DbCore::class, ['getConnection' => fn () => $this->database])],
-            ['getActivatedInstallId' => $missingColumn, 'recordActivatedInstallId' => $missingColumn, 'clearActivatedInstallId' => $missingColumn],
+            ['recordActivatedInstallId' => $missingColumn, 'clearActivatedInstallId' => $missingColumn],
         );
         $plugins = $this->plugins('current-id', repository: $repository);
 
@@ -136,13 +152,38 @@ class ActivatedInstallIdTest extends TestCase
         $this->assertSame(['deactivate:current-id', 'verify:current-id'], $this->marketplaceCalls());
     }
 
-    public function test_a_release_the_marketplace_did_not_confirm_keeps_the_recorded_id(): void
+    public function test_a_failed_read_of_the_recorded_id_calls_nobody_instead_of_using_the_current_one(): void
     {
         $this->installNotes('id-at-activation');
+        $this->database->failingReads = fn () => throw new \PDOException('Lost connection');
 
-        $this->plugins('current-id', ['deactivate' => Http::response('', 503)])->disablePlugin(3);
+        $this->assertTrue($this->plugins('current-id')->disablePlugin(3));
 
+        $this->assertSame([], $this->marketplaceCalls());
+    }
+
+    /**
+     * An outage, or an answer that isn't the marketplace's (a maintenance page). Enabling the
+     * plugin again then continues with the same activation.
+     *
+     * @dataProvider unclearAnswers
+     */
+    public function test_a_release_the_marketplace_did_not_confirm_keeps_the_recorded_id(string $body, int $status): void
+    {
+        $this->installNotes('id-at-activation');
+        $plugins = $this->plugins('current-id', ['deactivate' => Http::response($body, $status)]);
+
+        $plugins->disablePlugin(3);
         $this->assertSame('id-at-activation', $this->recordedId());
+
+        $plugins->enablePlugin(3);
+        $this->assertSame(['deactivate:id-at-activation', 'verify:id-at-activation'], $this->marketplaceCalls());
+    }
+
+    /** @return array<string, array{0: string, 1: int}> */
+    public static function unclearAnswers(): array
+    {
+        return ['outage' => ['', 503], 'maintenance page' => ['<html>maintenance</html>', 200]];
     }
 
     public function test_enabling_again_records_the_id_the_license_is_activated_with_now(): void
@@ -156,13 +197,14 @@ class ActivatedInstallIdTest extends TestCase
         $this->assertSame('current-id', $this->recordedId());
     }
 
-    public function test_a_license_check_never_replaces_a_recorded_id(): void
+    public function test_a_license_check_uses_the_recorded_id_and_keeps_it(): void
     {
         $this->installNotes('id-at-activation');
         $plugins = $this->plugins('current-id');
 
         $this->assertTrue($plugins->validLicense($this->repository()->getPlugin(3)));
 
+        $this->assertSame(['verify:id-at-activation'], $this->marketplaceCalls());
         $this->assertSame('id-at-activation', $this->recordedId());
     }
 

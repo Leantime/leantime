@@ -911,7 +911,11 @@ class Plugins
             throw new \Exception(__('notification.plugin_cant_download'));
         }
 
-        $installId = $this->requireInstallId();
+        $installed = $this->findInstalledMarketplacePlugin((string) $plugin->identifier);
+        $installId = $installed !== null ? $this->activatedInstallId((int) $installed->id) : $this->settingsService->getCompanyId();
+        if ($installId === null) {
+            throw new \RuntimeException(__('notification.plugin_install_id_unavailable'));
+        }
 
         $this->installStage = 'download';
         $response = $this->downloadMarketplaceArchive(
@@ -1036,17 +1040,20 @@ class Plugins
     }
 
     /**
-     * The install ID to release a plugin's license from: the one it was activated with, or the
-     * current one when none was recorded (activated before this was stored).
+     * The install ID for the marketplace calls of an installed plugin: the one it was activated
+     * with, or the current one when none is recorded (not activated, or before this was stored).
+     * A plugin's license is always checked and released with the same ID.
+     *
+     * @return string|null Null when it can't be read: the call must not be made.
      */
     private function activatedInstallId(int $pluginId): ?string
     {
         try {
             $activated = $this->pluginRepository->getActivatedInstallId($pluginId);
         } catch (\Exception $e) {
-            // system:update disables the plugins before it migrates the database.
             Log::error('Could not read the install ID plugin '.$pluginId.' was activated with: '.$e->getMessage());
-            $activated = null;
+
+            return null;
         }
 
         return $activated ?: $this->settingsService->getCompanyId();
@@ -1817,7 +1824,8 @@ class Plugins
 
     /**
      * Validates the license of a given plugin. A plugin the marketplace can't be asked about
-     * (unreachable, or the install ID can't be read) keeps running.
+     * (unreachable, or the install ID can't be read) keeps running. The check uses the install ID
+     * the plugin was activated with.
      *
      * @param  InstalledPlugin  $plugin  The plugin object for which the license validity is being checked.
      * @return bool Returns true if the license is valid or the plugin is not of the marketplace type; returns false otherwise.
@@ -1829,7 +1837,7 @@ class Plugins
             return true;
         }
 
-        $instanceId = $this->settingsService->getCompanyId();
+        $instanceId = $this->activatedInstallId((int) $plugin->id);
         if ($instanceId === null) {
             return true;
         }
@@ -1867,7 +1875,7 @@ class Plugins
             Log::error($e);
         }
 
-        if ($response->ok() && $jsonResult['valid'] === false) {
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
 
             // Notify owners of system
             $this->disablePluginNotifyOwner($plugin->id);
@@ -2168,7 +2176,7 @@ class Plugins
             Log::error($e);
         }
 
-        if ($response->ok() && $jsonResult['valid'] === false) {
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
             Log::warning($jsonResult['error']);
 
             return false;
@@ -2176,7 +2184,7 @@ class Plugins
 
         // Released: enabling the plugin again activates it with the install ID of that moment.
         // Without a clear answer the ID stays, so the next attempt releases the same activation.
-        if ($response->ok()) {
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === true) {
             try {
                 $this->pluginRepository->clearActivatedInstallId((int) $plugin->id);
             } catch (\Exception $e) {
