@@ -1504,11 +1504,12 @@ leantime.ticketsController = (function () {
 
     /**
      * Keeps the to-do table inside its box by hiding columns from TABLE_FIT_ORDER until it
-     * fits, and showing them again when there is room (on load, window resize and opening a
-     * group). A column the person switched on in the Columns menu is never hidden, and their
-     * own picks don't move other columns: what is left over scrolls inside the box
-     * (.lt-table-scroll). Which columns were hidden to fit (auto) and which the person
-     * switched on (user) are kept in the table's saved state, by column class.
+     * fits, and showing them again when there is room (on load, and when the table's box
+     * changes width: window, side menu, opening a group). A column the person switched on in
+     * the Columns menu is never hidden, and their own picks don't move other columns: what is
+     * left over scrolls inside the box (.lt-table-scroll). Which columns were hidden to fit
+     * (auto) and which the person switched on (user) are kept in the table's saved state, by
+     * column class.
      */
     var fitTicketTableColumns = function (allTickets) {
 
@@ -1543,9 +1544,27 @@ leantime.ticketsController = (function () {
             return !allTickets.tables().nodes().toArray().some(overflows);
         };
 
+        // Floating chip menus are placed by core/menus.js with inline styles; a chip that stops
+        // floating drops them, so its menu opens in place again.
+        var setFloating = function (chip, on) {
+            if (on) {
+                chip.setAttribute('data-lt-dropdown-float', '');
+                return;
+            }
+            chip.removeAttribute('data-lt-dropdown-float');
+            chip.classList.remove('lt-dropdown-up');
+            var menu = chip.querySelector(':scope > .dropdown-menu');
+            if (menu) {
+                ['position', 'left', 'top', 'right', 'bottom', 'maxHeight', 'maxWidth', 'overflowY']
+                    .forEach(function (prop) {
+                        menu.style[prop] = '';
+                    });
+            }
+        };
+
         // Only a table that is still too wide scrolls in its box. Its chip menus then open
-        // against the window (actions.dropdown's floating), or the box would clip them. All
-        // rows are marked, also those on other pages (not in the DOM until paged to).
+        // against the window (actions.dropdown's floating), or the box would clip them. Every
+        // cell is marked, also those on other pages or in hidden columns (not in the DOM).
         var markOverflow = function () {
             for (var i = 0; i < allTickets.tables().context.length; i++) {
                 var api = allTickets.table(i);
@@ -1556,12 +1575,8 @@ leantime.ticketsController = (function () {
                 }
                 table.ltOverflowing = over;
                 table.parentNode.classList.toggle('lt-table-scroll--overflowing', over);
-                api.rows().nodes().to$().find('[data-lt-chip]').each(function () {
-                    if (over) {
-                        this.setAttribute('data-lt-dropdown-float', '');
-                    } else {
-                        this.removeAttribute('data-lt-dropdown-float');
-                    }
+                api.cells().nodes().to$().find('[data-lt-chip]').each(function () {
+                    setFloating(this, over);
                 });
             }
         };
@@ -1617,15 +1632,25 @@ leantime.ticketsController = (function () {
             timer = setTimeout(fit, 150);
         };
 
-        jQuery(window).on('resize', later);
-        // Paging and sorting can change how wide a table is.
-        allTickets.on('draw.dt', markOverflow);
-        // Opening a group (elements.accordion, native <details>) gives its table a width.
-        document.addEventListener('toggle', function (e) {
-            if (e.target.open && jQuery(e.target).find('table.ticketTable').length) {
+        // Refit when a table's box changes width: the window, the side menu opening or closing,
+        // or a closed group (no width) being opened.
+        var widths = new WeakMap();
+        var observer = new ResizeObserver(function (entries) {
+            var changed = entries.some(function (entry) {
+                var width = Math.round(entry.contentRect.width);
+                var before = widths.get(entry.target);
+                widths.set(entry.target, width);
+                return before !== undefined && before !== width;
+            });
+            if (changed) {
                 later();
             }
-        }, true);
+        });
+        allTickets.tables().nodes().toArray().forEach(function (table) {
+            observer.observe(table.parentNode);
+        });
+        // Paging and sorting can change how wide a table is.
+        allTickets.on('draw.dt', markOverflow);
 
         fit();
     };
