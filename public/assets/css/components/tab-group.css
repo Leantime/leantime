@@ -477,7 +477,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-tabs--dark {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.16);
-    --lt-tabs-ink: #fff; /* a dark header behind it in every theme */
+    --lt-tabs-ink: var(--header-nav-link-color, #fff); /* text on the header, in every theme */
 }
 .lt-tabs--dark .lt-tab.on {
     color: #182831;
