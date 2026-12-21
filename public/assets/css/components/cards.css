@@ -753,6 +753,21 @@ body .btn.lt-add-toggle--icon[aria-expanded="true"] {
     margin-bottom: -4px;
 }
 
+/* Touch screens: the icon "+" gets the bigger tap area of every icon-only button (forms.css). In a
+   column's title bar the ⋮ sits right against it, so it reaches left only. In a My Work group
+   heading the filter button is 3px to its left, and the list's scroll box ends 8px to its right
+   (reaching past that would let the list scroll sideways). */
+@media (pointer: coarse) {
+    body .board-column-header .btn.lt-add-toggle--icon::after {
+        right: 0;
+    }
+
+    body .lt-accordion-actions .btn.lt-add-toggle--icon::after {
+        left: -1px;
+        right: -8px;
+    }
+}
+
 /* Grouped To-Do kanban: the "+" of a swimlane's column, at its top right. */
 .quickaddToggleRow {
     display: flex;
