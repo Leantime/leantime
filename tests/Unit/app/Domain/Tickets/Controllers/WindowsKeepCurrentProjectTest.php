@@ -395,4 +395,25 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $this->assertNotNull($notified);
         $this->assertSame(self::ITEM_PROJECT, $notified->projectId);
     }
+
+    public function test_a_milestone_that_cannot_be_read_back_notifies_nobody(): void
+    {
+        $repository = $this->createMock(TicketRepository::class);
+        $repository->method('getTicket')->willReturn(false);
+
+        $projects = $this->createMock(ProjectService::class);
+        $projects->expects($this->never())->method('notifyProjectUsers');
+
+        $service = $this->getMockBuilder(TicketService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['quickUpdateMilestone'])
+            ->getMock();
+        $service->method('quickUpdateMilestone')->willReturn(true);
+
+        foreach (['ticketRepository' => $repository, 'projectService' => $projects, 'language' => $this->createMock(Language::class)] as $name => $value) {
+            (new \ReflectionProperty(TicketService::class, $name))->setValue($service, $value);
+        }
+
+        $this->assertTrue($service->updateMilestoneFromDialog(['id' => 137, 'headline' => 'Launch new homepage']));
+    }
 }

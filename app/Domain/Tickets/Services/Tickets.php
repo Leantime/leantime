@@ -5519,6 +5519,14 @@ class Tickets extends BaseService
             return false;
         }
 
+        // Notify the saved milestone's project (after a move, the new one), not the session's: the
+        // milestone can be edited in a window on top of another project's page. If it can't be
+        // read back (deleted meanwhile), nobody is notified rather than the wrong team.
+        $savedMilestone = $this->ticketRepository->getTicket((int) $params['id']);
+        if (! $savedMilestone instanceof TicketModel || empty($savedMilestone->projectId)) {
+            return $result;
+        }
+
         $subject = $this->language->__('email_notifications.milestone_update_subject');
         $actualLink = BASE_URL.'#/tickets/editMilestone/'.(int) $params['id'];
         $message = sprintf($this->language->__('email_notifications.milestone_update_message'), session('userdata.name'));
@@ -5531,12 +5539,7 @@ class Tickets extends BaseService
         $notification->entity = $params;
         $notification->module = 'tickets';
         $notification->action = 'updated';
-        // The saved milestone's project (after a move, the new one), not the session's: the
-        // milestone can be edited in a window on top of another project's page.
-        $savedMilestone = $this->ticketRepository->getTicket((int) $params['id']);
-        $notification->projectId = $savedMilestone instanceof TicketModel && ! empty($savedMilestone->projectId)
-            ? (int) $savedMilestone->projectId
-            : session('currentProject');
+        $notification->projectId = (int) $savedMilestone->projectId;
         $notification->subject = $subject;
         $notification->authorId = session('userdata.id');
         $notification->message = $message;
