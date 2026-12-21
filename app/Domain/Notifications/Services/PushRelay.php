@@ -226,11 +226,21 @@ class PushRelay
     }
 
     /**
+     * Posts one batch of messages to the relay. Without a readable install ID the relay can't
+     * verify the license, so the batch is not sent.
+     *
      * @param  array<int, array<string, mixed>>  $messages
      * @param  array<string, array<int, int>>  $rowsByToken  push_token → every zp_access_tokens.id holding it
      */
     private function post(array $messages, string $license, array $rowsByToken): void
     {
+        $instanceId = $this->settingsService->getCompanyId();
+        if ($instanceId === null) {
+            Log::error('Push relay request not sent: the install ID could not be read.');
+
+            return;
+        }
+
         $url = (string) env('LEAN_PUSH_RELAY_URL', '') ?: self::DEFAULT_RELAY_URL;
 
         try {
@@ -239,7 +249,7 @@ class PushRelay
                     'Authorization' => 'Bearer '.$license,
                     // The same identity the marketplace license check carries, so the relay
                     // can verify the license exactly as core does in Plugins::validLicense.
-                    'X-Instance-Id' => $this->settingsService->getCompanyId(),
+                    'X-Instance-Id' => $instanceId,
                     'X-User-Count' => (string) $this->userService->getNumberOfUsers(activeOnly: true, includeApi: false),
                     'X-Leantime-Version' => $this->appSettings->appVersion,
                     'Content-Type' => 'application/json',

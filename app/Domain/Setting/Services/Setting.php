@@ -160,21 +160,41 @@ class Setting extends BaseService
      * created on first read. A random UUID, not sensitive: analytics clients (the mobile app)
      * scope their PostHog distinct ids with it as `{companyId}:{userId}`, matching the web.
      *
+     * Once it exists it never changes: a new one is only created when the database confirms there
+     * is none. When the database can't answer, nothing is created and the caller gets null, and
+     * leaves out whatever needed the id (a marketplace call, telemetry).
+     *
      * Intentionally no #[RequiresPermission]: any authenticated user may read it. JSON-RPC
      * still requires an authenticated caller (AuthCheck).
      *
+     * @return string|null The id, or null when the database can't be read right now.
+     *
      * @api
      */
-    public function getCompanyId(): string
+    public function getCompanyId(): ?string
     {
-        $companyId = $this->getSetting('companysettings.telemetry.anonymousId');
-
-        if (! $companyId) {
-            $companyId = Uuid::uuid4()->toString();
-            $this->saveSetting('companysettings.telemetry.anonymousId', $companyId);
+        $companyId = $this->getSetting(SettingRepository::INSTALL_ID);
+        if ($companyId) {
+            return (string) $companyId;
         }
 
-        return $companyId;
+        // The cache may hold an outdated "not set", and a failed read looks the same as a missing
+        // row, so only the database decides whether there is an id.
+        try {
+            $companyId = $this->settingsRepo->getStoredSetting(SettingRepository::INSTALL_ID);
+
+            if ($companyId === null) {
+                // Never overwrites: when another process stored an id first, that one is read back.
+                $this->settingsRepo->addSettingIfAbsent(SettingRepository::INSTALL_ID, Uuid::uuid4()->toString());
+                $companyId = $this->settingsRepo->getStoredSetting(SettingRepository::INSTALL_ID);
+            }
+        } catch (\Exception $e) {
+            Log::error('Could not read the install ID: '.$e->getMessage());
+
+            return null;
+        }
+
+        return $companyId ?: null;
     }
 
     public function onboardingHandler()

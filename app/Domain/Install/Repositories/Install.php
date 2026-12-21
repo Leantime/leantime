@@ -113,6 +113,7 @@ class Install
         30538,
         30539,
         30540,
+        30542,
     ];
 
     /**
@@ -3368,6 +3369,42 @@ class Install
             Log::error('Migration 30540: '.$e->getMessage());
 
             return ['Migration 30540 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30542 — zp_plugins.activatedInstallId, the install ID a plugin's license was
+     * activated with, so that activation is the one released when the plugin is disabled.
+     *
+     * Existing rows stay empty; the next license check fills them in. Fresh installs get the column
+     * from {@see \Leantime\Domain\Install\Services\SchemaBuilder}.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30542(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_plugins')) {
+                Log::info('Migration 30542 skipped: zp_plugins table missing (partial install?)');
+
+                return true;
+            }
+
+            if (! $schema->hasColumn('zp_plugins', 'activatedInstallId')) {
+                $schema->table('zp_plugins', function (Blueprint $table): void {
+                    $table->string('activatedInstallId', 255)->nullable();
+                });
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30542: '.$e->getMessage());
+
+            return ['Migration 30542 failed: '.$e->getMessage()];
         }
 
         return true;

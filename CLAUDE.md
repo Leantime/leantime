@@ -819,6 +819,7 @@ Leantime has a comprehensive plugin system that allows extending core functional
    - Leantime checks number of active users in the system regularly and against the server.
    - If a system has more users than allowed for a plugin the plugin is disabled. Data remains in the database
    - Daily cron validates all marketplace plugin licenses
+   - The install ID (`Setting::getCompanyId()`) never changes once stored; it returns null when the database can't be read, and the caller then skips its marketplace or telemetry call. `zp_plugins.activatedInstallId` holds the ID a plugin was activated with; deactivation releases that one
 
 7. **Compatibility and failure guard** (`app/Core/Plugins`):
    - Plugins declare the Leantime versions they support in composer.json: `"extra": {"leantime": {"requires": ">=3.12 <4.0"}}` (Composer constraint, checked with composer/semver). Plugins that declare nothing count as `>=3.0 <4.0` (`PluginCompatibility::UNDECLARED_RANGE`).

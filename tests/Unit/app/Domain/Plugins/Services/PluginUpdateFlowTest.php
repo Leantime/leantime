@@ -137,6 +137,36 @@ class PluginUpdateFlowTest extends TestCase
         Http::assertSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-123'));
     }
 
+    public function test_an_install_keeps_the_install_id_it_was_downloaded_with(): void
+    {
+        $recorded = [];
+
+        $this->service([$this->composer('1.5.0'), null], [
+            'recordActivatedInstallId' => function (int $id, string $installId) use (&$recorded) {
+                $recorded[] = [$id, $installId];
+            },
+        ])->installMarketplacePlugin($this->notes(), '1.5.0');
+
+        $this->assertSame([[3, 'instance-1']], $recorded);
+    }
+
+    public function test_without_a_readable_install_id_nothing_is_downloaded_or_checked(): void
+    {
+        $plugins = $this->service([$this->composer('1.5.0'), null], overrides: [
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => null, 'getSetting' => '']),
+        ]);
+
+        try {
+            $plugins->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('An install without an install ID must fail');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame(['updates' => [], 'failed' => ['Notes']], $plugins->checkForUpdates(), 'not checked, never "up to date"');
+        $this->assertSame([], $this->archiveInstalls);
+        Http::assertNothingSent();
+    }
+
     public function test_a_finished_update_is_reported_to_the_marketplace_with_the_server_details(): void
     {
         $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0');

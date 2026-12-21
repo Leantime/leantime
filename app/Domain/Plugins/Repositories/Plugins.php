@@ -190,6 +190,37 @@ class Plugins
             ->all();
     }
 
+    /**
+     * The install ID a plugin's license was activated with; null when none is recorded.
+     *
+     * Read on its own, not with the plugin row: plugins load before a core update has migrated the
+     * database, when this column doesn't exist yet.
+     */
+    public function getActivatedInstallId(int $id): ?string
+    {
+        return $this->db->table('zp_plugins')->where('id', $id)->value('activatedInstallId');
+    }
+
+    /**
+     * Records the install ID a plugin's license was activated with. One already recorded stays: that
+     * activation is the one to release later.
+     */
+    public function recordActivatedInstallId(int $id, string $installId): void
+    {
+        $this->db->table('zp_plugins')
+            ->where('id', $id)
+            ->whereNull('activatedInstallId')
+            ->update(['activatedInstallId' => $installId]);
+    }
+
+    /**
+     * Forgets the recorded install ID, once the license is no longer activated with it.
+     */
+    public function clearActivatedInstallId(int $id): void
+    {
+        $this->db->table('zp_plugins')->where('id', $id)->update(['activatedInstallId' => null]);
+    }
+
     public function enablePlugin(int $id): bool
     {
         return $this->db->table('zp_plugins')

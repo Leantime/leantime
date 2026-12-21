@@ -895,6 +895,7 @@ class SchemaBuilder
             $table->string('authors', 255)->nullable();
             $table->text('license')->nullable();
             $table->string('format', 45)->nullable();
+            $table->string('activatedInstallId', 255)->nullable();
         });
     }
 

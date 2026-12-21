@@ -117,6 +117,16 @@ class PushRelayTest extends TestCase
         $this->assertSame('ticket-9', $body['messages'][0]['threadId']);
     }
 
+    public function test_nothing_is_sent_without_a_readable_install_id(): void
+    {
+        $dependencies = $this->relayDependencies([PushRelay::SETTING_ENABLED => '1'], true, 'LIC');
+        $dependencies[2] = $this->make(SettingService::class, ['getCompanyId' => fn () => null]);
+
+        (new PushRelay(...$dependencies))->send($this->rows(1), 'Fix login', 'Sam assigned this to you', []);
+
+        $this->assertSame([], $this->requests);
+    }
+
     public function test_content_free_mode_strips_text_but_keeps_routing(): void
     {
         $relay = $this->relay([PushRelay::SETTING_ENABLED => '1', PushRelay::SETTING_CONTENT => 'minimal'], true, 'LIC');
