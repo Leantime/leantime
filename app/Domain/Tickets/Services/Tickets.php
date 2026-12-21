@@ -5531,7 +5531,12 @@ class Tickets extends BaseService
         $notification->entity = $params;
         $notification->module = 'tickets';
         $notification->action = 'updated';
-        $notification->projectId = session('currentProject');
+        // The saved milestone's project (after a move, the new one), not the session's: the
+        // milestone can be edited in a window on top of another project's page.
+        $savedMilestone = $this->ticketRepository->getTicket((int) $params['id']);
+        $notification->projectId = $savedMilestone instanceof TicketModel && ! empty($savedMilestone->projectId)
+            ? (int) $savedMilestone->projectId
+            : session('currentProject');
         $notification->subject = $subject;
         $notification->authorId = session('userdata.id');
         $notification->message = $message;

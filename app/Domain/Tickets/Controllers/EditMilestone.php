@@ -45,7 +45,7 @@ class EditMilestone extends Controller
 
             // Opened as a page (a direct link), the milestone's project becomes the current project.
             // Opened in a window, the page behind keeps its project (see ShowTicket).
-            if (! $this->incomingRequest->ajax() && (int) session('currentProject') !== (int) $milestone->projectId) {
+            if (! $this->loadedInBackground() && (int) session('currentProject') !== (int) $milestone->projectId) {
                 $this->projectService->changeCurrentSessionProject($milestone->projectId);
 
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$milestone->id);
@@ -141,4 +141,13 @@ class EditMilestone extends Controller
      * delete - handle delete requests
      */
     public function delete($params) {}
+
+    /**
+     * Whether the request loads in the background (the modal's jQuery request, or an htmx request
+     * such as the board's hover preload) rather than as a page.
+     */
+    private function loadedInBackground(): bool
+    {
+        return $this->incomingRequest->ajax() || $this->incomingRequest->isHtmxRequest();
+    }
 }

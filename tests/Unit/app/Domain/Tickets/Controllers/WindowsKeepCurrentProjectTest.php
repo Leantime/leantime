@@ -2,17 +2,24 @@
 
 namespace Unit\app\Domain\Tickets\Controllers;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Files\Services\Files as FileService;
+use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
+use Leantime\Domain\Tickets\Controllers\DelMilestone;
+use Leantime\Domain\Tickets\Controllers\DelTicket;
 use Leantime\Domain\Tickets\Controllers\EditMilestone;
+use Leantime\Domain\Tickets\Controllers\MoveTicket;
 use Leantime\Domain\Tickets\Controllers\ShowTicket;
 use Leantime\Domain\Tickets\Hxcontrollers\Subtasks;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
+use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 use Leantime\Domain\Users\Services\Users as UserService;
@@ -52,11 +59,16 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $this->assigned = [];
     }
 
-    /** A request as the modal sends it (jQuery adds the header) or as a page load. */
-    private function request(bool $window): IncomingRequest
+    /**
+     * A request as the modal sends it (jQuery adds X-Requested-With), as htmx sends it (the board
+     * preloads a to-do on hover), or as a page load.
+     */
+    private function request(bool|string $window): IncomingRequest
     {
         $request = IncomingRequest::create('/tickets/showTicket/137', 'GET');
-        if ($window) {
+        if ($window === 'htmx') {
+            $request->headers->set('HX-Request', 'true');
+        } elseif ($window) {
             $request->headers->set('X-Requested-With', 'XMLHttpRequest');
         }
         app()->instance('request', $request);
@@ -78,7 +90,7 @@ class WindowsKeepCurrentProjectTest extends TestCase
     /**
      * @param  array<string, object>  $services
      */
-    private function controller(string $class, bool $window, array $services): object
+    private function controller(string $class, bool|string $window, array $services): object
     {
         $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
 
@@ -266,5 +278,121 @@ class WindowsKeepCurrentProjectTest extends TestCase
         }
 
         $this->assertSame([3 => ['name' => 'Draft']], $this->assigned['statusLabels']);
+    }
+
+    public function test_a_todo_preloaded_by_htmx_keeps_the_current_project(): void
+    {
+        $tickets = $this->ticketService($this->ticket());
+        $projects = $this->createMock(ProjectService::class);
+        $projects->expects($this->never())->method('changeCurrentSessionProject');
+
+        $response = $this->controller(ShowTicket::class, 'htmx', $this->showTicketServices($tickets, $projects))->get(['id' => 137]);
+
+        $this->assertNotInstanceOf(RedirectResponse::class, $response);
+    }
+
+    /** The person may edit and delete in the item's project only, not in the current one. */
+    private function allowOnlyInItemProject(): void
+    {
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(
+            fn (string $permission, ?int $projectId = null): bool => $projectId === self::ITEM_PROJECT
+        );
+        app()->instance(PermissionService::class, $permissions);
+    }
+
+    /** The person may edit and delete in the current project only, not in the item's. */
+    private function allowOnlyInSessionProject(): void
+    {
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(
+            fn (string $permission, ?int $projectId = null): bool => $projectId === null || $projectId === self::SESSION_PROJECT
+        );
+        app()->instance(PermissionService::class, $permissions);
+    }
+
+    /**
+     * @return array<string, array{0: class-string, 1: string}>
+     */
+    public static function itemActionWindows(): array
+    {
+        return [
+            'move to-do' => [MoveTicket::class, 'tickets.moveTicket'],
+            'delete to-do' => [DelTicket::class, 'tickets.delTicket'],
+            'delete milestone' => [DelMilestone::class, 'tickets.delMilestone'],
+        ];
+    }
+
+    /**
+     * @dataProvider itemActionWindows
+     */
+    public function test_move_and_delete_windows_check_the_items_own_project(string $class, string $view): void
+    {
+        $this->allowOnlyInItemProject();
+
+        $tickets = $this->ticketService($this->ticket());
+        $services = ['ticketService' => $tickets] + ($class === MoveTicket::class ? ['projectService' => $this->createMock(ProjectService::class)] : []);
+
+        $tpl = $this->createMock(Template::class);
+        $tpl->expects($this->once())->method('displayPartial')->with($view)->willReturn(new Response('window'));
+
+        $controller = $this->controller($class, true, $services);
+        (new \ReflectionProperty($controller, 'tpl'))->setValue($controller, $tpl);
+
+        $_GET = ['id' => 137];
+        try {
+            $controller->get(['id' => 137]);
+        } finally {
+            $_GET = [];
+        }
+    }
+
+    /**
+     * @dataProvider itemActionWindows
+     */
+    public function test_move_and_delete_windows_refuse_without_rights_in_the_items_project(string $class): void
+    {
+        $this->allowOnlyInSessionProject();
+
+        $tickets = $this->ticketService($this->ticket());
+        $services = ['ticketService' => $tickets] + ($class === MoveTicket::class ? ['projectService' => $this->createMock(ProjectService::class)] : []);
+
+        $controller = $this->controller($class, true, $services);
+
+        $this->expectException(AuthorizationException::class);
+
+        $_GET = ['id' => 137];
+        try {
+            $controller->get(['id' => 137]);
+        } finally {
+            $_GET = [];
+        }
+    }
+
+    public function test_saving_a_milestone_notifies_the_milestones_own_project(): void
+    {
+        $saved = $this->ticket('milestone');
+        $repository = $this->createMock(TicketRepository::class);
+        $repository->method('getTicket')->willReturn($saved);
+
+        $notified = null;
+        $projects = $this->createMock(ProjectService::class);
+        $projects->method('notifyProjectUsers')->willReturnCallback(function (NotificationModel $notification) use (&$notified): void {
+            $notified = $notification;
+        });
+
+        $service = $this->getMockBuilder(TicketService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['quickUpdateMilestone'])
+            ->getMock();
+        $service->method('quickUpdateMilestone')->willReturn(true);
+
+        foreach (['ticketRepository' => $repository, 'projectService' => $projects, 'language' => $this->createMock(Language::class)] as $name => $value) {
+            (new \ReflectionProperty(TicketService::class, $name))->setValue($service, $value);
+        }
+
+        $this->assertTrue($service->updateMilestoneFromDialog(['id' => 137, 'headline' => 'Launch new homepage']));
+        $this->assertNotNull($notified);
+        $this->assertSame(self::ITEM_PROJECT, $notified->projectId);
     }
 }

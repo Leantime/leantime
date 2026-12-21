@@ -71,10 +71,10 @@ class ShowTicket extends Controller
         }
 
         // Opened as a page (a direct link), the to-do's project becomes the current project. Opened
-        // in a window (the modal loads it in the background), the page behind keeps its project, so
+        // in a window (the modal, or the board's preload, loads it in the background), the page behind keeps its project, so
         // closing the window leaves the person where they were. Everything below reads the to-do's
         // own project, never the session's.
-        if (! $this->incomingRequest->ajax() && (int) session('currentProject') !== (int) $ticket->projectId) {
+        if (! $this->loadedInBackground() && (int) session('currentProject') !== (int) $ticket->projectId) {
             $this->projectService->changeCurrentSessionProject($ticket->projectId);
 
             return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id);
@@ -248,5 +248,14 @@ class ShowTicket extends Controller
         }
 
         return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id.''.$tab);
+    }
+
+    /**
+     * Whether the request loads in the background (the modal's jQuery request, or an htmx request
+     * such as the board's hover preload) rather than as a page.
+     */
+    private function loadedInBackground(): bool
+    {
+        return $this->incomingRequest->ajax() || $this->incomingRequest->isHtmxRequest();
     }
 }
