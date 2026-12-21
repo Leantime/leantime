@@ -18,8 +18,13 @@ class ShowList extends Controller
         $this->ticketService = $ticketService;
 
         session(['lastPage' => CURRENT_URL]);
-        session(['lastTicketView' => 'list']);
-        session(['lastFilterdTicketListView' => CURRENT_URL]);
+
+        // A phone that opens the table is sent here instead (showAll). The person picked the
+        // table, so it stays their remembered view.
+        if (! $this->incomingRequest->query->has('fromTable')) {
+            session(['lastTicketView' => 'list']);
+            session(['lastFilterdTicketListView' => CURRENT_URL]);
+        }
     }
 
     /**

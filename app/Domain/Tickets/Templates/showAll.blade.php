@@ -9,7 +9,22 @@
     $newField = $newField ?? [];
     $numberofColumns = count($allTicketStates) - 1;
     $size = floor(100 / $numberofColumns);
+
+    // Phones get the List view in place of the table (same filters, like the switcher's List tab).
+    // fromTable=1 tells the list page to keep the table as the remembered view.
+    $phoneListUrl = ($boardTabs['list']['url'] ?? BASE_URL.'/tickets/showList').$searchParams;
+    $phoneListUrl .= (str_contains($phoneListUrl, '?') ? '&' : '?').'fromTable=1';
 @endphp
+
+{{-- In the head, so a phone leaves before the table is drawn. 575.98px is mobile.css's phone width. --}}
+@push('styles')
+    <script>
+        if (window.matchMedia('(max-width: 575.98px)').matches) {
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace(@json($phoneListUrl));
+        }
+    </script>
+@endpush
 
 {!! $tpl->displayNotification() !!}
 
