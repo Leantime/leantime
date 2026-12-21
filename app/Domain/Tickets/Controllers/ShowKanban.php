@@ -90,7 +90,7 @@ class ShowKanban extends Controller
             }
 
             // Back to this board for the project the form was for, even if another tab switched projects.
-            $returnUrl = $this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId']);
+            $returnUrl = $this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId'], $formParams['sprint']);
 
             return Frontcontroller::redirect($returnUrl.'#status-'.$result['status']);
         }

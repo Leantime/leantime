@@ -261,6 +261,39 @@ class QuickAddUsesPageProjectTest extends TestCase
         $this->assertSame(['groupBy' => 'priority', 'tags' => ['menu'], 'projectId' => '5'], $query);
     }
 
+    public function test_return_url_keeps_the_sprint_the_view_showed(): void
+    {
+        // Opening the project clears the sprint the session remembers, so the form's sprint is
+        // put in the URL; a sprint already in the URL wins.
+        $service = $this->ticketService([self::PAGE_PROJECT]);
+
+        $url = $service->quickAddReturnUrl('http://localhost/tickets/showKanban?groupBy=priority', self::PAGE_PROJECT, '12');
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertSame(['groupBy' => 'priority', 'sprint' => '12', 'projectId' => '5'], $query);
+
+        $url = $service->quickAddReturnUrl('http://localhost/tickets/showKanban?sprint=9', self::PAGE_PROJECT, '12');
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertSame(['sprint' => '9', 'projectId' => '5'], $query);
+
+        $url = $service->quickAddReturnUrl('http://localhost/tickets/showKanban', self::PAGE_PROJECT, '');
+        $this->assertSame('http://localhost/tickets/showKanban?projectId=5', $url);
+    }
+
+    public function test_board_quick_add_from_another_tab_reloads_on_the_forms_sprint(): void
+    {
+        $response = $this->postKanban(['projectId' => (string) self::PAGE_PROJECT, 'status' => '4', 'sprint' => '12']);
+
+        $this->assertSame(12, $this->adds[0]['sprint']);
+        $this->assertSame(['sprint' => '12', 'projectId' => (string) self::PAGE_PROJECT], $this->query($response));
+    }
+
+    public function test_list_quick_add_from_another_tab_reloads_on_the_forms_sprint(): void
+    {
+        $response = $this->postList(['projectId' => (string) self::PAGE_PROJECT, 'sprint' => '12']);
+
+        $this->assertSame(['sprint' => '12', 'projectId' => (string) self::PAGE_PROJECT], $this->query($response));
+    }
+
     public function test_return_url_is_unchanged_for_the_session_project(): void
     {
         $page = 'http://localhost/tickets/showList?groupBy=status';

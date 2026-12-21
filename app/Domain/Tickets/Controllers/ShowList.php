@@ -55,7 +55,7 @@ class ShowList extends Controller
             }
 
             // Back to this list for the project the form was for, even if another tab switched projects.
-            return Frontcontroller::redirect($this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId']));
+            return Frontcontroller::redirect($this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId'], $formParams['sprint']));
         }
 
         return Frontcontroller::redirect(CURRENT_URL);

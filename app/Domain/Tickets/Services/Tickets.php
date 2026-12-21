@@ -5677,12 +5677,15 @@ class Tickets extends BaseService
      * was added to. When that isn't the session's project (another tab switched it), the page
      * gets ?projectId= so the reload opens that project, like any project link, and the new
      * to-do is on screen. The view's other query parameters (filters, grouping) are kept.
+     * Opening a project clears the sprint the session remembers, so the form's sprint goes in
+     * the URL too (unless the URL already names one), and the view stays on that sprint.
      * A project the person can't see is never put in the URL.
      *
      * @param  string  $pageUrl  The page the form was sent from, with its query string.
      * @param  int|null  $projectId  The project the form saved to.
+     * @param  mixed  $sprint  The form's sprint field: the sprint the view showed, or empty for none.
      */
-    public function quickAddReturnUrl(string $pageUrl, ?int $projectId): string
+    public function quickAddReturnUrl(string $pageUrl, ?int $projectId, mixed $sprint = null): string
     {
         if ($projectId === null || $projectId <= 0 || $projectId === (int) session('currentProject')) {
             return $pageUrl;
@@ -5694,6 +5697,9 @@ class Tickets extends BaseService
 
         [$path, $queryString] = array_pad(explode('?', $pageUrl, 2), 2, '');
         parse_str($queryString, $query);
+        if (! isset($query['sprint']) && is_scalar($sprint) && (string) $sprint !== '') {
+            $query['sprint'] = (string) $sprint;
+        }
         $query['projectId'] = $projectId;
 
         return $path.'?'.http_build_query($query);
