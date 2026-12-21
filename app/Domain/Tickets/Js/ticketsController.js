@@ -1843,7 +1843,18 @@ leantime.ticketsController = (function () {
         });
     };
 
-    var loadTicketToContainer = function (id, element) {
+    var loadTicketToContainer = function (id, element, event) {
+
+        // The list's detail pane is hidden on small screens (showList's mainClass): open the
+        // to-do in its dialog there instead, the same as a #/tickets/showTicket/ link. A tap on
+        // the row's status chip only opens the chip's menu.
+        var target = jQuery(element)[0];
+        if (target && target.offsetParent === null) {
+            if (!(event && event.target && event.target.closest && event.target.closest('[data-lt-chip]'))) {
+                window.location.hash = '#/tickets/showTicket/' + id;
+            }
+            return;
+        }
 
         // Destroy any Tiptap editors before loading new content
         if (window.leantime && window.leantime.tiptapController && window.leantime.tiptapController.registry) {
