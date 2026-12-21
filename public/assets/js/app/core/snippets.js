@@ -237,8 +237,9 @@ leantime.snippets = (function () {
     };
 
     // Live preview of a color scheme. Applies the same contrast rules as sections/header.blade.php:
-    // a nav scrim when white text is below AA on an accent, and a dark primary-button label when
-    // white is below AA on accent1 and dark text reads better.
+    // a nav scrim when white text is below AA on an accent, a dark primary-button label when
+    // white is below AA on accent1 and dark text reads better, and a dark label on the accent
+    // gradient when it reads on both accents.
     var toggleColors = function (accent1, accent2) {
 
         var navNeedsScrim = [accent1, accent2].some(function (accent) {
@@ -255,6 +256,14 @@ leantime.snippets = (function () {
             if (whiteLabelContrast < 4.5 && darkLabelContrast > whiteLabelContrast) {
                 css += " --main-action-label-color: #1a1a1a;";
             }
+        }
+
+        // Dark label on the accent gradient when white is below AA on a stop and dark reaches AA on both.
+        var secondaryLuminance = relativeLuminance(accent2);
+        if (primaryLuminance !== null && secondaryLuminance !== null
+            && 1.05 / (Math.max(primaryLuminance, secondaryLuminance) + 0.05) < 4.5
+            && (Math.min(primaryLuminance, secondaryLuminance) + 0.05) / (0.0103 + 0.05) >= 4.5) {
+            css += " --accent-gradient-label-color: #1a1a1a;";
         }
 
         jQuery("#colorSchemeSetter").html(css + " }");

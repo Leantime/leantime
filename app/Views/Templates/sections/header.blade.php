@@ -148,7 +148,8 @@
         }
     }
 
-    // Both stops of the tour gradient need to work with the same label color.
+    // Both stops of the accent gradient (the tour header, and the nav in the default theme's light
+    // mode) need to work with the same label color.
     $secondaryLum = $accentLuminance($accents[1] ?? null);
     $tourHeaderNeedsContrast = $primaryLum !== null && $secondaryLum !== null
         && 1.05 / (max($primaryLum, $secondaryLum) + 0.05) < 4.5;
@@ -161,7 +162,7 @@
         :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
     @endif
     @if($tourHeaderCanUseDarkLabel)
-        :root { --tour-header-color: #1a1a1a; }
+        :root { --tour-header-color: #1a1a1a; --accent-gradient-label-color: #1a1a1a; }
     @elseif($tourHeaderNeedsContrast)
         :root {
             --tour-header-bg: var(--main-action-bg);
