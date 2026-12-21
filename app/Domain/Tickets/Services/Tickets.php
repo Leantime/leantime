@@ -5248,7 +5248,7 @@ class Tickets extends BaseService
     }
 
     /**
-     * moveTicket - Moves a ticket from one project to another. Milestone children will be moved as well.
+     * moveTicket - Moves a ticket from one project to another. A milestone takes its children along, and they stay linked to it.
      *
      * @throws BindingResolutionException
      *
@@ -5268,26 +5268,36 @@ class Tickets extends BaseService
         $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
         $this->authorize(TicketsPermissions::EDIT, $projectId);
 
+        $milestoneTickets = [];
         if ($ticket->type == 'milestone') {
             $milestoneTickets = $this->getAll(['milestone' => $ticket->id]);
-            foreach ($milestoneTickets as $childTicket) {
-                $childMoved = $this->patch($childTicket['id'], [
-                    'projectId' => $projectId,
-                    'sprint' => null,
-                ]);
-
-                if (! $childMoved) {
-                    return false;
-                }
-            }
         }
 
-        return $this->patch($ticket->id, [
+        // Move the milestone before its children: patch() keeps a child's milestone link only
+        // when that milestone is already in the target project.
+        $ticketMoved = $this->patch($ticket->id, [
             'projectId' => $projectId,
             'sprint' => null,
             'dependingTicketId' => null,
             'milestoneid' => null,
         ]);
+
+        if (! $ticketMoved) {
+            return false;
+        }
+
+        foreach ($milestoneTickets as $childTicket) {
+            $childMoved = $this->patch($childTicket['id'], [
+                'projectId' => $projectId,
+                'sprint' => null,
+            ]);
+
+            if (! $childMoved) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
