@@ -145,6 +145,22 @@ class OAuthServerTest extends TestCase
         $this->assertFalse($server->isAllowedRedirectUri('https://evil.test/https://callback.example.com/'));
     }
 
+    public function test_dot_segments_cannot_leave_the_allowed_path(): void
+    {
+        $this->pluginAdds(['https://callback.example.com/oauth/']);
+        $server = $this->server();
+
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/../other/cb'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/%2e%2e/other/cb'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/%2E./other/cb'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/.%2e/other/cb'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/..'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/..\\other/cb'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://callback.example.com/oauth/./cb'));
+        $this->assertFalse($server->isAllowedRedirectUri('https://claude.ai/api/../../evil/cb'), 'Built-in prefixes get the same check.');
+        $this->assertTrue($server->isAllowedRedirectUri('https://callback.example.com/oauth/cb..v2/x.y'), 'Dots inside a segment are fine.');
+    }
+
     public function test_plugin_prefixes_must_be_https(): void
     {
         $this->pluginAdds(['http://callback.example.com/', 'ftp://callback.example.com/', 'callback.example.com/']);

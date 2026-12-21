@@ -210,6 +210,10 @@ class OAuthServer
         }
 
         if ($scheme === 'https') {
+            if ($this->hasDotSegment($parts['path'] ?? '')) {
+                return false;
+            }
+
             foreach ($this->allowedRedirectPrefixes() as $allowedPrefix) {
                 if (str_starts_with(strtolower($redirectUri), $allowedPrefix)) {
                     return true;
@@ -220,6 +224,24 @@ class OAuthServer
         }
 
         return in_array($scheme, $this->allowedCustomSchemes(), true);
+    }
+
+    /**
+     * Whether a URL path has a "." or ".." segment, also when written as %2e or with "\\" as the
+     * separator. Browsers resolve these, so https://host/allowed/../other would leave the allowed
+     * path even though it starts with the allowed prefix.
+     */
+    private function hasDotSegment(string $path): bool
+    {
+        $normalizedPath = str_ireplace('%2e', '.', str_replace('\\', '/', $path));
+
+        foreach (explode('/', $normalizedPath) as $segment) {
+            if ($segment === '.' || $segment === '..') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
