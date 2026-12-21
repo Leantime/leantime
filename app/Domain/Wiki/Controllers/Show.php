@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
@@ -160,9 +161,17 @@ class Show extends Controller
 
         if (isset($_GET['id']) === true) {
             $id = (int) ($_GET['id']);
-            $currentArticle = $this->wikiService->getArticle($id, session('currentProject'));
+            // By id, from the article's own project (not the session's): the comment and its
+            // permission check belong to this article, even when another tab opened a different
+            // project.
+            try {
+                $currentArticle = $this->wikiService->getArticleById($id);
+            } catch (AuthorizationException) {
+                $currentArticle = false;
+            }
 
-            // Unknown id, or another user's draft: no commenting on what the user cannot open.
+            // Unknown id, another user's draft, or no access: no commenting on what the user
+            // cannot open.
             if ($currentArticle === false) {
                 return Frontcontroller::redirect(BASE_URL.'/errors/error404');
             }
