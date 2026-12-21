@@ -885,8 +885,10 @@ input.secretInput:focus {
     background:var(--element-gradient);
 }
 
+/* The picked person's name is brand-coloured text: the theme's readable text version of the
+   accent where it has one (dark mode), else the accent itself. */
 .profileBox.active .userName {
-    color:var(--main-action-bg);
+    color:var(--accent1-text, var(--main-action-bg));
 }
 
 body .btn.btn-outline {

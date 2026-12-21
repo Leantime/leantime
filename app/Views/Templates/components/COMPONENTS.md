@@ -362,9 +362,10 @@ kanban drag/drop, `colorTicketBoxes()` and `.nyroModalCont .ticketDropdown` CSS 
 | `adapter` | ticket · canvas · goal · idea · form · none |
 | `entityId`, `field` | id; column (`status`, `editorId`, `milestoneid`, `storypoints`, `priority`, `sprint`, `relates`, `author`, `box`) |
 | `value`, `label`, `colorClass`, `color`, `image` | current selection + visual |
+| `textColor` | text on `color`. Empty (default): picked per hex fill by `Core\Support\ColorContrast::labelTextColor` — `grey-text-color` (dark) on light fills, `dark-grey-text-color` (white) on dark ones, whichever contrasts more; non-hex fills keep the CSS text colour |
 | `header`, `align` (end → `pull-right`), `canvasType`, `name` (form mode → hidden input) | |
 
-`.option`: `value` (**raw key only** — retires all 5 grammars), `label`, `colorClass`, `color`, `image`. Admin
+`.option`: `value` (**raw key only** — retires all 5 grammars), `label`, `colorClass`, `color`, `textColor` (same rule; sent as `data-text-color` so a pick recolours the chip's text too), `image`. Admin
 free-text status classes are validated `^[A-Za-z0-9_-]+$` at render (fallback `label-default`).
 Thin domain wrappers hold the option loops copy-pasted ~54×:
 `tickets::chip-{status,priority,effort,milestone,user,sprint}` (effort/priority labels rendered server-side →

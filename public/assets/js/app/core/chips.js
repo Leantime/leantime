@@ -10,7 +10,7 @@
  * Markup contract (written by the component, read here):
  *   wrapper [data-lt-chip=adapter][data-chip-type][data-entity-id][data-field][data-canvas-type]
  *   toggle  .dropdown-toggle with .text (or [data-chip-label] / img[data-chip-image] in a custom toggle)
- *   option  a[data-value][data-label][data-class][data-color]
+ *   option  a[data-value][data-label][data-class][data-color][data-text-color]
  */
 leantime.chipController = (function () {
 
@@ -79,6 +79,8 @@ leantime.chipController = (function () {
 
         if (wrapper.querySelector('.dropdown-menu a[data-color]')) {
             toggle.style.backgroundColor = option.getAttribute('data-color') || '';
+            // The text color picked for that fill (dark on light colors), so the chip stays readable.
+            toggle.style.color = option.getAttribute('data-text-color') || '';
         }
 
         // Avatar chips: the picked value is a user id (0 = nobody, which serves the default avatar). The URL is
