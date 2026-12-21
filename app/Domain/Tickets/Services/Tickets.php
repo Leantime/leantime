@@ -5248,7 +5248,7 @@ class Tickets extends BaseService
     }
 
     /**
-     * moveTicket - Moves a ticket from one project to another. Milestone children will be moved as well.
+     * moveTicket - Moves a ticket from one project to another. Milestone children and a To-Do's subtasks will be moved as well.
      *
      * @throws BindingResolutionException
      *
@@ -5282,12 +5282,32 @@ class Tickets extends BaseService
             }
         }
 
-        return $this->patch($ticket->id, [
+        $moved = $this->patch($ticket->id, [
             'projectId' => $projectId,
             'sprint' => null,
             'dependingTicketId' => null,
             'milestoneid' => null,
         ]);
+
+        if (! $moved || $ticket->type == 'milestone') {
+            return $moved;
+        }
+
+        // Subtasks live in their parent's project, so they move with it. Parents go first: a
+        // subtask whose parent is not in the target project would lose its parent link.
+        foreach (array_reverse($this->getSubtasksDeepestFirst($ticket->id)) as $subtask) {
+            $subtaskMoved = $this->patch((int) $subtask['id'], [
+                'projectId' => $projectId,
+                'sprint' => null,
+                'milestoneid' => null,
+            ]);
+
+            if (! $subtaskMoved) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
