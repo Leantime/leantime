@@ -36,7 +36,8 @@ class Show extends Controller
      * Shows a doc, or the docs of the current project.
      *
      * /wiki/show/<id> opens that doc from its own project. Opened as a page from another project,
-     * it switches to the doc's project first (see ProjectService::openForPageLoad()).
+     * it switches to the doc's project first (see ProjectService::openForPageLoad()). A window or
+     * background request never switches, so it gets "not found" for another project's doc.
      *
      * @throws BindingResolutionException
      */
@@ -53,10 +54,6 @@ class Show extends Controller
         }
 
         $currentArticle = '';
-
-        // The project this page shows: the doc's own project for a doc id, else the current one.
-        $pageProjectId = (int) session('currentProject');
-        $currentWikiId = session('currentWiki');
 
         if (isset($params['id'])) {
 
@@ -79,19 +76,19 @@ class Show extends Controller
                 return $redirect;
             }
 
-            $pageProjectId = (int) $currentArticle->projectId;
-            $currentWikiId = $currentArticle->canvasId;
-
-            // Docs reopens this doc next time, but only in its own project. A window, or a switch
-            // that didn't happen, leaves the open project's docs as they were.
-            if ($pageProjectId === (int) session('currentProject')) {
-                session(['currentWiki' => $currentArticle->canvasId]);
-                session(['lastArticle' => $currentArticle->id]);
+            // Still another project's doc (a window or background request, or the switch didn't
+            // happen). This page reads and saves the open project's docs, so it can't show the doc
+            // here. The open project's docs stay as they were.
+            if ((int) $currentArticle->projectId !== (int) session('currentProject')) {
+                return Frontcontroller::redirect(BASE_URL.'/errors/error404');
             }
+
+            session(['currentWiki' => $currentArticle->canvasId]);
+            session(['lastArticle' => $currentArticle->id]);
         }
 
         // Get all project wikis, creates one if none exists
-        $wikis = $this->wikiService->getAllProjectWikis($pageProjectId);
+        $wikis = $this->wikiService->getAllProjectWikis(session('currentProject'));
 
         if (
             ! isset($params['id']) &&
@@ -129,17 +126,16 @@ class Show extends Controller
             }
             // If not it's really just empty.
 
-            $currentWikiId = session('currentWiki');
         }
 
         // At this point we should have a currentWiki. Even if non exist
-        $wikiHeadlines = $this->wikiService->getAllWikiHeadlines($currentWikiId, session('userdata.id'));
+        $wikiHeadlines = $this->wikiService->getAllWikiHeadlines(session('currentWiki'), session('userdata.id'));
         if (! $wikiHeadlines) {
             $wikiHeadlines = [];
         }
 
         // Get the actual wiki content
-        $currentWiki = $this->wikiService->getWiki($currentWikiId);
+        $currentWiki = $this->wikiService->getWiki(session('currentWiki'));
         if (empty($currentWiki)) {
             $this->wikiService->clearWikiCache();
 
@@ -157,7 +153,7 @@ class Show extends Controller
         $allProjectMilestones = $this->ticketService->getAllMilestones([
             'sprint' => '',
             'type' => 'milestone',
-            'currentProject' => $pageProjectId,
+            'currentProject' => session('currentProject'),
         ]);
 
         $this->tpl->assign('comments', $comment);

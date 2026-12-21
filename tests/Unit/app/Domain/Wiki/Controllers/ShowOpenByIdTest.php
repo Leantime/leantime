@@ -142,21 +142,30 @@ class ShowOpenByIdTest extends TestCase
 
     public function test_windows_and_background_requests_never_switch(): void
     {
+        // The page reads and saves the open project's docs, so another project's doc isn't shown
+        // without switching: not found, as before, and the open project's docs stay as they were.
         foreach (['HTTP_HX_REQUEST' => 'true', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'] as $header => $value) {
-            $this->reads = [];
-
             $response = $this->open('/wiki/show/223', server: [$header => $value]);
 
             $this->assertSame([], $this->switched, $header);
             $this->assertSame(self::OPEN_PROJECT, (int) session('currentProject'), $header);
-            $this->assertSame(200, $response->getStatusCode(), $header);
-            // The page reads the doc's own project, not the one behind the window.
-            $this->assertSame(['spaces:4', 'headlines:8', 'space:8', 'comments:223', 'milestones:4'], $this->reads, $header);
-            // The open project's docs keep their last doc and space.
+            $this->assertSame(BASE_URL.'/errors/error404', $response->getTargetUrl(), $header);
+            $this->assertSame([], $this->reads, $header);
             $this->assertSame(210, (int) session('lastArticle'), $header);
             $this->assertSame(21, (int) session('currentWiki'), $header);
         }
         $this->assertSame([], $this->fallbacks);
+    }
+
+    public function test_a_window_shows_a_doc_from_the_open_project(): void
+    {
+        session(['currentProject' => self::DOC_PROJECT]);
+
+        $response = $this->open('/wiki/show/223', server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+
+        $this->assertSame([], $this->switched);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(['spaces:4', 'headlines:8', 'space:8', 'comments:223', 'milestones:4'], $this->reads);
     }
 
     public function test_a_post_never_switches(): void
@@ -184,19 +193,18 @@ class ShowOpenByIdTest extends TestCase
         $this->assertSame(self::SPACE_ID, (int) session('currentWiki'));
     }
 
-    public function test_a_failed_switch_shows_the_doc_without_redirecting(): void
+    public function test_a_failed_switch_never_reloads_the_page(): void
     {
         foreach (['refused', 'stuck'] as $result) {
             $this->switchResult = $result;
             $this->switched = [];
-            $this->reads = [];
 
             $response = $this->open('/wiki/show/223');
 
             $this->assertSame([self::DOC_PROJECT], $this->switched, $result);
-            $this->assertNotInstanceOf(RedirectResponse::class, $response, $result);
-            $this->assertSame(200, $response->getStatusCode(), $result);
-            $this->assertSame(['spaces:4', 'headlines:8', 'space:8', 'comments:223', 'milestones:4'], $this->reads, $result);
+            // Not the same page again (that could loop): not found, as before this change.
+            $this->assertSame(BASE_URL.'/errors/error404', $response->getTargetUrl(), $result);
+            $this->assertSame([], $this->reads, $result);
             // The project still open keeps its own last doc and space.
             $this->assertSame(210, (int) session('lastArticle'), $result);
             $this->assertSame(21, (int) session('currentWiki'), $result);
