@@ -1437,10 +1437,10 @@ min-width: 1200px
         box-sizing: border-box;
     }
 
-    /* Ensure modal close button stays visible */
+    /* Keep the window's close button above its content. nyroModal places it in the window's
+       top-right corner; pinning it to the top of the screen put it above the window, on the
+       dark backdrop, where it couldn't be seen. */
     .nyroModalCloseButton {
-        right: 15px !important;
-        top: 15px !important;
         z-index: 101;
     }
 
