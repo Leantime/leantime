@@ -1042,11 +1042,14 @@ class Plugins
     /**
      * The install ID for the marketplace calls of an installed plugin: the one it was activated
      * with, or the current one when none is recorded (not activated, or before this was stored).
-     * A plugin's license is always checked and released with the same ID.
+     * A plugin's license is always checked and released with the same ID. The push relay uses it too,
+     * for the license it sends.
+     *
+     * Not @api: which install ID a license uses is only for calls core makes itself.
      *
      * @return string|null Null when it can't be read: the call must not be made.
      */
-    private function activatedInstallId(int $pluginId): ?string
+    public function activatedInstallId(int $pluginId): ?string
     {
         try {
             $activated = $this->pluginRepository->getActivatedInstallId($pluginId);
@@ -1883,8 +1886,10 @@ class Plugins
             return false;
         }
 
-        // Enabling a plugin again after Disable, or one installed before the ID was recorded.
-        if ($response->ok() && ($jsonResult['valid'] ?? null) === true) {
+        // Enabling a plugin again after Disable, or one installed before the ID was recorded. Any
+        // other ID than the current one came from the record; saving it again could bring it back
+        // after a Disable that ran during this check.
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === true && $instanceId === $this->settingsService->getCompanyId()) {
             $this->recordActivation((int) $plugin->id, $instanceId);
         }
 

@@ -152,6 +152,21 @@ class ActivatedInstallIdTest extends TestCase
         $this->assertSame(['deactivate:current-id', 'verify:current-id'], $this->marketplaceCalls());
     }
 
+    public function test_a_license_check_does_not_bring_back_an_id_released_while_it_ran(): void
+    {
+        $this->installNotes('id-at-activation');
+        // An administrator disables the plugin while the marketplace answers the daily check.
+        $plugins = $this->plugins('current-id', ['verify' => function () {
+            $this->repository()->clearActivatedInstallId(3);
+
+            return Http::response(['valid' => true]);
+        }]);
+
+        $plugins->validLicense($this->repository()->getPlugin(3));
+
+        $this->assertNull($this->recordedId());
+    }
+
     public function test_a_failed_read_of_the_recorded_id_calls_nobody_instead_of_using_the_current_one(): void
     {
         $this->installNotes('id-at-activation');
