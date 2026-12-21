@@ -40,7 +40,7 @@
     font-family: inherit;
     font-size: var(--base-font-size);
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.9);
+    color: color-mix(in srgb, var(--lt-tabs-ink, #fff) 90%, transparent);
     cursor: pointer;
     border: none;
     background: transparent;
@@ -56,11 +56,11 @@
     opacity: .9;
 }
 .lt-tab:hover:not(.on) {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    color: var(--lt-tabs-ink, #fff);
+    background: color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent);
 }
 .lt-tab:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--lt-tabs-ink, #fff);
     outline-offset: -2px;
 }
 .lt-tab.on {
@@ -81,8 +81,8 @@
 .lt-tab .ct {
     font-size: var(--font-size-s);
     font-weight: 600;
-    background: rgba(255, 255, 255, 0.2);
-    color: #fff;
+    background: color-mix(in srgb, var(--lt-tabs-ink, #fff) 20%, transparent);
+    color: var(--lt-tabs-ink, #fff);
     border-radius: 100px;
     padding: 1px 8px;
     line-height: 1.5;
@@ -130,6 +130,9 @@
     align-items: center;
     margin: 0 0 8px;
     position: relative;
+    /* Text and tints on the page background: white on the More gradient and in dark themes, dark grey
+       on the plain light page of the Less light theme. Attached bands keep white (accent background). */
+    --lt-tabs-ink: var(--main-titles-color, #fff);
 }
 /* The view bar sits between the page header and the content box: same 10px gap below it as above
    (.maincontent's padding-top), so every page has one rhythm between boxes. */
@@ -140,8 +143,8 @@
 .lt-tabs--floating .lt-tabs-group {
     gap: 2px;
     padding: 4px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--lt-tabs-ink) 20%, transparent);
     border-radius: 100px;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -173,7 +176,7 @@
     font-family: inherit;
     font-size: var(--base-font-size);
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.9);
+    color: color-mix(in srgb, var(--lt-tabs-ink, #fff) 90%, transparent);
     text-decoration: none;
     display: inline-flex;
     align-items: center;
@@ -185,11 +188,11 @@
     border-radius: 100px;
 }
 .lt-tabs--links .lt-tabs-group li:not(.active) a:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    color: var(--lt-tabs-ink, #fff);
+    background: color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent);
 }
 .lt-tabs--links .lt-tabs-group li a:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--lt-tabs-ink, #fff);
     outline-offset: -2px;
 }
 .lt-tabs--links .lt-tabs-group li.active a {
@@ -416,7 +419,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     outline-offset: 2px;
 }
 .lt-tabs-actions .btn:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--lt-tabs-ink, #fff);
     outline-offset: 2px;
 }
 /* DIRECT children only. As a descendant selector this reached into any form
@@ -440,12 +443,12 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #fff;
+    color: var(--lt-tabs-ink, #fff);
     font-size: var(--base-font-size);
     font-weight: 500;
 }
 .lt-tabs-actions .lt-tabs-range a {
-    color: #fff;
+    color: var(--lt-tabs-ink, #fff);
     padding: 0 4px;
 }
 .lt-tabs-actions .lt-tabs-range input {
@@ -454,7 +457,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 
 /* A toggle's label in the actions ("Show Tasks") sits on the page background. */
 .lt-tabs-actions input.toggle + label {
-    color: #fff;
+    color: var(--lt-tabs-ink, #fff);
 }
 
 /* Right-edge actions: panels/menus open LEFTWARD or they fall off screen. */
@@ -474,6 +477,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-tabs--dark {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.16);
+    --lt-tabs-ink: #fff; /* a dark header behind it in every theme */
 }
 .lt-tabs--dark .lt-tab.on {
     color: #182831;
