@@ -43,9 +43,9 @@ class ThemeHeaderTest extends TestCase
     {
         $header = $this->renderHeader(['#F7D774', '#7fdbff'], 'light');
 
-        // Same hue, darker, until it reads on white (4.5:1).
-        $this->assertStringContainsString('--accent1-text: #927008;', $header);
-        $this->assertStringContainsString('--accent2-text: #007cad;', $header);
+        // Same hue, darker, until it reads on the greyest light surface (4.5:1 on #e6e6e6).
+        $this->assertStringContainsString(':root:not([data-theme="dark"]) { --accent1-text: #7e6107; }', $header);
+        $this->assertStringContainsString(':root:not([data-theme="dark"]) { --accent2-text: #006e98; }', $header);
     }
 
     public function test_light_mode_keeps_readable_accents_as_text(): void
@@ -53,14 +53,17 @@ class ThemeHeaderTest extends TestCase
         $header = $this->renderHeader(['#004666', '#d1d1d1'], 'light');
 
         $this->assertStringContainsString('--accent1-text: #004666;', $header);
-        $this->assertStringContainsString('--accent2-text: #757575;', $header);
+        $this->assertStringContainsString('--accent2-text: #666666;', $header);
     }
 
-    public function test_dark_mode_leaves_the_accent_text_colors_to_the_theme(): void
+    public function test_accent_text_colors_only_apply_in_light_mode(): void
     {
+        // Dark pages carry data-theme="dark", so dark.css keeps its own lighter text versions, also
+        // after a live preview switches the mode.
         $header = $this->renderHeader(['#f7d774', '#7fdbff']);
 
-        $this->assertStringNotContainsString('-text:', $header);
+        $this->assertStringNotContainsString(':root { --accent1-text', $header);
+        $this->assertStringContainsString(':root:not([data-theme="dark"]) { --accent1-text: #7e6107; }', $header);
     }
 
     /** Render the header with an isolated Blade factory so the theme test needs no database. */

@@ -155,17 +155,19 @@
     $tourHeaderCanUseDarkLabel = $tourHeaderNeedsContrast
         && (min($primaryLum, $secondaryLum) + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
 
-    // Light mode: the accents as TEXT on white (links, tabs, the active menu item). A light accent,
-    // such as a pale company colour, can't be read as words, so its text version keeps the hue and
-    // saturation and gets darker until it reaches 4.5:1 on white. Dark mode makes its lighter text
-    // version in dark.css.
-    $accentTextColor = static function ($color) use ($accentLuminance): ?string {
+    // Light mode: the accents as TEXT (links, tabs, the active menu item). A light accent, such as a
+    // pale company colour, can't be read as words, so its text version keeps the hue and saturation
+    // and gets darker until it reaches 4.5:1 on the greyest light surface those words sit on (the
+    // minimal theme's tabs, #e6e6e6), and so on white too. Dark mode makes its lighter text version
+    // in dark.css. core/snippets.js repeats this for the live colour preview.
+    $accentTextSurfaceLuminance = $accentLuminance('#e6e6e6');
+    $accentTextColor = static function ($color) use ($accentLuminance, $accentTextSurfaceLuminance): ?string {
         $luminance = $accentLuminance($color);
         if ($luminance === null) {
             return null;
         }
 
-        if (1.05 / ($luminance + 0.05) >= 4.5) {
+        if (($accentTextSurfaceLuminance + 0.05) / ($luminance + 0.05) >= 4.5) {
             return '#'.strtolower(ltrim($color, '#'));
         }
 
@@ -196,7 +198,7 @@
             };
             $offset = $step - $chroma / 2;
             $hex = sprintf('#%02x%02x%02x', round(($r + $offset) * 255), round(($g + $offset) * 255), round(($b + $offset) * 255));
-            if (1.05 / ($accentLuminance($hex) + 0.05) >= 4.5) {
+            if (($accentTextSurfaceLuminance + 0.05) / ($accentLuminance($hex) + 0.05) >= 4.5) {
                 return $hex;
             }
         }
@@ -222,8 +224,9 @@
             :root {
                 --accent{{ $loop->iteration }}: {{{ $accent }}};
             }
-            @if($themeColorMode !== 'dark' && ($accentText = $accentTextColor($accent)) !== null)
-                :root { --accent{{ $loop->iteration }}-text: {{ $accentText }}; }
+            {{-- Scoped to light mode, so switching the mode in a live preview (data-theme) leaves dark.css in charge. --}}
+            @if(($accentText = $accentTextColor($accent)) !== null)
+                :root:not([data-theme="dark"]) { --accent{{ $loop->iteration }}-text: {{ $accentText }}; }
             @endif
         @endif
     @endforeach
