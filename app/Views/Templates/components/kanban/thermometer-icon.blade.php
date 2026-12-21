@@ -10,7 +10,10 @@ use Leantime\Domain\Tickets\Models\TicketDesignTokens;
 $token = TicketDesignTokens::getPriority($priority);
 $fillPercent = $token['fill'] ?? 0.6;
 $label = $token['label'] ?? 'Medium';
-$color = $token['color'] ?? '#F5A623';
+// The same label-palette token the priority chips and card edges use (--dark-red, --red, --yellow,
+// --green, --dark-grey), so the thermometer matches them and follows the theme. The design-spec hex is
+// only the fallback for a page without the theme's tokens.
+$color = 'var('.($token['cssVar'] ?? '--yellow').', '.($token['color'] ?? '#F5A623').')';
 
 $sizes = [
     'sm' => ['width' => 16, 'height' => 24],
@@ -42,10 +45,10 @@ $sizeConfig = $sizes[$size] ?? $sizes['md'];
             y="{{ 17 - ($fillPercent * 10) }}"
             width="4"
             height="{{ ($fillPercent * 10) + 1 }}"
-            fill="{{ $color }}"/>
+            style="fill: {{ $color }};"/>
 
         <!-- Bulb (colored) -->
-        <circle cx="7" cy="18.5" r="3.5" fill="{{ $color }}"/>
+        <circle cx="7" cy="18.5" r="3.5" style="fill: {{ $color }};"/>
 
         <!-- Tick marks -->
         <line x1="10.5" y1="7" x2="12" y2="7" stroke="#D4D4D4" stroke-width="1"/>
@@ -54,7 +57,8 @@ $sizeConfig = $sizes[$size] ?? $sizes['md'];
     </svg>
 
     @if($showLabel)
-        <span style="font-size: 14px; font-weight: 500; color: {{ $color }};">
+        {{-- The name is text, so it takes the text colour: the thermometer carries the priority colour. --}}
+        <span style="font-size: 14px; font-weight: 500; color: var(--primary-font-color);">
             {{ $label }}
         </span>
     @endif
