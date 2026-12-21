@@ -759,6 +759,28 @@ input.secretInput:focus {
     margin-left: 5px;
 }
 
+/* File picker: what shows before and after a file is picked. Stronger than the library's own
+   rule, so a button style (.btn-default:link) can't show "Remove" before there is a file. */
+.fileupload.fileupload-new .fileupload-exists,
+.fileupload.fileupload-exists .fileupload-new {
+    display: none;
+}
+
+/* The picker's field and buttons wrap onto the next line in a narrow column instead of running
+   past its edge (buttons are full width between 576px and 1200px). */
+.fileupload .input-append {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 5px;
+    white-space: normal;
+}
+
+.fileupload .input-append > .btn,
+.fileupload .input-append > .fileupload-exists {
+    margin-left: 0;
+}
+
 .input-append .fa-file::before {
     font-family: "Font Awesome 6 Free";
     content: "\f15b";
