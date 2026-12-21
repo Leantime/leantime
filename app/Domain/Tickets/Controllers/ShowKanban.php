@@ -89,7 +89,10 @@ class ShowKanban extends Controller
                 $this->tpl->setNotification(sprintf($this->language->__('notification.task_created'), htmlspecialchars($result['headline'])), 'success');
             }
 
-            return Frontcontroller::redirect(CURRENT_URL.'#status-'.$result['status']);
+            // Back to this board for the project the form was for, even if another tab switched projects.
+            $returnUrl = $this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId']);
+
+            return Frontcontroller::redirect($returnUrl.'#status-'.$result['status']);
         }
 
         return Frontcontroller::redirect(CURRENT_URL);

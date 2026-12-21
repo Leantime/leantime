@@ -34,7 +34,9 @@ use Unit\TestCase;
  * another tab has switched the session to a different project since. The page sends its project
  * with the form; create rights are checked on that project, a status the project doesn't have
  * becomes the project's "new" status, and a form without the field (a page loaded before this
- * change) still saves to the session's project. The session's project is never changed.
+ * change) still saves to the session's project. The save doesn't change the session's project;
+ * the reload afterwards opens the page for the project the to-do went to (?projectId=), so the
+ * new to-do is on screen.
  */
 class QuickAddUsesPageProjectTest extends TestCase
 {
@@ -138,7 +140,21 @@ class QuickAddUsesPageProjectTest extends TestCase
         $this->assertSame(self::PAGE_PROJECT, $this->adds[0]['projectId']);
         $this->assertSame(4, $this->adds[0]['status']);
         $this->assertContains(['tickets.create', self::PAGE_PROJECT], $this->checks);
-        $this->assertSame(self::SESSION_PROJECT, session('currentProject'), 'Quick add must not switch the session project.');
+        $this->assertSame(self::SESSION_PROJECT, session('currentProject'), 'The save itself must not switch the session project.');
+
+        // The reload opens the board of the project the to-do went to, at its column.
+        $this->assertSame(['projectId' => (string) self::PAGE_PROJECT], $this->query($response));
+        $this->assertSame('status-4', parse_url($response->getTargetUrl(), PHP_URL_FRAGMENT));
+    }
+
+    public function test_board_quick_add_on_the_session_project_reloads_the_board_as_before(): void
+    {
+        session(['currentProject' => self::PAGE_PROJECT]);
+
+        $response = $this->postKanban(['projectId' => (string) self::PAGE_PROJECT, 'status' => '4']);
+
+        $this->assertSame(self::PAGE_PROJECT, $this->adds[0]['projectId']);
+        $this->assertSame(CURRENT_URL.'#status-4', $response->getTargetUrl());
     }
 
     public function test_board_quick_add_is_refused_without_create_rights_on_the_page_project(): void
@@ -166,11 +182,12 @@ class QuickAddUsesPageProjectTest extends TestCase
 
     public function test_board_quick_add_without_the_field_saves_to_the_session_project_as_before(): void
     {
-        $this->postKanban(['status' => '7']);
+        $response = $this->postKanban(['status' => '7']);
 
         $this->assertCount(1, $this->adds);
         $this->assertSame(self::SESSION_PROJECT, $this->adds[0]['projectId']);
         $this->assertSame(7, $this->adds[0]['status']);
+        $this->assertSame(CURRENT_URL.'#status-7', $response->getTargetUrl());
     }
 
     public function test_board_quick_add_with_an_unusable_project_value_falls_back_to_the_session_project(): void
@@ -195,7 +212,18 @@ class QuickAddUsesPageProjectTest extends TestCase
         $this->assertSame(self::PAGE_PROJECT, $this->adds[0]['projectId']);
         $this->assertSame(3, $this->adds[0]['status'], "The page project's New status, not the session project's.");
         $this->assertContains(['tickets.create', self::PAGE_PROJECT], $this->checks);
-        $this->assertSame(self::SESSION_PROJECT, session('currentProject'), 'Quick add must not switch the session project.');
+        $this->assertSame(self::SESSION_PROJECT, session('currentProject'), 'The save itself must not switch the session project.');
+        $this->assertSame(['projectId' => (string) self::PAGE_PROJECT], $this->query($response));
+    }
+
+    public function test_list_quick_add_on_the_session_project_reloads_the_list_as_before(): void
+    {
+        session(['currentProject' => self::PAGE_PROJECT]);
+
+        $response = $this->postList(['projectId' => (string) self::PAGE_PROJECT]);
+
+        $this->assertSame(self::PAGE_PROJECT, $this->adds[0]['projectId']);
+        $this->assertSame(CURRENT_URL, $response->getTargetUrl());
     }
 
     public function test_list_quick_add_is_refused_without_create_rights_on_the_page_project(): void
@@ -218,7 +246,50 @@ class QuickAddUsesPageProjectTest extends TestCase
         $this->assertSame(6, $this->adds[0]['status']);
     }
 
+    // Where the page goes after saving
+
+    public function test_return_url_adds_the_saved_project_and_keeps_the_views_filters(): void
+    {
+        $url = $this->ticketService([self::PAGE_PROJECT])->quickAddReturnUrl(
+            'http://localhost/tickets/showKanban?groupBy=priority&tags[]=menu&projectId=4',
+            self::PAGE_PROJECT,
+        );
+
+        [$path, $queryString] = explode('?', $url, 2);
+        parse_str($queryString, $query);
+        $this->assertSame('http://localhost/tickets/showKanban', $path);
+        $this->assertSame(['groupBy' => 'priority', 'tags' => ['menu'], 'projectId' => '5'], $query);
+    }
+
+    public function test_return_url_is_unchanged_for_the_session_project(): void
+    {
+        $page = 'http://localhost/tickets/showList?groupBy=status';
+
+        $this->assertSame($page, $this->ticketService([self::PAGE_PROJECT, self::SESSION_PROJECT])->quickAddReturnUrl($page, self::SESSION_PROJECT));
+    }
+
+    public function test_return_url_never_names_a_project_the_person_cannot_see(): void
+    {
+        $page = 'http://localhost/tickets/showKanban';
+        $service = $this->ticketService([self::SESSION_PROJECT]);
+
+        $this->assertSame($page, $service->quickAddReturnUrl($page, self::PAGE_PROJECT));
+        $this->assertContains(['tickets.view', self::PAGE_PROJECT], $this->checks);
+        $this->assertSame($page, $service->quickAddReturnUrl($page, null));
+        $this->assertSame($page, $service->quickAddReturnUrl($page, 0));
+    }
+
     // Helpers
+
+    /**
+     * @return array<string, mixed> The redirect's query parameters.
+     */
+    private function query(RedirectResponse $response): array
+    {
+        parse_str((string) parse_url($response->getTargetUrl(), PHP_URL_QUERY), $query);
+
+        return $query;
+    }
 
     /**
      * @param  array<string, mixed>  $fields

@@ -53,6 +53,9 @@ class ShowList extends Controller
             if (is_array($result)) {
                 $this->tpl->setNotification($result['message'], $result['status']);
             }
+
+            // Back to this list for the project the form was for, even if another tab switched projects.
+            return Frontcontroller::redirect($this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId']));
         }
 
         return Frontcontroller::redirect(CURRENT_URL);

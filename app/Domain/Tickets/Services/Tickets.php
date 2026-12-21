@@ -5673,6 +5673,33 @@ class Tickets extends BaseService
     }
 
     /**
+     * Where the board or list goes after a quick add: the same page, for the project the to-do
+     * was added to. When that isn't the session's project (another tab switched it), the page
+     * gets ?projectId= so the reload opens that project, like any project link, and the new
+     * to-do is on screen. The view's other query parameters (filters, grouping) are kept.
+     * A project the person can't see is never put in the URL.
+     *
+     * @param  string  $pageUrl  The page the form was sent from, with its query string.
+     * @param  int|null  $projectId  The project the form saved to.
+     */
+    public function quickAddReturnUrl(string $pageUrl, ?int $projectId): string
+    {
+        if ($projectId === null || $projectId <= 0 || $projectId === (int) session('currentProject')) {
+            return $pageUrl;
+        }
+
+        if (! $this->can(TicketsPermissions::VIEW, $projectId)) {
+            return $pageUrl;
+        }
+
+        [$path, $queryString] = array_pad(explode('?', $pageUrl, 2), 2, '');
+        parse_str($queryString, $query);
+        $query['projectId'] = $projectId;
+
+        return $path.'?'.http_build_query($query);
+    }
+
+    /**
      * Handles the Kanban quick-add flow: maps the active swimlane context onto
      * the new task (priority, story points, milestone, editor, sprint, type or
      * a due-date bucket), creates the task, and manages the
