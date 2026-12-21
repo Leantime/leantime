@@ -151,10 +151,10 @@
 
 
 
-    // The dates to save after a drag or resize. An all-day event (a milestone) ends on the day
-    // after its last day, but Leantime saves the last day itself.
+    // The dates to save after a drag or resize. A milestone is an all-day event, which ends on
+    // the day after its last day, but Leantime saves the last day itself. To-dos save as before.
     function ticketDateValues(fcEvent) {
-        if (!fcEvent.allDay) {
+        if (!fcEvent.allDay || fcEvent.extendedProps.enitityType !== 'milestone') {
             return { editFrom: fcEvent.startStr, editTo: fcEvent.endStr };
         }
 
