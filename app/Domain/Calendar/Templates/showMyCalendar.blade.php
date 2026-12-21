@@ -303,6 +303,7 @@
             );
         calendar.setOption('locale', leantime.i18n.__("language.code"));
         calendar.render();
+        leantime.calendarController.followScreenWidth(calendar, function () { return jQuery("#my-select").val(); });
         calendar.scrollToTime( Date.now() );
         jQuery("#calendarTitle h2").text(calendar.getCurrentData().viewTitle);
 

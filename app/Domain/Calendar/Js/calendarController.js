@@ -70,12 +70,25 @@ leantime.calendarController = (function () {
     // The view to show for a picked view. On phones a week of seven time columns is too narrow to read
     // (each day about 37px), so "Week" shows the same week as a list there. The picked view is still
     // what gets saved, so a bigger screen shows the week grid again.
+    var phoneScreen = window.matchMedia('(max-width: 575px)');
+
     var viewForScreen = function (view) {
-        if (view === 'timeGridWeek' && window.matchMedia('(max-width: 575px)').matches) {
+        if (view === 'timeGridWeek' && phoneScreen.matches) {
             return 'listWeek';
         }
 
         return view;
+    };
+
+    // Turning the phone (or resizing the window) across that width swaps the week grid and the week list,
+    // on the same week. pickedView returns the view picked in the page's view select.
+    var followScreenWidth = function (calendar, pickedView) {
+        phoneScreen.addEventListener('change', function () {
+            var view = viewForScreen(pickedView());
+            if (calendar.view.type !== view) {
+                calendar.changeView(view);
+            }
+        });
     };
 
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
@@ -737,6 +750,7 @@ leantime.calendarController = (function () {
         initExportModal:initExportModal,
         initWidgetCalendar:initWidgetCalendar,
         setEventHoverTitle:setEventHoverTitle,
-        viewForScreen:viewForScreen
+        viewForScreen:viewForScreen,
+        followScreenWidth:followScreenWidth
     };
 })();

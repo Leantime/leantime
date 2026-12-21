@@ -333,6 +333,7 @@
     --fc-highlight-color: rgba(188, 232, 241, .3);
     --fc-today-bg-color: var(--dropdown-link-hover-bg);
     --fc-now-indicator-color: var(--dark-red);
+    --fc-list-event-hover-bg-color: var(--dropdown-link-hover-bg);
 }
 
 /* Resetting styles from tables */
