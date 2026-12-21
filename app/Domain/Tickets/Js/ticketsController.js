@@ -1459,6 +1459,10 @@ leantime.ticketsController = (function () {
      * column picker. Each table also state-saves its own column visibility, so on load copy the
      * first table's visibility to the other groups and keep them in sync afterwards (#2235).
      */
+    // True while fitTicketTableColumns changes column visibility on every table at once, so
+    // the per-change sync and redraw below is skipped for those changes.
+    var fittingTableColumns = false;
+
     var syncGroupedColumnVisibility = function (allTickets) {
 
         var tableCount = allTickets.tables().context.length;
@@ -1481,6 +1485,9 @@ leantime.ticketsController = (function () {
         allTickets.table(0).on(
             'column-visibility',
             function ( e, settings, colIdx, visibility ) {
+                if (fittingTableColumns) {
+                    return;
+                }
                 applyToOtherTables(colIdx, visibility);
                 allTickets.columns.adjust().draw(false);
             }
@@ -1511,8 +1518,6 @@ leantime.ticketsController = (function () {
             auto: Array.isArray(loaded.auto) ? loaded.auto : [],
             user: Array.isArray(loaded.user) ? loaded.user : []
         };
-        var fitting = false;
-
         var without = function (list, item) {
             return list.filter(function (entry) {
                 return entry !== item;
@@ -1539,23 +1544,30 @@ leantime.ticketsController = (function () {
         };
 
         // Only a table that is still too wide scrolls in its box. Its chip menus then open
-        // against the window (actions.dropdown's floating), or the box would clip them.
+        // against the window (actions.dropdown's floating), or the box would clip them. All
+        // rows are marked, also those on other pages (not in the DOM until paged to).
         var markOverflow = function () {
-            allTickets.tables().nodes().toArray().forEach(function (table) {
+            for (var i = 0; i < allTickets.tables().context.length; i++) {
+                var api = allTickets.table(i);
+                var table = api.node();
                 var over = overflows(table);
+                if (table.ltOverflowing === over) {
+                    continue;
+                }
+                table.ltOverflowing = over;
                 table.parentNode.classList.toggle('lt-table-scroll--overflowing', over);
-                jQuery(table).find('[data-lt-chip]').each(function () {
+                api.rows().nodes().to$().find('[data-lt-chip]').each(function () {
                     if (over) {
                         this.setAttribute('data-lt-dropdown-float', '');
                     } else {
                         this.removeAttribute('data-lt-dropdown-float');
                     }
                 });
-            });
+            }
         };
 
         var fit = function () {
-            fitting = true;
+            fittingTableColumns = true;
 
             memory.auto.forEach(function (cls) {
                 columnsOf(cls).visible(true, false);
@@ -1570,7 +1582,8 @@ leantime.ticketsController = (function () {
                 }
             }
 
-            fitting = false;
+            fittingTableColumns = false;
+            allTickets.columns.adjust();
             markOverflow();
             first.state.save();
         };
@@ -1581,7 +1594,7 @@ leantime.ticketsController = (function () {
 
         // A change made in the Columns menu is the person's own pick.
         first.on('column-visibility.dt', function (e, settings, colIdx, visible) {
-            if (fitting) {
+            if (fittingTableColumns) {
                 return;
             }
             var header = first.column(colIdx).header();
@@ -1605,6 +1618,8 @@ leantime.ticketsController = (function () {
         };
 
         jQuery(window).on('resize', later);
+        // Paging and sorting can change how wide a table is.
+        allTickets.on('draw.dt', markOverflow);
         // Opening a group (elements.accordion, native <details>) gives its table a width.
         document.addEventListener('toggle', function (e) {
             if (e.target.open && jQuery(e.target).find('table.ticketTable').length) {
