@@ -1627,20 +1627,40 @@ leantime.ticketsController = (function () {
         });
 
         var timer = null;
+        var observer = null;
+
+        // The page swaps in a new table after a to-do is saved in a dialog: the old one stops
+        // here, so it never saves its out-of-date state over the new table's.
+        var gone = function () {
+            if (document.contains(first.table().node())) {
+                return false;
+            }
+            clearTimeout(timer);
+            observer.disconnect();
+            return true;
+        };
+
         var later = function () {
             clearTimeout(timer);
-            timer = setTimeout(fit, 150);
+            timer = setTimeout(function () {
+                if (!gone()) {
+                    fit();
+                }
+            }, 150);
         };
 
         // Refit when a table's box changes width: the window, the side menu opening or closing,
-        // or a closed group (no width) being opened.
+        // or a closed group (no width) being opened. Closing a group (width 0) needs no refit.
         var widths = new WeakMap();
-        var observer = new ResizeObserver(function (entries) {
+        observer = new ResizeObserver(function (entries) {
+            if (gone()) {
+                return;
+            }
             var changed = entries.some(function (entry) {
                 var width = Math.round(entry.contentRect.width);
                 var before = widths.get(entry.target);
                 widths.set(entry.target, width);
-                return before !== undefined && before !== width;
+                return before !== undefined && before !== width && width > 0;
             });
             if (changed) {
                 later();
