@@ -20,8 +20,12 @@ class ShowList extends Controller
         session(['lastPage' => CURRENT_URL]);
 
         // A phone that opens the table is sent here instead (showAll). The person picked the
-        // table, so it stays their remembered view.
-        if (! $this->incomingRequest->query->has('fromTable')) {
+        // table, so it stays their remembered view. fromTable only counts right after the table
+        // page set the handoff, so a saved or shared link with it still remembers the list.
+        $sentFromTable = session()->pull('ticketTableSentToList', false) === true
+            && $this->incomingRequest->query->has('fromTable');
+
+        if (! $sentFromTable) {
             session(['lastTicketView' => 'list']);
             session(['lastFilterdTicketListView' => CURRENT_URL]);
         }

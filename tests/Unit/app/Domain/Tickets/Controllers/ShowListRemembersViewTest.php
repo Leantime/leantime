@@ -10,9 +10,10 @@ use Leantime\Domain\Tickets\Services\Tickets as TicketsService;
 use Unit\TestCase;
 
 /**
- * On a phone, the table page sends people to the list (showAll adds fromTable=1). The list page
- * then leaves the remembered to-do view alone, so the menu still opens the table. Opening the
- * list any other way remembers the list, as before.
+ * On a phone, the table page sends people to the list (showAll adds fromTable=1 and sets a
+ * one-time handoff in the session). The list page then leaves the remembered to-do view alone,
+ * so the menu still opens the table. Opening the list any other way, also from a saved link that
+ * still has fromTable=1, remembers the list, as before.
  */
 class ShowListRemembersViewTest extends TestCase
 {
@@ -44,11 +45,22 @@ class ShowListRemembersViewTest extends TestCase
 
     public function test_list_opened_from_the_table_on_a_phone_keeps_the_table_remembered(): void
     {
+        session(['ticketTableSentToList' => true]);
+
         $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
 
         $this->assertSame('table', session('lastTicketView'));
         $this->assertSame('', session('lastFilterdTicketListView'));
         $this->assertSame('http://localhost/tickets/showAll?groupBy=priority', session('lastFilterdTicketTableView'));
+        $this->assertFalse(session()->has('ticketTableSentToList'));
+    }
+
+    public function test_saved_link_with_from_table_but_no_handoff_is_remembered(): void
+    {
+        $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
+
+        $this->assertSame('list', session('lastTicketView'));
+        $this->assertSame(CURRENT_URL, session('lastFilterdTicketListView'));
     }
 
     public function test_list_opened_directly_is_remembered(): void
