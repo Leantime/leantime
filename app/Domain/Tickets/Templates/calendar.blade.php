@@ -4,6 +4,9 @@
 
 @php
     $milestones = $milestones ?? [];
+    // Milestones are all-day spans, so their days are read in the viewer's timezone (the
+    // calendar's timeZone below).
+    $calendarTimezone = dtHelper()->userNow()->getTimezone()->getName();
     // The calendar's last view (saved by the view select via Api.Api.setSubmenuState).
     $projectCalendarView = app(\Leantime\Core\UI\UiState::class)->get('myProjectCalendarView', 'dayGridMonth');
 @endphp
@@ -109,7 +112,18 @@
 
             title: @json($headline),
 
-            @if (dtHelper()->isValidDateString($mlst->dateToFinish))
+            @if ($mlst->type == 'milestone')
+                {{-- One all-day event from the first to the last planned day (the end is the day
+                     after, as calendars expect). No end date: the start day only. No start: the due day. --}}
+                @php
+                    $milestoneDays = \Leantime\Domain\Tickets\Support\WorkStart::allDayRange($mlst->editFrom, $mlst->editTo, $calendarTimezone)
+                        ?? \Leantime\Domain\Tickets\Support\WorkStart::allDayRange($mlst->dateToFinish, null, $calendarTimezone);
+                @endphp
+                @if ($milestoneDays !== null)
+                start: @json($milestoneDays['start']),
+                end: @json($milestoneDays['end']),
+                @endif
+            @elseif (dtHelper()->isValidDateString($mlst->dateToFinish))
                 start: new Date({{ format($mlst->dateToFinish)->jsTimestamp() }}),
                 end: new Date({{ format(dtHelper()->parseDbDateTime($mlst->dateToFinish)->addHour(1))->jsTimestamp() }}),
             @elseif (dtHelper()->isValidDateString($mlst->editFrom))
@@ -137,6 +151,23 @@
 
 
 
+    // The dates to save after a drag or resize. An all-day event (a milestone) ends on the day
+    // after its last day, but Leantime saves the last day itself.
+    function ticketDateValues(fcEvent) {
+        if (!fcEvent.allDay) {
+            return { editFrom: fcEvent.startStr, editTo: fcEvent.endStr };
+        }
+
+        let lastDay = fcEvent.startStr;
+        if (fcEvent.endStr) {
+            const end = new Date(fcEvent.endStr + 'T00:00:00Z');
+            end.setUTCDate(end.getUTCDate() - 1);
+            lastDay = end.toISOString().slice(0, 10);
+        }
+
+        return { editFrom: fcEvent.startStr, editTo: lastDay };
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         const heightWindow = jQuery("body").height() - 190;
 
@@ -163,7 +194,6 @@
                         dayHeaderFormat: { weekday: 'short' },
                     },
                     multiMonthYear: {
-                        showNonCurrentDates: true,
                         multiMonthTitleFormat: { month: 'long', year: 'numeric' },
                         dayHeaderFormat: { weekday: 'short' },
                     }
@@ -180,10 +210,7 @@
 
                     leantime.rpc('Tickets.Tickets.patchTicket', {
                         id: event.event.extendedProps.enitityId,
-                        values: {
-                            editFrom: event.event.startStr,
-                            editTo: event.event.endStr
-                        }
+                        values: ticketDateValues(event.event)
                     }).catch(function (error) {
                         jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                         event.revert();
@@ -194,10 +221,7 @@
 
                     leantime.rpc('Tickets.Tickets.patchTicket', {
                         id: event.event.extendedProps.enitityId,
-                        values: {
-                            editFrom: event.event.startStr,
-                            editTo: event.event.endStr
-                        }
+                        values: ticketDateValues(event.event)
                     }).catch(function (error) {
                         jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                         event.revert();
