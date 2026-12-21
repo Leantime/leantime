@@ -1540,8 +1540,102 @@ leantime.ticketsController = (function () {
             return box.offsetParent !== null && table.offsetWidth > box.clientWidth + 1;
         };
 
+        var tableCount = allTickets.tables().context.length;
+
+        var visibleHeaders = function (i) {
+            return allTickets.table(i).columns(':visible').header().toArray();
+        };
+
+        var shownBox = function () {
+            for (var i = 0; i < tableCount; i++) {
+                var box = allTickets.table(i).node().parentNode;
+                if (box.offsetParent !== null) {
+                    return box;
+                }
+            }
+            return null;
+        };
+
+        // Grouped view: one table per group. Each column's width across all open groups, with
+        // every table laid out at tableWidth ('1px' gives each column's narrowest width,
+        // 'max-content' its widest), measured on the header cells.
+        var columnWidths = function (tableWidth) {
+            var result = [];
+            for (var i = 0; i < tableCount; i++) {
+                var table = allTickets.table(i).node();
+                if (table.parentNode.offsetParent === null) {
+                    continue;
+                }
+                var before = [table.style.width, table.style.minWidth];
+                // min-width too: on phones mobile.css gives tables a minimum width.
+                table.style.width = tableWidth;
+                table.style.minWidth = '0';
+                visibleHeaders(i).forEach(function (th, col) {
+                    result[col] = Math.max(result[col] || 0, th.getBoundingClientRect().width);
+                });
+                table.style.width = before[0];
+                table.style.minWidth = before[1];
+            }
+            return result;
+        };
+
+        var total = function (list) {
+            return list.reduce(function (a, b) {
+                return a + b;
+            }, 0);
+        };
+
+        var unalign = function () {
+            for (var i = 0; i < tableCount; i++) {
+                allTickets.table(i).node().classList.remove('lt-table-aligned');
+                allTickets.table(i).columns().header().toArray().forEach(function (th) {
+                    th.style.width = '';
+                });
+            }
+        };
+
+        // Gives every group's table the same column widths, so columns line up from group to
+        // group: the room in the box is shared out the way the browser does it for one table
+        // (each column at least its narrowest, spare room by how much more it could use).
+        var align = function () {
+            if (tableCount < 2) {
+                return;
+            }
+            unalign();
+            var box = shownBox();
+            if (!box) {
+                return;
+            }
+            var mins = columnWidths('1px');
+            var maxs = columnWidths('max-content');
+            var room = box.clientWidth;
+            var minSum = total(mins);
+            var maxSum = total(maxs);
+            var widths = mins.map(function (min, col) {
+                var max = Math.max(maxs[col] || 0, min);
+                if (minSum >= room) {
+                    return min;
+                }
+                if (maxSum <= room) {
+                    return max + (room - maxSum) * max / maxSum;
+                }
+                return min + (room - minSum) * (max - min) / (maxSum - minSum);
+            });
+            for (var i = 0; i < tableCount; i++) {
+                allTickets.table(i).node().classList.add('lt-table-aligned');
+                visibleHeaders(i).forEach(function (th, col) {
+                    th.style.width = Math.floor(widths[col]) + 'px';
+                });
+            }
+        };
+
+        // Grouped, the columns must fit with every group's widest content at once.
         var fits = function () {
-            return !allTickets.tables().nodes().toArray().some(overflows);
+            if (tableCount < 2) {
+                return !allTickets.tables().nodes().toArray().some(overflows);
+            }
+            var box = shownBox();
+            return !box || total(columnWidths('1px')) <= box.clientWidth + 1;
         };
 
         // Floating chip menus are placed by core/menus.js with inline styles; a chip that stops
@@ -1583,6 +1677,7 @@ leantime.ticketsController = (function () {
 
         var fit = function () {
             fittingTableColumns = true;
+            unalign();
 
             memory.auto.forEach(function (cls) {
                 columnsOf(cls).visible(true, false);
@@ -1599,8 +1694,22 @@ leantime.ticketsController = (function () {
 
             fittingTableColumns = false;
             allTickets.columns.adjust();
+            align();
             markOverflow();
             first.state.save();
+        };
+
+        // After a draw (paging, sorting, a column switched on or off in the Columns menu) the
+        // widths are worked out again, without hiding anything.
+        var drawTimer = null;
+        var realign = function () {
+            clearTimeout(drawTimer);
+            drawTimer = setTimeout(function () {
+                if (!fittingTableColumns && document.contains(first.table().node())) {
+                    align();
+                    markOverflow();
+                }
+            }, 50);
         };
 
         first.on('stateSaveParams.dt', function (e, settings, data) {
@@ -1623,7 +1732,7 @@ leantime.ticketsController = (function () {
                 }
             });
             first.state.save();
-            setTimeout(markOverflow, 0);
+            realign();
         });
 
         var timer = null;
@@ -1670,7 +1779,7 @@ leantime.ticketsController = (function () {
             observer.observe(table.parentNode);
         });
         // Paging and sorting can change how wide a table is.
-        allTickets.on('draw.dt', markOverflow);
+        allTickets.on('draw.dt', realign);
 
         fit();
     };
