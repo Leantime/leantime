@@ -713,6 +713,7 @@ class Connector
         $matchingSourceField = $this->columnFor($fields, 'editorId');
         $matchingIdField = $this->columnFor($fields, 'id');
 
+        array_push($flags, ...$this->titleFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
         // Updates that name no project: their to-do's project, for statuses and the team check.
@@ -1239,6 +1240,7 @@ class Connector
         $flags = $this->requiredColumnFlags($fields, 'milestones', ['headline', 'editFrom', 'editTo']);
 
         $matchingIdField = $this->columnFor($fields, 'id');
+        array_push($flags, ...$this->titleFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
         $this->addStoredProjects($values, $matchingIdField);
@@ -1341,6 +1343,10 @@ class Connector
             $source = $ticket[self::SOURCE_KEY] ?? null;
             $sourceRef = $ticket[self::SOURCE_REF] ?? null;
             unset($ticket[self::SOURCE_KEY], $ticket[self::SOURCE_REF]);
+            // A to-do's tags as Leantime searches them; a milestone's "tags" is its colour.
+            if ($kind !== 'milestone' && isset($ticket['tags'])) {
+                $ticket['tags'] = self::tagList((string) $ticket['tags']);
+            }
 
             // The review sets these only where the row gives them; an update row without them keeps its own.
             unset($ticket['editorId'], $ticket['projectId']);
@@ -1356,6 +1362,8 @@ class Connector
             if (isset($row['status']) && $row['status'] !== '') {
                 $ticket['status'] = $row['status'];
             }
+
+            $ticket = $this->withoutEmptyUpdateTitle($ticket);
 
             // The parse step only lets known types through. An epic made a milestone and a
             // sub-task under its parent get their kind. Otherwise, without a type (a blank cell or
@@ -1967,6 +1975,7 @@ class Connector
             }
             $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
             $ticket = $this->withoutEmptyUpdateDates($ticket);
+            $ticket = $this->withoutEmptyUpdateTitle($ticket);
             // No status column: leave it out so a new milestone gets the project's NEW status and an
             // existing one keeps its stored status.
             $ticket['type'] = 'milestone';
@@ -2065,6 +2074,26 @@ class Connector
         }
 
         return $values;
+    }
+
+    /**
+     * Tags as Leantime stores and searches them: separated by commas without spaces, each once.
+     * Exports separate them with ", " (Trello, ClickUp) or ";" (Planner, Outlook), and the tag
+     * filter compares the exact text between commas: "Repairs; Outdoor" becomes "Repairs,Outdoor".
+     *
+     * @param  string  $tags  The tags as in the file.
+     */
+    public static function tagList(string $tags): string
+    {
+        $list = [];
+        foreach (preg_split('/[,;]/', $tags) ?: [] as $tag) {
+            $tag = trim($tag);
+            if ($tag !== '' && ! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+                $list[] = $tag;
+            }
+        }
+
+        return implode(',', $list);
     }
 
     /**
@@ -3062,6 +3091,49 @@ class Connector
     }
 
     /**
+     * Rows that would add a to-do or milestone without a title: Leantime can't save one, so the
+     * check step names the row before anything is imported. An update with an empty title keeps
+     * the one it has (see withoutEmptyUpdateTitle()).
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int|string, array<string, mixed>>  $values  Rows from the file.
+     * @param  string  $idColumn  The column matched to Id ('' when none).
+     * @return array<int, string>
+     */
+    private function titleFlags(array $fields, array $values, string $idColumn): array
+    {
+        $column = $this->columnFor($fields, 'headline');
+        if ($column === '') {
+            return [];
+        }
+
+        $flags = [];
+        foreach ($values as $index => $row) {
+            if (trim((string) ($row[$column] ?? '')) === '' && ! $this->isUpdateRow($row, $idColumn)) {
+                $flags[] = $this->cellFlag($column, 'notification.import_row_title_empty', $this->rowNumber($index));
+            }
+        }
+
+        return $flags;
+    }
+
+    /**
+     * An update whose title cell is empty keeps the to-do's or milestone's own title:
+     * updateTicket() would otherwise save it without one.
+     *
+     * @param  array<string, mixed>  $ticket  The row, mapped to Leantime fields.
+     * @return array<string, mixed>
+     */
+    private function withoutEmptyUpdateTitle(array $ticket): array
+    {
+        if (array_key_exists('headline', $ticket) && trim((string) $ticket['headline']) === '' && $this->hasId($ticket['id'] ?? null)) {
+            unset($ticket['headline']);
+        }
+
+        return $ticket;
+    }
+
+    /**
      * Sets each row's assignee from the column matched to it: an email address or a person's
      * full name. A new row with an empty cell is left unassigned; an update row with an empty
      * cell, or without the column, keeps its assignee. Without the column, new rows are
@@ -3129,7 +3201,7 @@ class Connector
             return $this->userIdByEmail($person) ?: 'notification.import_row_unknown_email';
         }
 
-        $ids = $this->peopleByName()[$this->normalisedName($person)] ?? [];
+        $ids = $this->peopleByName()[self::normalisedName($person)] ?? [];
 
         if (count($ids) === 1) {
             return $ids[0];
@@ -3151,7 +3223,7 @@ class Connector
 
         $this->peopleByName = [];
         foreach ($this->userService->getAll(true) ?: [] as $user) {
-            $name = $this->normalisedName(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
+            $name = self::normalisedName(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
             if ($name !== '') {
                 $this->peopleByName[$name][] = (int) $user['id'];
             }
@@ -3161,11 +3233,11 @@ class Connector
     }
 
     /**
-     * A name in lower case with single spaces, for comparing.
+     * A name in lower case with single spaces, for comparing people's names.
      *
      * @param  string  $name  A name.
      */
-    private function normalisedName(string $name): string
+    public static function normalisedName(string $name): string
     {
         return mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)) ?? '');
     }

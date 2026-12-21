@@ -67,9 +67,16 @@ class ImportPreview
         // its parent, only within one project (see Connector::importTickets()), so the preview does too.
         $projectByKey = [];
         $rowsByIndex = [];
+        $idColumn = $columnOf['id']['source'] ?? Connector::IMPORTED_ID;
         foreach ($values as $index => $raw) {
             $rowNumber = (int) ($raw[Connector::ROW_KEY] ?? ((int) $index + 2));
             $title = $headlineColumn !== null ? trim((string) ($raw[$headlineColumn] ?? '')) : '';
+            // An update with an empty title keeps its own (see Connector::withoutEmptyUpdateTitle()),
+            // as a to-do, a milestone or a subtask's parent.
+            $updates = $reviewed[$index] ?? $raw;
+            if ($title === '' && trim((string) ($updates[$idColumn] ?? $updates[Connector::IMPORTED_ID] ?? '')) !== '') {
+                $title = $this->language->__('text.import_value_keeps');
+            }
             $rowsByIndex[$index] = ['number' => $rowNumber, 'title' => $title, 'raw' => $raw, 'reviewed' => $reviewed[$index] ?? $raw];
             if ($keyColumn !== null && trim((string) ($raw[$keyColumn] ?? '')) !== '') {
                 $titleByKey[trim((string) $raw[$keyColumn])] = $title;

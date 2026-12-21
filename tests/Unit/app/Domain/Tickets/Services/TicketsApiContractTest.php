@@ -643,8 +643,8 @@ class TicketsApiContractTest extends TestCase
     }
 
     /**
-     * Due dates come back as TicketFormatter shows them: a plain calendar date stays that date; a
-     * date with a time is shown in the caller's timezone.
+     * Due dates come back as TicketFormatter shows them: the stored UTC date in the caller's
+     * timezone, so a web end-of-day due date keeps its day west of UTC.
      */
     public function test_next_work_due_dates_are_in_the_callers_timezone(): void
     {
@@ -658,7 +658,7 @@ class TicketsApiContractTest extends TestCase
         $service = $this->service([
             'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
                 ? []
-                : [$row(1, '2026-12-20 00:00:00'), $row(2, '2026-12-20 17:00:00'), $row(3, null)],
+                : [$row(1, '2026-12-21 07:59:59'), $row(2, '2026-12-20 17:00:00'), $row(3, null)],
         ]);
 
         try {
@@ -667,7 +667,7 @@ class TicketsApiContractTest extends TestCase
             CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
         }
 
-        $this->assertSame('2026-12-20', $due[1], 'a calendar date does not move a day west of UTC');
+        $this->assertSame('2026-12-20T23:59:59-08:00', $due[1], 'the end of Dec 20 in Los Angeles stays Dec 20');
         $this->assertSame('2026-12-20T09:00:00-08:00', $due[2]);
         $this->assertNull($due[3]);
     }

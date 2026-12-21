@@ -367,6 +367,72 @@ class ReviewFixes
     }
 
     /**
+     * A choice for each Assigned To cell that names several people ("Sam Rivera, Priya Nair"):
+     * the first of them Leantime knows, by email address or full name. A to-do has one person,
+     * so the others aren't assigned. The choice shows on "Ready" and under Customize, where the
+     * person can change it. A cell naming no one Leantime knows stays a question.
+     *
+     * @param  string  $entity  Entity key.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows as in the file.
+     * @return array<string, array{column: string, from: string, to: string}> Keyed by fixKey().
+     */
+    public function firstKnownPeople(string $entity, array $fields, array $rows): array
+    {
+        $column = null;
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] === 'editorId') {
+                $column = (string) $match['sourceField'];
+                break;
+            }
+        }
+        if ($column === null || ! in_array($entity, self::FILLABLE_ENTITIES, true)) {
+            return [];
+        }
+
+        $choices = [];
+        $people = null;
+        foreach ($rows as $row) {
+            $cell = trim((string) ($row[$column] ?? ''));
+            $names = preg_split('/\s*[,;\n]\s*/', $cell, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $key = self::fixKey($column, $cell);
+            if (count($names) < 2 || isset($choices[$key])) {
+                continue;
+            }
+
+            // Loaded once, and only for a file that has such a cell: email and full name => username.
+            if ($people === null) {
+                $people = ['email' => [], 'name' => []];
+                foreach ((array) $this->userService->getAll(true) as $user) {
+                    $username = (string) ($user['username'] ?? '');
+                    if ($username === '') {
+                        continue;
+                    }
+                    $people['email'][mb_strtolower($username)] = $username;
+                    $name = Connector::normalisedName(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
+                    if ($name !== '') {
+                        $people['name'][$name][] = $username;
+                    }
+                }
+            }
+
+            foreach ($names as $name) {
+                // Two people with the same name can't tell who is meant, like a cell with one name.
+                $byName = $people['name'][Connector::normalisedName($name)] ?? [];
+                $username = str_contains($name, '@')
+                    ? ($people['email'][mb_strtolower($name)] ?? null)
+                    : (count($byName) === 1 ? $byName[0] : null);
+                if ($username !== null) {
+                    $choices[$key] = ['column' => $column, 'from' => $cell, 'to' => $username];
+                    break;
+                }
+            }
+        }
+
+        return $choices;
+    }
+
+    /**
      * The key of a choice: its column and the value it replaces.
      */
     public static function fixKey(string $column, string $from): string
