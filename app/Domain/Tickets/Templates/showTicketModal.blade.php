@@ -30,10 +30,12 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
             @if ($ticket->dependingTicketId > 0)
                 <a href="#/tickets/showTicket/{{ $ticket->dependingTicketId }}" class="lt-modal-parent">{{ $ticket->parentHeadline }}</a> <span class="lt-modal-parent">//</span>
             @endif
-            {{ $ticket->headline }}
+            {{-- The name comes first. The number follows in the small muted style, so it stays visible
+                 on phones, where the meta line below is hidden. --}}
+            {{ $ticket->headline }} <span class="lt-modal-parent">#{{ $ticket->id }}</span>
         </x-slot:title>
         <x-slot:meta>
-            #{{ $ticket->id }} · {{ __('label.created_by') }} {{ $ticket->userFirstname }} {{ $ticket->userLastname }} · {{ __('label.last_updated') }}: {{ format(! empty($ticket->modified) ? $ticket->modified : $ticket->date)->date() }}
+            {{ __('label.created_by') }} {{ $ticket->userFirstname }} {{ $ticket->userLastname }} | {{ __('label.last_updated') }}: {{ format(! empty($ticket->modified) ? $ticket->modified : $ticket->date)->date() }}
         </x-slot:meta>
         {{-- tickets.view opens the menu for "Your reminders"; every other item keeps its own check. --}}
         @canany(['tickets.view', 'tickets.edit', 'tickets.delete', 'timesheets.create'], $ticket->projectId)
