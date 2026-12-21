@@ -21,11 +21,17 @@ class ShowList extends Controller
 
         // A phone that opens the table is sent here instead (showAll). The person picked the
         // table, so it stays their remembered view. fromTable only counts right after the table
-        // page set the handoff, so a saved or shared link with it still remembers the list.
-        $sentFromTable = session()->pull('ticketTableSentToList', false) === true
-            && $this->incomingRequest->query->has('fromTable');
+        // page set the handoff, so a saved or shared link with it still remembers the list. The
+        // same address loaded again (a refresh, or the page refreshing itself after a to-do is
+        // saved in its dialog) keeps counting.
+        $handoff = session()->pull('ticketTableSentToList', false) === true;
+        $sentFromTable = $this->incomingRequest->query->has('fromTable')
+            && ($handoff || session('ticketListFromTable') === CURRENT_URL);
 
-        if (! $sentFromTable) {
+        if ($sentFromTable) {
+            session(['ticketListFromTable' => CURRENT_URL]);
+        } else {
+            session()->forget('ticketListFromTable');
             session(['lastTicketView' => 'list']);
             session(['lastFilterdTicketListView' => CURRENT_URL]);
         }

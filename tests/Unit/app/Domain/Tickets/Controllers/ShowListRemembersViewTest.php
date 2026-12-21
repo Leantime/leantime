@@ -55,6 +55,31 @@ class ShowListRemembersViewTest extends TestCase
         $this->assertFalse(session()->has('ticketTableSentToList'));
     }
 
+    public function test_same_list_address_loaded_again_keeps_the_table_remembered(): void
+    {
+        session(['ticketTableSentToList' => true]);
+        $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
+
+        // The page refreshing itself after a to-do is saved in its dialog: same address, no handoff.
+        $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
+
+        $this->assertSame('table', session('lastTicketView'));
+        $this->assertSame('', session('lastFilterdTicketListView'));
+    }
+
+    public function test_list_opened_directly_ends_the_table_handoff(): void
+    {
+        session(['ticketTableSentToList' => true]);
+        $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
+        $this->openList('/tickets/showList?groupBy=priority');
+        session(['lastTicketView' => 'table']);
+
+        // Back on the earlier address (for example from a saved link): the list is remembered.
+        $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
+
+        $this->assertSame('list', session('lastTicketView'));
+    }
+
     public function test_saved_link_with_from_table_but_no_handoff_is_remembered(): void
     {
         $this->openList('/tickets/showList?groupBy=priority&fromTable=1');
