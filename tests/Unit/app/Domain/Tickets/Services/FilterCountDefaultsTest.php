@@ -43,6 +43,18 @@ class FilterCountDefaultsTest extends TestCase
         $this->assertSame(0, $assignments['numOfFilters']);
     }
 
+    public function test_the_tab_links_keep_the_milestones_default(): void
+    {
+        $service = $this->service();
+        $defaults = $service->normalizeRoadmapParams([]);
+
+        $assignments = $service->getTicketTemplateAssignments($defaults, filterDefaults: $defaults);
+
+        // The Calendar tab next to Milestones needs it, or it would list tasks too.
+        parse_str(ltrim($assignments['searchParams'], '?'), $linkParams);
+        $this->assertSame('milestone', $linkParams['type'] ?? null);
+    }
+
     public function test_a_picked_filter_on_the_milestones_view_is_counted(): void
     {
         $service = $this->service();

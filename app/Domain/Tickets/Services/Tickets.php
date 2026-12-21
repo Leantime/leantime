@@ -6868,8 +6868,10 @@ class Tickets extends BaseService
         $newField = $this->getNewFieldOptions();
         $sortOptions = $this->getSortByFieldOptions();
 
+        // The tab links carry every active filter, the view's defaults included: the Calendar tab
+        // next to Milestones needs type=milestone even though it isn't counted on the button.
         $searchUrlString = '';
-        if ($numOfFilters > 0 || $searchCriteria['groupBy'] != '') {
+        if ($this->countSetFilters($searchCriteria) > 0 || $searchCriteria['groupBy'] != '') {
             $searchUrlString = '?'.http_build_query($this->getSetFilters($searchCriteria, true));
         }
 
