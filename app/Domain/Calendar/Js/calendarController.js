@@ -67,6 +67,17 @@ leantime.calendarController = (function () {
         info.el.setAttribute('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
     };
 
+    // The view to show for a picked view. On phones a week of seven time columns is too narrow to read
+    // (each day about 37px), so "Week" shows the same week as a list there. The picked view is still
+    // what gets saved, so a bigger screen shows the week grid again.
+    var viewForScreen = function (view) {
+        if (view === 'timeGridWeek' && window.matchMedia('(max-width: 575px)').matches) {
+            return 'listWeek';
+        }
+
+        return view;
+    };
+
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
     // which left ~0px for the title in this widget's narrow columns. Builds DOM nodes with textContent
     // only, never HTML, so a title can't be parsed as markup. Reuses FullCalendar's own
@@ -725,6 +736,7 @@ leantime.calendarController = (function () {
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,
         initWidgetCalendar:initWidgetCalendar,
-        setEventHoverTitle:setEventHoverTitle
+        setEventHoverTitle:setEventHoverTitle,
+        viewForScreen:viewForScreen
     };
 })();

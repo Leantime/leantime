@@ -145,7 +145,7 @@
         const calendar = new FullCalendar.Calendar(calendarEl, {
                 timeZone: leantime.i18n.__("usersettings.timezone"),
                 height:heightWindow,
-                initialView: '{{ $projectCalendarView }}',
+                initialView: leantime.calendarController.viewForScreen('{{ $projectCalendarView }}'),
                 events: events,
                 editable: true,
                 headerToolbar: false,
@@ -166,6 +166,10 @@
                         showNonCurrentDates: true,
                         multiMonthTitleFormat: { month: 'long', year: 'numeric' },
                         dayHeaderFormat: { weekday: 'short' },
+                    },
+                    listWeek: {
+                        listDayFormat: {weekday: 'long'},
+                        listDaySideFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon"),
                     }
                 },
                 nowIndicator: true,
@@ -229,7 +233,7 @@
         });
         jQuery("#my-select").on("change", function(e){
 
-            calendar.changeView(jQuery("#my-select option:selected").val());
+            calendar.changeView(leantime.calendarController.viewForScreen(jQuery("#my-select option:selected").val()));
 
             leantime.rpc('Api.Api.setSubmenuState', {
                 submenu: "myProjectCalendarView",

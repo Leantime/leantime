@@ -149,7 +149,7 @@
                 timeZone: leantime.i18n.__("usersettings.timezone"),
                 height: '100%',
                 stickyHeaderDates: true,
-                initialView: '{{ $myCalendarView }}',
+                initialView: leantime.calendarController.viewForScreen('{{ $myCalendarView }}'),
                 eventSources:eventSources,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
                 editable: true,
@@ -321,7 +321,7 @@
         });
         jQuery("#my-select").on("change", function(e){
 
-            calendar.changeView(jQuery("#my-select option:selected").val());
+            calendar.changeView(leantime.calendarController.viewForScreen(jQuery("#my-select option:selected").val()));
 
             leantime.rpc('Api.Api.setSubmenuState', {
                 submenu: "myCalendarView",
