@@ -236,47 +236,9 @@ leantime.snippets = (function () {
         return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
     };
 
-    // Light mode's text version of an accent, as in sections/header.blade.php: the accent itself when
-    // it reaches 4.5:1 on #e6e6e6 (the greyest light surface accent words sit on), else the same hue
-    // and saturation made darker until it does. Null when the color can't be parsed.
-    var accentTextColor = function (hexColor) {
-        var luminance = relativeLuminance(hexColor);
-        if (luminance === null) {
-            return null;
-        }
-
-        var surface = relativeLuminance('#e6e6e6') + 0.05;
-        var hex = hexColor.replace('#', '').toLowerCase();
-        if (surface / (luminance + 0.05) >= 4.5) {
-            return '#' + hex;
-        }
-
-        var rgb = [0, 2, 4].map(function (offset) { return parseInt(hex.substr(offset, 2), 16) / 255; });
-        var max = Math.max.apply(null, rgb), min = Math.min.apply(null, rgb), delta = max - min;
-        var lightness = (max + min) / 2;
-        var saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
-        var hue = delta === 0 ? 0
-            : max === rgb[0] ? ((rgb[1] - rgb[2]) / delta + 6) % 6
-            : max === rgb[1] ? (rgb[2] - rgb[0]) / delta + 2
-            : (rgb[0] - rgb[1]) / delta + 4;
-
-        for (var step = lightness; step > 0; step -= 0.01) {
-            var chroma = (1 - Math.abs(2 * step - 1)) * saturation;
-            var second = chroma * (1 - Math.abs(hue % 2 - 1));
-            var parts = [[chroma, second, 0], [second, chroma, 0], [0, chroma, second], [0, second, chroma], [second, 0, chroma], [chroma, 0, second]][Math.min(5, Math.floor(hue))];
-            var offset = step - chroma / 2;
-            var candidate = '#' + parts.map(function (value) { return ('0' + Math.round((value + offset) * 255).toString(16)).slice(-2); }).join('');
-            if (surface / (relativeLuminance(candidate) + 0.05) >= 4.5) {
-                return candidate;
-            }
-        }
-
-        return '#000000';
-    };
-
     // Live preview of a color scheme. Applies the same contrast rules as sections/header.blade.php:
-    // a nav scrim when white text is below AA on an accent, a dark primary-button label when
-    // white is below AA on accent1 and dark text reads better, and light mode's accent text colors.
+    // a nav scrim when white text is below AA on an accent, and a dark primary-button label when
+    // white is below AA on accent1 and dark text reads better.
     var toggleColors = function (accent1, accent2) {
 
         var navNeedsScrim = [accent1, accent2].some(function (accent) {
@@ -295,17 +257,7 @@ leantime.snippets = (function () {
             }
         }
 
-        css += " }";
-
-        var textColors = [accent1, accent2].map(accentTextColor);
-        if (textColors[0] !== null || textColors[1] !== null) {
-            css += " :root:not([data-theme=\"dark\"]) {"
-                + (textColors[0] !== null ? " --accent1-text: " + textColors[0] + ";" : "")
-                + (textColors[1] !== null ? " --accent2-text: " + textColors[1] + ";" : "")
-                + " }";
-        }
-
-        jQuery("#colorSchemeSetter").html(css);
+        jQuery("#colorSchemeSetter").html(css + " }");
     };
 
 

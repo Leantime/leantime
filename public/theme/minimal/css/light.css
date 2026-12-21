@@ -15,7 +15,7 @@
     --header-nav-link-color: #fff;
 
     --tab-background: rgba(230, 230, 230, 1);
-    --tab-color: var(--accent1-text, var(--accent1));
+    --tab-color: var(--accent1-text);
     --tab-active-background:  rgba(230, 230, 230, 1);
     --tab-active-color: #333;
 
@@ -66,12 +66,12 @@
     --main-menu-link-color: var(--primary-font-color);
 
     --main-menu-link-hover-bg: rgba(250, 250, 250, 0.8);
-    --main-menu-link-hover-color: var(--accent1-text, var(--accent1));
+    --main-menu-link-hover-color: var(--accent1-text);
 
     --main-menu-overlayed-link-hover-bg: rgba(255, 255, 255, 0.4);
 
     --main-menu-link-active-bg: rgba(220, 220, 220, 0.8);
-    --main-menu-link-active-color: var(--accent1-text, var(--accent1));
+    --main-menu-link-active-color: var(--accent1-text);
 
     --main-menu-border-color:var(--neutral);
 
@@ -389,12 +389,23 @@
 
 }
 
-/* Scheme colours as TEXT (links, tabs, the active menu item). The scheme colour stays as it is for
-   buttons and fills. The header sets --accent1-text and --accent2-text: the scheme colour itself when
-   it reads on white (4.5:1), else the same hue made darker until it does. */
+/* Scheme colours as TEXT (links, tabs, active menu items). The scheme colour stays as it is for
+   buttons and fills; text gets a darker version of the same hue that reads on white and on the
+   grey tabs (at least 4.5:1 on #e6e6e6) for every scheme, including light company colours.
+   Lightness 0.47 with chroma up to 0.15 stays at or above 4.5:1 for every hue (checked in
+   tests/Unit/app/Views/LightThemeAccentTextTest.php). Accents that are already dark keep their lightness. */
 :root {
-    --primary-color-text: var(--accent1-text, var(--accent1));
-    --secondary-color-text: var(--accent2-text, var(--accent2));
+    --accent1-text: color-mix(in srgb, var(--accent1) 40%, #000);
+    --accent2-text: color-mix(in srgb, var(--accent2) 40%, #000);
+    --primary-color-text: var(--accent1-text);
+    --secondary-color-text: var(--accent2-text);
+}
+
+@supports (color: oklch(from red l c h)) {
+    :root {
+        --accent1-text: oklch(from var(--accent1) min(l, 0.47) min(c, 0.15) h);
+        --accent2-text: oklch(from var(--accent2) min(l, 0.47) min(c, 0.15) h);
+    }
 }
 
 /* Main default overrides */
