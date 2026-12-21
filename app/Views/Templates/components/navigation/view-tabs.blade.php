@@ -23,6 +23,10 @@
     Filter / view-setting dropdowns in the actions get the white pill look with `trigger-class="btn-link"`
     (or class="btn-link" on their trigger slot); primary buttons stay primary. Views are links (server-side
     active), not an in-page tablist — for in-page panels use navigation.tabs.
+
+    Narrow screens (tab-group.css): when views and actions don't fit on one row, the actions move to a
+    second row and wrap there, right-aligned, so every button stays on screen. On phones (< 576px) their
+    menus open under the actions block. A bar that fits stays on one row.
 --}}
 @php
     $navLabel = $label ?? implode(' / ', array_map(fn ($tab) => trim(strip_tags((string) $tab['label'])), $tabs));
