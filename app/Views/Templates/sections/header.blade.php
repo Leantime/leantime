@@ -154,6 +154,55 @@
         && 1.05 / (max($primaryLum, $secondaryLum) + 0.05) < 4.5;
     $tourHeaderCanUseDarkLabel = $tourHeaderNeedsContrast
         && (min($primaryLum, $secondaryLum) + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
+
+    // Light mode: the accents as TEXT on white (links, tabs, the active menu item). A light accent,
+    // such as a pale company colour, can't be read as words, so its text version keeps the hue and
+    // saturation and gets darker until it reaches 4.5:1 on white. Dark mode makes its lighter text
+    // version in dark.css.
+    $accentTextColor = static function ($color) use ($accentLuminance): ?string {
+        $luminance = $accentLuminance($color);
+        if ($luminance === null) {
+            return null;
+        }
+
+        if (1.05 / ($luminance + 0.05) >= 4.5) {
+            return '#'.strtolower(ltrim($color, '#'));
+        }
+
+        [$red, $green, $blue] = array_map(static fn ($value) => $value / 255, sscanf(ltrim($color, '#'), '%02x%02x%02x'));
+
+        $max = max($red, $green, $blue);
+        $min = min($red, $green, $blue);
+        $delta = $max - $min;
+        $lightness = ($max + $min) / 2;
+        $saturation = $delta == 0 ? 0 : $delta / (1 - abs(2 * $lightness - 1));
+        $hue = match (true) {
+            $delta == 0 => 0,
+            $max == $red => fmod(($green - $blue) / $delta + 6, 6),
+            $max == $green => ($blue - $red) / $delta + 2,
+            default => ($red - $green) / $delta + 4,
+        };
+
+        for ($step = $lightness; $step > 0; $step -= 0.01) {
+            $chroma = (1 - abs(2 * $step - 1)) * $saturation;
+            $second = $chroma * (1 - abs(fmod($hue, 2) - 1));
+            [$r, $g, $b] = match ((int) floor($hue)) {
+                0 => [$chroma, $second, 0],
+                1 => [$second, $chroma, 0],
+                2 => [0, $chroma, $second],
+                3 => [0, $second, $chroma],
+                4 => [$second, 0, $chroma],
+                default => [$chroma, 0, $second],
+            };
+            $offset = $step - $chroma / 2;
+            $hex = sprintf('#%02x%02x%02x', round(($r + $offset) * 255), round(($g + $offset) * 255), round(($b + $offset) * 255));
+            if (1.05 / ($accentLuminance($hex) + 0.05) >= 4.5) {
+                return $hex;
+            }
+        }
+
+        return '#000000';
+    };
 @endphp
 <style id="colorSchemeSetter">
     :root { --nav-scrim: {{ $navNeedsScrim ? '0.22' : '0' }}; }
@@ -173,6 +222,9 @@
             :root {
                 --accent{{ $loop->iteration }}: {{{ $accent }}};
             }
+            @if($themeColorMode !== 'dark' && ($accentText = $accentTextColor($accent)) !== null)
+                :root { --accent{{ $loop->iteration }}-text: {{ $accentText }}; }
+            @endif
         @endif
     @endforeach
 </style>

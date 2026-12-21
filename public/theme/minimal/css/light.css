@@ -15,7 +15,7 @@
     --header-nav-link-color: #fff;
 
     --tab-background: rgba(230, 230, 230, 1);
-    --tab-color: var(--accent1);
+    --tab-color: var(--accent1-text, var(--accent1));
     --tab-active-background:  rgba(230, 230, 230, 1);
     --tab-active-color: #333;
 
@@ -66,12 +66,12 @@
     --main-menu-link-color: var(--primary-font-color);
 
     --main-menu-link-hover-bg: rgba(250, 250, 250, 0.8);
-    --main-menu-link-hover-color: var(--accent1);
+    --main-menu-link-hover-color: var(--accent1-text, var(--accent1));
 
     --main-menu-overlayed-link-hover-bg: rgba(255, 255, 255, 0.4);
 
     --main-menu-link-active-bg: rgba(220, 220, 220, 0.8);
-    --main-menu-link-active-color: var(--accent1);
+    --main-menu-link-active-color: var(--accent1-text, var(--accent1));
 
     --main-menu-border-color:var(--neutral);
 
@@ -387,6 +387,14 @@
     --dropdown-border: var(--color-border-default);
     --dropdown-shadow: var(--shadow-m);
 
+}
+
+/* Scheme colours as TEXT (links, tabs, the active menu item). The scheme colour stays as it is for
+   buttons and fills. The header sets --accent1-text and --accent2-text: the scheme colour itself when
+   it reads on white (4.5:1), else the same hue made darker until it does. */
+:root {
+    --primary-color-text: var(--accent1-text, var(--accent1));
+    --secondary-color-text: var(--accent2-text, var(--accent2));
 }
 
 /* Main default overrides */

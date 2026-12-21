@@ -39,8 +39,32 @@ class ThemeHeaderTest extends TestCase
         $this->assertStringContainsString('--tour-header-color: var(--main-action-label-color, var(--main-action-color));', $header);
     }
 
+    public function test_light_mode_darkens_pale_accents_for_text(): void
+    {
+        $header = $this->renderHeader(['#F7D774', '#7fdbff'], 'light');
+
+        // Same hue, darker, until it reads on white (4.5:1).
+        $this->assertStringContainsString('--accent1-text: #927008;', $header);
+        $this->assertStringContainsString('--accent2-text: #007cad;', $header);
+    }
+
+    public function test_light_mode_keeps_readable_accents_as_text(): void
+    {
+        $header = $this->renderHeader(['#004666', '#d1d1d1'], 'light');
+
+        $this->assertStringContainsString('--accent1-text: #004666;', $header);
+        $this->assertStringContainsString('--accent2-text: #757575;', $header);
+    }
+
+    public function test_dark_mode_leaves_the_accent_text_colors_to_the_theme(): void
+    {
+        $header = $this->renderHeader(['#f7d774', '#7fdbff']);
+
+        $this->assertStringNotContainsString('-text:', $header);
+    }
+
     /** Render the header with an isolated Blade factory so the theme test needs no database. */
-    private function renderHeader(array $accents): string
+    private function renderHeader(array $accents, string $colorMode = 'dark'): string
     {
         if (! defined('BASE_URL')) {
             define('BASE_URL', 'http://localhost');
@@ -62,7 +86,7 @@ class ThemeHeaderTest extends TestCase
         return $factory->make('global::sections.header', [
             'sitename' => 'Leantime',
             'primaryColor' => $accents[0],
-            'themeColorMode' => 'dark',
+            'themeColorMode' => $colorMode,
             'theme' => 'minimal',
             'version' => 'test',
             'softReload' => false,
