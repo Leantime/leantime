@@ -5653,6 +5653,26 @@ class Tickets extends BaseService
     }
 
     /**
+     * The project a quick-add form was rendered for. The board and list pages send it with the
+     * form, because another tab may have switched the session's project since the page loaded.
+     * A form without it (a page cached from before) falls back to the session's project.
+     * quickAddTicket() still checks create rights on whichever project this returns.
+     *
+     * @param  mixed  $postedProjectId  The form's projectId field, or null when it is missing.
+     */
+    public function quickAddProjectId(mixed $postedProjectId): ?int
+    {
+        $projectId = filter_var($postedProjectId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($projectId !== false) {
+            return $projectId;
+        }
+
+        $sessionProjectId = session('currentProject');
+
+        return $sessionProjectId === null ? null : (int) $sessionProjectId;
+    }
+
+    /**
      * Handles the Kanban quick-add flow: maps the active swimlane context onto
      * the new task (priority, story points, milestone, editor, sprint, type or
      * a due-date bucket), creates the task, and manages the

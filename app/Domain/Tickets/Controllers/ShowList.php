@@ -44,7 +44,7 @@ class ShowList extends Controller
                 'headline' => $_POST['headline'] ?? '',
                 'milestone' => $_POST['milestone'] ?? '',
                 'sprint' => $_POST['sprint'] ?? '',
-                'projectId' => session('currentProject'),
+                'projectId' => $this->ticketService->quickAddProjectId($_POST['projectId'] ?? null),
                 'editorId' => session('userdata.id'),
             ];
 

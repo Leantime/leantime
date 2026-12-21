@@ -72,7 +72,7 @@ class ShowKanban extends Controller
                 'status' => $_POST['status'] ?? '',
                 'milestone' => $_POST['milestone'] ?? '',
                 'sprint' => $_POST['sprint'] ?? '',
-                'projectId' => session('currentProject'),
+                'projectId' => $this->ticketService->quickAddProjectId($_POST['projectId'] ?? null),
                 'editorId' => session('userdata.id'),
             ];
 
