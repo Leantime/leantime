@@ -15,14 +15,11 @@
 
         {!! $tpl->displayNotification() !!}
 
-        <div class="inlineDropDownContainer" style="float:right; z-index:9; padding-top:2px;">
-
-            <x-global::forms.button tag="a" link="{{ BASE_URL }}/projects/duplicateProject/{{ $project['id'] }}" contentRole="default" class="duplicateProjectModal" data-tippy-content="{{ __('link.duplicate_project') }}"><i class="fa-regular fa-copy"></i> {{ __('buttons.clone') }}</x-global::forms.button>
-            <x-global::forms.button tag="a" state="danger" variant="outline" class="delete" link="{{ BASE_URL }}/projects/delProject/{{ $project['id'] }}" data-tippy-content="{{ __('label.deleteProject') }}"><i class="fa fa-trash"></i> {{ __('buttons.delete') }}</x-global::forms.button>
-
-
-        </div>
         <x-global::navigation.section-tabs class="projectTabs" :label="__('tabs.projectdetails')" remember="hash">
+            <x-slot:actions>
+                <x-global::forms.button tag="a" link="{{ BASE_URL }}/projects/duplicateProject/{{ $project['id'] }}" contentRole="default" class="duplicateProjectModal" data-tippy-content="{{ __('link.duplicate_project') }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> {{ __('buttons.clone') }}</x-global::forms.button>
+                <x-global::forms.button tag="a" state="danger" variant="outline" class="delete" link="{{ BASE_URL }}/projects/delProject/{{ $project['id'] }}" data-tippy-content="{{ __('label.deleteProject') }}"><i class="fa fa-trash" aria-hidden="true"></i> {{ __('buttons.delete') }}</x-global::forms.button>
+            </x-slot:actions>
             <x-slot:tabs>
                 <x-global::navigation.section-tabs.tab for="projectdetails" icon="fa-leaf">{!! __('tabs.projectdetails') !!}</x-global::navigation.section-tabs.tab>
                 <x-global::navigation.section-tabs.tab for="team" icon="fa-group">{!! __('tabs.team') !!}</x-global::navigation.section-tabs.tab>
