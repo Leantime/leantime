@@ -1,6 +1,7 @@
 @props([
     'tabs' => [],     // [['url' => …, 'label' => … (raw HTML: icon + text), 'active' => bool], …] — the page's views
                       //   optional 'hideOnPhone' => true: the tab is hidden below 576px (a view a phone can't show well)
+                      //   (also pass a `label`: the default name lists every tab, hidden ones too)
     'label' => null,  // accessible name of the view nav; defaults to the tab labels joined by " / "
 ])
 
