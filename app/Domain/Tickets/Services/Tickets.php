@@ -6827,10 +6827,7 @@ class Tickets extends BaseService
 
         $efforts = $this->getEffortLabels();
         $priorities = $this->getPriorityLabels();
-        $types = $this->getTicketTypes();
-
-        // Types are being used for filters. Add milestone as a type
-        $types[] = 'milestone';
+        $types = $this->typeFilterOptions($searchCriteria);
 
         $ticketTypeIcons = $this->getTypeIcons();
 
@@ -6882,6 +6879,28 @@ class Tickets extends BaseService
             'sortOptions' => $sortOptions,
             'searchParams' => $searchUrlString,
         ];
+    }
+
+    /**
+     * Options for the Type field in the Filter panel.
+     *
+     * Milestones are not cards on the to-do views (board, table, list), and picking "milestone"
+     * there would cancel the default that keeps them off. So "milestone" is only offered when it
+     * is already part of the type filter, as on the milestone views, where it stays selectable.
+     *
+     * @param  array  $searchCriteria  Result of prepareTicketSearchArray().
+     * @return string[]
+     */
+    private function typeFilterOptions(array $searchCriteria): array
+    {
+        $types = $this->getTicketTypes();
+
+        $pickedTypes = array_map('strtolower', explode(',', (string) ($searchCriteria['type'] ?? '')));
+        if (in_array('milestone', $pickedTypes, true)) {
+            $types[] = 'milestone';
+        }
+
+        return $types;
     }
 
     /**
@@ -6956,8 +6975,7 @@ class Tickets extends BaseService
 
         $efforts = $this->getEffortLabels();
         $priorities = $this->getPriorityLabels();
-        $types = $this->getTicketTypes();
-        $types[] = 'milestone';
+        $types = $this->typeFilterOptions($searchCriteria);
         $ticketTypeIcons = $this->getTypeIcons();
 
         $numOfFilters = $this->countSetFilters($searchCriteria);
