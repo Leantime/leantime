@@ -1426,3 +1426,12 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
     text-decoration: line-through;
     color: var(--muted-text-color, #999);
 }
+
+/* Dependency lines between cards (LeaderLine) are added to <body> at the
+   card's page position and stay hidden until you hover the link. A hidden
+   line for a card in a column scrolled out of view made the whole page
+   scroll sideways on phones. Fixed elements don't widen the page, and the
+   rule stops applying as soon as the line is shown. */
+svg.leader-line[style*="visibility: hidden"] {
+    position: fixed;
+}

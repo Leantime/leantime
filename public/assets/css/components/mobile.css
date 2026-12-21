@@ -56,6 +56,19 @@ min-width: 1200px
 
     }
 
+    /* The step's title is centred under its dot, which pushed the first
+       step's title past the card's left edge and the last step's past the
+       right edge. Line those two up with their dot instead. */
+    .progressWrapper .progress + .step .title {
+        margin-left: 0;
+    }
+
+    .progressWrapper .step:last-child .title {
+        margin-left: 0;
+        white-space: nowrap;
+        transform: translateX(calc(-100% + 30px));
+    }
+
     .maincontentinner {
         overflow:auto;
     }
