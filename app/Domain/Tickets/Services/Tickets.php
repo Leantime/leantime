@@ -1377,6 +1377,9 @@ class Tickets extends BaseService
     {
         $ticketGroups = [];
 
+        // Name-based sort keys of the lanes that are keyed by id (parent task, project), by lane value.
+        $laneSortKeys = [];
+
         $tickets = $this->ticketRepository->getAllBySearchCriteria(
             $searchCriteria,
             $searchCriteria['orderBy'] ?? 'date'
@@ -1529,14 +1532,18 @@ class Tickets extends BaseService
                                 $label = $this->language->__('label.no_parent_task');
                                 $sortId = 'zzz_no_parent';
                             }
+
+                            // The lane id is the parent's id, never its headline: two parents can
+                            // share a headline, and the id keys the lane's fold state and counts.
+                            $laneSortKeys[$groupedFieldValue] = $sortId;
+                            $sortId = null;
                             break;
                         case 'projectId':
                             // Program cross-project board: group by the ticket's project.
                             $label = htmlspecialchars((string) ($ticket['projectName'] ?? ('Project #'.$groupedFieldValue)), ENT_QUOTES, 'UTF-8');
-                            // Becomes $group['id'], which templates interpolate into inline
-                            // onclick JS string literals — sanitize like the milestone and
-                            // parent-task branches already do.
-                            $sortId = 'a_'.preg_replace('/[^a-zA-Z0-9_-]/', '_', strtolower((string) ($ticket['projectName'] ?? $groupedFieldValue)));
+                            // The lane id is the project id (two projects can share a name), which
+                            // is also safe in the inline onclick JS the templates build from it.
+                            $laneSortKeys[$groupedFieldValue] = strtolower((string) ($ticket['projectName'] ?? $groupedFieldValue));
                             break;
                         default:
                             $label = htmlspecialchars((string) $groupedFieldValue, ENT_QUOTES, 'UTF-8');
@@ -1570,6 +1577,15 @@ class Tickets extends BaseService
                 // Sort alphabetically by label for other groupings
                 $ticketGroups = array_sort($ticketGroups, 'label');
                 break;
+        }
+
+        // Parent-task and project lanes are keyed by id, which says nothing about their order, so
+        // order them by the name recorded above ("No Parent Task" last).
+        if ($laneSortKeys !== []) {
+            $ticketGroups = collect($ticketGroups)
+                ->sortBy(fn (array $group) => $laneSortKeys[$group['value']] ?? '', SORT_NATURAL)
+                ->values()
+                ->all();
         }
 
         return $ticketGroups;
