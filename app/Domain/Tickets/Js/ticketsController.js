@@ -1290,8 +1290,8 @@ leantime.ticketsController = (function () {
 
                                 // The milestone's color is on its chip option.
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
-                                var milestoneColor = $milestoneMenuItem.attr('data-color') || 'var(--dark-grey)'; // "No Milestone"
-                                var milestoneTextColor = $milestoneMenuItem.attr('data-text-color') || 'var(--dark-grey-text-color)';
+                                var milestoneColor = $milestoneMenuItem.attr('data-color') || 'var(--grey)'; // "No Milestone"
+                                var milestoneTextColor = $milestoneMenuItem.attr('data-text-color') || 'var(--grey-text-color)';
 
                                 // Update the dropdown toggle colors (the text color is picked per fill)
                                 $card.find('.milestoneDropdown .dropdown-toggle').css({

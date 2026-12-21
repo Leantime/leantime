@@ -10,10 +10,10 @@
 
 {{-- A to-do's milestone chip, colored with the milestone's color. Saves `milestoneid`.
      Text on a milestone's color is picked per color by forms.chip (dark on light colors, white on dark ones).
-     No milestone is the label palette's dark grey with its paired text color. --}}
+     No milestone uses the same grey as every other empty chip (label-default: grey with its paired text color). --}}
 @php
-    $noMilestoneColor = 'var(--dark-grey)';
-    $noMilestoneTextColor = 'var(--dark-grey-text-color)';
+    $noMilestoneColor = 'var(--grey)';
+    $noMilestoneTextColor = 'var(--grey-text-color)';
     $hasMilestone = $milestoneId !== null && $milestoneId !== '' && (string) $milestoneId !== '0';
 @endphp
 <x-global::forms.chip

@@ -77,7 +77,8 @@ leantime.chipController = (function () {
             toggle.classList.add(option.getAttribute('data-class'));
         }
 
-        if (wrapper.querySelector('.dropdown-menu a[data-color]')) {
+        // Also when only the toggle has a color (an empty effort chip is grey): picking a value clears it.
+        if (wrapper.querySelector('.dropdown-menu a[data-color]') || toggle.style.backgroundColor) {
             toggle.style.backgroundColor = option.getAttribute('data-color') || '';
             // The text color picked for that fill (dark on light colors), so the chip stays readable.
             toggle.style.color = option.getAttribute('data-text-color') || '';
