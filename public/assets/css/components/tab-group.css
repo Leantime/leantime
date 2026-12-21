@@ -485,15 +485,16 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-tabs-actions > .btn-group {
     width: auto;
 }
-/* Phones: the actions can wrap onto two rows, so a button may sit near the left edge and a menu
-   opening leftward from it would be cut off. Menus open under the actions block instead, lined up
-   with its right edge, so they stay on screen. */
-@media (max-width: 575px) {
+/* Phones and small tablets: the actions can wrap onto two rows, so a button may sit near the left
+   edge and a menu opening leftward from it would be cut off. Menus open under the actions block
+   instead, lined up with its right edge, so they stay on screen. */
+@media (max-width: 767px) {
     .lt-tabs-actions {
         position: relative;
     }
-    .lt-tabs-actions .btn-group {
-        position: static;
+    .lt-tabs-actions .btn-group,
+    .lt-tabs-actions .filterWrapper {
+        position: static !important; /* the to-do filter's wrapper sets position:relative inline */
     }
 }
 
