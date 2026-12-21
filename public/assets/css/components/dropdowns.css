@@ -206,8 +206,10 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 }
 
 
-.maincontent .ticketDropdown.colorized li a,
-.nyroModalCont .ticketDropdown.colorized li a{
+/* Options painted with a hex colour (milestones) get white text. Options painted with a label
+   colour (statuses) keep that colour's own text colour from the label rules below. */
+.maincontent .ticketDropdown.colorized li a:not([class*="label-"]),
+.nyroModalCont .ticketDropdown.colorized li a:not([class*="label-"]){
     color:#fff;
 }
 

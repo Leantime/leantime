@@ -30,7 +30,7 @@
 
                 <div class="milestoneTitleRow">
                     @if ($mode === 'completed')
-                        <i class="fa fa-check-circle" style="color: var(--green);"></i>
+                        <i class="fa fa-check-circle" style="color: var(--color-text-green);"></i>
                     @endif
                     <strong>
                         <a href="{{ BASE_URL }}/tickets/editMilestone/{{ $milestone->id }}" class="milestoneModal hideLinkOnPrint">{{ $tpl->escape($milestone->headline) }}</a>

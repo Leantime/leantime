@@ -127,7 +127,7 @@
    already differ per theme, so mixing the tint from them means the pills adapt
    in dark mode without a parallel set of overrides. */
 .lt-stat-delta.up {
-    color: var(--green);
+    color: var(--color-text-green);
     background: color-mix(in srgb, var(--green) 16%, transparent);
 }
 
@@ -293,5 +293,5 @@
 }
 
 .lt-stat.tone-success .lt-stat-value {
-    color: var(--green);
+    color: var(--color-text-green);
 }

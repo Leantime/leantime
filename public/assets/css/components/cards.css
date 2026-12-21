@@ -191,8 +191,8 @@ ol.lt-list {
 }
 
 .lt-list-item-icon--accent  { color: var(--accent1-text, var(--accent1)); }
-.lt-list-item-icon--success { color: var(--green); }
-.lt-list-item-icon--warning { color: var(--yellow); }
+.lt-list-item-icon--success { color: var(--color-text-green); }
+.lt-list-item-icon--warning { color: var(--color-text-yellow); }
 .lt-list-item-icon--danger  { color: var(--red); }
 .lt-list-item-icon--info    { color: var(--blue); }
 

@@ -1615,7 +1615,7 @@ input[type="search"], input[type="tel"], input[type="color"], .uneditable-input,
 
 .alert-success .close,
 .alert-success h4 {
-    color: var(--green)
+    color: var(--color-text-green)
 }
 
 .alert-success .infoBox {
@@ -2612,7 +2612,7 @@ h3.todaysDate {
 }
 
 .uppy-StatusBar.is-complete .uppy-StatusBar-statusIndicator {
-    color:var(--green);
+    color:var(--color-text-green);
 }
 
 .uppy-StatusBar.is-error .uppy-StatusBar-progress,
