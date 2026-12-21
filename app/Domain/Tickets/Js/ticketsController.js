@@ -1487,6 +1487,134 @@ leantime.ticketsController = (function () {
         );
     };
 
+    // To-do table columns that may be hidden when the table is wider than its box, least needed
+    // first. Title, status and due date are never in this list. Hiding goes through DataTables'
+    // own column visibility, so the Columns menu shows what is hidden and can bring it back.
+    var TABLE_FIT_ORDER = [
+        'planned-hours-col', 'remaining-hours-col', 'booked-hours-col', 'tags-col', 'effort-col',
+        'sprint-col', 'priority-col', 'milestone-col', 'user-col', 'id-col'
+    ];
+
+    /**
+     * Keeps the to-do table inside its box by hiding columns from TABLE_FIT_ORDER until it
+     * fits, and showing them again when there is room (on load, window resize and opening a
+     * group). A column the person switched on in the Columns menu is never hidden, and their
+     * own picks don't move other columns: what is left over scrolls inside the box
+     * (.lt-table-scroll). Which columns were hidden to fit (auto) and which the person
+     * switched on (user) are kept in the table's saved state, by column class.
+     */
+    var fitTicketTableColumns = function (allTickets) {
+
+        var first = allTickets.table(0);
+        var loaded = (first.state.loaded() || {}).ltFit || {};
+        var memory = {
+            auto: Array.isArray(loaded.auto) ? loaded.auto : [],
+            user: Array.isArray(loaded.user) ? loaded.user : []
+        };
+        var fitting = false;
+
+        var without = function (list, item) {
+            return list.filter(function (entry) {
+                return entry !== item;
+            });
+        };
+
+        var columnsOf = function (cls) {
+            return allTickets.columns('.' + cls);
+        };
+
+        var isVisible = function (cls) {
+            var cols = columnsOf(cls);
+            return cols.count() > 0 && first.column('.' + cls).visible();
+        };
+
+        // A closed group has no width to measure; it is fitted when it opens.
+        var overflows = function (table) {
+            var box = table.parentNode;
+            return box.offsetParent !== null && table.offsetWidth > box.clientWidth + 1;
+        };
+
+        var fits = function () {
+            return !allTickets.tables().nodes().toArray().some(overflows);
+        };
+
+        // Only a table that is still too wide scrolls in its box. Its chip menus then open
+        // against the window (actions.dropdown's floating), or the box would clip them.
+        var markOverflow = function () {
+            allTickets.tables().nodes().toArray().forEach(function (table) {
+                var over = overflows(table);
+                table.parentNode.classList.toggle('lt-table-scroll--overflowing', over);
+                jQuery(table).find('[data-lt-chip]').each(function () {
+                    if (over) {
+                        this.setAttribute('data-lt-dropdown-float', '');
+                    } else {
+                        this.removeAttribute('data-lt-dropdown-float');
+                    }
+                });
+            });
+        };
+
+        var fit = function () {
+            fitting = true;
+
+            memory.auto.forEach(function (cls) {
+                columnsOf(cls).visible(true, false);
+            });
+            memory.auto = [];
+
+            for (var i = 0; i < TABLE_FIT_ORDER.length && !fits(); i++) {
+                var cls = TABLE_FIT_ORDER[i];
+                if (memory.user.indexOf(cls) === -1 && isVisible(cls)) {
+                    columnsOf(cls).visible(false, false);
+                    memory.auto.push(cls);
+                }
+            }
+
+            fitting = false;
+            markOverflow();
+            first.state.save();
+        };
+
+        first.on('stateSaveParams.dt', function (e, settings, data) {
+            data.ltFit = memory;
+        });
+
+        // A change made in the Columns menu is the person's own pick.
+        first.on('column-visibility.dt', function (e, settings, colIdx, visible) {
+            if (fitting) {
+                return;
+            }
+            var header = first.column(colIdx).header();
+            TABLE_FIT_ORDER.forEach(function (cls) {
+                if (header && header.classList.contains(cls)) {
+                    memory.auto = without(memory.auto, cls);
+                    memory.user = without(memory.user, cls);
+                    if (visible) {
+                        memory.user.push(cls);
+                    }
+                }
+            });
+            first.state.save();
+            setTimeout(markOverflow, 0);
+        });
+
+        var timer = null;
+        var later = function () {
+            clearTimeout(timer);
+            timer = setTimeout(fit, 150);
+        };
+
+        jQuery(window).on('resize', later);
+        // Opening a group (elements.accordion, native <details>) gives its table a width.
+        document.addEventListener('toggle', function (e) {
+            if (e.target.open && jQuery(e.target).find('table.ticketTable').length) {
+                later();
+            }
+        }, true);
+
+        fit();
+    };
+
     var initTicketsTable = function (groupBy) {
 
         function isNumeric(n)
@@ -1532,7 +1660,11 @@ leantime.ticketsController = (function () {
                     }
 
                 },
-                "dom": '<"top">rt<"bottom">p<"clear">',
+                // The table sits in its own scroll box (.lt-table-scroll) so a table wider than
+                // the page content scrolls there; autoWidth off lets the browser size columns to
+                // the room there is (fitTicketTableColumns hides what doesn't fit).
+                "dom": '<"top">r<"lt-table-scroll"t><"bottom">p<"clear">',
+                "autoWidth": false,
                 "searching": false,
                 "stateSave": true,
                 "displayLength":100,
@@ -1659,12 +1791,28 @@ leantime.ticketsController = (function () {
                 },
                 {
                     extend: 'colvis',
-                    columns: ':not(.noVis)'
+                    // The row actions column has no name to show in the menu.
+                    columns: ':not(.noVis):not(.no-sort)',
+                    // The button sits at the right end of the bar: open the menu leftwards
+                    // from its right edge so it stays on screen.
+                    align: 'button-right'
                 }
                 ]
             }).container().appendTo(jQuery('#tableButtons'));
 
+            // Buttons keeps the menu inside the window, but measures from the bar's offset
+            // parent and can end a few pixels past the edge: nudge it fully on screen.
+            jQuery('#tableButtons').on('buttons-popover.dt', '.dt-button-collection', function () {
+                var rect = this.getBoundingClientRect();
+                var gap = 8;
+                var shift = Math.max(gap - rect.left, Math.min(0, window.innerWidth - gap - rect.right));
+                if (shift !== 0) {
+                    this.style.left = (parseFloat(getComputedStyle(this).left) + shift) + 'px';
+                }
+            });
+
             syncGroupedColumnVisibility(allTickets);
+            fitTicketTableColumns(allTickets);
 
             jQuery('.ticketTable input').on('change', function ( e, settings, column, state ) {
 
