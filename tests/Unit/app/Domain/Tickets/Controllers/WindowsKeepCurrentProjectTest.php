@@ -396,6 +396,45 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $this->assertSame(self::ITEM_PROJECT, $notified->projectId);
     }
 
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: int}>
+     */
+    public static function newMilestones(): array
+    {
+        return [
+            'another project picked in the window' => [['headline' => 'Launch', 'projectId' => (string) self::ITEM_PROJECT], self::ITEM_PROJECT],
+            'no project sent' => [['headline' => 'Launch'], self::SESSION_PROJECT],
+        ];
+    }
+
+    /**
+     * @dataProvider newMilestones
+     *
+     * @param  array<string, mixed>  $form
+     */
+    public function test_a_new_milestone_notifies_the_project_it_was_added_to(array $form, int $expectedProject): void
+    {
+        session(['currentProject' => self::SESSION_PROJECT]);
+        $notified = null;
+        $projects = $this->createMock(ProjectService::class);
+        $projects->method('notifyProjectUsers')->willReturnCallback(function (NotificationModel $notification) use (&$notified): void {
+            $notified = $notification;
+        });
+
+        $service = $this->getMockBuilder(TicketService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['quickAddMilestone'])
+            ->getMock();
+        $service->method('quickAddMilestone')->willReturn(138);
+
+        foreach (['projectService' => $projects, 'language' => $this->createMock(Language::class)] as $name => $value) {
+            (new \ReflectionProperty(TicketService::class, $name))->setValue($service, $value);
+        }
+
+        $this->assertSame(138, $service->createMilestoneFromDialog($form));
+        $this->assertSame($expectedProject, $notified?->projectId);
+    }
+
     public function test_a_milestone_that_cannot_be_read_back_notifies_nobody(): void
     {
         $repository = $this->createMock(TicketRepository::class);
