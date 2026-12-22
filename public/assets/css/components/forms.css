@@ -870,15 +870,18 @@ input.secretInput:focus {
 }
 
 
+/* The picked person's border and icon use the theme's readable text version of the accent where
+   it has one (dark mode), else the accent itself, so the pick stands out on dark cards too. The
+   icon is cut out of that fill in the card colour. */
 .profileBox.active {
-    border:1px solid var(--main-action-bg);
+    border:1px solid var(--accent1-text, var(--main-action-bg));
     box-shadow:var(--large-shadow);
 }
 
 .profileBox.active .commentImage .fa {
-    border-color:var(--main-action-bg);
-    background-color:var(--main-action-bg);
-    color:var(--main-action-color);
+    border-color:var(--accent1-text, var(--main-action-bg));
+    background-color:var(--accent1-text, var(--main-action-bg));
+    color:var(--card-bg);
 }
 
 .profileBox .commentImage.gradient img{
