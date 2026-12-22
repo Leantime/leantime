@@ -23,7 +23,8 @@
     --tab-active-color: #333;
 
     --primary-content-bg-opacity: 0.15;
-    --main-titles-color: #fff;
+    /* Titles on the page background, which is the accent gradient: same rule as the nav text. */
+    --main-titles-color: var(--nav-link-on-image-color, var(--accent-gradient-label-color, #fff));
 
     --primary-background: rgba(255, 255, 255, 0.8);
     --secondary-background: rgba(255, 255, 255, 1);
