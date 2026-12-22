@@ -47,7 +47,7 @@ use Leantime\Domain\Users\Permissions\UsersPermissions;
  *              // either are plain rows. 'target': what "Show me" points at (a selector, or a list
  *              // tried in order); 'point': the words. A drag step adds 'source' (where the drag
  *              // starts): both get a ring, marked 1 and 2. 'empty' => ['target' => …, 'point' => …]
- *              // is where "Show me" points when there's nothing to drag yet.
+ *              // is where "Show me" points when there's nothing to drag; its target can be a list too.
  *          'fits' => 'myweek.guide.fits',
  *      ];
  *    Params: route, userId.
@@ -589,9 +589,9 @@ class HelpGuide
                 $text = $item['text_one'];
             }
 
-            // A drag step with nothing to drag yet points at the add button instead.
+            // A drag step with nothing to drag points somewhere else instead (the add button).
             $empty = is_array($item['empty'] ?? null) ? $item['empty'] : [];
-            $emptyTarget = is_string($empty['target'] ?? null) ? trim($empty['target']) : '';
+            [$emptyTargets, $emptyPoints] = $this->targets($empty['target'] ?? null, $projectId);
             $check = is_string($item['check'] ?? null) ? $item['check'] : '';
             $clickTicked = $done === false && $check !== '' && PageChecklist::isClickTicked($check);
 
@@ -611,8 +611,9 @@ class HelpGuide
                 // The words to use when that target is the one found ('' = the step's own).
                 'targetPoints' => implode('||', $targetPoints),
                 'source' => $source,
-                'emptyTarget' => $emptyTarget,
-                'emptyPoint' => $emptyTarget === '' ? '' : self::text($empty['point'] ?? ''),
+                'emptyTarget' => implode('||', $emptyTargets),
+                'emptyPoint' => $emptyTargets === [] ? '' : self::text($empty['point'] ?? ''),
+                'emptyPoints' => implode('||', $emptyPoints),
                 'point' => self::text($point) ?: self::text($item['title']),
                 // Ticks on the page right away when a to-do is added (the data says so on the next load).
                 'live' => in_array($check, ['mywork.todo', 'todos.exists', 'overview.todo'], true) ? 'todo-created' : '',

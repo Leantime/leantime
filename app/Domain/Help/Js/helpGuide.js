@@ -660,10 +660,12 @@ leantime.helpGuide = (function () {
         if (sourceSelector) {
             var source = findCoachTarget(sourceSelector);
             var emptySelector = button.getAttribute('data-lt-guide-empty') || '';
-            // Nothing to drag yet: point at the add button instead.
-            if (!source && emptySelector && findCoachTarget(emptySelector)) {
+            // Nothing to drag: point somewhere else instead (the add button, a to-do's status).
+            var emptyMatch = !source && emptySelector ? findOption(emptySelector) : null;
+            if (emptyMatch) {
+                var emptyPoints = (button.getAttribute('data-lt-guide-empty-points') || '').split('||');
                 close(false);
-                startCoach({ selector: emptySelector, text: button.getAttribute('data-lt-guide-empty-point') || point, close: data().closeLabel || 'Close' });
+                startCoach({ selector: emptySelector, text: emptyPoints[emptyMatch.index] || button.getAttribute('data-lt-guide-empty-point') || point, close: data().closeLabel || 'Close' });
                 return;
             }
             if (!source || !target) {

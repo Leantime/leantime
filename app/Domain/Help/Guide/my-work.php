@@ -20,7 +20,8 @@ return [
             'text_planner' => 'help.guide.steps.plan_text_planner',
             // With one open to-do, the sentence asks for one more.
             'text_one' => 'help.guide.steps.plan_text_one',
-            'source' => '#yourToDoContainer .draggable-todo',
+            // A to-do, not the milestone it may be nested under: planning a milestone doesn't count.
+            'source' => '#yourToDoContainer .draggable-todo:not([data-item-type="milestone"])',
             // Nothing to drag yet: "Show me" points at the + instead.
             'empty' => ['target' => '#yourToDoContainer [data-lt-add-toggle]', 'point' => 'help.guide.steps.plan_point_empty'],
             'target' => ['#calendar .fc-timegrid-col.fc-day-today', '#calendar .fc-daygrid-day.fc-day-today', '#calendar .fc-view-harness', '#widget_wrapper_calendar'],

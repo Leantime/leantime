@@ -307,7 +307,7 @@ class HelpGuideTest extends TestCase
         $this->assertSame([true, false, false], array_column($withPlanner['items'], 'done'));
         $this->assertSame(__('help.guide.steps.plan_text_planner'), $withPlanner['items'][1]['text']);
         $this->assertStringStartsWith('#calendar .fc-timegrid-col.fc-day-today||', $withPlanner['items'][1]['target'], '"Show me" drops on today in the calendar');
-        $this->assertSame('#yourToDoContainer .draggable-todo', $withPlanner['items'][1]['source'], 'and drags from a to-do');
+        $this->assertSame('#yourToDoContainer .draggable-todo:not([data-item-type="milestone"])', $withPlanner['items'][1]['source'], 'and drags from a to-do, not a milestone');
         $this->assertSame(__('help.guide.steps.plan_point_planner'), $withPlanner['items'][1]['point']);
 
         $without = $this->guide()->forPage(self::USER, 'dashboard.home', false, false)['page'];
@@ -615,7 +615,22 @@ class HelpGuideTest extends TestCase
         $this->assertSame(2, $found, 'Plan two to-dos and Move one along');
 
         $todos = $this->guide()->forPage(self::USER, 'tickets.showKanban', false, false)['page']['items'][1];
-        $this->assertSame('.lt-tabs-actions .btn-group.pull-left', $todos['emptyTarget']);
+        [$status, $add] = explode('||', $todos['emptyTarget']);
+        $this->assertStringContainsString('.ticketTable .statusDropdown', $status, 'Table: a to-do\'s status');
+        $this->assertStringContainsString('.listStyleTable .statusDropdown', $status, 'List: a to-do\'s status');
+        $this->assertSame('.lt-tabs-actions .btn-group.pull-left', $add, 'no to-do at all: New');
+        $this->assertSame(__('help.guide.todos.move_point_status').'||', $todos['emptyPoints']);
         $this->assertSame(__('help.guide.todos.move_point_empty'), $todos['emptyPoint']);
+
+        // One selector, as a plugin may pass it.
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+            $pages['planner'] = ['key' => 'planner', 'routes' => ['myWeek.show'], 'title' => 'Planner', 'items' => [
+                ['title' => 'Plan', 'check' => 'planner.x', 'source' => '.a', 'target' => '.b', 'point' => 'Drag', 'empty' => ['target' => '.add', 'point' => 'Add one']],
+            ]];
+
+            return $pages;
+        });
+        $plugin = $this->guide()->forPage(self::USER, 'myWeek.show', false, false)['page']['items'][0];
+        $this->assertSame(['.add', 'Add one', ''], [$plugin['emptyTarget'], $plugin['emptyPoint'], $plugin['emptyPoints']]);
     }
 }
