@@ -99,6 +99,41 @@ class UpdateTicketWithoutSessionUserTest extends TestCase
         );
     }
 
+    public function test_a_matching_expected_modified_allows_the_update(): void
+    {
+        $this->assertTrue($this->tickets->updateTicket($this->resetValues(), 17, '2026-10-01 00:00:00'));
+
+        $ticket = $this->connection->table('zp_tickets')->where('id', 17)->first();
+        $this->assertSame('2026-11-01 06:59:00', $ticket->dateToFinish);
+    }
+
+    public function test_expected_modified_falls_back_to_the_creation_date_when_never_modified(): void
+    {
+        $this->connection->table('zp_tickets')->where('id', 17)->update(['modified' => null]);
+
+        $this->assertTrue($this->tickets->updateTicket($this->resetValues(), 17, '2026-01-01 00:00:00'));
+    }
+
+    public function test_a_stale_expected_modified_leaves_the_newer_values_untouched(): void
+    {
+        $this->connection->table('zp_tickets')->where('id', 17)->update([
+            'description' => '<p>Description saved in the newer tab</p>',
+            'modified' => '2026-10-02 00:00:00',
+        ]);
+
+        $values = $this->resetValues();
+        $values['description'] = '';
+
+        $this->assertFalse($this->tickets->updateTicket($values, 17, '2026-10-01 00:00:00'));
+
+        $ticket = $this->connection->table('zp_tickets')->where('id', 17)->first();
+        $this->assertSame('<p>Description saved in the newer tab</p>', $ticket->description);
+        $this->assertSame('2026-10-01 06:59:00', $ticket->dateToFinish, 'The stale form does not move the due date');
+        $this->assertSame(0, (int) $ticket->status);
+        $this->assertSame(1, $this->connection->table('zp_entity_relationship')->where('entityA', 17)->count(), 'The existing collaborator is not deleted');
+        $this->assertSame(0, $this->connection->table('zp_tickethistory')->count(), 'No history for a rejected stale write');
+    }
+
     public function test_a_failure_rolls_back_the_ticket_its_collaborators_and_its_history(): void
     {
         $this->connection->statement("CREATE TRIGGER fail_collaborator_insert BEFORE INSERT ON zp_entity_relationship

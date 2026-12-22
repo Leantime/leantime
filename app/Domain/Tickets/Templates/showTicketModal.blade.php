@@ -102,6 +102,9 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
             </x-slot:actions>
         @endcanany
     </x-global::actions.modal-header>
+
+    {!! $tpl->displayNotification() !!}
+
     <x-global::navigation.section-tabs class="ticketTabs" :label="__('tabs.ticketDetails')" remember="query:tab">
         <x-slot:tabs>
             <x-global::navigation.section-tabs.tab for="ticketdetails" icon="fa-star">{!! __('tabs.ticketDetails') !!}</x-global::navigation.section-tabs.tab>

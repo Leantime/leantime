@@ -1,4 +1,7 @@
 <input type="hidden" value="{{ $ticket->id }}" name="id" autocomplete="off" readonly/>
+@if ($ticket->id)
+    <input type="hidden" value="{{ ! empty($ticket->modified) ? $ticket->modified : $ticket->date }}" name="expectedModified" autocomplete="off" readonly/>
+@endif
 
 <div class="row">
     <div class="col-md-9">

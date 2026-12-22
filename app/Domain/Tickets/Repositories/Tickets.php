@@ -2358,8 +2358,15 @@ class Tickets
 
     /**
      * updateTicket - Update Ticketinformation
+     *
+     * @param  array<string, mixed>  $values  The full row values to write.
+     * @param  int|string  $id  The ticket ID.
+     * @param  string|null  $expectedModified  The modified timestamp the caller loaded, or the
+     *                                         creation date for a ticket never modified. When
+     *                                         given, the row is written only if it still matches.
+     * @return bool True when written; false when the expected timestamp no longer matches.
      */
-    public function updateTicket(array $values, $id): bool
+    public function updateTicket(array $values, $id, ?string $expectedModified = null): bool
     {
         // Normalize before recording history so the audit row matches the stored value.
         if (array_key_exists('priority', $values)) {
@@ -2401,9 +2408,23 @@ class Tickets
 
         // One transaction: a failure after the update must not leave the ticket changed with its
         // collaborators deleted, or history rows for a change that never happened (a caller that
-        // retries would then repeat the update every time).
+        // retries would then repeat the update every time). When the caller sends the modified
+        // timestamp its form was loaded from, lock the row and verify it first so a stale tab
+        // cannot overwrite a newer save racing this request (#4320).
         // update() throws on failure; zero affected rows (nothing changed) is still a success.
-        $this->connection->transaction(function () use ($id, $values, $updates, $collaborators, $actingUserId) {
+        return $this->connection->transaction(function () use ($id, $values, $updates, $collaborators, $actingUserId, $expectedModified): bool {
+            if ($expectedModified !== null) {
+                $current = $this->connection->table('zp_tickets')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->first(['modified', 'date']);
+
+                $currentModified = $current?->modified ?: $current?->date;
+                if ($current === null || (string) $currentModified !== $expectedModified) {
+                    return false;
+                }
+            }
+
             // History first: it diffs against the row as it was before this update.
             $this->addTicketChange($actingUserId, $id, $values);
 
@@ -2414,9 +2435,9 @@ class Tickets
             $this->removeCollaborators($id);
 
             $this->addCollaborators($id, $collaborators, $actingUserId === null ? null : (int) $actingUserId);
-        });
 
-        return true;
+            return true;
+        });
     }
 
     /**
