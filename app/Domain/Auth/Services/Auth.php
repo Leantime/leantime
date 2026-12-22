@@ -13,6 +13,7 @@ use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
@@ -549,6 +550,32 @@ class Auth implements Authenticatable
         }
 
         return (string) $user['pwReset'];
+    }
+
+    /**
+     * sendResetLinkAfterResponse - emails a password reset link once the page has been answered.
+     *
+     * Reaching a mail server can take many seconds. A failure is logged; the person gets the same
+     * answer either way.
+     *
+     * @param  string  $username  The email address someone entered.
+     *
+     * @internal Not exposed over JSON-RPC.
+     */
+    public function sendResetLinkAfterResponse(string $username): void
+    {
+        EventDispatcher::add_event_listener(
+            'leantime.core.http.httpkernel.terminate.request_terminated',
+            function () use ($username): void {
+                ignore_user_abort(true);
+
+                try {
+                    $this->generateLinkAndSendEmail($username);
+                } catch (\Throwable $e) {
+                    Log::error($e);
+                }
+            }
+        );
     }
 
     /**
