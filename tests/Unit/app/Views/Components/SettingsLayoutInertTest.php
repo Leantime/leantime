@@ -15,9 +15,10 @@ use Unit\TestCase;
  * Guard for the settings layout building blocks: they are opt-in, so nothing that doesn't ask for them may change.
  *
  * - Every section-tabs set in the app (project switcher, To-Do window and page, New To-Do window and page, Company
- *   settings, My Profile, Client, New project, Project settings) renders byte for byte what it rendered before the
- *   `layout="menu"` variant existed. The expected markup in fixtures/settings-layout-inert/ was rendered on master
- *   before the variant was added, with the same props and tabs each page passes.
+ *   settings, My Profile, Client, New project, Project settings) renders byte for byte what the same component
+ *   renders with the `layout` prop and its class taken out, with the same props and tabs each page passes. The
+ *   baseline is built from the current component file, so other changes to section tabs don't break this check;
+ *   only the opt-in part is compared.
  * - No page passes `layout=` to section tabs or uses the menu class yet. A page that switches to the new layout
  *   has to change this test on purpose.
  * - ListItem and ButtonGroup without the new props render byte for byte what they rendered before.
@@ -27,8 +28,12 @@ class SettingsLayoutInertTest extends TestCase
 {
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
 
-    /** Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database. */
-    private function render(string $template, array $data = []): string
+    /**
+     * Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database.
+     *
+     * @param  string|null  $overrides  A folder searched before app/Views/Templates for `global::` views.
+     */
+    private function render(string $template, array $data = [], ?string $overrides = null): string
     {
         $files = new Filesystem;
         $cache = sys_get_temp_dir().'/lt-settings-inert-blade-'.getmypid();
@@ -41,7 +46,7 @@ class SettingsLayoutInertTest extends TestCase
         $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
-        $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
+        $finder->addNamespace('global', array_values(array_filter([$overrides, APP_ROOT.'/app/Views/Templates'])));
 
         $factory = new Factory($resolver, $finder, new Dispatcher);
         app()->instance(\Illuminate\Contracts\View\Factory::class, $factory);
@@ -63,7 +68,7 @@ class SettingsLayoutInertTest extends TestCase
      * Each section-tabs set as its page renders it: the page's class, label and remember, its tabs, the plugin
      * hook's output where the page has one, and its panels.
      *
-     * @return array<string, array{0: string, 1: string}> fixture name => [template file, Blade snippet]
+     * @return array<string, array{0: string, 1: string}> set name => [template file, Blade snippet]
      */
     public static function sectionTabSets(): array
     {
@@ -190,11 +195,34 @@ class SettingsLayoutInertTest extends TestCase
         return (string) file_get_contents($path);
     }
 
-    public function test_every_section_tab_set_renders_exactly_as_on_master(): void
+    /**
+     * The section-tabs component as it is now, minus the opt-in `layout` prop and the class it adds, in a folder
+     * that render() searches first.
+     */
+    private function sectionTabsWithoutLayout(): string
     {
+        $component = '/components/navigation/section-tabs.blade.php';
+        $source = (string) file_get_contents(APP_ROOT.'/app/Views/Templates'.$component);
+
+        $prop = "    'layout' => null,\n";
+        $class = "@php\n    if (\$layout === 'menu') {\n        \$attributes = \$attributes->class(['lt-section-tabs--menu']);\n    }\n@endphp\n\n";
+        $this->assertSame(1, substr_count($source, $prop), 'the layout prop is where this test expects it');
+        $this->assertSame(1, substr_count($source, $class), 'the menu class is added where this test expects it');
+
+        $dir = sys_get_temp_dir().'/lt-settings-inert-baseline-'.getmypid();
+        (new Filesystem)->ensureDirectoryExists(dirname($dir.$component));
+        file_put_contents($dir.$component, str_replace([$prop, $class], '', $source));
+
+        return $dir;
+    }
+
+    public function test_every_section_tab_set_renders_exactly_as_without_the_layout_prop(): void
+    {
+        $baseline = $this->sectionTabsWithoutLayout();
+
         foreach (self::sectionTabSets() as $name => [$file, $snippet]) {
             $html = $this->render($snippet);
-            $this->assertSame($this->fixture($name), $html, $name.' ('.$file.') no longer renders as on master.');
+            $this->assertSame($this->render($snippet, [], $baseline), $html, $name.' ('.$file.') renders differently with the layout option in the component.');
             $this->assertStringNotContainsString('lt-section-tabs--menu', $html, $name);
             $this->assertStringNotContainsString('aria-orientation', $html, $name);
         }
