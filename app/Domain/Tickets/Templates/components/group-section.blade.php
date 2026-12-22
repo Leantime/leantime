@@ -18,18 +18,19 @@
 
 @php
     // The group classes the old headers coloured their titles with: status labels and priorities.
+    // A title is a word on the page, so it takes the readable text version of the colour.
     $classColors = [
-        'label-warning' => 'var(--yellow)',
-        'label-important' => 'var(--red)',
-        'label-info' => 'var(--dark-blue)',
-        'label-danger' => 'var(--dark-red)',
-        'label-success' => 'var(--green)',
-        'label-default' => 'var(--grey)',
-        'priority-text-1' => 'var(--dark-red)',
-        'priority-text-2' => 'var(--red)',
-        'priority-text-3' => 'var(--yellow)',
-        'priority-text-4' => 'var(--green)',
-        'priority-text-5' => 'var(--dark-grey)',
+        'label-warning' => 'var(--color-text-yellow)',
+        'label-important' => 'var(--color-text-red)',
+        'label-info' => 'var(--color-text-dark-blue)',
+        'label-danger' => 'var(--color-text-dark-red)',
+        'label-success' => 'var(--color-text-green)',
+        'label-default' => 'var(--color-text-grey)',
+        'priority-text-1' => 'var(--color-text-dark-red)',
+        'priority-text-2' => 'var(--color-text-red)',
+        'priority-text-3' => 'var(--color-text-yellow)',
+        'priority-text-4' => 'var(--color-text-green)',
+        'priority-text-5' => 'var(--color-text-dark-grey)',
     ];
     $groupColor = ! empty($group['color']) ? $group['color'] : ($classColors[$group['class'] ?? ''] ?? null);
     // Remember the state by the grouped value (milestone id, user id, status …): `id` is a sort key

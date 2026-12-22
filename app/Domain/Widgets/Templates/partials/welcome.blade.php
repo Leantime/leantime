@@ -20,11 +20,11 @@
             👋 {{ __('text.hi') }} {{ session()->get("userdata.name") }}
 
             <div class="tw-float-right">
-                <x-global::forms.button tag="a" link="{{ BASE_URL }}/users/editOwn#theme" contentRole="link" style="color:var(--main-titles-color); padding:0px; width:31px; line-height:31px; text-align: center;" data-tippy-content="{{ __('text.update_theme') }}">
+                <x-global::forms.button tag="a" link="{{ BASE_URL }}/users/editOwn#theme" contentRole="link" style="color:var(--main-titles-color); padding:0px; width:31px; line-height:31px; text-align: center;" data-tippy-content="{{ __('text.update_theme') }}" :ariaLabel="__('text.update_theme')">
                     <i class="fa-solid fa-palette"></i>
                 </x-global::forms.button>
 
-                <x-global::forms.button tag="a" link="#/widgets/widgetManager" contentRole="link" style="color:var(--main-titles-color); padding:0px; width:31px; line-height:31px; text-align: center;" data-tippy-content="{{ __('text.update_dashboard') }}">
+                <x-global::forms.button tag="a" link="#/widgets/widgetManager" contentRole="link" style="color:var(--main-titles-color); padding:0px; width:31px; line-height:31px; text-align: center;" data-tippy-content="{{ __('text.update_dashboard') }}" :ariaLabel="__('text.update_dashboard')">
                     <span class="fa fa-fw fa-cogs"></span>
                     @if($showSettingsIndicator)
                         <span class='new-indicator'></span>

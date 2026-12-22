@@ -163,10 +163,14 @@ leantime.ticketsController = (function () {
         var statusId = statusMatch[1];
 
         // Find target swimlane column
-        var $targetColumn = jQuery("#kanboard-" + newSwimlaneValue + " .contentInner.status_" + statusId);
+        // Find the lane by the value it saves, not by its id (effort lanes are keyed "000097" for M).
+        var $targetColumn = jQuery(".kanbanBoard").filter(function () {
+            return String(jQuery(this).attr("data-lane-value")) === String(newSwimlaneValue);
+        }).find(".contentInner.status_" + statusId);
 
-        if (!$targetColumn.length) {
-            console.warn("Target swimlane not found:", newSwimlaneValue, statusId);
+        // Exactly one lane: two lanes can carry the same value (e.g. unassigned stored as '' and 0).
+        if ($targetColumn.length !== 1) {
+            console.warn("Target swimlane not found or not unique:", newSwimlaneValue, statusId);
             location.reload(); // Fallback to reload
             return;
         }
@@ -889,6 +893,12 @@ leantime.ticketsController = (function () {
             // Update date input to have "text-anytime" instead of old date
             jQuery("#due-date-picker-"+id).val(leantime.i18n.__("text.anytime"));
 
+            // A button that saves itself (hx-post, the My To-Dos widget) already sends its own
+            // request; saving here as well would clear the date twice.
+            if (this.hasAttribute('hx-post')) {
+                return;
+            }
+
             // Set date to null to reset
             leantime.ticketsRepository.updateDueDates(id, null, function () {
                 // Notify user that due date is updated
@@ -897,6 +907,14 @@ leantime.ticketsController = (function () {
         });
 
         leantime.dateController.initDatePicker(".quickDueDates, .duedates", function(date, instance) {
+            // A field that saves itself (hx-post, the My To-Dos widget) gets a real change event,
+            // so a picked date is saved by the same request as a typed one and the widget moves
+            // the to-do to its new group. jQuery UI fires no change event when onSelect is set.
+            if (this.hasAttribute('hx-post')) {
+                this.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+
             //TODO: Update to use htmx, this is awful
             var day = instance.currentDay;
             var month = instance.currentMonth;
@@ -906,13 +924,58 @@ leantime.ticketsController = (function () {
             var parsed = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), dateObject);
 
             var id = jQuery(this).attr("data-id");
+            var input = this;
 
             leantime.ticketsRepository.updateDueDates(id, parsed, function () {
+                syncDueDateCell(input, dateObject, parsed);
                 jQuery.growl({message: leantime.i18n.__("short_notifications.duedate_updated"), style: "success"});
             });
 
         });
 
+    };
+
+    // The stored form of a due date picked for a day: the end of that day in the person's
+    // timezone, in UTC (what the server saves), so a cell sorts among the rows rendered with
+    // the stored value.
+    var dueDateSortKey = function (dateObject) {
+        var zone = leantime.i18n.__("usersettings.timezone");
+        if (typeof luxon !== 'undefined' && zone) {
+            var endOfDay = luxon.DateTime.fromObject({
+                year: dateObject.getFullYear(),
+                month: dateObject.getMonth() + 1,
+                day: dateObject.getDate(),
+                hour: 23,
+                minute: 59,
+                second: 59
+            }, { zone: zone });
+
+            if (endOfDay.isValid) {
+                return endOfDay.toUTC().toFormat('yyyy-LL-dd HH:mm:ss');
+            }
+        }
+
+        var pad = function (number) { return (number < 10 ? '0' : '') + number; };
+
+        return dateObject.getFullYear() + '-' + pad(dateObject.getMonth() + 1) + '-' + pad(dateObject.getDate()) + ' 23:59:59';
+    };
+
+    // The To-Do table sorts and exports a due date from its cell (data-order: the stored
+    // value, data-export: the date as shown), not from the field. Keep both in step after a
+    // date is picked, and let the table read the cell again.
+    var syncDueDateCell = function (input, dateObject, shownDate) {
+        var cell = input && input.closest ? input.closest('td') : null;
+        if (!cell || !cell.hasAttribute('data-order')) {
+            return;
+        }
+
+        cell.setAttribute('data-order', dueDateSortKey(dateObject));
+        cell.setAttribute('data-export', shownDate);
+
+        var table = jQuery(cell).closest('table');
+        if (jQuery.fn.dataTable && jQuery.fn.dataTable.isDataTable(table)) {
+            table.DataTable().cell(cell).invalidate('dom').draw(false);
+        }
     };
 
     var initTimeSheetChart = function (labels, d2, d3, canvasId) {
@@ -1222,7 +1285,13 @@ leantime.ticketsController = (function () {
                     if (originalSwimlaneId && newSwimlaneId && originalSwimlaneId !== newSwimlaneId) {
                         // Card moved to different swimlane - update the groupBy field
                         var ticketId = ui.item[0].id.replace('ticket_', '');
-                        var newGroupValue = newSwimlaneId.replace('kanboard-', '');
+                        var newLaneId = newSwimlaneId.replace('kanboard-', '');
+                        // The lane says what a card dropped into it saves; its id is only its key
+                        // (for effort and priority also its sort order, e.g. "000097" for M).
+                        var newGroupValue = $newSwimlane.attr('data-lane-value');
+                        if (newGroupValue === undefined) {
+                            newGroupValue = newLaneId;
+                        }
 
                         // Map groupBy values to API field names
                         var groupByFieldMap = {
@@ -1243,7 +1312,7 @@ leantime.ticketsController = (function () {
                             today.setHours(12, 0, 0, 0); // Set to noon to avoid timezone issues
 
                             // Bucket IDs: 0=overdue, 1=due-this-week, 2=due-next-week, 3=due-later, 4=no-due-date
-                            switch (newGroupValue) {
+                            switch (newLaneId) {
                                 case '0': // Overdue - set to yesterday
                                     var yesterday = new Date(today);
                                     yesterday.setDate(yesterday.getDate() - 1);
@@ -1279,7 +1348,7 @@ leantime.ticketsController = (function () {
                             // OPTIMISTIC UI UPDATE - update visuals immediately before server confirms
                             if (groupBy === 'milestoneid') {
                                 // Find the new swimlane's label for the milestone
-                                var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                 var newLabel = $newSwimlaneHeader.text() || leantime.i18n.__("label.no_milestone");
 
                                 // Update milestone dropdown on card
@@ -1290,10 +1359,20 @@ leantime.ticketsController = (function () {
 
                                 // The milestone's color is on its chip option.
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
-                                var milestoneColor = $milestoneMenuItem.attr('data-color') || '#b0b0b0'; // gray = "No Milestone"
+                                var milestoneColor = $milestoneMenuItem.attr('data-color');
+                                // A fill with no picked text color (not a hex color) keeps the chip's CSS text color.
+                                var milestoneTextColor = $milestoneMenuItem.attr('data-text-color') || '';
+                                if (!milestoneColor) {
+                                    // "No Milestone": the grey of every empty chip
+                                    milestoneColor = 'var(--grey)';
+                                    milestoneTextColor = 'var(--grey-text-color)';
+                                }
 
-                                // Update the dropdown toggle background color
-                                $card.find('.milestoneDropdown .dropdown-toggle').css('background-color', milestoneColor);
+                                // Update the dropdown toggle colors (the text color is picked per fill)
+                                $card.find('.milestoneDropdown .dropdown-toggle').css({
+                                    'background-color': milestoneColor,
+                                    'color': milestoneTextColor
+                                });
 
                             } else if (groupBy === 'priority') {
                                 // Update priority border and dropdown on card
@@ -1318,7 +1397,7 @@ leantime.ticketsController = (function () {
                                     $userDropdown.find('span.text span img').attr('src', leantime.appUrl + '/users/profileImage/' + newGroupValue);
 
                                     // Get the new user's name from swimlane header
-                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                     var newUserName = $newSwimlaneHeader.text() || leantime.i18n.__("label.not_assigned_to_user");
                                     $userDropdown.find('span.text span#user' + ticketId).text(newUserName);
                                 }
@@ -1328,7 +1407,19 @@ leantime.ticketsController = (function () {
                                 var storyPointLabels = {'0.5': '< 2min', '1': 'XS', '2': 'S', '3': 'M', '5': 'L', '8': 'XL', '13': 'XXL'};
                                 var $effortDropdown = jQuery('#effortDropdownMenuLink' + ticketId);
                                 if ($effortDropdown.length) {
-                                    $effortDropdown.find('span.text').text(storyPointLabels[newGroupValue] || newGroupValue);
+                                    var newEffortLabel = storyPointLabels[newGroupValue];
+                                    if (newEffortLabel) {
+                                        // A size clears the empty chip's grey, as picking one from the chip does (core/chips.js).
+                                        $effortDropdown.find('span.text').text(newEffortLabel);
+                                        $effortDropdown.css({'background-color': '', 'color': ''});
+                                    } else if (newGroupValue === '') {
+                                        // No effort: grey with "?", like every empty chip.
+                                        $effortDropdown.find('span.text').text(leantime.i18n.__('label.story_points_unkown'));
+                                        $effortDropdown.css({'background-color': 'var(--grey)', 'color': 'var(--grey-text-color)'});
+                                    } else {
+                                        // A value the chip doesn't know (e.g. a lane's sort key): show it, leave the colours.
+                                        $effortDropdown.find('span.text').text(newGroupValue);
+                                    }
                                 }
 
                             } else if (groupBy === 'sprint') {
@@ -1336,7 +1427,7 @@ leantime.ticketsController = (function () {
                                 var $sprintDropdown = jQuery('#sprintDropdownMenuLink' + ticketId);
                                 if ($sprintDropdown.length) {
                                     // Get the new sprint's name from swimlane header
-                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                     var newSprintName = $newSwimlaneHeader.text() || leantime.i18n.__("label.backlog");
                                     $sprintDropdown.find('span.text').text(newSprintName);
                                 }
@@ -1843,7 +1934,18 @@ leantime.ticketsController = (function () {
         });
     };
 
-    var loadTicketToContainer = function (id, element) {
+    var loadTicketToContainer = function (id, element, event) {
+
+        // The list's detail pane is hidden on small screens (showList's mainClass): open the
+        // to-do in its dialog there instead, the same as a #/tickets/showTicket/ link. A tap on
+        // the row's status chip only opens the chip's menu.
+        var target = jQuery(element)[0];
+        if (target && target.offsetParent === null) {
+            if (!(event && event.target && event.target.closest && event.target.closest('[data-lt-chip]'))) {
+                window.location.hash = '#/tickets/showTicket/' + id;
+            }
+            return;
+        }
 
         // Destroy any Tiptap editors before loading new content
         if (window.leantime && window.leantime.tiptapController && window.leantime.tiptapController.registry) {

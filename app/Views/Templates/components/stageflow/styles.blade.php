@@ -226,7 +226,7 @@
 }
 .sf-item-title a:hover { color: var(--accent1); }
 
-/* Status dot */
+/* Status dot: the label palette tokens, like the logic model's status icons */
 .sf-dot {
     width: 8px;
     height: 8px;
@@ -238,11 +238,12 @@
     position: relative;
     top: -1px;
 }
-.sf-dot--blue { background: #1B75BB; }
-.sf-dot--orange { background: #fdab3d; }
-.sf-dot--green { background: #75BB1B; }
-.sf-dot--red { background: #BB1B25; }
-.sf-dot--grey { background: #c3ccd4; }
+.sf-dot--blue { background: var(--blue); }
+.sf-dot--orange { background: var(--yellow); }
+/* The dot is the only sign of the status, so it takes the green made for shapes where the theme has one. */
+.sf-dot--green { background: var(--color-shape-green, var(--green)); }
+.sf-dot--red { background: var(--red); }
+.sf-dot--grey { background: var(--grey); }
 
 /* Item description */
 .sf-item-desc {

@@ -38,7 +38,7 @@ class Login
         $this->I->amOnPage('/auth/login');
         $this->I->fillField(['name' => 'username'], $username);
         $this->I->fillField(['name' => 'password'], $password);
-        $this->I->click('Login');
+        $this->I->click('Sign in');
         $this->I->waitForElementVisible('.welcome-widget', 120);
         $this->I->see('Hi John');
 

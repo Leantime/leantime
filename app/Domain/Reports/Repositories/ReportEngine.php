@@ -200,7 +200,7 @@ class ReportEngine
         // Decisions and summaries on a project aren't status updates: leave them out before the
         // MAX(date) and in the outer query, so the latest real update wins.
         $latest = $this->connection->table('zp_comment')
-            ->selectRaw('moduleId, MAX(date) as maxDate')
+            ->selectRaw($this->dbHelper->wrapColumn('moduleId').', MAX('.$this->dbHelper->wrapColumn('date').') as '.$this->dbHelper->wrapColumn('maxDate'))
             ->where('module', '=', 'project')
             ->whereIn('moduleId', $projectIds)
             ->where(fn (Builder $q) => CommentKind::excludeFrom($q, 'status'))
@@ -290,7 +290,7 @@ class ReportEngine
         }
 
         return $this->connection->table('zp_timesheets')
-            ->selectRaw('zp_tickets.projectId AS '.$this->dbHelper->wrapColumn('projectId'))
+            ->selectRaw($this->dbHelper->wrapColumn('zp_tickets.projectId').' AS '.$this->dbHelper->wrapColumn('projectId'))
             ->selectRaw('COALESCE(zp_tickets.milestoneid, 0) AS '.$this->dbHelper->wrapColumn('milestoneId'))
             ->selectRaw('SUM(zp_timesheets.hours) AS '.$this->dbHelper->wrapColumn('loggedHours'))
             ->join('zp_tickets', 'zp_timesheets.ticketId', '=', 'zp_tickets.id')

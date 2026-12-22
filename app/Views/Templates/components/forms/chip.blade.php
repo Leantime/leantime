@@ -8,6 +8,7 @@
     'toggleClass' => '',      // classes the toggle always has today (e.g. "label-default effort f-left")
     'colorClass' => '',       // the current value's color class (swapped on change), e.g. "label-info" / "priority-bg-2"
     'color' => '',            // the current value's background color (milestones), e.g. "#1B75BB"
+    'textColor' => '',        // text color on `color`; empty: picked per hex fill (dark text on light fills, white on dark)
     'header' => '',           // menu heading, e.g. __('dropdown.choose_status')
     'align' => 'start',       // end -> the menu opens right-aligned (pull-right)
     'canvasType' => null,     // canvas adapter: the board type the item must belong to
@@ -37,9 +38,10 @@
 @php
     $toggleId = $type.'DropdownMenuLink'.$entityId;
     $toggleClasses = trim('dropdown-toggle '.$toggleClass.' '.$colorClass);
+    $textColor = $textColor !== '' ? $textColor : (\Leantime\Core\Support\ColorContrast::labelTextColor($color) ?? '');
 @endphp
 <div {{ $attributes->class(['dropdown', 'ticketDropdown', $type.'Dropdown', 'show']) }} data-lt-chip="{{ $adapter }}" data-chip-type="{{ $type }}" data-entity-id="{{ $entityId }}" data-field="{{ $field }}" data-current-value="{{ $value }}"@if ($canvasType) data-canvas-type="{{ $canvasType }}"@endif>
-    <a class="{{ $toggleClasses }}" href="javascript:void(0);" role="button" id="{{ $toggleId }}" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"@if ($color !== '') style="background-color:{{ $color }}"@endif>
+    <a class="{{ $toggleClasses }}" href="javascript:void(0);" role="button" id="{{ $toggleId }}" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"@if ($color !== '') style="background-color:{{ $color }};@if ($textColor !== '') color:{{ $textColor }};@endif"@endif>
         @isset($toggle){{ $toggle }}@else<span class="text">{{ $label }}</span>@endisset
         &nbsp;<i class="fa fa-caret-down" aria-hidden="true"></i>
     </a>

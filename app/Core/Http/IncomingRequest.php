@@ -285,6 +285,24 @@ class IncomingRequest extends \Illuminate\Http\Request
             empty($this->headers->get('Hx-Boost'));
     }
 
+    /**
+     * Whether the browser is loading this URL as a page: a GET that is not an htmx request, not a
+     * background (XHR) request such as a window (modal), and not an API or cron call.
+     *
+     * Only a page load may change session state the whole page depends on, such as the current
+     * project. Windows and background requests must leave the page behind them as it is.
+     *
+     * @return bool True for a page load, false otherwise.
+     */
+    public function isPageLoad(): bool
+    {
+        return $this->isMethod('GET')
+            && ! $this->isHtmxRequest()
+            && ! $this->ajax()
+            && ! $this->isApiRequest()
+            && ! $this->isApiOrCronRequest();
+    }
+
     public function getCurrentRoute()
     {
         if ($this->currentRoute === null) {
