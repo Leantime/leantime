@@ -144,7 +144,8 @@
                     <div class="kanban-swimlane-content{{ !$swimlaneExpanded ? ' collapsed' : '' }}" id="swimlane-content-{{ $group['id'] }}">
             @endif
 
-                    <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" style="margin-top:-5px;">
+                    {{-- data-lane-value: what a card dropped into this lane saves; the id is only the lane's key. --}}
+                    <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" data-lane-value="{{ $group['laneValue'] ?? $group['value'] ?? '' }}" style="margin-top:-5px;">
 
                         <div class="row-fluid">
 

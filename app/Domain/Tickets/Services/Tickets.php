@@ -1558,6 +1558,7 @@ class Tickets extends BaseService
                         'more-info' => $moreInfo,
                         'id' => $sortId ?? strtolower($groupedFieldValue),
                         'value' => $groupedFieldValue,
+                        'laneValue' => $this->laneValue($searchCriteria['groupBy'], $groupedFieldValue),
                         'class' => $class,
                         'color' => $groupColor,
                         'items' => [$ticket],
@@ -1589,6 +1590,27 @@ class Tickets extends BaseService
         }
 
         return $ticketGroups;
+    }
+
+    /**
+     * The value a card dropped into a board lane gets, in the form the field takes.
+     *
+     * A lane's id is only its key (and, for effort and priority, its sort order), so it can't be
+     * saved. Lanes without a value save "nothing" the way the field's own picker does: '' for
+     * priority and effort, 0 for milestone, user and sprint. An effort or priority the field
+     * doesn't know (e.g. 97, saved by an older board) also saves "nothing".
+     *
+     * @param  string  $groupBy  The grouped field (getAllGrouped()'s groupBy).
+     * @param  string  $groupedFieldValue  The lane's grouping value.
+     */
+    private function laneValue(string $groupBy, string $groupedFieldValue): string
+    {
+        return match ($groupBy) {
+            'priority' => isset($this->getPriorityLabels()[$groupedFieldValue]) ? $groupedFieldValue : '',
+            'storypoints' => isset($this->getEffortLabels()[$groupedFieldValue]) ? $groupedFieldValue : '',
+            'milestoneid', 'editorId', 'sprint' => $groupedFieldValue === '' ? '0' : $groupedFieldValue,
+            default => $groupedFieldValue,
+        };
     }
 
     /**

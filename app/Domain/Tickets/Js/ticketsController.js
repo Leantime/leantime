@@ -163,7 +163,10 @@ leantime.ticketsController = (function () {
         var statusId = statusMatch[1];
 
         // Find target swimlane column
-        var $targetColumn = jQuery("#kanboard-" + newSwimlaneValue + " .contentInner.status_" + statusId);
+        // Find the lane by the value it saves, not by its id (effort lanes are keyed "000097" for M).
+        var $targetColumn = jQuery(".kanbanBoard").filter(function () {
+            return String(jQuery(this).attr("data-lane-value")) === String(newSwimlaneValue);
+        }).find(".contentInner.status_" + statusId);
 
         if (!$targetColumn.length) {
             console.warn("Target swimlane not found:", newSwimlaneValue, statusId);
@@ -1222,7 +1225,13 @@ leantime.ticketsController = (function () {
                     if (originalSwimlaneId && newSwimlaneId && originalSwimlaneId !== newSwimlaneId) {
                         // Card moved to different swimlane - update the groupBy field
                         var ticketId = ui.item[0].id.replace('ticket_', '');
-                        var newGroupValue = newSwimlaneId.replace('kanboard-', '');
+                        var newLaneId = newSwimlaneId.replace('kanboard-', '');
+                        // The lane says what a card dropped into it saves; its id is only its key
+                        // (for effort and priority also its sort order, e.g. "000097" for M).
+                        var newGroupValue = $newSwimlane.attr('data-lane-value');
+                        if (newGroupValue === undefined) {
+                            newGroupValue = newLaneId;
+                        }
 
                         // Map groupBy values to API field names
                         var groupByFieldMap = {
@@ -1243,7 +1252,7 @@ leantime.ticketsController = (function () {
                             today.setHours(12, 0, 0, 0); // Set to noon to avoid timezone issues
 
                             // Bucket IDs: 0=overdue, 1=due-this-week, 2=due-next-week, 3=due-later, 4=no-due-date
-                            switch (newGroupValue) {
+                            switch (newLaneId) {
                                 case '0': // Overdue - set to yesterday
                                     var yesterday = new Date(today);
                                     yesterday.setDate(yesterday.getDate() - 1);
@@ -1279,7 +1288,7 @@ leantime.ticketsController = (function () {
                             // OPTIMISTIC UI UPDATE - update visuals immediately before server confirms
                             if (groupBy === 'milestoneid') {
                                 // Find the new swimlane's label for the milestone
-                                var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                 var newLabel = $newSwimlaneHeader.text() || leantime.i18n.__("label.no_milestone");
 
                                 // Update milestone dropdown on card
@@ -1318,7 +1327,7 @@ leantime.ticketsController = (function () {
                                     $userDropdown.find('span.text span img').attr('src', leantime.appUrl + '/users/profileImage/' + newGroupValue);
 
                                     // Get the new user's name from swimlane header
-                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                     var newUserName = $newSwimlaneHeader.text() || leantime.i18n.__("label.not_assigned_to_user");
                                     $userDropdown.find('span.text span#user' + ticketId).text(newUserName);
                                 }
@@ -1336,7 +1345,7 @@ leantime.ticketsController = (function () {
                                 var $sprintDropdown = jQuery('#sprintDropdownMenuLink' + ticketId);
                                 if ($sprintDropdown.length) {
                                     // Get the new sprint's name from swimlane header
-                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                     var newSprintName = $newSwimlaneHeader.text() || leantime.i18n.__("label.backlog");
                                     $sprintDropdown.find('span.text').text(newSprintName);
                                 }
