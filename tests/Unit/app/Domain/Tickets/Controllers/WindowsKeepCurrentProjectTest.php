@@ -458,6 +458,13 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $service->method('prepareTicketDates')->willReturnArgument(0);
         $service->setPermissionService($permissions);
         (new \ReflectionProperty(TicketService::class, 'ticketRepository'))->setValue($service, $repository);
+        // Where Projects::canHoldTodos() exists (#4273), quickAddMilestone() asks it first; the
+        // stub says yes, so this test passes with or without that check.
+        $projects = $this->createMock(ProjectService::class);
+        if (method_exists(ProjectService::class, 'canHoldTodos')) {
+            $projects->method('canHoldTodos')->willReturn(true);
+        }
+        (new \ReflectionProperty(TicketService::class, 'projectService'))->setValue($service, $projects);
 
         $service->quickAddMilestone(['headline' => 'Launch', 'projectId' => '4.5', 'editorId' => '']);
 
