@@ -19,7 +19,8 @@
 
 .day-button.active {
     background-color: var(--main-action-bg);
-    color: var(--main-action-hover-color);
+    /* The label colour for the accent: white, or dark on a light accent (sections/header). */
+    color: var(--main-action-label-color, var(--main-action-color));
 }
 
 /*#calendar {*/
