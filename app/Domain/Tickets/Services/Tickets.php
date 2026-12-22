@@ -2978,9 +2978,11 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
     public function quickAddMilestone(array $params): array|bool|int
     {
+        // One whole number for the check, the save and the notification.
         $projectId = $params['projectId'] ?? session('currentProject');
+        $projectId = $projectId !== null ? (int) $projectId : null;
 
-        $this->authorize(TicketsPermissions::CREATE, $projectId !== null ? (int) $projectId : null);
+        $this->authorize(TicketsPermissions::CREATE, $projectId);
 
         $values = [
             'headline' => $params['headline'],
@@ -5610,6 +5612,14 @@ class Tickets extends BaseService
             return false;
         }
 
+        // Notify the saved milestone's project (after a move, the new one), not the session's: the
+        // milestone can be edited in a window on top of another project's page. If it can't be
+        // read back (deleted meanwhile), nobody is notified rather than the wrong team.
+        $savedMilestone = $this->ticketRepository->getTicket((int) $params['id']);
+        if (! $savedMilestone instanceof TicketModel || empty($savedMilestone->projectId)) {
+            return $result;
+        }
+
         $subject = $this->language->__('email_notifications.milestone_update_subject');
         $actualLink = BASE_URL.'#/tickets/editMilestone/'.(int) $params['id'];
         $message = sprintf($this->language->__('email_notifications.milestone_update_message'), session('userdata.name'));
@@ -5622,7 +5632,7 @@ class Tickets extends BaseService
         $notification->entity = $params;
         $notification->module = 'tickets';
         $notification->action = 'updated';
-        $notification->projectId = session('currentProject');
+        $notification->projectId = (int) $savedMilestone->projectId;
         $notification->subject = $subject;
         $notification->authorId = session('userdata.id');
         $notification->message = $message;
@@ -5666,7 +5676,9 @@ class Tickets extends BaseService
         $notification->entity = $params;
         $notification->module = 'tickets';
         $notification->action = 'created';
-        $notification->projectId = session('currentProject');
+        // The project picked in the window, which is where quickAddMilestone() put it. It can be
+        // another one than the session's.
+        $notification->projectId = (int) ($params['projectId'] ?? session('currentProject'));
         $notification->subject = $subject;
         $notification->authorId = session('userdata.id');
         $notification->message = $message;
