@@ -1655,6 +1655,17 @@ class Plugins
     }
 
     /**
+     * Whether this marketplace plugin is installed with a license key, so an update can go ahead
+     * without typing the key again.
+     *
+     * Not @api: only the plugin details dialog needs it.
+     */
+    public function hasStoredLicenseKey(string $identifier): bool
+    {
+        return trim((string) $this->findInstalledMarketplacePlugin($identifier)?->license) !== '';
+    }
+
+    /**
      * Drops a plugin from the stored available updates once it has been updated.
      */
     private function forgetAvailableUpdate(string $folder): void

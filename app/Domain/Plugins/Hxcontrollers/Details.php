@@ -36,6 +36,17 @@ class Details extends HtmxController
         $this->tpl->assign('plugin', $pluginModel);
         $this->tpl->assign('isBundle', $this->pluginService->isBundle($pluginModel));
 
+        // Every marketplace plugin needs a key, the free ones too. An empty box means "use the stored
+        // key", so it is only refused when there is none; the marketplace isn't asked then.
+        $licenseKeyStored = $this->pluginService->hasStoredLicenseKey((string) $pluginModel->identifier);
+        $this->tpl->assign('licenseKeyStored', $licenseKeyStored);
+
+        if (! $licenseKeyStored && trim((string) $pluginModel->license) === '') {
+            $this->tpl->assign('formError', __('notification.plugin_license_key_required'));
+
+            return 'plugin-installation';
+        }
+
         try {
             $this->pluginService->installMarketplacePlugin($pluginModel, $version);
         } catch (RequestException $e) {

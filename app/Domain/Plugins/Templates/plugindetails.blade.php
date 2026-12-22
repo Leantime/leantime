@@ -155,7 +155,10 @@
                                         <option value="{{ $compatibility['version_number'] }}">{{ $compatibility['version_number'] }}</option>
                                     @endforeach
                                 </x-global::forms.select>
-                                <x-global::forms.text-input class="!tw-mb-none !tw-py-[4px]" name="plugin[license]" :placeholder="__('label.license_key')" />
+                                {{-- Required unless the plugin is installed with a key: the browser then says so right away, without a request. --}}
+                                <x-global::forms.text-input class="!tw-mb-none !tw-py-[4px]" name="plugin[license]" :placeholder="__('label.license_key')"
+                                    :required="empty($licenseKeyStored)" :data-required-text="__('notification.plugin_license_key_required')"
+                                    oninvalid="this.setCustomValidity(this.dataset.requiredText)" oninput="this.setCustomValidity('')" />
                                 <x-global::button
                                     :tag="'button'"
                                     :type="'secondary'"
