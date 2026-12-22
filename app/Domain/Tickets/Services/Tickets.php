@@ -778,6 +778,8 @@ class Tickets extends BaseService
         $count = 0;
         $setFilters = [];
         foreach ($searchCriteria as $key => $value) {
+            // excludeType is the built-in "hide milestones" default, not something the person
+            // picked in the Filter panel, so it must not show up in the Filter count.
             if (
                 $key != 'groupBy'
                 && $key != 'currentProject'
@@ -786,6 +788,7 @@ class Tickets extends BaseService
                 && $key != 'currentClient'
                 && $key != 'sprint'
                 && $key != 'orderDirection'
+                && $key != 'excludeType'
             ) {
                 if ($value != '') {
                     $count++;
