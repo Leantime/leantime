@@ -73,7 +73,7 @@ class Details extends Controller
         $this->tpl->assign('appVersion', $this->appSettings->appVersion);
         $this->tpl->assign('isBundle', $this->pluginService->isBundle($plugin));
         // Until Manage has the key boxes (#4452), "Install it" opens the key box in this window.
-        $this->tpl->assign('installsInManage', method_exists($this->pluginService, 'installWithKey'));
+        $this->tpl->assign('installsInManage', view()->exists('plugins::partials.manage.installedRow'));
         $this->tpl->assign('licenseKeyStored', $this->pluginService->hasStoredLicenseKey((string) $plugin->identifier));
         $this->tpl->assign('licenseKeysUrl', $this->pluginService->licenseKeysUrl());
 
