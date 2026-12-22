@@ -262,6 +262,7 @@ class TodosOnlyInProjectsTest extends TestCase
                 'milestoneid' => 0,
                 'sprint' => 0,
             ]) : false,
+            'getSubtasksByParent' => fn () => [],
             'patchTicket' => function ($id, $values) {
                 $this->writes[] = $values;
 
