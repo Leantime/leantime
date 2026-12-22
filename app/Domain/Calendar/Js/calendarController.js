@@ -57,6 +57,16 @@ leantime.calendarController = (function () {
         };
     };
 
+    // The event's hover text: its title, after its project when it has one ("Food Pantry: Order
+    // supplies"). The cards show only the title; the project is on hover only.
+    var setEventHoverTitle = function (info) {
+        if (!info || !info.el || !info.event || !info.event.title) {
+            return;
+        }
+        var projectName = info.event.extendedProps.projectName;
+        info.el.setAttribute('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
+    };
+
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
     // which left ~0px for the title in this widget's narrow columns. Builds DOM nodes with textContent
     // only, never HTML, so a title can't be parsed as markup. Reuses FullCalendar's own
@@ -452,9 +462,7 @@ leantime.calendarController = (function () {
 
                 // Month view line-clamps long titles visually; title attribute lets sighted
                 // mouse users read the full text on hover (harmless in other views too).
-                if (info.event.title) {
-                    jQuery(info.el).attr('title', info.event.title);
-                }
+                setEventHoverTitle(info);
 
                 if (info.event.extendedProps.location != null
                     && info.event.extendedProps.location != ""
@@ -539,6 +547,8 @@ leantime.calendarController = (function () {
                             enitityType: "ticket",
                             duration: '01:00',
                             url: ticketEventData.url,
+                            // Shown on its own line as soon as it's dropped, as after a reload.
+                            projectName: ticketEventData.projectName || '',
                         };
 
                     }
@@ -714,6 +724,7 @@ leantime.calendarController = (function () {
         initCalendar:initCalendar,
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,
-        initWidgetCalendar:initWidgetCalendar
+        initWidgetCalendar:initWidgetCalendar,
+        setEventHoverTitle:setEventHoverTitle
     };
 })();

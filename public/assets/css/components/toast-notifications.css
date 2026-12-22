@@ -45,7 +45,7 @@
 
 .toast-notification__icon {
     flex-shrink: 0;
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .toast-notification--error .toast-notification__icon {

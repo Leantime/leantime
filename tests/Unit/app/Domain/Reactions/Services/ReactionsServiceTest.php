@@ -142,6 +142,40 @@ class ReactionsServiceTest extends TestCase
         $this->assertSame([], $service->getEntityReactionsWithUsers('comment', 12));
     }
 
+    public function test_another_users_draft_article_takes_no_reactions(): void
+    {
+        session(['userdata' => ['id' => 42]]);
+        $this->app->instance(\Leantime\Domain\Wiki\Services\Wiki::class, $this->make(\Leantime\Domain\Wiki\Services\Wiki::class, [
+            // Article 7 is published; article 8 is someone else's draft.
+            'isArticleVisibleToCurrentUser' => fn (int $id) => $id === 7,
+        ]));
+        $added = [];
+        $repo = $this->make(ReactionsRepository::class, [
+            'getEntityReactionsWithUsers' => fn () => [['reaction' => 'like', 'users' => ['Ann']]],
+            'getUserReactions' => fn (...$args) => [],
+            'addReaction' => function ($userId, $module, $moduleId) use (&$added) {
+                $added[] = $moduleId;
+
+                return true;
+            },
+        ]);
+
+        // Both articles are in project 9, which the caller can view. Comment 13 is on the draft.
+        $service = $this->makeService(
+            $repo,
+            ['article:7' => 9, 'article:8' => 9],
+            [9],
+            [13 => ['id' => 13, 'module' => 'article', 'moduleId' => 8]],
+        );
+
+        $this->assertNotSame([], $service->getEntityReactionsWithUsers('article', 7));
+        $this->assertSame([], $service->getEntityReactionsWithUsers('article', 8));
+        $this->assertSame([], $service->getEntityReactionsWithUsers('comment', 13));
+        $this->assertTrue($service->react('article', 7, 'like'));
+        $this->assertFalse($service->react('article', 8, 'like'));
+        $this->assertSame([7], $added);
+    }
+
     public function test_project_favorite_requires_access_to_the_project(): void
     {
         session(['userdata' => ['id' => 42]]);

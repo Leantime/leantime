@@ -54,7 +54,8 @@ class Files
                 'user.firstname',
                 'user.lastname'
             )
-            ->join('zp_user as user', 'file.userId', '=', 'user.id')
+            // A left join: a file stays findable after its uploader's account is deleted.
+            ->leftJoin('zp_user as user', 'file.userId', '=', 'user.id')
             ->where('file.id', $id)
             ->first();
 

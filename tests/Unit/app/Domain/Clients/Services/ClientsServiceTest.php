@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Clients\Services;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\EntityExistsException;
 use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
@@ -34,7 +36,7 @@ class ClientsServiceTest extends TestCase
         ?FileService $fileService = null,
         ?ProjectService $projectService = null,
     ): ClientService {
-        return new ClientService(
+        $service = new ClientService(
             $projectRepo ?? $this->make(ProjectRepository::class),
             $clientRepo ?? $this->make(ClientRepository::class),
             $commentService ?? $this->make(CommentService::class),
@@ -42,12 +44,15 @@ class ClientsServiceTest extends TestCase
             $userRepo ?? $this->make(UserRepository::class),
             $projectService ?? $this->make(ProjectService::class),
         );
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn () => true]));
+
+        return $service;
     }
 
     public function test_create_client_returns_new_id_for_valid_unique_client(): void
     {
         $repo = $this->make(ClientRepository::class, [
-            'isClient' => fn () => false,
+            'clientNameExists' => fn () => false,
             'addClient' => fn () => '42',
         ]);
 
@@ -60,7 +65,7 @@ class ClientsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'isClient' => fn () => false,
+            'clientNameExists' => fn () => false,
             'addClient' => function () use (&$addCalls) {
                 $addCalls++;
 
@@ -81,7 +86,7 @@ class ClientsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'isClient' => fn () => true,
+            'clientNameExists' => fn () => true,
             'addClient' => function () use (&$addCalls) {
                 $addCalls++;
 
@@ -169,5 +174,68 @@ class ClientsServiceTest extends TestCase
 
         $this->assertTrue($result);
         $this->assertSame(7, $removedUserId);
+    }
+
+    /**
+     * A client's name is unique, ignoring case and spaces around it, and is saved trimmed. The
+     * permission is checked in the method too, not only by the attribute.
+     */
+    public function test_create_client_trims_the_name_and_refuses_a_name_in_use(): void
+    {
+        $checked = [];
+        $added = [];
+        $repo = $this->make(ClientRepository::class, [
+            'clientNameExists' => function (string $name) use (&$checked) {
+                $checked[] = $name;
+
+                return mb_strtolower($name) === 'harbor coffee';
+            },
+            'addClient' => function (array $values) use (&$added) {
+                $added[] = $values;
+
+                return '7';
+            },
+        ]);
+        $service = $this->makeService(clientRepo: $repo);
+
+        $this->assertSame(7, $service->createClient(['name' => '  Acme  ', 'email' => 'hi@acme.test']));
+        $this->assertSame('Acme', $added[0]['name']);
+        $this->assertSame('hi@acme.test', $added[0]['email']);
+
+        foreach ([['name' => 'HARBOR COFFEE '], ['name' => '   '], ['name' => ['Acme']]] as $values) {
+            try {
+                $service->createClient($values);
+                $this->fail('Expected '.json_encode($values).' to be refused');
+            } catch (EntityExistsException|MissingParameterException) {
+            }
+        }
+        $this->assertCount(1, $added);
+        $this->assertSame(['Acme', 'HARBOR COFFEE'], $checked);
+    }
+
+    public function test_the_older_create_method_has_the_same_checks(): void
+    {
+        $service = $this->makeService(clientRepo: $this->make(ClientRepository::class, [
+            'clientNameExists' => fn () => true,
+            'addClient' => fn () => $this->fail('a name in use must not be added'),
+        ]));
+
+        $this->expectException(EntityExistsException::class);
+
+        $service->create(['name' => 'harbor coffee ']);
+    }
+
+    public function test_create_client_checks_the_permission_itself(): void
+    {
+        $service = $this->makeService(clientRepo: $this->make(ClientRepository::class, [
+            'addClient' => fn () => $this->fail('nothing may be added without permission'),
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, [
+            'authorize' => fn () => throw new AuthorizationException,
+        ]));
+
+        $this->expectException(AuthorizationException::class);
+
+        $service->createClient(['name' => 'Acme']);
     }
 }

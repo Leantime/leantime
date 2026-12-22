@@ -4,7 +4,9 @@ namespace Leantime\Domain\CsvImport\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Language;
 use Leantime\Domain\Connector\Services\Connector;
 use Symfony\Component\Yaml\Yaml;
 
@@ -61,6 +63,40 @@ class Presets
 
         return $this->presets = is_array($presets) ? $presets : [];
     }
+
+    /**
+     * The tools Leantime recognises exports of, for the upload page's "Moving from another tool?"
+     * help: one per tool name, with how to export there (the language key
+     * text.import_from_{preset id}). When a tool has several presets, the one whose id is the
+     * tool's wins (Trello's board export before its CSV). A tool without steps is left out, so a
+     * plugin's preset shows once it adds its own. Sorted by name.
+     *
+     * @param  Language  $language  To read each tool's steps.
+     * @return array<string, array{name: string, steps: string}> Keyed by the tool's slug ("mondaycom"),
+     *                                                           which ?from= and the docs' anchors use.
+     */
+    public function tools(Language $language): array
+    {
+        $tools = [];
+        foreach ($this->all() as $id => $preset) {
+            $name = trim((string) ($preset['name'] ?? ''));
+            $slug = Str::slug($name);
+            // Only presets with steps take part, so a tool's preset without steps doesn't hide one with.
+            $steps = $language->__('text.import_from_'.$id, self::NO_STEPS);
+            if ($slug === '' || $steps === self::NO_STEPS) {
+                continue;
+            }
+            if (! isset($tools[$slug]) || (string) $id === $slug) {
+                $tools[$slug] = ['name' => $name, 'steps' => $steps];
+            }
+        }
+        uasort($tools, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
+
+        return $tools;
+    }
+
+    /** What Language::__() returns for a tool without export steps. */
+    private const NO_STEPS = "\0no-steps";
 
     /**
      * The preset a file's headings belong to, or null. The best match wins when several qualify.
@@ -514,6 +550,60 @@ class Presets
         return $rows;
     }
 
+    /** A Trello label colour at the end of a label: " (green)", " (yellow_dark)". */
+    private const LABEL_COLOUR = '/\s*\((?:green|yellow|orange|red|purple|blue|sky|lime|pink|black)(?:_(?:dark|light))?\)$/i';
+
+    /**
+     * The rows with the label colours of the preset's labelColours columns left out: Trello's
+     * CSV export writes "CICD (purple), Urgent (red)", which become the tags "CICD" and "Urgent".
+     * Only a column matched to Tags is changed, and only the colour at the end of each label; a
+     * label that is only a colour is left out.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function withoutLabelColours(?array $preset, array $rows, array $fields): array
+    {
+        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['labelColours'] ?? []));
+        $columns = [];
+        foreach ($fields as $field) {
+            if ($field['leantimeField'] === 'tags' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
+                $columns[] = $field['sourceField'];
+            }
+        }
+        if ($columns === []) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            foreach ($columns as $heading) {
+                $value = $row[$heading] ?? null;
+                if (! is_string($value) || $value === '') {
+                    continue;
+                }
+                $labels = array_map(fn (string $label) => trim((string) preg_replace(self::LABEL_COLOUR, '', trim($label))), explode(',', $value));
+                $row[$heading] = implode(', ', array_filter($labels, fn (string $label) => $label !== ''));
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * The tool a preset's rows come from, as the import remembers it with each to-do: its
+     * "source", or else its id. Two presets for exports of the same tool (Trello's CSV and its
+     * board JSON) share one, so a board imported once from each finds the same to-dos.
+     *
+     * @param  array<string, mixed>  $preset  A preset.
+     */
+    public static function source(array $preset): string
+    {
+        return (string) ($preset['source'] ?? $preset['id']);
+    }
+
     /**
      * The file's column that names each row in the tool it came from (Jira's "Issue key"), or
      * null when the preset has none or the file lacks it.
@@ -524,6 +614,21 @@ class Presets
     public function keyColumn(?array $preset, array $headings): ?string
     {
         return $this->presetColumn($preset, 'key', $headings);
+    }
+
+    /**
+     * What to tell the person when the file comes from a tool whose export can name each row but
+     * this one doesn't (a monday.com board without its Item ID column): a re-import would add the
+     * rows again. The preset's "noKeyHint" language key, or null.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function missingKeyHint(?array $preset, array $headings): ?string
+    {
+        $hint = (string) ($preset['noKeyHint'] ?? '');
+
+        return $hint !== '' && $this->keyColumn($preset, $headings) === null ? $hint : null;
     }
 
     /**

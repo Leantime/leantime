@@ -331,7 +331,7 @@
     height: 28px;
     border-radius: 6px;
     background: var(--neutral);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .lt-coming-up-link {
@@ -390,6 +390,32 @@
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
+}
+
+/* "Your week": one group per day under This week. */
+.lt-your-week-day {
+    margin-top: 8px;
+}
+
+.lt-your-week-day-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 2px;
+    color: var(--primary-font-color);
+    font-size: var(--font-size-m);
+    font-weight: 600;
+}
+
+.lt-your-week .lt-coming-up-note {
+    padding-left: 0;
+}
+
+.lt-your-week-planned {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: 400;
 }
 
 .lt-coming-up-footer {

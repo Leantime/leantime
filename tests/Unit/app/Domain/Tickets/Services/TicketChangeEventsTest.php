@@ -59,6 +59,20 @@ class TicketChangeEventsTest extends TestCase
 
     private array $dispatcherSnapshot = [];
 
+    /** @var list<array{0: int, 1: array<string, mixed>}> */
+    private array $patched = [];
+
+    private ?int $statusBeforeArchive = null;
+
+    /** @var array<int, array<string, string>> */
+    private array $stateLabels = [
+        0 => ['name' => 'Done', 'statusType' => 'DONE'],
+        3 => ['name' => 'New', 'statusType' => 'NEW'],
+        4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
+        5 => ['name' => 'Shipped', 'statusType' => 'DONE'],
+        -1 => ['name' => 'status.archived', 'statusType' => 'NONE'],
+    ];
+
     private const DISPATCHER_PROPS = [
         'eventRegistry',
         'filterRegistry',
@@ -146,16 +160,15 @@ class TicketChangeEventsTest extends TestCase
                 'headline' => 'T'.$id,
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => fn () => true,
+            'patchTicket' => function ($id, $values) {
+                $this->patched[] = [(int) $id, $values];
+
+                return true;
+            },
             'addTicket' => fn () => 42,
             'updateTicket' => fn () => $this->updateTicketResult,
             'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => [
-                0 => ['name' => 'Done', 'statusType' => 'DONE'],
-                3 => ['name' => 'New', 'statusType' => 'NEW'],
-                4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
-                5 => ['name' => 'Shipped', 'statusType' => 'DONE'],
-            ],
+            'getStateLabels' => fn () => $this->stateLabels,
         ]);
 
         $service = new TicketsService(
@@ -169,7 +182,7 @@ class TicketChangeEventsTest extends TestCase
             ]),
             timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
             sprintService: $this->make(SprintService::class),
-            ticketHistoryRepo: $this->make(TicketHistory::class),
+            ticketHistoryRepo: $this->make(TicketHistory::class, ['getStatusBeforeArchive' => fn () => $this->statusBeforeArchive]),
             goalcanvasService: $this->make(Goalcanvas::class),
             dateTimeHelper: $this->make(DateTimeHelper::class, ['userNow' => fn () => CarbonImmutable::now('UTC')]),
             commentService: $this->make(CommentService::class),
@@ -182,6 +195,62 @@ class TicketChangeEventsTest extends TestCase
         ]));
 
         return $service;
+    }
+
+    public function test_archiving_sets_the_archived_status_and_returns_the_headline(): void
+    {
+        $this->assertSame('T5', $this->buildService([5 => 3])->archiveTicket(5));
+        $this->assertSame([[5, ['status' => -1]]], $this->patched);
+
+        $this->patched = [];
+        $this->buildService([6 => -1])->archiveTicket(6);
+        $this->assertSame([], $this->patched, 'an archived to-do stays as it is');
+    }
+
+    public function test_restoring_brings_back_the_status_before_archiving(): void
+    {
+        $this->statusBeforeArchive = 4;
+        $this->assertSame(['headline' => 'T5', 'status' => 4, 'statusName' => 'In Progress'], $this->buildService([5 => -1])->restoreTicket(5));
+        $this->assertSame([[5, ['status' => 4]]], $this->patched);
+
+        foreach ([null, 9] as $before) {
+            $this->patched = [];
+            $this->statusBeforeArchive = $before;
+            $this->assertSame(3, $this->buildService([5 => -1])->restoreTicket(5)['status'], 'no recorded or a removed status: New');
+        }
+
+        $this->expectException(\Leantime\Core\Exceptions\ValidationException::class);
+        $this->buildService([5 => 4])->restoreTicket(5);
+    }
+
+    public function test_restoring_without_an_earlier_status_uses_a_real_new_status_or_refuses(): void
+    {
+        // The project's New-type status isn't the seeded id 3.
+        $this->stateLabels = [
+            0 => ['name' => 'Done', 'statusType' => 'DONE'],
+            7 => ['name' => 'Inbox', 'statusType' => 'NEW'],
+            4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
+            -1 => ['name' => 'status.archived', 'statusType' => 'NONE'],
+        ];
+        $this->assertSame(['headline' => 'T5', 'status' => 7, 'statusName' => 'Inbox'], $this->buildService([5 => -1])->restoreTicket(5));
+
+        // No status of the New type at all: refused, nothing written.
+        unset($this->stateLabels[7]);
+        $this->patched = [];
+        try {
+            $this->buildService([5 => -1])->restoreTicket(5);
+            $this->fail('restoring with no New-type status must be refused');
+        } catch (\Leantime\Core\Exceptions\ValidationException $e) {
+            $this->assertStringContainsString('no status of the New type', $e->getMessage());
+        }
+        $this->assertSame([], $this->patched);
+    }
+
+    public function test_restoring_a_finished_to_do_does_not_complete_it_again(): void
+    {
+        $this->statusBeforeArchive = 0;
+        $this->assertSame(0, $this->buildService([5 => -1])->restoreTicket(5)['status']);
+        $this->assertSame([], $this->completed, 'coming back out of Archived is not finishing it');
     }
 
     public function test_patch_from_new_to_done_fires_ticket_completed(): void

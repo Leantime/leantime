@@ -138,7 +138,7 @@
 
 /* Links */
 .wiki-document a {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     text-decoration: none;
     border-bottom: 1px solid transparent;
     transition: border-color 0.15s ease;
@@ -217,7 +217,7 @@
     padding: 2px 6px;
     background: var(--layered-background);
     border-radius: 4px;
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .wiki-document pre {
@@ -374,7 +374,7 @@
 }
 
 .wiki-edit-indicator.saving {
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .wiki-edit-indicator.saved {
@@ -468,7 +468,7 @@
 
 .wiki-activity-icon.edit {
     background: var(--blue-bg, rgba(0, 123, 255, 0.1));
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .wiki-activity-icon.comment {
@@ -604,7 +604,7 @@
 
 .wiki-create-btn:hover {
     border-color: var(--accent1);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
     background: var(--secondary-background);
     border-radius: 14px;
 }

@@ -5,12 +5,16 @@ namespace Leantime\Domain\Timesheets\Services;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\MissingParameterException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Tickets\Models\Tickets;
@@ -51,6 +55,9 @@ use Leantime\Domain\Users\Repositories\Users;
  */
 class Timesheets extends BaseService
 {
+    /** The fields patchTime() changes. */
+    public const PATCHABLE_TIME_FIELDS = ['hours', 'date', 'kind', 'description'];
+
     private TimesheetRepository $timesheetsRepo;
 
     private Users $userRepo;
@@ -375,12 +382,15 @@ class Timesheets extends BaseService
      * The caller must be the entry owner or have at least manager role.
      *
      * @param  int  $id  The ID of the timesheet entry to delete
+     * @param  bool  $keepInvoiced  Refuse an entry that is invoiced or paid (the MCP tool sets this).
      * @return bool True if deleted, false if unauthorized or not found
+     *
+     * @throws ValidationException When $keepInvoiced is set and the entry is invoiced or paid.
      *
      * @api
      */
     #[RequiresPermission(TimesheetsPermissions::DELETE, global: true, entityScoped: true)]
-    public function deleteTime(int $id): bool
+    public function deleteTime(int $id, bool $keepInvoiced = false): bool
     {
         $timesheet = $this->timesheetsRepo->getTimesheet($id);
 
@@ -399,9 +409,187 @@ class Timesheets extends BaseService
             return false;
         }
 
+        // Only after the rights check, so nobody learns about entries they can't delete. The delete
+        // itself only matches an entry that still isn't invoiced or paid, in case it was meanwhile.
+        if ($keepInvoiced) {
+            self::refuseInvoiced($timesheet);
+            if (! $this->timesheetsRepo->deleteTimeIfNotInvoiced($id)) {
+                self::refuseInvoiced(['invoicedEmpl' => 1]);
+            }
+
+            return true;
+        }
+
         $this->timesheetsRepo->deleteTime($id);
 
         return true;
+    }
+
+    /**
+     * Changes some of a time entry and keeps the rest: hours, date (a day in the user's timezone,
+     * stored as that day's midnight, like the app's edit form), kind and description, in one
+     * update of only those columns. The
+     * same rights as updateTime(): your own entries, or anyone's with timesheets.manage. An
+     * invoiced or paid entry isn't changed, so it keeps matching its invoice.
+     *
+     * @param  int  $id  The time entry.
+     * @param  array<string, mixed>  $params  Any of hours, date, kind and description.
+     * @return bool False when the entry doesn't exist or isn't the caller's to change.
+     *
+     * @throws ValidationException When nothing or an unknown field is given, a value doesn't fit,
+     *                             or the entry is invoiced or paid.
+     *
+     * @api
+     */
+    #[RequiresPermission(TimesheetsPermissions::EDIT, global: true, entityScoped: true)]
+    public function patchTime(int $id, array $params): bool
+    {
+        $unknown = array_diff(array_keys($params), self::PATCHABLE_TIME_FIELDS);
+        if ($params === [] || $unknown !== []) {
+            self::refuse('params', 'Change one or more of: '.implode(', ', self::PATCHABLE_TIME_FIELDS).'.');
+        }
+
+        $fields = [];
+
+        if (array_key_exists('hours', $params)) {
+            $hours = filter_var($params['hours'], FILTER_VALIDATE_FLOAT, FILTER_NULL_ON_FAILURE);
+            if ($hours === null || $hours <= 0 || $hours > 24) {
+                self::refuse('hours', 'Hours are more than 0 and at most 24.');
+            }
+            $fields['hours'] = $hours;
+        }
+
+        if (array_key_exists('date', $params)) {
+            try {
+                if (! is_string($params['date']) || ! dtHelper()->isValidDateString($params['date']) || dtHelper()->isImpossibleDay($params['date'])) {
+                    throw new InvalidFormatException('Not a date');
+                }
+                $fields['workDate'] = dtHelper()->parseUserDateTime($params['date'])->startOfDay()->formatDateTimeForDb();
+            } catch (UnreadableDate) {
+                self::refuse('date', 'Give the date as YYYY-MM-DD.');
+            }
+        }
+
+        if (array_key_exists('kind', $params)) {
+            if (! is_string($params['kind']) || ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)) {
+                self::refuse('kind', 'The kind is one of: '.implode(', ', array_keys($this->timesheetsRepo->kind)).'.');
+            }
+            $fields['kind'] = $params['kind'];
+        }
+
+        if (array_key_exists('description', $params)) {
+            if (! is_string($params['description'])) {
+                self::refuse('description', 'description must be text.');
+            }
+            $fields['description'] = $params['description'];
+        }
+
+        $this->authorize(TimesheetsPermissions::EDIT);
+
+        $existing = $this->timesheetsRepo->getTimesheet($id);
+        if (! $existing) {
+            return false;
+        }
+
+        // The entry's to-do must be accessible, and another user's entry needs timesheets.manage.
+        $this->authorizeTicketForTimeEntry($existing['ticketId'] ?? null);
+        if ((int) $existing['userId'] !== $this->currentUserId() && ! $this->can(TimesheetsPermissions::MANAGE)) {
+            return false;
+        }
+
+        self::refuseInvoiced($existing);
+
+        try {
+            // The update only matches an entry that still isn't invoiced or paid; if it was invoiced
+            // meanwhile, nothing changes and the refusal says why.
+            if ($this->timesheetsRepo->patchTime($id, $fields)) {
+                return true;
+            }
+
+            $now = $this->timesheetsRepo->getTimesheet($id);
+            if ($now) {
+                self::refuseInvoiced($now);
+            }
+
+            return false;
+        } catch (QueryException $e) {
+            // One entry per person, to-do, day and type of work (a unique key).
+            if (! in_array((string) $e->getCode(), ['23000', '23505'], true)) {
+                throw $e;
+            }
+            self::refuse(isset($fields['kind']) ? 'kind' : 'date', 'There is already an entry for this to-do on that day with that type of work. Change that entry instead.');
+        }
+    }
+
+    /**
+     * Marks time entries as invoiced, and as paid when asked, with today's date. Entries that are
+     * already invoiced (or paid) keep their date. Every entry's project has to be one the caller
+     * can open; unknown ids are reported, not guessed at.
+     *
+     * @param  array<int, int>  $ids  Time entry ids.
+     * @param  bool  $paid  Mark them as paid as well.
+     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>}
+     *
+     * @throws ValidationException When no ids or ids that aren't whole numbers are given.
+     *
+     * @api
+     */
+    #[RequiresPermission(TimesheetsPermissions::MANAGE, global: true)]
+    public function markInvoiced(array $ids, bool $paid = false): array
+    {
+        $this->authorize(TimesheetsPermissions::MANAGE);
+
+        $wanted = [];
+        foreach ($ids as $id) {
+            $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false) {
+                self::refuse('ids', 'Time entry ids are whole numbers.');
+            }
+            $wanted[$id] = $id;
+        }
+        if ($wanted === []) {
+            self::refuse('ids', 'Give one or more time entry ids.');
+        }
+
+        $entries = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+
+        // Fail closed: every project the entries belong to must be one the caller can open.
+        foreach (array_unique(array_map(fn (array $entry): int => (int) $entry['projectId'], $entries)) as $projectId) {
+            $this->authorize(TicketsPermissions::VIEW, $projectId);
+        }
+
+        // Each update only marks entries not marked yet, and counts what it changed: two runs at once
+        // can't both claim an entry or overwrite its invoice date.
+        $found = array_map(fn (array $entry): int => (int) $entry['id'], $entries);
+        $invoiced = $found === [] ? 0 : $this->timesheetsRepo->markWhereUnmarked($found, 'invoicedEmpl');
+        $paidCount = $paid && $found !== [] ? $this->timesheetsRepo->markWhereUnmarked($found, 'paid') : 0;
+
+        return [
+            'invoiced' => $invoiced,
+            'paid' => $paidCount,
+            'alreadyInvoiced' => count($found) - $invoiced,
+            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $entries))),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $timesheet  A stored time entry.
+     *
+     * @throws ValidationException When the entry is invoiced or paid.
+     */
+    private static function refuseInvoiced(array $timesheet): void
+    {
+        if ((int) ($timesheet['invoicedEmpl'] ?? 0) === 1 || (int) ($timesheet['paid'] ?? 0) === 1) {
+            self::refuse('id', 'This time entry is invoiced or paid, so it stays as it is.');
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function refuse(string $field, string $message): never
+    {
+        throw new ValidationException([$field => [$message]], $message);
     }
 
     /**

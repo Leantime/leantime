@@ -370,7 +370,9 @@ class Comments extends BaseService
             throw new ValidationException(['minutes' => ['Minutes can\'t be negative.']], 'Minutes can\'t be negative.');
         }
 
-        $text = '<p>'.nl2br(e($summary)).'</p>'
+        // Plain text keeps its line breaks and lists. No editor sends summaries, so a tag typed in
+        // one is text and stays escaped.
+        $text = Str::textToHtml($summary, true)
             .($minutes !== null ? '<p>'.e(sprintf($this->language->__('label.work_summary_minutes'), $minutes)).'</p>' : '');
 
         return $this->addComment(['text' => $text, 'status' => CommentKind::Summary->value], $module, $entityId);
