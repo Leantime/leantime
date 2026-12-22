@@ -76,6 +76,46 @@ class LightThemeAccentTextTest extends TestCase
         }
     }
 
+    /**
+     * The big number tiles (My Work, Goals dashboard) have an always dark backing, so their text must
+     * not follow the page titles, which turn dark on light accents.
+     */
+    public function test_big_number_tiles_keep_white_text_on_their_dark_backing(): void
+    {
+        $css = $this->lightCss('default');
+        $this->assertStringContainsString('--big-number-box-color: #fff;', $css);
+
+        $components = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/style.default.css');
+        foreach (['.bigNumberBox .icon .fa', '.bigNumberBoxNumber', '.bigNumberBoxText'] as $selector) {
+            $this->assertMatchesRegularExpression(
+                '/^'.preg_quote($selector, '/').' \{[^}]*\bcolor: var\(--big-number-box-color, var\(--main-titles-color\)\);/m',
+                $components,
+                $selector
+            );
+        }
+
+        // Fallback without relative colours: the lightest accent (white), over a white page.
+        $found = preg_match('/--big-number-box-bg:[^;]*var\(--accent1\) ([0-9.]+)%, black\) ([0-9.]+)%, transparent\)\);/', $css, $match);
+        $this->assertSame(1, $found, 'light.css darkens the accent with black for the tile backing');
+        [$mix, $alpha] = [(float) $match[1] / 100, (float) $match[2] / 100];
+        $this->assertGreaterThanOrEqual(4.5, 1.05 / ($this->channel($mix * $alpha + 1 - $alpha) + 0.05));
+
+        $found = preg_match('/--big-number-box-bg:[^;]*min\(l, ([0-9.]+)\) c h \/ ([0-9.]+)\)\);/', $css, $match);
+        $this->assertSame(1, $found, 'light.css caps the lightness of the tile backing');
+        [$lightnessCap, $alpha] = [(float) $match[1], (float) $match[2]];
+
+        // 0.33: a little over the highest chroma an sRGB accent can have.
+        for ($hue = 0; $hue < 360; $hue += 2) {
+            for ($step = 0; $step <= 30; $step++) {
+                $overWhite = array_map(
+                    fn ($value) => $this->channel($this->encode(min(max($value, 0.0), 1.0)) * $alpha + 1 - $alpha),
+                    $this->oklchToLinearSrgb($lightnessCap, 0.33 * $step / 30, $hue)
+                );
+                $this->assertGreaterThanOrEqual(4.5, 1.05 / ($this->luminance($overWhite) + 0.05), "hue $hue");
+            }
+        }
+    }
+
     private function lightCss(string $theme): string
     {
         return (string) file_get_contents(APP_ROOT.'/public/theme/'.$theme.'/css/light.css');
@@ -107,6 +147,12 @@ class LightThemeAccentTextTest extends TestCase
     private function channel(float $value): float
     {
         return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+    }
+
+    /** Linear light to an sRGB-encoded channel (0–1). */
+    private function encode(float $value): float
+    {
+        return $value <= 0.0031308 ? $value * 12.92 : 1.055 * $value ** (1 / 2.4) - 0.055;
     }
 
     private function hexLuminance(string $hex): float
