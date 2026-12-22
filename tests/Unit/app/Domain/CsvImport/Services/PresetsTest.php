@@ -488,6 +488,8 @@ class PresetsTest extends TestCase
             'Course' => 'Business & Managerial Communication (https://www.notion.so/Business-Managerial-Communication-d6c71b2d2eb3416d84664d1e9f18784b?pvs=21)',
             'Sub-item' => 'Pomodoro 1 (Build%20system%20-%20Pomodoro%201%2019329abf7d3c8185a87fceb1b2657984.html), Pomodoro 2 (Pomodoro%202%2019329abf.html)',
             'Note' => 'Call (after lunch)',
+            'Name 2' => 'Update install docs (README.md)',
+            'Name 3' => 'Fix the guide (docs/setup.html)',
             'Due' => 'August 12, 2024 10:30 AM (GMT+5:30) → 10:45 AM',
             'When' => 'August 12, 2024 10:30 AM (GMT+5:30) → 10:45 AM',
         ]];
@@ -497,6 +499,7 @@ class PresetsTest extends TestCase
         $this->assertSame('Business & Managerial Communication', $read['Course']);
         $this->assertSame('Pomodoro 1, Pomodoro 2', $read['Sub-item']);
         $this->assertSame('Call (after lunch)', $read['Note'], 'brackets that aren\'t a link stay');
+        $this->assertSame(['Update install docs (README.md)', 'Fix the guide (docs/setup.html)'], [$read['Name 2'], $read['Name 3']], 'a file name in brackets that isn\'t an exported page stays');
         $more = $presets->cleaned($notion, [[
             'Parent item' => 'Garden (../Tasks%20abc/Garden%20abc123.md)',
             'Owner' => 'Acme (https://acme.notion.site/Acme-123)',
