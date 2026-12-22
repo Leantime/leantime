@@ -1057,8 +1057,9 @@ class Users extends BaseService
     private function validateWorkHours(mixed $workStart, mixed $workEnd): array
     {
         $hourRange = ['options' => ['min_range' => 0, 'max_range' => 23]];
-        $startHour = filter_var($workStart, FILTER_VALIDATE_INT, $hourRange);
-        $endHour = filter_var($workEnd, FILTER_VALIDATE_INT, $hourRange);
+        // filter_var() reads true as 1, so a boolean is refused first.
+        $startHour = is_bool($workStart) ? false : filter_var($workStart, FILTER_VALIDATE_INT, $hourRange);
+        $endHour = is_bool($workEnd) ? false : filter_var($workEnd, FILTER_VALIDATE_INT, $hourRange);
 
         if ($startHour === false || $endHour === false || $startHour === $endHour) {
             throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);

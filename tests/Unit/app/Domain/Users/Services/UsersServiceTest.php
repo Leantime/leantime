@@ -950,6 +950,8 @@ class UsersServiceTest extends TestCase
             ['workStart' => null, 'workEnd' => '16'],
             ['workStart' => '8'],
             ['workStart' => '9', 'workEnd' => '9'],
+            ['workStart' => true, 'workEnd' => '17'],
+            ['workStart' => '8', 'workEnd' => true],
         ] as $hours) {
             $saved = [];
             try {
