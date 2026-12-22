@@ -157,7 +157,7 @@ class ActivatedInstallIdTest extends TestCase
         $this->installNotes('id-at-activation');
         // An administrator disables the plugin while the marketplace answers the daily check.
         $plugins = $this->plugins('current-id', ['verify' => function () {
-            $this->repository()->clearActivatedInstallId(3);
+            $this->repository()->clearActivatedInstallId(3, 'key-123');
 
             return Http::response(['valid' => true]);
         }]);

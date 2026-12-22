@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Codeception\Test\Feature\Stub;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -166,7 +167,7 @@ class DeletePluginTest extends TestCase
 
     public function test_a_marketplace_license_is_released_when_it_is_in_use(): void
     {
-        foreach ([[1, null, ['install-now']], [0, 'install-1', ['install-1']], [0, null, []]] as [$enabled, $activatedInstallId, $released]) {
+        foreach ([[1, null, ['install-now']], [0, 'install-1', ['install-1']], [0, null, ['install-now']]] as [$enabled, $activatedInstallId, $released]) {
             Http::swap(new Factory);
             Http::fake(['https://marketplace.test/ltmp-api/deactivate/*' => Http::response(['valid' => true])]);
             $this->storePlugin(['enabled' => $enabled, 'activatedInstallId' => $activatedInstallId]);
@@ -198,20 +199,51 @@ class DeletePluginTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->pluginFolder.'Store');
     }
 
+    public function test_turning_off_keeps_the_install_id_of_a_key_that_was_changed_in_the_meantime(): void
+    {
+        $this->storePlugin(['activatedInstallId' => 'install-1']);
+        Http::fake(['*' => function () {
+            $this->database->table('zp_plugins')->where('id', 9)->update(['license' => 'ANOTHER-MADE-UP-KEY', 'activatedInstallId' => 'install-2']);
+
+            return Http::response(['valid' => true]);
+        }]);
+
+        $this->service()->disablePlugin(9);
+
+        $this->assertSame('install-2', $this->database->table('zp_plugins')->where('id', 9)->value('activatedInstallId'));
+    }
+
     public function test_it_says_when_the_license_may_still_count_as_used(): void
     {
-        Http::fake(['*' => Http::response('<h1>Down</h1>', 503)]);
-        $this->storePlugin();
+        foreach ([Http::response('<h1>Down</h1>', 503), Http::response(['valid' => false, 'error' => 'Invalid license key']), fn () => throw new ConnectionException('no')] as $answer) {
+            Http::swap(new Factory);
+            Http::fake(['*' => $answer]);
+            $this->storePlugin();
 
-        $service = $this->service();
-        $this->assertTrue($service->removePlugin(9));
-        $this->assertTrue($this->licenseStillInUse($service));
+            $service = $this->service();
+            $this->assertTrue($service->removePlugin(9));
+            $this->assertTrue($this->licenseStillInUse($service));
+        }
         $this->assertDirectoryDoesNotExist($this->pluginFolder.'Store');
+    }
+
+    public function test_a_plugin_that_was_turned_off_before_gives_no_warning_about_its_license(): void
+    {
+        // Its license is released already, so the marketplace refuses to do it again.
+        foreach ([[['valid' => false, 'error' => 'Invalid license key'], 200, false], ['<h1>Down</h1>', 503, true]] as [$answer, $status, $warns]) {
+            Http::swap(new Factory);
+            Http::fake(['*' => Http::response($answer, $status)]);
+            $this->storePlugin(['enabled' => 0, 'activatedInstallId' => null]);
+
+            $service = $this->service();
+            $this->assertTrue($service->removePlugin(9));
+            $this->assertSame($warns, $this->licenseStillInUse($service));
+        }
     }
 
     public function test_a_plugin_that_is_being_updated_is_not_deleted(): void
     {
-        $update = Cache::lock('plugins.install.acme_delete-me', 60);
+        $update = Cache::lock('plugins.install.acmedeleteme', 60);
         $this->assertTrue($update->get());
 
         try {
@@ -242,7 +274,7 @@ class DeletePluginTest extends TestCase
         } catch (\RuntimeException $e) {
             $left = glob($this->pluginFolder.'.DeleteMe.deleted-*')[0];
             chmod($left.'/locked', 0777);
-            $this->assertStringContainsString($left, $e->getMessage());
+            $this->assertStringContainsString('app/Plugins/'.basename($left).' ', $e->getMessage());
         }
 
         $this->assertSame(0, $this->rows());

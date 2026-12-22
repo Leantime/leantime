@@ -146,6 +146,7 @@ class PluginUpdateFlowTest extends TestCase
         $folders = [];
         $service = $this->service([[], null], [
             'getAllPlugins' => [$installed],
+            'getPlugin' => $installed,
             'getPluginIdsByFolder' => function (string $folder) use (&$folders): array {
                 $folders[] = $folder;
 
@@ -162,11 +163,29 @@ class PluginUpdateFlowTest extends TestCase
             '*' => Http::response(null, 204),
         ]);
 
-        $service->installWithKey($installed->getIdentifier(), 'key-123');
+        $service->installAgain(3);
 
         $this->assertSame('TeamNotes', $this->archiveInstalls[0][1], 'the archive holds TeamNotes.phar');
         $this->assertSame($this->pluginDir.'TeamNotes', $this->archiveInstalls[0][2]);
         $this->assertSame(['TeamNotes'], $folders, 'and no second plugin is added');
+    }
+
+    public function test_a_new_plugin_that_cannot_be_saved_leaves_no_folder_behind(): void
+    {
+        rmdir($this->pluginDir.'Notes');
+        $service = $this->service([[], null], ['getAllPlugins' => [], 'getPluginIdsByFolder' => fn () => throw new \RuntimeException('no database')], [
+            'pluginArchive' => $this->makeEmpty(PluginArchive::class, ['install' => fn (string $zip, string $folder, string $directory) => mkdir($directory)]),
+            'createPluginFromComposer' => fn () => $this->installedNotes(),
+        ]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('It was not saved');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('no database', $e->getMessage());
+        }
+
+        $this->assertDirectoryDoesNotExist($this->pluginDir.'Notes');
     }
 
     public function test_a_folder_leantime_cannot_write_to_is_noticed_before_the_download(): void
@@ -192,7 +211,7 @@ class PluginUpdateFlowTest extends TestCase
 
     public function test_a_broken_archive_is_explained_in_plain_words(): void
     {
-        $service = $this->service([[], null], [], ['pluginArchive' => $this->makeEmpty(PluginArchive::class, [
+        $service = $this->service([[], null], ['getAllPlugins' => []], ['pluginArchive' => $this->makeEmpty(PluginArchive::class, [
             'install' => fn () => throw new \RuntimeException('Plugin archive failed signature verification'),
         ])]);
         Http::fake(['https://marketplace.test/ltmp-api/latest' => Http::response(['plugins' => ['leantime_notes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0.0', 'supported_version_to' => 'latest']]]])]);
@@ -574,7 +593,7 @@ class PluginUpdateFlowTest extends TestCase
 
     public function test_a_second_concurrent_update_of_the_same_plugin_is_refused(): void
     {
-        $lock = \Illuminate\Support\Facades\Cache::lock('plugins.install.leantime_notes', 900);
+        $lock = \Illuminate\Support\Facades\Cache::lock('plugins.install.leantimenotes', 900);
         $this->assertTrue($lock->get());
 
         try {

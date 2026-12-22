@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Plugins\PluginCompatibility;
+use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
 use Leantime\Domain\Plugins\Services\Plugins;
@@ -180,9 +181,10 @@ class InstallWithKeyTest extends TestCase
         Http::assertNothingSent();
     }
 
-    private function installedNotes(): void
+    /** @param array<string, mixed> $values */
+    private function installedNotes(array $values = []): void
     {
-        $this->database->table('zp_plugins')->insert([
+        $this->database->table('zp_plugins')->insert($values + [
             'id' => 3, 'name' => 'acme/notes', 'enabled' => 0, 'description' => '', 'version' => '1.0.0', 'installdate' => '2026-12-01 00:00:00',
             'foldername' => 'Notes', 'homepage' => '', 'authors' => '[]', 'license' => 'OLD-MADE-UP-KEY', 'format' => 'phar', 'activatedInstallId' => 'install-0',
         ]);
@@ -206,6 +208,153 @@ class InstallWithKeyTest extends TestCase
         $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-0']], $sent);
     }
 
+    /** @return array<int, array{0: string, 1: string, 2: string}> [call, license key, install ID] of each request. */
+    private function calls(): array
+    {
+        return Http::recorded()->map(fn (array $pair) => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
+    }
+
+    private function failToSave(): void
+    {
+        $this->database->statement('CREATE TRIGGER full_disk BEFORE UPDATE OF license ON zp_plugins BEGIN SELECT RAISE(ABORT, \'disk is full\'); END');
+    }
+
+    public function test_the_same_key_again_keeps_its_use(): void
+    {
+        $this->installedNotes(['license' => self::KEY, 'activatedInstallId' => 'install-1']);
+        Http::fake(['*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+        $this->assertSame([['verify', self::KEY, 'install-1']], $this->calls());
+
+        // Also when it can't be saved: the plugin still has this key.
+        $this->failToSave();
+        $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY));
+        $this->assertSame(['verify', 'verify'], array_column($this->calls(), 0));
+    }
+
+    public function test_the_same_key_with_another_install_id_releases_the_old_id(): void
+    {
+        $this->installedNotes(['license' => self::KEY, 'activatedInstallId' => 'install-0']);
+        Http::fake(['*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+
+        $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', self::KEY, 'install-0']], $this->calls());
+        $this->assertSame('install-1', $this->database->table('zp_plugins')->where('id', 3)->value('activatedInstallId'));
+    }
+
+    public function test_a_new_key_is_checked_again_after_the_old_one_is_released_from_the_same_install(): void
+    {
+        $this->installedNotes(['activatedInstallId' => 'install-1']);
+        Http::fake(['*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+
+        $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-1'], ['verify', self::KEY, 'install-1']], $this->calls());
+    }
+
+    public function test_the_old_key_is_released_too_when_no_use_of_it_was_recorded(): void
+    {
+        $this->installedNotes(['enabled' => 0, 'activatedInstallId' => null]);
+        Http::fake(['https://marketplace.test/ltmp-api/deactivate/*' => Http::response(['valid' => false, 'error' => 'Invalid license key']), '*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+
+        $this->assertContains(['deactivate', 'OLD-MADE-UP-KEY', 'install-1'], $this->calls());
+        $this->assertSame(self::KEY, $this->database->table('zp_plugins')->where('id', 3)->value('license'));
+    }
+
+    public function test_a_package_name_the_store_spells_differently_uses_the_stores_name(): void
+    {
+        $this->installedNotes(['name' => 'acme/note-taker', 'foldername' => 'NoteTaker', 'activatedInstallId' => 'install-1']);
+        mkdir($this->pluginFolder.'NoteTaker');
+        file_put_contents($this->pluginFolder.'NoteTaker/composer.json', json_encode(['extra' => ['marketplace' => ['softwareProductId' => 'acme_noteTaker']]]));
+        touch($this->pluginFolder.'NoteTaker/NoteTaker.phar');
+        Http::fake(['*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+        $this->assertSame(['acme_noteTaker'], array_values(array_unique(Http::recorded()->map(fn (array $pair) => basename($pair[0]->url()))->all())));
+
+        // An install of it, which only knows the store's name, holds the same lock.
+        $install = (new \ReflectionMethod(Plugins::class, 'installLock'))->invoke($this->service(), 'acme_noteTaker');
+        $this->assertTrue($install->get());
+        try {
+            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY)));
+        } finally {
+            $install->release();
+        }
+    }
+
+    public function test_without_its_files_the_stores_list_knows_the_name(): void
+    {
+        $listing = new MarketplacePlugin;
+        $listing->identifier = 'acme_noteTaker';
+        Cache::store('installation')->set('plugins.marketplacePluginsFlat', ['acme_notetaker' => $listing]);
+
+        $plugin = new InstalledPlugin;
+        $plugin->name = 'acme/note-taker';
+        $plugin->foldername = 'Gone';
+
+        try {
+            $this->assertSame('acme_noteTaker', $this->service()->marketplaceIdentifier($plugin));
+        } finally {
+            Cache::store('installation')->forget('plugins.marketplacePluginsFlat');
+        }
+    }
+
+    public function test_a_plugin_installed_from_another_window_only_gets_the_new_key(): void
+    {
+        $this->installedNotes(['activatedInstallId' => 'install-0']);
+        Http::fake(['*' => Http::response(['valid' => true])]);
+
+        $this->assertSame(3, $this->service()->installWithKey('acme_notes', self::KEY));
+
+        $this->assertSame([], $this->installs, 'its files are there');
+        $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-0']], $this->calls());
+    }
+
+    public function test_files_that_someone_put_back_already_are_left_alone(): void
+    {
+        $this->installedNotes();
+        Http::fake();
+
+        $this->service()->installAgain(3);
+
+        Http::assertNothingSent();
+        $this->assertSame([], $this->installs);
+    }
+
+    public function test_install_again_uses_the_saved_key_and_changes_nothing_else(): void
+    {
+        $this->installedNotes(['enabled' => 1, 'activatedInstallId' => 'install-0']);
+        unlink($this->pluginFolder.'Notes/Notes.phar');
+        $this->offer(['1.0.0']);
+
+        $this->service()->installAgain(3);
+
+        $this->assertSame([['acme_notes', '1.0.0', 'OLD-MADE-UP-KEY']], $this->installs);
+        Http::assertSentCount(1);
+    }
+
+    public function test_two_people_cannot_change_the_same_plugin_at_once(): void
+    {
+        $this->installedNotes();
+        Http::fake();
+        $other = Cache::lock('plugins.change.3', 60);
+        $this->assertTrue($other->get());
+
+        try {
+            foreach (['changeLicenseKey' => [3, self::KEY], 'installAgain' => [3]] as $action => $arguments) {
+                $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->{$action}(...$arguments)));
+            }
+        } finally {
+            $other->release();
+        }
+
+        Http::assertNothingSent();
+    }
+
     public function test_a_store_that_does_not_confirm_the_release_does_not_undo_the_new_key(): void
     {
         $this->installedNotes();
@@ -224,7 +373,7 @@ class InstallWithKeyTest extends TestCase
     {
         $this->installedNotes();
         Http::fake(['*' => Http::response(['valid' => true])]);
-        $update = Cache::lock('plugins.install.acme_notes', 60);
+        $update = Cache::lock('plugins.install.acmenotes', 60);
         $this->assertTrue($update->get());
 
         try {
@@ -279,7 +428,7 @@ class InstallWithKeyTest extends TestCase
     {
         $this->installedNotes();
         Http::fake(['*' => Http::response(['valid' => true])]);
-        $this->database->statement('CREATE TRIGGER full_disk BEFORE UPDATE OF license ON zp_plugins BEGIN SELECT RAISE(ABORT, \'disk is full\'); END');
+        $this->failToSave();
 
         try {
             $this->service()->changeLicenseKey(3, self::KEY);

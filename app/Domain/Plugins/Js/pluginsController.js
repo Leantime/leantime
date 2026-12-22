@@ -176,6 +176,15 @@ leantime.pluginsController = (function () {
         setTimeout(goToRow, hasWindow ? 600 : 0, hash);
     });
 
+    // Once turned on, a row asks for itself again to show where the plugin is. When the person has
+    // opened the row or its menu by then, it stays as it is.
+    document.addEventListener('htmx:beforeSwap', function (event) {
+        var row = event.detail.elt;
+        if (row.matches && row.matches('[data-plugin-row][hx-trigger="load"]') && row.querySelector('.open, details[open]')) {
+            event.detail.shouldSwap = false;
+        }
+    });
+
     document.addEventListener('htmx:load', function (event) {
         var row = event.detail.elt;
         if (row.matches && row.matches('.plugin-available')) {

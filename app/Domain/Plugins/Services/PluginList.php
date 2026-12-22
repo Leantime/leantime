@@ -84,7 +84,7 @@ class PluginList
         $installed = $this->plugins->getAllPlugins() ?: [];
         $unreadable = $this->plugins->unreadablePluginFolders([...array_values($installed), ...array_values($byHand)]);
 
-        $identifier = fn (InstalledPlugin $plugin): string => Str::lower($plugin->getIdentifier());
+        $identifier = fn (InstalledPlugin $plugin): string => Str::lower($this->plugins->marketplaceIdentifier($plugin));
         $installedIdentifiers = array_map($identifier, $this->plugins->withDisplayNames($installed));
 
         // A marketplace archive that is in the folder already (left by an earlier version, or unzipped
@@ -128,7 +128,7 @@ class PluginList
      */
     public function turnOnNote(InstalledPlugin $plugin): ?string
     {
-        $key = self::TURN_ON_NOTES[Str::lower($plugin->getIdentifier())] ?? null;
+        $key = self::TURN_ON_NOTES[Str::lower($this->plugins->marketplaceIdentifier($plugin))] ?? null;
 
         return $key === null ? null : (string) __($key);
     }
