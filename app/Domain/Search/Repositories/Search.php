@@ -336,7 +336,7 @@ class Search
                     'author.lastname as authorLastname',
                 ])
                 ->selectRaw($projectIdExpression.' as '.$this->dbHelper->wrapColumn('projectId'))
-                ->selectRaw('COALESCE(ticket.headline, NULLIF(item.title, \'\'), item.description, hostProject.name) as '.$this->dbHelper->wrapColumn('hostTitle'));
+                ->selectRaw('COALESCE(ticket.headline, NULLIF(item.title, \'\'), item.description, '.$this->dbHelper->wrapColumn('hostProject.name').') as '.$this->dbHelper->wrapColumn('hostTitle'));
 
             $this->joinCommentHosts($builder);
 
@@ -487,7 +487,7 @@ class Search
         $builder = $this->connection->table('zp_user as user')
             ->select(['user.id', 'user.firstname', 'user.lastname', 'user.username', 'user.jobTitle', 'user.department', 'user.modified', 'client.name as clientName'])
             ->leftJoin('zp_clients as client', 'user.clientId', '=', 'client.id')
-            ->whereRaw('LOWER(user.status) = ?', ['a']);
+            ->whereRaw('LOWER('.$this->dbHelper->wrapColumn('user.status').') = ?', ['a']);
 
         $this->applyCommonFilters($builder, null, 'user.modified', [], $query);
 
@@ -812,7 +812,12 @@ class Search
      */
     private function commentProjectIdExpression(): string
     {
-        return "COALESCE(ticket.projectId, CASE WHEN comment.module = 'project' THEN comment.moduleId END, canvas.projectId)";
+        $ticketProject = $this->dbHelper->wrapColumn('ticket.projectId');
+        $module = $this->dbHelper->wrapColumn('comment.module');
+        $moduleId = $this->dbHelper->wrapColumn('comment.moduleId');
+        $canvasProject = $this->dbHelper->wrapColumn('canvas.projectId');
+
+        return "COALESCE({$ticketProject}, CASE WHEN {$module} = 'project' THEN {$moduleId} END, {$canvasProject})";
     }
 
     /**
@@ -838,6 +843,11 @@ class Search
      */
     private function fileProjectIdExpression(): string
     {
-        return "COALESCE(CASE WHEN file.module = 'project' THEN file.moduleId END, ticket.projectId, wiki.projectId)";
+        $module = $this->dbHelper->wrapColumn('file.module');
+        $moduleId = $this->dbHelper->wrapColumn('file.moduleId');
+        $ticketProject = $this->dbHelper->wrapColumn('ticket.projectId');
+        $wikiProject = $this->dbHelper->wrapColumn('wiki.projectId');
+
+        return "COALESCE(CASE WHEN {$module} = 'project' THEN {$moduleId} END, {$ticketProject}, {$wikiProject})";
     }
 }

@@ -59,8 +59,8 @@
         @endif
         @if ($commentCount > 0 && $commentUrl)
             <span class="sf-meta">
-                <a href="{{ $commentUrl }}" class="commentCountLink" data="item_{{ $itemId }}">
-                    <i class="fa-regular fa-comment"></i>
+                <a href="{{ $commentUrl }}" class="commentCountLink" data="item_{{ $itemId }}" aria-label="{{ __('text.comments') }}">
+                    <i class="fa-regular fa-comment" aria-hidden="true"></i>
                 </a>
                 {{ $commentCount }}
             </span>

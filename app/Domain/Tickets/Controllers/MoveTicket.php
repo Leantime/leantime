@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -28,7 +29,7 @@ class MoveTicket extends Controller
     /**
      * @throws BindingResolutionException
      */
-    #[RequiresPermission(TicketsPermissions::EDIT)]
+    #[RequiresPermission(TicketsPermissions::EDIT, entityScoped: true)]
     public function get($params): Response
     {
         $ticketId = $params['id'] ?? '';
@@ -38,6 +39,10 @@ class MoveTicket extends Controller
         if (! $ticket) {
             return $this->tpl->displayPartial('errors.error404', responseCode: 404);
         }
+
+        // The to-do's own project decides, not the current one: this window can open on top of
+        // another project's page.
+        $this->authorizeFor($ticket->projectId);
 
         $projects = $this->projectService->getProjectsAssignedToUser(session('userdata.id'));
 
@@ -50,9 +55,18 @@ class MoveTicket extends Controller
     /**
      * @throws BindingResolutionException
      */
-    #[RequiresPermission(TicketsPermissions::EDIT)]
+    #[RequiresPermission(TicketsPermissions::EDIT, entityScoped: true)]
     public function post($params): Response
     {
+        $ticket = $this->ticketService->getTicket((int) ($_GET['id'] ?? 0));
+
+        if (! $ticket) {
+            return $this->tpl->displayPartial('errors.error404', responseCode: 404);
+        }
+
+        // moveTicket() also checks both projects before it writes.
+        $this->authorizeFor($ticket->projectId);
+
         if (! empty($ticketId = (int) $_GET['id']) && ! empty($projectId = (int) $params['projectId'])) {
             if ($this->ticketService->moveTicket($ticketId, $projectId)) {
                 $this->tpl->setNotification($this->language->__('text.ticket_moved'), 'success');
@@ -62,5 +76,13 @@ class MoveTicket extends Controller
         }
 
         return FrontcontrollerCore::redirect(BASE_URL.'/tickets/moveTicket/'.$ticketId.'?closeModal=true');
+    }
+
+    /** Editing in the to-do's own project. */
+    private function authorizeFor(mixed $projectId): void
+    {
+        if (! can(TicketsPermissions::EDIT, (int) $projectId)) {
+            throw new AuthorizationException;
+        }
     }
 }

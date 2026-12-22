@@ -65,7 +65,7 @@ class ComingUpPanelTest extends TestCase
         $this->assertSame('Due tomorrow · You asked to be reminded', $why(1, 1), 'someone else\'s to-do you opted in to');
         $this->assertSame('Project ends Friday', $why(2, 0), 'within a week: the weekday, in the person\'s timezone');
         $this->assertSame('Due in 12 days · Eastside pantry', $why(3, 0));
-        $this->assertSame('Routine tasks today: 1', $panel['sections'][0]['note']);
+        $this->assertSame('Repeating to-dos today: 1', $panel['sections'][0]['note']);
         $this->assertSame('2 still open from earlier', $panel['stillOpen']);
         $this->assertFalse($panel['isEmpty']);
     }

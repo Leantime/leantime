@@ -15,6 +15,7 @@ use Illuminate\View\Engines\PhpEngine;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Illuminate\View\ViewServiceProvider as LaravelViewServiceProvider;
+use Leantime\Core\Files\CompiledPhp;
 use Leantime\Core\Sessions\PathManifestRepository;
 
 class ViewsServiceProvider extends LaravelViewServiceProvider
@@ -144,7 +145,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
     {
         $this->app->singleton('blade.compiler', function ($app) {
             $compiler = new BladeCompiler(
-                $app['files'],
+                $app->make(CompiledPhp::class),
                 $app['config']['view.compiled'],
                 $app->basePath(),
                 $app['config']->get('view.cache', true),

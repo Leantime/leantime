@@ -1750,6 +1750,95 @@ class ProjectsServiceTest extends TestCase
         $this->assertEmpty(array_intersect(array_keys($patches), [10, 11, 12, 13]), 'source To-Dos must not be modified');
     }
 
+    /**
+     * Future To-Dos anchor the copy to their earliest work start or due date.
+     * The gaps are calendar days, including across months and daylight saving changes.
+     *
+     * @dataProvider duplicateProjectDateCases
+     */
+    public function test_duplicate_project_moves_the_earliest_date_to_the_start_date_and_keeps_the_gaps(string $timezone, array $sourceDates, array $expectedCopyDates): void
+    {
+        session(['userdata.role' => 'admin', 'usersettings.timezone' => $timezone]);
+        CarbonImmutable::mixin(new CarbonMacros($timezone, 'en-US', 'Y-m-d', 'H:i'));
+
+        $sourceTickets = [];
+        foreach ($sourceDates as $index => [$dateToFinish, $editFrom, $editTo]) {
+            $sourceTickets[] = (object) ['id' => 10 + $index, 'dateToFinish' => $dateToFinish, 'editFrom' => $editFrom, 'editTo' => $editTo];
+        }
+        foreach ($sourceTickets as $ticket) {
+            foreach (['headline', 'type', 'description', 'editorId', 'status', 'storypoints', 'hourRemaining', 'planHours', 'priority', 'acceptanceCriteria', 'tags', 'milestoneid', 'dependingTicketId'] as $field) {
+                $ticket->$field = '';
+            }
+        }
+
+        $copies = [];
+        $ticketRepo = $this->make(TicketRepository::class, [
+            'getAllByProjectId' => fn () => $sourceTickets,
+            'addTicket' => function (array $values) use (&$copies) {
+                $copies[] = [$values['dateToFinish'], $values['editFrom'], $values['editTo']];
+
+                return 100 + count($copies);
+            },
+            'patchTicket' => fn () => true,
+        ]);
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn ($id) => ['id' => $id, 'details' => '', 'state' => 0, 'hourBudget' => 0, 'dollarBudget' => 0, 'psettings' => 'restricted'],
+            'addProject' => fn () => 50,
+            'getModuleOverrides' => fn () => [],
+            'updateModuleOverrides' => fn () => true,
+        ]);
+        $settingsRepo = $this->make(SettingRepository::class, ['getSetting' => fn () => false]);
+
+        foreach ([\Leantime\Domain\Ideas\Repositories\Ideas::class, \Leantime\Domain\Goalcanvas\Repositories\Goalcanvas::class, \Leantime\Domain\Wiki\Repositories\Wiki::class, \Leantime\Domain\Blueprints\Repositories\Blueprints::class] as $canvasRepository) {
+            app()->instance($canvasRepository, $this->make($canvasRepository, ['getAllCanvas' => fn () => []]));
+        }
+
+        $service = $this->makeService(projectRepo: $projectRepo, ticketRepo: $ticketRepo, settingsRepo: $settingsRepo);
+
+        $copyId = CarbonImmutable::withTestNow('2026-12-15 12:00:00 UTC', fn () => $service->duplicateProject(5, 3, 'Copy', '2027-06-01', false));
+
+        $this->assertSame(50, $copyId);
+
+        $this->assertSame($expectedCopyDates, $copies);
+    }
+
+    /**
+     * Each row is [due, work start, work end] for a copy starting June 1, 2027.
+     * Dates are stored in UTC; in New York the stored times are local midnight, 9:00 and 17:00.
+     */
+    public static function duplicateProjectDateCases(): array
+    {
+        return [
+            'UTC' => ['UTC', [
+                ['2027-01-15 00:00:00', '', ''],
+                ['2027-02-28 00:00:00', '2027-02-20 09:00:00', '2027-02-21 17:00:00'],
+                ['2027-03-01 00:00:00', '', ''],
+            ], [
+                ['2027-06-01 00:00:00', '', ''],
+                ['2027-07-15 00:00:00', '2027-07-07 09:00:00', '2027-07-08 17:00:00'],
+                ['2027-07-16 00:00:00', '', ''],
+            ]],
+            'New York, across the DST change' => ['America/New_York', [
+                ['2027-01-15 05:00:00', '', ''],
+                ['2027-02-28 05:00:00', '2027-02-20 14:00:00', '2027-02-21 22:00:00'],
+                ['2027-03-01 05:00:00', '', ''],
+            ], [
+                ['2027-06-01 04:00:00', '', ''],
+                ['2027-07-15 04:00:00', '2027-07-07 13:00:00', '2027-07-08 21:00:00'],
+                ['2027-07-16 04:00:00', '', ''],
+            ]],
+            'earlier copy anchored by work start, with an undated To-Do' => ['UTC', [
+                ['2027-07-04 00:00:00', '', ''],
+                ['', '2027-07-01 09:00:00', '2027-07-02 17:00:00'],
+                [null, '0000-00-00 00:00:00', ''],
+            ], [
+                ['2027-06-04 00:00:00', '', ''],
+                ['', '2027-06-01 09:00:00', '2027-06-02 17:00:00'],
+                ['', '', ''],
+            ]],
+        ];
+    }
+
     // ---------------------------------------------------------------------
     // Authorized JSON-RPC entry points for project sort/status/patch.
     // The /api/projects controller (which had a route-level gate) was retired,

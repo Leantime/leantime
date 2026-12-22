@@ -10,7 +10,7 @@
                 <img src="{{ BASE_URL }}/api/projects?projectAvatar={{ $currentProject['id'] ?? -1 }}&v={{ format($currentProject['modified'] ?? '')->timestamp() }}"/>
             @endif
         </span>
-        {{ $currentProject['name'] ?? "" }}&nbsp;
+        <span class="projectSelectorName" data-tippy-content="{{ $currentProject['name'] ?? '' }}">{{ $currentProject['name'] ?? "" }}</span>&nbsp;
 
     @else
         {!! __('menu.projects') !!}

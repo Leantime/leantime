@@ -10,7 +10,7 @@
 @php
     $showProjects = $showProjects ?? false;
     $goalStatusColors = [
-        'status_ontrack' => 'var(--green)',
+        'status_ontrack' => 'var(--color-shape-green)',
         'status_atrisk' => 'var(--yellow)',
         'status_miss' => 'var(--red)',
     ];
