@@ -12,7 +12,7 @@
 
 <div class="header hidden-gt-sm tw-p-[10px]" style="background:var(--header-gradient)">
     <a href="{!! BASE_URL !!}" target="_blank">
-        <img src="{{ BASE_URL }}/dist/images/logo.svg" class="tw-h-full" style="width: auto; max-width: 100%; object-fit: contain;" />
+        <img src="{{ BASE_URL }}/dist/images/logo.svg" alt="{{ __('label.leantime_home') }}" class="tw-h-full" style="width: auto; max-width: 100%; object-fit: contain;" />
     </a>
 </div>
 
@@ -21,7 +21,7 @@
 
         <div class="logo">
             <a href="{!! BASE_URL !!}" target="_blank">
-                <img src="{{ BASE_URL }}/dist/images/logo.svg" />
+                <img src="{{ BASE_URL }}/dist/images/logo.svg" alt="{{ __('label.leantime_home') }}" />
             </a>
         </div>
 

@@ -904,14 +904,17 @@ class Timesheets extends Repository
     {
         $descriptionPrefix = $values['date']."\n".($values['description'] ?? '')."\n--\n\n";
 
+        // The names are quoted and the prefix is cast because PostgreSQL lower-cases unquoted names
+        // and can't tell the type of a value passed to CONCAT. An entry from the timer or the weekly
+        // timesheet has no description: on MySQL, CONCAT with NULL would lose the new one.
         $this->db->update(
             'UPDATE zp_timesheets
                 SET hours = hours + ?,
-                    description = CONCAT(?, description),
+                    description = CONCAT('.$this->dbHelper->castAs('?', 'text').', COALESCE(description, \'\')),
                     modified = ?
-              WHERE userId = ?
-                AND ticketId = ?
-                AND workDate = ?
+              WHERE '.$this->dbHelper->wrapColumn('userId').' = ?
+                AND '.$this->dbHelper->wrapColumn('ticketId').' = ?
+                AND '.$this->dbHelper->wrapColumn('workDate').' = ?
                 AND kind = ?',
             [
                 (float) $values['hours'],

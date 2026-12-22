@@ -258,6 +258,7 @@
                                             <div class="right" style="margin-right:10px;">
                                                 <a href="#/goalcanvas/editCanvasComment/{{ $row['id'] }}"
                                                     class="commentCountLink"
+                                                    aria-label="{{ __('text.comments') }}"
                                                     data="item_{{ $row['id'] }}"><span
                                                         class="fas fa-comments"></span></a>
                                                 <small>{{ $nbcomments }}</small>

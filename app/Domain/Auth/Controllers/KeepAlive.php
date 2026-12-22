@@ -2,46 +2,47 @@
 
 namespace Leantime\Domain\Auth\Controllers;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Controller\Controller;
-use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Keeping the session alive when not active
- *
- * @Deprecated With laravels new session management we should not need this anymore
+ * Heartbeat of idleTimeout.js: the person is active on a page that is already open, so the idle
+ * timeout starts over. An expired session never gets here, the AuthenticateSession middleware
+ * ends it first.
  */
 class KeepAlive extends Controller
 {
-    private AuthService $authService;
+    private IdleTimeout $idleTimeout;
 
     /**
      * init - initialize private variables
      */
-    public function init(AuthService $authService): void
+    public function init(IdleTimeout $idleTimeout): void
     {
-        $this->authService = $authService;
+        $this->idleTimeout = $idleTimeout;
     }
 
     /**
-     * get - handle get requests
+     * get - the current setting and how long the session has been idle. Doesn't count as activity:
+     * an open page asks before it signs the person out, in case the setting changed since it loaded.
      */
     public function get(array $params): Response
     {
+        return new JsonResponse([
+            'timeoutMinutes' => $this->idleTimeout->minutes(),
+            'idleSeconds' => $this->idleTimeout->idleSeconds(session()->driver()),
+        ]);
+    }
 
-        $userId = session('userdata.id');
-        $sessionId = session()->getId();
+    /**
+     * post - record activity
+     */
+    public function post(array $params): Response
+    {
+        $this->idleTimeout->recordActivity(session()->driver());
 
-        // @TODO: Once we have a session table, check the session is valid in there as well as
-        //        added security layer. If not we can log the user out.
-        $return = $this->authService->updateUserSessionDB($userId, $sessionId);
-
-        $response = ['status' => 'ok'];
-        if (! $return) {
-            $response['status'] = 'logout';
-        }
-
-        return new JsonResponse($response);
+        return new JsonResponse(['status' => 'ok']);
     }
 }

@@ -7,10 +7,13 @@
 @php
 use Leantime\Domain\Tickets\Models\TicketDesignTokens;
 
-// Handle null/0/empty effort as "No Effort"
-$isNoEffort = $effort === null || $effort === '' || $effort === 0 || $effort === '0';
+// Handle null/0/empty effort as "No Effort" (the board passes 0.0 for that group)
+$effort = (float) $effort;
+$isNoEffort = $effort === 0.0;
 $token = TicketDesignTokens::getEffort($effort);
 $sizeLabel = $isNoEffort ? __('label.no_effort') : ($token['tshirtLabel'] ?? 'M');
+// "M Effort", but "No Effort" as it is.
+$effortText = $isNoEffort ? $sizeLabel : sprintf(__('label.effort_level'), $sizeLabel);
 
 $sizes = [
     'sm' => ['width' => 20, 'height' => 18],
@@ -24,12 +27,13 @@ $color = '#159A80'; // Brand teal from design
 
 <span {{ $attributes->merge(['class' => 'tshirt-icon']) }}
       style="display: inline-flex; align-items: center; gap: 4px;"
-      data-tippy-content="{{ sprintf(__('label.effort_level'), $sizeLabel) }}">
+      data-tippy-content="{{ $effortText }}">
     <svg
         width="{{ $sizeConfig['width'] }}"
         height="{{ $sizeConfig['height'] }}"
         viewBox="0 0 24 22"
         fill="none"
+        aria-hidden="true"
         style="flex-shrink: 0;">
         <!-- Plain t-shirt - NO text inside -->
         <path
@@ -44,7 +48,9 @@ $color = '#159A80'; // Brand teal from design
         <span style="font-size: 14px; font-weight: 500;">{{ $sizeLabel }}</span>
     @endif
 
-    <span style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0;">
-        {{ sprintf(__('label.effort_level'), $sizeLabel) }}
-    </span>
+    @unless($showLabel)
+        <span style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0;">
+            {{ $effortText }}
+        </span>
+    @endunless
 </span>

@@ -31,6 +31,7 @@
                     <a href="javascript:void(0);"
                         class="toggler {{ $parentState }}"
                         id="{{ $prefix }}-toggler-{{ $project["clientId"] }}"
+                        aria-label="{{ __('label.show_hide_projects') }}"
                         onclick="leantime.menuController.toggleProjectDropDownList('{{ $project["clientId"] }}', '', '{{ $prefix }}')">
                     @if($parentState == 'closed')
                         <i class="fa fa-angle-right"></i>

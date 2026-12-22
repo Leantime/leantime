@@ -26,6 +26,11 @@ class Logout extends Controller
     {
         $this->authService->logout();
 
+        // idleTimeout.js signs out this way, so the login page can say why.
+        if (($_GET['reason'] ?? '') === 'idle') {
+            return FrontcontrollerCore::redirect(BASE_URL.'/auth/login?signedOut=idle');
+        }
+
         return FrontcontrollerCore::redirect(BASE_URL.'/');
     }
 }
