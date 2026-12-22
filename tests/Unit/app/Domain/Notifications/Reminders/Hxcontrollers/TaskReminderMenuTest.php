@@ -50,7 +50,7 @@ class TaskReminderMenuTest extends TestCase
             : IncomingRequest::create('/hx/notifications/taskReminderMenu/choose', $method, $parameters);
         $tpl = $this->make(Template::class, [
             'emptyResponse' => fn ($code = 200) => new Response('', $code),
-            'assign' => function ($name, $value) {
+            'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
         ]);

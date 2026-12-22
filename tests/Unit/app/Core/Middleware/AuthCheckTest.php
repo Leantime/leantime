@@ -56,7 +56,7 @@ class AuthCheckTest extends \Unit\TestCase
 
         $captured = null;
         app()->instance(Api::class, $this->make(Api::class, [
-            'setApiUserSession' => function (array $user, bool $isExternalAuth = false) use (&$captured) {
+            'setApiUserSession' => function (array $user, bool $isExternalAuth = false) use (&$captured): void {
                 $captured = ['user' => $user, 'external' => $isExternalAuth];
             },
         ]));
@@ -74,14 +74,14 @@ class AuthCheckTest extends \Unit\TestCase
         session(['userdata' => ['id' => 7, 'role' => 'admin']]);
 
         app()->instance(Users::class, $this->make(Users::class, [
-            'getUser' => function ($id = null) {
+            'getUser' => function ($id = null): void {
                 $this->fail('must not re-resolve the user when userdata already exists');
             },
         ]));
 
         $called = false;
         app()->instance(Api::class, $this->make(Api::class, [
-            'setApiUserSession' => function (array $user, bool $isExternalAuth = false) use (&$called) {
+            'setApiUserSession' => function (array $user, bool $isExternalAuth = false) use (&$called): void {
                 $called = true;
             },
         ]));
@@ -246,7 +246,7 @@ class AuthCheckTest extends \Unit\TestCase
             'HTTP_HOST' => 'localhost',
         ]);
 
-        $response = $authCheck->handle($request, function () {
+        $response = $authCheck->handle($request, function (): void {
             $this->fail('a non-canonical API path must never reach the next middleware');
         });
 

@@ -5,6 +5,7 @@ namespace Leantime\Command;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Mailer;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -63,7 +64,17 @@ class TestEmailCommand extends Command
         $mailer = app()->make(Mailer::class);
         $mailer->setSubject('Leantime email test');
         $mailer->setHtml('This is a test of the leantime mailer configuration. If you have received this email, then the mail configuration is correct.', true);
-        $mailer->sendMail([$input->getOption('address')], 'Command-line test');
+        if (! $mailer->sendMail([$input->getOption('address')], 'Command-line test')) {
+            $io->error(array_filter([
+                'The test email couldn\'t be sent.',
+                'The reason is in Leantime\'s log. Check the email settings (LEAN_EMAIL_...) in your settings file.',
+                EventDispatcher::dispatch_filter('problemHelp', '', ['problem' => 'email', 'format' => 'text'], 'leantime.command'),
+            ]));
+
+            return Command::FAILURE;
+        }
+
+        $io->success(['The mail server accepted the test email.', 'Check that it arrives. If it doesn\'t, look in the spam folder.']);
 
         return Command::SUCCESS;
     }

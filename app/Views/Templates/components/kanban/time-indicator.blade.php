@@ -8,9 +8,9 @@ if (!$type) {
 }
 
 $configs = [
-    'dueSoon' => ['icon' => '⏳', 'label' => 'Due Soon - Within 3 days'],
-    'overdue' => ['icon' => '⏰', 'label' => 'Overdue - Past due date'],
-    'stale' => ['icon' => '💤', 'label' => 'Stale - No activity for 14+ days']
+    'dueSoon' => ['icon' => '⏳', 'label' => __('label.time_alert_due_soon')],
+    'overdue' => ['icon' => '⏰', 'label' => __('label.time_alert_overdue')],
+    'stale' => ['icon' => '💤', 'label' => __('label.time_alert_stale')]
 ];
 
 $config = $configs[$type] ?? null;
@@ -20,6 +20,7 @@ if (!$config) {
 @endphp
 
 <span {{ $attributes->merge(['class' => 'time-indicator']) }}
+      role="img"
       style="font-size: 18px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;"
       data-tippy-content="{{ $config['label'] }}"
       aria-label="{{ $config['label'] }}">{{ $config['icon'] }}</span>

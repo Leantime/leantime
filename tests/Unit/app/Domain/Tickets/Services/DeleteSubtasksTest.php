@@ -80,7 +80,7 @@ class DeleteSubtasksTest extends TestCase
 
         $this->deleted = [];
         $this->deletedEvents = [];
-        EventDispatcher::add_event_listener(TicketDeleted::class, function (TicketDeleted $event) {
+        EventDispatcher::add_event_listener(TicketDeleted::class, function (TicketDeleted $event): void {
             $this->deletedEvents[] = $event;
         });
     }

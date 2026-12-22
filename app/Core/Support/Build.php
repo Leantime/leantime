@@ -7,8 +7,13 @@ class Build
     public function __construct(private object $object) {}
 
     /**
-     * @param  string  $key  The property name
-     * @param  mixed  $value  The property value or a callable to set the nested property value
+     * Sets a property, or configures a nested element with a closure.
+     *
+     * Only a closure configures the nested element. Any other value is stored as it is, so a
+     * string or array that happens to name a function or method stays data.
+     *
+     * @param  string  $key  The property name, in dot notation for nested elements
+     * @param  mixed  $value  The property value, or a closure that gets a builder for the nested element
      **/
     public function set(string $key, mixed $value): self
     {
@@ -17,7 +22,7 @@ class Build
         $currentElement = &$this->object;
         $this->handleDotNotation($currentElement, $keys);
 
-        if (is_callable($value)) {
+        if ($value instanceof \Closure) {
             // Apply closure to a new builder for the nested element (object or array)
             $nestedElement = is_array($currentElement) ? ($currentElement[$lastKey] ?? []) : ($currentElement->$lastKey ?? new \stdClass);
             $value(build($nestedElement));

@@ -96,7 +96,7 @@ class WeeklySummaryBuilderTest extends TestCase
 
     public function test_this_week_lists_what_is_due_in_the_next_seven_days(): void
     {
-        $this->addTicket(1, ['editorId' => '7', 'dateToFinish' => '2026-11-27 17:00:00', 'headline' => 'Friday report']);
+        $this->addTicket(1, ['editorId' => '7', 'dateToFinish' => '2026-11-27 17:00:00', 'headline' => 'Friday report', 'priority' => '2']);
         $this->addTicket(2, ['editorId' => '7', 'dateToFinish' => '2026-11-23 17:00:00', 'headline' => 'Today']);
         $this->addTicket(3, ['editorId' => '7', 'dateToFinish' => '2026-11-30 09:00:00', 'headline' => 'Next Monday']);
         $this->addTicket(4, ['editorId' => '7', 'dateToFinish' => '2026-11-20 09:00:00', 'headline' => 'Last week']);
@@ -109,7 +109,8 @@ class WeeklySummaryBuilderTest extends TestCase
         $this->assertSame(['start' => '2026-11-23', 'end' => '2026-11-29'], $week['week']);
         $this->assertSame(['Today', 'Launch', 'Friday report'], array_column($week['ahead']['items'], 'title'));
         $this->assertSame([0, 3, 4], array_column($week['ahead']['items'], 'daysUntil'));
-        $this->assertSame(['kind', 'id', 'title', 'projectId', 'projectName', 'due', 'daysUntil', 'url', 'isYours'], array_keys($week['ahead']['items'][0]), 'the morning summary\'s item shape');
+        $this->assertSame(['kind', 'id', 'title', 'projectId', 'projectName', 'due', 'daysUntil', 'url', 'isYours', 'priority'], array_keys($week['ahead']['items'][0]), 'the morning summary\'s item shape');
+        $this->assertSame([3, null, 2], array_column($week['ahead']['items'], 'priority'), 'the fixture default is 3; a milestone has none');
         $this->assertSame(2, $week['ahead']['dueCount']);
         $this->assertSame(1, $week['ahead']['endingCount']);
         $this->assertSame(1, $week['ahead']['overdueCount'], 'overdue is a count, never listed');
@@ -324,7 +325,7 @@ class WeeklySummaryBuilderTest extends TestCase
     public function test_a_failing_plugin_is_left_out_and_the_week_still_builds(): void
     {
         $this->addTicket(1, ['editorId' => '7', 'dateToFinish' => '2026-11-25 09:00:00']);
-        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function () {
+        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (): void {
             throw new \RuntimeException('plugin broke');
         });
 

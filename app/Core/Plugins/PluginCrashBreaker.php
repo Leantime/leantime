@@ -49,7 +49,7 @@ class PluginCrashBreaker
             // other (never reaching the threshold, or disabling twice). Waits briefly for the lock;
             // a failure that can't get it in time is dropped rather than slowing the error page.
             $lock = Cache::lock('plugins.failures.lock.'.strtolower($pluginFolder), 5);
-            $lock->block(2, function () use ($pluginFolder, $error) {
+            $lock->block(2, function () use ($pluginFolder, $error): void {
                 $this->countFailure($pluginFolder, $error);
             });
         } catch (Throwable $breakerError) {

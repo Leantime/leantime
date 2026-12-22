@@ -124,4 +124,34 @@ class TimesheetTicketLockTest extends TestCase
 
         $this->assertFalse($timesheets->punchOut(5));
     }
+
+    /** General work (ticket id -1) has no ticket to lock, but still writes in a transaction. */
+    public function test_general_work_is_written_without_a_ticket(): void
+    {
+        foreach (['addTime', 'upsertTimesheetEntry', 'updateTime'] as $method) {
+            [$timesheets, $connection] = $this->repositories();
+            $wrote = false;
+            $connection->method('select')->willReturnCallback(function ($sql) {
+                $this->assertStringNotContainsString('`zp_tickets`', $sql);
+
+                return [];
+            });
+            $write = function ($sql, $bindings) use ($connection, &$wrote) {
+                if (! str_starts_with($sql, 'delete')) {
+                    $this->assertContains(-1, $bindings);
+                    $this->assertGreaterThan(0, $connection->transactionLevel());
+                    $wrote = true;
+                }
+
+                return 1;
+            };
+            $connection->method('insert')->willReturnCallback(fn ($sql, $bindings) => (bool) $write($sql, $bindings));
+            $connection->method('affectingStatement')->willReturnCallback($write);
+
+            $timesheets->$method(['ticket' => Timesheets::GENERAL_WORK_TICKET_ID] + self::VALUES);
+
+            $this->assertTrue($wrote, $method);
+            $this->assertSame(0, $connection->transactionLevel());
+        }
+    }
 }

@@ -7,7 +7,8 @@ EventDispatcher::add_filter_listener('leantime.*.welcomeText', function ($welcom
 
     $language = app()->make(\Leantime\Core\Language::class);
 
-    if (Frontcontroller::getCurrentRoute() == 'install') {
+    // The front controller sets the route to module.controller, so /install is 'install.index'.
+    if (Frontcontroller::getCurrentRoute() == 'install.index') {
         $welcomeText = '<h1 class="mainWelcome">'.$language->__('headlines.welcome').'</h1>';
         $subText = '';
         $welcomeText = $welcomeText.$subText;

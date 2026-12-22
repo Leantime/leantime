@@ -85,7 +85,7 @@
                             @can('projectsettings.labels.manage')
                                 <x-slot:actions>
                                     <a href="#/setting/editBoxLabel?module=idealabels&label={{ $key }}"
-                                       class="editHeadline"><i class="fas fa-edit"></i></a>
+                                       class="editHeadline" aria-label="{{ __('label.rename_column') }}"><i class="fas fa-edit" aria-hidden="true"></i></a>
                                 </x-slot:actions>
                             @endcan
                             {{ $statusRow['name'] }}
@@ -134,13 +134,14 @@
 
                                                     <a href="#/ideas/ideaDialog/{{ $row['id'] }}"
                                                         data="item_{{ $row['id'] }}"
+                                                        aria-label="{{ __('text.comments') }}"
                                                         {!! $row['commentCount'] == 0 ? 'style="color: grey;"' : '' !!}>
                                                         <span class="fas fa-comments"></span></a> <small>{{ $row['commentCount'] }}</small>
 
                                                         @php $ideaTags = array_filter(array_map('trim', explode(',', (string) ($row['tags'] ?? '')))); @endphp
                                                         @if (count($ideaTags) > 0)
                                                             &nbsp;
-                                                            <x-global::actions.dropdown variant="panel" as="span" class="dropdown" menu-as="ul" menu-class="pull-right">
+                                                            <x-global::actions.dropdown variant="panel" as="span" class="dropdown" menu-as="ul" menu-class="pull-right" :aria-label="sprintf(__(count($ideaTags) === 1 ? 'label.tag_count_one' : 'label.tag_count'), count($ideaTags))">
                                                                 <x-slot:trigger><i class="fa fa-tags" aria-hidden="true"></i> <small>{{ count($ideaTags) }}</small></x-slot:trigger>
                                                                 <li style="padding:10px"><x-global::elements.tag-list :tags="$ideaTags" /></li>
                                                             </x-global::actions.dropdown>

@@ -52,6 +52,10 @@ use Leantime\Domain\Users\Repositories\Users;
  * on its tickets (log, add, edit, timer start/stop all go through
  * {@see authorizeTicketForTimeEntry()}). Existing entries stay readable, deletable and
  * invoiceable: they are payroll and billing records.
+ *
+ * General work (ticket id -1, {@see TimesheetRepository::GENERAL_WORK_TICKET_ID}) belongs to no
+ * to-do and no project, so logging and editing it needs the timesheets.* capabilities and the
+ * ownership rules above, nothing more ({@see authorizeTimeEntryTarget()}). Timers need a to-do.
  */
 class Timesheets extends BaseService
 {
@@ -233,7 +237,7 @@ class Timesheets extends BaseService
         // Editor+ to log any time; non-managers are pinned to their own account (cannot log for
         // another user — that needs timesheets.manage).
         $this->authorize(TimesheetsPermissions::CREATE);
-        $projectId = $this->authorizeTicketForTimeEntry($ticketId);
+        $projectId = $this->authorizeTimeEntryTarget($ticketId);
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
             $params['userId'] = $this->currentUserId();
         }
@@ -307,7 +311,7 @@ class Timesheets extends BaseService
     {
         // Editor+ to log any time; non-managers are pinned to their own account.
         $this->authorize(TimesheetsPermissions::CREATE);
-        $projectId = $this->authorizeTicketForTimeEntry($ticketId);
+        $projectId = $this->authorizeTimeEntryTarget($ticketId);
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
             $params['userId'] = $this->currentUserId();
         }
@@ -366,7 +370,7 @@ class Timesheets extends BaseService
      * @param  bool  $isNewEntry  Whether the repository inserted a new row.
      * @param  int|null  $ticketId  The ticket the time was booked on.
      * @param  mixed  $hours  The booked hours (as submitted).
-     * @param  int|null  $projectId  The ticket's project.
+     * @param  int|null  $projectId  The ticket's project, null for general work.
      */
     private function dispatchTimeEntryCreated(bool $isNewEntry, ?int $ticketId, mixed $hours, ?int $projectId): void
     {
@@ -492,7 +496,7 @@ class Timesheets extends BaseService
         }
 
         // The entry's to-do must be accessible, and another user's entry needs timesheets.manage.
-        $this->authorizeTicketForTimeEntry($existing['ticketId'] ?? null);
+        $this->authorizeTimeEntryTarget($existing['ticketId'] ?? null);
         if ((int) $existing['userId'] !== $this->currentUserId() && ! $this->can(TimesheetsPermissions::MANAGE)) {
             return false;
         }
@@ -632,7 +636,7 @@ class Timesheets extends BaseService
     public function addTime(array $values): void
     {
         $this->authorize(TimesheetsPermissions::CREATE);
-        $projectId = $this->authorizeTicketForTimeEntry($values['ticket'] ?? null);
+        $projectId = $this->authorizeTimeEntryTarget($values['ticket'] ?? null);
 
         // Non-managers can only add time entries for themselves.
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
@@ -659,7 +663,7 @@ class Timesheets extends BaseService
         $this->authorize(TimesheetsPermissions::EDIT);
 
         // The write sets ticketId from the payload, so the (possibly new) ticket must be accessible.
-        $this->authorizeTicketForTimeEntry($values['ticket'] ?? null);
+        $this->authorizeTimeEntryTarget($values['ticket'] ?? null);
 
         $currentUserId = $this->currentUserId();
 
@@ -673,7 +677,7 @@ class Timesheets extends BaseService
 
             // The entry's CURRENT ticket must be accessible too — otherwise an entry booked on
             // another project's ticket could be rewritten (or moved) by id.
-            $this->authorizeTicketForTimeEntry($existing['ticketId'] ?? null);
+            $this->authorizeTimeEntryTarget($existing['ticketId'] ?? null);
 
             if ((int) $existing['userId'] !== $currentUserId && ! $this->can(TimesheetsPermissions::MANAGE)) {
                 return;
@@ -761,7 +765,8 @@ class Timesheets extends BaseService
 
             // Only canonical positive integer ticket ids are logged: a malformed key such as
             // '12abc' must not be silently cast onto ticket 12. Placeholder rows have nothing to log.
-            if (! ctype_digit((string) $ticketId) || (int) $ticketId <= 0) {
+            // The user's general-work rows are in the grid too, keyed '-1|...'.
+            if (! self::isGeneralWork($ticketId) && (! ctype_digit((string) $ticketId) || (int) $ticketId <= 0)) {
                 continue;
             }
 
@@ -785,6 +790,30 @@ class Timesheets extends BaseService
         $this->authorizeTicketView($ticketId);
 
         return $this->timesheetsRepo->getLoggedHoursForTicket($ticketId);
+    }
+
+    /**
+     * Whether a ticket id is the one for general work: -1 exactly, as a number or as text.
+     */
+    private static function isGeneralWork(mixed $ticketId): bool
+    {
+        return $ticketId === TimesheetRepository::GENERAL_WORK_TICKET_ID
+            || $ticketId === (string) TimesheetRepository::GENERAL_WORK_TICKET_ID;
+    }
+
+    /**
+     * Authorizes what a time entry is booked on: a to-do in a project the caller can view, or
+     * general work, which has no project to check. The caller checks the timesheets.* capability
+     * and whose time it is.
+     *
+     * @param  mixed  $ticketId  The ticket id from the payload.
+     * @return int|null The ticket's project id, null for general work.
+     *
+     * @throws AuthorizationException See {@see authorizeTicketForTimeEntry()}.
+     */
+    private function authorizeTimeEntryTarget(mixed $ticketId): ?int
+    {
+        return self::isGeneralWork($ticketId) ? null : $this->authorizeTicketForTimeEntry($ticketId);
     }
 
     /**

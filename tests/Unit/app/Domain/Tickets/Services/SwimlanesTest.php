@@ -22,9 +22,19 @@ class SwimlanesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Due dates are read on the person's own day; these cases are written for UTC.
+        session(['usersettings.timezone' => 'UTC']);
+        app()->forgetInstance(DateTimeHelper::class);
+    }
+
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
+        session()->forget('usersettings.timezone');
+        app()->forgetInstance(DateTimeHelper::class);
         parent::tearDown();
     }
 
@@ -82,7 +92,8 @@ class SwimlanesTest extends TestCase
     public static function dueWindows(): array
     {
         return [
-            'past' => ['2026-11-28 11:59:59', 'overdue'],
+            'yesterday' => ['2026-11-27 23:59:59', 'overdue'],
+            'earlier today is due, not overdue' => ['2026-11-28 11:59:59', 'dueSoon'],
             'now' => ['2026-11-28 12:00:00', 'dueSoon'],
             'tomorrow' => ['2026-11-29 12:00:00', 'dueSoon'],
             'three days' => ['2026-12-01 12:00:00', 'dueSoon'],
@@ -127,8 +138,8 @@ class SwimlanesTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-28 12:00:00', 'UTC'));
         $groups = [
             ['id' => 'mixed', 'label' => 'Mixed', 'items' => [
-                ['statusType' => 'NEW', 'dateToFinish' => '2026-11-29 12:00:00'],
-                ['statusType' => 'DONE', 'dateToFinish' => '2026-11-27 12:00:00'],
+                ['statusType' => 'DONE', 'dateToFinish' => '2026-11-29 12:00:00'],
+                ['statusType' => 'NEW', 'dateToFinish' => '2026-11-27 12:00:00'],
             ]],
             ['id' => 'stale', 'label' => 'Stale', 'items' => [
                 ['statusType' => 'NEW', 'modified' => '2026-11-14 12:00:00'],
@@ -174,7 +185,7 @@ class SwimlanesTest extends TestCase
         try {
             $groups = [
                 ['id' => 'past', 'label' => 'Past', 'items' => [
-                    ['status' => 1, 'dateToFinish' => '2026-11-28 11:00:00'],
+                    ['status' => 1, 'dateToFinish' => '2026-11-27 11:00:00'],
                 ]],
                 ['id' => 'boundary', 'label' => 'Boundary', 'items' => [
                     ['status' => 1, 'dateToFinish' => '2026-12-01 12:00:00'],

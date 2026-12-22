@@ -10,7 +10,7 @@
     'menuId' => null,     // id of the menu (htmx targets)
     'menuStyle' => null,  // inline style of the menu
     'keepOpen' => false,  // clicks inside the menu don't close it (panels with inputs, tabs or filters)
-    'ariaLabel' => null,  // accessible name for icon-only triggers (⋮ menus default to "Actions")
+    'ariaLabel' => null,  // accessible name for icon-only triggers, also with a `trigger` slot (⋮ menus default to "Actions")
     'floating' => false,  // the menu is positioned against the window, so a dialog or scrolling box can't clip it (core/menus.js)
     'keyboard' => false,  // arrow keys, Home/End and Escape inside the open menu (core/menus.js)
 ])
@@ -29,7 +29,8 @@
 
     Slots:
       default  the menu content: raw <li> items (menus) or any markup (panels)
-      trigger  optional trigger content; its attributes (data-tippy-content, hx-*, id, …) go on the trigger
+      trigger  optional trigger content; its attributes (data-tippy-content, hx-*, id, …) go on the trigger.
+               A trigger with only an icon still needs `ariaLabel`: a tippy tooltip is not an accessible name.
 
     Wrapper attributes (class, style, id, …) pass through. Bootstrap closes every variant on Escape
     and on any click outside.
@@ -59,9 +60,10 @@
         'type' => $triggerTag === 'button' ? 'button' : null,
         'role' => $variant === 'subject' ? 'button' : null,
         'data-toggle' => 'dropdown',
-        // core/menus.js keeps aria-expanded in step with the menu.
+        // core/menus.js keeps aria-expanded in step with the menu (panels too: it reads the wrapper's .open).
+        // A panel holds inputs, tabs or htmx content, not a menu, so it says open/closed but announces no menu.
         'aria-haspopup' => in_array($variant, ['subject', 'menu', 'header-menu'], true) ? 'true' : null,
-        'aria-expanded' => in_array($variant, ['subject', 'menu', 'header-menu'], true) ? 'false' : null,
+        'aria-expanded' => in_array($variant, ['subject', 'menu', 'header-menu', 'panel'], true) ? 'false' : null,
         'aria-label' => $ariaLabel ?? (in_array($variant, ['menu', 'header-menu'], true) && ! isset($trigger) && ($label ?? '') === '' ? __('label.actions') : null),
     ], fn ($value) => $value !== null));
 

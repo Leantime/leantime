@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Hxcontrollers;
 
 use Leantime\Core\Controller\HxComponent;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Events\SubtasksUpdated;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -56,14 +57,19 @@ class Subtasks extends HxComponent
 
         $ticket = $this->ticketService->getTicket($getParams['ticketId']);
 
-        if ($this->ticketService->upsertSubtask($params, $ticket)) {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_saved'), 'success');
-        } else {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_save_error'), 'error');
+        try {
+            if ($this->ticketService->upsertSubtask($params, $ticket)) {
+                $this->tpl->setNotification($this->language->__('notifications.subtask_saved'), 'success');
+            } else {
+                $this->tpl->setNotification($this->language->__('notifications.subtask_save_error'), 'error');
+            }
+        } catch (ValidationException $e) {
+            // E.g. the to-do is still in a strategy or program (#4015).
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
         }
 
         $ticketSubtasks = $this->ticketService->getAllSubtasks($ticket->id);
-        $statusLabels = $this->ticketService->getStatusLabels(session('currentProject'));
+        $statusLabels = $this->statusLabelsFor($ticket);
         $efforts = $this->ticketService->getEffortLabels();
 
         $this->tpl->assign('ticket', $ticket);
@@ -85,7 +91,7 @@ class Subtasks extends HxComponent
 
         $ticket = $this->ticketService->getTicket($id);
         $ticketSubtasks = $this->ticketService->getAllSubtasks((int) $id);
-        $statusLabels = $this->ticketService->getStatusLabels(session('currentProject'));
+        $statusLabels = $this->statusLabelsFor($ticket);
         $efforts = $this->ticketService->getEffortLabels();
 
         $this->tpl->assign('ticket', $ticket);
@@ -110,12 +116,27 @@ class Subtasks extends HxComponent
 
         $ticket = $this->ticketService->getTicket($parentId);
         $ticketSubtasks = $this->ticketService->getAllSubtasks($parentId);
-        $statusLabels = $this->ticketService->getStatusLabels(session('currentProject'));
+        $statusLabels = $this->statusLabelsFor($ticket);
         $efforts = $this->ticketService->getEffortLabels();
 
         $this->tpl->assign('ticket', $ticket);
         $this->tpl->assign('ticketSubtasks', $ticketSubtasks);
         $this->tpl->assign('statusLabels', $statusLabels);
         $this->tpl->assign('efforts', $efforts);
+    }
+
+    /**
+     * The status labels of the parent to-do's project (subtasks live in it), not the session's:
+     * the to-do can be open in a window on top of another project's page.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function statusLabelsFor(mixed $ticket): array
+    {
+        $projectId = is_object($ticket) && ! empty($ticket->projectId)
+            ? (int) $ticket->projectId
+            : session('currentProject');
+
+        return $this->ticketService->getStatusLabels($projectId);
     }
 }

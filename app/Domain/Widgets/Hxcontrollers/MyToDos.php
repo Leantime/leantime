@@ -10,6 +10,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Widgets\Services\Dashboard as DashboardService;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Class MyToDos
@@ -109,12 +110,20 @@ class MyToDos extends HtmxController
 
     /**
      * Update task due date via HTMX.
+     *
+     * Answers with an empty body: the widget reloads itself on the ticket event (or shows the
+     * notification), and without a body nothing is swapped into the field or button that sent
+     * the request. Returning nothing rendered the whole widget into that element.
+     *
+     * @return Response Empty, with the queued notification and ticket events.
      */
-    public function updateDueDate()
+    public function updateDueDate(): Response
     {
         $params = $this->incomingRequest->request->all();
 
-        if (isset($params['id']) && isset($params['date'])) {
+        // The reset button posts an empty date, which arrives as null (ConvertEmptyStringsToNull):
+        // that clears the date, so check that the field was sent rather than isset().
+        if (isset($params['id']) && array_key_exists('date', $params)) {
             $result = $this->patchTask($params['id'], ['dateToFinish' => $params['date']]);
 
             if ($result) {
@@ -123,6 +132,8 @@ class MyToDos extends HtmxController
                 $this->tpl->setNotification($this->language->__('short_notifications.date_update_error'), 'error');
             }
         }
+
+        return $this->tpl->emptyResponse();
     }
 
     /**
@@ -181,10 +192,15 @@ class MyToDos extends HtmxController
         $params = $this->incomingRequest->request->all();
         $getParams = $this->incomingRequest->query->all();
 
-        if ($this->dashboardService->addSubtask($params, (int) $getParams['ticketId'])) {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_saved'), 'success');
-        } else {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_save_error'), 'error');
+        try {
+            if ($this->dashboardService->addSubtask($params, (int) $getParams['ticketId'])) {
+                $this->tpl->setNotification($this->language->__('notifications.subtask_saved'), 'success');
+            } else {
+                $this->tpl->setNotification($this->language->__('notifications.subtask_save_error'), 'error');
+            }
+        } catch (ValidationException $e) {
+            // E.g. the to-do is still in a strategy or program (#4015).
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
         }
 
         // Refresh the todo widget
@@ -203,7 +219,12 @@ class MyToDos extends HtmxController
 
         if ($this->permissionService->currentUserCan(TicketsPermissions::CREATE, is_numeric($targetProjectId) ? (int) $targetProjectId : null)) {
             if (isset($params['quickadd']) == true) {
-                $result = $this->dashboardService->addTodo($params);
+                try {
+                    $result = $this->dashboardService->addTodo($params);
+                } catch (ValidationException $e) {
+                    // E.g. a strategy or program as the project (#4015).
+                    $result = ['status' => 'error', 'message' => $e->getClientMessage()];
+                }
 
                 if (isset($result['status'])) {
                     $this->tpl->setNotification($result['message'], $result['status']);

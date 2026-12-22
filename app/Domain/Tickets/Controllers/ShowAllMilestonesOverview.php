@@ -35,7 +35,7 @@ class ShowAllMilestonesOverview extends Controller
     {
         $clientId = 0;
         $currentClientName = '';
-        if (isset($_GET['client']) === true && $_GET['client'] != '') {
+        if (isset($_GET['client']) && $_GET['client'] != '') {
             $clientId = (int) $_GET['client'];
             $currentClientName = $this->ticketService->getClientNameById($clientId);
         }
@@ -50,7 +50,11 @@ class ShowAllMilestonesOverview extends Controller
         $this->tpl->assign('ticketTypeIcons', $this->ticketService->getTypeIcons());
 
         $this->tpl->assign('searchCriteria', $searchCriteria);
-        $this->tpl->assign('numOfFilters', $this->ticketService->countSetFilters($searchCriteria));
+        // Only count what the person picked, not this view's defaults (e.g. status=not_done).
+        $this->tpl->assign('numOfFilters', $this->ticketService->countSetFilters(
+            $searchCriteria,
+            $this->ticketService->getMilestonesOverviewSearchCriteria([])
+        ));
 
         $allClients = $this->clientService->getUserClients(session('userdata.id'));
 

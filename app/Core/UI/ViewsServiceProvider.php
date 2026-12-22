@@ -15,6 +15,7 @@ use Illuminate\View\Engines\PhpEngine;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Illuminate\View\ViewServiceProvider as LaravelViewServiceProvider;
+use Leantime\Core\Files\CompiledPhp;
 use Leantime\Core\Sessions\PathManifestRepository;
 
 class ViewsServiceProvider extends LaravelViewServiceProvider
@@ -46,7 +47,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // without a usable database still render (with default states).
         $this->app->scoped(UiState::class, fn () => new UiState);
 
-        $this->app->terminating(static function () {
+        $this->app->terminating(static function (): void {
             \Illuminate\View\Component::flushCache();
         });
     }
@@ -95,7 +96,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 }
             }
 
-            $app->terminating(static function () {
+            $app->terminating(static function (): void {
                 \Illuminate\View\Component::forgetFactory();
             });
 
@@ -144,7 +145,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
     {
         $this->app->singleton('blade.compiler', function ($app) {
             $compiler = new BladeCompiler(
-                $app['files'],
+                $app->make(CompiledPhp::class),
                 $app['config']['view.compiled'],
                 $app->basePath(),
                 $app['config']->get('view.cache', true),
@@ -172,7 +173,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 }
             }
 
-            return tap($compiler, function ($blade) {
+            return tap($compiler, function ($blade): void {
                 $blade->component('dynamic-component', DynamicComponent::class);
             });
         });
@@ -267,7 +268,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 $app->make('files'),
             );
 
-            $app->terminating(static function () use ($compiler) {
+            $app->terminating(static function () use ($compiler): void {
                 $compiler->forgetCompiledOrNotExpired();
             });
 

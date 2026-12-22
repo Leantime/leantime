@@ -128,7 +128,7 @@
                         <p>{{ __('support.marcel_bio_1') }}</p>
 
                         <p>{{ __('support.marcel_bio_2') }}</p><br />
-                        <a href="https://www.linkedin.com/in/marcelfolaron/" target="_blank" ><i class="fa fa-linkedin"></i></a>
+                        <a href="https://www.linkedin.com/in/marcelfolaron/" target="_blank" aria-label="{{ sprintf(__('label.on_linkedin'), 'Marcel') }}"><i class="fa fa-linkedin" aria-hidden="true"></i></a>
                     </div>
 
                     <div class="tw-flex-1" style="background:var(--dropdown-link-hover-bg); padding:15px; border-radius:var(--box-radius);">
@@ -136,7 +136,7 @@
                         <p><strong style="margin-bottom:5px;  display:block;">{{ __('support.gloria_name') }}</strong>{{ __('support.gloria_tagline') }}</p>
                         <br /><p>{{ __('support.gloria_bio_1') }}</p>
                         <p>{{ __('support.gloria_bio_2') }}</p><br />
-                        <a href="https://www.linkedin.com/in/gloriafolaron/" target="_blank" ><i class="fa fa-linkedin"></i></a>
+                        <a href="https://www.linkedin.com/in/gloriafolaron/" target="_blank" aria-label="{{ sprintf(__('label.on_linkedin'), 'Gloria') }}"><i class="fa fa-linkedin" aria-hidden="true"></i></a>
                     </div>
                 </div>
 
