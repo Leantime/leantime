@@ -28,7 +28,10 @@
             @if ($plugin->compatible !== false)
                 <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="enable" data-post-value="{{ $plugin->id }}" class=""><i class="fa-solid fa-plug-circle-check"></i> {{ __('buttons.enable') }}</a> |
             @endif
-            <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="remove" data-post-value="{{ $plugin->id }}" class="delete"><i class="fa fa-trash"></i> {{ __('buttons.remove')  }}</a>
+            {{-- Remove can run the plugin's own clean-up, which can delete its data. For a marketplace plugin the saved
+                 license key goes too. Neither question promises that the data stays. --}}
+            <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="remove" data-post-value="{{ $plugin->id }}"
+               data-post-confirm="{{ sprintf(__($plugin->type === 'marketplace' ? 'text.plugin_remove_confirm_marketplace' : 'text.plugin_remove_confirm'), html_entity_decode($plugin->name)) }}" class="delete"><i class="fa fa-trash"></i> {{ __('buttons.remove')  }}</a>
         @else
             <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="disable" data-post-value="{{ $plugin->id }}" class="delete"><i class="fa-solid fa-plug-circle-xmark"></i> {{ __('buttons.disable')  }}</a>
         @endif
