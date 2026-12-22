@@ -98,9 +98,12 @@ leantime.helpGuide = (function () {
         }, 60);
     };
 
-    var nextStepTitle = function () {
+    // Opened by itself, so focus stays where it was: screen readers hear it, with the next step.
+    var announceOpened = function () {
         var next = document.querySelector('#lt-help-guide .lt-help-guide__step.is-next .lt-help-guide__step-title');
-        return next ? next.firstChild ? next.firstChild.textContent.trim() : next.textContent.trim() : '';
+        if (next && data().announceOpened) {
+            announce(data().announceOpened.replace('%s', next.firstChild.textContent.trim()));
+        }
     };
 
     var save = function () {
@@ -154,11 +157,8 @@ leantime.helpGuide = (function () {
         markTabs();
         clearDot();
         save();
-        // Opened by itself: it doesn't take focus from what the person is doing; screen readers
-        // hear that it opened and what's next.
         if (quiet) {
-            var title = nextStepTitle();
-            announce(title && data().announceOpened ? data().announceOpened.replace('%s', title) : '');
+            announceOpened();
             return;
         }
         el.querySelector('.lt-help-guide__card').focus({ preventScroll: true });
@@ -205,8 +205,7 @@ leantime.helpGuide = (function () {
     };
 
     var findCoachTarget = function (selector) {
-        var match = findOption(selector);
-        return match ? match.el : null;
+        return (findOption(selector) || { el: null }).el;
     };
 
     /**
@@ -276,16 +275,17 @@ leantime.helpGuide = (function () {
         }
 
         removeSpotlight();
-        // The + sits at the right edge of My To-Dos: the arrow goes on its left, or below it.
-        var onLeft = rect.left - 14 - width >= 8;
-        if (onLeft) {
+        // The + sits at the right edge of My To-Dos: the arrow goes on its left, or below it, or
+        // above it at the bottom of the screen.
+        if (rect.left - 14 - width >= 8) {
             coach.classList.add('is-left');
             coach.style.left = (rect.left - 14 - width) + 'px';
             coach.style.top = (rect.top + rect.height / 2 - height / 2) + 'px';
         } else {
-            coach.classList.add('is-below');
+            var below = rect.bottom + 12 + height <= window.innerHeight - 8;
+            coach.classList.add(below ? 'is-below' : 'is-above');
             coach.style.left = clampLeft(rect.left + rect.width / 2 - 24) + 'px';
-            coach.style.top = (rect.bottom + 12) + 'px';
+            coach.style.top = (below ? rect.bottom + 12 : rect.top - 12 - height) + 'px';
         }
     };
 
@@ -452,10 +452,14 @@ leantime.helpGuide = (function () {
 
     window.addEventListener('resize', placeCoach);
     window.addEventListener('scroll', placeCoach, true);
-    // My To-Dos swaps itself in place: point at the new + afterwards.
+    // My To-Dos swaps itself in place: point at the new + afterwards. A drag step whose to-do or
+    // drop zone was swapped out ends.
     document.addEventListener('htmx:afterSettle', function () {
         if (coach && coachInfo) {
             attachCoach(coachInfo);
+        }
+        if (drag && !(drag.source.isConnected && drag.target.isConnected)) {
+            endDrag();
         }
     });
     // Using what the arrow points at ends a "Show me" arrow.
@@ -502,12 +506,13 @@ leantime.helpGuide = (function () {
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.right - box.left, height: box.bottom - box.top };
     };
 
-    /** Whether enough of an element is on the screen to drop something on it. */
+    /** Whether enough of an element is on the screen to grab it or to drop something on it. */
     var onScreen = function (el) {
+        var full = el.getBoundingClientRect();
         var box = clippedBox(el);
         var width = Math.min(box.right, window.innerWidth) - Math.max(box.left, 0);
         var height = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 56);
-        return width >= 80 && height >= 60;
+        return width >= Math.min(80, full.width) && height >= Math.min(60, full.height);
     };
 
     var placeRing = function (ring, rect) {
@@ -519,7 +524,7 @@ leantime.helpGuide = (function () {
     };
 
     var placeDrag = function () {
-        if (!drag || !document.body.contains(drag.source) || !document.body.contains(drag.target)) {
+        if (!drag || !drag.source.isConnected || !drag.target.isConnected) {
             return;
         }
         var from = visibleRect(drag.source);
@@ -583,11 +588,7 @@ leantime.helpGuide = (function () {
             return;
         }
         var hadFocus = drag.label.contains(document.activeElement) || document.activeElement === document.body;
-        [drag.ringFrom, drag.ringTo, drag.label].forEach(function (node) {
-            if (node) {
-                node.remove();
-            }
-        });
+        [drag.ringFrom, drag.ringTo, drag.label].forEach(function (node) { node.remove(); });
         drag = null;
         if (hadFocus) {
             focusLauncher();
@@ -721,7 +722,7 @@ leantime.helpGuide = (function () {
                 return;
             }
             close(false);
-            if (source.getBoundingClientRect().top < 56) {
+            if (!onScreen(source)) {
                 source.scrollIntoView({ block: 'center' });
             }
             // The two ends aren't on the screen together (a phone): point at another way to do it.
@@ -751,6 +752,7 @@ leantime.helpGuide = (function () {
         // The one time the guide opens by itself (first visit to My Work): remember it.
         if (info.autoOpen) {
             save();
+            announceOpened();
         }
 
         // Open on this page (left open, or opened by itself): the page counts as seen.
