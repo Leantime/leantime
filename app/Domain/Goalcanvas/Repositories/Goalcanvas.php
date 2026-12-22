@@ -72,6 +72,16 @@ class Goalcanvas extends Blueprints
 
     ];
 
+    /**
+     * The columns Blueprints::editCanvasItem writes on every update.
+     */
+    private const FULL_WRITE_COLUMNS = [
+        'title', 'description', 'assumptions', 'data', 'conclusion', 'status',
+        'relates', 'milestoneId', 'kpi', 'data1', 'startDate', 'endDate', 'setting',
+        'metricType', 'startValue', 'currentValue', 'endValue', 'impact', 'effort',
+        'probability', 'action', 'assignedTo', 'parent', 'tags',
+    ];
+
     protected ConnectionInterface $dbConnection;
 
     /**
@@ -976,34 +986,67 @@ class Goalcanvas extends Blueprints
      * {@inheritDoc}
      *
      * Goal boards additionally record metric value changes to zp_goal_history,
-     * and preserve the legacy milestoneId column on payloads that omit it.
+     * and keep the stored value of every column a payload leaves out.
      */
     public function editCanvasItem(array $values): void
     {
         $itemId = (int) ($values['itemId'] ?? $values['id'] ?? 0);
         $previousValue = $this->getCurrentGoalValue($itemId);
+        $currentValueSent = array_key_exists('currentValue', $values);
 
-        // Blueprints::editCanvasItem writes milestoneId unconditionally with
-        // `?? ''`, so a payload that simply omits the key (the edges-driven
-        // goal dialog does, by design) would blank the goal's legacy column on
-        // every save and break the dual-write invariant for column readers.
-        // Absent key = "don't touch", matching the service's edge-sync guard.
-        if (! array_key_exists('milestoneId', $values) && $itemId > 0) {
-            $values['milestoneId'] = (string) ($this->dbConnection->table('zp_canvas_items')
-                ->where('id', $itemId)
-                ->value('milestoneId') ?? '');
+        // Blueprints::editCanvasItem writes every column, most with `?? ''`, so a
+        // payload that leaves a key out would blank that column on every save.
+        // The goal window doesn't show setting, parent or assignedTo (and kpi only
+        // with a plugin), and it omits milestoneId by design: milestone links are
+        // edges, and blanking the legacy column would break the dual-write
+        // invariant for column readers. Absent key = "don't touch".
+        if ($itemId > 0) {
+            $values = $this->withStoredValuesForMissingColumns($itemId, $values);
         }
 
         parent::editCanvasItem($values);
 
         if (
             $previousValue !== false
-            && array_key_exists('currentValue', $values)
+            && $currentValueSent
             && is_numeric($values['currentValue'])
             && ($previousValue === null || (float) $values['currentValue'] !== $previousValue)
         ) {
             $this->recordGoalValueHistory($itemId, $values['currentValue']);
         }
+    }
+
+    /**
+     * Fills every column Blueprints::editCanvasItem writes but $values leaves out
+     * with the item's stored value, so the full-row write keeps it.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function withStoredValuesForMissingColumns(int $itemId, array $values): array
+    {
+        $missing = array_values(array_filter(
+            self::FULL_WRITE_COLUMNS,
+            fn (string $column): bool => ! array_key_exists($column, $values)
+        ));
+
+        if ($missing === []) {
+            return $values;
+        }
+
+        $stored = $this->dbConnection->table('zp_canvas_items')
+            ->where('id', $itemId)
+            ->first($missing);
+
+        if ($stored === null) {
+            return $values;
+        }
+
+        foreach ($missing as $column) {
+            $values[$column] = $stored->{$column} ?? null;
+        }
+
+        return $values;
     }
 
     /**
