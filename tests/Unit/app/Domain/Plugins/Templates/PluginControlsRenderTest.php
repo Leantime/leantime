@@ -8,7 +8,8 @@ use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Unit\TestCase;
 
 /**
- * Remove runs the plugin's uninstall and can delete its data, so the link asks first.
+ * Remove asks first. A plugin added by folder can delete its data then; a marketplace plugin keeps
+ * its data but loses its saved license key, so each gets its own question.
  */
 class PluginControlsRenderTest extends TestCase
 {
@@ -54,13 +55,15 @@ class PluginControlsRenderTest extends TestCase
 
         $this->assertSame(sprintf(__('text.plugin_remove_confirm'), 'Notes'), $question);
         $this->assertStringContainsString('Remove Notes?', $question);
+        $this->assertStringContainsString('delete the data', $question);
         $this->assertStringNotContainsString('license key', $question);
     }
 
-    public function test_a_marketplace_plugin_also_mentions_the_license_key(): void
+    public function test_a_marketplace_plugin_keeps_its_data_and_needs_its_license_key_again(): void
     {
         $question = $this->link('remove', enabled: false, type: 'marketplace')->getAttribute('data-post-confirm');
 
+        $this->assertStringContainsString('Its data stays', $question);
         $this->assertStringContainsString('license key', $question);
     }
 

@@ -28,9 +28,10 @@
             @if ($plugin->compatible !== false)
                 <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="enable" data-post-value="{{ $plugin->id }}" class=""><i class="fa-solid fa-plug-circle-check"></i> {{ __('buttons.enable') }}</a> |
             @endif
-            {{-- Removing runs the plugin's own uninstall, which can drop its tables, and forgets the stored license key. --}}
+            {{-- Removing a plugin added by folder runs its own clean-up, which can delete its data. A marketplace plugin's
+                 code isn't loaded while it is off, so its data stays; the saved license key goes with the plugin. --}}
             <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="remove" data-post-value="{{ $plugin->id }}"
-               data-post-confirm="{{ sprintf(__($plugin->type === 'marketplace' ? 'text.plugin_remove_confirm_license' : 'text.plugin_remove_confirm'), html_entity_decode($plugin->name)) }}" class="delete"><i class="fa fa-trash"></i> {{ __('buttons.remove')  }}</a>
+               data-post-confirm="{{ sprintf(__($plugin->type === 'marketplace' ? 'text.plugin_remove_confirm_marketplace' : 'text.plugin_remove_confirm'), html_entity_decode($plugin->name)) }}" class="delete"><i class="fa fa-trash"></i> {{ __('buttons.remove')  }}</a>
         @else
             <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="disable" data-post-value="{{ $plugin->id }}" class="delete"><i class="fa-solid fa-plug-circle-xmark"></i> {{ __('buttons.disable')  }}</a>
         @endif
