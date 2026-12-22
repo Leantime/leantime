@@ -2936,9 +2936,11 @@ class Tickets extends BaseService
     #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
     public function quickAddMilestone(array $params): array|bool|int
     {
+        // One whole number for the check, the save and the notification.
         $projectId = $params['projectId'] ?? session('currentProject');
+        $projectId = $projectId !== null ? (int) $projectId : null;
 
-        $this->authorize(TicketsPermissions::CREATE, $projectId !== null ? (int) $projectId : null);
+        $this->authorize(TicketsPermissions::CREATE, $projectId);
 
         $values = [
             'headline' => $params['headline'],

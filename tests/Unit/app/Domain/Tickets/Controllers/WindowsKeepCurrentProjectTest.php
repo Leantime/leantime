@@ -435,6 +435,36 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $this->assertSame($expectedProject, $notified?->projectId);
     }
 
+    public function test_a_new_milestone_is_checked_and_saved_in_the_same_project(): void
+    {
+        $checked = null;
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('authorize')->willReturnCallback(function (string $permission, ?int $projectId = null) use (&$checked): void {
+            $checked = $projectId;
+        });
+
+        $savedIn = null;
+        $repository = $this->createMock(TicketRepository::class);
+        $repository->method('addTicket')->willReturnCallback(function (array $values) use (&$savedIn): int {
+            $savedIn = $values['projectId'];
+
+            return 138;
+        });
+
+        $service = $this->getMockBuilder(TicketService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['prepareTicketDates', 'getTicket'])
+            ->getMock();
+        $service->method('prepareTicketDates')->willReturnArgument(0);
+        $service->setPermissionService($permissions);
+        (new \ReflectionProperty(TicketService::class, 'ticketRepository'))->setValue($service, $repository);
+
+        $service->quickAddMilestone(['headline' => 'Launch', 'projectId' => '4.5', 'editorId' => '']);
+
+        $this->assertSame(4, $checked);
+        $this->assertSame($checked, $savedIn);
+    }
+
     public function test_a_milestone_that_cannot_be_read_back_notifies_nobody(): void
     {
         $repository = $this->createMock(TicketRepository::class);
