@@ -14,6 +14,7 @@ use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Core\Plugins\Plugins as CorePlugins;
 use Leantime\Core\UI\Template;
+use Leantime\Domain\Notifications\Services\Notifications;
 use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
 use Leantime\Domain\Plugins\Hxcontrollers\Details;
 use Leantime\Domain\Plugins\Hxcontrollers\Marketplaceplugins;
@@ -68,6 +69,9 @@ class MarketplaceUnreachableTest extends TestCase
             'no connection' => [fn () => throw new ConnectionException('cURL error 7: Failed to connect')],
             'server error' => [fn () => Http::response('<h1>Error</h1>', 502)],
             'too busy' => [fn () => Http::response(['error' => 'slow down'], 429)],
+            'a company firewall that blocks it' => [fn () => Http::response('<html>Blocked by your organization</html>', 403, ['Content-Type' => 'text/html'])],
+            'a proxy that answers in its own JSON' => [fn () => Http::response(['message' => 'Forbidden'], 403)],
+            'somebody else\'s JSON' => [fn () => Http::response(['status' => 'blocked'])],
             'a page instead of data' => [fn () => Http::response('<html>Sign in to this network</html>')],
         ];
     }
@@ -150,6 +154,9 @@ class MarketplaceUnreachableTest extends TestCase
         foreach ([
             [Http::response('<h1>Bad gateway</h1>', 502), __('notification.marketplace_unreachable')],
             [Http::response('{}', 503), __('notification.marketplace_unreachable')],
+            [Http::response('<html>Blocked by your organization</html>', 403), __('notification.marketplace_unreachable')],
+            [Http::response(['message' => 'Forbidden'], 403), __('notification.marketplace_unreachable')],
+            [Http::response(['error' => 'This bundle license does not include this plugin.'], 403), 'This bundle license does not include this plugin.'],
             [Http::response(['error' => 'Too many download requests from this server.'], 429), 'Too many download requests from this server.'],
             [Http::response('<h1>Down for maintenance</h1>', 200, ['Content-Type' => 'text/html']), __('notification.marketplace_unreachable')],
             [Http::response(['error' => 'Your updates plan has ended.'], 500), 'Your updates plan has ended.'],
@@ -170,7 +177,39 @@ class MarketplaceUnreachableTest extends TestCase
         }
     }
 
-    private function serviceWithNotesInstalled(): Plugins
+    /** The daily automatic update tells the administrators why it failed, not the raw response. */
+    public function test_the_daily_update_notification_says_why_in_plain_words(): void
+    {
+        Http::fake([
+            '*/ltmp-api/latest*' => Http::response(['plugins' => ['acme_notes' => [['version_number' => '1.1.0', 'supported_version_from' => '3.0', 'supported_version_to' => 'latest']]]]),
+            '*/ltmp-api/download/*' => Http::response('<html>Blocked by your organization</html>', 403, ['Content-Type' => 'text/html']),
+            '*' => Http::response(null, 204),
+        ]);
+
+        $notified = [];
+        app()->instance(UsersService::class, $this->makeEmpty(UsersService::class, ['getNumberOfUsers' => 3, 'getAll' => [['id' => 1, 'role' => '50']]]));
+        app()->instance(Notifications::class, $this->makeEmpty(Notifications::class, ['addNotifications' => function (array $notifications) use (&$notified): void {
+            $notified = [...$notified, ...array_column($notifications, 'message')];
+        }]));
+
+        $result = $this->serviceWithNotesInstalled([
+            'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
+                // Automatic updates are on, and the new version was announced before.
+                'getSetting' => fn (string $key, mixed $default = false) => match ($key) {
+                    'plugins.autoUpdate' => '1',
+                    'plugins.updateNotified.Notes' => '1.1.0',
+                    default => $default,
+                },
+            ]),
+        ])->runScheduledUpdates();
+
+        $this->assertSame(['Notes' => __('notification.marketplace_unreachable')], $result['failed']);
+        $this->assertSame([sprintf(__('notification.plugin_auto_update_failed'), 'acme/notes', '1.1.0', __('notification.marketplace_unreachable'))], $notified);
+    }
+
+    /** @param  array<string, mixed>  $overrides */
+    private function serviceWithNotesInstalled(array $overrides = []): Plugins
     {
         $directory = sys_get_temp_dir().'/leantime-unreachable/';
         @mkdir($directory.'Notes', 0777, true);
@@ -187,7 +226,7 @@ class MarketplaceUnreachableTest extends TestCase
         $installed->version = '1.0.0';
         $installed->license = 'key-123';
 
-        return $this->service([
+        return $this->service($overrides + [
             'pluginDirectory' => $directory,
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed]),
         ]);

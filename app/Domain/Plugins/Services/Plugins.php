@@ -597,7 +597,7 @@ class Plugins
             throw new MarketplaceUnreachableException($e);
         }
 
-        if ($response->clientError() && ! in_array($response->status(), [408, 429], true)) {
+        if ($response->clientError() && ! self::isNoAnswer($response)) {
             return null;
         }
 
@@ -614,12 +614,13 @@ class Plugins
 
     /**
      * Whether a response is no answer from the marketplace: it is too busy, or something else
-     * answered (an error page, a maintenance page). A refusal in the marketplace's own words is an answer.
+     * answered (an error or maintenance page, a company firewall's "blocked" page). The marketplace
+     * says every refusal as JSON with an "error"; that is an answer.
      */
     private static function isNoAnswer(Response $response): bool
     {
         return in_array($response->status(), [408, 429], true)
-            || ($response->serverError() && ! is_array($response->json()))
+            || (! $response->successful() && ! is_string($response->json('error')))
             || ($response->successful() && str_contains(strtolower((string) $response->header('Content-Type')), 'text/html'));
     }
 
@@ -857,7 +858,7 @@ class Plugins
         // Any status: the marketplace also answers 409 for a release that doesn't support this version.
         $errors = json_decode(trim($exception->response->body()));
 
-        $message = $errors->error ?? $errors->message ?? null;
+        $message = $errors->error ?? null;
 
         if (is_string($message) && $message !== '') {
             return $message;
@@ -887,9 +888,15 @@ class Plugins
             return false;
         }
 
+        if (! is_string($data['name'] ?? null)) {
+            Log::error('The marketplace answered without the plugin.');
+
+            throw new MarketplaceUnreachableException;
+        }
+
         return build(new MarketplacePlugin)
             ->set('identifier', $identifier)
-            ->set('name', (string) ($data['name'] ?? ''))
+            ->set('name', $data['name'])
             ->set('icon', (string) ($data['icon'] ?? ''))
             ->set('excerpt', (string) ($data['excerpt'] ?? ''))
             ->set('imageUrl', (string) ($data['icon'] ?? ''))
@@ -1200,12 +1207,7 @@ class Plugins
             return false;
         }
 
-        try {
-            $this->updatePluginTo($installed, $version);
-        } catch (RequestException $e) {
-            // The exception's own text is the raw HTTP response.
-            throw new \RuntimeException($this->parseMarketplaceError($e), 0, $e);
-        }
+        $this->updatePluginTo($installed, $version);
 
         return true;
     }
@@ -1224,7 +1226,13 @@ class Plugins
             ->set('license', (string) $installed->license)
             ->get();
 
-        $this->installMarketplacePlugin($marketplacePlugin, $version, (string) $installed->foldername);
+        try {
+            $this->installMarketplacePlugin($marketplacePlugin, $version, (string) $installed->foldername);
+        } catch (RequestException $e) {
+            // The exception's own text is the raw HTTP response; this one is shown on the page and
+            // sent to the administrators by the daily automatic update.
+            throw new \RuntimeException($this->parseMarketplaceError($e), 0, $e);
+        }
     }
 
     /**
@@ -1384,7 +1392,8 @@ class Plugins
         }
         $releases = $response->ok() ? $response->json('compatibility') : null;
 
-        if ($response->serverError() || self::isNoAnswer($response)) {
+        // Anything but its list of releases, or its own "no such plugin", is something else answering.
+        if (! is_array($releases) && ($response->successful() || $response->serverError() || self::isNoAnswer($response))) {
             throw new MarketplaceUnreachableException;
         }
 
