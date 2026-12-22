@@ -4,6 +4,7 @@ namespace Unit\app\Core\Sessions;
 
 use Illuminate\Filesystem\Filesystem;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Files\CompiledPhp;
 use Leantime\Core\Sessions\PathManifestRepository;
 use Unit\TestCase;
 
@@ -36,7 +37,7 @@ class PathManifestRepositoryTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = $leantimeVersion;
 
-        $repository = new PathManifestRepository(app(), new Filesystem, $appSettings);
+        $repository = new PathManifestRepository(app(), new CompiledPhp, $appSettings);
         (fn (string $path) => $this->manifestPath = $path)->call($repository, $this->manifestDirectory);
 
         return $repository;

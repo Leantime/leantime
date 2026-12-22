@@ -4,8 +4,8 @@ namespace Leantime\Core\Sessions;
 
 use Exception;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
-use Illuminate\Filesystem\Filesystem;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Files\CompiledPhp;
 
 /**
  * Cached path lists in storage/framework (viewPaths, composerPaths).
@@ -27,9 +27,10 @@ class PathManifestRepository
     protected $app;
 
     /**
-     * The filesystem instance.
+     * The filesystem instance. Drops PHP's compiled copy of a list it replaces, so the next request
+     * reads the new list and not the one before the plugin change.
      *
-     * @var \Illuminate\Filesystem\Filesystem
+     * @var \Leantime\Core\Files\CompiledPhp
      */
     protected $files;
 
@@ -45,7 +46,7 @@ class PathManifestRepository
      *
      * @return void
      */
-    public function __construct(ApplicationContract $app, Filesystem $files, private AppSettings $appSettings)
+    public function __construct(ApplicationContract $app, CompiledPhp $files, private AppSettings $appSettings)
     {
         $this->app = $app;
         $this->files = $files;

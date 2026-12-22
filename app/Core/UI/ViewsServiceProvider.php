@@ -15,6 +15,7 @@ use Illuminate\View\Engines\PhpEngine;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Illuminate\View\ViewServiceProvider as LaravelViewServiceProvider;
+use Leantime\Core\Files\CompiledPhp;
 use Leantime\Core\Sessions\PathManifestRepository;
 
 class ViewsServiceProvider extends LaravelViewServiceProvider
@@ -144,7 +145,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
     {
         $this->app->singleton('blade.compiler', function ($app) {
             $compiler = new BladeCompiler(
-                $app['files'],
+                $app->make(CompiledPhp::class),
                 $app['config']['view.compiled'],
                 $app->basePath(),
                 $app['config']->get('view.cache', true),
@@ -426,6 +427,10 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         $storePaths = $this->discoverViewPaths();
 
         $viewPaths = $pathRepo->writeManifest('viewPaths', $storePaths);
+
+        // The list was missing, so plugins were just installed, updated, removed or switched. PHP
+        // may still hold the previous version of an updated plugin's files.
+        app()->make(CompiledPhp::class)->forgetChangedFilesIn(APP_ROOT.'/app/Plugins');
 
         return $viewPaths;
     }
