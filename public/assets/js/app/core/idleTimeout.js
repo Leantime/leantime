@@ -27,6 +27,7 @@
         var heartbeatTimer = null;
         var pointerPosition = null;
         var leaving = false;
+        var askingServer = false;
 
         function leaveTo(path) {
             if (leaving) {
@@ -55,6 +56,7 @@
             lastHeartbeat = Date.now();
             fetch(baseUrl + '/auth/keepAlive', {
                 method: 'POST',
+                ltBackground: true, // not a change that a dialog has to refresh the page for (modals.js)
                 credentials: 'include',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
@@ -71,7 +73,44 @@
             });
         }
 
-        function onActivity() {
+        // The time is up as far as this page knows. The setting may have changed since it loaded, so
+        // the server has the last word; asking doesn't count as activity.
+        function confirmExpiry() {
+            if (askingServer || leaving) {
+                return;
+            }
+            askingServer = true;
+            fetch(baseUrl + '/auth/keepAlive', {
+                credentials: 'include',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            }).then(function (response) {
+                return response.redirected ? null : response.json();
+            }).then(function (state) {
+                askingServer = false;
+                if (!state) {
+                    leaveTo('/auth/login?signedOut=idle');
+
+                    return;
+                }
+                timeout = state.timeoutMinutes > 0 ? state.timeoutMinutes * 60 * 1000 : Infinity;
+                lastActivity = Math.max(lastActivity, Date.now() - state.idleSeconds * 1000);
+                share();
+                if (idleFor() >= timeout) {
+                    leaveTo('/auth/logout?reason=idle');
+                } else {
+                    check();
+                }
+            }).catch(function () {
+                askingServer = false;
+                leaveTo('/auth/logout?reason=idle');
+            });
+        }
+
+        function onActivity(event) {
+            // Only real input counts, not clicks made by scripts.
+            if (!event.isTrusted) {
+                return;
+            }
             // After sleep the first input can come before the timer: too late is too late.
             if (check() === 'expired') {
                 return;
@@ -92,14 +131,14 @@
             var moved = pointerPosition !== null && pointerPosition !== position;
             pointerPosition = position;
             if (moved) {
-                onActivity();
+                onActivity(event);
             }
         }
 
         function check() {
             var idle = idleFor();
             if (idle >= timeout) {
-                leaveTo('/auth/logout?reason=idle');
+                confirmExpiry();
 
                 return 'expired';
             }
@@ -109,7 +148,8 @@
         }
 
         share();
-        ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (type) {
+        // click: screen readers can press a button without a pointer or key event.
+        ['pointerdown', 'click', 'keydown', 'wheel', 'touchstart'].forEach(function (type) {
             document.addEventListener(type, onActivity, { capture: true, passive: true });
         });
         document.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });

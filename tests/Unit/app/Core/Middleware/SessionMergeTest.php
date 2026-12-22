@@ -4,6 +4,7 @@ namespace Unit\app\Core\Middleware;
 
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Middleware\StartSession;
 use ReflectionMethod;
 use Unit\TestCase;
@@ -106,6 +107,28 @@ class SessionMergeTest extends TestCase
         $this->assertSame(2, $verify->get('currentProject'), 'concurrent project switch was clobbered');
         $this->assertSame('/dashboard/home', $verify->get('lastPage'), 'B\'s own write was lost');
         $this->assertSame(99, $verify->get('userdata.id'), 'untouched key was dropped');
+    }
+
+    /**
+     * A slow page load that finishes after a later heartbeat must not turn the idle time back.
+     */
+    public function test_merge_never_moves_the_last_activity_back(): void
+    {
+        $handler = new ArraySessionHandler(120);
+        $id = str_repeat('a', 40);
+
+        $stored = new Store('leantime_session', $handler, $id);
+        $stored->start();
+        $stored->put(IdleTimeout::SESSION_KEY, 2000);
+        $stored->save();
+
+        foreach ([1970 => 2000, 2030 => 2030] as $written => $expected) {
+            $this->invokeMerge(new Store('leantime_session', $handler, $id), [IdleTimeout::SESSION_KEY => $written], []);
+
+            $verify = new Store('leantime_session', $handler, $id);
+            $verify->start();
+            $this->assertSame($expected, $verify->get(IdleTimeout::SESSION_KEY));
+        }
     }
 
     public function test_merge_applies_removed_keys(): void

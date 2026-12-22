@@ -66,6 +66,14 @@ class IdleTimeout
     }
 
     /**
+     * Seconds since the last activity, 0 when none is recorded.
+     */
+    public function idleSeconds(Session $session): int
+    {
+        return $session->has(self::SESSION_KEY) ? max(0, time() - (int) $session->get(self::SESSION_KEY)) : 0;
+    }
+
+    /**
      * Start the idle time over. Does nothing when the timeout is switched off.
      */
     public function recordActivity(Session $session): void

@@ -25,6 +25,18 @@ class KeepAlive extends Controller
     }
 
     /**
+     * get - the current setting and how long the session has been idle. Doesn't count as activity:
+     * an open page asks before it signs the person out, in case the setting changed since it loaded.
+     */
+    public function get(array $params): Response
+    {
+        return new JsonResponse([
+            'timeoutMinutes' => $this->idleTimeout->minutes(),
+            'idleSeconds' => $this->idleTimeout->idleSeconds(session()->driver()),
+        ]);
+    }
+
+    /**
      * post - record activity
      */
     public function post(array $params): Response

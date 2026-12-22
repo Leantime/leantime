@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Http\IncomingRequest;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -212,6 +213,11 @@ class StartSession
         $merged->put('_token', $session->token());
 
         foreach ($changed as $key => $value) {
+            // A slow request may finish after a later one: the activity time never goes back.
+            if ($key === IdleTimeout::SESSION_KEY) {
+                $value = max((int) $value, (int) $merged->get($key, 0));
+            }
+
             $merged->put($key, $value);
         }
 
