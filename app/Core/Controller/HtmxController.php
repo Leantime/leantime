@@ -179,7 +179,7 @@ abstract class HtmxController
             return $value;
         }
 
-        return array_values(array_filter(array_map('trim', explode(',', $value)), fn (string $name) => $name !== ''));
+        return array_values(array_filter(array_map(trim(...), explode(',', $value)), fn (string $name) => $name !== ''));
     }
 
     /**

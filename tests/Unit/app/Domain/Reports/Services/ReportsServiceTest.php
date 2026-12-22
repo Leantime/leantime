@@ -44,6 +44,30 @@ class ReportsServiceTest extends TestCase
         return $attributes === [] ? null : $attributes[0]->newInstance();
     }
 
+    public function test_no_telemetry_is_sent_without_a_readable_company_id(): void
+    {
+        $saved = [];
+        $reports = $this->make(Reports::class, [
+            'settings' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => null,
+                'getSetting' => false,
+                'saveSetting' => function (string $key, string $value) use (&$saved) {
+                    $saved[$key] = $value;
+
+                    return true;
+                },
+            ]),
+            'isTelemetryEnabled' => true,
+            'getAnonymousTelemetry' => fn () => $this->fail('nothing may be collected'),
+        ]);
+
+        $this->assertFalse($reports->sendAnonymousTelemetry());
+        $this->assertSame([], $saved, 'not marked as sent, so the next run tries again');
+
+        $reports->optOutTelemetry();
+        $this->assertSame(['companysettings.telemetry.optOut' => 'true'], $saved, 'the opt-out itself is saved');
+    }
+
     public function test_by_project_reads_are_rpc_exposed_and_gated_against_the_requested_project(): void
     {
         foreach (['getSprintBurndownForReport', 'getFullReport', 'getRealtimeReport'] as $method) {

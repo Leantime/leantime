@@ -76,7 +76,7 @@ class WeeklySummaryDispatcher implements ScheduledSummary
             return null;
         }
 
-        [$hours, $minutes] = array_map('intval', explode(':', ReminderDispatcher::dueTime(ReminderSettings::weeklySendTime($mine))));
+        [$hours, $minutes] = array_map(intval(...), explode(':', ReminderDispatcher::dueTime(ReminderSettings::weeklySendTime($mine))));
         $minutesPast = (int) $localNow->format('G') * 60 + (int) $localNow->format('i') - ($hours * 60 + $minutes);
         if ($minutesPast < 0 || $minutesPast > ReminderDispatcher::WINDOW_MINUTES) {
             return null;

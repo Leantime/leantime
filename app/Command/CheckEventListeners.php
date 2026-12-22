@@ -142,7 +142,7 @@ class CheckEventListeners extends Command
 
     private function validateListeners(): void
     {
-        $normalizedEvents = array_map('strtolower', $this->events);
+        $normalizedEvents = array_map(strtolower(...), $this->events);
         $unmatchedListeners = [];
 
         foreach ($this->listeners as $listener) {

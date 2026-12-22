@@ -72,7 +72,7 @@ class LinkEmail
         $intro = self::paragraphs($intro);
         $after = self::paragraphs($after);
         $signOff = array_values($signOff);
-        $closing = array_values(array_filter(array_map('trim', $closing), fn (string $line): bool => $line !== ''));
+        $closing = array_values(array_filter(array_map(trim(...), $closing), fn (string $line): bool => $line !== ''));
         $address = self::address($link);
 
         $card = self::logo($logo)
@@ -186,7 +186,7 @@ class LinkEmail
      */
     private static function paragraphs(string|array $paragraphs): array
     {
-        return array_values(array_filter(array_map('trim', (array) $paragraphs), fn (string $p): bool => $p !== ''));
+        return array_values(array_filter(array_map(trim(...), (array) $paragraphs), fn (string $p): bool => $p !== ''));
     }
 
     /**

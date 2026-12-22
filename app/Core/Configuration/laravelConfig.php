@@ -235,7 +235,7 @@ return [
                 // disable_functions): the default stack otherwise fatals on every log write,
                 // including during installation (#3203).
                 'channels' => array_values(array_filter(
-                    array_map('trim', explode(',', env('LEAN_LOG_CHANNELS', 'single,syslog,sentry'))),
+                    array_map(trim(...), explode(',', env('LEAN_LOG_CHANNELS', 'single,syslog,sentry'))),
                     fn (string $channel) => $channel !== 'syslog' || (function_exists('syslog') && function_exists('openlog'))
                 )),
                 'ignore_exceptions' => false,

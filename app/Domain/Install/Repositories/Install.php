@@ -116,6 +116,8 @@ class Install
         30539,
         30540,
         30541,
+        30542,
+        30543,
     ];
 
     /**
@@ -2727,7 +2729,7 @@ class Install
         // Re-label a delegated failure so upgrade logs/output point at the step
         // that actually ran (30525), not the 30524 delegate.
         if (is_array($result)) {
-            return ['Migration 30525 failed (delegated to 30524): '.implode('; ', array_map('strval', $result))];
+            return ['Migration 30525 failed (delegated to 30524): '.implode('; ', array_map(strval(...), $result))];
         }
 
         return $result;
@@ -2800,7 +2802,7 @@ class Install
                 ->pluck('er.id')
                 ->all();
 
-            $ids = array_values(array_unique(array_map('intval', array_merge($crossProject, $orphaned))));
+            $ids = array_values(array_unique(array_map(intval(...), array_merge($crossProject, $orphaned))));
             foreach (array_chunk($ids, 500) as $chunk) {
                 $this->connection->table('zp_entity_relationship')->whereIn('id', $chunk)->delete();
             }
@@ -3481,6 +3483,137 @@ class Install
             Log::error('Migration 30541: '.$e->getMessage());
 
             return ['Migration 30541 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30542 — zp_plugins.activatedInstallId, the install ID a plugin's license was
+     * activated with, so that activation is the one released when the plugin is disabled.
+     *
+     * Existing rows stay empty; the next license check fills them in. Fresh installs get the column
+     * from {@see \Leantime\Domain\Install\Services\SchemaBuilder}.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30542(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_plugins')) {
+                Log::info('Migration 30542 skipped: zp_plugins table missing (partial install?)');
+
+                return true;
+            }
+
+            if (! $schema->hasColumn('zp_plugins', 'activatedInstallId')) {
+                $schema->table('zp_plugins', function (Blueprint $table): void {
+                    $table->string('activatedInstallId', 255)->nullable();
+                });
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30542: '.$e->getMessage());
+
+            return ['Migration 30542 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30543 — widens the long-text columns to MEDIUMTEXT, as they are in SchemaBuilder.
+     *
+     * New installs since 3.7.0 got these columns as TEXT, which holds 64 KB. The connection does
+     * not use strict mode, so MySQL and MariaDB cut a longer value off and report success. Older
+     * installs have most of them as MEDIUMTEXT (16 MB) from update_sql_20122, 20405, 20406 and the
+     * utf8mb4 conversion in 20004. Values that were already cut off stay cut off.
+     *
+     * Only TINYTEXT and TEXT columns change. A column that is already MEDIUMTEXT or LONGTEXT is
+     * left alone, so the step never narrows a column and does nothing the second time. Each column
+     * keeps its null setting, default, character set, collation and comment. PostgreSQL's text
+     * type has no limit, so other databases are skipped.
+     *
+     * MySQL and MariaDB copy a table to change a text type. While a table is copied, people can
+     * read it and saves to it wait. All columns of a table change in one statement, so each table
+     * is copied once. The tables where long content is most likely come first, and a run that is
+     * interrupted carries on with the tables that are left.
+     *
+     * InnoDB tables still in the COMPACT or REDUNDANT row format move to DYNAMIC in the same copy.
+     * Those formats keep 768 bytes of every text column in the row, and MySQL refuses to rebuild a
+     * table with this many text columns in them.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30543(): bool|array
+    {
+        $longTextColumns = [
+            'zp_canvas_items' => ['description', 'assumptions', 'data', 'conclusion', 'data1', 'data2', 'data3', 'data4', 'data5'],
+            'zp_settings' => ['value'],
+            'zp_projects' => ['details', 'menuType', 'psettings', 'avatar', 'cover'],
+            'zp_tickets' => ['description', 'acceptanceCriteria'],
+            'zp_comment' => ['text'],
+            'zp_note' => ['description'],
+            'zp_calendar' => ['description'],
+            'zp_gcallinks' => ['url'],
+            'zp_user' => ['description', 'settings'],
+            'zp_timesheets' => ['description'],
+        ];
+
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+
+            if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+                return true;
+            }
+
+            $schema = $connection->getSchemaBuilder();
+
+            foreach ($longTextColumns as $tableName => $columns) {
+                if (! $schema->hasTable($tableName)) {
+                    Log::info('Migration 30543: '.$tableName.' missing, skipped (partial install?)');
+
+                    continue;
+                }
+
+                $wrappedTable = $connection->getQueryGrammar()->wrapTable($tableName);
+
+                // The column's own line in SHOW CREATE TABLE carries everything it has to keep.
+                $createTable = array_values((array) $connection->selectOne('show create table '.$wrappedTable))[1];
+
+                $changes = [];
+                foreach ($columns as $column) {
+                    // Names are in double quotes here, or in backticks without ANSI_QUOTES.
+                    if (preg_match('/^\s*([`"]'.$column.'[`"]) (?:tiny)?text\b(.*?),?$/mi', $createTable, $definition) === 1) {
+                        $changes[] = 'modify '.$definition[1].' mediumtext'.$definition[2];
+                    }
+                }
+
+                if ($changes === []) {
+                    continue;
+                }
+
+                $tableStatus = $connection->selectOne(
+                    'select engine as table_engine, row_format as table_row_format from information_schema.tables where table_schema = ? and table_name = ?',
+                    [$connection->getDatabaseName(), $connection->getTablePrefix().$tableName]
+                );
+
+                if ($tableStatus !== null
+                    && strcasecmp((string) $tableStatus->table_engine, 'InnoDB') === 0
+                    && in_array(strtolower((string) $tableStatus->table_row_format), ['compact', 'redundant'], true)) {
+                    $changes[] = 'row_format = dynamic';
+                }
+
+                $connection->unprepared('alter table '.$wrappedTable.' '.implode(', ', $changes));
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30543: '.$e->getMessage());
+
+            return ['Migration 30543 failed: '.$e->getMessage()];
         }
 
         return true;

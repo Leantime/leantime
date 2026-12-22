@@ -195,7 +195,7 @@ class CalendarEventFormatter extends AbstractEntityFormatter
             } else {
                 return 'Less than 1 minute';
             }
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return 'Unknown';
         }
     }
@@ -285,7 +285,7 @@ class CalendarEventFormatter extends AbstractEntityFormatter
                 if ($start) {
                     return $start->format('M j, Y');
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Fall through to default
             }
 
@@ -305,7 +305,7 @@ class CalendarEventFormatter extends AbstractEntityFormatter
                     return $start->format('M j, Y g:i A').' - '.$end->format('M j, Y g:i A');
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // Fall through to default
         }
 

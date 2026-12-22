@@ -57,7 +57,7 @@ final class ReportPeriod
                 if ($from->lessThanOrEqualTo($to)) {
                     return new self($from, $to, self::PRESET_CUSTOM);
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Unparseable custom range: fall through to the default preset.
             }
         }

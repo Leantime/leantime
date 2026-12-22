@@ -251,7 +251,7 @@ class OAuthServer
      */
     private function allowedRedirectPrefixes(): array
     {
-        $configuredPrefixes = array_map('trim', explode(',', (string) $this->config->get('oauthRedirectDomains', '')));
+        $configuredPrefixes = array_map(trim(...), explode(',', (string) $this->config->get('oauthRedirectDomains', '')));
 
         return array_values(array_unique(array_map(
             fn (string $prefix): string => rtrim(strtolower($prefix), '/').'/',

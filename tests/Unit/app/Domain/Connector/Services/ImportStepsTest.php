@@ -32,8 +32,10 @@ class ImportStepsTest extends TestCase
      * @param  array<string, mixed>  $connector  Methods of the Connector stub.
      * @param  array<string, mixed>  $importReview  Methods of the ImportReview stub.
      * @param  array<string, mixed>  $presets  Methods of the Presets stub.
+     * @param  array<string, mixed>  $structure  Over the review's structure (a board's lists).
+     * @param  array<string, mixed>  $review  Over the review (flags, problems, listsAsk).
      */
-    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []], array $connector = [], array $importReview = [], array $presets = []): ImportSteps
+    private function steps(array $integrations = [], array $projects = [], array $fixChoices = ['open' => [], 'applied' => []], array $connector = [], array $importReview = [], array $presets = [], array $structure = [], array $review = []): ImportSteps
     {
         return new ImportSteps(
             $this->make(Integrations::class, $integrations + [
@@ -55,7 +57,7 @@ class ImportStepsTest extends TestCase
                 return [];
             }]),
             $this->make(Presets::class, $presets + ['recognise' => null, 'keyColumn' => null, 'refColumn' => null]),
-            $this->make(ImportReview::class, $importReview + ['review' => [
+            $this->make(ImportReview::class, $importReview + ['review' => $review + [
                 'flags' => [],
                 'problems' => ['general' => [], 'cells' => [], 'fixable' => []],
                 'projectMissing' => false,
@@ -64,8 +66,8 @@ class ImportStepsTest extends TestCase
                 'importedBefore' => [],
                 'importedBeforeMilestones' => [],
                 'beforeChoice' => '',
-                'structure' => ['epics' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'newSprints' => []],
-                'undecided' => false,
+                'structure' => $structure + ['epics' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'newSprints' => []],
+                'undecided' => ($structure['lists'] ?? []) !== [] && ($structure['listChoice'] ?? '') === '',
             ]]),
             $this->make(ImportPreview::class, ['build' => ['todos' => [], 'todoCount' => 0, 'subtaskCount' => 0, 'milestones' => [], 'sprints' => []]]),
         );
@@ -380,6 +382,67 @@ class ImportStepsTest extends TestCase
         $page = $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'checkView' => 'customize'], $this->provider(), $this->integration());
 
         $this->assertSame('customize', $page['checkView']);
+    }
+
+    public function test_a_boards_lists_are_asked_about_first_and_back_asks_again(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $base = ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'];
+        $waiting = md5('statusWaiting');
+        $open = ['open' => [['key' => $waiting, 'kind' => 'status', 'from' => 'Waiting', 'optional' => false, 'skip' => null]], 'applied' => []];
+
+        // Not chosen yet: the lists question comes before the status question.
+        $page = $this->steps(fixChoices: $open, structure: ['lists' => ['Spring', 'Waiting'], 'listsKnown' => false, 'listChoice' => ''])
+            ->checkStep($base, $this->provider(), $this->integration());
+        $this->assertSame(['lists', true, ''], [$page['checkView'], $page['listsQuestion'], $page['importToken']]);
+        $this->assertArrayNotHasKey('importLists', $page['matchParams'], 'nothing is chosen for the person');
+
+        // Chosen: the status question is the second, and Back goes to the lists question.
+        $page = $this->steps(fixChoices: $open, structure: ['lists' => ['Spring', 'Waiting'], 'listsKnown' => false, 'listChoice' => 'statuses'])
+            ->checkStep($base + ['importLists' => 'statuses'], $this->provider(), $this->integration());
+        $this->assertSame(['question', 2, 'lists', true], [$page['checkView'], $page['questionNumber'], $page['previousQuestion'], $page['listsQuestion']]);
+        $this->assertSame('statuses', $page['matchParams']['importLists']);
+
+        // Back: the lists question again, and the answers after it with it.
+        $person = md5('personZed');
+        $page = $this->steps(structure: ['lists' => ['Spring', 'Waiting'], 'listsKnown' => false, 'listChoice' => ''])->checkStep($base + [
+            'importLists' => 'statuses', 'backTo' => 'lists', 'asked' => ['person' => $person],
+            'fixes' => [$person => ['column' => 'Owner', 'from' => 'Zed', 'to' => 'ben']],
+        ], $this->provider(), $this->integration());
+        $this->assertArrayNotHasKey('importLists', $page['matchParams']);
+        $this->assertSame([], $page['asked']);
+        $this->assertSame([], $this->fixRequest['fixes']);
+    }
+
+    public function test_a_problem_no_question_answers_comes_before_the_lists_question(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $ask = 'Choose what the board\'s lists are.';
+
+        $page = $this->steps(structure: ['lists' => ['Spring'], 'listsKnown' => false, 'listChoice' => ''], review: [
+            'listsAsk' => $ask,
+            'flags' => ['The Title column is missing.', $ask],
+            'problems' => ['general' => ['The Title column is missing.', $ask], 'cells' => [], 'fixable' => []],
+        ])->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertNotSame('lists', $page['checkView']);
+        $this->assertSame(['The Title column is missing.'], $page['generalProblems'], 'the lists question isn\'t listed as a problem');
+        $this->assertSame(['The Title column is missing.'], $page['flags']);
+    }
+
+    public function test_lists_leantime_knows_are_not_a_question(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+
+        $page = $this->steps(structure: ['lists' => ['To Do', 'Done'], 'listsKnown' => true, 'listChoice' => 'statuses'])
+            ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertSame(['ready', false, 'statuses', false], [$page['checkView'], $page['listsQuestion'], $page['epicsAndSprints']['lists'], $page['listsAsked']]);
+
+        // Asked and answered, with nothing else to ask: Back on Ready asks it again.
+        $page = $this->steps(structure: ['lists' => ['Spring'], 'listsKnown' => false, 'listChoice' => 'milestones'])
+            ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner', 'importLists' => 'milestones'], $this->provider(), $this->integration());
+        $this->assertSame(['ready', true], [$page['checkView'], $page['listsAsked']]);
     }
 }
 

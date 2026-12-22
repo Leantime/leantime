@@ -93,11 +93,12 @@ class ImportReviewTest extends TestCase
     }
 
     /**
-     * A review whose parse step records the rows it gets, with nothing imported before.
+     * A review whose parse step records the rows it gets, with parents an earlier import made.
      *
      * @param  array<int, array<string, mixed>>  $parsed  Filled with the rows the parse step gets.
+     * @param  callable|null  $apply  The person's choices applied to the rows (none by default).
      */
-    private function structureReview(array &$parsed): ImportReview
+    private function structureReview(array &$parsed, ?callable $apply = null): ImportReview
     {
         $connector = $this->make(Connector::class, [
             'importedBefore' => fn () => [],
@@ -118,11 +119,219 @@ class ImportReviewTest extends TestCase
         return new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewFixes::class, ['apply' => $apply ?? fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
             $this->make(ReviewTable::class, ['build' => fn () => []]),
             $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
             $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
         );
+    }
+
+    /**
+     * A Trello board as the file reader writes it: a list, two cards in it, a checklist item.
+     *
+     * @return array{0: array<int, array<string, string>>, 1: array<int, array{sourceField: string, leantimeField: string}>}
+     */
+    private function trelloBoard(string $list = 'Spring'): array
+    {
+        $empty = ['Board' => 'Garden club', 'Checklist' => '', 'Due complete' => ''];
+        $rows = [
+            ['Card ID' => 'l-1', 'Type' => 'List', 'Name' => $list, 'Status' => '', 'Parent' => ''] + $empty,
+            ['Card ID' => 'c-1', 'Type' => 'Card', 'Name' => 'Order seeds', 'Status' => $list, 'Parent' => 'l-1', 'Due complete' => 'Yes'] + $empty,
+            ['Card ID' => 'c-2', 'Type' => 'Card', 'Name' => 'Book the hall', 'Status' => $list, 'Parent' => 'l-1'] + $empty,
+            ['Card ID' => 'i-1', 'Type' => 'Checklist item', 'Name' => 'Beans', 'Status' => 'Complete', 'Parent' => 'c-1'] + $empty,
+        ];
+        $fields = [
+            ['sourceField' => 'Name', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+
+        return [$rows, $fields];
+    }
+
+    public function test_a_boards_lists_leantime_doesnt_know_are_asked_about_and_not_imported_until_then(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['text.import_lists_choose|%s'], $result['flags']);
+        $this->assertTrue($result['undecided']);
+        $this->assertSame([['Spring'], false, ''], [$result['structure']['lists'], $result['structure']['listsKnown'], $result['structure']['listChoice']]);
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'), 'the list row isn\'t a to-do');
+        $this->assertSame('Spring', $parsed[1]['Status'], 'cards keep their list as status');
+    }
+
+    public function test_lists_as_milestones_hold_their_cards_done_when_the_due_date_is_marked_complete(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame([], $result['flags']);
+        $this->assertSame(['milestones', 2], [$result['structure']['listChoice'], $result['structure']['inLists']]);
+        $this->assertArrayNotHasKey('listStatuses', $result['structure']);
+        $this->assertSame(['milestone', 'milestone'], [$parsed[0][Connector::ROW_KIND], $parsed[0]['Type']]);
+        $this->assertSame(['l-1', 'kind:done'], [$parsed[1][Connector::MILESTONE_KEY], $parsed[1]['Status']]);
+        $this->assertSame(['l-1', 'kind:new'], [$parsed[2][Connector::MILESTONE_KEY], $parsed[2]['Status']]);
+        $this->assertSame(['subtask', 'c-1', 'Complete'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_KEY], $parsed[3]['Status']], 'a checklist item stays a subtask with its own state');
+        $this->assertSame('Spring', $result['values'][1]['Status'], 'the check table still shows the list the card is in');
+    }
+
+    public function test_a_to_do_a_list_card_updates_keeps_its_status_unless_the_card_is_complete(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // Order seeds (complete) and Book the hall (not) are to-dos already; Water the beds is new.
+        $rows[] = ['Card ID' => 'c-3', 'Name' => 'Water the beds'] + $rows[2];
+        $ids = ['c-1' => '12', 'c-2' => '13'];
+        $rows = array_map(fn (array $row) => $row + ['Leantime Id' => $ids[$row['Card ID']] ?? ''], $rows);
+
+        $parsed = [];
+        $this->structureReview($parsed)->review($rows, [...$fields, ['sourceField' => 'Leantime Id', 'leantimeField' => 'id']], 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame('', $parsed[2]['Status'], 'an update without a status keeps the one set in Leantime');
+        $this->assertSame('kind:done', $parsed[1]['Status'], 'completed in Trello');
+        $this->assertSame('kind:new', $parsed[4]['Status'], 'a new to-do starts as new');
+    }
+
+    public function test_a_status_skipped_while_lists_were_statuses_is_not_skipped_once_they_are_milestones(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // "Skip for now" on the list's name, chosen while the lists were statuses; Beans' skip stays.
+        $skip = function (array $values) {
+            foreach ($values as &$row) {
+                if (in_array($row['Name'], ['Order seeds', 'Beans'], true)) {
+                    $row[Connector::SKIPPED] = 'Status'.Connector::SKIPPED_SEPARATOR.'Board';
+                    $row[Connector::SKIPPED_FROM] = ['Status' => $row['Status'], 'Board' => 'Garden club'];
+                }
+            }
+
+            return $values;
+        };
+
+        $parsed = [];
+        $this->structureReview($parsed, $skip)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame('kind:done', $parsed[1]['Status']);
+        $this->assertSame(['Board'], Connector::skippedColumns($parsed[1]), 'the card\'s status comes from the card now');
+        $this->assertSame(['Board' => 'Garden club'], $parsed[1][Connector::SKIPPED_FROM]);
+        $this->assertSame(['Status', 'Board'], Connector::skippedColumns($parsed[3]), 'a checklist item keeps its skip');
+    }
+
+    public function test_without_the_type_column_matched_the_lists_are_not_imported_as_to_dos(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        $fields = array_values(array_filter($fields, fn (array $match) => $match['leantimeField'] !== 'type'));
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'));
+        $this->assertSame([], $result['structure']['lists'], 'without the structure, no question either');
+    }
+
+    public function test_with_another_column_matched_to_type_the_lists_are_still_found_by_the_boards_type(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        foreach ($rows as &$row) {
+            $row['Work type'] = 'Task';
+        }
+        unset($row);
+        $fields = array_map(fn (array $match) => $match['leantimeField'] === 'type' ? ['sourceField' => 'Work type', 'leantimeField' => 'type'] : $match, $fields);
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame(['Spring'], $result['structure']['lists']);
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'), 'the list row isn\'t a to-do');
+    }
+
+    public function test_only_a_yes_in_due_complete_makes_a_card_done(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        $rows[1]['Due complete'] = 'No';
+        $rows[2]['Due complete'] = 'true';
+
+        $parsed = [];
+        $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame(['kind:new', 'kind:done'], [$parsed[1]['Status'], $parsed[2]['Status']]);
+    }
+
+    public function test_lists_are_found_whatever_the_case_of_the_type_heading(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // Rows an assistant passes, with its own heading case.
+        $rows = array_map(function (array $row) {
+            $row['type'] = $row['Type'];
+            unset($row['Type']);
+
+            return $row;
+        }, $rows);
+        $fields = array_map(fn (array $match) => $match['leantimeField'] === 'type' ? ['sourceField' => 'type', 'leantimeField' => 'type'] : $match, $fields);
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame(['Spring'], $result['structure']['lists']);
+        $this->assertSame('milestone', $parsed[0][Connector::ROW_KIND] ?? null);
+    }
+
+    public function test_a_list_named_like_a_checklist_state_keeps_that_states_translation(): void
+    {
+        [$rows, $fields] = $this->trelloBoard('Complete');
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+        $this->assertSame([], $result['structure']['listOnlyStatuses'], 'the checklist item\'s "Complete" still needs it');
+
+        [$rows] = $this->trelloBoard();
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+        $this->assertSame(['spring'], $result['structure']['listOnlyStatuses']);
+    }
+
+    public function test_as_statuses_cards_leave_the_milestone_an_earlier_import_made_of_their_list(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // An earlier import made list OLD-1 a milestone (60); see structureReview().
+        foreach ($rows as &$row) {
+            foreach (['Card ID', 'Parent'] as $column) {
+                $row[$column] = $row[$column] === 'l-1' ? 'OLD-1' : $row[$column];
+            }
+        }
+        unset($row);
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame(0, $result['structure']['leavingLists'], 'new rows leave nothing');
+
+        // Card c-1 updates to-do 12 (the file's own Id column): only it is counted.
+        $withId = array_map(fn (array $row) => $row + ['Leantime Id' => $row['Card ID'] === 'c-1' ? '12' : ''], $rows);
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($withId, [...$fields, ['sourceField' => 'Leantime Id', 'leantimeField' => 'id']], 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame(1, $result['structure']['leavingLists'], 'Ready says so');
+        $this->assertSame(['60', '60'], [$parsed[1][Connector::LEFT_MILESTONE], $parsed[2][Connector::LEFT_MILESTONE]]);
+        $this->assertArrayNotHasKey(Connector::LEFT_MILESTONE, $parsed[3], 'a checklist item\'s parent is its card');
+
+        $parsed = [];
+        $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+        $this->assertArrayNotHasKey(Connector::LEFT_MILESTONE, $parsed[1], 'as milestones, they go into it');
+    }
+
+    public function test_lists_leantime_knows_are_statuses_without_asking(): void
+    {
+        [$rows, $fields] = $this->trelloBoard('Doing');
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame([], $result['flags']);
+        $this->assertSame([true, 'statuses'], [$result['structure']['listsKnown'], $result['structure']['listChoice']]);
+        $this->assertSame(['Order seeds', 'Book the hall', 'Beans'], array_column($parsed, 'Name'));
+        $this->assertArrayNotHasKey(Connector::MILESTONE_KEY, $parsed[1], 'rows keep their spreadsheet place without the list row');
+        $this->assertSame('Doing', $parsed[1]['Status']);
     }
 
     public function test_epics_sub_tasks_and_their_parents_are_marked_for_the_import(): void
@@ -144,7 +353,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'clearsParents' => false], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'clearsParents' => false], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);

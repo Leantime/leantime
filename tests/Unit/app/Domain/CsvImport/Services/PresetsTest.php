@@ -143,7 +143,7 @@ class PresetsTest extends TestCase
     {
         $presets = new Presets;
         $jira = $presets->all()['jira'];
-        $translated = array_map('mb_strtolower', array_keys((array) $jira['values']['type']));
+        $translated = array_map(mb_strtolower(...), array_keys((array) $jira['values']['type']));
         foreach ((array) $jira['structure']['subtasks'] as $name) {
             $this->assertContains(mb_strtolower((string) $name), $translated, '"'.$name.'" has a type, so the check step doesn\'t stop on it');
         }
@@ -285,7 +285,7 @@ class PresetsTest extends TestCase
     }
 
     /** Headings the file reader writes for a Trello board export (see TrelloBoard). */
-    private const TRELLO = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist', 'Budget', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'];
+    private const TRELLO = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Board', 'Created', 'Parent', 'Due complete', 'Checklist', 'Budget', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'];
 
     public function test_a_trello_board_is_recognised_and_its_columns_suggested(): void
     {
@@ -301,10 +301,11 @@ class PresetsTest extends TestCase
             'Assigned to' => 'editorId',
             'Due date' => 'dateToFinish',
             'Start date' => 'editFrom',
+            'Board' => 'projectName',
             'Created' => 'date',
             'Labels' => 'tags',
             'Labels (2)' => 'tags',
-        ], $presets->suggest(self::TRELLO, self::FIELDS, $preset, 'tickets'), 'never the id, the parent or a leftover');
+        ], $presets->suggest(self::TRELLO, self::FIELDS, $preset, 'tickets'), 'never the id, the parent, Due complete or a leftover; the board is the project');
         $this->assertSame('Card ID', $presets->keyColumn($preset, self::TRELLO));
     }
 

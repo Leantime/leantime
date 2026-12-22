@@ -82,7 +82,7 @@ class Format
                     $this->value = $value;
                     break;
             }
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Several things can throw exceptions in the date parsing scripts.
             // Most common is an invalid date format. This could also be an empty string or a 0000-00... date.
             // Since this format class is purely for user facing purposes we will not show an error message

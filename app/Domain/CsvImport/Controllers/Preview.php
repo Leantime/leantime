@@ -80,7 +80,7 @@ class Preview extends Controller
         $integration = $this->integrations->get($integrationId);
         $this->tpl->assign('chosenEntity', is_object($integration) ? (string) ($integration->entity ?? '') : '');
         // A file from a tool Leantime knows: the hint says so (nothing is chosen for the person).
-        $this->tpl->assign('preset', $this->presets->recognise(array_map('strval', $table->headers)));
+        $this->tpl->assign('preset', $this->presets->recognise(array_map(strval(...), $table->headers)));
 
         return $this->tpl->display('csvImport.preview');
     }

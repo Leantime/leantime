@@ -269,7 +269,7 @@ final class CapacityAnalyzer
             // report that means siblings within the same strategy; work on
             // other strategies is not visible here and this therefore reads
             // as an upper bound.
-            $childIdSet = array_flip(array_map('intval', $childIds));
+            $childIdSet = array_flip(array_map(intval(...), $childIds));
             $peopleSet = [];
             $weeklyCapacityToProgram = 0.0;
             foreach ($resources->people as $person) {
