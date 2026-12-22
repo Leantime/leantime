@@ -12,7 +12,7 @@
 <div class="welcome-widget">
 
     <div style="padding:0px 0px">
-        <div style="font-size:18px; color:var(--main-titles-color); padding-bottom:15px; padding-top:8px">
+        <div style="font-size:18px; color:var(--main-titles-color); padding-bottom:15px; padding-top:5px">
             👋 {{ __('text.hi') }} {{ session()->get("userdata.name") }}
 
             <div class="tw-float-right">

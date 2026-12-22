@@ -94,6 +94,33 @@ leantime.widgetController = (function () {
             }
         };
         applyResponsiveGridMode();
+
+        // The welcome box is fixed at the top and its content is short: fit its height to the
+        // content, so no empty band sits between it and the widgets below. It still grows when
+        // its labels wrap (the observer fires on every size change of its content). The widgets
+        // below move up to sit right under it, keeping their order and columns. Nothing is
+        // saved here: a saved layout only changes when the person moves or resizes a widget.
+        var fitWelcome = function () {
+            var welcome = document.getElementById('widget_wrapper_welcome');
+            var node = welcome && welcome.gridstackNode;
+            if (!node || window.innerWidth < 1200) return;
+
+            grid.resizeToContent(welcome);
+
+            var bottom = node.y + node.h;
+            var below = grid.engine.nodes.filter(function (n) { return n !== node && n.y >= bottom; });
+            if (below.length === 0) return;
+            var gap = Math.min.apply(null, below.map(function (n) { return n.y; })) - bottom;
+            if (gap <= 0) return;
+            below.sort(function (a, b) { return a.y - b.y; }).forEach(function (n) {
+                grid.update(n.el, { y: n.y - gap });
+            });
+        };
+        var welcomeBox = document.querySelector('#widget_wrapper_welcome > .grid-stack-item-content > *');
+        if (welcomeBox && typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(function () { window.requestAnimationFrame(fitWelcome); }).observe(welcomeBox);
+        }
+
         var gridResizeTimer;
         window.addEventListener('resize', function () {
             clearTimeout(gridResizeTimer);

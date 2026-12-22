@@ -103,6 +103,27 @@ class WidgetsServiceTest extends TestCase
         \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
     }
 
+    /**
+     * The welcome box fits its content on the page, which needs its current (lower) minimum
+     * height. A grid cached with the old minimum gets the current one.
+     */
+    public function test_active_widgets_take_current_minimum_sizes_on_a_cached_grid(): void
+    {
+        $userId = 79;
+        session(['userdata' => ['id' => $userId]]);
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+
+        $staleWelcome = app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => 'welcome', 'name' => 'widgets.title.welcome', 'description' => '', 'widgetUrl' => '', 'gridHeight' => 7, 'gridMinHeight' => 7, 'gridMinWidth' => 6]);
+        \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', ['welcome' => $staleWelcome], new \DateInterval('PT1H'));
+
+        $active = $service->getActiveWidgets($userId);
+
+        $this->assertSame($service->getAll()['welcome']->gridMinHeight, $active['welcome']->gridMinHeight);
+        $this->assertSame(7, $active['welcome']->gridHeight, 'the saved height itself is kept');
+
+        \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
+    }
+
     public function test_my_projects_widget_data_enriches_each_project(): void
     {
         $projectService = $this->make(ProjectService::class, [
