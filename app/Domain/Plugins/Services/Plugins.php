@@ -1516,19 +1516,17 @@ class Plugins
             throw new \Exception(__('notification.plugin_cant_download'));
         }
 
-        // An update must land in the plugin being updated, never in another plugin's folder.
-        if ($expectedFolder !== null && strcasecmp($foldername, $expectedFolder) !== 0) {
-            throw new \RuntimeException(sprintf(__('notification.plugin_update_wrong_package'), $expectedFolder, $foldername));
+        // An installed plugin's files must land in its own folder, never in another plugin's.
+        $knownFolder = $expectedFolder ?? $installed?->foldername;
+        if ($knownFolder !== null && strcasecmp($foldername, $knownFolder) !== 0) {
+            throw new \RuntimeException(sprintf(__('notification.plugin_update_wrong_package'), $knownFolder, $foldername));
         }
 
         // The download name only matches the folder case-insensitively: a lowercased identifier comes
         // back as "recurringtasks" -> "Recurringtasks", while the archive holds RecurringTasks.phar.
         // An update installs into the folder that is there, and a plugin whose files are gone gets them
         // back in the folder its row names: another one would be a second plugin.
-        $knownFolder = $expectedFolder ?? $installed?->foldername;
-        if ($knownFolder !== null && strcasecmp($foldername, $knownFolder) === 0) {
-            $foldername = $knownFolder;
-        }
+        $foldername = $knownFolder ?? $foldername;
 
         // A private, unpredictable temp path for the download, always removed afterwards.
         $temporaryFile = Str::finish(sys_get_temp_dir(), '/').'leantime-plugin-'.bin2hex(random_bytes(16)).'.zip';
@@ -2651,7 +2649,7 @@ class Plugins
 
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
             ->first(fn (InstalledPlugin $installed) => $installed->format === $this->pluginFormat['phar']
-                && strcasecmp($this->marketplaceIdentifier($installed), $identifier) === 0);
+                && self::plainIdentifier($this->marketplaceIdentifier($installed)) === self::plainIdentifier($identifier));
     }
 
     /**

@@ -170,6 +170,31 @@ class PluginUpdateFlowTest extends TestCase
         $this->assertSame(['TeamNotes'], $folders, 'and no second plugin is added');
     }
 
+    public function test_missing_files_never_come_back_as_another_plugin(): void
+    {
+        rmdir($this->pluginDir.'Notes');
+        $installed = $this->installedNotes();
+        $service = $this->service([[], null], ['getPlugin' => $installed]);
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake([
+            'https://marketplace.test/ltmp-api/download/*' => Http::response('zip-bytes', 200, [
+                'Content-Type' => 'application/zip', 'Content-Disposition' => 'attachment; filename="pgmpro.zip"',
+            ]),
+            'https://marketplace.test/ltmp-api/latest' => Http::response(['plugins' => ['leantime_notes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0.0', 'supported_version_to' => 'latest']]]]),
+            '*' => Http::response(null, 204),
+        ]);
+
+        try {
+            $service->installAgain(3);
+            $this->fail('A package for another plugin must be refused');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(sprintf(__('notification.plugin_update_wrong_package'), 'Notes', 'Pgmpro'), $e->getMessage());
+        }
+
+        $this->assertSame([], $this->archiveInstalls);
+        $this->assertSame([], $this->rowUpdates);
+    }
+
     public function test_installing_over_a_plugin_with_another_key_releases_the_old_one(): void
     {
         Http::fake(['https://marketplace.test/ltmp-api/*' => Http::response(['valid' => true])]);
