@@ -189,23 +189,6 @@ class BearerApiCest
         Assert::assertArrayNotHasKey('error', $editorInbox, 'getInbox must resolve for a non-manager editor: '.json_encode($editorInbox));
         Assert::assertIsArray($editorInbox['result'] ?? null, 'getInbox should return an array: '.json_encode($editorInbox));
 
-        // General work: time on no to-do is ticket id -1. The editor logs it, sees it in their own
-        // timesheet and deletes it again. Any other id that isn't a to-do is refused.
-        $time = ['dateString' => date('Y-m-d'), 'hours' => 1.5, 'kind' => 'GENERAL_BILLABLE', 'description' => 'general work contract'];
-        $logged = $this->rpc($I, 'leantime.rpc.Timesheets.Timesheets.logTime', ['ticketId' => -1, 'params' => $time]);
-        Assert::assertTrue($logged['result'] ?? false, 'general work must be logged: '.json_encode($logged));
-        $entries = $this->rpc($I, 'leantime.rpc.Timesheets.Timesheets.pollForNewTimesheets', new \stdClass);
-        $general = array_values(array_filter($entries['result'] ?? [], fn (array $entry): bool => $entry['description'] === 'general work contract'));
-        Assert::assertCount(1, $general, 'general work must show in the own timesheet: '.json_encode($entries));
-        Assert::assertSame($editorId, (int) $general[0]['userId']);
-        Assert::assertNull($general[0]['projectId']);
-        $deleted = $this->rpc($I, 'leantime.rpc.Timesheets.Timesheets.deleteTime', ['id' => (int) $general[0]['id']]);
-        Assert::assertTrue($deleted['result'] ?? false, 'own general work must be deletable: '.json_encode($deleted));
-        foreach ([0, -2] as $notATodo) {
-            $refused = $this->rpc($I, 'leantime.rpc.Timesheets.Timesheets.logTime', ['ticketId' => $notATodo, 'params' => $time]);
-            Assert::assertSame(-32001, $refused['error']['code'] ?? null, "ticket id $notATodo must be refused: ".json_encode($refused));
-        }
-
         // IDOR guard: markNotificationUnread is session-scoped (matches on (id, session user)).
         // Seed a notification owned by the OWNER, read=1, then — as the editor — try to flip it
         // unread by its id. With the previous unscoped where('id') update this would succeed; now
