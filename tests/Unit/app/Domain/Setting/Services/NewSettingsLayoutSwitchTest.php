@@ -125,6 +125,8 @@ class NewSettingsLayoutSwitchTest extends TestCase
     {
         return [
             'a word' => ['enabled'],
+            'blank' => [''],
+            'spaces' => ['  '],
             'null' => [null],
             'an array' => [['1']],
         ];

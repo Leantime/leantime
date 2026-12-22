@@ -27,7 +27,8 @@
 
 /* Phones: a trailing control moves under the text (cards.css); line it up with the text after a tile. */
 @media (max-width: 575px) {
-    .lt-list-item--tile:has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-trail {
+    /* Same selector shape as the 30px rule in cards.css, so this later rule wins. */
+    .lt-list-item--tile:has(> .lt-list-item-lead):has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-trail {
         padding-left: 42px;
     }
 }
@@ -117,8 +118,8 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
 
 /* A toggle on the right stays a toggle on phones (cards.css widens trailing inputs to 100%). */
 @media (max-width: 575px) {
-    .lt-settings-row > .lt-list-item-trail input.toggle {
-        width: auto;
+    .lt-settings-row > .lt-list-item-trail input[type="checkbox"].toggle {
+        width: 40px;
     }
 }
 
@@ -185,7 +186,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         animation: none;
     }
 
-    /* Copy / Delete and other actions for the whole thing sit under the menu. */
+    /* Actions for the whole thing (a direct child `.lt-section-tabs-actions`, e.g. Copy / Delete) sit under the menu. */
     .lt-section-tabs--menu > .lt-section-tabs-actions {
         grid-column: 1;
         grid-row: 2;
@@ -242,14 +243,17 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
     }
 
-    /* Chevron at the end of each row. */
+    /* Chevron at the end of each row, drawn with borders so it adds nothing to the tab's name. */
     body .lt-section-tabs--menu > ul > li > a::after {
-        content: "\f054";
-        margin-left: auto;
+        content: "";
+        flex: none;
+        width: 7px;
+        height: 7px;
+        margin: 0 4px 0 auto;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
         color: var(--color-text-muted);
-        font-family: "Font Awesome 6 Free";
-        font-size: var(--font-size-s);
-        font-weight: 900;
+        transform: rotate(-45deg);
     }
 
     body .lt-section-tabs--menu > ul > li > a:not([aria-selected="true"]):hover {

@@ -799,14 +799,15 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
   a[href=#id]` list and the panels stay direct children (nothing wraps them), so tab switching, `remember`, deep links
   and plugin tabs keep working. From 992px the box is a grid: the list is a card in the left column (one row per tab:
   the tab's first icon becomes a 32px tile, a row without an icon gets a neutral tile, a chevron at the end, the open
-  tab tinted as "you are here"), the open panel on the right, the `actions` slot (when there is one) under the menu.
+  tab tinted as "you are here"), the open panel on the right, and a direct child `div.lt-section-tabs-actions` (Copy,
+  Delete; rendered by the component's actions slot where it has one) under the menu.
   Below 992px nothing applies: today's scrolling tab row. `core/sectionTabs.js` gives such a list
   `aria-orientation` (vertical from 992px) and Up/Down keys; boxes without the class are untouched. Plugin pages on raw
   `.tabbedwidget` markup opt in with the class, which does nothing on older cores. Never on the project switcher, the
   To-Do window or New To-Do.
 - **`elements.list-item`**: `lead="tile"` (the icon in a 32px `--box-radius-small` square tinted with its tone at 12%,
   the soft badge mix; no icon → an empty neutral tile), `current` (accent1 at 6% behind the row, title in the accent
-  colour, `aria-current="page"` on a title link), `edge="status"` + `statusClass` (a 3px left edge in the status colour;
+  colour, `aria-current="page"` on a title link, `aria-current="true"` on the row without one), `edge="status"` + `statusClass` (a 3px left edge in the status colour;
   the colour comes from the board columns' `title-border-label-*` map, the edge drops that rule's bottom border).
 - **`forms.button-group` with `name`** → `role="radiogroup"`, segmented look, options from
   **`forms.button-group.option`** (`value`, `checked`, `disabled`): a visually hidden radio in a `label.btn`, so the

@@ -521,13 +521,14 @@ class Setting extends BaseService
         // saved, so a wrong id doesn't leave the form half saved.
         $defaultClientId = array_key_exists('defaultClientId', $params) ? $this->defaultClientIdFromInput($params['defaultClientId']) : null;
 
-        // The new settings layout switch: a boolean or nothing. Checked before anything is saved, so a
+        // The new settings layout switch: a boolean or nothing (a blank value is refused too). Checked before anything is saved, so a
         // wrong value can neither turn it off nor leave the form half saved.
         $newSettingsLayout = null;
         if (array_key_exists('newSettingsLayout', $params)) {
-            $newSettingsLayout = $params['newSettingsLayout'] === null
+            $sent = $params['newSettingsLayout'];
+            $newSettingsLayout = $sent === null || (is_string($sent) && trim($sent) === '')
                 ? null
-                : filter_var($params['newSettingsLayout'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                : filter_var($sent, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             if ($newSettingsLayout === null) {
                 $message = 'newSettingsLayout must be a boolean: true, false, 1 or 0.';
 

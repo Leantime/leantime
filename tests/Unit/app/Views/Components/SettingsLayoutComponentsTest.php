@@ -98,9 +98,10 @@ class SettingsLayoutComponentsTest extends TestCase
         $this->assertStringContainsString('class="lt-list-item lt-list-item--current"', $html);
         $this->assertMatchesRegularExpression('/<a href="#team"\s+class="tabLink"\s+aria-current="page">Team<\/a>/', $html);
 
+        $this->assertSame(1, substr_count($html, 'aria-current'));
+
         $plain = $this->render('<x-global::elements.list-item current title="Team" />');
-        $this->assertStringContainsString('lt-list-item--current', $plain);
-        $this->assertStringNotContainsString('aria-current', $plain);
+        $this->assertStringContainsString('<li aria-current="true" class="lt-list-item lt-list-item--current">', $plain);
     }
 
     public function test_list_item_status_edge_uses_the_board_column_colours(): void

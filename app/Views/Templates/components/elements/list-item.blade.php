@@ -18,7 +18,8 @@
                            menus and rows: Modules, Integrations). A tile row without an icon shows an
                            empty neutral tile, so rows still line up.
       current      bool    "You are here": the row of the page or section that is open. Tinted with the
-                           accent and the title in the accent colour; a title link gets aria-current="page".
+                           accent and the title in the accent colour; a title link gets aria-current="page",
+                           a row without a link gets aria-current="true".
       edge         string  'status': a 3px coloured edge on the left in a status colour (Statuses).
       statusClass  string  The status colour class for the edge (`label-info`, `label-purple` …), the same
                            value BoardColumnHeader takes. Without it the edge is grey.
@@ -65,7 +66,7 @@
     'lt-list-item--tile' => $isTile,
     'lt-list-item--current' => $current,
     'lt-list-item--edge' => $hasEdge,
-]) }}>{!! $edgeMarkup !!}
+])->merge($current && ! $href ? ['aria-current' => 'true'] : []) }}>{!! $edgeMarkup !!}
     @isset($leading)
         <div class="lt-list-item-lead{{ $tileClass }}">{{ $leading }}</div>
     @elseif ($icon)
