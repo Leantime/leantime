@@ -28,8 +28,8 @@
             @if ($plugin->compatible !== false)
                 <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="enable" data-post-value="{{ $plugin->id }}" class=""><i class="fa-solid fa-plug-circle-check"></i> {{ __('buttons.enable') }}</a> |
             @endif
-            {{-- Removing a plugin added by folder runs its own clean-up, which can delete its data. A marketplace plugin's
-                 code isn't loaded while it is off, so its data stays; the saved license key goes with the plugin. --}}
+            {{-- Remove can run the plugin's own clean-up, which can delete its data. For a marketplace plugin the saved
+                 license key goes too. Neither question promises that the data stays. --}}
             <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="remove" data-post-value="{{ $plugin->id }}"
                data-post-confirm="{{ sprintf(__($plugin->type === 'marketplace' ? 'text.plugin_remove_confirm_marketplace' : 'text.plugin_remove_confirm'), html_entity_decode($plugin->name)) }}" class="delete"><i class="fa fa-trash"></i> {{ __('buttons.remove')  }}</a>
         @else
