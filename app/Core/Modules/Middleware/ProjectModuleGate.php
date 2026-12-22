@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Http\IncomingRequest;
+use Leantime\Core\Modules\Module;
 use Leantime\Core\Modules\ProjectModules;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,6 +16,10 @@ use Symfony\Component\HttpFoundation\Response;
  * Runs after CurrentProject, for Laravel routes and convention routes alike, and reads the
  * module and action from the path (/wiki/show, /hx/wiki/…). API and cron requests pass: JSON-RPC
  * is covered by the permission engine, which checks the project the call targets.
+ *
+ * An item's own window, autosave or form (a module's itemRoutes, with an id) passes too: another
+ * tab may have switched the session to a project with the module off, and the item's service
+ * checks the module in the item's own project.
  *
  * A blocked page redirects to /modulemanager/notavailable; a blocked HTMX or form request gets
  * a plain 404, since there is nothing the browser could show in its place.
@@ -48,7 +53,7 @@ class ProjectModuleGate
         $currentProjectId = (int) session('currentProject');
         $blockingModule = $this->projectModules->blockingRoute($moduleName, $actionName, $currentProjectId);
 
-        if ($blockingModule === null) {
+        if ($blockingModule === null || $this->actsOnAnItem($request, $blockingModule, $segments)) {
             return $next($request);
         }
 
@@ -59,5 +64,23 @@ class ProjectModuleGate
         }
 
         return Frontcontroller::redirect(BASE_URL.'/modulemanager/notavailable?module='.urlencode($blockingModule->id));
+    }
+
+    /**
+     * Whether the request opens or saves one item of the module by its id, on a route that checks
+     * the item's own project. Page loads don't count: a page shows the session's project.
+     *
+     * @param  array<int, string>  $segments  Path segments without the leading "hx".
+     */
+    private function actsOnAnItem(IncomingRequest $request, Module $module, array $segments): bool
+    {
+        $isPageLoad = $request->isMethod('GET') && ! $request->ajax() && ! $request->isHtmxRequest();
+        $idParameter = $module->itemIdParameter($segments[0], $segments[1] ?? 'index');
+
+        if ($isPageLoad || $idParameter === null) {
+            return false;
+        }
+
+        return (int) ($segments[2] ?? 0) > 0 || (int) $request->query->get($idParameter, 0) > 0;
     }
 }

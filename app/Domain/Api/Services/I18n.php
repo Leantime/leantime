@@ -66,4 +66,18 @@ class I18n
         };
         JS;
     }
+
+    /**
+     * Version of the JavaScript payload for this request: it changes whenever the payload does.
+     *
+     * The payload depends on the language, custom wording, enabled plugins, the Leantime version and
+     * the person's date, time and timezone settings, so the content itself is hashed. The page puts
+     * the version in the script's address and the browser can keep the file until the address changes.
+     *
+     * @param  string|null  $payload  A payload already built with buildJsDictionary().
+     */
+    public function jsDictionaryVersion(?string $payload = null): string
+    {
+        return hash('xxh128', $payload ?? $this->buildJsDictionary());
+    }
 }

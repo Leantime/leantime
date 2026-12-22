@@ -16,7 +16,7 @@ class LoginCest
     public function loginPageWorks(AcceptanceTester $I): void
     {
         $I->amOnPage('/auth/login');
-        $I->see('Login');
+        $I->see('Sign in');
     }
 
     #[Group('login')]
@@ -27,10 +27,10 @@ class LoginCest
         $I->waitForElementVisible('#login', 10);
         $I->fillField(['name' => 'username'], 'test@leantime.io');
         $I->fillField(['name' => 'password'], 'WrongPassword');
-        $I->click('Login');
+        $I->click('Sign in');
         $I->waitForElementVisible('.login-alert');
 
-        $I->see('Username or password incorrect!');
+        $I->see("That email or password didn't match.");
     }
 
     #[Group('login')]

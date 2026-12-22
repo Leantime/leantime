@@ -163,6 +163,7 @@
                    hx-swap="outerHTML"
                    hx-push-url="{{ $url }}?preset={{ $presetKey }}"
                @endif
+               @if ($period->preset === $presetKey) aria-current="true" @endif
                class="lt-periodpicker-opt @if ($period->preset === $presetKey) on @endif">
                 <span class="l">{{ $presetLabel }}</span>
                 @if (! empty($hints[$presetKey]))
@@ -177,13 +178,15 @@
              together, so there is nothing to swap until Apply is pressed. --}}
         <form method="GET" action="{{ $url }}" class="lt-periodpicker-custom">
             <input type="hidden" name="preset" value="{{ ReportPeriod::PRESET_CUSTOM }}" />
-            <label class="lt-periodpicker-cl">{{ __('label.period_custom') }}</label>
-            <div class="lt-periodpicker-crow">
-                <input type="text" name="from" class="lt-periodpicker-input periodPickerDate"
+            <div class="lt-periodpicker-cl" id="{{ $pickerId }}Custom">{{ __('label.period_custom') }}</div>
+            <div class="lt-periodpicker-crow" role="group" aria-labelledby="{{ $pickerId }}Custom">
+                <label class="sr-only" for="{{ $pickerId }}From">{{ __('label.period_from') }}</label>
+                <input type="text" name="from" id="{{ $pickerId }}From" class="lt-periodpicker-input periodPickerDate"
                        placeholder="{{ __('label.period_from') }}"
                        value="{{ $isCustom ? $period->from->setToUserTimezone()->formatDateForUser() : '' }}" />
-                <span class="lt-periodpicker-dash">–</span>
-                <input type="text" name="to" class="lt-periodpicker-input periodPickerDate"
+                <span class="lt-periodpicker-dash" aria-hidden="true">–</span>
+                <label class="sr-only" for="{{ $pickerId }}To">{{ __('label.period_to') }}</label>
+                <input type="text" name="to" id="{{ $pickerId }}To" class="lt-periodpicker-input periodPickerDate"
                        placeholder="{{ __('label.period_to') }}"
                        value="{{ $isCustom ? $period->to->setToUserTimezone()->formatDateForUser() : '' }}" />
                 <button type="submit" class="lt-periodpicker-apply">{{ __('label.period_apply') }}</button>
@@ -243,6 +246,18 @@
                     if (e.target.closest('.lt-periodpicker-menu')) { return; }
 
                     closeAll();
+                });
+
+                // The report swaps in place and this menu stays, so the "current" mark moves to the
+                // chosen period, once its report has loaded.
+                document.addEventListener('htmx:afterOnLoad', function (e) {
+                    var picked = e.detail && e.detail.successful !== false && e.detail.elt;
+                    if (!picked || !picked.matches || !picked.matches('.lt-periodpicker-opt[hx-get]')) { return; }
+                    picked.closest('[data-lt-periodpicker]').querySelectorAll('.lt-periodpicker-opt').forEach(function (option) {
+                        option.classList.toggle('on', option === picked);
+                        option.removeAttribute('aria-current');
+                    });
+                    picked.setAttribute('aria-current', 'true');
                 });
 
                 document.addEventListener('keydown', function (e) {

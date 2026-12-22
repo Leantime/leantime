@@ -1,5 +1,7 @@
 @props([
     'tabs' => [],     // [['url' => …, 'label' => … (raw HTML: icon + text), 'active' => bool], …] — the page's views
+                      //   optional 'hideOnPhone' => true: the tab is hidden below 576px (a view a phone can't show well)
+                      //   (also pass a `label`: the default name lists every tab, hidden ones too)
     'label' => null,  // accessible name of the view nav; defaults to the tab labels joined by " / "
 ])
 
@@ -23,6 +25,10 @@
     Filter / view-setting dropdowns in the actions get the white pill look with `trigger-class="btn-link"`
     (or class="btn-link" on their trigger slot); primary buttons stay primary. Views are links (server-side
     active), not an in-page tablist — for in-page panels use navigation.tabs.
+
+    Narrow screens (tab-group.css): when views and actions don't fit on one row, the actions move to a
+    second row and wrap there, right-aligned, so every button stays on screen. Below 768px their menus
+    open under the actions block. A bar that fits stays on one row.
 --}}
 @php
     $navLabel = $label ?? implode(' / ', array_map(fn ($tab) => trim(strip_tags((string) $tab['label'])), $tabs));
@@ -36,7 +42,7 @@
         <nav class="lt-tabs-group" aria-label="{{ $navLabel }}">
             <ul>
                 @foreach ($tabs as $tab)
-                    <li class="{{ ! empty($tab['active']) ? 'active' : '' }}">
+                    <li @class(['active' => ! empty($tab['active']), 'lt-tabs-hide-phone' => ! empty($tab['hideOnPhone'])])>
                         <a href="{{ $tab['url'] }}"
                            @if (! empty($tab['active'])) aria-current="page" @endif
                            preload="mouseover">

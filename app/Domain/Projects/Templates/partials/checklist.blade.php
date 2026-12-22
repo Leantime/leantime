@@ -32,7 +32,8 @@
                             @else
                                 <i class="fa-regular fa-circle"></i>
                             @endif
-                                {{ __("text.step_".$loop->index + 1) }}: {{ __($step['title']) }}
+                                {{ __("text.step_".$loop->index + 1) }}: {{ __($step['title']) }}@if ($step['status'] == 'done') <span class="sr-only">({{ __('status.done') }})</span>@endif
+
                             <i class="fa fa-caret-down" aria-hidden="true"></i>
                         </span>
                     </x-slot:trigger>

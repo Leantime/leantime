@@ -5,10 +5,13 @@ namespace Leantime\Command;
 use Exception;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Domain\Help\Services\Helper;
 use Leantime\Domain\Install\Repositories\Install;
+use Leantime\Domain\Install\Services\UnfinishedInstall;
 use Leantime\Domain\Users\Repositories\Users;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Exception\MissingInputException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -53,7 +56,19 @@ class MigrateCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $silent = $input->getOption('silent') === 'true';
         try {
-            if (! $install->checkIfInstalled()) {
+            $unfinished = app()->make(UnfinishedInstall::class)->state();
+            if ($unfinished !== null && $unfinished !== UnfinishedInstall::CAN_CONTINUE) {
+                $io->error(array_filter([
+                    __('headlines.unfinished_install_'.$unfinished),
+                    __('text.unfinished_install_'.$unfinished),
+                    __('text.unfinished_install_'.$unfinished.'_next'),
+                    EventDispatcher::dispatch_filter('problemHelp', '', ['problem' => $unfinished === UnfinishedInstall::STOPPED ? 'install-incomplete' : 'install-has-data', 'format' => 'text'], 'leantime.command'),
+                ]));
+
+                return Command::FAILURE;
+            }
+
+            if ($unfinished === UnfinishedInstall::CAN_CONTINUE || ! $install->checkIfInstalled()) {
                 if ($silent) {
                     $adminEmail = 'admin@leantime.io';
                     $setupConfig = [
@@ -120,6 +135,14 @@ class MigrateCommand extends Command
             if ($success !== true) {
                 throw new Exception('Migration Failed; See below'.PHP_EOL.implode(PHP_EOL, $success));
             }
+        } catch (MissingInputException) {
+            // Nobody is there to answer (a script, a container start). Nothing was installed.
+            $io->error([
+                'Leantime isn\'t installed yet, and installing it needs the first account.',
+                'Run this in a terminal, or add the details: --email= --password= --company-name= --first-name= --last-name=',
+            ]);
+
+            return Command::FAILURE;
         } catch (Exception $ex) {
             $io->error($ex);
 

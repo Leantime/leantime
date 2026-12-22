@@ -27,7 +27,7 @@
 
     @dispatchEvent('afterPageHeaderOpen')
 
-    <div class="pageicon"><span class="{{ $icon }}"></span></div>
+    <div class="pageicon" aria-hidden="true"><span class="{{ $icon }}"></span></div>
 
     <div class="pagetitle">
         {{ $slot }}
