@@ -94,13 +94,13 @@ class CalendarCest
             var el = document.createElement('div');
             el.id = 'weekProbe';
             document.body.appendChild(el);
-            var picked = 'timeGridWeek';
+            window.weekProbePicked = 'timeGridWeek';
             window.weekProbe = new FullCalendar.Calendar(el, {
-                initialView: leantime.calendarController.viewForScreen(picked),
+                initialView: leantime.calendarController.viewForScreen(weekProbePicked),
                 initialDate: '2026-10-07'
             });
             weekProbe.render();
-            leantime.calendarController.followScreenWidth(weekProbe, function () { return picked; });
+            leantime.calendarController.followScreenWidth(weekProbe, function () { return weekProbePicked; });
             weekProbe.next();
         JS);
         $state = 'return weekProbe.view.type + " " + weekProbe.view.currentStart.toISOString().slice(0, 10);';
@@ -116,7 +116,11 @@ class CalendarCest
         $I->waitForJS('return weekProbe.view.type === "listWeek";', 10);
         Assert::assertSame('listWeek '.$week, $I->executeJS($state));
 
+        // Another view stays as it is, also when the page's select can't name it (a saved view without an option).
+        $I->executeJS('weekProbe.changeView("dayGridMonth"); weekProbePicked = "timeGridDay";');
         $I->resizeWindow(1280, 900);
+        $I->wait(1);
+        Assert::assertStringStartsWith('dayGridMonth ', $I->executeJS($state));
     }
 
     #[Group('calendar', 'ticket')]

@@ -94,7 +94,13 @@ leantime.calendarController = (function () {
     phoneScreen.addEventListener('change', function () {
         dropGoneCalendars();
         widthFollowers.forEach(function (follower) {
-            var view = viewForScreen(follower.pickedView());
+            // Only Week has two forms. The select can't show every saved view, so what it says for
+            // the others isn't always the view on screen.
+            if (follower.pickedView() !== 'timeGridWeek') {
+                return;
+            }
+
+            var view = viewForScreen('timeGridWeek');
             if (follower.calendar.view.type !== view) {
                 follower.calendar.changeView(view);
             }
