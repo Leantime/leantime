@@ -1339,12 +1339,18 @@ leantime.ticketsController = (function () {
                                 var $effortDropdown = jQuery('#effortDropdownMenuLink' + ticketId);
                                 if ($effortDropdown.length) {
                                     var newEffortLabel = storyPointLabels[newGroupValue];
-                                    $effortDropdown.find('span.text').text(newEffortLabel || leantime.i18n.__('label.story_points_unkown'));
-                                    // A size clears the empty chip's grey, as picking one from the chip does
-                                    // (core/chips.js); no size makes it grey like every empty chip.
-                                    $effortDropdown.css(newEffortLabel
-                                        ? {'background-color': '', 'color': ''}
-                                        : {'background-color': 'var(--grey)', 'color': 'var(--grey-text-color)'});
+                                    if (newEffortLabel) {
+                                        // A size clears the empty chip's grey, as picking one from the chip does (core/chips.js).
+                                        $effortDropdown.find('span.text').text(newEffortLabel);
+                                        $effortDropdown.css({'background-color': '', 'color': ''});
+                                    } else if (newGroupValue === '') {
+                                        // No effort: grey with "?", like every empty chip.
+                                        $effortDropdown.find('span.text').text(leantime.i18n.__('label.story_points_unkown'));
+                                        $effortDropdown.css({'background-color': 'var(--grey)', 'color': 'var(--grey-text-color)'});
+                                    } else {
+                                        // A value the chip doesn't know (e.g. a lane's sort key): show it, leave the colours.
+                                        $effortDropdown.find('span.text').text(newGroupValue);
+                                    }
                                 }
 
                             } else if (groupBy === 'sprint') {
