@@ -11,8 +11,8 @@
 
     $choices = match ($setupKey) {
         'mode' => [
-            ['value' => 'light', 'title' => __('setup.mode.light'), 'sub' => '', 'icon' => 'fa-solid fa-sun', 'selected' => $userColorMode === 'light', 'onclick' => "leantime.snippets.toggleTheme('light')"],
-            ['value' => 'dark', 'title' => __('setup.mode.dark'), 'sub' => '', 'icon' => 'fa-solid fa-moon', 'selected' => $userColorMode === 'dark', 'onclick' => "leantime.snippets.toggleTheme('dark')"],
+            ['value' => 'light', 'title' => __('setup.mode.light'), 'sub' => '', 'icon' => 'fa-solid fa-sun', 'selected' => $userColorMode === 'light'],
+            ['value' => 'dark', 'title' => __('setup.mode.dark'), 'sub' => '', 'icon' => 'fa-solid fa-moon', 'selected' => $userColorMode === 'dark'],
         ],
         'look' => collect($availableThemes)->map(fn ($theme, $key) => [
             'value' => $key,
@@ -20,7 +20,6 @@
             'sub' => match ($key) { 'default' => __('setup.look.full_sub'), 'minimal' => __('setup.look.calm_sub'), default => '' },
             'icon' => $key === 'minimal' ? 'fa-regular fa-square' : 'fa-solid fa-palette',
             'selected' => $userTheme === $key,
-            'onclick' => "leantime.snippets.toggleBg('".e($key)."')",
         ])->values()->all(),
         'text' => collect($availableFonts)->map(fn ($font, $key) => [
             'value' => $font,
@@ -29,18 +28,16 @@
             'icon' => '',
             'font' => $font,
             'selected' => $themeFont === $font,
-            'onclick' => "leantime.snippets.toggleFont('".e($font)."')",
         ])->values()->all(),
-        // Company colours are set by admins: only plain hex colours go into the swatch and the preview.
-        'background' => collect($setupBackgrounds)->filter(fn ($scheme) => preg_match('/^#[0-9a-fA-F]{3,8}$/', (string) ($scheme['primaryColor'] ?? '')) === 1
-            && preg_match('/^#[0-9a-fA-F]{3,8}$/', (string) ($scheme['secondaryColor'] ?? '')) === 1)->map(fn ($scheme, $key) => [
+        // Only plain hex colours, checked in UserInvite::setupBackgrounds().
+        'background' => collect($setupBackgrounds)->map(fn ($scheme, $key) => [
             'value' => $key,
             'title' => __($scheme['name']),
             'sub' => '',
             'icon' => '',
             'swatch' => 'linear-gradient(45deg, '.$scheme['primaryColor'].' 20%, '.$scheme['secondaryColor'].' 100%)',
             'selected' => $userColorScheme === $key || ($key === 'themeDefault' && ! isset($setupBackgrounds[$userColorScheme])),
-            'onclick' => "leantime.snippets.toggleColors('".e($scheme['primaryColor'])."','".e($scheme['secondaryColor'])."')",
+            'accents' => [$scheme['primaryColor'], $scheme['secondaryColor']],
         ])->values()->all(),
     };
 
@@ -58,13 +55,14 @@
 
 <x-auth::setupScreen :number="$setupStep" :title="__('setup.'.$setupKey.'.title')" :lead="$lead" :name="$user['firstname'] ?? ''" :mode="($hasColorModeChoice ?? false) ? $userColorMode : $themeCore->getColorMode()" :look="$userTheme ?? $themeCore->getActive()">
 
-    <form action="" method="post" data-setup-choice="{{ $setupKey }}">
+    {{-- Js/signupSetup.js shows each choice in the preview as it is picked. --}}
+    <form action="" method="post" data-setup-choice="{{ $setupKey }}" @if ($setupKey === 'mode' && ! $hasColorModeChoice) data-setup-match-computer @endif>
         {!! $tpl->displayInlineNotification() !!}
         <input type="hidden" name="setupStep" value="{{ $setupStep }}" />
 
         <div role="radiogroup" aria-label="{{ __('setup.'.$setupKey.'.title') }}">
             @foreach ($choices as $choice)
-                <x-global::selectable class="selectable--row" :selected="$choice['selected'] ? 'true' : ''" :id="$setupKey.'-'.$loop->index" :name="$choiceName" :value="$choice['value']" :label="$choice['title']" onclick="{{ $choice['onclick'] }}">
+                <x-global::selectable class="selectable--row" :selected="$choice['selected'] ? 'true' : ''" :id="$setupKey.'-'.$loop->index" :name="$choiceName" :value="$choice['value']" :label="$choice['title']" :data-accent1="$choice['accents'][0] ?? null" :data-accent2="$choice['accents'][1] ?? null">
                     @if (! empty($choice['swatch']))
                         <span class="tw-block tw-flex-none tw-w-[30px] tw-h-[30px] tw-rounded-lg" style="background: {{ $choice['swatch'] }};" aria-hidden="true"></span>
                     @elseif ($choice['icon'] !== '')
@@ -98,39 +96,5 @@
     </form>
 
 </x-auth::setupScreen>
-
-<script>
-    // The small My Work follows the light or dark and how-much-on-screen choices.
-    jQuery(function () {
-        var preview = document.querySelector('.lt-setup-preview');
-        jQuery('.selectable-colorMode').on('click', function () {
-            if (preview) { preview.dataset.mode = jQuery(this).find('input').val(); }
-        });
-        jQuery('.selectable-theme').on('click', function () {
-            if (preview) { preview.dataset.look = jQuery(this).find('input').val(); }
-        });
-    });
-</script>
-
-@if ($setupKey === 'mode' && ! $hasColorModeChoice)
-    <script>
-        // First visit: start on the computer's own light or dark setting.
-        (function () {
-            if (!window.matchMedia || !window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                return;
-            }
-            // After the selectable component has set up its click handlers.
-            jQuery(function () {
-                setTimeout(function () {
-                    var radio = document.getElementById('selectable-mode-1');
-                    var dark = radio ? radio.closest('.selectable') : null;
-                    if (dark && !dark.classList.contains('active')) {
-                        dark.click();
-                    }
-                }, 0);
-            });
-        })();
-    </script>
-@endif
 
 @endsection

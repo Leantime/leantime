@@ -51,7 +51,9 @@ class UserInvite extends Controller
     }
 
     /**
-     * The backgrounds to offer, in order, from the workspace's available colour schemes.
+     * The backgrounds to offer, in order, from the workspace's available colour schemes. Company
+     * colours come from an admin or the .env file, so spaces around them are dropped, and a scheme
+     * whose colours aren't plain hex is left out: they go into the page's styles.
      *
      * @param  array<string, mixed>  $available  Theme::getAvailableColorSchemes()
      * @return array<string, mixed>
@@ -60,8 +62,13 @@ class UserInvite extends Controller
     {
         $backgrounds = [];
         foreach (array_merge(['companyColors'], self::SETUP_BACKGROUNDS) as $key) {
-            if (isset($available[$key])) {
-                $backgrounds[$key] = $available[$key];
+            $colors = [];
+            foreach (['primaryColor', 'secondaryColor'] as $name) {
+                $colors[$name] = trim((string) ($available[$key][$name] ?? ''));
+            }
+
+            if (count(preg_grep('/^#[0-9a-fA-F]{3,8}$/', $colors)) === 2) {
+                $backgrounds[$key] = $colors + $available[$key];
             }
         }
 

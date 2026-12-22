@@ -51,18 +51,6 @@
 
 <script>
     leantime.usersController.checkPWStrength('password');
-
-    // The preview's "Hi <name>" follows what is typed.
-    (function () {
-        var input = document.querySelector('[data-setup-name-input]');
-        var target = document.querySelector('[data-setup-name]');
-        if (!input || !target) {
-            return;
-        }
-        input.addEventListener('input', function () {
-            target.textContent = input.value.split(' ')[0];
-        });
-    })();
 </script>
 
 @endsection

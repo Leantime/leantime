@@ -44,17 +44,34 @@ class UserInviteStepsTest extends TestCase
 
     public function test_the_sign_up_offers_a_few_backgrounds_with_company_colours_first(): void
     {
+        $colors = ['primaryColor' => '#004666', 'secondaryColor' => '#00a887'];
         $available = [
-            'themeDefault' => ['name' => 'Leantime'],
-            'copper' => ['name' => 'Copper'],
-            'morning' => ['name' => 'Morning'],
-            'ocean' => ['name' => 'Ocean'],
-            'companyColors' => ['name' => 'Company colours'],
+            'themeDefault' => ['name' => 'Leantime'] + $colors,
+            'copper' => ['name' => 'Copper'] + $colors,
+            'morning' => ['name' => 'Morning'] + $colors,
+            'ocean' => ['name' => 'Ocean'] + $colors,
+            'companyColors' => ['name' => 'Company colours'] + $colors,
         ];
 
         $this->assertSame(['companyColors', 'themeDefault', 'ocean', 'morning'], array_keys(UserInvite::setupBackgrounds($available)));
 
         unset($available['companyColors']);
         $this->assertSame(['themeDefault', 'ocean', 'morning'], array_keys(UserInvite::setupBackgrounds($available)));
+    }
+
+    public function test_company_colours_from_the_sample_env_file_are_offered(): void
+    {
+        // config/sample.env ships the second colour with a space in front of it.
+        $backgrounds = UserInvite::setupBackgrounds(['companyColors' => ['name' => 'Company colours', 'primaryColor' => '#006d9f', 'secondaryColor' => ' #00a886']]);
+
+        $this->assertSame(['#006d9f', '#00a886'], [$backgrounds['companyColors']['primaryColor'], $backgrounds['companyColors']['secondaryColor']]);
+    }
+
+    public function test_company_colours_that_are_not_hex_are_left_out(): void
+    {
+        $this->assertSame([], UserInvite::setupBackgrounds([
+            'companyColors' => ['name' => 'Company colours', 'primaryColor' => "#fff');alert(1", 'secondaryColor' => '#000000'],
+            'themeDefault' => ['name' => 'Leantime', 'primaryColor' => '', 'secondaryColor' => null],
+        ]));
     }
 }
