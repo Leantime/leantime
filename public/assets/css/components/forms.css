@@ -2043,6 +2043,27 @@ body .btn.btn-icon.btn-small {
     font-size: var(--font-size-s);
 }
 
+/* The smallest comfortable tap area on a touch screen (WCAG 2.5.5, Apple and Material all use about
+   44px). Small controls reach it with a transparent ::after on coarse pointers, so they look the same
+   (icon buttons below, chips and ⋮ menus in dropdowns.css). */
+:root {
+    --tap-target-size: 44px;
+}
+
+@media (pointer: coarse) {
+    body .btn.btn-icon {
+        position: relative;
+    }
+
+    body .btn.btn-icon::after {
+        content: "";
+        position: absolute;
+        /* 50% is half the height for top and bottom, half the width for left and right. */
+        inset: min(0px, calc(50% - var(--tap-target-size) / 2));
+        border-radius: inherit;
+    }
+}
+
 /* elements.info-tip — (?) button next to a label or title; opens on hover, focus or tap. */
 button.lt-info-tip {
     display: inline-flex;
