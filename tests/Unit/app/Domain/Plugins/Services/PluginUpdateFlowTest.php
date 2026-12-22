@@ -526,6 +526,20 @@ class PluginUpdateFlowTest extends TestCase
         $this->assertSame([], $this->archiveInstalls);
     }
 
+    public function test_installing_a_plugin_that_is_there_is_not_downloaded_either(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], [], ['phpCommand' => null]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('It was replaced without a test');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_cannot_test'), $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+    }
+
     public function test_files_that_are_there_are_never_replaced_without_a_test(): void
     {
         $service = $this->service([$this->composer('1.5.0'), null], ['getAllPlugins' => []], ['phpCommand' => null]);

@@ -1199,8 +1199,9 @@ class Plugins
         }
 
         // Every update is loaded once before it stays. Without a way to do that it would always be put
-        // back, so it isn't downloaded either.
-        if ($expectedFolder !== null && $this->phpCommand() === null) {
+        // back, so it isn't downloaded either. Installing a plugin that is there already is one too.
+        $currentFolder = $expectedFolder ?? $this->findInstalledMarketplacePlugin((string) $plugin->identifier)?->foldername;
+        if ($currentFolder !== null && is_dir($this->pluginDirectory.$currentFolder) && $this->phpCommand() === null) {
             throw new \RuntimeException(__('notification.plugin_update_cannot_test'));
         }
 
