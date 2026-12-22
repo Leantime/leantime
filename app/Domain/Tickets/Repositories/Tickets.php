@@ -2890,10 +2890,10 @@ class Tickets
                 'modified' => dtHelper()->userNow()->formatDateTimeForDb(),
             ]);
 
-        // Clear milestoneid from canvas items
+        // Clear milestoneId from canvas items. It's a text column there, with a capital I.
         $this->connection->table('zp_canvas_items')
-            ->where('milestoneid', $id)
-            ->update(['milestoneid' => '']);
+            ->where('milestoneId', (string) $id)
+            ->update(['milestoneId' => '']);
 
         // Delete the milestone
         $this->connection->table('zp_tickets')
