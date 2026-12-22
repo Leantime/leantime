@@ -428,10 +428,6 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
 
         $viewPaths = $pathRepo->writeManifest('viewPaths', $storePaths);
 
-        // The list was missing, so plugins were just installed, updated, removed or switched. PHP
-        // may still hold the previous version of an updated plugin's files.
-        app()->make(CompiledPhp::class)->forgetChangedFilesIn(APP_ROOT.'/app/Plugins');
-
         return $viewPaths;
     }
 

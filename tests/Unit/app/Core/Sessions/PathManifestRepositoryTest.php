@@ -69,4 +69,27 @@ class PathManifestRepositoryTest extends TestCase
     {
         $this->assertNull($this->repository('3.13.2')->loadManifest('viewPaths'));
     }
+
+    /** For example after copying an install to another server. It is written once more, not read twice on every request. */
+    public function test_a_manifest_whose_file_time_does_not_match_counts_as_missing(): void
+    {
+        $repository = $this->repository('3.13.2');
+        $repository->writeManifest('viewPaths', ['tickets' => '/x']);
+        touch($this->manifestDirectory.'/viewPaths.php', time() - 500);
+        clearstatcache();
+
+        $this->assertNull($repository->loadManifest('viewPaths'));
+
+        $repository->writeManifest('viewPaths', ['tickets' => '/x']);
+
+        $this->assertSame(['when' => [], 'tickets' => '/x'], $repository->loadManifest('viewPaths'));
+    }
+
+    public function test_a_manifest_from_before_lists_held_their_time_counts_as_missing(): void
+    {
+        $list = ['viewPaths' => ['tickets' => '/x'], 'appVersion' => '3.13.2'];
+        file_put_contents($this->manifestDirectory.'/viewPaths.php', '<?php return '.var_export($list, true).';');
+
+        $this->assertNull($this->repository('3.13.2')->loadManifest('viewPaths'));
+    }
 }

@@ -61,26 +61,55 @@ class CompiledPhpTest extends TestCase
         return $process->getOutput();
     }
 
+    /** Starts a script with $lists, a PathManifestRepository for the test's folder. */
+    private const LISTS = '
+        $app = new Illuminate\Container\Container;
+        $app->instance("config", new Illuminate\Config\Repository(["view" => ["compiled" => $folder."/views"]]));
+        Illuminate\Container\Container::setInstance($app);
+        defined("APP_ROOT") || define("APP_ROOT", $folder);
+        $lists = (new ReflectionClass(Leantime\Core\Sessions\PathManifestRepository::class))->newInstanceWithoutConstructor();
+        (function () use ($folder) {
+            $this->files = new Leantime\Core\Files\CompiledPhp;
+            $this->manifestPath = $folder;
+            $this->appSettings = new Leantime\Core\Configuration\AppSettings;
+        })->call($lists);
+        $read = fn () => implode(",", array_filter($lists->loadManifest("viewPaths") ?? ["nothing"]));
+    ';
+
     public function test_a_path_list_written_again_is_read_at_once(): void
     {
-        $output = $this->runWithOpcache('
-            $lists = (new ReflectionClass(Leantime\Core\Sessions\PathManifestRepository::class))->newInstanceWithoutConstructor();
-            (function () use ($folder) {
-                $this->files = new Leantime\Core\Files\CompiledPhp;
-                $this->manifestPath = $folder;
-                $this->appSettings = new Leantime\Core\Configuration\AppSettings;
-            })->call($lists);
-
+        $output = $this->runWithOpcache(self::LISTS.'
             $lists->writeManifest("viewPaths", ["tickets" => "/tickets"]);
-            echo implode(",", array_filter($lists->loadManifest("viewPaths"))), "|";
+            echo $read(), "|";
 
             // A plugin arrives: the list is deleted and the next request writes it again.
             unlink($folder."/viewPaths.php");
             $lists->writeManifest("viewPaths", ["tickets" => "/tickets", "notes" => "/notes"]);
-            echo implode(",", array_filter($lists->loadManifest("viewPaths")));
+            echo $read();
         ');
 
         $this->assertSame('/tickets|/tickets,/notes', $output);
+    }
+
+    /** The command line can't drop the web server's compiled copy, so the web server notices itself. */
+    public function test_a_path_list_written_by_another_process_is_read_at_once(): void
+    {
+        $writeElsewhere = $this->folder.'/write.php';
+        file_put_contents($writeElsewhere, '<?php require '.var_export(APP_ROOT.'/vendor/autoload.php', true).';'
+            .'$folder = '.var_export($this->folder, true).';'.self::LISTS
+            .'$lists->writeManifest("viewPaths", ["tickets" => "/tickets", "notes" => "/notes"]);');
+
+        $output = $this->runWithOpcache(self::LISTS.'
+            $lists->writeManifest("viewPaths", ["tickets" => "/tickets"]);
+            echo $read(), "|";
+
+            sleep(1);
+            unlink($folder."/viewPaths.php");
+            exec(escapeshellarg(PHP_BINARY)." ".escapeshellarg('.var_export($writeElsewhere, true).'));
+            echo $read(), "|", opcache_is_script_cached($folder."/viewPaths.php") ? "compiled" : "not compiled";
+        ');
+
+        $this->assertSame('/tickets|/tickets,/notes|compiled', $output);
     }
 
     public function test_changed_files_are_compiled_again_and_unchanged_files_stay_compiled(): void

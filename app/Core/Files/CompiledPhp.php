@@ -13,9 +13,8 @@ use Illuminate\Filesystem\Filesystem;
  * deleted and written again. Use this for PHP files Leantime writes itself (path lists, compiled
  * views) and for plugin files that were replaced.
  *
- * The compiled files are shared by all processes of the web server, but not with the command
- * line. So the request that writes a file drops the old version, not the one that deletes it:
- * that works for changes made on the command line too.
+ * The processes of a web server share the compiled copies. The command line has its own, so
+ * dropping a copy there doesn't reach the web server.
  */
 class CompiledPhp extends Filesystem
 {
@@ -53,6 +52,10 @@ class CompiledPhp extends Filesystem
      */
     public function forgetChangedFilesIn(string $folder): void
     {
+        if ($folder === '') {
+            return;
+        }
+
         $prefix = rtrim($folder, '/').'/';
 
         foreach ($this->compiledFiles() as $path) {
