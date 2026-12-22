@@ -198,6 +198,10 @@
     --color-text-grey: #6b7280;        /* 4.8:1 on white; grey is 2.3:1 */
     --color-text-dark-grey: var(--dark-grey);
 
+    /* Green for a small shape that is the only sign of a status or priority (a dot, a card's left
+       edge). Shapes need 3:1 and the green fill is 2.4:1 on white. Next to a word, use --green. */
+    --color-shape-green: var(--color-text-green);
+
     --zlayer-1: 1; /*Background*/
     --zlayer-2: 5; /* Maincontentinnnter */
     --zlayer-3: 10; /* Element contentinner */

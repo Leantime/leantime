@@ -193,6 +193,9 @@
     --color-text-grey: var(--grey);
     --color-text-dark-grey: #b7b7b7;
 
+    /* Green for a small shape that is the only sign of a status or priority: the fill is enough here (3.9:1). */
+    --color-shape-green: var(--green);
+
     --fc-page-bg-color: var(--secondary-background);
     --fc-border-color: var(--main-border-color);
 

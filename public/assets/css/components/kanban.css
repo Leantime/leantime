@@ -343,7 +343,7 @@ body .maincontent .commentStatus-yellow{
 
 body .maincontent .priority-border-4,
 body .maincontent .commentStatus-green{
-    border-left: 3px solid var(--green);
+    border-left: 3px solid var(--color-shape-green);
 }
 
 body .maincontent .priority-border-5 {
@@ -1111,7 +1111,7 @@ body .maincontent .priority-text-5 a:link {
 }
 
 .compact-ticket.priority-border-4 {
-    border-left-color: var(--green);
+    border-left-color: var(--color-shape-green);
 }
 
 .compact-ticket.priority-border-5 {
