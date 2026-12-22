@@ -3,6 +3,8 @@
 namespace Unit\app\Core\Sessions;
 
 use Leantime\Core\Sessions\SessionServiceProvider;
+use Symfony\Component\Process\PhpExecutableFinder;
+use Symfony\Component\Process\Process;
 use Unit\TestCase;
 
 /**
@@ -41,11 +43,30 @@ class SessionServiceProviderTest extends TestCase
         }
     }
 
-    public function test_the_session_starts_with_the_handler_of_its_driver(): void
+    /**
+     * The API uses the array driver, also where sessions are in files or in Redis. Checked in a process
+     * of its own, because here the handlers may be loaded already.
+     *
+     * @dataProvider sessionStores
+     */
+    public function test_every_handler_a_request_can_use_is_loaded_with_the_session_manager(bool $useRedis, string $expected): void
     {
-        (new SessionServiceProvider(app()))->register();
-        config(['useRedis' => false, 'session.driver' => 'file']);
+        $code = 'require "vendor/autoload.php"; $app = require "bootstrap/app.php";'
+            .'$app->instance("config", new Illuminate\Config\Repository(["useRedis" => (bool) $argv[1]]));'
+            .'(new Leantime\Core\Sessions\SessionServiceProvider($app))->register(); $app->make("session");'
+            .'foreach (["Array", "File", "CacheBased"] as $handler) {'
+            .'    echo class_exists("Illuminate".chr(92)."Session".chr(92).$handler."SessionHandler", false) ? $handler." " : "";'
+            .'}';
 
-        $this->assertInstanceOf(\Illuminate\Session\FileSessionHandler::class, app('session')->driver()->getHandler());
+        $process = new Process([(new PhpExecutableFinder)->find(false), '-r', $code, $useRedis ? '1' : '0'], APP_ROOT);
+        $process->mustRun();
+
+        $this->assertSame($expected, trim($process->getOutput()));
+    }
+
+    /** @return array<string, array{bool, string}> */
+    public static function sessionStores(): array
+    {
+        return ['files' => [false, 'Array File'], 'Redis' => [true, 'Array CacheBased']];
     }
 }

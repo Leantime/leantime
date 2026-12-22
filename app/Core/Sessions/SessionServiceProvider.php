@@ -64,18 +64,16 @@ class SessionServiceProvider extends LaravelSessionServiceProvider
 
             }
 
-            self::loadSessionHandler(match ($app['config']->get('session.driver')) {
-                'array' => ArraySessionHandler::class,
-                'redis' => CacheBasedSessionHandler::class,
-                default => FileSessionHandler::class,
-            });
+            // The array handler too: requests to the API use it, whatever is set here (StartSession).
+            self::loadSessionHandler(ArraySessionHandler::class);
+            self::loadSessionHandler(empty($app['config']['useRedis']) ? FileSessionHandler::class : CacheBasedSessionHandler::class);
 
             return new \Illuminate\Session\SessionManager($app);
         });
     }
 
     /**
-     * Loads Laravel's session handler before anything uses it, without PHP's warnings about the class.
+     * Loads one of Laravel's session handlers before anything uses it, without PHP's warnings about the class.
      *
      * PHP 8.6 warns that a session handler without create_sid() stops working in PHP 9. It does so each
      * time the class loads, and the error handler makes an exception of every warning. Laravel 13 has
