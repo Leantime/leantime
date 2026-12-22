@@ -5430,23 +5430,28 @@ class Tickets extends BaseService
             }
         }
 
+        // The milestone window doesn't show the created date or the to-do fields a milestone
+        // doesn't use, so a save keeps their stored values instead of resetting them. A move to
+        // another project cleared the sprint and related to-do (moveTicket()): those belong to the
+        // old project, so they stay cleared.
+        $movedProject = $targetProjectId !== $currentProjectId;
         $values = [
             'headline' => $params['headline'],
             'type' => 'milestone',
-            'description' => '',
+            'description' => $existingMilestone->description ?? '',
             'projectId' => $targetProjectId,
             'editorId' => $params['editorId'],
             'userId' => session('userdata.id'),
-            'date' => dtHelper()->userNow()->formatDateTimeForDb(),
+            'date' => $existingMilestone->date ?: dtHelper()->dbNow()->formatDateTimeForDb(),
             'dateToFinish' => '',
             'status' => $params['status'],
-            'storypoints' => '',
-            'hourRemaining' => '',
-            'planHours' => '',
-            'sprint' => '',
-            'acceptanceCriteria' => '',
-            'priority' => 3,
-            'dependingTicketId' => '',
+            'storypoints' => $existingMilestone->storypoints ?? '',
+            'hourRemaining' => $existingMilestone->hourRemaining ?? '',
+            'planHours' => $existingMilestone->planHours ?? '',
+            'sprint' => $movedProject ? '' : ($existingMilestone->sprint ?? ''),
+            'acceptanceCriteria' => $existingMilestone->acceptanceCriteria ?? '',
+            'priority' => $existingMilestone->priority ?? 3,
+            'dependingTicketId' => $movedProject ? '' : ($existingMilestone->dependingTicketId ?? ''),
             'milestoneid' => $params['dependentMilestone'],
             'tags' => $params['tags'],
             'editFrom' => $params['editFrom'] ?? '',
