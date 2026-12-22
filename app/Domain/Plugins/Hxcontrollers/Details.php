@@ -60,7 +60,7 @@ class Details extends HtmxController
             return 'plugin-installation';
         }
 
-        $this->tpl->assign('formNotification', sprintf(__('marketplace.installed'), '/plugins/myapps'));
+        $this->tpl->assign('formNotification', sprintf(__('marketplace.installed'), BASE_URL.'/plugins/myapps'));
 
         return 'plugin-installation';
     }

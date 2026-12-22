@@ -1,6 +1,6 @@
 
 <h1>{{ __('popover.latest_plugins') }}</h1>
-<p>{{ __('text.extend_leantime_latest_plugins') }}<br /><a href="{{ BASE_URL }}/plugins/marketplace"><i class="fa fa-cogs"></i> {{ __('links.manage_your_apps') }}</a></p><br />
+<p>{{ __('text.extend_leantime_latest_plugins') }}<br /><a href="{{ BASE_URL }}/plugins/marketplace"><i class="fa-solid fa-store"></i> {{ __('links.add_plugins') }}</a></p><br />
 
 <br />
 <div>
