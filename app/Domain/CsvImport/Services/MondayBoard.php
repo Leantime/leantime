@@ -34,6 +34,8 @@ class MondayBoard
     private const SAME_KIND = [
         ['person', 'people', 'owner', 'assignee'],
         ['date', 'due date', 'deadline'],
+        // Its two names for the Item ID column, which Leantime remembers (monday.yaml's key).
+        ['item id', 'item id (auto generated)'],
     ];
 
     /** How many opening rows are searched for the board's first heading row. */
