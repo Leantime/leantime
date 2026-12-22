@@ -399,7 +399,7 @@ class QuickAddUsesPageProjectTest extends TestCase
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
-            ]),
+            ] + $this->projectsCanHoldTodos()),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -430,5 +430,16 @@ class QuickAddUsesPageProjectTest extends TestCase
     private function language(): LanguageCore
     {
         return $this->make(LanguageCore::class, ['__' => fn ($key) => $key === 'notification.task_created' ? 'To-do %s created' : $key]);
+    }
+
+    /**
+     * Stub for Projects::canHoldTodos() (#4273: to-dos live in projects only), only where that
+     * method exists, so this test passes with or without it and merge order doesn't matter.
+     *
+     * @return array<string, \Closure>
+     */
+    private function projectsCanHoldTodos(): array
+    {
+        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : [];
     }
 }
