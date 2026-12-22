@@ -47,7 +47,7 @@ final class PluginProblem
     {
         return new self(
             sprintf(__('text.plugin_problem_'.$problem), ...$values),
-            $problem === 'files_missing' ? 'plugin-not-supported-on-server' : 'plugin-wont-enable'
+            $problem === 'files_missing' ? 'plugin-files-missing' : 'plugin-wont-enable'
         );
     }
 

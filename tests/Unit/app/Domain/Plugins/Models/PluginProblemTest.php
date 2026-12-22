@@ -74,9 +74,9 @@ class PluginProblemTest extends TestCase
         }
     }
 
-    public function test_only_a_problem_with_the_server_asks_for_the_server_help_page(): void
+    public function test_missing_files_have_their_own_help_page(): void
     {
-        $this->assertSame('plugin-not-supported-on-server', PluginProblem::of('files_missing')->help);
+        $this->assertSame('plugin-files-missing', PluginProblem::of('files_missing')->help);
         $this->assertSame('plugin-wont-enable', PluginProblem::of('needs_newer_leantime', '3.17', '3.16')->help);
         $this->assertSame('plugin-wont-enable', PluginProblem::of('needs_newer_plugin', '3.18')->help);
         $this->assertSame('plugin-wont-enable', PluginProblem::fromMarketplace(['valid' => false, 'error' => 'invalid_license'], 1)->help);
