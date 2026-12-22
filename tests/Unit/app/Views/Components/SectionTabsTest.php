@@ -77,5 +77,23 @@ class SectionTabsTest extends TestCase
 
         $this->assertStringNotContainsString('data-tabs-remember', $html);
         $this->assertStringContainsString('<li><a href="#myProjects">Mine</a></li>', $html);
+        $this->assertStringNotContainsString('lt-section-tabs-actions', $html);
+    }
+
+    public function test_actions_render_before_the_tab_list_so_panels_stay_after_it(): void
+    {
+        $html = $this->render(
+            '<x-global::navigation.section-tabs label="Project">'
+            .'<x-slot:actions><a href="/copy" class="btn">Copy</a></x-slot:actions>'
+            .'<x-slot:tabs><x-global::navigation.section-tabs.tab for="details">Details</x-global::navigation.section-tabs.tab></x-slot:tabs>'
+            .'<div id="details">details</div>'
+            .'</x-global::navigation.section-tabs>',
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/<div class="lt-section-tabs-actions"><a href="\/copy" class="btn">Copy<\/a><\/div>\s*<ul class="lt-section-tabs-nav"/',
+            $html,
+        );
+        $this->assertMatchesRegularExpression('/<\/ul>\s*<div id="details">details<\/div>/', $html);
     }
 }

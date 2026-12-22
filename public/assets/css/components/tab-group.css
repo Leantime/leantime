@@ -243,6 +243,29 @@
 .lt-section-tabs-nav {
     list-style: none;
 }
+/* Section-tab actions (navigation.section-tabs `actions` slot): buttons for the whole thing you edit, at the
+   right end of the tab row. Below 992px they get their own row above the tabs, so they never cover a tab. */
+.lt-section-tabs-actions {
+    float: right;
+    position: relative;
+    margin-right: -5px;
+    padding-top: 2px;
+}
+.lt-section-tabs-actions .btn {
+    width: auto;
+    margin-bottom: 0;
+}
+@media (max-width: 991px) {
+    .lt-section-tabs-actions {
+        float: none;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--lt-spacing-2);
+        margin: 0 0 var(--lt-spacing-2);
+        padding-top: 0;
+    }
+}
 .lt-section-tabs-nav > li,
 .tab-primary.ui-tabs .ui-tabs-nav > li {
     float: none;
@@ -332,6 +355,39 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     body .lt-section-tabs-nav > li > a,
     body .tab-primary.ui-tabs .ui-tabs-nav > li > a {
         white-space: nowrap;
+    }
+}
+
+/* A section-tab row that doesn't fit scrolls (above). Fade the edge that has more tabs past it, so you can tell
+   the row scrolls. A scroll timeline drives the fade: it shows only while the row overflows and goes away at
+   the end you've reached. Browsers without scroll timelines keep the plain row. */
+@property --lt-section-tabs-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+@property --lt-section-tabs-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+@keyframes lt-section-tabs-fade {
+    0% { --lt-section-tabs-fade-start: 0px; --lt-section-tabs-fade-end: var(--lt-spacing-8); }
+    8% { --lt-section-tabs-fade-start: var(--lt-spacing-8); }
+    92% { --lt-section-tabs-fade-end: var(--lt-spacing-8); }
+    100% { --lt-section-tabs-fade-start: var(--lt-spacing-8); --lt-section-tabs-fade-end: 0px; }
+}
+@media (max-width: 1200px) {
+    @supports (animation-timeline: scroll()) {
+        .lt-section-tabs-nav {
+            --lt-section-tabs-fade-direction: to right;
+            mask-image: linear-gradient(var(--lt-section-tabs-fade-direction), transparent, #000 var(--lt-section-tabs-fade-start), #000 calc(100% - var(--lt-section-tabs-fade-end)), transparent);
+            animation: lt-section-tabs-fade linear both;
+            animation-timeline: scroll(self inline);
+        }
+        [dir="rtl"] .lt-section-tabs-nav {
+            --lt-section-tabs-fade-direction: to left;
+        }
     }
 }
 

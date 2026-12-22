@@ -719,6 +719,10 @@ Section tabs each own their form / Save and post back to `…#section`; nothing 
   dialog (`jQuery(".goalTabs").tabs()`), which is why the `.tab-primary.ui-tabs` selectors stay in `tab-group.css`
   and the `.ui-tabs-panel` rules in `style.default.css`. Moving it (and the plugin pages to the component) goes in a
   plugins-repo PR; then those selectors go.
+- `actions` slot (2026-12-21): buttons for the whole thing you edit (project settings: Copy, Delete) sit at the right
+  end of the tab row, and on their own row above it below 992px, so they never cover a tab. Up to 1200px a row
+  that doesn't fit scrolls sideways and fades the edge that has more tabs past it (a scroll timeline drives the
+  fade; browsers without one keep the plain row).
 
 
 
