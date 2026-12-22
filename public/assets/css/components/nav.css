@@ -959,6 +959,9 @@ a.barmenu:hover {
     height: 15px;
     width: 15px;
     background: var(--red);
+    /* The red label's own text colour (white on the light themes' red, black on the dark themes'
+       lighter red), not the header text it would inherit. */
+    color: var(--red-text-color);
     border-radius: 10px;
     line-height: 15px;
     text-align: center;
