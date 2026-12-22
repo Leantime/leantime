@@ -22,8 +22,9 @@
       row      bool    The section is one row of a list: put it in an <li> of `<ul class="lt-list">`,
                        on its own or between `elements.list-item` rows. The chevron comes after the
                        title, so icons and pictures line up with the other rows, rows get the list's
-                       hairline, and on phones a button in `actions` moves under the title. Use it
-                       with size="sm" (the same 14 / semibold title as a list row), not with `card`.
+                       hairline, and on phones `actions` with a button, select or field in them
+                       move under the title. Use it with size="sm" (the same 14 / semibold title
+                       as a list row), not with `card`.
                        With a picture in the `title` slot, set `--lt-accordion-lead` on the wrapper
                        to its width plus the gap, so that button lines up with the title.
 

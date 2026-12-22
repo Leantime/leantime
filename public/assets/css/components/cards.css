@@ -717,8 +717,9 @@ dl.lt-details--inline {
     min-height: 32px;
 }
 
-/* Phones: a button, select or field in the actions moves under the title, as a list row's trailing
-   control does. Text, badges and a ⋮ menu (whatever is in the menu) stay on the right. */
+/* Phones: actions with a button, select or field in them move under the title as one line, as a
+   list row's trailing slot does. Actions with only text, badges or a ⋮ menu (whatever is in the
+   menu) stay beside the title. */
 @media (max-width: 575px) {
     .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) {
         display: flex;
@@ -734,7 +735,7 @@ dl.lt-details--inline {
         justify-content: flex-start;
     }
 
-    /* The ⋮ keeps its place at the end of the row. */
+    /* The ⋮ sits at the end of that line. */
     .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > .lt-accordion-actions > .inlineDropDownContainer:last-child {
         margin-left: auto;
     }
