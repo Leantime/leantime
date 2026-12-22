@@ -33,6 +33,15 @@
     }
 }
 
+/* Up to 1200px the shared .hidden-phone rule (mobile.css) hides the step list, so the question
+   uses the whole width instead of keeping an empty strip where the list would be. The
+   "1 of 5" line above the question still shows the step. */
+@media (min-width: 992px) and (max-width: 1200px) {
+    .row:has(.lt-setup) .regRight {
+        margin-left: 0;
+    }
+}
+
 /* Left panel: the step list (navigation.steps, on-color variant), centred on the same line as
    the question; "Welcome" sits above it without moving it. */
 .lt-setup-rail {
