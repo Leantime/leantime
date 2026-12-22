@@ -8,7 +8,7 @@
                 <h2 class="tw-text-2xl tw-flex tw-flex-col tw-gap-base">
                     <span>{!! $plugin->name !!}</span>
                     @if (!empty($plugin->vendorDisplayName) && !empty($plugin->vendorId))
-                        <small>{{ __('text.by') }} <a href="/plugins/marketplace?vendor_id={{ $plugin->vendorId }}">{{ $plugin->vendorDisplayName }}</a></small>
+                        <small>{{ __('text.by') }} <a href="{{ BASE_URL }}/plugins/marketplace?vendor_id={{ $plugin->vendorId }}">{{ $plugin->vendorDisplayName }}</a></small>
                     @endif
                 </h2>
                 <p>
@@ -28,7 +28,7 @@
 
                     @if (! empty($plugin->tags))
                         <strong>{{ __('label.tags_colon') }}</strong> @foreach ($plugin->tags as $tag)
-                            <x-global::elements.badge tone="accent" :href="'/plugins/marketplace?tag=' . $tag['slug']">{{ $tag['name'] }}</x-global::elements.badge>
+                            <x-global::elements.badge tone="accent" :href="BASE_URL.'/plugins/marketplace?tag=' . $tag['slug']">{{ $tag['name'] }}</x-global::elements.badge>
                         @endforeach<br>
                     @endif
                 </p>

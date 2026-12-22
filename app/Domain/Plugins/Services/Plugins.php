@@ -826,9 +826,23 @@ class Plugins
             ->set('version', (string) ($data['version'] ?? ''))
             ->set('pricingTiers', is_array($data['tiers'] ?? null) ? $data['tiers'] : [])
             ->set('categories', is_array($data['categories'] ?? null) ? $data['categories'] : [])
-            ->set('tags', is_array($data['tags'] ?? null) ? $data['tags'] : [])
+            ->set('tags', self::tagList($data['tags'] ?? null))
             ->set('compatibility', is_array($data['compatibility'] ?? null) ? $data['compatibility'] : [])
             ->get();
+    }
+
+    /**
+     * A plugin's tags as name and slug. The marketplace sends either that or only the slug ("new").
+     *
+     * @return array<int, array{name: string, slug: string}>
+     */
+    private static function tagList(mixed $tags): array
+    {
+        return collect(is_array($tags) ? $tags : [])
+            ->map(fn (mixed $tag) => is_string($tag) ? ['name' => Str::ucfirst($tag), 'slug' => $tag] : $tag)
+            ->filter(fn (mixed $tag) => is_array($tag) && is_string($tag['name'] ?? null) && is_string($tag['slug'] ?? null))
+            ->values()
+            ->all();
     }
 
     /**

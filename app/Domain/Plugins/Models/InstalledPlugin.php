@@ -90,7 +90,7 @@ class InstalledPlugin implements PluginDisplayStrategy
                 'display' => $this->vendorDisplayName,
             ];
 
-            $vendor['link'] = ! empty($this->vendorId) ? '/plugins/marketplace?'.http_build_query(['vendor_id' => $this->vendorId]) : "mailto:{$this->vendorEmail}";
+            $vendor['link'] = ! empty($this->vendorId) ? BASE_URL.'/plugins/marketplace?'.http_build_query(['vendor_id' => $this->vendorId]) : "mailto:{$this->vendorEmail}";
 
             $links[] = $vendor;
         }
