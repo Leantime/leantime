@@ -182,7 +182,7 @@ class Install
                     'password' => $this->config->dbPassword,
                     'charset' => 'utf8',
                     'prefix' => '',
-                    'search_path' => config('database.connections.pgsql.search_path', 'public'),
+                    'search_path' => 'public',
                     'sslmode' => env('LEAN_DB_SSLMODE', 'prefer'),
                     'options' => [
                         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
