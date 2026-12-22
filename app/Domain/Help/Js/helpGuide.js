@@ -592,9 +592,13 @@ leantime.helpGuide = (function () {
         var selector = button.getAttribute('data-lt-guide-show') || '';
         var sourceSelector = button.getAttribute('data-lt-guide-source') || '';
         if (sourceSelector) {
+            // Something to drag: the destination has to be there. Nothing to drag yet: the add
+            // button it falls back to will do.
+            if (findCoachTarget(sourceSelector)) {
+                return !!findCoachTarget(selector);
+            }
             var emptySelector = button.getAttribute('data-lt-guide-empty') || '';
-            return !!((findCoachTarget(sourceSelector) && findCoachTarget(selector))
-                || (emptySelector && findCoachTarget(emptySelector)));
+            return !!(emptySelector && findCoachTarget(emptySelector));
         }
         return !!(selector && findOption(selector));
     };
@@ -621,7 +625,14 @@ leantime.helpGuide = (function () {
             button.setAttribute('aria-busy', 'true');
             button.disabled = true;
             var started = Date.now();
+            var startView = currentView();
             var check = function () {
+                // Closing the guide, switching its tab or a swap that removes the step cancels the wait.
+                if (!isOpen() || currentView() !== startView || !button.isConnected) {
+                    button.removeAttribute('aria-busy');
+                    button.disabled = false;
+                    return;
+                }
                 if (showTargetReady(button) || Date.now() - started >= SHOW_WAIT_MS) {
                     button.removeAttribute('aria-busy');
                     button.disabled = false;
