@@ -85,7 +85,13 @@ class LoginFormRenderTest extends TestCase
 
     public function test_a_plugin_that_prints_no_button_is_no_way_to_sign_in(): void
     {
-        $this->assertTrue($this->hasPasswordForm($this->page(hide: true, fromPlugins: "\n<div class=\"providers\">\n</div>\n")));
+        foreach ([
+            "\n<div class=\"providers\">\n</div>\n",
+            '<!-- '.self::PROVIDER_BUTTON.' -->',
+            '<form><input type="hidden" name="provider" value="acme"></form>',
+        ] as $fromPlugins) {
+            $this->assertTrue($this->hasPasswordForm($this->page(hide: true, fromPlugins: $fromPlugins)), $fromPlugins);
+        }
     }
 
     public function test_the_form_is_hidden_while_a_plugin_shows_its_button(): void
@@ -119,7 +125,11 @@ class LoginFormRenderTest extends TestCase
     {
         $this->assertTrue(Auth::offersSignIn('<form method="post"><button>Go</button></form>'));
         $this->assertTrue(Auth::offersSignIn('<INPUT type="submit">'));
-        $this->assertFalse(Auth::offersSignIn(''));
-        $this->assertFalse(Auth::offersSignIn('<div>Welcome</div><abbr>SSO</abbr>'));
+        $this->assertTrue(Auth::offersSignIn('<a onclick="signIn()">Acme ID</a>'));
+        $this->assertTrue(Auth::offersSignIn('<a href="/sso/start"><svg><path d="M0 0"/></svg> Änderung & mehr</a>'));
+
+        foreach (['', "\n ", '<div>Welcome</div><abbr>SSO</abbr>', '<a name="top"></a>', '<button disabled>Acme ID</button>', '<input type="hidden" name="provider">', '<a href="/sso/start" hidden>Acme ID</a>'] as $html) {
+            $this->assertFalse(Auth::offersSignIn($html), $html);
+        }
     }
 }

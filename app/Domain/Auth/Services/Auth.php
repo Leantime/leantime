@@ -836,9 +836,9 @@ class Auth implements Authenticatable
     }
 
     /**
-     * offersSignIn - whether what plugins add to the login page has something to sign in with: a
-     * link, a button or a form. Read from the page itself, because only that says whether a plugin's
-     * buttons are really there: its settings stay saved while it is off.
+     * offersSignIn - whether what plugins add to the login page has something to click to sign in: a
+     * link or a button. Read from the page itself, because only that says whether a plugin's buttons
+     * are really there: its settings stay saved while it is off.
      *
      * Not @api: only the login page needs it.
      *
@@ -846,7 +846,22 @@ class Auth implements Authenticatable
      */
     public static function offersSignIn(string $html): bool
     {
-        return preg_match('/<(a|button|form|input)\b/i', $html) === 1;
+        if (trim($html) === '') {
+            return false;
+        }
+
+        $page = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $page->loadHTML('<?xml encoding="utf-8"?><body>'.$html.'</body>');
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        // Comments, hidden inputs and switched-off buttons offer nothing.
+        return (new \DOMXPath($page))->query(
+            '//a[normalize-space(@href) != "" or @onclick][not(@hidden)]'
+            .'|//button[not(@disabled) and not(@hidden)]'
+            .'|//input[@type="submit" or @type="button" or @type="image"][not(@disabled) and not(@hidden)]'
+        )->length > 0;
     }
 
     /**
