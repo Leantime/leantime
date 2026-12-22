@@ -12,7 +12,8 @@ return [
     // reach, a step toward it, the work. Done once the project has each, or once its old Project
     // Checklist was finished (PageChecklist::OVERVIEW).
     'items' => [
-        ['title' => 'help.guide.overview.goal', 'text' => 'help.guide.goals.add_text', 'check' => 'overview.goal',
+        // Left out while Goals is switched off for the project: the other two steps carry the page.
+        ['title' => 'help.guide.overview.goal', 'text' => 'help.guide.goals.add_text', 'check' => 'overview.goal', 'module' => 'goalcanvas',
             'target' => '.leftmenu a[href$="/goalcanvas/dashboard"]', 'point' => 'help.guide.overview.goal_point'],
         ['title' => 'help.guide.milestones.add', 'text' => 'help.guide.milestones.add_text', 'check' => 'overview.milestone',
             // The empty Milestones box links to the roadmap; with milestones, the menu.

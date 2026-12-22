@@ -6,6 +6,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Events\EventDispatcher;
+use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\UI\UiState;
 use Leantime\Domain\Help\Services\HelpGuide;
 use Leantime\Domain\Help\Services\OnboardingProgress;
@@ -66,7 +67,7 @@ class HelpGuideTest extends TestCase
     /**
      * A guide whose Getting started part shows the given stage (or nothing).
      */
-    private function guide(?string $stage = 'steps', bool $todoDone = true, ?string $mode = 'full'): HelpGuide
+    private function guide(?string $stage = 'steps', bool $todoDone = true, ?string $mode = 'full', ?ProjectModules $modules = null): HelpGuide
     {
         $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
@@ -83,7 +84,16 @@ class HelpGuideTest extends TestCase
             $ui->set(HelpGuide::STATE_MODE, $mode);
         }
 
-        return new HelpGuide($ui, $progress, null, new PageChecklist($this->db, $ui, $progress));
+        return new HelpGuide($ui, $progress, null, new PageChecklist($this->db, $ui, $progress), $modules);
+    }
+
+    /** Project modules with Goals switched off (every other module on). */
+    private function goalsOff(): ProjectModules
+    {
+        $modules = $this->createMock(ProjectModules::class);
+        $modules->method('isEnabled')->willReturnCallback(fn (string $module) => $module !== 'goalcanvas');
+
+        return $modules;
     }
 
     private function state(string $name): ?string
@@ -320,6 +330,60 @@ class HelpGuideTest extends TestCase
         session(['currentProject' => 5]);
         $other = $this->guide()->forPage(self::USER, 'tickets.showKanban', false, false)['page'];
         $this->assertFalse($other['items'][0]['done']);
+    }
+
+    public function test_a_step_for_a_switched_off_module_is_left_out_and_not_counted(): void
+    {
+        session(['currentProject' => 4]);
+        $todoDone = false;
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) use (&$todoDone) {
+            $pages['planner'] = [
+                'key' => 'planner',
+                'routes' => ['myweek.show'],
+                'title' => 'Weekly Planner',
+                'items' => [
+                    ['title' => 'Set a goal', 'done' => false, 'module' => 'goalcanvas'],
+                    ['title' => 'Add a milestone', 'done' => true],
+                    ['title' => 'Add a to-do', 'done' => $todoDone],
+                ],
+            ];
+
+            return $pages;
+        });
+
+        // Goals on: the goal step leads.
+        $on = $this->guide()->forPage(self::USER, 'myweek.show', false, false)['page'];
+        $this->assertSame(['Set a goal', 'Add a milestone', 'Add a to-do'], array_column($on['items'], 'title'));
+        $this->assertSame(0, $on['next']);
+
+        // Goals off: the step is gone, the to-do step is next, and it counts 1 of 2.
+        $off = $this->guide(modules: $this->goalsOff())->forPage(self::USER, 'myweek.show', false, false)['page'];
+        $this->assertSame(['Add a milestone', 'Add a to-do'], array_column($off['items'], 'title'));
+        $this->assertSame('checklist', $off['mode']);
+        $this->assertSame(1, $off['next']);
+        $this->assertSame([1, 2], [$off['done'], $off['total']]);
+
+        // With the other two done the page is done, without the goal.
+        $todoDone = true;
+        $done = $this->guide(modules: $this->goalsOff())->forPage(self::USER, 'myweek.show', false, false)['page'];
+        $this->assertSame('done', $done['mode']);
+        $this->assertNull($done['next']);
+        $this->assertSame([2, 2], [$done['done'], $done['total']]);
+    }
+
+    public function test_core_goal_steps_name_the_goals_module_and_to_dos_point_at_every_view(): void
+    {
+        $pages = $this->guide()->pages();
+
+        $this->assertSame('goalcanvas', $pages['project-overview']['items'][0]['module'] ?? null);
+        $this->assertSame('goalcanvas', $pages['milestones']['items'][2]['module'] ?? null);
+
+        // The To-Dos menu link opens the last view used (Kanban, Table or List), maybe with filters.
+        $target = $pages['milestones']['items'][1]['target'];
+        foreach (['showKanban', 'showAll', 'showList'] as $view) {
+            $this->assertStringContainsString('a[href$="/tickets/'.$view.'"]', $target);
+            $this->assertStringContainsString('a[href*="/tickets/'.$view.'?"]', $target);
+        }
     }
 
     public function test_a_page_with_every_item_done_shows_no_step(): void

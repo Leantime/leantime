@@ -7,6 +7,7 @@ namespace Leantime\Domain\Help\Services;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\UI\UiState;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
@@ -39,6 +40,8 @@ use Leantime\Domain\Users\Permissions\UsersPermissions;
  *          'title' => 'myweek.guide.title',           // language key or plain text
  *          'lead' => 'myweek.guide.lead',
  *          'items' => [['title' => '…', 'text' => '…', 'check' => '…', 'target' => '.css', 'point' => '…'], …], // up to 3
+ *              // 'module': a project module id (e.g. 'goalcanvas'); the step is left out, and not
+ *              // counted, while that module is switched off for the current project.
  *              // 'check': a PageChecklist key, any other key (ticks on click), or a callable
  *              // fn (int $userId, ?int $projectId): bool; or pass 'done' => bool. Items without
  *              // either are plain rows. 'target': what "Show me" points at (a selector, or a list
@@ -113,6 +116,7 @@ class HelpGuide
         private ?OnboardingProgress $progress = null,
         ?string $pagesPath = null,
         private ?PageChecklist $checklist = null,
+        private ?ProjectModules $modules = null,
     ) {
         $this->pagesPath = $pagesPath ?? dirname(__DIR__).'/Guide';
     }
@@ -548,6 +552,12 @@ class HelpGuide
                 continue;
             }
 
+            // A step about a module that is switched off for this project: left out and not counted,
+            // so it can't block the next step or the page's "done".
+            if (is_string($item['module'] ?? null) && ! $this->moduleEnabled($item['module'], $projectId)) {
+                continue;
+            }
+
             $withPlanner = (isset($item['text_planner']) || isset($item['href_planner']) || isset($item['point_planner'])) && $plannerEnabled();
             // One selector or a list tried in order; a drag step also names where it starts.
             [$targets, $targetPoints] = $this->targets($item['target'] ?? null, $projectId);
@@ -757,6 +767,16 @@ class HelpGuide
         }
 
         return $this->canInvite;
+    }
+
+    /** Whether a project module is on for the project (on when it can't be read). */
+    private function moduleEnabled(string $moduleId, ?int $projectId): bool
+    {
+        try {
+            return ($this->modules ?? app(ProjectModules::class))->isEnabled($moduleId, $projectId);
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     private function plannerEnabled(): bool

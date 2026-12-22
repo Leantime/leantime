@@ -587,17 +587,58 @@ leantime.helpGuide = (function () {
         }
     }, true);
 
-    /**
-     * "Show me": closes the card and points the arrow at the step's target. When the target isn't
-     * on the page (another view, nothing to point at yet), the button goes away and the card stays.
-     */
-    var showMe = function (button) {
+    /** Whether what a "Show me" button points at is on the page now. */
+    var showTargetReady = function (button) {
         var selector = button.getAttribute('data-lt-guide-show') || '';
+        var sourceSelector = button.getAttribute('data-lt-guide-source') || '';
+        if (sourceSelector) {
+            var emptySelector = button.getAttribute('data-lt-guide-empty') || '';
+            return !!((findCoachTarget(sourceSelector) && findCoachTarget(selector))
+                || (emptySelector && findCoachTarget(emptySelector)));
+        }
+        return !!(selector && findOption(selector));
+    };
+
+    /** How long "Show me" waits for a target that loads after the page (a widget, a board). */
+    var SHOW_WAIT_MS = 3000;
+
+    /**
+     * "Show me": closes the card and points the arrow at the step's target. A target that loads
+     * after the page gets up to SHOW_WAIT_MS; the button says it's busy meanwhile. If it's still
+     * not there (another view, nothing to point at yet), the button steps aside and comes back
+     * once a later swap brings the target (see htmx:afterSettle below).
+     */
+    var showMe = function (button, ticked) {
         var step = button.closest('.lt-help-guide__step');
-        if (step && step.hasAttribute('data-lt-guide-tick-item')) {
+        if (!ticked && step && step.hasAttribute('data-lt-guide-tick-item')) {
             tickRow(step);
             rpc('tickItem', { check: step.getAttribute('data-lt-guide-tick-item'), route: data().route || '' });
         }
+        if (!showTargetReady(button)) {
+            if (button.getAttribute('aria-busy') === 'true') {
+                return;
+            }
+            button.setAttribute('aria-busy', 'true');
+            button.disabled = true;
+            var started = Date.now();
+            var check = function () {
+                if (showTargetReady(button) || Date.now() - started >= SHOW_WAIT_MS) {
+                    button.removeAttribute('aria-busy');
+                    button.disabled = false;
+                    if (showTargetReady(button)) {
+                        showMe(button, true);
+                    } else {
+                        button.hidden = true;
+                        button.setAttribute('data-lt-guide-missing', '1');
+                    }
+                    return;
+                }
+                window.setTimeout(check, 150);
+            };
+            window.setTimeout(check, 150);
+            return;
+        }
+        var selector = button.getAttribute('data-lt-guide-show') || '';
         var match = selector ? findOption(selector) : null;
         var target = match ? match.el : null;
         // The found target may have its own words ("Drag a card to In Progress…").
@@ -615,6 +656,7 @@ leantime.helpGuide = (function () {
             }
             if (!source || !target) {
                 button.hidden = true;
+                button.setAttribute('data-lt-guide-missing', '1');
                 return;
             }
             close(false);
@@ -623,6 +665,7 @@ leantime.helpGuide = (function () {
         }
         if (!target) {
             button.hidden = true;
+            button.setAttribute('data-lt-guide-missing', '1');
             return;
         }
         close(false);
@@ -793,7 +836,17 @@ leantime.helpGuide = (function () {
 
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-show]', function (event) {
         event.preventDefault();
-        showMe(this);
+        showMe(this, false);
+    });
+
+    // A "Show me" that stepped aside because its target wasn't there comes back once a swap brings it.
+    document.addEventListener('htmx:afterSettle', function () {
+        document.querySelectorAll('#lt-help-guide [data-lt-guide-show][data-lt-guide-missing]').forEach(function (button) {
+            if (showTargetReady(button)) {
+                button.hidden = false;
+                button.removeAttribute('data-lt-guide-missing');
+            }
+        });
     });
 
     // "How it fits" behind its link (after the first time on a page).
