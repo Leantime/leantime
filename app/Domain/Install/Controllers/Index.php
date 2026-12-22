@@ -7,6 +7,7 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Domain\Install\Services\Install as InstallService;
+use Leantime\Domain\Install\Services\UnfinishedInstall;
 use Symfony\Component\HttpFoundation\Response;
 
 class Index extends Controller
@@ -30,6 +31,11 @@ class Index extends Controller
      */
     public function get($params): Response
     {
+        $unfinished = app()->make(UnfinishedInstall::class)->state();
+        if ($unfinished !== null) {
+            return $this->unfinishedInstall($unfinished);
+        }
+
         if ($this->installService->isInstalled()) {
             return $this->redirectInstalled();
         }
@@ -44,7 +50,12 @@ class Index extends Controller
      */
     public function post($params): Response
     {
-        if ($this->installService->isInstalled()) {
+        $unfinished = app()->make(UnfinishedInstall::class)->state();
+        if ($unfinished !== null && $unfinished !== UnfinishedInstall::CAN_CONTINUE) {
+            return $this->unfinishedInstall($unfinished);
+        }
+
+        if ($unfinished === null && $this->installService->isInstalled()) {
             return $this->redirectInstalled();
         }
 
@@ -102,5 +113,24 @@ class Index extends Controller
         }
 
         return FrontcontrollerCore::redirect(BASE_URL.'/');
+    }
+
+    /**
+     * unfinishedInstall - what /install shows after an install that stopped partway.
+     *
+     * When the tables are all there, the normal form: submitting it goes on from there. Otherwise a
+     * page that says what happened and what to do.
+     *
+     * @param  string  $state  One of the states in UnfinishedInstall.
+     */
+    private function unfinishedInstall(string $state): Response
+    {
+        if ($state === UnfinishedInstall::CAN_CONTINUE) {
+            return $this->tpl->display('install.new', 'entry');
+        }
+
+        $this->tpl->assign('state', $state);
+
+        return $this->tpl->display('install.unfinished', 'entry');
     }
 }

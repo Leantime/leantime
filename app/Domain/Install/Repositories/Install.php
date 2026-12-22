@@ -14,7 +14,9 @@ use Leantime\Core\Configuration\AppSettings as AppSettingCore;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Support\EntityRelationshipEnum;
+use Leantime\Core\Support\Installation;
 use Leantime\Domain\Install\Services\SchemaBuilder;
+use Leantime\Domain\Install\Services\UnfinishedInstall;
 use Leantime\Domain\Menu\Repositories\Menu as MenuRepository;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Setting\Services\SettingCache;
@@ -238,7 +240,10 @@ class Install
 
             Cache::forget('isInstalled');
 
-            Log::error($e);
+            // No users table is what a new install looks like, not an error.
+            if (! Installation::isMissingTable($e)) {
+                Log::error($e);
+            }
 
             return false;
         }
@@ -320,8 +325,14 @@ class Install
 
             // Use SchemaBuilder for database-agnostic table creation
             $schemaBuilder = app()->make(SchemaBuilder::class);
-            $schemaBuilder->createAllTables();
+            // An earlier install may have stopped after creating all of them; then go on from there.
+            if (app()->make(UnfinishedInstall::class)->state() !== UnfinishedInstall::CAN_CONTINUE) {
+                $schemaBuilder->createAllTables();
+            }
             $schemaBuilder->insertInitialData($values, $pwReset);
+
+            // Read before the install, the version was cached as missing.
+            app()->make(SettingCache::class)->forget('db-version');
 
             // Seed the permission engine for fresh installs: sync the domain-declared
             // vocabulary into zp_permissions and grant the built-in roles their defaults.
