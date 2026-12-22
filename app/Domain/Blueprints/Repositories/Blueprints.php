@@ -4,6 +4,7 @@ namespace Leantime\Domain\Blueprints\Repositories;
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
@@ -743,45 +744,75 @@ class Blueprints extends Repository
      */
     public function mergeCanvas(int $canvasId, int $mergeId): bool
     {
-        // The merged items go after the ones already there, in the order they had.
-        $lastPosition = (int) $this->connection->table('zp_canvas_items')->where('canvasId', $canvasId)->max('sortindex');
-        $this->copyItems($mergeId, $canvasId, 'COALESCE(sortindex, 0) + '.($lastPosition + 1));
+        $this->connection->transaction(function () use ($canvasId, $mergeId): void {
+            $this->copyItems($mergeId, $canvasId, $this->nextPosition($canvasId));
+        });
 
         return true;
     }
 
     /**
-     * Copy every item of a board to another board, in the same order. The copies start without a
-     * milestone.
+     * Copy every item of a board to another board, in the order people see them. The copies start
+     * without a milestone.
      *
      * @param  int  $fromCanvasId  Source canvas ID
      * @param  int  $toCanvasId  Target canvas ID
-     * @param  string  $position  SQL for a copy's position on the board
+     * @param  int|null  $firstPosition  Number the copies from here; null keeps each item's own position
      */
-    private function copyItems(int $fromCanvasId, int $toCanvasId, string $position = 'sortindex'): void
+    private function copyItems(int $fromCanvasId, int $toCanvasId, ?int $firstPosition = null): void
     {
-        // addSelect() throughout: select() would replace the columns chosen before it.
-        $items = $this->connection->table('zp_canvas_items')
-            ->addSelect(['title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author'])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw($toCanvasId.' as '.$this->dbHelper->wrapColumn('canvasId'))
-            ->addSelect(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->addSelect([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->selectRaw($position.' as sortindex')
-            ->where('canvasId', $fromCanvasId)
-            ->orderBy('id');
+        $now = $this->connection->raw($this->dbHelper->currentTimestamp());
 
-        $this->connection->table('zp_canvas_items')->insertUsing([
-            'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
-            'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue', 'sortindex',
-        ], $items);
+        $copies = $this->itemsInOrder($fromCanvasId)
+            ->get([
+                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
+                'status', 'relates', 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType',
+                'impact', 'effort', 'probability', 'action', 'assignedTo', 'startValue',
+                'currentValue', 'endValue', 'sortindex',
+            ])
+            ->map(fn (object $item, int $index): array => [
+                ...(array) $item,
+                'canvasId' => $toCanvasId,
+                'milestoneId' => '',
+                'created' => $now,
+                'modified' => $now,
+                'sortindex' => $firstPosition === null ? $item->sortindex : $firstPosition + $index,
+            ]);
+
+        foreach ($copies->chunk(100) as $chunk) {
+            $this->connection->table('zp_canvas_items')->insert($chunk->values()->all());
+        }
+    }
+
+    /**
+     * The position after a board's last item. Items nobody has moved have none yet, and databases
+     * disagree on whether those come first or last, so then every item gets its current place first.
+     */
+    private function nextPosition(int $canvasId): int
+    {
+        $items = $this->itemsInOrder($canvasId)->get(['id', 'sortindex']);
+
+        if ($items->contains(fn (object $item): bool => $item->sortindex === null)) {
+            foreach ($items as $index => $item) {
+                $this->connection->table('zp_canvas_items')->where('id', $item->id)->update(['sortindex' => $index + 1]);
+            }
+
+            return $items->count() + 1;
+        }
+
+        return (int) $items->max('sortindex') + 1;
+    }
+
+    /**
+     * A board's items in the order getCanvasItemsById() shows them.
+     */
+    private function itemsInOrder(int $canvasId): Builder
+    {
+        return $this->connection->table('zp_canvas_items')
+            ->where('canvasId', $canvasId)
+            ->orderBy('box')
+            ->orderBy('sortindex')
+            ->orderBy('id');
     }
 
     /**

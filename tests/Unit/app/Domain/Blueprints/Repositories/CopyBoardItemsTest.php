@@ -54,8 +54,8 @@ class CopyBoardItemsTest extends TestCase
 
         $this->assertSame(30, $newBoard);
         $this->assertSame([
-            ['Strong team', 'swot_strengths', '3', 'valid', '', 'Notes', '4', '10'],
             ['New rules', 'swot_risks', '4', 'draft', '', null, null, null],
+            ['Strong team', 'swot_strengths', '3', 'valid', '', 'Notes', '4', '10'],
         ], $this->items(30), 'without the milestone');
         $this->assertCount(2, $this->items(12), 'the source board keeps its items');
     }
@@ -64,7 +64,7 @@ class CopyBoardItemsTest extends TestCase
     {
         $this->assertTrue($this->repository()->mergeCanvas(20, 12));
 
-        $this->assertSame(['Already there', 'Strong team', 'New rules'], array_column($this->items(20), 0));
+        $this->assertSame(['Already there', 'New rules', 'Strong team'], array_column($this->items(20), 0));
         $this->assertCount(2, $this->items(12));
     }
 
@@ -82,5 +82,18 @@ class CopyBoardItemsTest extends TestCase
 
         $this->assertSame(['New rules', 'Strong team'], $titles(30));
         $this->assertSame(['Already there', 'New rules', 'Strong team'], $titles(20), 'after the items already there');
+    }
+
+    public function test_merged_items_go_last_when_nobody_moved_any_item(): void
+    {
+        $repository = $this->repository();
+        $this->connection->table('zp_canvas_items')->insert([['title' => 'Also there', 'box' => 'swot_risks', 'canvasId' => 20], ['title' => 'Newer risk', 'box' => 'swot_risks', 'canvasId' => 12]]);
+
+        $repository->mergeCanvas(20, 12);
+
+        $risks = $this->connection->table('zp_canvas_items')->where('canvasId', 20)->where('box', 'swot_risks')->orderBy('sortindex')->get(['title', 'sortindex']);
+        $this->assertSame(['Already there', 'Also there', 'New rules', 'Newer risk'], $risks->pluck('title')->all());
+        $this->assertNotContains(null, $risks->pluck('sortindex')->all(), 'every item has a position, so each database sorts them the same');
+        $this->assertSame([null, null, null], $this->connection->table('zp_canvas_items')->where('canvasId', 12)->pluck('sortindex')->all(), 'the source board stays as it was');
     }
 }
