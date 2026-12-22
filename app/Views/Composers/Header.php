@@ -19,16 +19,20 @@ class Header extends Composer
 
     private Theme $themeCore;
 
+    private \Leantime\Domain\Api\Services\I18n $i18nService;
+
     private AppSettings $appSettings;
 
     private Setting $settingsRepo;
 
     public function init(
+        \Leantime\Domain\Api\Services\I18n $i18nService,
         Setting $settingsRepo,
         Environment $config,
         AppSettings $appSettings,
         Theme $themeCore
     ): void {
+        $this->i18nService = $i18nService;
         $this->settingsRepo = $settingsRepo;
         $this->config = $config;
         $this->appSettings = $appSettings;
@@ -81,6 +85,7 @@ class Header extends Composer
             'themeColorMode' => $colorMode,
             'themeColorScheme' => $colorScheme,
             'themeFont' => $themeFont,
+            'i18nVersion' => $this->i18nService->jsDictionaryVersion(),
             'themeStyles' => [
                 [
                     'id' => 'themeStyleSheet',

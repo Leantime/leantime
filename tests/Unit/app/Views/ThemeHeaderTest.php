@@ -40,6 +40,12 @@ class ThemeHeaderTest extends TestCase
     }
 
     /** Render the header with an isolated Blade factory so the theme test needs no database. */
+    /** The word list's address follows its content, not the Leantime version (see Api\Services\I18n). */
+    public function test_the_word_list_is_asked_for_with_the_version_of_its_content(): void
+    {
+        $this->assertStringContainsString('/api/i18n?v=version-of-the-words"', $this->renderHeader(['#004666', '#006655']));
+    }
+
     private function renderHeader(array $accents): string
     {
         if (! defined('BASE_URL')) {
@@ -69,6 +75,7 @@ class ThemeHeaderTest extends TestCase
             'themeScripts' => [],
             'themeStyles' => [],
             'themeFont' => 'Roboto',
+            'i18nVersion' => 'version-of-the-words',
             'accents' => $accents,
             'tpl' => new class
             {
