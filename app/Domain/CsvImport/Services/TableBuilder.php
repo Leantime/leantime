@@ -38,7 +38,7 @@ class TableBuilder
      * Builds the table.
      *
      * @param  array<int, array<int, string>>  $grid  Cells by sheet row number (1 = first row) and column index.
-     * @param  string  $format  'csv' or 'xlsx'.
+     * @param  string  $format  'csv', 'xlsx' or 'trello'.
      * @param  int|null  $headerRow  Row the headings are on; null to find it.
      * @param  int  $maxCells  Most cells the table may hold (rows times columns).
      * @param  int  $maxBytes  Most bytes the table may take as stored (see storedBytes()).
@@ -223,7 +223,7 @@ class TableBuilder
      * A heading without byte order marks or zero-width spaces anywhere in it, and with plain
      * spaces for non-breaking ones, so "Due\u{00A0}date" matches "Due date".
      */
-    private function cleanHeading(string $text): string
+    public static function cleanHeading(string $text): string
     {
         $text = str_replace(["\u{FEFF}", "\u{200B}"], '', $text);
 
@@ -284,7 +284,7 @@ class TableBuilder
         // from 2 again (20,000 of them took half a minute).
         $next = [];
         foreach ($columns as $column) {
-            $name = str_replace('|', '/', $this->cleanHeading($cells[$column] ?? ''));
+            $name = str_replace('|', '/', self::cleanHeading($cells[$column] ?? ''));
             if ($name === '') {
                 $name = sprintf($this->language->__('label.import_column_letter'), self::columnLetter($column));
             }

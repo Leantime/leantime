@@ -107,7 +107,7 @@
 
 .lt-periodpicker-opt.on {
     background: color-mix(in srgb, var(--accent1) 8%, transparent);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .lt-periodpicker-opt .l {

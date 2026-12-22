@@ -17,9 +17,13 @@ final class ApiMethodCalled implements LeantimeEvent
     /**
      * @param  string  $method  The normalised method, {module}.{service}.{method} (e.g. tickets.tickets.patch).
      * @param  string  $channel  'api' or 'mcp'.
+     * @param  string|null  $client  The app that made the call, when known (an MCP client's name, e.g. claude-ai).
+     * @param  string|null  $clientVersion  That app's version, when known.
      */
     public function __construct(
         public readonly string $method,
         public readonly string $channel,
+        public readonly ?string $client = null,
+        public readonly ?string $clientVersion = null,
     ) {}
 }

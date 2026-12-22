@@ -4,6 +4,7 @@ namespace Leantime\Domain\Tickets\Support;
 
 use Illuminate\Support\Str;
 use Leantime\Core\Support\AbstractEntityFormatter;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Projects\Models\Project;
 use Leantime\Domain\Tickets\Models\Tickets;
 
@@ -65,28 +66,6 @@ class TicketFormatter extends AbstractEntityFormatter
     ) {}
 
     /**
-     * Formats a to-do's due date.
-     *
-     * Due dates are stored two ways: a date picked with a time (or the web's end of day), stored in
-     * UTC and returned in the person's timezone; and a plain calendar date from the mobile app,
-     * stored as that date at 00:00 with no timezone, returned as that date (YYYY-MM-DD). Converting
-     * the calendar date would move a to-do due May 25 to May 24 west of UTC. Same rule as
-     * Suggestions::dueDay().
-     *
-     * @param  mixed  $date  The stored dateToFinish.
-     */
-    protected function formatDueDate($date): string
-    {
-        if (is_string($date)
-            && preg_match('/^(\d{4}-\d{2}-\d{2})[ T]00:00:00$/', $date, $match) === 1
-            && $match[1] !== '0000-00-00') {
-            return $match[1];
-        }
-
-        return $this->formatDate($date);
-    }
-
-    /**
      * Get the entity type.
      */
     public function getEntityType(): string
@@ -111,11 +90,11 @@ class TicketFormatter extends AbstractEntityFormatter
             'id' => $this->ticket->id,
             'headline' => $this->sanitizeValue($this->ticket->headline),
             'type' => $this->sanitizeValue($this->ticket->type),
-            'description' => $this->sanitizeValue($this->ticket->description),
+            'description' => PeopleText::wrap($this->ticket->description),
             'status' => $this->formatStatus($this->ticket->status),
             'priority' => $this->ticket->priority,
             'storypoints' => $this->sanitizeValue($this->ticket->storypoints),
-            'dueDate' => $this->formatDueDate($this->ticket->dateToFinish),
+            'dueDate' => $this->formatDate($this->ticket->dateToFinish),
             'planHours' => $this->sanitizeValue($this->ticket->planHours),
             'scheduledFrom' => $this->formatDate($this->ticket->editFrom),
             'scheduledTo' => $this->formatDate($this->ticket->editTo),
@@ -125,7 +104,7 @@ class TicketFormatter extends AbstractEntityFormatter
             'projectName' => $this->sanitizeValue($this->ticket->projectName),
             'clientName' => $this->sanitizeValue($this->ticket->clientName),
             'milestone' => $this->formatMilestone(),
-            'acceptanceCriteria' => $this->sanitizeValue($this->ticket->acceptanceCriteria),
+            'acceptanceCriteria' => PeopleText::wrap($this->ticket->acceptanceCriteria),
             'tags' => $this->sanitizeValue($this->ticket->tags),
             'dependingTicketId' => $this->ticket->dependingTicketId,
             'parentHeadline' => $this->sanitizeValue($this->ticket->parentHeadline),

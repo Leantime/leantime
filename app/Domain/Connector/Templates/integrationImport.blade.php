@@ -56,7 +56,16 @@
 
         {!! $tpl->displayNotification() !!}
 
-        @if ($needsFix)
+        @if ($needsFix && ($projectMissing ?? false))
+            {{-- No project for the rows: people and statuses are checked in a project, so this comes first. --}}
+            <x-global::elements.section-header as="h3">{{ __('headlines.integration_review') }}</x-global::elements.section-header>
+            <x-global::feedback.alert tone="warning" :title="__('headlines.import_choose_project_first')">
+                {{ __('text.import_choose_project_first') }}
+            </x-global::feedback.alert>
+            <div class="lt-form-actions">
+                <x-global::forms.button inputType="submit" contentRole="primary" form="import-back-to-matching">{{ __('buttons.import_back_to_matching') }}</x-global::forms.button>
+            </div>
+        @elseif ($needsFix)
             {{-- Problems only a changed file can fix: what they are, the rows they're in, and how to go on. --}}
             <x-global::elements.section-header as="h3">{{ __('headlines.integration_review') }}</x-global::elements.section-header>
             <x-global::feedback.alert tone="danger" :title="$review['problemRows'] > 0
@@ -73,7 +82,7 @@
             </x-global::feedback.alert>
             @include('connector::partials.checkTable')
             <div class="lt-form-actions">
-                <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.import_back_to_matching') }}</x-global::forms.button>
+                <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back-to-matching">{{ __('buttons.import_back_to_matching') }}</x-global::forms.button>
                 <x-global::forms.button tag="a" :link="$provider->stepUrl('connect')" contentRole="secondary">{{ __('buttons.import_upload_fixed') }}</x-global::forms.button>
             </div>
         @elseif ($checkView === 'question')
@@ -87,7 +96,7 @@
             <x-global::elements.section-header as="h3" :description="__('text.import_ready_rows')">{{ $readyTitle }}</x-global::elements.section-header>
             @include('connector::partials.checkTable')
             <div class="lt-form-actions">
-                <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+                <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back-to-matching">{{ __('buttons.back') }}</x-global::forms.button>
                 <span class="lt-import-actions-end">
                     {{-- Filling empty cells and changing earlier answers happen under Customize. --}}
                     @if (($fixChoices['open'] ?? []) !== [] || ($fixChoices['applied'] ?? []) !== [])
@@ -104,6 +113,12 @@
                 <input type="hidden" name="checkView" value="customize" />
             </form>
         @endif
+
+        {{-- Back to matching shows the matching, project and tool the person had, not a new matching. --}}
+        <form method="post" action="{{ $provider->stepUrl('fields', $integrationId) }}" id="import-back-to-matching" hidden>
+            @include('connector::partials.checkState', ['except' => ['fixes']])
+            <input type="hidden" name="backToMatching" value="1" />
+        </form>
     </x-global::layout.content-box>
 </div>
 

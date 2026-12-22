@@ -260,8 +260,10 @@
                                 #{{ $row['id'] }}
                                 @endcan
                         </td>
-                        <td data-order="{{ $row['workDate'] }}">
-                                {{ format($row['workDate'])->date() }}
+                        @php $workDate = format($row['workDate'])->date(); @endphp
+                        {{-- Sort on the stored UTC value; export the date the user sees. --}}
+                        <td data-order="{{ $row['workDate'] }}" data-export="{{ $workDate }}">
+                                {{ $workDate }}
                         </td>
                         <td data-order="{{ $row['hours'] }}">{{ $row['hours'] }} <small class="tw-opacity-60 tw-whitespace-nowrap">({{ \Leantime\Core\Support\Format::hoursMinutes($row['hours'], __('text.hours_minutes_short')) }})</small></td>
                         <td data-order="{{ $row['planHours'] }}">{{ $row['planHours'] }}</td>

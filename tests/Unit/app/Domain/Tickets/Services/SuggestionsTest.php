@@ -79,8 +79,8 @@ class SuggestionsTest extends TestCase
             $this->task(1, effort: '1', due: '2026-11-25 07:59:59'),   // XS, due Tue the 24th in LA
             $this->task(2, effort: '0.5', due: '2026-11-19 07:59:59'), // tiny, past due
             $this->task(3, effort: '2', due: '2026-11-24 07:59:59'),   // S: too big
-            $this->task(4, effort: '1', due: '2026-11-30 00:00:00'),   // calendar date 30th: 8 days out
-            $this->task(5, effort: '1', due: '2026-11-29 00:00:00'),   // calendar date 29th: day 7
+            $this->task(4, effort: '1', due: '2026-12-01 07:59:59'),   // the 30th in LA: 8 days out
+            $this->task(5, effort: '1', due: '2026-11-30 07:59:59'),   // the 29th in LA: day 7
             $this->task(6, effort: '1'),                               // no due date
             $this->task(7, effort: '', due: '2026-11-24 07:59:59'),    // no size
         ];

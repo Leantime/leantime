@@ -40,7 +40,7 @@ class UpdateReminderSettingsTool extends Tool
 
     public function description(): string
     {
-        return 'Changes the signed-in user\'s own reminder settings. Leave a value out to keep it. summary turns their morning summary on or off; summaryTime is HH:MM in their timezone (for example 08:00); taskPreset is how often to-dos remind them by default: "default" (the day before and the morning it is due), "more", "less" or "off". weekly turns their weekly summary on or off; weeklyDay is its day, 1 (Monday) to 7 (Sunday); weeklyTime is HH:MM in their timezone; weeklyLookBack is whether it includes what they finished last week. Returns the settings after the change.';
+        return 'Changes the signed-in user\'s own reminder settings. Leave a value out to keep it. summary turns their morning summary on or off; summaryTime is HH:MM in their timezone (for example 08:00); taskPreset is how often to-dos remind them by default: "default" (the day before and the morning it is due), "more", "less" or "off". weekly turns their weekly summary on or off; weeklyDay is its day, 1 (Monday) to 7 (Sunday); weeklyTime is HH:MM in their timezone and only counts while the morning summary is off (while it is on, the weekly summary comes with it, at its time); weeklyLookBack is whether it includes what they finished last week. Returns the settings after the change.';
     }
 
     /**
@@ -63,7 +63,7 @@ class UpdateReminderSettingsTool extends Tool
                 ->max(7)
                 ->description('Day of the weekly summary: 1 (Monday) to 7 (Sunday).'),
             'weeklyTime' => $schema->string()
-                ->description('Time of the weekly summary, HH:MM in the user\'s timezone.'),
+                ->description('Time of the weekly summary, HH:MM in the user\'s timezone. Only used while the morning summary is off; otherwise it comes with the morning summary, at its time.'),
             'weeklyLookBack' => $schema->boolean()
                 ->description('Whether the weekly summary includes the to-dos they finished last week.'),
         ];

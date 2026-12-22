@@ -146,35 +146,55 @@ class WeeklySummaryDispatcherTest extends TestCase
         $this->assertSame([['weekly', 7, true], ['morning', 7]], $this->sentTo(7), 'Tuesday is a morning summary again');
     }
 
-    public function test_different_times_get_two_messages_each_at_its_own_time(): void
+    public function test_with_the_morning_summary_on_the_week_comes_with_it_whatever_its_own_time_says(): void
     {
+        // The weekly time only counts while the morning summary is off (ReminderSettings::weeklySendTime).
         $this->userSettings[7]['weeklyTime'] = '17:00';
 
         $this->job('2026-11-23 08:00:00');
-        $this->assertSame([['morning', 7]], $this->sentTo(7));
+        $this->assertSame([['weekly', 7, true]], $this->sentTo(7), 'one message at the morning time, with Today');
 
         $this->job('2026-11-23 17:00:00');
-        $this->assertSame([['morning', 7], ['weekly', 7, false]], $this->sentTo(7), 'the morning summary already went out: not folded in again');
+        $this->assertSame([['weekly', 7, true]], $this->sentTo(7), 'nothing more at the old weekly time');
+    }
+
+    public function test_with_the_morning_summary_off_the_week_comes_at_its_own_time(): void
+    {
+        $this->userSettings[7]['summary'] = false;
+        $this->userSettings[7]['weeklyTime'] = '17:00';
+
+        $this->job('2026-11-23 08:00:00');
+        $this->assertSame([], $this->sentTo(7));
+
+        $this->job('2026-11-23 17:00:00');
+        $this->assertSame([['weekly', 7, false]], $this->sentTo(7));
     }
 
     public function test_a_weekly_summary_sent_before_the_morning_one_was_due_does_not_count_as_it(): void
     {
-        $this->userSettings[7]['summaryTime'] = '10:00';
+        // The week went out at 08:00 while the morning summary was off; it was turned on for 10:00
+        // afterwards. The weekly row has no Today, so the morning summary still goes out.
+        $this->userSettings[7]['summary'] = false;
 
         $this->job('2026-11-23 08:00:00');
-        $this->assertSame([['weekly', 7, false]], $this->sentTo(7), 'the morning summary isn\'t due yet');
+        $this->assertSame([['weekly', 7, false]], $this->sentTo(7), 'the morning summary was off');
 
+        $this->userSettings[7]['summary'] = true;
+        $this->userSettings[7]['summaryTime'] = '10:00';
         $this->job('2026-11-23 10:00:00');
         $this->assertSame([['weekly', 7, false], ['morning', 7]], $this->sentTo(7));
     }
 
     public function test_a_weekly_summary_without_today_never_counts_as_the_morning_one(): void
     {
-        // Weekly at 08:00, morning at 08:02: the 08:00 run builds the week without Today. However
-        // late its row is written, the morning summary still goes out with the 08:05 run.
-        $this->userSettings[7]['summaryTime'] = '08:02';
+        // The week went out at 08:00 with the morning summary off, which was then turned on for
+        // 08:02. However late a weekly row without Today is written, the morning summary still goes
+        // out with the 08:05 run.
+        $this->userSettings[7]['summary'] = false;
 
         $this->job('2026-11-23 08:00:00');
+        $this->userSettings[7]['summary'] = true;
+        $this->userSettings[7]['summaryTime'] = '08:02';
         // Another weekly row without Today for the same person, written late (after the morning
         // summary became due): it still doesn't count as the morning summary.
         $this->addSummaryRow(7, '2026-11-23 08:03:00', 'weekly_summary');
@@ -195,18 +215,18 @@ class WeeklySummaryDispatcherTest extends TestCase
             $this->db->table('zp_notifications')->where('userId', 7)->orderBy('id')->get()->map(fn ($r) => [$r->type, (int) $r->moduleId])->all());
     }
 
-    public function test_today_is_dropped_when_the_morning_window_closes_while_building(): void
+    public function test_nothing_goes_out_late_when_the_window_closes_while_building(): void
     {
-        // Morning summary at 05:00, due until 08:00. The 08:00 run builds Today in time, but the
-        // build takes until 08:01: the week goes out without the expired Today.
+        // Morning summary at 05:00, so the week comes with it and both are due until 08:00. The
+        // 08:00 run starts in time, but the build takes until 08:01: neither goes out late, as
+        // for the morning summary alone.
         $this->userSettings[7]['summaryTime'] = '05:00';
         $this->buildEndsAt = '2026-11-23 08:01:00';
 
         $this->job('2026-11-23 08:00:00');
 
-        $this->assertSame([['weekly', 7, false]], $this->sentTo(7));
-        $this->assertSame([['weekly_summary', 0]],
-            $this->db->table('zp_notifications')->where('userId', 7)->orderBy('id')->get()->map(fn ($r) => [$r->type, (int) $r->moduleId])->all(), 'the row says Today was not in it');
+        $this->assertSame([], $this->sentTo(7));
+        $this->assertSame([], $this->db->table('zp_notifications')->where('userId', 7)->pluck('type')->all());
     }
 
     public function test_it_goes_out_once_a_week_even_when_the_day_changes(): void

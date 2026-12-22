@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Comments\Services\Comments;
 
 /**
@@ -140,7 +141,7 @@ class GetCommentsTool extends Tool
     {
         return [
             'id' => $comment['id'],
-            'text' => Str::sanitizeForLLM($comment['text']),
+            'text' => PeopleText::wrap($comment['text']),
             'date' => $comment['date'],
             'userId' => $comment['userId'],
             'author' => $comment['firstname'].' '.$comment['lastname'],

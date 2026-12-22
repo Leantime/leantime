@@ -136,7 +136,7 @@ body .lt-section-hd .lt-section-hd-title {
     gap: 8px;
     margin: 0;
     padding: 0;
-    color: var(--primary-color);
+    color: var(--primary-color-text, var(--primary-color));
     font-size: var(--font-size-l);
     font-weight: 700;
     line-height: 1.3;
@@ -190,7 +190,7 @@ ol.lt-list {
     color: var(--color-text-muted);
 }
 
-.lt-list-item-icon--accent  { color: var(--accent1); }
+.lt-list-item-icon--accent  { color: var(--accent1-text, var(--accent1)); }
 .lt-list-item-icon--success { color: var(--green); }
 .lt-list-item-icon--warning { color: var(--yellow); }
 .lt-list-item-icon--danger  { color: var(--red); }
@@ -741,7 +741,7 @@ body .btn.lt-add-toggle--icon:hover,
 body .btn.lt-add-toggle--icon:focus-visible,
 body .btn.lt-add-toggle--icon[aria-expanded="true"] {
     background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 /* In a board column's title bar, floated right with the column's ⋮ (which comes first, so it
