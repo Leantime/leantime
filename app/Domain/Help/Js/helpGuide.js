@@ -452,16 +452,25 @@ leantime.helpGuide = (function () {
 
     window.addEventListener('resize', placeCoach);
     window.addEventListener('scroll', placeCoach, true);
-    // My To-Dos swaps itself in place: point at the new + afterwards. A drag step whose to-do or
-    // drop zone was swapped out ends.
-    document.addEventListener('htmx:afterSettle', function () {
+    // Part of the page was swapped in place (My To-Dos, or the page behind a window that closed):
+    // point at the new + afterwards, end a drag step whose to-do or drop zone is gone, and bring back
+    // a "Show me" that stepped aside once its target is there.
+    var onSwap = function () {
         if (coach && coachInfo) {
             attachCoach(coachInfo);
         }
         if (drag && !(drag.source.isConnected && drag.target.isConnected)) {
             endDrag();
         }
-    });
+        document.querySelectorAll('#lt-help-guide [data-lt-guide-show][data-lt-guide-missing]').forEach(function (button) {
+            if (showTargetReady(button)) {
+                button.hidden = false;
+                button.removeAttribute('data-lt-guide-missing');
+            }
+        });
+    };
+    document.addEventListener('htmx:afterSettle', onSwap);
+    document.addEventListener('lt:ui:page.refreshed', onSwap);
     // Using what the arrow points at ends a "Show me" arrow.
     document.addEventListener('pointerdown', function (event) {
         if (coach && coachInfo && !coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
@@ -664,7 +673,7 @@ leantime.helpGuide = (function () {
      * "Show me": closes the card and points the arrow at the step's target. A target that loads
      * after the page gets up to SHOW_WAIT_MS; the button says it's busy meanwhile. If it's still
      * not there (another view, nothing to point at yet), the button steps aside and comes back
-     * once a later swap brings the target (see htmx:afterSettle below).
+     * once a later swap brings the target (onSwap).
      */
     var showMe = function (button, ticked) {
         var step = button.closest('.lt-help-guide__step');
@@ -901,16 +910,6 @@ leantime.helpGuide = (function () {
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-show]', function (event) {
         event.preventDefault();
         showMe(this, false);
-    });
-
-    // A "Show me" that stepped aside because its target wasn't there comes back once a swap brings it.
-    document.addEventListener('htmx:afterSettle', function () {
-        document.querySelectorAll('#lt-help-guide [data-lt-guide-show][data-lt-guide-missing]').forEach(function (button) {
-            if (showTargetReady(button)) {
-                button.hidden = false;
-                button.removeAttribute('data-lt-guide-missing');
-            }
-        });
     });
 
     // "How it fits" behind its link (after the first time on a page).
