@@ -67,7 +67,7 @@ class UnfinishedInstallTest extends TestCase
     {
         $this->createAllTables();
         // Leantime adds its built-in work structure on its own when it starts.
-        DB::table('zp_work_structures')->insert(['title' => 'Projects']);
+        DB::table('zp_work_structures')->insert(['title' => 'Project', 'type' => 'system']);
 
         $this->assertSame(UnfinishedInstall::CAN_CONTINUE, $this->state());
     }
@@ -103,6 +103,17 @@ class UnfinishedInstallTest extends TestCase
         DB::table('zp_clients')->insert(['id' => 1, 'name' => 'Bakery']);
 
         $this->assertNull($this->state());
+    }
+
+    public function test_a_work_structure_someone_made_is_data(): void
+    {
+        $this->createAllTables();
+        Schema::drop('zp_user');
+        DB::table('zp_work_structures')->insert(['title' => 'Project', 'type' => 'system']);
+        $this->assertSame(UnfinishedInstall::STOPPED, $this->state());
+
+        DB::table('zp_work_structures')->insert(['title' => 'Our way of working', 'type' => 'custom']);
+        $this->assertSame(UnfinishedInstall::HAS_DATA, $this->state());
     }
 
     public function test_looking_changes_nothing(): void

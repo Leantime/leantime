@@ -24,8 +24,8 @@ class UnfinishedInstall
     public const HAS_DATA = 'has_data';
 
     /**
-     * Leantime fills these with its built-in work structure whenever it starts and they exist, so
-     * rows in them say nothing about whether anyone used it.
+     * Leantime adds its built-in work structure (type "system") to these whenever it starts and
+     * they exist. That says nothing about whether anyone used it; any other work structure does.
      */
     private const FILLED_AT_START = [
         'zp_work_structures',
@@ -101,7 +101,8 @@ class UnfinishedInstall
             }
         }
 
-        return true;
+        return ! in_array('zp_work_structures', $tables, true)
+            || $connection->table('zp_work_structures')->where('type', '!=', 'system')->doesntExist();
     }
 
     /**
