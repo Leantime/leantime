@@ -144,7 +144,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done'], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'clearsParents' => false], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);
@@ -225,14 +225,15 @@ class ImportReviewTest extends TestCase
     }
 
     /**
-     * A review whose parse step records the rows it gets, with nothing imported before.
+     * A review whose parse step records the rows it gets.
      *
      * @param  array<int, array<string, mixed>>  $parsed  Filled with the rows the parse step gets.
+     * @param  array<string, int>  $importedBefore  To-do ids an earlier import made, by the tool's key.
      */
-    private function plainReview(array &$parsed): ImportReview
+    private function plainReview(array &$parsed, array $importedBefore = []): ImportReview
     {
         $connector = $this->make(Connector::class, [
-            'importedBefore' => fn () => [],
+            'importedBefore' => fn () => $importedBefore,
             'importedParents' => fn () => [],
             'parseValues' => function ($fields, $values) use (&$parsed) {
                 $parsed = $values;
@@ -289,6 +290,24 @@ class ImportReviewTest extends TestCase
         $this->assertSame('todo', $parsed[6][Connector::ROW_KIND], 'a parent outside the file');
         $this->assertSame(['todo', 'todo'], [$parsed[7][Connector::ROW_KIND], $parsed[8][Connector::ROW_KIND]], 'parents in a circle: to-dos');
         $this->assertSame([2, 4], [$result['structure']['subtasks'], $result['structure']['withoutParent']], 'Ready says how many came in as to-dos');
+    }
+
+    public function test_the_review_says_when_an_update_clears_the_parents_of_to_dos(): void
+    {
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline']];
+        $clears = function (array $rows, array $before, string $choice, array $fields): bool {
+            $parsed = [];
+
+            return $this->plainReview($parsed, $before)->review($rows, $fields, 'tickets', 9, [], $choice)['structure']['clearsParents'];
+        };
+        $fence = $this->asanaRow('1', 'Fix the fence');
+        $posts = $this->asanaRow('2', 'Buy posts', 'Fix the fence');
+
+        $this->assertTrue($clears([$fence, $posts], ['1' => 70, '2' => 71], 'update', $fields), 'the fence has no parent in the file');
+        $this->assertFalse($clears([$fence, $posts], ['2' => 71], 'update', $fields), 'only the subtask is updated, and its parent is in the file');
+        $this->assertFalse($clears([$fence, $posts], ['1' => 70, '2' => 71], 'new', $fields), 'nothing is updated');
+        $this->assertFalse($clears([$fence, $posts], [], '', $fields), 'a first import');
+        $this->assertTrue($clears([['Leantime ID' => '70'] + $fence], [], '', [...$fields, ['sourceField' => 'Leantime ID', 'leantimeField' => 'id']]), 'the file names the to-do itself');
     }
 
     public function test_asana_tasks_completed_come_in_as_done_unless_kept(): void

@@ -99,7 +99,7 @@ class ImportReview extends BaseService
      *     beforeChoice: string,
      *     undecided: bool,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, clearsParents: bool}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -193,6 +193,7 @@ class ImportReview extends BaseService
         $structure['sprintChoice'] = $sprintChoice;
         $structure['completed'] = $completed;
         $structure['completedChoice'] = $completedChoice;
+        $structure['clearsParents'] = $this->clearsParents($fields, $values);
 
         $leantimeFields = $this->integrations->getEntityFields($entity);
         $reviewedValues = $this->connector->reviewedValues();
@@ -218,6 +219,30 @@ class ImportReview extends BaseService
             'reviewedValues' => $reviewedValues,
             'structure' => $structure,
         ];
+    }
+
+    /**
+     * Whether a row updates a to-do and gives it no parent: the import then clears the one it has
+     * in Leantime (see Connector::importValues()), which Ready says beforehand.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches, with the to-do a row updates as id.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows with their kind.
+     */
+    private function clearsParents(array $fields, array $values): bool
+    {
+        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
+        foreach ($values as $row) {
+            if (($row[Connector::ROW_KIND] ?? '') !== 'todo') {
+                continue;
+            }
+            foreach ($idColumns as $idColumn) {
+                if (trim((string) ($row[$idColumn] ?? '')) !== '') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
