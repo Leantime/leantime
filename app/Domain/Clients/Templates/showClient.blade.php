@@ -107,7 +107,7 @@
                                         <td><a href='mailto:{{ $user['username'] }}'>{{ $user['username'] }}</a></td>
                                         <td>{{ $user['phone'] }}</td>
                                         <td>
-                                            <a href="{{ BASE_URL }}/users/editUser/{{ $user['id'] }}" title="{{ __('label.edit') }}">
+                                            <a href="{{ BASE_URL }}/users/editUser/{{ $user['id'] }}" title="{{ __('label.edit') }}" aria-label="{{ __('label.edit') }}">
                                                 <i class="fa fa-edit"></i>
                                             </a>
                                             <form method="post" action="{{ BASE_URL }}/clients/removeUser" style="display:inline;"
@@ -115,7 +115,7 @@
                                                 @csrf
                                                 <input type="hidden" name="id" value="{{ $values['id'] }}" />
                                                 <input type="hidden" name="userId" value="{{ $user['id'] }}" />
-                                                <x-global::forms.button inputType="submit" class="delete" contentRole="link" title="{{ __('buttons.remove') }}" style="padding:0; border:none; background:none;">
+                                                <x-global::forms.button inputType="submit" class="delete" contentRole="link" title="{{ __('buttons.remove') }}" :ariaLabel="__('buttons.remove')" style="padding:0; border:none; background:none;">
                                                     <i class="fa fa-trash"></i>
                                                 </x-global::forms.button>
                                             </form>

@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Setting\Controllers;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
@@ -77,6 +78,7 @@ class EditCompanySettings extends Controller
         // The default client for new projects is picked from the client list; without access to
         // it the field isn't shown (and so isn't saved).
         $this->tpl->assign('clients', can(ClientsPermissions::VIEW) ? $this->clientService->getAll() : null);
+        $this->tpl->assign('idleTimeoutOptions', IdleTimeout::OPTIONS);
         $this->tpl->assign('notificationCategories', Notification::NOTIFICATION_CATEGORIES);
         $this->tpl->assign('defaultNotificationTypes', $companySettingsView['defaultNotificationTypes']);
         $this->tpl->assign('defaultRelevance', $companySettingsView['defaultRelevance']);

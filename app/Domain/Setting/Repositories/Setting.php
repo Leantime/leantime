@@ -5,6 +5,7 @@ namespace Leantime\Domain\Setting\Repositories;
 use Exception;
 use Illuminate\Database\ConnectionInterface;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Support\Installation;
 use Leantime\Domain\Setting\Services\SettingCache;
 
 class Setting
@@ -221,7 +222,10 @@ class Setting
 
             return true;
         } catch (Exception $e) {
-            report($e);
+            // No users table is what a new install looks like, not an error.
+            if (! Installation::isMissingTable($e)) {
+                report($e);
+            }
 
             return false;
         }

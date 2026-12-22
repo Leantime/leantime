@@ -34,6 +34,8 @@ class ShowAllMilestones extends Controller
 
         $template_assignments = $this->ticketService->getTicketTemplateAssignments($params);
         array_map([$this->tpl, 'assign'], array_keys($template_assignments), array_values($template_assignments));
+        // Milestone pages list milestones, so their Type filter keeps "milestone".
+        $this->tpl->assign('types', $this->ticketService->getTypeFilterOptions(milestoneView: true));
 
         return $this->tpl->display('tickets.showAllMilestones');
     }

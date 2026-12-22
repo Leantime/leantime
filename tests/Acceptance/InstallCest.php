@@ -17,7 +17,9 @@ class InstallCest
         $I->amOnPage('/install');
         $I->waitForElementVisible('.registrationForm', 10);
 
-        $I->see('Install');
+        $I->see('Set up Leantime');
+        $I->see("You'll choose a password on the next step.");
+        $I->dontSee('Welcome Back');
     }
 
     #[Group('install, api')]

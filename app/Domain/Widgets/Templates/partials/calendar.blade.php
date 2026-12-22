@@ -6,7 +6,7 @@
 @dispatchEvent('beforeCalendar')
 
 
-<x-global::actions.dropdown variant="filter" menu-class="pull-right" class="clear minCalendar" style="position:absolute; top:10px; right:35px;">
+<x-global::actions.dropdown variant="filter" menu-class="pull-right" class="clear minCalendar" style="position:absolute; top:10px; right:35px;" :ariaLabel="__('text.calendar_view')">
     <x-slot:trigger class="btn-link btn-round-icon f-right" data-tippy-content="{{ __('text.calendar_view') }}"><i class="fa-solid fa-calendar-week"></i></x-slot:trigger>
     <li>
         <a class="fc-agendaDay-button fc-button fc-state-default fc-corner-right calendarViewSelect" href="javascript:void(0);"
