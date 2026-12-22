@@ -1359,10 +1359,20 @@ leantime.ticketsController = (function () {
 
                                 // The milestone's color is on its chip option.
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
-                                var milestoneColor = $milestoneMenuItem.attr('data-color') || '#b0b0b0'; // gray = "No Milestone"
+                                var milestoneColor = $milestoneMenuItem.attr('data-color');
+                                // A fill with no picked text color (not a hex color) keeps the chip's CSS text color.
+                                var milestoneTextColor = $milestoneMenuItem.attr('data-text-color') || '';
+                                if (!milestoneColor) {
+                                    // "No Milestone": the grey of every empty chip
+                                    milestoneColor = 'var(--grey)';
+                                    milestoneTextColor = 'var(--grey-text-color)';
+                                }
 
-                                // Update the dropdown toggle background color
-                                $card.find('.milestoneDropdown .dropdown-toggle').css('background-color', milestoneColor);
+                                // Update the dropdown toggle colors (the text color is picked per fill)
+                                $card.find('.milestoneDropdown .dropdown-toggle').css({
+                                    'background-color': milestoneColor,
+                                    'color': milestoneTextColor
+                                });
 
                             } else if (groupBy === 'priority') {
                                 // Update priority border and dropdown on card
@@ -1397,7 +1407,19 @@ leantime.ticketsController = (function () {
                                 var storyPointLabels = {'0.5': '< 2min', '1': 'XS', '2': 'S', '3': 'M', '5': 'L', '8': 'XL', '13': 'XXL'};
                                 var $effortDropdown = jQuery('#effortDropdownMenuLink' + ticketId);
                                 if ($effortDropdown.length) {
-                                    $effortDropdown.find('span.text').text(storyPointLabels[newGroupValue] || newGroupValue);
+                                    var newEffortLabel = storyPointLabels[newGroupValue];
+                                    if (newEffortLabel) {
+                                        // A size clears the empty chip's grey, as picking one from the chip does (core/chips.js).
+                                        $effortDropdown.find('span.text').text(newEffortLabel);
+                                        $effortDropdown.css({'background-color': '', 'color': ''});
+                                    } else if (newGroupValue === '') {
+                                        // No effort: grey with "?", like every empty chip.
+                                        $effortDropdown.find('span.text').text(leantime.i18n.__('label.story_points_unkown'));
+                                        $effortDropdown.css({'background-color': 'var(--grey)', 'color': 'var(--grey-text-color)'});
+                                    } else {
+                                        // A value the chip doesn't know (e.g. a lane's sort key): show it, leave the colours.
+                                        $effortDropdown.find('span.text').text(newGroupValue);
+                                    }
                                 }
 
                             } else if (groupBy === 'sprint') {
