@@ -29,7 +29,7 @@
 @media (max-width: 575px) {
     /* Same selector shape as the 30px rule in cards.css, so this later rule wins. */
     .lt-list-item--tile:has(> .lt-list-item-lead):has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-trail {
-        padding-left: 42px;
+        padding-inline: 42px 0;
     }
 }
 
@@ -79,6 +79,15 @@ body .lt-btn-group--radio > label.btn:has(> input:checked) {
     background: var(--secondary-background);
     box-shadow: var(--min-shadow);
     color: var(--accent1-text, var(--accent1));
+}
+
+/* High contrast mode drops backgrounds and shadows: mark the picked option with the system's selection colours. */
+@media (forced-colors: active) {
+    body .lt-btn-group--radio > label.btn:has(> input:checked) {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    }
 }
 
 body .lt-btn-group--radio > label.btn:has(> input:focus-visible) {
@@ -144,7 +153,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
 }
 
 .lt-settings-row--stack.lt-list-item--tile > .lt-list-item-trail {
-    padding-left: 42px;
+    padding-inline: 42px 0;
 }
 
 /* ── navigation.section-tabs layout="menu": a menu card beside the open section (992px and up) ─────────── */
@@ -154,6 +163,8 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
     .lt-section-tabs--menu {
         display: grid;
         grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+        /* The menu's row fits the menu; a tall panel stretches the row below it, so actions stay under the menu. */
+        grid-template-rows: auto 1fr;
         column-gap: 24px;
         align-items: start;
     }
@@ -165,7 +176,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         min-width: 0;
     }
 
-    .lt-section-tabs--menu > ul {
+    .lt-section-tabs--menu > ul:first-of-type {
         grid-column: 1;
         grid-row: 1;
         display: flex;
@@ -193,7 +204,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         margin-top: 12px;
     }
 
-    .lt-section-tabs--menu > ul > li {
+    .lt-section-tabs--menu > ul:first-of-type > li {
         float: none;
         width: auto;
         flex: none;
@@ -201,7 +212,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         border: 0;
     }
 
-    body .lt-section-tabs--menu > ul > li > a {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a {
         display: flex;
         align-items: center;
         gap: 12px;
@@ -220,7 +231,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
     }
 
     /* The first icon in a row becomes its tile (ListItem lead="tile"). */
-    body .lt-section-tabs--menu > ul > li > a > :is(.fa, [class*="fa-"]):first-child {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a > :is(.fa, [class*="fa-"]):first-child {
         display: inline-flex;
         flex: none;
         align-items: center;
@@ -234,7 +245,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
     }
 
     /* A row without an icon gets an empty neutral tile, so the labels line up. */
-    body .lt-section-tabs--menu > ul > li > a:not(:has(> :is(.fa, [class*="fa-"]):first-child))::before {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:not(:has(> :is(.fa, [class*="fa-"]):first-child))::before {
         content: "";
         flex: none;
         width: 32px;
@@ -244,7 +255,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
     }
 
     /* Chevron at the end of each row, drawn with borders so it adds nothing to the tab's name. */
-    body .lt-section-tabs--menu > ul > li > a::after {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a::after {
         content: "";
         flex: none;
         width: 7px;
@@ -258,27 +269,27 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
     }
 
     /* Right-to-left: the menu sits on the right, so the chevron points left, toward the panel. */
-    body .lt-section-tabs--menu > ul > li > a:dir(rtl)::after {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:dir(rtl)::after {
         transform: rotate(135deg);
     }
 
-    body .lt-section-tabs--menu > ul > li > a:not([aria-selected="true"]):hover {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:not([aria-selected="true"]):hover {
         background: var(--tab-hover-background, var(--neutral));
         color: var(--primary-font-color);
     }
 
     /* "You are here" (ListItem current): the open section. */
-    body .lt-section-tabs--menu > ul > li > a[aria-selected="true"] {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"] {
         background: color-mix(in srgb, var(--accent1) 6%, transparent);
         color: var(--accent1-text, var(--accent1));
     }
 
-    body .lt-section-tabs--menu > ul > li > a[aria-selected="true"] > :is(.fa, [class*="fa-"]):first-child,
-    body .lt-section-tabs--menu > ul > li > a[aria-selected="true"]::after {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"] > :is(.fa, [class*="fa-"]):first-child,
+    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"]::after {
         color: var(--accent1-text, var(--accent1));
     }
 
-    body .lt-section-tabs--menu > ul > li > a:focus-visible {
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:focus-visible {
         outline: 2px solid var(--accent1);
         outline-offset: -2px;
     }
