@@ -15,6 +15,9 @@ class Cron
 {
     use DispatchesEvents;
 
+    /** Bound in the container while a page visit, not a scheduler, runs the jobs. */
+    public const STARTED_BY_PAGE = 'cron.startedByPage';
+
     private Environment $environment;
 
     public function __construct(Environment $environment)
@@ -40,11 +43,14 @@ class Cron
 
         set_time_limit(0);
 
+        // A page comes by at any minute, so also run what came due in between (see MissedJobs).
+        app()->instance(self::STARTED_BY_PAGE, true);
+
         $output = new BufferedOutput;
         $consoleKernel = app()->make(ConsoleKernel::class);
         $result = $consoleKernel->call('schedule:run', [], $output);
 
-        register_shutdown_function(function () use ($output) {
+        register_shutdown_function(function () use ($output): void {
             if ($this->environment->debug) {
                 Log::info('Cron Schedule Output: '.$output->fetch());
             }

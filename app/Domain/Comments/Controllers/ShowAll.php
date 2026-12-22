@@ -57,7 +57,7 @@ class ShowAll extends Controller
     public function post($params): Response
     {
         // Delete comment (POST only: it changes data)
-        if (isset($_POST['delComment']) === true) {
+        if (isset($_POST['delComment'])) {
             if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success');
             } else {
@@ -67,7 +67,7 @@ class ShowAll extends Controller
             return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.(int) ($params['entitiyId'] ?? 0));
         }
 
-        if (isset($params['comment']) === true) {
+        if (isset($params['comment'])) {
             if ($this->commentService->addCommentToLoadedEntity($_POST, (string) $this->module, (int) $this->id, $this->entity)) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             } else {

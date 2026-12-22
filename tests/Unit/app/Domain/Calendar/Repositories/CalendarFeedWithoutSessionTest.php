@@ -140,7 +140,7 @@ class CalendarFeedWithoutSessionTest extends TestCase
             scopeClientId: 0,
         );
 
-        $projectIds = array_values(array_unique(array_map('intval', array_column($ownerScoped, 'projectId'))));
+        $projectIds = array_values(array_unique(array_map(intval(...), array_column($ownerScoped, 'projectId'))));
         $this->assertSame([1], $projectIds);
     }
 
@@ -151,7 +151,7 @@ class CalendarFeedWithoutSessionTest extends TestCase
     private function ticketIds(array $events): array
     {
         $ticketEvents = array_filter($events, fn ($event) => $event['eventType'] === 'ticket');
-        $ids = array_values(array_unique(array_map('intval', array_column($ticketEvents, 'id'))));
+        $ids = array_values(array_unique(array_map(intval(...), array_column($ticketEvents, 'id'))));
         sort($ids);
 
         return $ids;
@@ -165,7 +165,7 @@ class CalendarFeedWithoutSessionTest extends TestCase
     {
         $personalEvents = array_filter($events, fn ($event) => $event['eventType'] === 'calendar');
 
-        return array_values(array_map('intval', array_column($personalEvents, 'id')));
+        return array_values(array_map(intval(...), array_column($personalEvents, 'id')));
     }
 
     private function createSchema(SQLiteConnection $connection): void

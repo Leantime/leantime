@@ -135,7 +135,7 @@
     --dark-red-text-color:#fff;
 
     --red: #F76C5E;
-    --color-text-danger: var(--red);
+    --color-text-danger: var(--color-text-red);
     --red-text-color: #000;
 
     --green: #32965D;
@@ -170,6 +170,27 @@
 
     --dark-grey: #707070;
     --dark-grey-text-color: #fff;
+
+    /* The label colours as words on the page or a card (a group title, a column count, an outline
+       button). A colour that is too dark to read as text here gets a lighter shade of the same
+       hue (4.5:1 or more on #334155, the lightest dark surface); the others are the colour itself.
+       On a fill, text uses the matching *-text-color above. */
+    --color-text-dark-red: #fca5a5;
+    --color-text-red: #ff8a80;
+    --color-text-green: #6fcf93;
+    --color-text-dark-green: #8bc89f;
+    --color-text-yellow: var(--yellow);
+    --color-text-blue: #6bbeff;
+    --color-text-dark-blue: #83bef2;
+    --color-text-darker-blue: #9ebbd6;
+    --color-text-purple: #f196c4;
+    --color-text-pink: #ff85bd;
+    --color-text-brown: #dda6af;
+    --color-text-grey: var(--grey);
+    --color-text-dark-grey: #b7b7b7;
+
+    /* Green for a small shape that is the only sign of a status or priority: the fill is enough here (3.9:1). */
+    --color-shape-green: var(--green);
 
     --fc-page-bg-color: var(--secondary-background);
     --fc-border-color: var(--main-border-color);
@@ -428,19 +449,6 @@ body .btn.btn-outline {
     color: var(--accent1-text);
 }
 
-/* A board column's count is written in its status colour. Dark statuses (dark blue, purple,
-   brown, dark red) don't read on the dark surfaces, so the count gets the same lighter text
-   version of its colour as links do. */
-[class*="title-border-"] .count {
-    color: color-mix(in srgb, var(--status-color) 30%, #f1f5f9);
-}
-
-@supports (color: oklch(from red l c h)) {
-    [class*="title-border-"] .count {
-        color: oklch(from var(--status-color) max(l, 0.78) min(c, 0.17) h);
-    }
-}
-
 /* Old-style message boxes (.alert) were white with grey text. Some plugins still use them. */
 .alert {
     background-color: var(--secondary-background);
@@ -457,6 +465,11 @@ body .btn.btn-outline {
 .mainwrapper .header {
     background-color:var(--header-bg-color);
     background-image: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6));
+}
+
+/* Minimal paints its own solid bar colour: no page texture inside it. */
+.mainwrapper .header::before {
+    content: none;
 }
 
 .rightpanel::before {
@@ -498,7 +511,7 @@ body .chzn-container-active .chzn-single-with-drop {
     border-bottom: 7px solid var(--secondary-background);
 }
 
-.maincontentinner .table th, .maincontentinner .table.table-bordered th, .maincontentinner .table tr.dtrg-group td {
+.maincontentinner .table th, .maincontentinner .table.table-bordered th {
     border-color:var(--neutral);
 }
 
@@ -574,32 +587,11 @@ body .gantt .bar-label.big {
     fill: var(--primary-font-color);
 }
 
-body .fc-widget-header,
-body .fc-widget-content {
-    border-color:var(--neutral);
-}
-
-body .fc-content {
-    background:var(--col-content-bg);
-}
-
-body .fc-state-highlight {
-    background:var(--col-hover-bg);
-}
-
-body .fc-state-down,
-body .fc-state-active,
-body .fc-state-default,
-body  .fc-header .fc-button-prev,
-body .fc-header .fc-button-next,
-body .fc-header .fc-button-today
-{
+/* The calendar view menus (dashboard calendar widget, calendar view select)
+   still carry this old FullCalendar class, so this rule still colours them. */
+body .fc-state-default {
     background:var(--accent2);
     color:var(--accent2-color);
-}
-
-body .fc-state-active {
-    background:var(--accent2-hover);
 }
 
 body .modal {
@@ -661,7 +653,7 @@ body .ticketDropdown ul::after {
 }
 
 .ss-option:hover {
-    color: white;
+    color: var(--main-action-label-color, var(--main-action-color));
     background-color: var(--accent1) !important;
 }
 .popover-content,

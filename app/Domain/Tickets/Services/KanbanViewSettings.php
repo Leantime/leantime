@@ -157,7 +157,7 @@ class KanbanViewSettings extends BaseService
      */
     public static function fieldsFromVisibleList(mixed $visibleFieldNames): array
     {
-        $visibleFieldNames = is_array($visibleFieldNames) ? array_map('strval', $visibleFieldNames) : [];
+        $visibleFieldNames = is_array($visibleFieldNames) ? array_map(strval(...), $visibleFieldNames) : [];
 
         $fields = [];
         foreach (array_keys(self::FIELD_DEFAULTS) as $fieldName) {

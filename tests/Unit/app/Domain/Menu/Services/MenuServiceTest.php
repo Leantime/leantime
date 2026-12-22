@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Menu\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\Menu\Repositories\Menu as MenuRepository;
 use Leantime\Domain\Menu\Services\Menu;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -88,5 +89,21 @@ class MenuServiceTest extends TestCase
             '/tickets/showKanban',
             $service->getProjectSelectorRedirectUrl('/tickets/showKanban')
         );
+    }
+
+    public function test_grouping_options_come_from_the_language_file(): void
+    {
+        // Distinct values, so the test fails if a label goes back to hard-coded English.
+        app(Language::class)->mergeLanguageArray([
+            'label.group_by_project_structure' => 'structure label',
+            'label.group_by_client' => 'client label',
+            'label.no_group' => 'none label',
+        ]);
+
+        $this->assertSame([
+            'structure' => 'structure label',
+            'client' => 'client label',
+            'none' => 'none label',
+        ], $this->makeService()->getProjectSelectorGroupingOptions());
     }
 }

@@ -163,10 +163,14 @@ leantime.ticketsController = (function () {
         var statusId = statusMatch[1];
 
         // Find target swimlane column
-        var $targetColumn = jQuery("#kanboard-" + newSwimlaneValue + " .contentInner.status_" + statusId);
+        // Find the lane by the value it saves, not by its id (effort lanes are keyed "000097" for M).
+        var $targetColumn = jQuery(".kanbanBoard").filter(function () {
+            return String(jQuery(this).attr("data-lane-value")) === String(newSwimlaneValue);
+        }).find(".contentInner.status_" + statusId);
 
-        if (!$targetColumn.length) {
-            console.warn("Target swimlane not found:", newSwimlaneValue, statusId);
+        // Exactly one lane: two lanes can carry the same value (e.g. unassigned stored as '' and 0).
+        if ($targetColumn.length !== 1) {
+            console.warn("Target swimlane not found or not unique:", newSwimlaneValue, statusId);
             location.reload(); // Fallback to reload
             return;
         }
@@ -889,6 +893,12 @@ leantime.ticketsController = (function () {
             // Update date input to have "text-anytime" instead of old date
             jQuery("#due-date-picker-"+id).val(leantime.i18n.__("text.anytime"));
 
+            // A button that saves itself (hx-post, the My To-Dos widget) already sends its own
+            // request; saving here as well would clear the date twice.
+            if (this.hasAttribute('hx-post')) {
+                return;
+            }
+
             // Set date to null to reset
             leantime.ticketsRepository.updateDueDates(id, null, function () {
                 // Notify user that due date is updated
@@ -897,6 +907,14 @@ leantime.ticketsController = (function () {
         });
 
         leantime.dateController.initDatePicker(".quickDueDates, .duedates", function(date, instance) {
+            // A field that saves itself (hx-post, the My To-Dos widget) gets a real change event,
+            // so a picked date is saved by the same request as a typed one and the widget moves
+            // the to-do to its new group. jQuery UI fires no change event when onSelect is set.
+            if (this.hasAttribute('hx-post')) {
+                this.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+
             //TODO: Update to use htmx, this is awful
             var day = instance.currentDay;
             var month = instance.currentMonth;
@@ -906,13 +924,58 @@ leantime.ticketsController = (function () {
             var parsed = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), dateObject);
 
             var id = jQuery(this).attr("data-id");
+            var input = this;
 
             leantime.ticketsRepository.updateDueDates(id, parsed, function () {
+                syncDueDateCell(input, dateObject, parsed);
                 jQuery.growl({message: leantime.i18n.__("short_notifications.duedate_updated"), style: "success"});
             });
 
         });
 
+    };
+
+    // The stored form of a due date picked for a day: the end of that day in the person's
+    // timezone, in UTC (what the server saves), so a cell sorts among the rows rendered with
+    // the stored value.
+    var dueDateSortKey = function (dateObject) {
+        var zone = leantime.i18n.__("usersettings.timezone");
+        if (typeof luxon !== 'undefined' && zone) {
+            var endOfDay = luxon.DateTime.fromObject({
+                year: dateObject.getFullYear(),
+                month: dateObject.getMonth() + 1,
+                day: dateObject.getDate(),
+                hour: 23,
+                minute: 59,
+                second: 59
+            }, { zone: zone });
+
+            if (endOfDay.isValid) {
+                return endOfDay.toUTC().toFormat('yyyy-LL-dd HH:mm:ss');
+            }
+        }
+
+        var pad = function (number) { return (number < 10 ? '0' : '') + number; };
+
+        return dateObject.getFullYear() + '-' + pad(dateObject.getMonth() + 1) + '-' + pad(dateObject.getDate()) + ' 23:59:59';
+    };
+
+    // The To-Do table sorts and exports a due date from its cell (data-order: the stored
+    // value, data-export: the date as shown), not from the field. Keep both in step after a
+    // date is picked, and let the table read the cell again.
+    var syncDueDateCell = function (input, dateObject, shownDate) {
+        var cell = input && input.closest ? input.closest('td') : null;
+        if (!cell || !cell.hasAttribute('data-order')) {
+            return;
+        }
+
+        cell.setAttribute('data-order', dueDateSortKey(dateObject));
+        cell.setAttribute('data-export', shownDate);
+
+        var table = jQuery(cell).closest('table');
+        if (jQuery.fn.dataTable && jQuery.fn.dataTable.isDataTable(table)) {
+            table.DataTable().cell(cell).invalidate('dom').draw(false);
+        }
     };
 
     var initTimeSheetChart = function (labels, d2, d3, canvasId) {
@@ -1222,7 +1285,13 @@ leantime.ticketsController = (function () {
                     if (originalSwimlaneId && newSwimlaneId && originalSwimlaneId !== newSwimlaneId) {
                         // Card moved to different swimlane - update the groupBy field
                         var ticketId = ui.item[0].id.replace('ticket_', '');
-                        var newGroupValue = newSwimlaneId.replace('kanboard-', '');
+                        var newLaneId = newSwimlaneId.replace('kanboard-', '');
+                        // The lane says what a card dropped into it saves; its id is only its key
+                        // (for effort and priority also its sort order, e.g. "000097" for M).
+                        var newGroupValue = $newSwimlane.attr('data-lane-value');
+                        if (newGroupValue === undefined) {
+                            newGroupValue = newLaneId;
+                        }
 
                         // Map groupBy values to API field names
                         var groupByFieldMap = {
@@ -1243,7 +1312,7 @@ leantime.ticketsController = (function () {
                             today.setHours(12, 0, 0, 0); // Set to noon to avoid timezone issues
 
                             // Bucket IDs: 0=overdue, 1=due-this-week, 2=due-next-week, 3=due-later, 4=no-due-date
-                            switch (newGroupValue) {
+                            switch (newLaneId) {
                                 case '0': // Overdue - set to yesterday
                                     var yesterday = new Date(today);
                                     yesterday.setDate(yesterday.getDate() - 1);
@@ -1279,7 +1348,7 @@ leantime.ticketsController = (function () {
                             // OPTIMISTIC UI UPDATE - update visuals immediately before server confirms
                             if (groupBy === 'milestoneid') {
                                 // Find the new swimlane's label for the milestone
-                                var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                 var newLabel = $newSwimlaneHeader.text() || leantime.i18n.__("label.no_milestone");
 
                                 // Update milestone dropdown on card
@@ -1290,10 +1359,20 @@ leantime.ticketsController = (function () {
 
                                 // The milestone's color is on its chip option.
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
-                                var milestoneColor = $milestoneMenuItem.attr('data-color') || '#b0b0b0'; // gray = "No Milestone"
+                                var milestoneColor = $milestoneMenuItem.attr('data-color');
+                                // A fill with no picked text color (not a hex color) keeps the chip's CSS text color.
+                                var milestoneTextColor = $milestoneMenuItem.attr('data-text-color') || '';
+                                if (!milestoneColor) {
+                                    // "No Milestone": the grey of every empty chip
+                                    milestoneColor = 'var(--grey)';
+                                    milestoneTextColor = 'var(--grey-text-color)';
+                                }
 
-                                // Update the dropdown toggle background color
-                                $card.find('.milestoneDropdown .dropdown-toggle').css('background-color', milestoneColor);
+                                // Update the dropdown toggle colors (the text color is picked per fill)
+                                $card.find('.milestoneDropdown .dropdown-toggle').css({
+                                    'background-color': milestoneColor,
+                                    'color': milestoneTextColor
+                                });
 
                             } else if (groupBy === 'priority') {
                                 // Update priority border and dropdown on card
@@ -1318,7 +1397,7 @@ leantime.ticketsController = (function () {
                                     $userDropdown.find('span.text span img').attr('src', leantime.appUrl + '/users/profileImage/' + newGroupValue);
 
                                     // Get the new user's name from swimlane header
-                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                     var newUserName = $newSwimlaneHeader.text() || leantime.i18n.__("label.not_assigned_to_user");
                                     $userDropdown.find('span.text span#user' + ticketId).text(newUserName);
                                 }
@@ -1328,7 +1407,19 @@ leantime.ticketsController = (function () {
                                 var storyPointLabels = {'0.5': '< 2min', '1': 'XS', '2': 'S', '3': 'M', '5': 'L', '8': 'XL', '13': 'XXL'};
                                 var $effortDropdown = jQuery('#effortDropdownMenuLink' + ticketId);
                                 if ($effortDropdown.length) {
-                                    $effortDropdown.find('span.text').text(storyPointLabels[newGroupValue] || newGroupValue);
+                                    var newEffortLabel = storyPointLabels[newGroupValue];
+                                    if (newEffortLabel) {
+                                        // A size clears the empty chip's grey, as picking one from the chip does (core/chips.js).
+                                        $effortDropdown.find('span.text').text(newEffortLabel);
+                                        $effortDropdown.css({'background-color': '', 'color': ''});
+                                    } else if (newGroupValue === '') {
+                                        // No effort: grey with "?", like every empty chip.
+                                        $effortDropdown.find('span.text').text(leantime.i18n.__('label.story_points_unkown'));
+                                        $effortDropdown.css({'background-color': 'var(--grey)', 'color': 'var(--grey-text-color)'});
+                                    } else {
+                                        // A value the chip doesn't know (e.g. a lane's sort key): show it, leave the colours.
+                                        $effortDropdown.find('span.text').text(newGroupValue);
+                                    }
                                 }
 
                             } else if (groupBy === 'sprint') {
@@ -1336,7 +1427,7 @@ leantime.ticketsController = (function () {
                                 var $sprintDropdown = jQuery('#sprintDropdownMenuLink' + ticketId);
                                 if ($sprintDropdown.length) {
                                     // Get the new sprint's name from swimlane header
-                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newGroupValue + ' .swimlane-header-label');
+                                    var $newSwimlaneHeader = jQuery('#swimlane-row-' + newLaneId + ' .swimlane-header-label');
                                     var newSprintName = $newSwimlaneHeader.text() || leantime.i18n.__("label.backlog");
                                     $sprintDropdown.find('span.text').text(newSprintName);
                                 }
@@ -1459,6 +1550,10 @@ leantime.ticketsController = (function () {
      * column picker. Each table also state-saves its own column visibility, so on load copy the
      * first table's visibility to the other groups and keep them in sync afterwards (#2235).
      */
+    // True while fitTicketTableColumns changes column visibility on every table at once, so
+    // the per-change sync and redraw below is skipped for those changes.
+    var fittingTableColumns = false;
+
     var syncGroupedColumnVisibility = function (allTickets) {
 
         var tableCount = allTickets.tables().context.length;
@@ -1481,10 +1576,313 @@ leantime.ticketsController = (function () {
         allTickets.table(0).on(
             'column-visibility',
             function ( e, settings, colIdx, visibility ) {
+                if (fittingTableColumns) {
+                    return;
+                }
                 applyToOtherTables(colIdx, visibility);
                 allTickets.columns.adjust().draw(false);
             }
         );
+    };
+
+    // To-do table columns that may be hidden when the table is wider than its box, least needed
+    // first. Title, status and due date are never in this list. Hiding goes through DataTables'
+    // own column visibility, so the Columns menu shows what is hidden and can bring it back.
+    var TABLE_FIT_ORDER = [
+        'planned-hours-col', 'remaining-hours-col', 'booked-hours-col', 'tags-col', 'effort-col',
+        'sprint-col', 'priority-col', 'milestone-col', 'user-col', 'id-col'
+    ];
+
+    // Columns that stay off until the person switches them on in the Columns menu.
+    var TABLE_OFF_BY_DEFAULT = ['planned-hours-col', 'remaining-hours-col'];
+
+    /**
+     * Keeps the to-do table inside its box by hiding columns from TABLE_FIT_ORDER until it
+     * fits, and showing them again when there is room (on load, and when the table's box
+     * changes width: window, side menu, opening a group). A column the person switched on in
+     * the Columns menu is never hidden, and their own picks don't move other columns: what is
+     * left over scrolls inside the box (.lt-table-scroll). Which columns were hidden to fit
+     * (auto) and which the person switched on (user) are kept in the table's saved state, by
+     * column class.
+     */
+    var fitTicketTableColumns = function (allTickets) {
+
+        var first = allTickets.table(0);
+        var without = function (list, item) {
+            return list.filter(function (entry) {
+                return entry !== item;
+            });
+        };
+
+        var columnsOf = function (cls) {
+            return allTickets.columns('.' + cls);
+        };
+
+        var isVisible = function (cls) {
+            var cols = columnsOf(cls);
+            return cols.count() > 0 && first.column('.' + cls).visible();
+        };
+
+        // State saved before ltFit existed: a column that is on although off by default is the
+        // person's pick. One they switched off needs no entry, fit() only brings back auto columns.
+        var loaded = (first.state.loaded() || {}).ltFit || {};
+        var memory = {
+            auto: Array.isArray(loaded.auto) ? loaded.auto : [],
+            user: Array.isArray(loaded.user) ? loaded.user : TABLE_OFF_BY_DEFAULT.filter(isVisible)
+        };
+
+        // A closed group has no width to measure; it is fitted when it opens.
+        var overflows = function (table) {
+            var box = table.parentNode;
+            return box.offsetParent !== null && table.offsetWidth > box.clientWidth + 1;
+        };
+
+        var tableCount = allTickets.tables().context.length;
+
+        var visibleHeaders = function (i) {
+            return allTickets.table(i).columns(':visible').header().toArray();
+        };
+
+        var shownBox = function () {
+            for (var i = 0; i < tableCount; i++) {
+                var box = allTickets.table(i).node().parentNode;
+                if (box.offsetParent !== null) {
+                    return box;
+                }
+            }
+            return null;
+        };
+
+        // Grouped view: one table per group. Each column's width across all open groups, with
+        // every table laid out at tableWidth ('1px' gives each column's narrowest width,
+        // 'max-content' its widest), measured on the header cells.
+        var columnWidths = function (tableWidth) {
+            var result = [];
+            for (var i = 0; i < tableCount; i++) {
+                var table = allTickets.table(i).node();
+                if (table.parentNode.offsetParent === null) {
+                    continue;
+                }
+                var before = [table.style.width, table.style.minWidth];
+                // min-width too: on phones mobile.css gives tables a minimum width.
+                table.style.width = tableWidth;
+                table.style.minWidth = '0';
+                visibleHeaders(i).forEach(function (th, col) {
+                    result[col] = Math.max(result[col] || 0, th.getBoundingClientRect().width);
+                });
+                table.style.width = before[0];
+                table.style.minWidth = before[1];
+            }
+            return result;
+        };
+
+        var total = function (list) {
+            return list.reduce(function (a, b) {
+                return a + b;
+            }, 0);
+        };
+
+        var unalign = function () {
+            for (var i = 0; i < tableCount; i++) {
+                allTickets.table(i).node().classList.remove('lt-table-aligned');
+                allTickets.table(i).columns().header().toArray().forEach(function (th) {
+                    th.style.width = '';
+                });
+            }
+        };
+
+        // Gives every group's table the same column widths, so columns line up from group to
+        // group: the room in the box is shared out the way the browser does it for one table
+        // (each column at least its narrowest, spare room by how much more it could use).
+        var align = function () {
+            if (tableCount < 2) {
+                return;
+            }
+            unalign();
+            var box = shownBox();
+            if (!box) {
+                return;
+            }
+            var mins = columnWidths('1px');
+            var maxs = columnWidths('max-content');
+            var room = box.clientWidth;
+            var minSum = total(mins);
+            var maxSum = total(maxs);
+            var widths = mins.map(function (min, col) {
+                var max = Math.max(maxs[col] || 0, min);
+                if (minSum >= room) {
+                    return min;
+                }
+                if (maxSum <= room) {
+                    return max + (room - maxSum) * max / maxSum;
+                }
+                return min + (room - minSum) * (max - min) / (maxSum - minSum);
+            });
+            for (var i = 0; i < tableCount; i++) {
+                allTickets.table(i).node().classList.add('lt-table-aligned');
+                visibleHeaders(i).forEach(function (th, col) {
+                    th.style.width = Math.floor(widths[col]) + 'px';
+                });
+            }
+        };
+
+        // Grouped, the columns must fit with every group's widest content at once.
+        var fits = function () {
+            if (tableCount < 2) {
+                return !allTickets.tables().nodes().toArray().some(overflows);
+            }
+            var box = shownBox();
+            return !box || total(columnWidths('1px')) <= box.clientWidth + 1;
+        };
+
+        // Floating chip menus are placed by core/menus.js with inline styles; a chip that stops
+        // floating drops them, so its menu opens in place again.
+        var setFloating = function (chip, on) {
+            if (on) {
+                chip.setAttribute('data-lt-dropdown-float', '');
+                return;
+            }
+            chip.removeAttribute('data-lt-dropdown-float');
+            chip.classList.remove('lt-dropdown-up');
+            var menu = chip.querySelector(':scope > .dropdown-menu');
+            if (menu) {
+                ['position', 'left', 'top', 'right', 'bottom', 'maxHeight', 'maxWidth', 'overflowY']
+                    .forEach(function (prop) {
+                        menu.style[prop] = '';
+                    });
+            }
+        };
+
+        // Only a table that is still too wide scrolls in its box. Its chip menus then open
+        // against the window (actions.dropdown's floating), or the box would clip them. Every
+        // cell is marked, also those on other pages or in hidden columns (not in the DOM).
+        var markOverflow = function () {
+            for (var i = 0; i < allTickets.tables().context.length; i++) {
+                var api = allTickets.table(i);
+                var table = api.node();
+                var over = overflows(table);
+                if (table.ltOverflowing === over) {
+                    continue;
+                }
+                table.ltOverflowing = over;
+                table.parentNode.classList.toggle('lt-table-scroll--overflowing', over);
+                api.cells().nodes().to$().find('[data-lt-chip]').each(function () {
+                    setFloating(this, over);
+                });
+            }
+        };
+
+        var fit = function () {
+            fittingTableColumns = true;
+            unalign();
+
+            memory.auto.forEach(function (cls) {
+                columnsOf(cls).visible(true, false);
+            });
+            memory.auto = [];
+
+            for (var i = 0; i < TABLE_FIT_ORDER.length && !fits(); i++) {
+                var cls = TABLE_FIT_ORDER[i];
+                if (memory.user.indexOf(cls) === -1 && isVisible(cls)) {
+                    columnsOf(cls).visible(false, false);
+                    memory.auto.push(cls);
+                }
+            }
+
+            fittingTableColumns = false;
+            allTickets.columns.adjust();
+            align();
+            markOverflow();
+            first.state.save();
+        };
+
+        // After a draw (paging, sorting, a column switched on or off in the Columns menu) the
+        // widths are worked out again, without hiding anything.
+        var drawTimer = null;
+        var realign = function () {
+            clearTimeout(drawTimer);
+            drawTimer = setTimeout(function () {
+                if (!fittingTableColumns && document.contains(first.table().node())) {
+                    align();
+                    markOverflow();
+                }
+            }, 50);
+        };
+
+        first.on('stateSaveParams.dt', function (e, settings, data) {
+            data.ltFit = memory;
+        });
+
+        // A change made in the Columns menu is the person's own pick.
+        first.on('column-visibility.dt', function (e, settings, colIdx, visible) {
+            if (fittingTableColumns) {
+                return;
+            }
+            var header = first.column(colIdx).header();
+            TABLE_FIT_ORDER.forEach(function (cls) {
+                if (header && header.classList.contains(cls)) {
+                    memory.auto = without(memory.auto, cls);
+                    memory.user = without(memory.user, cls);
+                    if (visible) {
+                        memory.user.push(cls);
+                    }
+                }
+            });
+            first.state.save();
+            realign();
+        });
+
+        var timer = null;
+        var observer = null;
+
+        // The page swaps in a new table after a to-do is saved in a dialog: the old one stops
+        // here, so it never saves its out-of-date state over the new table's.
+        var gone = function () {
+            if (document.contains(first.table().node())) {
+                return false;
+            }
+            clearTimeout(timer);
+            observer.disconnect();
+            return true;
+        };
+
+        var later = function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                if (!gone()) {
+                    fit();
+                }
+            }, 150);
+        };
+
+        // Refit when a table's box changes width: the window, the side menu opening or closing,
+        // or a closed group (no width) being opened. Closing a group (width 0) needs no refit.
+        var widths = new WeakMap();
+        observer = new ResizeObserver(function (entries) {
+            if (gone()) {
+                return;
+            }
+            var changed = entries.some(function (entry) {
+                var width = Math.round(entry.contentRect.width);
+                var before = widths.get(entry.target);
+                widths.set(entry.target, width);
+                return before !== undefined && before !== width && width > 0;
+            });
+            if (changed) {
+                later();
+            }
+        });
+        allTickets.tables().nodes().toArray().forEach(function (table) {
+            observer.observe(table.parentNode);
+        });
+        // Paging and sorting can change how wide a table is, and so can a chip picked in a
+        // cell (a longer label).
+        allTickets.on('draw.dt', realign);
+        allTickets.tables().nodes().toArray().forEach(function (table) {
+            table.addEventListener('lt:chip:changed', realign);
+        });
+
+        fit();
     };
 
     var initTicketsTable = function (groupBy) {
@@ -1532,14 +1930,17 @@ leantime.ticketsController = (function () {
                     }
 
                 },
-                "dom": '<"top">rt<"bottom">p<"clear">',
+                // The table sits in its own scroll box (.lt-table-scroll) so a table wider than
+                // the page content scrolls there; autoWidth off lets the browser size columns to
+                // the room there is (fitTicketTableColumns hides what doesn't fit).
+                "dom": '<"top">r<"lt-table-scroll"t><"bottom">p<"clear">',
+                "autoWidth": false,
                 "searching": false,
                 "stateSave": true,
                 "displayLength":100,
                 "order": defaultOrder,
                 "columnDefs": [
-                        { "visible": false, "targets": 10 },
-                        { "visible": false, "targets": 11 },
+                        { "visible": false, "targets": TABLE_OFF_BY_DEFAULT },
                         { "target": "no-sort", "orderable": false},
                         // Plain-text description: never shown in the table, only exported to CSV (#786).
                         { "visible": false, "orderable": false, "targets": "description-col" },
@@ -1659,12 +2060,28 @@ leantime.ticketsController = (function () {
                 },
                 {
                     extend: 'colvis',
-                    columns: ':not(.noVis)'
+                    // The row actions column has no name to show in the menu.
+                    columns: ':not(.noVis):not(.no-sort)',
+                    // The button sits at the right end of the bar: open the menu leftwards
+                    // from its right edge so it stays on screen.
+                    align: 'button-right'
                 }
                 ]
             }).container().appendTo(jQuery('#tableButtons'));
 
+            // Buttons keeps the menu inside the window, but measures from the bar's offset
+            // parent and can end a few pixels past the edge: nudge it fully on screen.
+            jQuery('#tableButtons').on('buttons-popover.dt', '.dt-button-collection', function () {
+                var rect = this.getBoundingClientRect();
+                var gap = 8;
+                var shift = Math.max(gap - rect.left, Math.min(0, window.innerWidth - gap - rect.right));
+                if (shift !== 0) {
+                    this.style.left = (parseFloat(getComputedStyle(this).left) + shift) + 'px';
+                }
+            });
+
             syncGroupedColumnVisibility(allTickets);
+            fitTicketTableColumns(allTickets);
 
             jQuery('.ticketTable input').on('change', function ( e, settings, column, state ) {
 
@@ -1843,7 +2260,18 @@ leantime.ticketsController = (function () {
         });
     };
 
-    var loadTicketToContainer = function (id, element) {
+    var loadTicketToContainer = function (id, element, event) {
+
+        // The list's detail pane is hidden on small screens (showList's mainClass): open the
+        // to-do in its dialog there instead, the same as a #/tickets/showTicket/ link. A tap on
+        // the row's status chip only opens the chip's menu.
+        var target = jQuery(element)[0];
+        if (target && target.offsetParent === null) {
+            if (!(event && event.target && event.target.closest && event.target.closest('[data-lt-chip]'))) {
+                window.location.hash = '#/tickets/showTicket/' + id;
+            }
+            return;
+        }
 
         // Destroy any Tiptap editors before loading new content
         if (window.leantime && window.leantime.tiptapController && window.leantime.tiptapController.registry) {

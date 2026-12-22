@@ -222,4 +222,18 @@ class Install
 
         return $this->installRepo->updateDB();
     }
+
+    /**
+     * failedUpdateStep - the step the last runUpdate() stopped at.
+     *
+     * @return array{version: string, finished: int}|null The step's version and how many steps
+     *                                                    finished before it. Null when it didn't
+     *                                                    stop at a step.
+     *
+     * @internal Not exposed over JSON-RPC.
+     */
+    public function failedUpdateStep(): ?array
+    {
+        return $this->installRepo->getFailedUpdateStep();
+    }
 }

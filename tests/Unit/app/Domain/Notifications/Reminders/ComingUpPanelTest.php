@@ -65,7 +65,7 @@ class ComingUpPanelTest extends TestCase
         $this->assertSame('Due tomorrow · You asked to be reminded', $why(1, 1), 'someone else\'s to-do you opted in to');
         $this->assertSame('Project ends Friday', $why(2, 0), 'within a week: the weekday, in the person\'s timezone');
         $this->assertSame('Due in 12 days · Eastside pantry', $why(3, 0));
-        $this->assertSame('Routine tasks today: 1', $panel['sections'][0]['note']);
+        $this->assertSame('Repeating to-dos today: 1', $panel['sections'][0]['note']);
         $this->assertSame('2 still open from earlier', $panel['stillOpen']);
         $this->assertFalse($panel['isEmpty']);
     }
@@ -100,7 +100,7 @@ class ComingUpPanelTest extends TestCase
     {
         $assigned = [];
         $tpl = $this->make(Template::class, [
-            'assign' => function ($name, $value) use (&$assigned) {
+            'assign' => function ($name, $value) use (&$assigned): void {
                 $assigned[$name] = $value;
             },
             'displayPartial' => fn (string $template, int $responseCode = 200) => new Response($template, $responseCode),
@@ -148,7 +148,7 @@ class ComingUpPanelTest extends TestCase
     public function test_only_for_a_signed_in_person(): void
     {
         $this->expectException(AuthorizationException::class);
-        $this->openPanel([], function () {
+        $this->openPanel([], function (): void {
             throw new AuthorizationException;
         });
     }

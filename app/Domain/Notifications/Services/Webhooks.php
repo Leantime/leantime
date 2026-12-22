@@ -165,7 +165,7 @@ class Webhooks
      */
     private function optedInEndpoints(array $userIds, bool $useCache): array
     {
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), fn (int $userId) => $userId > 0)));
+        $userIds = array_values(array_unique(array_filter(array_map(intval(...), $userIds), fn (int $userId) => $userId > 0)));
         if ($userIds === []) {
             return [];
         }

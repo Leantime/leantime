@@ -236,7 +236,7 @@ class TodoWidgetPagingTest extends TestCase
     private function rowsOfType(array $groups, string $type): array
     {
         $rows = [];
-        $walk = function (array $items) use (&$walk, &$rows, $type) {
+        $walk = function (array $items) use (&$walk, &$rows, $type): void {
             foreach ($items as $item) {
                 if (($item['type'] ?? '') === $type) {
                     $rows[] = $item;

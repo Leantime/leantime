@@ -222,7 +222,7 @@ class QueueRepositoryTest extends TestCase
         $this->app->instance(ExceptionHandler::class, $exceptionHandler);
         $logged = [];
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-            Log::shouldReceive($level)->andReturnUsing(function ($logMessage, $context = []) use (&$logged, $level) {
+            Log::shouldReceive($level)->andReturnUsing(function ($logMessage, $context = []) use (&$logged, $level): void {
                 $logged[] = ['level' => $level, 'message' => $logMessage, 'context' => $context];
             });
         }
@@ -230,7 +230,7 @@ class QueueRepositoryTest extends TestCase
         // Never throws: a webhook that cannot be queued must not stop the email, push or in-app notification.
         $this->queueRepo->addMessageToQueue(Workers::WEBHOOKS, $subject, $message, userId: 7, projectId: 5);
 
-        $this->assertSame([], array_map('get_class', $exceptionHandler->reported), 'The exception is never reported, so its message never reaches the handler');
+        $this->assertSame([], array_map(get_class(...), $exceptionHandler->reported), 'The exception is never reported, so its message never reaches the handler');
         $this->assertSame([[
             'level' => 'error',
             'message' => 'Queue message could not be saved',

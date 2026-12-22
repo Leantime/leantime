@@ -110,7 +110,7 @@ class GetAllProjectsTool extends Tool
                         $result['ragStatus'] = 'Not set';
                         $result['lastUpdate'] = 'No updates available';
                     }
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Fallback to basic progress info if detailed fetch fails
                     $result['ragStatus'] = 'Unable to fetch';
                     $result['lastUpdate'] = 'Unable to fetch';

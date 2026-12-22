@@ -737,10 +737,20 @@ var Gantt = (function () {
 
             if (!changed) return;
 
+            // setup_tasks() reads an end at midnight as the end of the day before; only that
+            // end goes back one second. An end with a time of day is sent as it is.
+            const ends_at_midnight = date_utils
+                .get_date_values(new_end_date)
+                .slice(3)
+                .every((d) => d === 0);
+
             this.gantt.trigger_event('date_change', [
                 this.task,
                 date_utils.format(new_start_date, "YYYY-MM-DD HH:mm:ss"),
-                date_utils.format(date_utils.add(new_end_date, -1, 'second'), "YYYY-MM-DD HH:mm:ss"),
+                date_utils.format(
+                    ends_at_midnight ? date_utils.add(new_end_date, -1, 'second') : new_end_date,
+                    "YYYY-MM-DD HH:mm:ss"
+                ),
             ]);
         }
 
@@ -764,6 +774,22 @@ var Gantt = (function () {
 
         compute_start_end_date() {
             const bar = this.$bar;
+
+            // A bar that was moved but not resized keeps its task's length: both dates shift by
+            // the same number of hours. Working the end out from the bar width instead drops
+            // the part of an hour the width rounds off, so every move shortened the task.
+            if (bar.owidth !== undefined && bar.getWidth() === bar.owidth) {
+                const moved_hours = Math.round(
+                    ((bar.getX() - bar.ox) / this.gantt.options.column_width) *
+                        this.gantt.options.step
+                );
+
+                return {
+                    new_start_date: date_utils.add(this.task._start, moved_hours, 'hour'),
+                    new_end_date: date_utils.add(this.task._end, moved_hours, 'hour'),
+                };
+            }
+
             const x_in_units = bar.getX() / this.gantt.options.column_width;
 
             const new_start_date = date_utils.add(

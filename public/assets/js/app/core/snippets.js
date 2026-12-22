@@ -98,12 +98,13 @@ leantime.snippets = (function () {
     });
     document.addEventListener('lt:ui:content.loaded', function (event) { initInfoTips(event.detail.root); });
 
-    // forms.button-group segmented: expose the starting choice to assistive tech on render.
+    // forms.button-group segmented: expose the starting choice to assistive tech on render. A group with a
+    // `name` (.lt-btn-group--radio) is a set of radios: the browser keeps its state, so it is left alone here.
     var initSegmentedGroups = function (root) {
         if (!root || !root.querySelectorAll) {
             return;
         }
-        root.querySelectorAll('.lt-btn-group--segmented > .btn:not([aria-pressed])').forEach(function (button) {
+        root.querySelectorAll('.lt-btn-group--segmented:not(.lt-btn-group--radio) > .btn:not([aria-pressed])').forEach(function (button) {
             button.setAttribute('aria-pressed', button.classList.contains('active') ? 'true' : 'false');
         });
     };
@@ -114,7 +115,7 @@ leantime.snippets = (function () {
     // forms.button-group segmented: one picked option. Moves .active / aria-pressed to the clicked
     // button; the page's own click handler reacts to the choice.
     document.addEventListener('click', function (event) {
-        var button = event.target.closest ? event.target.closest('.lt-btn-group--segmented > .btn') : null;
+        var button = event.target.closest ? event.target.closest('.lt-btn-group--segmented:not(.lt-btn-group--radio) > .btn') : null;
         if (!button) {
             return;
         }
@@ -237,8 +238,9 @@ leantime.snippets = (function () {
     };
 
     // Live preview of a color scheme. Applies the same contrast rules as sections/header.blade.php:
-    // a nav scrim when white text is below AA on an accent, and a dark primary-button label when
-    // white is below AA on accent1 and dark text reads better.
+    // a nav scrim when white text is below AA on an accent, a dark primary-button label when
+    // white is below AA on accent1 and dark text reads better, and a dark label on the accent
+    // gradient when it reads on both accents.
     var toggleColors = function (accent1, accent2) {
 
         var navNeedsScrim = [accent1, accent2].some(function (accent) {
@@ -254,6 +256,27 @@ leantime.snippets = (function () {
             var darkLabelContrast = (primaryLuminance + 0.05) / (0.0103 + 0.05);
             if (whiteLabelContrast < 4.5 && darkLabelContrast > whiteLabelContrast) {
                 css += " --main-action-label-color: #1a1a1a;";
+            }
+        }
+
+        // Dark label on the accent gradient when white is below AA on a stop and dark reaches AA along the
+        // whole gradient (the sRGB blend between two light colours can be darker than either stop).
+        var secondaryLuminance = relativeLuminance(accent2);
+        if (primaryLuminance !== null && secondaryLuminance !== null
+            && 1.05 / (Math.max(primaryLuminance, secondaryLuminance) + 0.05) < 4.5) {
+            var stops = [accent1, accent2].map(function (color) {
+                var hex = color.replace('#', '');
+                return [0, 2, 4].map(function (offset) { return parseInt(hex.substr(offset, 2), 16); });
+            });
+            var darkest = 1;
+            for (var step = 0; step <= 10; step++) {
+                var mix = '#' + [0, 1, 2].map(function (i) {
+                    return ('0' + Math.round(stops[0][i] + (stops[1][i] - stops[0][i]) * step / 10).toString(16)).slice(-2);
+                }).join('');
+                darkest = Math.min(darkest, relativeLuminance(mix));
+            }
+            if ((darkest + 0.05) / (0.0103 + 0.05) >= 4.5) {
+                css += " --accent-gradient-label-color: #1a1a1a;";
             }
         }
 

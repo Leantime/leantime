@@ -45,7 +45,7 @@ class AddProjectToolTest extends TestCase
     public function test_a_client_id_no_client_has_comes_back_as_the_services_message(): void
     {
         $tool = new AddProjectTool(
-            $this->make(Projects::class, ['addProject' => function () {
+            $this->make(Projects::class, ['addProject' => function (): void {
                 throw new ValidationException(['clientId' => ['There is no client with ID 99.']], 'There is no client with ID 99.');
             }]),
             $this->make(Modulemanager::class),

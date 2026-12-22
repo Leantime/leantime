@@ -30,7 +30,7 @@ class RoadmapAll extends Controller
     {
         $clientId = 0;
         $currentClientName = '';
-        if (isset($_GET['client']) === true && $_GET['client'] != '') {
+        if (isset($_GET['client']) && $_GET['client'] != '') {
             $clientId = (int) $_GET['client'];
             $currentClientName = $this->ticketService->getClientNameById($clientId);
         }

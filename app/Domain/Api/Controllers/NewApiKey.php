@@ -94,7 +94,7 @@ class NewApiKey extends Controller
 
                 $this->tpl->setNotification('notifications.key_created', 'success', 'apikey_created');
                 $this->tpl->assign('apiKeyValues', $apiKeyValues);
-            } catch (AuthorizationException $e) {
+            } catch (AuthorizationException) {
                 $this->tpl->setNotification($this->language->__('notification.role_not_allowed'), 'error');
             }
         }

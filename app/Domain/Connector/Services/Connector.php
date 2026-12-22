@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
@@ -73,6 +74,13 @@ class Connector
 
     /** The id of a milestone an earlier import made, which a to-do goes into. */
     public const MILESTONE_ID = '__milestoneId';
+
+    /**
+     * The id of a milestone an earlier import made from the row's list (a Trello board's lists,
+     * imported as milestones then, as statuses now): an update takes the to-do out of it, and only
+     * out of it, so a milestone set by hand stays.
+     */
+    public const LEFT_MILESTONE = '__leftMilestone';
 
     /** The key of the row (a to-do in the same file) a subtask belongs to. */
     public const PARENT_KEY = '__parentKey';
@@ -159,7 +167,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -229,7 +237,7 @@ class Connector
      */
     public function withChoices(array $choices): void
     {
-        $this->choices = array_map('strval', $choices);
+        $this->choices = array_map(strval(...), $choices);
     }
 
     /**
@@ -272,7 +280,7 @@ class Connector
      */
     public function importedParents(string $source, array $keys): array
     {
-        $keys = array_values(array_unique(array_filter(array_map('trim', $keys), fn (string $key) => $key !== '')));
+        $keys = array_values(array_unique(array_filter(array_map(trim(...), $keys), fn (string $key) => $key !== '')));
         if ($keys === []) {
             return [];
         }
@@ -317,9 +325,9 @@ class Connector
      */
     public function importedBefore(string $source, array $refsByKey, array $milestoneKeys = []): array
     {
-        $milestoneKeys = array_fill_keys(array_map('strval', $milestoneKeys), true);
+        $milestoneKeys = array_fill_keys(array_map(strval(...), $milestoneKeys), true);
         $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
-        $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map('strval', array_keys($refsByKey)));
+        $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map(strval(...), array_keys($refsByKey)));
 
         // What each earlier item is now, read for all of them at once: the review runs on every
         // check-step request, and a re-import of 1,000 rows would otherwise read them one by one.
@@ -519,6 +527,7 @@ class Connector
         'notification.import_row_person_ambiguous',
         'notification.import_row_assignee_not_on_team',
         'notification.import_row_unknown_project',
+        'notification.import_row_project_is_container',
         'notification.import_row_project_empty',
         'notification.import_row_invalid_priority',
         'notification.import_row_invalid_type',
@@ -825,7 +834,7 @@ class Connector
             // Cast keys to strings: PHP coerces numeric-string array keys (e.g. '1')
             // to ints, which would break the strict comparison below against the
             // string CSV value.
-            $validStorypoints = array_map('strval', array_keys($this->ticketService->getEffortLabels()));
+            $validStorypoints = array_map(strval(...), array_keys($this->ticketService->getEffortLabels()));
             foreach ($values as $index => $effortRow) {
                 $storypoints = trim((string) ($effortRow[$matchingStorypointsField] ?? ''));
                 // Number fields come as "3.0" from Jira: read them as the effort they are.
@@ -1299,6 +1308,7 @@ class Connector
      */
     private function importTickets(array $finalMappings, array $finalValues): ImportResult
     {
+        $this->storedTickets = [];
         $result = new ImportResult;
         $items = [];
         $milestoneItems = [];
@@ -1331,6 +1341,20 @@ class Connector
             }
         }
         $projectOfId = $linkedIds === [] ? [] : $this->ticketRepository->getProjectIdsOfTickets($linkedIds);
+        // The stored type of each update the file says is a to-do without a parent (Asana's).
+        $idColumn = null;
+        for ($i = 0; $i < count($finalMappings); $i += 2) {
+            if ($finalMappings[$i + 1] === 'id') {
+                $idColumn = $finalMappings[$i];
+            }
+        }
+        $todoIds = [];
+        foreach ($idColumn !== null ? $finalValues : [] as $row) {
+            if (($row[self::ROW_KIND] ?? '') === 'todo' && (int) ($row[$idColumn] ?? 0) > 0) {
+                $todoIds[] = (int) $row[$idColumn];
+            }
+        }
+        $storedTodos = $todoIds === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject($todoIds);
         $leftOut = 0;
 
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
@@ -1438,6 +1462,11 @@ class Connector
                 } else {
                     $leftOut++;
                 }
+            } elseif (isset($row[self::LEFT_MILESTONE]) && $this->hasId($ticket['id'] ?? null)) {
+                $stored = $this->storedTicket((int) $ticket['id']);
+                if ($stored && (int) ($stored->milestoneid ?? 0) === (int) $row[self::LEFT_MILESTONE]) {
+                    $ticket['milestoneid'] = 0;
+                }
             }
             if ($kind === 'subtask') {
                 $parentKey = isset($row[self::PARENT_KEY]) ? (string) $row[self::PARENT_KEY] : null;
@@ -1450,6 +1479,14 @@ class Connector
                     $ticket['dependingTicketId'] = (int) $parentId;
                 } else {
                     // Its parent row couldn't be saved: it comes in as a to-do of its own.
+                    $ticket['type'] = 'task';
+                }
+            }
+            // A to-do without a parent in the file: an update leaves its old parent, and one that
+            // was a subtask becomes a task. Other types (a story) stay.
+            if ($kind === 'todo' && $this->hasId($ticket['id'] ?? null)) {
+                $ticket['dependingTicketId'] = 0;
+                if (($storedTodos[(int) $ticket['id']]['type'] ?? '') === 'subtask') {
                     $ticket['type'] = 'task';
                 }
             }
@@ -1470,6 +1507,11 @@ class Connector
                     $ticket['origin'] = 'import';
                     $saved = $this->ticketService->addTicket($ticket);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, e.g. a move into a strategy or program (#4015).
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));
@@ -1815,9 +1857,7 @@ class Connector
                     $saved = $this->userService->createUserInvite($values);
                 } else {
                     $values['status'] = 'a';
-                    if (! isset($values['password'])) {
-                        $values['password'] = Uuid::uuid4()->toString();
-                    }
+                    $values['password'] ??= Uuid::uuid4()->toString();
                     $saved = $this->userService->addUser($values);
                 }
             } catch (\Exception $e) {
@@ -1889,9 +1929,7 @@ class Connector
         foreach ($finalValues as $index => $row) {
             $values = $this->mapRow($finalMappings, $row);
             $values['box'] = 'goal';
-            if (! isset($values['author'])) {
-                $values['author'] = session('userdata.id');
-            }
+            $values['author'] ??= session('userdata.id');
 
             try {
                 if ($this->hasId($values['itemId'] ?? null)) {
@@ -1952,6 +1990,7 @@ class Connector
      */
     private function importMilestones(array $finalMappings, array $finalValues): ImportResult
     {
+        $this->storedTickets = [];
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
@@ -1989,6 +2028,11 @@ class Connector
                     $ticket['origin'] = 'import';
                     $saved = $this->ticketService->addTicket($ticket);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, e.g. a move into a strategy or program (#4015).
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));
@@ -2076,7 +2120,7 @@ class Connector
         $list = [];
         foreach (preg_split('/[,;]/', $tags) ?: [] as $tag) {
             $tag = trim($tag);
-            if ($tag !== '' && ! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+            if ($tag !== '' && ! in_array(mb_strtolower($tag), array_map(mb_strtolower(...), $list), true)) {
                 $list[] = $tag;
             }
         }
@@ -2338,10 +2382,10 @@ class Connector
             $tags = '';
         }
 
-        $list = array_values(array_filter(array_map('trim', explode(',', $tags)), fn (string $tag) => $tag !== ''));
+        $list = array_values(array_filter(array_map(trim(...), explode(',', $tags)), fn (string $tag) => $tag !== ''));
         foreach ($fields as $field) {
             $tag = $this->language->__(self::SKIPPED_TAGS[$field]);
-            if (! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+            if (! in_array(mb_strtolower($tag), array_map(mb_strtolower(...), $list), true)) {
                 $list[] = $tag;
             }
         }
@@ -2458,6 +2502,23 @@ class Connector
         return preg_match('/^\d+$/', $id) === 1 && (int) $id > 0;
     }
 
+    /** @var array<int, mixed> The to-dos and milestones the import read, by id: each is read once. */
+    private array $storedTickets = [];
+
+    /**
+     * A to-do or milestone as stored, read once per import (an update's checks read it twice).
+     *
+     * @return mixed The ticket, or false when there is none the person can see.
+     */
+    private function storedTicket(int $id): mixed
+    {
+        if (! array_key_exists($id, $this->storedTickets)) {
+            $this->storedTickets[$id] = $this->ticketService->getTicket($id);
+        }
+
+        return $this->storedTickets[$id];
+    }
+
     /**
      * Whether an Id names a to-do (or, for a milestone import, a milestone) that the person
      * can see, so the row updates what it means to.
@@ -2467,7 +2528,7 @@ class Connector
      */
     private function isTicketToUpdate(mixed $id, bool $milestone): bool
     {
-        $existing = $this->isWholeId($id) ? $this->ticketService->getTicket((int) $id) : false;
+        $existing = $this->isWholeId($id) ? $this->storedTicket((int) $id) : false;
         if (! $existing) {
             return false;
         }
@@ -2514,7 +2575,7 @@ class Connector
                 }
                 try {
                     $this->parseImportDate($value);
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Another tool's format (Jira's 01/Dec/26 9:00 AM) becomes a standard date and time.
                     $exported = self::exportDate($value);
                     if ($exported === null) {
@@ -2556,7 +2617,7 @@ class Connector
         foreach (self::EXPORT_DATE_FORMATS as $format) {
             try {
                 $date = CarbonImmutable::createFromFormat('!'.$format, $value, $timezone);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 continue;
             }
             $errors = CarbonImmutable::getLastErrors();
@@ -2772,7 +2833,7 @@ class Connector
 
         try {
             $date = $this->parseImportDate($value);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
 
@@ -3002,7 +3063,7 @@ class Connector
      */
     public function projectsOfItems(array $itemIds): array
     {
-        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)));
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)));
         if ($itemIds === []) {
             return [];
         }
@@ -3244,6 +3305,9 @@ class Connector
     {
         $column = $this->columnFor($fields, 'projectName');
         $allProjects = $column !== '' ? $this->projectService->getAllProjects() : [];
+        // Strategies and programs don't hold to-dos or milestones (#4015). New rows naming one are
+        // flagged; an update row keeps its project and the save decides.
+        $todoProjectIds = array_map('intval', array_column($this->projectService->todoProjects($allProjects), 'id'));
         $flags = [];
         $needsProject = false;
 
@@ -3272,7 +3336,9 @@ class Connector
             if (str_starts_with($name, self::NEW_PROJECT)) {
                 $newName = trim(substr($name, strlen(self::NEW_PROJECT)));
                 $existing = $newName !== '' ? $this->projectService->getProjectIdByName($allProjects, $newName) : false;
-                if ($existing) {
+                if ($existing && ! in_array((int) $existing, $todoProjectIds, true) && ! $this->isUpdateRow($row, $idColumn)) {
+                    $flags[] = $this->cellFlag($column, 'notification.import_row_project_is_container', $this->rowNumber($index), $newName);
+                } elseif ($existing) {
                     $row['projectId'] = (int) $existing;
                     $this->projectNames[(int) $existing] = $newName;
                 } elseif ($newName !== '' && $this->canCreateProjects()) {
@@ -3299,6 +3365,12 @@ class Connector
             $projectId = $this->projectService->getProjectIdByName($allProjects, $name);
             if (! $projectId) {
                 $flags[] = $this->cellFlag($column, 'notification.import_row_unknown_project', $this->rowNumber($index), $name);
+
+                continue;
+            }
+
+            if (! in_array((int) $projectId, $todoProjectIds, true) && ! $this->isUpdateRow($row, $idColumn)) {
+                $flags[] = $this->cellFlag($column, 'notification.import_row_project_is_container', $this->rowNumber($index), $name);
 
                 continue;
             }

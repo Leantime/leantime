@@ -31,6 +31,7 @@ class ImportTable
      * @param  string|null  $fileName  Name of the uploaded file, as the person's computer named it.
      * @param  array<int, string>  $headerRowChoices  Rows that can be the heading row, by row number, with their first values.
      * @param  int  $archived  Archived cards a Trello board export holds, which aren't imported.
+     * @param  int  $linkCards  Link cards a Trello board export holds, imported with their link as description.
      */
     public function __construct(
         public string $format,
@@ -45,6 +46,7 @@ class ImportTable
         public ?string $fileName = null,
         public array $headerRowChoices = [],
         public int $archived = 0,
+        public int $linkCards = 0,
     ) {}
 
     /**
@@ -93,6 +95,7 @@ class ImportTable
             'fileName' => $this->fileName,
             'headerRowChoices' => $this->headerRowChoices,
             'archived' => $this->archived,
+            'linkCards' => $this->linkCards,
         ];
     }
 
@@ -105,17 +108,18 @@ class ImportTable
     {
         return new self(
             format: (string) ($data['format'] ?? 'csv'),
-            headers: array_values(array_map('strval', (array) ($data['headers'] ?? []))),
+            headers: array_values(array_map(strval(...), (array) ($data['headers'] ?? []))),
             rows: array_values((array) ($data['rows'] ?? [])),
             headerRow: (int) ($data['headerRow'] ?? 1),
             delimiter: isset($data['delimiter']) ? (string) $data['delimiter'] : null,
             encoding: isset($data['encoding']) ? (string) $data['encoding'] : null,
-            sheetNames: array_map('strval', (array) ($data['sheetNames'] ?? [])),
+            sheetNames: array_map(strval(...), (array) ($data['sheetNames'] ?? [])),
             sheetIndex: (int) ($data['sheetIndex'] ?? 0),
             rowsAbove: (int) ($data['rowsAbove'] ?? 0),
             fileName: isset($data['fileName']) ? (string) $data['fileName'] : null,
             headerRowChoices: self::rowChoices((array) ($data['headerRowChoices'] ?? [])),
             archived: (int) ($data['archived'] ?? 0),
+            linkCards: (int) ($data['linkCards'] ?? 0),
         );
     }
 

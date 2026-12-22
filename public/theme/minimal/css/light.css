@@ -12,12 +12,18 @@
     --accent2-color:#fff;
 
     --nav-link-color: #222;
-    --header-nav-link-color: #fff;
+    /* The top bar is the first accent: dark text when it is too light for white (sections/header). */
+    --header-nav-link-color: var(--main-action-label-color, #fff);
 
     --tab-background: rgba(230, 230, 230, 1);
-    --tab-color: var(--accent1);
+    --tab-color: var(--accent1-text);
     --tab-active-background:  rgba(230, 230, 230, 1);
     --tab-active-color: #333;
+
+    /* View tabs on the plain light page: light surfaces, not tints of the dark text. */
+    --view-tabs-track-bg: var(--neutral-background);
+    --view-tabs-track-border: var(--solid-neutral);
+    --view-tabs-hover-bg: var(--dropdown-link-hover-bg);
 
     --primary-content-bg-opacity: 0.3;
 
@@ -66,12 +72,12 @@
     --main-menu-link-color: var(--primary-font-color);
 
     --main-menu-link-hover-bg: rgba(250, 250, 250, 0.8);
-    --main-menu-link-hover-color: var(--accent1);
+    --main-menu-link-hover-color: var(--accent1-text);
 
     --main-menu-overlayed-link-hover-bg: rgba(255, 255, 255, 0.4);
 
     --main-menu-link-active-bg: rgba(220, 220, 220, 0.8);
-    --main-menu-link-active-color: var(--accent1);
+    --main-menu-link-active-color: var(--accent1-text);
 
     --main-menu-border-color:var(--neutral);
 
@@ -140,7 +146,7 @@
     --red-text-color: #fff;
 
     --green: #75BB1B;
-    --green-text-color: #fff;
+    --green-text-color: #111827; /* 7.5:1; white is 2.4:1 */
 
     --dark-green: #4B7811;
     --dark-green-text-color:#fff;
@@ -161,13 +167,13 @@
     --purple-text-color:#fff;
 
     --magenta:#bb1b75;
-    --purple-text-color:#fff;
+    --magenta-text-color:#fff;
 
     --pink: #F26CA7;
     --pink-text-color:#000;
 
     --brown: #BB611B;
-    --brown-text-color: #fff;
+    --brown-text-color: #000; /* 4.8:1; white is 4.3:1 */
 
     --grey: #aaaaaa;
     --grey-text-color:#000;
@@ -177,6 +183,27 @@
 
     --teal: #1bbbb1;
     --teal-text-color: #fff;
+
+    /* The label colours as words on the page or a card (a group title, a column count, an outline
+       button). A colour that is too light to read as text gets a darker shade of the same hue;
+       the others are the colour itself. On a fill, text uses the matching *-text-color above. */
+    --color-text-dark-red: var(--dark-red);
+    --color-text-red: var(--red);
+    --color-text-green: #4d7c0f;       /* 5.0:1 on white; green is 2.4:1 */
+    --color-text-dark-green: var(--dark-green);
+    --color-text-yellow: #b45309;      /* 5.0:1 on white; yellow is 1.9:1 */
+    --color-text-blue: var(--blue);
+    --color-text-dark-blue: var(--dark-blue);
+    --color-text-darker-blue: var(--darker-blue);
+    --color-text-purple: var(--purple);
+    --color-text-pink: #b02e6e;        /* 6.1:1 on white; pink is 2.8:1 */
+    --color-text-brown: #a44c00;       /* 5.8:1 on white; brown is 4.3:1 */
+    --color-text-grey: #6b7280;        /* 4.8:1 on white; grey is 2.3:1 */
+    --color-text-dark-grey: var(--dark-grey);
+
+    /* Green for a small shape that is the only sign of a status or priority (a dot, a card's left
+       edge). Shapes need 3:1 and the green fill is 2.4:1 on white. Next to a word, use --green. */
+    --color-shape-green: var(--color-text-green);
 
     --zlayer-1: 1; /*Background*/
     --zlayer-2: 5; /* Maincontentinnnter */
@@ -194,7 +221,7 @@
     /* Strongest text end (black on light, white on dark): tinted text mixes its tone toward it to stay readable. */
     --color-ink: #000;
     --feedback-success-bg: #e8f5e9;
-    --feedback-success-color: var(--green);
+    --feedback-success-color: var(--color-text-green);
     --feedback-success-border: #4caf50;
     --feedback-warning-bg: #fff3e0;
     --feedback-warning-color: #856404;
@@ -331,7 +358,7 @@
     --color-surface-overlay: rgba(0, 0, 0, 0.5);
 
     --color-text-default: var(--lt-color-gray-800);
-    --color-text-link: var(--color-brand-primary);
+    --color-text-link: var(--accent1-text);
     --color-text-on-emphasis: #ffffff;
 
     --color-state-danger: var(--lt-color-red-500);
@@ -389,11 +416,35 @@
 
 }
 
+/* Scheme colours as TEXT (links, tabs, active menu items). The scheme colour stays as it is for
+   buttons and fills; text gets a darker version of the same hue that reads on white and on the
+   grey tabs and the picked menu row (at least 4.5:1 on #e0e0e0) for every scheme, including light company colours.
+   Lightness 0.46 with chroma up to 0.15 stays at or above 4.5:1 for every hue (checked in
+   tests/Unit/app/Views/LightThemeAccentTextTest.php). Accents that are already dark keep their lightness. */
+:root {
+    --accent1-text: color-mix(in srgb, var(--accent1) 36%, #000);
+    --accent2-text: color-mix(in srgb, var(--accent2) 36%, #000);
+    --primary-color-text: var(--accent1-text);
+    --secondary-color-text: var(--accent2-text);
+}
+
+@supports (color: oklch(from red l c h)) {
+    :root {
+        --accent1-text: oklch(from var(--accent1) min(l, 0.46) min(c, 0.15) h);
+        --accent2-text: oklch(from var(--accent2) min(l, 0.46) min(c, 0.15) h);
+    }
+}
+
 /* Main default overrides */
 
 .mainwrapper .header {
     background:var(--header-bg-color);
 
+}
+
+/* Minimal paints its own solid bar colour: no page texture inside it. */
+.mainwrapper .header::before {
+    content: none;
 }
 
 .mainwrapper .rightpanel:before {
@@ -411,7 +462,7 @@
 
 
 .ss-option:hover {
-    color: white;
+    color: var(--main-action-label-color, var(--main-action-color));
     background-color: var(--accent1) !important;
 }
 

@@ -105,8 +105,8 @@ class SummaryBuilder
         usort($listed, static fn (array $a, array $b) => [$a['item']['daysUntil'], $a['rank'], $a['priority'], $a['item']['title'], $a['item']['id']]
             <=> [$b['item']['daysUntil'], $b['rank'], $b['priority'], $b['item']['title'], $b['item']['id']]);
 
-        $items = array_map(fn (array $entry) => $entry['item'], $listed);
-        $routineItems = array_map(fn (array $entry) => $entry['item'], $routine);
+        $items = array_map(self::withPriority(...), $listed);
+        $routineItems = array_map(self::withPriority(...), $routine);
         $all = array_merge($items, $routineItems);
 
         $count = static fn (callable $test) => count(array_filter($all, $test));
@@ -122,6 +122,18 @@ class SummaryBuilder
             'later' => $count(fn (array $item) => $item['daysUntil'] > 1),
             'isEmpty' => $all === [],
         ];
+    }
+
+    /**
+     * The entry's item with its priority: 1 (Critical) to 5 (Lowest), null for none and for
+     * milestones and projects. The emails show it; the order already uses it.
+     *
+     * @param  array{item: array<string, mixed>, priority: int}  $entry
+     * @return array<string, mixed>
+     */
+    public static function withPriority(array $entry): array
+    {
+        return $entry['item'] + ['priority' => $entry['priority'] >= 1 && $entry['priority'] <= 5 ? $entry['priority'] : null];
     }
 
     /**
@@ -311,9 +323,7 @@ class SummaryBuilder
     /** Whether a status counts as done in its project (status type DONE, which includes archived). */
     protected function isDone(int $projectId, mixed $status): bool
     {
-        if (! isset($this->labels[$projectId])) {
-            $this->labels[$projectId] = $this->tickets->getStateLabels($projectId);
-        }
+        $this->labels[$projectId] ??= $this->tickets->getStateLabels($projectId);
 
         return ($this->labels[$projectId][(int) $status]['statusType'] ?? '') === 'DONE';
     }

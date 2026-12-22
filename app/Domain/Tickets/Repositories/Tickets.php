@@ -112,8 +112,6 @@ class Tickets
 
     /**
      * __construct - get db connection
-     *
-     * @return void
      */
     public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper, private SettingRepository $settingsRepo)
     {
@@ -364,6 +362,43 @@ class Tickets
     }
 
     /**
+     * Search filters that hold a comma separated list of values (users=2,3).
+     */
+    public const LIST_FILTERS = [
+        'users', 'status', 'statusType', 'milestone', 'type', 'excludeType', 'priority',
+        'tags', 'ids', 'projects', 'sprint', 'clients',
+    ];
+
+    /**
+     * Turn list filters sent as an array (users[]=2&users[]=3) into the comma separated form
+     * (users=2,3) the search reads, so both forms filter the same way. Array items that are not
+     * plain values, and empty items, are dropped. Strings are left as they are, and each filter
+     * still checks and casts its values where it is applied.
+     *
+     * @param  array  $searchCriteria  Search filters, e.g. request params.
+     * @return array The same filters, with every list filter as a string.
+     */
+    public static function normalizeListFilters(array $searchCriteria): array
+    {
+        foreach (self::LIST_FILTERS as $filter) {
+            if (! isset($searchCriteria[$filter]) || ! is_array($searchCriteria[$filter])) {
+                continue;
+            }
+
+            $values = [];
+            foreach ($searchCriteria[$filter] as $value) {
+                if (is_scalar($value) && trim((string) $value) !== '') {
+                    $values[] = trim((string) $value);
+                }
+            }
+
+            $searchCriteria[$filter] = implode(',', $values);
+        }
+
+        return $searchCriteria;
+    }
+
+    /**
      * Resolve the set of project ids a search applies to. A multi-project `projects`
      * criterion (program cross-project views) wins over the single `currentProject`.
      *
@@ -373,7 +408,7 @@ class Tickets
     {
         if (isset($searchCriteria['projects']) && $searchCriteria['projects'] != '') {
             return array_values(array_filter(
-                array_map('intval', explode(',', (string) $searchCriteria['projects'])),
+                array_map(intval(...), explode(',', (string) $searchCriteria['projects'])),
                 static fn ($id) => $id > 0
             ));
         }
@@ -397,14 +432,14 @@ class Tickets
      */
     private function applyProjectAccessScope($query, mixed $userId, mixed $clientId): void
     {
-        $query->leftJoin('zp_relationuserproject as rup', function ($join) use ($userId) {
+        $query->leftJoin('zp_relationuserproject as rup', function ($join) use ($userId): void {
             $join->on('zp_tickets.projectId', '=', 'rup.projectId')
                 ->where('rup.userId', '=', $userId);
         })
-            ->where(function ($q) use ($clientId) {
+            ->where(function ($q) use ($clientId): void {
                 $q->whereNotNull('rup.projectId')
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     })
@@ -428,7 +463,7 @@ class Tickets
 
         $query = $this->connection->table('zp_tickets')
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
-            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId) {
+            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId): void {
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             });
 
@@ -444,7 +479,7 @@ class Tickets
         if ($projectId !== null) {
             $query->where('zp_tickets.projectId', $projectId);
         } else {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('zp_projects.state', '<>', -1)
                     ->orWhereNull('zp_projects.state');
             });
@@ -575,9 +610,9 @@ class Tickets
             return;
         }
 
-        $query->where(function ($statusQuery) use ($statusKeysByProject) {
+        $query->where(function ($statusQuery) use ($statusKeysByProject): void {
             foreach ($statusKeysByProject as $projectId => $statusKeys) {
-                $statusQuery->orWhere(function ($projectQuery) use ($projectId, $statusKeys) {
+                $statusQuery->orWhere(function ($projectQuery) use ($projectId, $statusKeys): void {
                     $projectQuery->where('zp_tickets.projectId', $projectId)
                         ->whereIn('zp_tickets.status', $statusKeys);
                 });
@@ -631,17 +666,17 @@ class Tickets
             ->leftJoin('zp_projects as project', 'ticket.projectId', '=', 'project.id')
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
             ->leftJoin('zp_user as t1', 'ticket.userId', '=', 't1.id')
-            ->leftJoin('zp_user as t2', function ($join) {
+            ->leftJoin('zp_user as t2', function ($join): void {
                 $join->on('ticket.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t2.id'), 'text')));
             })
-            ->where(function ($q) use ($id, $user) {
-                $q->whereIn('ticket.projectId', function ($subquery) use ($id) {
+            ->where(function ($q) use ($id, $user): void {
+                $q->whereIn('ticket.projectId', function ($subquery) use ($id): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $id);
                 })
                     ->orWhere('project.psettings', 'all')
-                    ->orWhere(function ($q2) use ($user) {
+                    ->orWhere(function ($q2) use ($user): void {
                         $q2->where('project.psettings', 'clients')
                             ->where('project.clientId', $user['clientId'] ?? '');
                     });
@@ -728,6 +763,8 @@ class Tickets
      */
     public function getAllBySearchCriteria(array $searchCriteria, string $sort = 'standard', ?int $limit = null, $includeCounts = true, ?int $offset = null, ?int $scopeUserId = null, ?int $scopeClientId = null): bool|array
     {
+        $searchCriteria = self::normalizeListFilters($searchCriteria);
+
         $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
         $userId = session('userdata.id') ?? '-1';
         $clientId = session('userdata.clientId') ?? '-1';
@@ -791,14 +828,14 @@ class Tickets
         $query->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user as t1', 'zp_tickets.userId', '=', 't1.id')
-            ->leftJoin('zp_user as t2', function ($join) {
+            ->leftJoin('zp_user as t2', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t2.id'), 'text')));
             })
-            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId) {
+            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId): void {
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
             ->leftJoin('zp_sprints', 'zp_tickets.sprint', '=', 'zp_sprints.id')
-            ->leftJoin('zp_tickets as milestone', function ($join) {
+            ->leftJoin('zp_tickets as milestone', function ($join): void {
                 $join->on('zp_tickets.milestoneid', '=', 'milestone.id')
                     ->where('zp_tickets.milestoneid', '>', 0)
                     ->where('milestone.type', '=', 'milestone');
@@ -886,7 +923,7 @@ class Tickets
             // closed projects to reduce clutter. When the user has explicitly scoped to a project
             // or program above, that scope wins and its tickets show regardless of closed state, so
             // a closed project stays fully browsable when opened directly (#3626).
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('zp_projects.state', '<>', -1)
                     ->orWhereNull('zp_projects.state');
             });
@@ -894,9 +931,9 @@ class Tickets
 
         if (isset($searchCriteria['users']) && $searchCriteria['users'] != '') {
             $userIds = explode(',', $searchCriteria['users']);
-            $query->where(function ($q) use ($userIds) {
+            $query->where(function ($q) use ($userIds): void {
                 $q->whereIn('zp_tickets.editorId', $userIds)
-                    ->orWhereExists(function ($subquery) use ($userIds) {
+                    ->orWhereExists(function ($subquery) use ($userIds): void {
                         $subquery->selectRaw('1')
                             ->from('zp_entity_relationship')
                             ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
@@ -910,7 +947,7 @@ class Tickets
 
         // Comma-separated ticket ids (callers load a known set in one query).
         if (isset($searchCriteria['ids']) && $searchCriteria['ids'] !== '') {
-            $query->whereIn('zp_tickets.id', array_map('intval', explode(',', (string) $searchCriteria['ids'])));
+            $query->whereIn('zp_tickets.id', array_map(intval(...), explode(',', (string) $searchCriteria['ids'])));
         }
 
         if (isset($searchCriteria['milestone']) && $searchCriteria['milestone'] != '') {
@@ -923,7 +960,7 @@ class Tickets
             $includeUnassigned = in_array('0', $milestoneIds, true);
             $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
 
-            $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned) {
+            $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if (! empty($realMilestoneIds)) {
                     $q->whereIn('zp_tickets.milestoneid', $realMilestoneIds);
                 }
@@ -947,7 +984,7 @@ class Tickets
             } elseif (array_search('done', $statusArray) !== false) {
                 $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
-                $statuses = array_map('intval', explode(',', $searchCriteria['status']));
+                $statuses = array_map(intval(...), explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
             }
         } else {
@@ -973,23 +1010,23 @@ class Tickets
         }
 
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
-            $types = array_map('strtolower', explode(',', $searchCriteria['type']));
+            $types = array_map(strtolower(...), explode(',', $searchCriteria['type']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.type)'), $types);
         }
 
         if (isset($searchCriteria['priority']) && $searchCriteria['priority'] != '') {
-            $priorities = array_map('strtolower', explode(',', $searchCriteria['priority']));
+            $priorities = array_map(strtolower(...), explode(',', $searchCriteria['priority']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.priority)'), $priorities);
         }
 
         if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
             $tags = array_values(array_filter(
-                array_map('trim', explode(',', (string) $searchCriteria['tags'])),
+                array_map(trim(...), explode(',', (string) $searchCriteria['tags'])),
                 static fn ($tag) => $tag !== ''
             ));
             if ($tags !== []) {
                 $findTagSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
-                $query->where(function ($q) use ($tags, $findTagSql) {
+                $query->where(function ($q) use ($tags, $findTagSql): void {
                     foreach ($tags as $tag) {
                         $q->orWhereRaw($findTagSql, [$tag]);
                     }
@@ -1001,7 +1038,7 @@ class Tickets
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
             $findInSetSql = $this->dbHelper->findInSet('?', 'zp_tickets.tags');
-            $query->where(function ($q) use ($term, $termWild, $findInSetSql) {
+            $query->where(function ($q) use ($term, $termWild, $findInSetSql): void {
                 $q->whereRaw($findInSetSql, [$term])
                     ->orWhere('zp_tickets.headline', 'LIKE', $termWild)
                     ->orWhere('zp_tickets.description', 'LIKE', $termWild)
@@ -1011,17 +1048,17 @@ class Tickets
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
-                array_map('trim', explode(',', (string) $searchCriteria['sprint'])),
+                array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
                 static fn ($token) => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
-                $query->whereIn('zp_tickets.sprint', array_map('intval', $sprintIds));
+                $query->whereIn('zp_tickets.sprint', array_map(intval(...), $sprintIds));
             }
         }
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] === 'backlog') {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->whereNull('zp_tickets.sprint')
                     ->orWhere('zp_tickets.sprint', 0)
                     ->orWhere('zp_tickets.sprint', -1);
@@ -1117,18 +1154,18 @@ class Tickets
             ])
             ->selectRaw("CASE WHEN zp_tickets.type <> '' THEN zp_tickets.type ELSE 'task' END AS type")
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
-            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId) {
+            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId): void {
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
             ->leftJoin('zp_tickets as milestones', 'zp_tickets.milestoneid', '=', 'milestones.id')
-            ->where(function ($q) use ($requestorId, $clientId, $clientFromRequestor) {
-                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($requestorId) {
+            ->where(function ($q) use ($requestorId, $clientId, $clientFromRequestor): void {
+                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($requestorId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $requestorId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId, $clientFromRequestor) {
+                    ->orWhere(function ($q2) use ($clientId, $clientFromRequestor): void {
                         $q2->where('zp_projects.psettings', 'clients');
                         $clientFromRequestor
                             ? $q2->whereColumn('zp_projects.clientId', 'requestor.clientId')
@@ -1142,9 +1179,9 @@ class Tickets
         }
 
         if (isset($userId) && $userId > 0) {
-            $query->where(function ($q) use ($userId) {
+            $query->where(function ($q) use ($userId): void {
                 $q->where('zp_tickets.editorId', (string) $userId)
-                    ->orWhereExists(function ($subquery) use ($userId) {
+                    ->orWhereExists(function ($subquery) use ($userId): void {
                         $subquery->selectRaw('1')
                             ->from('zp_entity_relationship')
                             ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
@@ -1157,7 +1194,7 @@ class Tickets
         }
 
         if ($ticketIds !== null) {
-            $query->whereIn('zp_tickets.id', array_map('intval', $ticketIds));
+            $query->whereIn('zp_tickets.id', array_map(intval(...), $ticketIds));
         }
 
         if (count($types) > 0) {
@@ -1169,7 +1206,7 @@ class Tickets
         // project rows are never fetched or returned — matches the existing
         // `state <> -1 OR state IS NULL` pattern used elsewhere in this repo.
         if ($excludeClosedProjects) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('zp_projects.state', '<>', -1)
                     ->orWhereNull('zp_projects.state');
             });
@@ -1223,17 +1260,17 @@ class Tickets
             ])
             ->selectRaw("CASE WHEN zp_tickets.type <> '' THEN zp_tickets.type ELSE 'task' END AS type")
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
-            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId) {
+            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId): void {
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
-            ->where(function ($q) use ($activeUserId, $clientId) {
-                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($activeUserId) {
+            ->where(function ($q) use ($activeUserId, $clientId): void {
+                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($activeUserId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $activeUserId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     })
@@ -1242,9 +1279,9 @@ class Tickets
             ->where('zp_tickets.type', '<>', 'milestone');
 
         if (isset($userId)) {
-            $query->where(function ($q) use ($userId) {
+            $query->where(function ($q) use ($userId): void {
                 $q->where('zp_tickets.editorId', (string) $userId)
-                    ->orWhereExists(function ($subquery) use ($userId) {
+                    ->orWhereExists(function ($subquery) use ($userId): void {
                         $subquery->selectRaw('1')
                             ->from('zp_entity_relationship')
                             ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
@@ -1260,15 +1297,15 @@ class Tickets
         $to = $dateTo->formatDateTimeForDb();
         $unsetDateCutoff = '1970-01-01 00:00:00';
 
-        $query->where(function ($q) use ($from, $to, $unsetDateCutoff) {
+        $query->where(function ($q) use ($from, $to, $unsetDateCutoff): void {
             $q->where('zp_tickets.editFrom', '>=', $unsetDateCutoff)
                 ->where('zp_tickets.editFrom', '<=', $to)
-                ->where(function ($q2) use ($from, $unsetDateCutoff) {
-                    $q2->where(function ($q3) use ($from, $unsetDateCutoff) {
+                ->where(function ($q2) use ($from, $unsetDateCutoff): void {
+                    $q2->where(function ($q3) use ($from, $unsetDateCutoff): void {
                         $q3->where('zp_tickets.editTo', '>=', $unsetDateCutoff)
                             ->where('zp_tickets.editTo', '>=', $from);
-                    })->orWhere(function ($q3) use ($from, $unsetDateCutoff) {
-                        $q3->where(function ($q4) use ($unsetDateCutoff) {
+                    })->orWhere(function ($q3) use ($from, $unsetDateCutoff): void {
+                        $q3->where(function ($q4) use ($unsetDateCutoff): void {
                             $q4->whereNull('zp_tickets.editTo')
                                 ->orWhere('zp_tickets.editTo', '<', $unsetDateCutoff);
                         })->where('zp_tickets.editFrom', '>=', $from);
@@ -1318,7 +1355,7 @@ class Tickets
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
-            ->leftJoin('zp_user as t3', function ($join) {
+            ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
             })
             ->where('zp_tickets.projectId', $projectId)
@@ -1353,7 +1390,7 @@ class Tickets
      */
     public function getAllByProjectIds(array $projectIds): array
     {
-        $projectIds = array_values(array_unique(array_map('intval', $projectIds)));
+        $projectIds = array_values(array_unique(array_map(intval(...), $projectIds)));
         if ($projectIds === []) {
             return [];
         }
@@ -1393,7 +1430,7 @@ class Tickets
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
-            ->leftJoin('zp_user as t3', function ($join) {
+            ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
             })
             ->whereIn('zp_tickets.projectId', $projectIds)
@@ -1471,7 +1508,7 @@ class Tickets
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
-            ->leftJoin('zp_user as t3', function ($join) {
+            ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
             })
             ->leftJoin('zp_tickets as parent', 'zp_tickets.dependingTicketId', '=', 'parent.id')
@@ -1566,7 +1603,7 @@ class Tickets
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
-            ->leftJoin('zp_user as t3', function ($join) {
+            ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
             })
             ->where('zp_tickets.dependingTicketId', $id)
@@ -1615,7 +1652,7 @@ class Tickets
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
-            ->leftJoin('zp_user as t3', function ($join) {
+            ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
             })
             ->where('zp_tickets.id', '<>', $ticket->id ?? 0)
@@ -1626,7 +1663,7 @@ class Tickets
         // top-level ticket (dependingTicketId = 0), so stories were missing from "Related to"
         // until the ticket was saved once (#3147).
         if (! empty($ticket->id)) {
-            $query->where(function ($q) use ($ticket) {
+            $query->where(function ($q) use ($ticket): void {
                 $q->where('zp_tickets.dependingTicketId', '<>', $ticket->id)
                     ->orWhereNull('zp_tickets.dependingTicketId');
             });
@@ -1658,6 +1695,8 @@ class Tickets
      */
     public function getAllMilestones(array $searchCriteria, string $sort = 'standard'): false|array
     {
+        $searchCriteria = self::normalizeListFilters($searchCriteria);
+
         $statusGroups = $this->getStatusListGroupedByType($searchCriteria['currentProject'] ?? session('currentProject'));
 
         $requestorId = session('userdata.id') ?? '-1';
@@ -1707,20 +1746,20 @@ class Tickets
             ->leftJoin('zp_tickets as depMilestone', 'zp_tickets.milestoneid', '=', 'depMilestone.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
-            ->leftJoin('zp_user as t3', function ($join) {
+            ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
             })
-            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId) {
+            ->leftJoin('zp_user as requestor', function ($join) use ($requestorId): void {
                 $join->on('requestor.id', '=', $this->connection->raw((int) $requestorId));
             })
-            ->where(function ($q) use ($userId, $clientId) {
-                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($userId) {
+            ->where(function ($q) use ($userId, $clientId): void {
+                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('zp_relationuserproject.userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     })
@@ -1752,7 +1791,7 @@ class Tickets
             // No explicit project scope: hide milestones from closed projects to reduce clutter in
             // cross-project views. An explicitly-opened project/program (above) shows its milestones
             // regardless of closed state, matching getAllBySearchCriteria (#3626).
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('zp_projects.state', '<>', -1)
                     ->orWhereNull('zp_projects.state');
             });
@@ -1765,9 +1804,9 @@ class Tickets
 
         if (isset($searchCriteria['users']) && $searchCriteria['users'] != '') {
             $userIds = explode(',', $searchCriteria['users']);
-            $query->where(function ($q) use ($userIds) {
+            $query->where(function ($q) use ($userIds): void {
                 $q->whereIn('zp_tickets.editorId', $userIds)
-                    ->orWhereExists(function ($subquery) use ($userIds) {
+                    ->orWhereExists(function ($subquery) use ($userIds): void {
                         $subquery->selectRaw('1')
                             ->from('zp_entity_relationship')
                             ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
@@ -1789,7 +1828,7 @@ class Tickets
             $includeUnassigned = in_array('0', $milestoneIds, true);
             $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
 
-            $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned) {
+            $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if (! empty($realMilestoneIds)) {
                     $q->whereIn('zp_tickets.milestoneid', $realMilestoneIds);
                 }
@@ -1813,7 +1852,7 @@ class Tickets
             } elseif (array_search('done', $statusArray) !== false) {
                 $this->applyStatusTypeFilter($query, $scopedProjectIds, 'DONE');
             } else {
-                $statuses = array_map('intval', explode(',', $searchCriteria['status']));
+                $statuses = array_map(intval(...), explode(',', $searchCriteria['status']));
                 $query->whereIn('zp_tickets.status', $statuses);
             }
         } else {
@@ -1821,12 +1860,12 @@ class Tickets
         }
 
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
-            $types = array_map('strtolower', explode(',', $searchCriteria['type']));
+            $types = array_map(strtolower(...), explode(',', $searchCriteria['type']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.type)'), $types);
         }
 
         if (isset($searchCriteria['priority']) && $searchCriteria['priority'] != '') {
-            $priorities = array_map('strtolower', explode(',', $searchCriteria['priority']));
+            $priorities = array_map(strtolower(...), explode(',', $searchCriteria['priority']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.priority)'), $priorities);
         }
 
@@ -1834,7 +1873,7 @@ class Tickets
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
             $findInSetSql = $this->dbHelper->findInSet('?', 'zp_tickets.tags');
-            $query->where(function ($q) use ($term, $termWild, $findInSetSql) {
+            $query->where(function ($q) use ($term, $termWild, $findInSetSql): void {
                 $q->whereRaw($findInSetSql, [$term])
                     ->orWhere('zp_tickets.headline', 'LIKE', $termWild)
                     ->orWhere('zp_tickets.description', 'LIKE', $termWild)
@@ -1844,13 +1883,13 @@ class Tickets
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
-                array_map('trim', explode(',', (string) $searchCriteria['sprint'])),
+                array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
                 static fn ($token) => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
-                $intSprintIds = array_map('intval', $sprintIds);
-                $query->where(function ($q) use ($intSprintIds) {
+                $intSprintIds = array_map(intval(...), $sprintIds);
+                $query->where(function ($q) use ($intSprintIds): void {
                     $q->whereIn('zp_tickets.sprint', $intSprintIds)
                         ->orWhere('zp_tickets.type', 'milestone');
                 });
@@ -1858,7 +1897,7 @@ class Tickets
         }
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] === 'backlog') {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->whereNull('zp_tickets.sprint')
                     ->orWhere('zp_tickets.sprint', 0)
                     ->orWhere('zp_tickets.sprint', -1)
@@ -2190,7 +2229,7 @@ class Tickets
         'outcomeImpact' => true,
         'dependingTicketId' => true,
         'milestoneid' => true,
-        'sortIndex' => true,
+        'sortindex' => true,
         'kanbanSortIndex' => true,
     ];
 
@@ -2320,7 +2359,7 @@ class Tickets
         $this->addTicketChange(session('userdata.id'), $id, $params);
 
         // Match field names case-insensitively, then write the CANONICAL column name.
-        // PATCHABLE_COLUMNS is mostly camelCase but 'milestoneid' matches the real column, so a
+        // PATCHABLE_COLUMNS is mostly camelCase but 'milestoneid' and 'sortindex' match the real columns, so a
         // caller sending the documented 'milestoneId' fell through the case-sensitive isset()
         // and was silently dropped while the call still reported success (#3692). Resolving to
         // the canonical name (rather than aliasing) also keeps the UPDATE correct on
@@ -2403,7 +2442,7 @@ class Tickets
         // collaborators deleted, or history rows for a change that never happened (a caller that
         // retries would then repeat the update every time).
         // update() throws on failure; zero affected rows (nothing changed) is still a success.
-        $this->connection->transaction(function () use ($id, $values, $updates, $collaborators, $actingUserId) {
+        $this->connection->transaction(function () use ($id, $values, $updates, $collaborators, $actingUserId): void {
             // History first: it diffs against the row as it was before this update.
             $this->addTicketChange($actingUserId, $id, $values);
 
@@ -2539,8 +2578,8 @@ class Tickets
         // Compare tracked fields
         foreach ($fields as $enum => $dbTable) {
             if (
-                isset($values[$dbTable]) === true &&
-                isset($oldValues[$dbTable]) === true &&
+                isset($values[$dbTable]) &&
+                isset($oldValues[$dbTable]) &&
                 ($oldValues[$dbTable] != $values[$dbTable]) &&
                 // Skip genuine "cleared to empty" writes, but STRICTLY — a loose
                 // `!= ''` also drops valid falsy values, most importantly
@@ -2693,7 +2732,7 @@ class Tickets
      */
     public function getTicketsTypeAndProject(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
         $tickets = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
@@ -2712,7 +2751,7 @@ class Tickets
      */
     public function getProjectIdsOfTickets(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
         $projects = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'projectId']) as $row) {
@@ -2773,9 +2812,7 @@ class Tickets
      */
     public function getTasksByMilestone(int $milestoneId, ?int $projectId = null): array
     {
-        if ($projectId === null) {
-            $projectId = session('currentProject');
-        }
+        $projectId ??= session('currentProject');
 
         $results = $this->connection->table('zp_tickets')
             ->where('milestoneid', $milestoneId)
@@ -2928,7 +2965,7 @@ class Tickets
      */
     public function getCollaboratorsByTicketIds(array $ticketIds): array
     {
-        $ticketIds = array_values(array_filter(array_map('intval', $ticketIds)));
+        $ticketIds = array_values(array_filter(array_map(intval(...), $ticketIds)));
 
         if (empty($ticketIds)) {
             return [];

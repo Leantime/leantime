@@ -443,10 +443,10 @@ class Blueprints extends Repository
             ->selectRaw('COUNT(DISTINCT zp_comment.id) AS '.$this->dbHelper->wrapColumn('commentCount'))
             ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('percentDone'))
             ->leftJoin('zp_user as t1', 'zp_canvas_items.author', '=', 't1.id')
-            ->leftJoin('zp_tickets as milestone', function ($join) {
+            ->leftJoin('zp_tickets as milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
-            ->leftJoin('zp_comment', function ($join) use ($commentModule) {
+            ->leftJoin('zp_comment', function ($join) use ($commentModule): void {
                 $join->on('zp_canvas_items.id', '=', 'zp_comment.moduleId')
                     ->where('zp_comment.module', '=', $commentModule);
             })
@@ -512,7 +512,7 @@ class Blueprints extends Repository
                 'milestone.editTo as milestoneEditTo',
             ])
             ->selectRaw('COUNT('.$this->dbHelper->wrapColumn('progressTickets.id').') AS '.$this->dbHelper->wrapColumn('allTickets'))
-            ->selectSub(function ($query) use ($statusGroups) {
+            ->selectSub(function ($query) use ($statusGroups): void {
                 $progressSubId = $this->dbHelper->wrapColumn('progressSub.id');
                 $progressSubStatus = $this->dbHelper->wrapColumn('progressSub.status');
                 $progressSubStorypoints = $this->dbHelper->wrapColumn('progressSub.storypoints');
@@ -540,7 +540,7 @@ class Blueprints extends Repository
             ->leftJoin('zp_canvas_items as parentKPI', 'zp_canvas_items.kpi', '=', 'parentKPI.id')
             ->leftJoin('zp_canvas as board', 'board.id', '=', 'zp_canvas_items.canvasId')
             ->leftJoin('zp_canvas_items as parentGoal', 'zp_canvas_items.parent', '=', 'parentGoal.id')
-            ->leftJoin('zp_tickets as progressTickets', function ($join) {
+            ->leftJoin('zp_tickets as progressTickets', function ($join): void {
                 $join->on(
                     $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('progressTickets.milestoneid'), 'text')),
                     '=',
@@ -549,7 +549,7 @@ class Blueprints extends Repository
                     ->where('progressTickets.type', '<>', 'milestone')
                     ->where('progressTickets.type', '<>', 'subtask');
             })
-            ->leftJoin('zp_tickets as milestone', function ($join) {
+            ->leftJoin('zp_tickets as milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
             ->leftJoin('zp_user as t1', 'zp_canvas_items.author', '=', 't1.id')

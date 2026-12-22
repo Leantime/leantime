@@ -53,7 +53,7 @@ class BulkNotificationsTest extends TestCase
 
         return new BulkNotifications(
             $this->make(Projects::class, [
-                'notifyProjectUsers' => function (Notification $notification) {
+                'notifyProjectUsers' => function (Notification $notification): void {
                     $this->sent[] = $notification;
                 },
                 'getProjectName' => fn ($id) => $projectName ?? 'Project '.$id,
@@ -84,7 +84,7 @@ class BulkNotificationsTest extends TestCase
                 'getTicketsAssignees' => fn (array $ticketIds) => array_map(fn (array $people) => (int) ($people[0] ?? 0), array_intersect_key($this->stored, array_flip($ticketIds))),
             ]),
             $this->make(NotificationService::class, [
-                'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId, array $itemIds = []) {
+                'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId, array $itemIds = []): void {
                     $this->mentionNotices[] = [$userId, $message, $projectId];
                     $this->recordedFor[$userId] = $itemIds;
                 },
@@ -94,7 +94,7 @@ class BulkNotificationsTest extends TestCase
                 ),
             ]),
             $this->make(AssignmentNotifier::class, [
-                'notifyBatch' => function (int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true) {
+                'notifyBatch' => function (int $assigneeId, int $projectId, array $ticketIds, string $actorName, string $projectName, bool $imported = true): void {
                     $this->assignmentNotices[] = [$assigneeId, $projectId, $ticketIds, $imported];
                 },
             ]),
@@ -126,7 +126,7 @@ class BulkNotificationsTest extends TestCase
         // To-do 1 is saved assigned to 7, to-do 3 to 8; Ada (1) created both.
         $this->stored = [1 => [7, 1], 3 => [8, 1]];
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             $this->assertTrue(BulkNotifications::record($this->saved(1, 3)));
             $this->assertTrue(BulkNotifications::record($this->saved(2, 4)));
             $this->assertTrue(BulkNotifications::record($this->saved(3, 0)));
@@ -153,7 +153,7 @@ class BulkNotificationsTest extends TestCase
         // 6 was unassigned again by a later row.
         $this->stored = [1 => [7, 1], 2 => [7, 1], 3 => [8, 1], 4 => [1, 1], 5 => [10, 1], 6 => [0, 1]];
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             foreach ([1 => 3, 2 => 4, 3 => 0, 4 => 3, 5 => 3, 6 => 3] as $id => $status) {
                 BulkNotifications::record($this->saved($id, $status));
             }
@@ -171,7 +171,7 @@ class BulkNotificationsTest extends TestCase
 
         // A batch an assistant added says so.
         $bulk = $this->bulk();
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 3));
             BulkNotifications::recordAssignment($this->assigned(1, 7));
         }, BulkNotifications::ADDED);
@@ -184,7 +184,7 @@ class BulkNotificationsTest extends TestCase
         $this->stored = [];
 
         // Two open milestones and a done to-do.
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 3, type: 'milestone'));
             BulkNotifications::record($this->saved(2, 3, type: 'milestone'));
             BulkNotifications::record($this->saved(3, 0));
@@ -199,7 +199,7 @@ class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
         $this->stored = [];
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             // A ticket model as the entity: its id is read like an array's.
             $model = $this->saved(1, 3);
             $model->entity = (object) ['id' => 1, 'status' => 3, 'type' => 'task', 'projectId' => 9];
@@ -219,7 +219,7 @@ class BulkNotificationsTest extends TestCase
         // would become a link or image in everyone's email.
         $bulk = $this->bulk('Ada <img src="https://tracker.example/p.gif">', 'Q&A <a href="https://evil.example">Click</a>');
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 3));
         });
 
@@ -234,7 +234,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 3));
             BulkNotifications::record($this->saved(2, 4));
         }, BulkNotifications::ADDED);
@@ -243,7 +243,7 @@ class BulkNotificationsTest extends TestCase
         $this->assertSame(BulkNotifications::ADDED, $this->sent[0]->action);
 
         $this->sent = [];
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(3, 3));
         });
         $this->assertSame('email_notifications.import_todo_subject|Ada|1|Project 9', $this->sent[0]->subject);
@@ -254,7 +254,7 @@ class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
         $mention = fn (int $userId) => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
 
-        $bulk->hold(function () use ($mention) {
+        $bulk->hold(function () use ($mention): void {
             BulkNotifications::record($this->saved(1, 3, extra: ['description' => $mention(8)]));
             BulkNotifications::record($this->saved(2, 4, extra: ['description' => $mention(8).$mention(9)]));
             // Done, so no summary for it, but Eve was still mentioned.
@@ -279,7 +279,7 @@ class BulkNotificationsTest extends TestCase
         $this->outsiders = [10];
         $mention = fn (int $userId) => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
 
-        $bulk->hold(function () use ($mention) {
+        $bulk->hold(function () use ($mention): void {
             BulkNotifications::record($this->saved(1, 3, extra: ['description' => $mention(8).$mention(10)]));
         });
 
@@ -295,7 +295,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             // Eve is mentioned while to-do 1 is in project 9; a later row moves it to project 10
             // and no longer mentions her.
             BulkNotifications::record($this->saved(1, 3, 'updated', 9, extra: ['description' => '<a data-tagged-user-id="8">@Eve</a>', 'collaborators' => [8]]));
@@ -314,7 +314,7 @@ class BulkNotificationsTest extends TestCase
         $this->mentionedBefore = [8 => [1]];
         $mention = '<a data-tagged-user-id="8">@Eve</a>';
 
-        $bulk->hold(function () use ($mention) {
+        $bulk->hold(function () use ($mention): void {
             BulkNotifications::record($this->saved(1, 3, 'updated', extra: ['description' => $mention]));
             BulkNotifications::record($this->saved(2, 3, extra: ['description' => $mention]));
         });
@@ -324,7 +324,7 @@ class BulkNotificationsTest extends TestCase
         // Importing the same file again: nothing new to tell her.
         $this->mentionedBefore = [8 => [1, 2]];
         $bulk = $this->bulk();
-        $bulk->hold(function () use ($mention) {
+        $bulk->hold(function () use ($mention): void {
             BulkNotifications::record($this->saved(1, 3, 'updated', extra: ['description' => $mention]));
             BulkNotifications::record($this->saved(2, 3, 'updated', extra: ['description' => $mention]));
         });
@@ -335,7 +335,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 0, extra: ['description' => '<a data-tagged-user-id="8">@Eve</a>']));
         }, BulkNotifications::ADDED);
 
@@ -347,7 +347,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             // "Don't report" is neither done nor archived.
             BulkNotifications::record($this->saved(1, 5));
             BulkNotifications::record($this->saved(2, 5));
@@ -365,7 +365,7 @@ class BulkNotificationsTest extends TestCase
         // 3 reassigned to 9. Each was created by 13.
         $this->stored = [1 => [13], 2 => [1, 13], 3 => [9, 13]];
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             // Assigned to 7 in project 9, then moved to project 10 and unassigned.
             BulkNotifications::record($this->saved(1, 3, 'updated', 9, extra: ['editorId' => 7]));
             BulkNotifications::recordAssignment($this->assigned(1, 7));
@@ -406,7 +406,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 0));
             BulkNotifications::record($this->saved(2, -1));
         });
@@ -418,7 +418,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 3));
             // Updated in the same import without a status: still one open item.
             BulkNotifications::record($this->saved(1, null, 'updated'));
@@ -434,7 +434,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             // Two rows update to-do 1: first into project 9, then into project 10.
             BulkNotifications::record($this->saved(1, 3, 'updated', 9));
             BulkNotifications::record($this->saved(1, null, 'updated', 10));
@@ -454,7 +454,7 @@ class BulkNotificationsTest extends TestCase
     {
         $bulk = $this->bulk();
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(9, 3));
             BulkNotifications::record($this->saved(10, 0));
         });
@@ -474,7 +474,7 @@ class BulkNotificationsTest extends TestCase
         $this->assertFalse(BulkNotifications::record($this->saved(1, 3)));
         $this->assertFalse(BulkNotifications::recordAssignment($this->assigned(1, 7)));
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             $project = new Notification;
             $project->module = 'projects';
             $project->projectId = 9;
@@ -487,7 +487,7 @@ class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
 
         try {
-            $bulk->hold(function () use ($bulk) {
+            $bulk->hold(function () use ($bulk): void {
                 $bulk->hold(fn () => BulkNotifications::record($this->saved(1, 3)));
                 $this->assertSame([], $this->sent, 'the inner hold does not send');
 
@@ -510,7 +510,7 @@ class BulkNotificationsTest extends TestCase
         // created by 13, to-do 7 assigned to 14.
         $this->stored = [1 => [5, 1], 6 => [12, 13], 7 => [14]];
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             // Added by Ada (1), assigned to 5, with collaborator 11.
             BulkNotifications::record($this->saved(1, 3, 'created', 9, 'task', ['editorId' => 5, 'userId' => 1, 'collaborators' => [11]]));
             // Updated: updateTicket() sends the assignee but never the creator.
@@ -529,7 +529,7 @@ class BulkNotificationsTest extends TestCase
 
     public function test_stored_people_of_many_updated_items_are_read_in_one_lookup(): void
     {
-        $this->bulk()->hold(function () {
+        $this->bulk()->hold(function (): void {
             foreach (range(100, 599) as $id) {
                 BulkNotifications::record($this->saved($id, 4, 'updated', 9, 'task', ['editorId' => 5]));
             }
@@ -545,7 +545,7 @@ class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
         $this->stored = [];
 
-        $bulk->hold(function () {
+        $bulk->hold(function (): void {
             BulkNotifications::record($this->saved(1, 3));
             BulkNotifications::record($this->saved(2, 3));
             BulkNotifications::record($this->saved(3, 3));

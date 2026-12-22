@@ -289,7 +289,7 @@ class Backgrounds extends BaseService
 
         try {
             $lock->block(self::LOCK_WAIT_SECONDS);
-        } catch (LockTimeoutException $exception) {
+        } catch (LockTimeoutException) {
             Log::warning('Background change skipped: another change for this user is still running', ['userId' => $userId]);
 
             return false;

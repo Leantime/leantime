@@ -19,7 +19,7 @@ class SubmenuStateTest extends TestCase
     public function test_a_state_saved_over_rpc_is_read_back_on_the_next_request(): void
     {
         $db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });

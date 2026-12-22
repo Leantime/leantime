@@ -39,8 +39,11 @@ leantime.menuController = (function () {
 
     // Below this width the sidebar is an off-canvas drawer (matches the
     // mobile-like CSS breakpoint in mobile.css). See #3185, #2878.
+    // Use the same media query as the CSS: on phones window.innerWidth can grow
+    // past 1200 while a wide page (the kanban board) is still loading, which
+    // left the drawer open over the content.
     var isMobileMenu = function () {
-        return window.innerWidth < 1200;
+        return window.matchMedia('(max-width: 1199px)').matches;
     };
 
     var initLeftMenuHamburgerButton = function () {

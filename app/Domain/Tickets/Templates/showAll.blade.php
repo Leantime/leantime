@@ -9,7 +9,26 @@
     $newField = $newField ?? [];
     $numberofColumns = count($allTicketStates) - 1;
     $size = floor(100 / $numberofColumns);
+
+    // Phones get the List view in place of the table, with this address's own query (filters,
+    // project, sprint). fromTable=1 tells the list page to keep the table as the remembered view.
+    $phoneListUrl = $boardTabs['list']['url'] ?? BASE_URL.'/tickets/showList';
+    // The router adds act/request_parts/id to the query; they belong to this page, not the list.
+    $phoneListQuery = array_diff_key(request()->query(), array_flip(['act', 'request_parts', 'id']));
+    $phoneListUrl .= (str_contains($phoneListUrl, '?') ? '&' : '?')
+        .http_build_query($phoneListQuery + ['fromTable' => 1]);
 @endphp
+
+{{-- In the head, so a phone leaves before the table is drawn. 575.98px is mobile.css's phone width.
+     The #fragment goes along, so a #/tickets/showTicket/… link still opens its to-do. --}}
+@push('styles')
+    <script>
+        if (window.matchMedia('(max-width: 575.98px)').matches) {
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace(@json($phoneListUrl) + window.location.hash);
+        }
+    </script>
+@endpush
 
 {!! $tpl->displayNotification() !!}
 
@@ -72,7 +91,7 @@
                     @dispatchEvent('allTicketsTable.beforeHeadRow', ['tickets' => $allTickets])
                     <tr>
                         <th class="id-col">{!! __('label.id') !!}</th>
-                        <th style="max-width: 350px;">{!! __('label.title') !!}</th>
+                        <th class="title-col">{!! __('label.title') !!}</th>
                         <th class="status-col">{!! __('label.todo_status') !!}</th>
                         <th class="milestone-col">{!! __('label.milestone') !!}</th>
                         <th class="effort-col">{!! __('label.effort') !!}</th>

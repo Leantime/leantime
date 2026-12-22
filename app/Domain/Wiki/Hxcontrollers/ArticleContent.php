@@ -6,6 +6,7 @@ namespace Leantime\Domain\Wiki\Hxcontrollers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\HtmxController;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
 use Leantime\Domain\Wiki\Services\Wiki;
@@ -28,8 +29,9 @@ class ArticleContent extends HtmxController
     /**
      * Save article content via HTMX (called on auto-save or blur).
      *
-     * Gate defers (entityScoped) to the service's updateArticle(), which authorizes EDIT against
-     * the article's real project.
+     * Gate defers (entityScoped) to the service: getEditableArticle() and updateArticle() both
+     * authorize EDIT against the article's real project. An unknown id, another user's draft or
+     * no edit rights is refused with a JSON error and nothing is written.
      */
     #[RequiresPermission(WikiPermissions::EDIT, entityScoped: true)]
     public function save(): Response
@@ -47,11 +49,17 @@ class ArticleContent extends HtmxController
             return new Response('Article ID required', 400);
         }
 
-        // Get the existing article
-        $existingArticle = $this->wikiService->getArticle($articleId);
+        // Load the article by its id from its own project, with edit rights checked there. Not
+        // through the session project: another tab may have opened a different project, and the
+        // save must still land on this article (never on another project's featured doc).
+        try {
+            $existingArticle = $this->wikiService->getEditableArticle($articleId);
+        } catch (AuthorizationException) {
+            return $this->saveFailed(403);
+        }
 
         if (! $existingArticle) {
-            return new Response('Article not found', 404);
+            return $this->saveFailed(404);
         }
 
         // Create article model with updated fields
@@ -78,10 +86,18 @@ class ArticleContent extends HtmxController
             ], JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/json']);
         }
 
+        return $this->saveFailed(500);
+    }
+
+    /**
+     * The editor's "not saved" answer: it shows its error mark and keeps the text.
+     */
+    private function saveFailed(int $status): Response
+    {
         return new Response(json_encode([
             'success' => false,
             'message' => $this->language->__('notification.article_save_failed'),
-        ], JSON_THROW_ON_ERROR), 500, ['Content-Type' => 'application/json']);
+        ], JSON_THROW_ON_ERROR), $status, ['Content-Type' => 'application/json']);
     }
 
     /**

@@ -115,7 +115,7 @@ class EditUser extends Controller
             try {
                 $this->userService->updateUser($values, $id, $_POST['projects'] ?? null);
                 $this->tpl->setNotification($this->language->__('notifications.user_edited'), 'success');
-            } catch (AuthorizationException $e) {
+            } catch (AuthorizationException) {
                 $values = $this->buildValuesFromUser($row);
                 $this->tpl->setNotification($this->language->__('notification.role_not_allowed'), 'error');
             }

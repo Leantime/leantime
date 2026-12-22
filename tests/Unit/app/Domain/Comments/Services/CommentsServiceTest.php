@@ -196,7 +196,7 @@ class CommentsServiceTest extends TestCase
             'addComment' => fn () => '504',
         ]);
         $projects = $this->make(ProjectService::class, [
-            'notifyProjectUsers' => function ($notification) use (&$notified) {
+            'notifyProjectUsers' => function ($notification) use (&$notified): void {
                 $notified = $notification;
             },
         ]);
@@ -226,7 +226,7 @@ class CommentsServiceTest extends TestCase
             'addComment' => fn () => '505',
         ]);
         $projects = $this->make(ProjectService::class, [
-            'notifyProjectUsers' => function ($notification) use (&$notified) {
+            'notifyProjectUsers' => function ($notification) use (&$notified): void {
                 $notified = $notification;
             },
         ]);
@@ -270,7 +270,7 @@ class CommentsServiceTest extends TestCase
             'addComment' => fn () => '503',
         ]);
         $projects = $this->make(ProjectService::class, [
-            'notifyProjectUsers' => function ($notification) use (&$notified) {
+            'notifyProjectUsers' => function ($notification) use (&$notified): void {
                 $notified = $notification;
             },
         ]);
@@ -285,7 +285,7 @@ class CommentsServiceTest extends TestCase
     {
         $repo = $this->make(CommentRepository::class, [
             'resolveModuleProjectId' => fn () => null,
-            'addComment' => function () {
+            'addComment' => function (): void {
                 $this->fail('nothing may be written for an item that does not exist');
             },
         ]);
@@ -623,7 +623,7 @@ class CommentsServiceTest extends TestCase
     public function test_add_comment_rejects_an_unknown_module_with_a_validation_error(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'addComment' => function () {
+            'addComment' => function (): void {
                 throw new \RuntimeException('must not write a comment for an unknown module');
             },
         ]);
@@ -673,7 +673,7 @@ class CommentsServiceTest extends TestCase
     {
         $repo = $this->make(CommentRepository::class, [
             'resolveModuleProjectId' => fn () => null,
-            'getComments' => function () {
+            'getComments' => function (): void {
                 throw new \RuntimeException('must not query comments of a missing entity');
             },
         ]);
@@ -703,7 +703,7 @@ class CommentsServiceTest extends TestCase
     public function test_add_comment_ignores_a_caller_supplied_entity_for_an_unknown_module(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'addComment' => function () {
+            'addComment' => function (): void {
                 throw new \RuntimeException('a fake entity must not unlock writes to an arbitrary module');
             },
         ]);
@@ -736,7 +736,7 @@ class CommentsServiceTest extends TestCase
     public function test_strict_get_comments_checks_that_the_project_exists(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'getComments' => function () {
+            'getComments' => function (): void {
                 throw new \RuntimeException('must not query comments of a missing project');
             },
         ]);
@@ -844,7 +844,7 @@ class CommentsServiceTest extends TestCase
     {
         $this->articlesAreVisible(false);
         $repo = $this->articleCommentRepo([
-            'addComment' => function () {
+            'addComment' => function (): void {
                 $this->fail('nothing may be written on another user\'s draft');
             },
         ]);

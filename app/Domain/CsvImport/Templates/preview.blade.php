@@ -95,6 +95,14 @@
             </x-global::feedback.alert>
         @endif
 
+        @if ($table->linkCards > 0)
+            <x-global::feedback.alert tone="info">
+                {{ $table->linkCards === 1
+                    ? __('text.import_trello_link_cards_one')
+                    : sprintf(__('text.import_trello_link_cards'), number_format($table->linkCards)) }}
+            </x-global::feedback.alert>
+        @endif
+
         @if ($table->rowsAbove > 0)
             <x-global::feedback.alert tone="info">
                 {{ $table->rowsAbove === 1

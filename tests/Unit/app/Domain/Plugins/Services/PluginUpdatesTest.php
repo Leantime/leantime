@@ -55,6 +55,7 @@ class PluginUpdatesTest extends TestCase
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 // Already notified about each version, so no notification queries run.
                 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default,
                 'saveSetting' => function ($key, $value) {
@@ -139,7 +140,7 @@ class PluginUpdatesTest extends TestCase
 
                 return '99';
             },
-            'replacePluginRows' => function (int $id, InstalledPlugin $plugin, array $duplicateIds) use (&$calls) {
+            'replacePluginRows' => function (int $id, InstalledPlugin $plugin, array $duplicateIds) use (&$calls): void {
                 $calls['replaced'][] = [$id, $plugin->version, $duplicateIds];
             },
         ]);
@@ -173,6 +174,7 @@ class PluginUpdatesTest extends TestCase
             'appSettings' => new AppSettings,
             'compatibility' => new PluginCompatibility(new AppSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.availableUpdates' ? json_encode(['Notes' => '1.5.0']) : $default,
                 'saveSetting' => function ($key, $value) {
                     $this->savedSettings[$key] = $value;

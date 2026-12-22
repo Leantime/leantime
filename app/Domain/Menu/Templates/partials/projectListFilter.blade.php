@@ -4,8 +4,8 @@
           hx-target="#mainProjectSelector"
           hx-swap="outerHTML"
           hx-trigger="change">
-        <i class="fas fa-filter"></i>
-        <x-global::forms.select data-placeholder="" title=""
+        <i class="fas fa-filter" aria-hidden="true"></i>
+        <x-global::forms.select data-placeholder="" title="" aria-label="{{ __('label.client') }}"
                 hx-post="{{ BASE_URL }}/hx/menu/projectSelector/update-menu"
                 hx-target="#mainProjectSelector"
                 hx-swap="outerHTML"
@@ -22,8 +22,8 @@
                 @endif
             @endforeach
         </x-global::forms.select>
-        <i class="fa-solid fa-diagram-project"></i>
-        <x-global::forms.select data-placeholder="" name="groupBy"
+        <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
+        <x-global::forms.select data-placeholder="" name="groupBy" aria-label="{{ __('text.group_by') }}"
                 hx-post="{{ BASE_URL }}/hx/menu/projectSelector/update-menu"
                 hx-target="#mainProjectSelector"
                 hx-indicator=".htmx-indicator, .htmx-loaded-content"

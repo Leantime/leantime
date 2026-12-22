@@ -53,6 +53,9 @@ class InstalledPlugin implements PluginDisplayStrategy
     /** Whether the running Leantime version is in {@see $requires}; null until it has been checked. */
     public ?bool $compatible = null;
 
+    /** The Leantime version this plugin needs at least, when this one is older; null otherwise. */
+    public ?string $needsLeantime = null;
+
     /** A newer marketplace version that supports this Leantime version, from the last update check. */
     public ?string $availableUpdate = null;
 
@@ -90,7 +93,7 @@ class InstalledPlugin implements PluginDisplayStrategy
                 'display' => $this->vendorDisplayName,
             ];
 
-            $vendor['link'] = ! empty($this->vendorId) ? '/plugins/marketplace?'.http_build_query(['vendor_id' => $this->vendorId]) : "mailto:{$this->vendorEmail}";
+            $vendor['link'] = ! empty($this->vendorId) ? BASE_URL.'/plugins/marketplace?'.http_build_query(['vendor_id' => $this->vendorId]) : "mailto:{$this->vendorEmail}";
 
             $links[] = $vendor;
         }
@@ -146,6 +149,24 @@ class InstalledPlugin implements PluginDisplayStrategy
         $imageData = base64_encode(file_get_contents($image));
 
         return 'data: '.mime_content_type($image).';base64,'.$imageData;
+    }
+
+    /**
+     * Whether the plugin has a settings page of its own ("/{plugin}/settings"). A marketplace plugin
+     * keeps its files inside its .phar archive, a plugin added by hand in its folder.
+     *
+     * @param  string  $pluginDirectory  Where the plugins are.
+     */
+    public function hasSettingsPage(string $pluginDirectory = APP_ROOT.'/app/Plugins'): bool
+    {
+        if (preg_match('/^[A-Za-z0-9_-]+$/', $this->foldername) !== 1) {
+            return false;
+        }
+
+        $path = "{$pluginDirectory}/{$this->foldername}";
+
+        return is_file("{$path}/Controllers/Settings.php")
+            || (is_file("{$path}/{$this->foldername}.phar") && @file_exists("phar://{$path}/{$this->foldername}.phar/Controllers/Settings.php"));
     }
 
     public function getPrice(): string
