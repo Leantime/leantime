@@ -14,35 +14,35 @@ class TicketDesignTokens
     public const PRIORITIES = [
         1 => [
             'label' => 'Critical',
-            'cssVar' => '--priority-critical',
+            'cssVar' => '--dark-red',
             'color' => '#C73E5C',  // Design spec
             'icon' => 'thermometer-full',
             'fill' => 1.0,  // Thermometer fill level (0.0-1.0)
         ],
         2 => [
             'label' => 'High',
-            'cssVar' => '--priority-high',
+            'cssVar' => '--red',
             'color' => '#E85A5A',  // Design spec
             'icon' => 'thermometer-three-quarters',
             'fill' => 0.8,
         ],
         3 => [
             'label' => 'Medium',
-            'cssVar' => '--priority-medium',
+            'cssVar' => '--yellow',
             'color' => '#F5A623',  // Design spec
             'icon' => 'thermometer-half',
             'fill' => 0.6,
         ],
         4 => [
             'label' => 'Low',
-            'cssVar' => '--priority-low',
+            'cssVar' => '--green',
             'color' => '#2ECC71',  // Design spec
             'icon' => 'thermometer-quarter',
             'fill' => 0.4,
         ],
         5 => [
             'label' => 'Lowest',
-            'cssVar' => '--priority-lowest',
+            'cssVar' => '--dark-grey',
             'color' => '#6B7280',  // Design spec
             'icon' => 'thermometer-empty',
             'fill' => 0.2,

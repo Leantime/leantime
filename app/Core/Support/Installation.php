@@ -55,4 +55,13 @@ class Installation
 
         return version_compare($dbVersion, $codeVersion, '<');
     }
+
+    /**
+     * Whether a database error says that a table doesn't exist (MySQL/MariaDB 42S02, PostgreSQL
+     * 42P01), as every query does before Leantime is installed.
+     */
+    public static function isMissingTable(\Throwable $error): bool
+    {
+        return in_array((string) $error->getCode(), ['42S02', '42P01'], true);
+    }
 }

@@ -39,6 +39,8 @@
                     <input type="hidden" name="milestone" value="{{ htmlspecialchars((string) ($searchCriteria['milestone'] ?? ''), ENT_QUOTES, 'UTF-8') }}" />
                     <input type="hidden" name="groupBy" value="{{ htmlspecialchars((string) ($searchCriteria['groupBy'] ?? ''), ENT_QUOTES, 'UTF-8') }}" />
                     <input type="hidden" name="quickadd" value="1"/>
+                    {{-- This list's project: another tab may switch projects before this form is sent. --}}
+                    <input type="hidden" name="projectId" value="{{ (int) session('currentProject') }}" />
                     <x-global::forms.button tag="input" inputType="submit" class="tw-mb-m" contentRole="primary" :labelText="__('buttons.save')" name="saveTicket" style="vertical-align: top; " />
                 </form>
 
@@ -67,7 +69,7 @@
                         <tbody>
                         @dispatchEvent('allTicketsTable.beforeFirstRow', ['tickets' => $allTickets])
                         @foreach ($allTickets as $rowNum => $row)
-                            <tr onclick="leantime.ticketsController.loadTicketToContainer('{{ $row['id'] }}', '#ticketContent')" id="row-{{ $row['id'] }}" class="ticketRows">
+                            <tr onclick="leantime.ticketsController.loadTicketToContainer('{{ $row['id'] }}', '#ticketContent', event)" id="row-{{ $row['id'] }}" class="ticketRows">
                                 @dispatchEvent('allTicketsTable.afterRowStart', ['rowNum' => $rowNum, 'tickets' => $allTickets])
                                 @php
                                 // Program (cross-project) board: render/edit each row with its own

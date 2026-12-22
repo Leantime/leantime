@@ -2,6 +2,10 @@
 
 @section('content')
 
+{{-- My Work has no visible header (the welcome widget greets instead); this one names the page
+     for screen readers and the browser tab. --}}
+<x-global::layout.page-header visuallyHidden>{{ __('popover.my_work') }}</x-global::layout.page-header>
+
 <div class="maincontent" id="gridBoard" style="margin-top:0px; opacity:0;">
 
     {!! $tpl->displayNotification() !!}

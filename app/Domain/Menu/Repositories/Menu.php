@@ -381,6 +381,16 @@ class Menu
      */
     private static array $sectionMenuTypeCache = [];
 
+    /**
+     * The left menu a page shows: 'personal' (My Work), 'company', or $default (the current
+     * project's menu) for pages that belong to a project.
+     *
+     * The map takes a route ("module.action") or a whole module ("module.*"). The route wins over
+     * its module, and case does not matter: links use both /twoFA/edit and /twofa/edit.
+     *
+     * @param  string  $currentRoute  The current route, "module.action".
+     * @param  string  $default  The menu for routes the map doesn't name.
+     */
     public function getSectionMenuType($currentRoute, $default = 'default')
     {
         // Cache key includes both route and default since the result depends on both.
@@ -393,34 +403,37 @@ class Menu
         $sections = [
             'dashboard.home' => 'personal',
             'projects.showMy' => 'personal',
+            'projects.newProject' => 'personal',
             'timesheets.showMy' => 'personal',
-            'calendar.showMyCalendar' => 'personal',
-            'calendar.showMyList' => 'personal',
+            'timesheets.showMyList' => 'personal',
+            'calendar.*' => 'personal',
             'tickets.roadmapAll' => 'personal',
             'notes.showNotes' => 'personal',
             'notes.showNotesList' => 'personal',
             'tickets.showAllMilestonesOverview' => 'personal',
             'users.editOwn' => 'personal',
+            'twofa.*' => 'personal',
+            'search.*' => 'personal',
             'setting.editCompanySettings' => 'company',
+            'api.delAPIKey' => 'company',
             'timesheets.showAll' => 'company',
             'projects.showAll' => 'company',
-            'clients.showAll' => 'company',
-            'clients.newClient' => 'company',
-            'clients.showClient' => 'company',
-            'users.showAll' => 'company',
-            'users.editUser' => 'company',
-            'plugins.show' => 'company',
-            'plugins.marketplace' => 'company',
-            'plugins.myapps' => 'company',
-            'connector.show' => 'company',
-            'connector.integration' => 'company',
+            'clients.*' => 'company',
+            'users.*' => 'company',
+            'plugins.*' => 'company',
+            'connector.*' => 'company',
+            'csvImport.*' => 'company',
             'billing.subscriptions' => 'company',
             'llamadorian.statusCollector' => 'personal',
         ];
 
         $sections = self::dispatch_filter('menuSections', $sections, ['currentRoute' => $currentRoute, 'default' => $default]);
 
-        $result = $sections[$currentRoute] ?? $default;
+        $sections = array_change_key_case($sections, CASE_LOWER);
+        $route = strtolower((string) $currentRoute);
+        $module = explode('.', $route)[0];
+
+        $result = $sections[$route] ?? $sections[$module.'.*'] ?? $default;
 
         self::$sectionMenuTypeCache[$cacheKey] = $result;
 

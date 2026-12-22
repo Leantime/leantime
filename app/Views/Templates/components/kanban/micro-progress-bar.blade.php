@@ -30,13 +30,14 @@ $expandedHeight = $heights['expanded'][$size] ?? '22px';
 @endphp
 
 <div {{ $attributes->merge(['class' => 'micro-progress-bar']) }}
-     role="progressbar"
+     role="group"
      aria-label="{{ __('label.status_breakdown') }}"
      style="position: relative; width: 100%;"
      onmouseenter="this.querySelector('.progress-segments').style.height='{{ $expandedHeight }}'; this.querySelector('.progress-segments').style.borderRadius='4px';"
      onmouseleave="this.querySelector('.progress-segments').style.height='{{ $collapsedHeight }}'; this.querySelector('.progress-segments').style.borderRadius='2.5px';">
 
     <div class="progress-segments"
+         aria-hidden="true"
          style="display: flex; align-items: stretch; height: {{ $collapsedHeight }}; border-radius: 2.5px; overflow: hidden; background-color: #D4D4D4; width: 100%; transition: height 0.2s ease, border-radius 0.2s ease; cursor: {{ $expandOnHover && $totalCount > 0 ? 'pointer' : 'default' }};">
         @foreach($segments as $segment)
             {{-- Render ALL segments (including empty ones) so JavaScript can update them after card moves --}}

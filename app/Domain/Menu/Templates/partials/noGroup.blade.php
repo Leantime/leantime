@@ -8,7 +8,7 @@
             || session("usersettings.projectSelectFilter.client") == ""
            )
 
-            <li class="projectLineItem hasSubtitle {{ session("currentProject") ?? 0  == $project['id'] ? "active" : '' }}" >
+            <li class="projectLineItem hasSubtitle {{ (session("currentProject") ?? 0) == $project['id'] ? "active" : '' }}" >
                 @include('menu::partials.projectLink')
                 <div class="clear"></div>
             </li>

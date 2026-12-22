@@ -436,16 +436,49 @@ body {
     overflow:hidden;
 }
 
+:root {
+    /* Height of the fixed top bar. Sticky rows inside the page (e.g. the kanban column headers)
+       use it as their top offset so they stop right under the bar. */
+    --header-height: 50px;
+}
+
 .header {
     clear: both;
-    height: 50px;
+    height: var(--header-height);
     position: fixed;
     top:0px;
     z-index: 15;
     width: 100%;
     box-shadow: var(--large-shadow);
     backdrop-filter: var(--glass-blur);
-    /*background:var(--header-bg-color);*/
+}
+
+/* The app shell's top bar is solid: it paints the same backdrop as the page behind it (the
+   .mainwrapper gradient, pinned to the viewport), so it looks the same at the top of the page and
+   the content no longer shows through it when the page scrolls. Themes with their own bar colour
+   override this (minimal). */
+.mainwrapper .header {
+    background: var(--header-gradient);
+    background-size: 100vw 100vh;
+    background-attachment: fixed;
+}
+
+/* The page's texture or picture layer (.rightpanel:before), repeated inside the bar so the bar
+   still matches the page around it. Same image, position and blend; pinned to the viewport, so
+   both line up. A user's own background picture is applied here too (backgroundStyle.blade.php). */
+.mainwrapper .header::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: .5;
+    mix-blend-mode: multiply;
+    background-size: cover;
+    background-image: url(/dist/images/backgrounds/bg5.png);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-attachment: fixed;
+    pointer-events: none;
 }
 
 /* Pageheader is a glass card matching the content card below it, floating on

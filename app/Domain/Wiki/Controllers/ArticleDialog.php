@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
@@ -25,36 +26,51 @@ class ArticleDialog extends Controller
     }
 
     /**
-     * Shows the article dialog, empty for a new article. An unknown id or another user's draft
+     * Shows the article dialog, empty for a new article. An existing article is read by its id
+     * from its own project. An unknown id, another user's draft or an article the user can't view
      * goes to the 404 page.
      *
      * @param  array  $params  Route params (optional article id)
      *
      * @throws BindingResolutionException
+     * @throws AuthorizationException For a new article, when the user may not view docs in the session's project.
      */
-    #[RequiresPermission(WikiPermissions::VIEW)]
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function get($params): Response
     {
 
         $article = app()->make(Article::class);
         $article->data = 'far fa-file-alt';
 
-        if (isset($params['id'])) {
-            $article = $this->wikiService->getArticle((int) $params['id'], session('currentProject'));
+        // A new article goes into the session's notebook and project.
+        $wikiId = session('currentWiki');
+        $projectId = session('currentProject');
 
-            // Unknown id, or another user's draft.
+        if (isset($params['id'])) {
+            // By id, from the article's own project: the window may be opened from a tab that
+            // shows another project than the session's.
+            $article = $this->findArticle((int) $params['id'], forEdit: false);
+
+            // Unknown id, another user's draft, or no access.
             if ($article === false) {
                 return Frontcontroller::redirect(BASE_URL.'/errors/error404');
             }
+
+            // Its parent list and milestones come from its own notebook and project, so saving
+            // the window keeps its parent and milestone.
+            $wikiId = $article->canvasId;
+            $projectId = $article->projectId;
+        } else {
+            $this->authorizeSessionProject();
         }
 
-        if (session('currentWiki') != '') {
-            $wikiHeadlines = $this->wikiService->getAllWikiHeadlines(session('currentWiki'), session('userdata.id'));
+        if ($wikiId != '') {
+            $wikiHeadlines = $this->wikiService->getAllWikiHeadlines($wikiId, session('userdata.id'));
         } else {
             $wikiHeadlines = [];
         }
 
-        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => session('currentProject')]);
+        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $projectId]);
         $this->tpl->assign('milestones', $allProjectMilestones);
         $this->tpl->assign('wikiHeadlines', $wikiHeadlines);
         $this->tpl->assign('article', $article);
@@ -63,19 +79,20 @@ class ArticleDialog extends Controller
     }
 
     /**
-     * Creates or updates an article. A real dispatch-time VIEW gate guards the handler (entityScoped
-     * is a no-op at dispatch, which would leave this action — and its internal getArticle/
-     * getAllProjectWikis reads — ungated); the precise CREATE/EDIT enforcement is done in the
-     * service's createArticle/updateArticle against the article's real project.
+     * Creates or updates an article. An existing one is loaded by its id with EDIT checked in its
+     * own project; a new one needs VIEW in the session's project first, because it reads that
+     * project's notebooks. The service's createArticle/updateArticle check CREATE/EDIT again
+     * against the article's real project.
      *
      * @throws BindingResolutionException
+     * @throws AuthorizationException For a new article, when the user may not view docs in the session's project.
      */
-    #[RequiresPermission(WikiPermissions::VIEW)]
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function post($params): Response
     {
         // Delete milestone relationship (POST only: it changes data)
         if (isset($_POST['removeMilestone']) && isset($_GET['id'])) {
-            $article = $this->wikiService->getArticle((int) $_GET['id'], session('currentProject'));
+            $article = $this->findArticle((int) $_GET['id'], forEdit: true);
 
             if (is_object($article)) {
                 $article->milestoneId = '';
@@ -92,9 +109,10 @@ class ArticleDialog extends Controller
 
         if (isset($_GET['id'])) {
             $id = (int) $_GET['id'];
-            $article = $this->wikiService->getArticle($id, session('currentProject'));
+            $article = $this->findArticle($id, forEdit: true);
 
-            // Unknown id, or another user's draft: nothing to update.
+            // Unknown id, another user's draft, or no edit rights: nothing is written (not even
+            // a new milestone).
             if ($article === false) {
                 return Frontcontroller::redirect(BASE_URL.'/errors/error404');
             }
@@ -113,6 +131,8 @@ class ArticleDialog extends Controller
                 $params['tags'] = '#ccc';
                 $params['editFrom'] = dtHelper()->userNow()->formatDateForUser();
                 $params['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
+                // The new milestone belongs to the article's project, not the session's.
+                $params['projectId'] = $article->projectId;
                 $milestoneId = $this->ticketService->quickAddMilestone($params);
                 if ($milestoneId !== false) {
                     $article->milestoneId = $milestoneId;
@@ -130,6 +150,8 @@ class ArticleDialog extends Controller
             }
         } else {
             // New
+            $this->authorizeSessionProject();
+
             $article->title = $params['title'];
             $article->author = session('userdata.id');
 
@@ -171,6 +193,32 @@ class ArticleDialog extends Controller
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id.'?closeModal=1');
         } else {
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id);
+        }
+    }
+
+    /**
+     * A new article starts in the session's project, so docs must be viewable there.
+     */
+    private function authorizeSessionProject(): void
+    {
+        if (! can(WikiPermissions::VIEW, (int) session('currentProject') ?: null)) {
+            throw new AuthorizationException;
+        }
+    }
+
+    /**
+     * The article with this id, read from its own project with access checked there (view, or
+     * edit for a save). False when it doesn't exist, is another user's draft, or the user has no
+     * access: the window answers all three with the 404 page, as it did before.
+     */
+    private function findArticle(int $id, bool $forEdit): Article|false
+    {
+        try {
+            return $forEdit
+                ? $this->wikiService->getEditableArticle($id)
+                : $this->wikiService->getArticleById($id);
+        } catch (AuthorizationException) {
+            return false;
         }
     }
 }

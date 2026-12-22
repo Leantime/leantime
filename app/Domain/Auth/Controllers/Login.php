@@ -53,6 +53,10 @@ class Login extends Controller
         $rawRedirect = $_GET['redirect'] ?? null;
         $redirectUrl = $this->authService->resolveSafeRedirect(is_string($rawRedirect) ? $rawRedirect : null);
 
+        if (($_GET['signedOut'] ?? '') === 'idle') {
+            $this->tpl->setNotification($this->language->__('notifications.signed_out_idle'), 'info');
+        }
+
         $this->tpl->assign('inputPlaceholder', $this->authService->getLoginInputPlaceholder());
         $this->tpl->assign('redirectUrl', urlencode($redirectUrl));
         $this->tpl->assign('oidcEnabled', $this->oidcConfig->isEnabled());

@@ -3,7 +3,7 @@
 @section('content')
 
     <x-global::layout.page-header icon="fa fa-puzzle-piece">
-        {{ __('headlines.app_marketplace') }}
+        {{ __('headlines.plugins') }}
     </x-global::layout.page-header>
 
     @displayNotification()

@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Leantime\Core\Auth\Contracts\ChecksProjectAccess;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Events\EventDispatcher as EventCore;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
@@ -49,6 +51,7 @@ use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 use Leantime\Domain\Wiki\Repositories\Wiki;
 use SVG\SVG;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -1739,6 +1742,12 @@ class Projects extends BaseService implements ChecksProjectAccess
             return true;
         }
 
+        // Nobody is signed in on the command line (installing with db:migrate), so there is no
+        // project to open.
+        if (session('userdata.id') === null) {
+            return false;
+        }
+
         session(['currentProjectName' => '']);
 
         if ($this->isUserAssignedToProject(session('userdata.id'), $projectId) === true) {
@@ -1822,6 +1831,74 @@ class Projects extends BaseService implements ChecksProjectAccess
         } else {
             return false;
         }
+    }
+
+    /**
+     * Opens an item's project when the item is opened as a page.
+     *
+     * The rule: opening an item as a page (a link, a bookmark, the address bar) makes the item's
+     * project the current project, so the menu, project switcher and page all show that project.
+     * A window (modal), an htmx request or any other background request never switches: the page
+     * behind it keeps its project.
+     *
+     * The CALLER must load the item and check that the user may see it BEFORE calling this. This
+     * method only decides whether to switch; it is not an access check for the item. Typical use:
+     *
+     *     $item = $service->getItem($id);   // checks access against the item's own project
+     *     if (! $item) { return 404; }
+     *     if ($redirect = $projectService->openForPageLoad($item->projectId, $this->incomingRequest)) {
+     *         return $redirect;
+     *     }
+     *     // ...show the page
+     *
+     * It switches only when all of these hold: the request is a page load
+     * ({@see IncomingRequest::isPageLoad()}), the project differs from the current one, and
+     * {@see self::changeCurrentSessionProject()} (which checks project access) really switched.
+     *
+     * The redirect reloads the same URL once, so the whole page, including the per-project module
+     * check that runs before the controller, runs in the item's project. It drops `projectId` from
+     * the query string: the CurrentProject middleware would switch back to it before the
+     * controller runs, and the two would redirect forever. Every other query parameter is kept:
+     * it belongs to the page, and the redirect goes to the same path on this app's own URL. The
+     * caller returns the redirect before it changes anything, so the page acts on them once,
+     * after the reload.
+     *
+     * Returns null when nothing switched (not a page load, already current, no access, or the
+     * switch failed). The caller then shows the page as it is. So a failed switch never
+     * redirects, and the reload can't loop.
+     *
+     * @param  int  $projectId  The item's own project.
+     * @param  IncomingRequest  $request  The current request.
+     * @return RedirectResponse|null A redirect to reload the page in the item's project, or null.
+     */
+    public function openForPageLoad(int $projectId, IncomingRequest $request): ?RedirectResponse
+    {
+        if ($projectId <= 0 || ! $request->isPageLoad()) {
+            return null;
+        }
+
+        if ((int) session('currentProject') === $projectId) {
+            return null;
+        }
+
+        // Only a switch that really made the project current may redirect; anything else would
+        // load the same page again and again.
+        if ($this->changeCurrentSessionProject($projectId) !== true || (int) session('currentProject') !== $projectId) {
+            return null;
+        }
+
+        // The query string the browser sent, from the request URI. The query bag and QUERY_STRING
+        // also hold what routing added (act, id), which must not end up in the URL.
+        [, $queryString] = array_pad(explode('?', (string) $request->server->get('REQUEST_URI', ''), 2), 2, '');
+        parse_str($queryString, $query);
+        unset($query['projectId']);
+
+        $url = BASE_URL.$request->getPathInfo();
+        if ($query !== []) {
+            $url .= '?'.http_build_query($query);
+        }
+
+        return Frontcontroller::redirect($url);
     }
 
     /**
@@ -2162,52 +2239,36 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Duplicate all todos without dependent Ticket set
         $allTickets = $this->ticketRepository->getAllByProjectId($projectId);
 
-        // Checks the oldest editFrom date and makes this the start date
-        $oldestTicket = dtHelper()->now();
-
+        // Only work starts and due dates can anchor the copy, even if they are all in the future.
+        $oldestTicket = null;
         foreach ($allTickets as $ticket) {
-
-            if (dtHelper()->isValidDateString($ticket->editFrom)) {
-                $ticketDateTimeObject = dtHelper()->parseDbDateTime($ticket->editFrom);
-                if ($oldestTicket > $ticketDateTimeObject) {
-                    $oldestTicket = $ticketDateTimeObject;
-                }
-            }
-
-            if (dtHelper()->isValidDateString($ticket->dateToFinish)) {
-                $ticketDateTimeObject = dtHelper()->parseDbDateTime($ticket->dateToFinish);
-                if ($oldestTicket > $ticketDateTimeObject) {
-                    $oldestTicket = $ticketDateTimeObject;
+            foreach ([$ticket->editFrom, $ticket->dateToFinish] as $date) {
+                if (dtHelper()->isValidDateString($date)) {
+                    $candidate = dtHelper()->parseDbDateTime($date);
+                    if ($oldestTicket === null || $candidate < $oldestTicket) {
+                        $oldestTicket = $candidate;
+                    }
                 }
             }
         }
 
-        $projectStart = $startDate ?? dtHelper()->now()->startOfDay();
+        $projectStart = $startDate ?? dtHelper()->userNow()->startOfDay();
+        $firstDay = $oldestTicket?->setToUserTimezone()->startOfDay() ?? $projectStart;
 
-        // Get interval from oldest ticket to project start date
-        $interval = $oldestTicket->diff($projectStart);
+        // Keep the diff for projectDuplicated. Adding its months to each To-Do would change the gaps.
+        $interval = $firstDay->diff($projectStart);
+        $daysToShift = (int) round($firstDay->diffInDays($projectStart, false));
 
         // oldId = > newId
         $ticketIdList = [];
 
         // Create all tickets first
         foreach ($allTickets as $ticket) {
-            $dateToFinishValue = '';
-            if (dtHelper()->isValidDateString($ticket->dateToFinish)) {
-                $dateToFinish = dtHelper()->parseDbDateTime($ticket->dateToFinish);
-                $dateToFinishValue = $dateToFinish->add($interval)->formatDateTimeForDb();
-            }
-
-            $editFromValue = '';
-            if (dtHelper()->isValidDateString($ticket->editFrom)) {
-                $editFrom = dtHelper()->parseDbDateTime($ticket->editFrom);
-                $editFromValue = $editFrom->add($interval)->formatDateTimeForDb();
-            }
-
-            $editToValue = '';
-            if (dtHelper()->isValidDateString($ticket->editTo)) {
-                $editTo = dtHelper()->parseDbDateTime($ticket->editTo);
-                $editToValue = $editTo->add($interval)->formatDateTimeForDb();
+            $dates = [];
+            foreach (['dateToFinish', 'editFrom', 'editTo'] as $field) {
+                $dates[$field] = dtHelper()->isValidDateString($ticket->$field)
+                    ? dtHelper()->parseDbDateTime($ticket->$field)->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
+                    : '';
             }
 
             $ticketValues = [
@@ -2218,7 +2279,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'editorId' => $ticket->editorId,
                 'userId' => session('userdata.id'),
                 'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
-                'dateToFinish' => $dateToFinishValue,
+                'dateToFinish' => $dates['dateToFinish'],
                 'status' => $ticket->status,
                 'storypoints' => $ticket->storypoints,
                 'hourRemaining' => $ticket->hourRemaining,
@@ -2227,8 +2288,8 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'sprint' => '',
                 'acceptanceCriteria' => $ticket->acceptanceCriteria,
                 'tags' => $ticket->tags,
-                'editFrom' => $editFromValue,
-                'editTo' => $editToValue,
+                'editFrom' => $dates['editFrom'],
+                'editTo' => $dates['editTo'],
                 'dependingTicketId' => '',
                 'milestoneid' => '',
             ];
