@@ -4,7 +4,8 @@ namespace Leantime\Command;
 
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Db\DatabaseBackup;
+use Leantime\Core\Events\EventDispatcher;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -16,7 +17,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Command to back up the database.
  *
  * Usage:
- *   php bin/console db:backup
+ *   php bin/leantime db:backup
  */
 #[AsCommand(
     name: 'db:backup',
@@ -39,46 +40,22 @@ class BackupDbCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-
-        $config = app()->make(Environment::class);
-
         $io = new SymfonyStyle($input, $output);
 
-        $date = new \DateTime;
-        $backupFile = $config->dbDatabase.'_'.$date->format('Y-m-d').'.sql';
-        $backupPath = APP_ROOT.'/'.$config->dbBackupPath.$backupFile;
+        try {
+            $file = app()->make(DatabaseBackup::class)->create();
+        } catch (\Throwable $e) {
+            $io->error(array_filter([
+                'The database backup failed. No backup file was made.',
+                $e->getMessage(),
+                EventDispatcher::dispatch_filter('problemHelp', '', ['problem' => 'backup', 'format' => 'text'], 'leantime.command'),
+            ]));
 
-        if (! is_dir(APP_ROOT.'/'.$config->dbBackupPath)) {
-            mkdir(APP_ROOT.'/'.$config->dbBackupPath);
+            return Command::FAILURE;
         }
 
-        $output = [];
-        $cmd = sprintf(
-            'mysqldump --column-statistics=0 --user=\'%s\' --password=\'%s\' --host=%s %s --port=%s --result-file=%s 2>&1',
-            $config->dbUser,
-            $config->dbPassword,
-            $config->dbHost == 'localhost' ? '127.0.0.1' : $config->dbHost,
-            $config->dbDatabase,
-            $config->dbPort,
-            $backupPath
-        );
-        exec($cmd, $output, $worked);
+        $io->success(['The database is backed up.', $file]);
 
-        switch ($worked) {
-            case 0:
-                chmod(APP_ROOT.'/'.$config->userFilePath, 0755);
-                $io->success('Success, database was backedup successfully');
-
-                return Command::SUCCESS;
-
-            case 2:
-            case 1:
-                $io->error('There was an issue backing up the database');
-                $io->listing($output);
-
-                return Command::FAILURE;
-        }
-
-        return Command::FAILURE;
+        return Command::SUCCESS;
     }
 }

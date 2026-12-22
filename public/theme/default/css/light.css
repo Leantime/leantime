@@ -138,26 +138,26 @@
 
     --interactive-icon-color: #777;
 
-    --dark-red: #c41e3a;
+    --dark-red: #821219;
     --color-text-danger: var(--dark-red);
     --dark-red-text-color: #fff;
 
-    --red: #d64045;
+    --red: #BB1B25;
     --red-text-color: #fff;
 
-    --green: #2e7d32;
-    --green-text-color: #fff;
+    --green: #75BB1B;
+    --green-text-color: #111827; /* 7.5:1; white is 2.4:1 */
 
-    --dark-green: #1b5e20;
+    --dark-green: #4B7811;
     --dark-green-text-color: #fff;
 
-    --yellow: #f9a825;
+    --yellow: #fdab3d;
     --yellow-text-color: #000;
 
-    --blue: #1976d2;
+    --blue: #1B75BB;
     --blue-text-color: #fff;
 
-    --dark-blue: #0d47a1;
+    --dark-blue: #124F7D;
     --dark-blue-text-color: #fff;
 
     --darker-blue: #002171;
@@ -173,7 +173,7 @@
     --pink-text-color:#000;
 
     --brown: #BB611B;
-    --brown-text-color: #fff;
+    --brown-text-color: #000; /* 4.8:1; white is 4.3:1 */
 
     --grey: #aaaaaa;
     --grey-text-color:#000;
@@ -183,6 +183,27 @@
 
     --teal: #1bbbb1;
     --teal-text-color: #fff;
+
+    /* The label colours as words on the page or a card (a group title, a column count, an outline
+       button). A colour that is too light to read as text gets a darker shade of the same hue;
+       the others are the colour itself. On a fill, text uses the matching *-text-color above. */
+    --color-text-dark-red: var(--dark-red);
+    --color-text-red: var(--red);
+    --color-text-green: #4d7c0f;       /* 5.0:1 on white; green is 2.4:1 */
+    --color-text-dark-green: var(--dark-green);
+    --color-text-yellow: #b45309;      /* 5.0:1 on white; yellow is 1.9:1 */
+    --color-text-blue: var(--blue);
+    --color-text-dark-blue: var(--dark-blue);
+    --color-text-darker-blue: var(--darker-blue);
+    --color-text-purple: var(--purple);
+    --color-text-pink: #b02e6e;        /* 6.1:1 on white; pink is 2.8:1 */
+    --color-text-brown: #a44c00;       /* 5.8:1 on white; brown is 4.3:1 */
+    --color-text-grey: #6b7280;        /* 4.8:1 on white; grey is 2.3:1 */
+    --color-text-dark-grey: var(--dark-grey);
+
+    /* Green for a small shape that is the only sign of a status or priority (a dot, a card's left
+       edge). Shapes need 3:1 and the green fill is 2.4:1 on white. Next to a word, use --green. */
+    --color-shape-green: var(--color-text-green);
 
     --zlayer-1: 1; /*Background*/
     --zlayer-2: 5; /* Maincontentinnnter */
@@ -195,18 +216,6 @@
     --zlayer-9: 40; /* modal modals*/
 
     --transparencyLayer: transparent;
-
-    /* Priority Colors */
-    --priority-critical: #dc2626;      /* Red-600 */
-    --priority-critical-bg: #fee2e2;   /* Red-100 */
-    --priority-high: #f97316;          /* Orange-500 */
-    --priority-high-bg: #ffedd5;       /* Orange-100 */
-    --priority-medium: #eab308;        /* Yellow-500 */
-    --priority-medium-bg: #fef3c7;     /* Yellow-100 */
-    --priority-low: #22c55e;           /* Green-500 */
-    --priority-low-bg: #dcfce7;        /* Green-100 */
-    --priority-lowest: #6b7280;        /* Gray-500 */
-    --priority-lowest-bg: #f3f4f6;     /* Gray-100 */
 
     /* Swimlane Header Design Tokens */
     --swimlane-header-bg: var(--layered-background);
@@ -222,16 +231,11 @@
     --progress-bar-bg: var(--main-border-color);
     --progress-bar-radius: 2px;
 
-    /* Status Colors for Progress Bars */
-    --status-new-color: #60a5fa;          /* Blue-400 */
-    --status-in-progress-color: #f59e0b;  /* Amber-500 */
-    --status-done-color: #10b981;         /* Emerald-500 */
-
     /* Feedback Colors */
     /* Strongest text end (black on light, white on dark): tinted text mixes its tone toward it to stay readable. */
     --color-ink: #000;
     --feedback-success-bg: #e8f5e9;
-    --feedback-success-color: var(--green);
+    --feedback-success-color: var(--color-text-green);
     --feedback-success-border: #4caf50;
     --feedback-warning-bg: #fff3e0;
     --feedback-warning-color: #856404;
