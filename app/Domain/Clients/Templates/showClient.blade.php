@@ -16,7 +16,7 @@
         <x-global::navigation.section-tabs class="clientTabs" :label="__('label.client_details')" remember="hash">
             <x-slot:tabs>
                 <x-global::navigation.section-tabs.tab for="clientDetails" icon="fa-building">{!! __('label.client_details') !!}</x-global::navigation.section-tabs.tab>
-                <x-global::navigation.section-tabs.tab for="comment" icon="fa-comments">{!! sprintf(__('tabs.discussion_with_count'), count($comments)) !!}</x-global::navigation.section-tabs.tab>
+                <x-global::navigation.section-tabs.tab for="comment" icon="fa-comments"><span data-comments-count>{!! sprintf(__('tabs.discussion_with_count'), count($comments)) !!}</span></x-global::navigation.section-tabs.tab>
                 <x-global::navigation.section-tabs.tab for="files" icon="fa-file">{!! sprintf(__('tabs.files_with_count'), count($files)) !!}</x-global::navigation.section-tabs.tab>
             </x-slot:tabs>
 
@@ -148,10 +148,8 @@
 
             <div id='comment'>
 
-                <form method="post" action="{{ BASE_URL }}/clients/showClient/{{ $_GET['id'] }}#comment">
-                    <input type="hidden" name="comment" value="1" />
-                    @include('comments::submodules.generalComment', ['formUrl' => BASE_URL . '/clients/showClient/' . e(request()->query('id', '')), 'commentsWritable' => can('clients.edit')])
-                </form>
+                {{-- Brings its own form: inside another form the browser would drop it. --}}
+                @include('comments::submodules.generalComment', ['formUrl' => BASE_URL . '/clients/showClient/' . e(request()->query('id', '')), 'commentsWritable' => can('clients.edit')])
 
 
             </div>

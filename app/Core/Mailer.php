@@ -83,8 +83,6 @@ class Mailer
 
     /**
      * __construct - get configurations
-     *
-     * @return void
      */
     public function __construct(Environment $config, Language $language)
     {

@@ -32,7 +32,6 @@ class CarbonMacros
      * @param  string  $userTimeFormat  The user's preferred time format.
      * @param  string  $dbFormat  The format to be used for database storage.
      * @param  string  $dbTimezone  The timezone to be used for database storage.
-     * @return void
      */
     public function __construct(
         public string $userTimezone = '',

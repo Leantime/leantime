@@ -32,8 +32,6 @@ class Ideas
 
     /**
      * __construct - get db connection
-     *
-     * @return void
      */
     public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper)
     {

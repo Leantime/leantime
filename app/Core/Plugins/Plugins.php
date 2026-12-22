@@ -19,8 +19,6 @@ class Plugins
 
     /**
      * constructor
-     *
-     * @return void
      */
     public function __construct(Configuration\Environment $config)
     {

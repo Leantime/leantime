@@ -125,8 +125,6 @@ class Plugins
     private const MAX_DOWNLOAD_REDIRECTS = 5;
 
     /**
-     * @return void
-     *
      * @throws BindingResolutionException
      **/
     public function __construct(

@@ -211,6 +211,8 @@ class Reports extends BaseService
      * pass null to make PermissionEnforcer::resolveProjectId() fall back to the session project
      * (its isset() check treats explicit null as absent), which would dodge the per-target gate.
      *
+     * Its tickets field is always null: the counted to-dos aren't stored per day.
+     *
      * @api
      */
     #[RequiresPermission(ReportsPermissions::VIEW, projectIdParam: 'projectId')]

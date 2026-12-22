@@ -238,7 +238,7 @@ class Install
 
         try {
 
-            // Select the database - MySQL uses USE, PostgreSQL uses search_path
+            // Select the database (MySQL only; a PostgreSQL connection has it already)
             $this->selectDatabase($this->config->dbDatabase);
 
             $count = $this->connection->table('zp_user')->count();
@@ -307,14 +307,13 @@ class Install
         $driver = $this->connection->getDriverName();
 
         if ($driver === 'pgsql') {
-            // PostgreSQL: reconnect with the correct database
-            // Since we can't "USE" a database in PostgreSQL like MySQL,
-            // the database is specified at connection time
-            $this->connection->getPdo()->exec('SET search_path TO public');
-        } else {
-            // MySQL: USE statement
-            $this->connection->statement('USE `'.$database.'`');
+            // PostgreSQL can't switch databases on an open connection. The connection already has
+            // the right database and the schema from LEAN_DB_SCHEMA (search_path in the config).
+            return;
         }
+
+        // MySQL: USE statement
+        $this->connection->statement('USE `'.$database.'`');
     }
 
     /**

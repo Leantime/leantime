@@ -29,6 +29,12 @@ final class Module
      *                                         is shared with features that must keep working (Files backs
      *                                         ticket attachments, Blueprints backs every canvas type).
      * @param  string|null  $source  Plugin id for plugin modules, null for core modules.
+     * @param  array<string, string>  $itemRoutes  Routes that open or save one item by its id, mapped to the
+     *                                             query parameter that holds the id (an id in the path always
+     *                                             counts): ['wiki.articleDialog' => 'id']. Only list a route
+     *                                             whose service checks $permissionDomain in the item's own
+     *                                             project; {@see Middleware\ProjectModuleGate} then leaves the
+     *                                             module check to that.
      */
     public function __construct(
         public readonly string $id,
@@ -39,6 +45,7 @@ final class Module
         public readonly array $routes = [],
         public readonly ?string $permissionDomain = null,
         public readonly ?string $source = null,
+        public readonly array $itemRoutes = [],
     ) {}
 
     /**
@@ -66,6 +73,25 @@ final class Module
         }
 
         return false;
+    }
+
+    /**
+     * The query parameter holding the item's id when /{module}/{action} is one of the module's
+     * {@see $itemRoutes}, or null when it isn't.
+     */
+    public function itemIdParameter(string $module, string $action): ?string
+    {
+        $requested = self::normalizeSegment($module).'.'.self::normalizeSegment($action);
+
+        foreach ($this->itemRoutes as $route => $idParameter) {
+            [$routeModule, $routeAction] = array_pad(explode('.', $route, 2), 2, '');
+
+            if (self::normalizeSegment($routeModule).'.'.self::normalizeSegment($routeAction) === $requested) {
+                return $idParameter;
+            }
+        }
+
+        return null;
     }
 
     private static function normalizeSegment(string $segment): string
