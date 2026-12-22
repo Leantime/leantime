@@ -470,7 +470,7 @@ class Plugins
      *
      * Not @api: only the plugin page shows it.
      *
-     * @return array{plugin: string, message: string, helpUrl: string|null}|null
+     * @return array{plugin: string, message: string, help: string, helpUrl: string|null}|null
      */
     public function lastEnableProblem(int $id): ?array
     {
@@ -479,6 +479,7 @@ class Plugins
         return $plugin === false ? null : [
             'plugin' => $this->nameForMessage($plugin),
             'message' => $this->enableProblem->message,
+            'help' => $this->enableProblem->help,
             'helpUrl' => $this->enableProblem->helpUrl,
         ];
     }

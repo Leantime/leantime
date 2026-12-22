@@ -19,6 +19,8 @@
                     {{ $pluginProblem['message'] }}
                     @if (! empty($pluginProblem['helpUrl']))
                         <a href="{{ $pluginProblem['helpUrl'] }}" target="_blank" rel="noopener noreferrer">{{ __('links.plugin_problem_help') }}</a>
+                    @else
+                        @dispatchFilter('problemHelp', '', ['problem' => $pluginProblem['help'] ?? ''])
                     @endif
                 </x-global::feedback.alert>
             @endif

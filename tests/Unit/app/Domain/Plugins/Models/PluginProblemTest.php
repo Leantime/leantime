@@ -18,7 +18,7 @@ class PluginProblemTest extends TestCase
         $this->assertStringContainsString('up to 3 active users', $problem->message);
         $this->assertStringContainsString('your Leantime has 10', $problem->message);
         $this->assertStringContainsString('Your data is kept', $problem->message);
-        $this->assertStringContainsString('/installation/plugin-licenses/#what-happens-when', $problem->helpUrl);
+        $this->assertSame('plugin-wont-enable', $problem->help);
     }
 
     public function test_the_messages_send_people_to_the_tabs_by_name(): void
@@ -70,7 +70,15 @@ class PluginProblemTest extends TestCase
         foreach (['https://docs.leantime.io.example.com/x', 'http://docs.leantime.io/x', 'javascript:alert(1)', '//example.com', ['x']] as $url) {
             $problem = PluginProblem::fromMarketplace(['valid' => false, 'error' => 'invalid_license', 'help_url' => $url], 1);
 
-            $this->assertSame('https://docs.leantime.io/installation/plugin-licenses/#where-do-i-find-my-license-key', $problem->helpUrl);
+            $this->assertNull($problem->helpUrl);
         }
+    }
+
+    public function test_only_a_problem_with_the_server_asks_for_the_server_help_page(): void
+    {
+        $this->assertSame('plugin-not-supported-on-server', PluginProblem::of('files_missing')->help);
+        $this->assertSame('plugin-wont-enable', PluginProblem::of('needs_newer_leantime', '3.17', '3.16')->help);
+        $this->assertSame('plugin-wont-enable', PluginProblem::of('needs_newer_plugin', '3.18')->help);
+        $this->assertSame('plugin-wont-enable', PluginProblem::fromMarketplace(['valid' => false, 'error' => 'invalid_license'], 1)->help);
     }
 }

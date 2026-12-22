@@ -3,6 +3,7 @@
 namespace Leantime\Command;
 
 use Illuminate\Console\Command;
+use Leantime\Core\Events\EventDispatcher;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Input\InputArgument;
@@ -52,7 +53,10 @@ class EnablePluginCommand extends AbstractPluginCommand
 
         $problem = $this->plugins->lastEnableProblem($plugin->id);
         if ($problem !== null) {
-            $this->io->error($problem['message']);
+            $this->io->error(array_filter([
+                $problem['message'],
+                $problem['helpUrl'] ?? EventDispatcher::dispatch_filter('problemHelp', '', ['problem' => $problem['help'], 'format' => 'text'], 'leantime.command'),
+            ]));
         }
 
         return Command::FAILURE;
