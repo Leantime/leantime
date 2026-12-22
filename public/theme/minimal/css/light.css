@@ -19,6 +19,11 @@
     --tab-active-background:  rgba(230, 230, 230, 1);
     --tab-active-color: #333;
 
+    /* View tabs on the plain light page: light surfaces, not tints of the dark text. */
+    --view-tabs-track-bg: var(--neutral-background);
+    --view-tabs-track-border: var(--solid-neutral);
+    --view-tabs-hover-bg: var(--dropdown-link-hover-bg);
+
     --primary-content-bg-opacity: 0.3;
 
     --main-titles-color: #333;
