@@ -149,13 +149,7 @@ class Onboarding
      */
     public function getDefaultDaySchedule(): array
     {
-        return [
-            'wakeup' => 6,
-            'workStart' => 8,
-            'lunch' => 12,
-            'workEnd' => 16,
-            'bed' => 22,
-        ];
+        return UserService::DEFAULT_DAY_SCHEDULE;
     }
 
     /**
