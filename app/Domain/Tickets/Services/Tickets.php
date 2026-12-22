@@ -6956,10 +6956,7 @@ class Tickets extends BaseService
 
         $efforts = $this->getEffortLabels();
         $priorities = $this->getPriorityLabels();
-        $types = $this->getTicketTypes();
-
-        // Types are being used for filters. Add milestone as a type
-        $types[] = 'milestone';
+        $types = $this->getTypeFilterOptions($searchCriteria);
 
         $ticketTypeIcons = $this->getTypeIcons();
 
@@ -7011,6 +7008,30 @@ class Tickets extends BaseService
             'sortOptions' => $sortOptions,
             'searchParams' => $searchUrlString,
         ];
+    }
+
+    /**
+     * Options for the Type field in the Filter panel.
+     *
+     * Milestones are not cards on the to-do views (board, table, list), and picking "milestone"
+     * there would cancel the default that keeps them off. So the to-do views only offer
+     * "milestone" when it is already part of the type filter (e.g. an old link), so it can be
+     * removed. The milestone pages (Timeline, Milestones, Calendar) always offer it.
+     *
+     * @param  array  $searchCriteria  Result of prepareTicketSearchArray().
+     * @param  bool  $milestoneView  True on the milestone pages.
+     * @return string[]
+     */
+    public function getTypeFilterOptions(array $searchCriteria = [], bool $milestoneView = false): array
+    {
+        $types = $this->getTicketTypes();
+
+        $pickedTypes = array_map('strtolower', explode(',', (string) ($searchCriteria['type'] ?? '')));
+        if ($milestoneView || in_array('milestone', $pickedTypes, true)) {
+            $types[] = 'milestone';
+        }
+
+        return $types;
     }
 
     /**
@@ -7085,8 +7106,7 @@ class Tickets extends BaseService
 
         $efforts = $this->getEffortLabels();
         $priorities = $this->getPriorityLabels();
-        $types = $this->getTicketTypes();
-        $types[] = 'milestone';
+        $types = $this->getTypeFilterOptions($searchCriteria);
         $ticketTypeIcons = $this->getTypeIcons();
 
         $numOfFilters = $this->countSetFilters($searchCriteria);
