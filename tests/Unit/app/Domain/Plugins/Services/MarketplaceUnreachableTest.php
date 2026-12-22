@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Codeception\Test\Feature\Stub;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Auth\Permissions\PermissionService;
@@ -95,17 +96,23 @@ class MarketplaceUnreachableTest extends TestCase
 
     public function test_an_answer_without_plugins_is_an_empty_list(): void
     {
-        Http::fake(['*' => Http::response(['categories' => []])]);
+        foreach ([['categories' => []], ['data' => []]] as $answer) {
+            Http::swap(new Factory);
+            Http::fake(['*' => Http::response($answer)]);
 
-        $this->assertSame([], $this->service()->getMarketplacePlugins(1));
-        $this->assertSame([], $this->service()->getLatestPluginUpdates(1));
+            $this->assertSame([], $this->service()->getMarketplacePlugins(1));
+            $this->assertSame([], $this->service()->getLatestPluginUpdates(1));
+        }
     }
 
-    public function test_the_latest_plugins_are_also_read_from_a_plain_list(): void
+    public function test_plugins_are_also_read_from_a_plain_list(): void
     {
         Http::fake(['*' => Http::response(['data' => [['identifier' => 'acme_Notes', 'post_title' => 'Notes']], 'pagination' => []])]);
 
         $this->assertSame('Notes', $this->service()->getLatestPluginUpdates(1)['acme_notes']->name);
+
+        // Not under "plugins": the page doesn't show that category.
+        $this->assertSame(['all'], array_keys($this->service()->getMarketplacePlugins(1)));
     }
 
     public function test_a_plugin_the_marketplace_does_not_know_is_not_an_outage(): void
@@ -119,14 +126,7 @@ class MarketplaceUnreachableTest extends TestCase
     {
         Http::fake(['*' => fn () => throw new ConnectionException('cURL error 7: Failed to connect')]);
 
-        $installed = new InstalledPlugin;
-        $installed->id = 3;
-        $installed->name = 'acme/notes';
-        $installed->foldername = 'Notes';
-        $installed->format = 'phar';
-        $installed->version = '1.0.0';
-        $installed->license = 'key-123';
-        $service = $this->service(['pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed])]);
+        $service = $this->serviceWithNotesInstalled();
 
         $plugin = new MarketplacePlugin;
         $plugin->identifier = 'acme_planner';
@@ -142,6 +142,53 @@ class MarketplaceUnreachableTest extends TestCase
         }
     }
 
+    /** The marketplace lists an update, but the download of it answers something else. */
+    public function test_an_update_says_what_the_download_answered(): void
+    {
+        foreach ([
+            [Http::response('<h1>Bad gateway</h1>', 502), __('notification.marketplace_unreachable')],
+            [Http::response('<h1>Down for maintenance</h1>', 200, ['Content-Type' => 'text/html']), __('notification.marketplace_unreachable')],
+            [Http::response(['error' => 'Your updates plan has ended.'], 500), 'Your updates plan has ended.'],
+        ] as [$download, $message]) {
+            Http::swap(new Factory);
+            Http::fake([
+                '*/ltmp-api/details/*' => Http::response(['compatibility' => [['version_number' => '1.1.0', 'supported_version_from' => '3.0', 'supported_version_to' => 'latest']]]),
+                '*/ltmp-api/download/*' => $download,
+                '*' => Http::response(null, 204),
+            ]);
+
+            try {
+                $this->serviceWithNotesInstalled()->updatePlugin(3);
+                $this->fail('Must fail without a package');
+            } catch (\RuntimeException $e) {
+                $this->assertSame($message, $e->getMessage());
+            }
+        }
+    }
+
+    private function serviceWithNotesInstalled(): Plugins
+    {
+        $directory = sys_get_temp_dir().'/leantime-unreachable/';
+        @mkdir($directory.'Notes', 0777, true);
+        $this->beforeApplicationDestroyed(function () use ($directory): void {
+            @rmdir($directory.'Notes');
+            @rmdir($directory);
+        });
+
+        $installed = new InstalledPlugin;
+        $installed->id = 3;
+        $installed->name = 'acme/notes';
+        $installed->foldername = 'Notes';
+        $installed->format = 'phar';
+        $installed->version = '1.0.0';
+        $installed->license = 'key-123';
+
+        return $this->service([
+            'pluginDirectory' => $directory,
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed]),
+        ]);
+    }
+
     public function test_the_page_gets_the_message_in_place_of_the_loading_boxes(): void
     {
         if (! defined('BASE_URL')) {
@@ -155,7 +202,15 @@ class MarketplaceUnreachableTest extends TestCase
         app()->instance(PermissionService::class, $permissions);
 
         $controller = (new \ReflectionClass(Marketplaceplugins::class))->newInstanceWithoutConstructor();
-        $controller->tpl = $this->make(Template::class, ['displayPartial' => fn (string $view) => new Response(view($view)->render())]);
+        $assigned = [];
+        $controller->tpl = $this->make(Template::class, [
+            'assign' => function (string $name, mixed $value) use (&$assigned): void {
+                $assigned[$name] = $value;
+            },
+            'displayPartial' => function (string $view) use (&$assigned) {
+                return new Response(view($view, $assigned)->render());
+            },
+        ]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/marketplaceplugins/getlist'));
         $controller->init($this->make(Plugins::class, [
             'getMarketplacePlugins' => fn () => throw new MarketplaceUnreachableException,
@@ -167,6 +222,7 @@ class MarketplaceUnreachableTest extends TestCase
 
             $this->assertSame(200, $response->getStatusCode());
             $this->assertStringContainsString(e(__('notification.marketplace_unreachable')), $response->getContent());
+            $this->assertStringContainsString('hx-get="'.BASE_URL.'/hx/plugins/marketplaceplugins/'.$action.'"', $response->getContent());
         }
     }
 }

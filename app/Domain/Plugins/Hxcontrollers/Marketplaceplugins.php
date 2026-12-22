@@ -61,6 +61,8 @@ class Marketplaceplugins extends HtmxController
         try {
             return parent::callAction($method, $parameters);
         } catch (MarketplaceUnreachableException) {
+            $this->tpl->assign('retryUrl', BASE_URL.'/hx/plugins/marketplaceplugins/'.($method === 'getLatest' ? 'getLatest' : 'getlist'));
+
             return $this->tpl->displayPartial('plugins::partials.marketplaceUnreachable');
         }
     }

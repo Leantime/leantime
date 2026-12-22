@@ -592,7 +592,7 @@ class Plugins
         try {
             $response = $this->httpClient()->timeout(self::BROWSE_TIMEOUT)->get("{$this->marketplaceUrl}/ltmp-api{$path}");
         } catch (ConnectionException $e) {
-            Log::warning('The marketplace could not be reached: '.$e->getMessage());
+            Log::error('The marketplace could not be reached: '.$e->getMessage());
 
             throw new MarketplaceUnreachableException($e);
         }
@@ -604,12 +604,23 @@ class Plugins
         $answer = $response->successful() ? $response->json() : null;
 
         if (! is_array($answer)) {
-            Log::warning('The marketplace gave no usable answer (HTTP '.$response->status().').');
+            Log::error('The marketplace gave no usable answer (HTTP '.$response->status().').');
 
             throw new MarketplaceUnreachableException;
         }
 
         return $answer;
+    }
+
+    /**
+     * Whether a response is no answer from the marketplace: it is too busy, or something else
+     * answered (an error page, a maintenance page). A refusal in the marketplace's own words is an answer.
+     */
+    private static function isNoAnswer(Response $response): bool
+    {
+        return in_array($response->status(), [408, 429], true)
+            || ($response->serverError() && ! is_array($response->json()))
+            || ($response->successful() && str_contains(strtolower((string) $response->header('Content-Type')), 'text/html'));
     }
 
     /**
@@ -625,12 +636,13 @@ class Plugins
         $answer = $this->askMarketplace($path) ?? [];
 
         // Not grouped by category, the marketplace may send the plugins as one list ("data").
-        $categories = $answer['categories'] ?? (is_array($answer['data'] ?? null)
-            ? [['slug' => 'plugins', 'name' => '', 'description' => '', 'products' => $answer['data']]]
-            : null);
+        $categories = $answer['categories'] ?? null;
+        if ($categories === null && is_array($answer['data'] ?? null)) {
+            $categories = $answer['data'] === [] ? [] : [['slug' => 'all', 'name' => __('headlines.plugins'), 'description' => '', 'products' => $answer['data']]];
+        }
 
         if (! is_array($categories)) {
-            Log::warning('The marketplace answered without a plugin list.');
+            Log::error('The marketplace answered without a plugin list.');
 
             throw new MarketplaceUnreachableException;
         }
@@ -851,8 +863,8 @@ class Plugins
             return $message;
         }
 
-        // The marketplace explains its refusals; a server error without a word is the marketplace being down.
-        return $exception->response->serverError()
+        // The marketplace explains its refusals; an error page without a word is the marketplace being down.
+        return self::isNoAnswer($exception->response)
             ? __('notification.marketplace_unreachable')
             : 'There was an error installing the plugin';
     }
@@ -1188,7 +1200,12 @@ class Plugins
             return false;
         }
 
-        $this->updatePluginTo($installed, $version);
+        try {
+            $this->updatePluginTo($installed, $version);
+        } catch (RequestException $e) {
+            // The exception's own text is the raw HTTP response.
+            throw new \RuntimeException($this->parseMarketplaceError($e), 0, $e);
+        }
 
         return true;
     }
@@ -1255,7 +1272,7 @@ class Plugins
                 $answer = $this->marketplaceReleases($plugin, $batch);
                 $version = $this->findUpdate($plugin, $answer['releases']);
             } catch (\Throwable $e) {
-                Log::warning('Could not check for an update of plugin '.$plugin->foldername.': '.($e->getPrevious() ?? $e)->getMessage());
+                Log::error('Could not check for an update of plugin '.$plugin->foldername.': '.($e->getPrevious() ?? $e)->getMessage());
                 $failed[] = (string) $plugin->foldername;
                 if (isset($previousUpdates[$plugin->foldername])) {
                     $updates[$plugin->foldername] = $previousUpdates[$plugin->foldername];
@@ -1367,7 +1384,7 @@ class Plugins
         }
         $releases = $response->ok() ? $response->json('compatibility') : null;
 
-        if ($response->serverError()) {
+        if ($response->serverError() || self::isNoAnswer($response)) {
             throw new MarketplaceUnreachableException;
         }
 
