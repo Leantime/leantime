@@ -84,7 +84,14 @@
                 credentials: 'include',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             }).then(function (response) {
-                return response.redirected ? null : response.json();
+                if (response.redirected) {
+                    return null;
+                }
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+
+                return response.json();
             }).then(function (state) {
                 askingServer = false;
                 if (!state) {
@@ -101,8 +108,9 @@
                     check();
                 }
             }).catch(function () {
+                // Not confirmed (offline, server error): the next check asks again. The server ends
+                // an expired session by itself.
                 askingServer = false;
-                leaveTo('/auth/logout?reason=idle');
             });
         }
 

@@ -5,8 +5,10 @@ namespace Unit\app\Core\Middleware;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Leantime\Core\Auth\IdleTimeout;
+use Leantime\Core\Http\ApiRequest;
 use Leantime\Core\Middleware\StartSession;
 use ReflectionMethod;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -128,6 +130,42 @@ class SessionMergeTest extends TestCase
             $verify = new Store('leantime_session', $handler, $id);
             $verify->start();
             $this->assertSame($expected, $verify->get(IdleTimeout::SESSION_KEY));
+        }
+    }
+
+    /**
+     * Browser JSON-RPC calls don't save the session, except for the start of its idle time: without
+     * it, each call would start the time over. Other changes, and calls without the browser's
+     * AJAX header, still save nothing.
+     */
+    public function test_an_ajax_api_call_saves_only_the_start_of_the_idle_time(): void
+    {
+        $handler = new ArraySessionHandler(120);
+
+        foreach (['a' => true, 'b' => false] as $letter => $isAjax) {
+            $id = str_repeat($letter, 40);
+            $stored = new Store('leantime_session', $handler, $id);
+            $stored->start();
+            $stored->put('userdata', ['id' => 7]);
+            $stored->save();
+
+            $request = ApiRequest::create('/api/jsonrpc', 'POST', server: $isAjax ? ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'] : []);
+            $request->cookies->set('leantime_session', $id);
+            $session = new Store('leantime_session', $handler, $id);
+
+            $method = new ReflectionMethod(StartSession::class, 'handleStatelessRequest');
+            $method->invoke($this->middleware(), $request, $session, function () use ($session) {
+                $session->put(IdleTimeout::SESSION_KEY, 2000);
+                $session->put('other', 'change');
+
+                return new Response('ok');
+            });
+
+            $verify = new Store('leantime_session', $handler, $id);
+            $verify->start();
+            $this->assertSame($isAjax ? 2000 : null, $verify->get(IdleTimeout::SESSION_KEY));
+            $this->assertFalse($verify->has('other'));
+            $this->assertSame(7, $verify->get('userdata.id'));
         }
     }
 
