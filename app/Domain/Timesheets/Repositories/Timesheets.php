@@ -19,6 +19,9 @@ use PDO;
 
 class Timesheets extends Repository
 {
+    /** The ticket id of general work: time that belongs to no to-do, and so to no project. */
+    public const GENERAL_WORK_TICKET_ID = -1;
+
     private ConnectionInterface $db;
 
     private DatabaseHelper $dbHelper;
@@ -970,6 +973,7 @@ class Timesheets extends Repository
 
     /**
      * Serialize with ticket deletion and reject a write if deletion won the race.
+     * General work has no ticket to lock or delete.
      *
      * @template T of bool|int
      *
@@ -978,7 +982,9 @@ class Timesheets extends Repository
      */
     private function writeTimeOnTicket(int $ticketId, Closure $write): bool|int
     {
-        $result = $this->tickets->withLockedTickets([$ticketId], $write);
+        $result = $ticketId === self::GENERAL_WORK_TICKET_ID
+            ? $this->db->transaction($write)
+            : $this->tickets->withLockedTickets([$ticketId], $write);
         if ($result === null) {
             throw new AuthorizationException;
         }

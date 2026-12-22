@@ -296,5 +296,5 @@
 }
 
 .lt-stat.tone-success .lt-stat-value {
-    color: var(--green);
+    color: var(--color-text-green);
 }

@@ -10,7 +10,7 @@
 --}}
 @php
     $showProjects = $showProjects ?? false;
-    $narrativeColors = ['green' => 'var(--green)', 'yellow' => 'var(--yellow)', 'red' => 'var(--red)'];
+    $narrativeColors = ['green' => 'var(--color-shape-green)', 'yellow' => 'var(--yellow)', 'red' => 'var(--red)'];
 @endphp
 
 @if (count($updatesByProject) === 0)
