@@ -97,6 +97,33 @@ class PluginArchiveTest extends TestCase
         $this->assertSame(['Notes'], array_values(array_diff(scandir(dirname($pluginDir)), ['.', '..'])));
     }
 
+    public function test_a_copy_that_stops_halfway_leaves_nothing_behind(): void
+    {
+        [$phar, $publicKey] = $this->opensslSignedPhar();
+        $zip = $this->makeZip(['Notes.phar' => $phar, 'Notes.phar.pubkey' => $publicKey]);
+        $pluginDir = $this->existingPluginDir();
+        $kept = $this->workDir.'/kept/Notes';
+
+        // A full disk: PHP's warning reaches Leantime as an exception, with part of the files written.
+        File::partialMock()->shouldReceive('copyDirectory')->andReturnUsing(function (string $from, string $to): bool {
+            mkdir($to, 0700, true);
+            file_put_contents($to.'/part', 'part');
+
+            throw new \ErrorException('copy(): No space left on device');
+        });
+
+        try {
+            (new PluginArchive)->install($zip, 'Notes', $pluginDir, $kept);
+            $this->fail('The copy failed');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('was not created', $e->getMessage());
+        }
+
+        $this->assertSame(['Notes'], array_values(array_diff(scandir(dirname($pluginDir)), ['.', '..'])));
+        $this->assertSame('installed-version', file_get_contents($pluginDir.'/Notes.phar'));
+        $this->assertDirectoryDoesNotExist($kept);
+    }
+
     /** An update keeps the version it replaced outside the plugin folder, and restore() brings it back. */
     public function test_update_keeps_the_previous_version_and_restore_brings_it_back(): void
     {

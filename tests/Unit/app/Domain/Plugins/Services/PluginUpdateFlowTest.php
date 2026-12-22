@@ -509,4 +509,41 @@ class PluginUpdateFlowTest extends TestCase
             Http::assertNothingSent();
         }
     }
+
+    public function test_without_a_way_to_test_it_an_update_is_not_even_downloaded(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], [], ['phpCommand' => null]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+            $this->fail('It was updated without a test');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_cannot_test'), $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame([], $this->archiveInstalls);
+    }
+
+    public function test_files_that_are_there_are_never_replaced_without_a_test(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], ['getAllPlugins' => []], ['phpCommand' => null]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('It was replaced without a test');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_cannot_test'), $e->getMessage());
+        }
+
+        $this->assertSame([], $this->archiveInstalls);
+    }
+
+    public function test_it_finds_a_php_that_starts(): void
+    {
+        $service = $this->service([[], null]);
+        $php = (new \ReflectionMethod(Plugins::class, 'phpCommand'))->invoke($service);
+
+        $this->assertStringStartsWith('cli', (string) shell_exec(escapeshellarg((string) $php).' -r "echo PHP_SAPI;"'));
+    }
 }
