@@ -84,22 +84,18 @@ class UpdateSql30541Test extends TestCase
         $this->assertTrue($this->installer->update_sql_30541());
     }
 
-    public function test_removes_replies_whose_parent_survives_on_another_entity(): void
+    public function test_keeps_replies_whose_parent_exists_on_another_entity(): void
     {
         $this->addComment(1, null);
-        // Legacy corruption: a reply pointing at a comment on a different ticket.
+        // These show in comment 1's thread, because replies are read by parent id only.
         $this->addComment(2, 1, moduleId: 8);
-        // Its own descendant is intact within ticket 8, but becomes orphaned with it.
         $this->addComment(3, 2, moduleId: 8);
-        // Cross-module corruption: a project comment pointing at the ticket comment.
         $this->addComment(4, 1, module: 'project', moduleId: 9);
-        // An intact ticket-8 thread must survive.
-        $this->addComment(5, null, moduleId: 8);
-        $this->addComment(6, 5, moduleId: 8);
+        $this->addComment(5, 99, moduleId: 8);
 
         $this->assertTrue($this->installer->update_sql_30541());
 
-        $this->assertSame([1, 5, 6], $this->remainingCommentIds());
+        $this->assertSame([1, 2, 3, 4], $this->remainingCommentIds());
     }
 
     public function test_keeps_replies_whose_parent_matches_their_entity(): void
