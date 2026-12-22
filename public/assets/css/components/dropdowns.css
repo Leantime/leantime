@@ -816,12 +816,12 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
        left. So a chip grows only in height (and at most 2px sideways), and a ⋮ reaches at most 2px
        to its left; the rules below open that up where there is room. */
     .dropdown.ticketDropdown > a.dropdown-toggle::after {
-        left: max(-2px, calc(50% - var(--tap-target-size) / 2));
-        right: max(-2px, calc(50% - var(--tap-target-size) / 2));
+        left: -2px;
+        right: -2px;
     }
 
     .inlineDropDownContainer > a.ticketDropDown::after {
-        left: max(-2px, calc(50% - var(--tap-target-size) / 2));
+        left: -2px;
     }
 
     /* To-do cards: the ⋮ sits at the right edge, next to the title, with the status chip 9–12px above
@@ -838,7 +838,7 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
        above it. (Reaching down is safe: the chip below is drawn on top and keeps its taps.) */
     .ticketBox .dropdown.ticketDropdown > a.dropdown-toggle::after {
         top: 0;
-        bottom: max(-4px, calc(50% - var(--tap-target-size) / 2));
+        bottom: clamp(-4px, calc(50% - var(--tap-target-size) / 2), 0px);
     }
 
     /* My Work: the chip is above the ⋮, so the chip takes the rest of its reach upwards and the ⋮
@@ -882,14 +882,14 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 
     /* That row also holds the parent to-do's name: a very long word wraps instead of running past
        the card's edge. */
-    .kanbanBoard .ticketBox .row:has(> .col-md-12 > .inlineDropDownContainer) > .col-md-12 {
+    .kanbanBoard .ticketBox .row:has(> .col-md-12 > .inlineDropDownContainer) > .col-md-12 > small {
         overflow-wrap: anywhere;
     }
 
     /* List view: the round status buttons are stacked 11px apart, with room on both sides. */
     .listStyleTable td.roundStatusBtn .dropdown.ticketDropdown > a.dropdown-toggle::after {
-        top: max(-5px, calc(50% - var(--tap-target-size) / 2));
-        bottom: max(-5px, calc(50% - var(--tap-target-size) / 2));
+        top: clamp(-5px, calc(50% - var(--tap-target-size) / 2), 0px);
+        bottom: clamp(-5px, calc(50% - var(--tap-target-size) / 2), 0px);
         left: min(0px, calc(50% - var(--tap-target-size) / 2));
         right: min(0px, calc(50% - var(--tap-target-size) / 2));
     }
