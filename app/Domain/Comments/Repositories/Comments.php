@@ -228,8 +228,10 @@ class Comments
                     ->where('module', $comment->module)
                     ->where('moduleId', $comment->moduleId)
                     ->whereIn('commentParent', $parents)
-                    ->pluck('id')
-                    ->map(fn ($childId) => (int) $childId)
+                    ->get(['id', 'module'])
+                    // The column's collation can match "TICKET" to "ticket"; compare exactly, as getComments() does.
+                    ->filter(fn ($child) => $child->module === $comment->module)
+                    ->map(fn ($child) => (int) $child->id)
                     ->diff($replyIds)
                     ->reject(fn (int $childId) => $childId === $id)
                     ->values()
