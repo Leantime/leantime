@@ -56,11 +56,13 @@ class Update extends Controller
             $success = $this->installService->runUpdate();
 
             if (is_array($success) === true) {
-                foreach ($success as $errorMessage) {
-                    $this->tpl->setNotification($this->language->__('notification.update_problem_contact_support'), 'error');
-                    // report($errorMessage);
-                }
-                $this->tpl->setNotification($this->language->__('notification.update_database_problem'), 'error');
+                // Anyone can open this page, so the reasons in $success only go to the log.
+                $failedStep = $this->installService->failedUpdateStep();
+                $message = $failedStep === null
+                    ? $this->language->__('notification.update_database_problem')
+                    : sprintf($this->language->__('notification.update_stopped_at_step'), $failedStep['version'], $failedStep['finished']);
+
+                $this->tpl->setNotification($message.self::dispatch_filter('problemHelp', '', ['problem' => 'database-update']), 'error');
 
                 return FrontcontrollerCore::redirect(BASE_URL.'/install/update');
             }
