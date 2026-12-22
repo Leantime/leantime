@@ -2806,7 +2806,8 @@ h4 .helperTooltip,
 
 .bigNumberBox {
     border-radius: 10px;
-    background: linear-gradient(135deg, var(--col-row-striped) -50%, transparent 100%);
+    /* A theme can give the tiles their own backing (--big-number-box-bg); the default is a light glass tint. */
+    background: var(--big-number-box-bg, linear-gradient(135deg, var(--col-row-striped) -50%, transparent 100%));
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: var(--large-shadow);
