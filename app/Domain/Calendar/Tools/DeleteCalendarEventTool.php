@@ -32,6 +32,9 @@ class DeleteCalendarEventTool extends Tool
             'id' => $schema->integer()
                 ->description('Event ID to delete.')
                 ->required(),
+            // Optional in the schema, so a call without it reaches handle() and gets the "ask first" answer.
+            'confirm' => $schema->boolean()
+                ->description('Whether the person has confirmed deleting this event. Without true, nothing is deleted.'),
         ];
     }
 
@@ -47,7 +50,7 @@ class DeleteCalendarEventTool extends Tool
 
     public function description(): string
     {
-        return 'Deletes a calendar event.';
+        return 'Deletes a calendar event for good; it can\'t be undone. Nothing is deleted without confirm: true.';
     }
 
     /**
@@ -55,9 +58,11 @@ class DeleteCalendarEventTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $arguments = $request->all();
+        if ($request->get('confirm') !== true) {
+            return Response::error('Nothing was deleted. Ask the person to confirm, then call deleteEvent again with confirm: true.');
+        }
 
-        $id = (int) ($arguments['id'] ?? 0);
+        $id = (int) ($request->get('id') ?? 0);
         $result = $this->calendarService->delEvent($id);
 
         if ($result) {

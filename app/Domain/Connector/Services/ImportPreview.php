@@ -67,9 +67,16 @@ class ImportPreview
         // its parent, only within one project (see Connector::importTickets()), so the preview does too.
         $projectByKey = [];
         $rowsByIndex = [];
+        $idColumn = $columnOf['id']['source'] ?? Connector::IMPORTED_ID;
         foreach ($values as $index => $raw) {
             $rowNumber = (int) ($raw[Connector::ROW_KEY] ?? ((int) $index + 2));
             $title = $headlineColumn !== null ? trim((string) ($raw[$headlineColumn] ?? '')) : '';
+            // An update with an empty title keeps its own (see Connector::withoutEmptyUpdateTitle()),
+            // as a to-do, a milestone or a subtask's parent.
+            $updates = $reviewed[$index] ?? $raw;
+            if ($title === '' && trim((string) ($updates[$idColumn] ?? $updates[Connector::IMPORTED_ID] ?? '')) !== '') {
+                $title = $this->language->__('text.import_value_keeps');
+            }
             $rowsByIndex[$index] = ['number' => $rowNumber, 'title' => $title, 'raw' => $raw, 'reviewed' => $reviewed[$index] ?? $raw];
             if ($keyColumn !== null && trim((string) ($raw[$keyColumn] ?? '')) !== '') {
                 $titleByKey[trim((string) $raw[$keyColumn])] = $title;
@@ -234,9 +241,14 @@ class ImportPreview
             // No status: a new to-do gets its project's starting status (see Tickets::addTicket()).
             $statusId = $this->newStatusId($projectId);
         }
+        // A status the import adds to the project (chosen on the check step) shows by its name.
+        $newStatus = Connector::newStatus((string) ($reviewed[Connector::NEW_STATUS_CHOSEN] ?? ''));
+        if ($newStatus !== null && ($reviewed['status'] ?? null) === null) {
+            $statusId = null;
+        }
         $label = $projectId !== 0 && $statusId !== null && $statusId !== '' ? ($this->statusLabels($projectId)[$statusId] ?? null) : null;
-        $status = is_array($label) ? (string) ($label['name'] ?? '') : $cell($row['number'], 'status');
-        if (! is_array($label) && $isUpdate && ($reviewed['status'] ?? null) === null) {
+        $status = is_array($label) ? (string) ($label['name'] ?? '') : ($newStatus['name'] ?? $cell($row['number'], 'status'));
+        if (! is_array($label) && $newStatus === null && $isUpdate && ($reviewed['status'] ?? null) === null) {
             // An update without a status keeps its own, also for rows past the check table's first ones.
             $status = $this->language->__('text.import_value_keeps');
         }

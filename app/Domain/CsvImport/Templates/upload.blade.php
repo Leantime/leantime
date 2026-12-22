@@ -32,7 +32,19 @@
             <div class="input-error" role="alert"></div>
         </form>
 
-        <p class="lt-cell-note lt-import-help">{{ __('text.import_export_help') }} <a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
+        {{-- How to export from each tool Leantime recognises, then the guide for every other tool. --}}
+        <div class="lt-import-help">
+            @if (($tools ?? []) !== [])
+                <x-global::elements.section-header as="h5" :description="__('text.import_from_tool')">{{ __('headlines.import_from_tool') }}</x-global::elements.section-header>
+                @foreach ($tools as $slug => $tool)
+                    <x-global::elements.accordion size="sm" :title="$tool['name']" :open="$slug === ($fromTool ?? '')">
+                        <p>{{ $tool['steps'] }}</p>
+                        <p><a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#from-{{ $slug }}" target="_blank" rel="noopener">{{ sprintf(__('links.import_from_guide'), $tool['name']) }}</a></p>
+                    </x-global::elements.accordion>
+                @endforeach
+            @endif
+            <p class="lt-cell-note">{{ __('text.import_export_help') }} <a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#export-from-your-old-tool" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
+        </div>
     </x-global::layout.content-box>
 </div>
 
@@ -50,7 +62,7 @@
                 maxFileSize: {{ $maxSize }},
                 // The reader goes by the file's content; this only keeps the picker to files it can
                 // read. An older Excel file (.xls) is let through, so the upload can say how to save it.
-                allowedFileTypes: ['.csv', '.tsv', '.txt', '.xlsx', '.xls']
+                allowedFileTypes: ['.csv', '.tsv', '.txt', '.xlsx', '.xls', '.json']
             }
         });
 

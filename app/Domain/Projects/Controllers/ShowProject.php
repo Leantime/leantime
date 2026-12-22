@@ -122,7 +122,9 @@ class ShowProject extends Controller
         if (isset($_POST['zulipSave'])) {
             $zulipResult = $this->projectService->saveZulipWebhook($id, $_POST);
 
-            if ($zulipResult['saved']) {
+            if ($zulipResult['removed']) {
+                $this->tpl->setNotification($this->language->__('notification.removed_zulip_webhook'), 'success');
+            } elseif ($zulipResult['saved']) {
                 $this->tpl->setNotification($this->language->__('notification.saved_zulip_webhook'), 'success');
             } else {
                 $this->tpl->setNotification($this->language->__('notification.error_zulip_webhook_fill_out_fields'), 'error');
@@ -135,7 +137,9 @@ class ShowProject extends Controller
         if (isset($_POST['telegramSave'])) {
             $telegramResult = $this->projectService->saveTelegramWebhook($id, $_POST);
 
-            if ($telegramResult['saved']) {
+            if ($telegramResult['removed']) {
+                $this->tpl->setNotification($this->language->__('notification.removed_telegram_webhook'), 'success');
+            } elseif ($telegramResult['saved']) {
                 $this->tpl->setNotification($this->language->__('notification.saved_telegram_webhook'), 'success');
             } else {
                 $errorKey = $telegramResult['error'] === 'missing_token'

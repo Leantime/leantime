@@ -197,7 +197,8 @@ class TicketUpdateNotificationsTest extends TestCase
 
     public function test_an_unchanged_due_date_or_other_field_notifies_nobody(): void
     {
-        $service = $this->buildService([5 => 3], ['dateToFinish' => '2026-11-20 00:00:00']);
+        // A plain day is the end of that day in the author's timezone (UTC here).
+        $service = $this->buildService([5 => 3], ['dateToFinish' => '2026-11-20 23:59:59']);
 
         $service->patch(5, ['dateToFinish' => '2026-11-20']);
         $service->patch(5, ['headline' => 'Renamed']);
@@ -252,11 +253,11 @@ class TicketUpdateNotificationsTest extends TestCase
         $this->assertSame(["Sam updated the To-Do: 'Fix login'"], $this->sentMessages());
     }
 
-    public function test_a_calendar_date_keeps_its_day_for_an_author_west_of_utc(): void
+    public function test_a_plain_day_keeps_its_day_for_an_author_west_of_utc(): void
     {
         $this->useAuthorTimezone('America/Los_Angeles');
 
-        // The mobile app sends a date without a time; it is stored as that day's midnight, unconverted.
+        // A date without a time is that day in the author's timezone, stored in UTC.
         $this->buildService([5 => 3], ['dateToFinish' => '2026-11-01 00:00:00'])->patch(5, ['dateToFinish' => '2026-11-20']);
 
         $this->assertSame(["Sam changed the due date of 'Fix login' to Nov 20, 2026"], $this->sentMessages());

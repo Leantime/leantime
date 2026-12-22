@@ -29,17 +29,20 @@
 
     $preset = $preset ?? null;
     $suggested = $suggested ?? null;
+    $restored = $restored ?? null;
+    $prefilled = $suggested ?? $restored;
     $leftovers = $leftovers ?? [];
 
     // Field matched to each column on load, and the columns matched to each field. After "Match the
-    // columns for me", the suggestions (preset, usual headings, field names); before, names only.
+    // columns for me", the suggestions (preset, usual headings, field names); back from the check
+    // step, the matching the person had there; else names only.
     $matchedField = [];
     $columnsOf = [];
     foreach ($providerFields as $heading) {
-        if ($suggested !== null) {
-            if (isset($suggested[$heading])) {
-                $matchedField[$heading] = $suggested[$heading];
-                $columnsOf[$suggested[$heading]][] = $heading;
+        if ($prefilled !== null) {
+            if (isset($prefilled[$heading])) {
+                $matchedField[$heading] = $prefilled[$heading];
+                $columnsOf[$prefilled[$heading]][] = $heading;
             }
             continue;
         }
@@ -106,19 +109,21 @@
             @foreach (($importContext ?? []) as $name => $value)
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}" />
             @endforeach
-            @if ($suggested !== null && $preset !== null)
-                {{-- The check step starts with this tool's value translations, as choices that can be undone. --}}
-                <input type="hidden" name="presetId" value="{{ $preset['id'] }}" />
+            {{-- The check step starts with the choices Leantime makes, each one can be undone. --}}
+            <input type="hidden" name="fromMatching" value="1" />
+            @if (($presetId ?? null) !== null)
+                {{-- With this tool's value translations among them. --}}
+                <input type="hidden" name="presetId" value="{{ $presetId }}" />
             @endif
 
             @if (!empty($importProjects))
                 <div class="lt-import-question">
-                {{-- Nothing is pre-selected. The help says why the question is asked; it changes when a column is matched to Project. --}}
+                {{-- Nothing is pre-selected, except the project chosen before going to the check step. The help says why the question is asked; it changes when a column is matched to Project. --}}
                 <x-global::forms.field for="importProjectId" :label="__('label.import_project_for_'.$entity)">
                     <x-global::forms.select name="importProjectId" id="importProjectId" width="lg" enhanced aria-describedby="importProjectId-help">
                         <option value="">{{ __('label.import_choose_project') }}</option>
                         @foreach ($importProjects as $project)
-                            <option value="{{ $project['id'] }}">{{ $project['name'] }}</option>
+                            <option value="{{ $project['id'] }}" @if ((int) $project['id'] === ($chosenProjectId ?? null)) selected @endif>{{ $project['name'] }}</option>
                         @endforeach
                     </x-global::forms.select>
                     <x-slot:help>
