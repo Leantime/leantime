@@ -1,31 +1,43 @@
 @if ($poorMansCron && $loggedIn)
     <script>
+        // Without a scheduler, open pages start the background jobs: every five minutes, and one
+        // page for all of this browser's tabs. The time of the last run is shared between them.
+        (function () {
+            const interval = 300000;
+            let lastRunHere = 0; // Used when the browser has no storage.
 
-        jQuery(document).ready(function() {
+            const lastRun = function () {
+                let time = lastRunHere;
+                try {
+                    time = Number(localStorage.getItem("lastCronRun")); // Stored as text.
+                } catch (e) {}
 
-            let now = Date.now();
-            let lastCronExecution = localStorage.getItem("lastCronRun");
+                // Unreadable, or in the future after a clock change: long ago.
+                return time > 0 && time <= Date.now() ? time : 0;
+            };
 
-            if(Number.isInteger(lastCronExecution)){
-
-                var difference = Math.floor((now - lastCronExecution) / 1000);
-                if(difference > 300) {
-                    jQuery.get('{!! BASE_URL !!}/cron/run');
-                    localStorage.setItem("lastCronRun", Date.now());
+            const runIfDue = function () {
+                if (Date.now() - lastRun() < interval) {
+                    return;
                 }
 
-            }else{
-                jQuery.get('{!! BASE_URL !!}/cron/run');
-                localStorage.setItem("lastCronRun", Date.now());
-            }
+                // Before the request, so the other tabs see it right away.
+                lastRunHere = Date.now();
+                try {
+                    localStorage.setItem("lastCronRun", lastRunHere);
+                } catch (e) {}
 
-            //1 min time to run cron
-            setInterval(function(){
                 jQuery.get('{!! BASE_URL !!}/cron/run');
-                localStorage.setItem("lastCronRun", Date.now());
-            }, 300000);
-        });
+            };
 
+            jQuery(document).ready(function () {
+                // A short random wait, so tabs that a browser opens at once don't all find it due.
+                setTimeout(function () {
+                    runIfDue();
+                    setInterval(runIfDue, 60000);
+                }, Math.random() * 1500);
+            });
+        })();
     </script>
 @endif
 
