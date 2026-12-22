@@ -4,16 +4,17 @@
         // page for all of this browser's tabs. The time of the last run is shared between them.
         (function () {
             const interval = 300000;
-            let lastRunHere = 0; // Used when the browser has no storage.
+            const key = "lastCronRun:" + {!! json_encode(BASE_URL, JSON_HEX_TAG | JSON_HEX_AMP) !!}; // Several Leantimes can share an address.
+            let lastRunHere = 0; // Also works when the browser has no storage.
 
             const lastRun = function () {
-                let time = lastRunHere;
+                let shared = 0;
                 try {
-                    time = Number(localStorage.getItem("lastCronRun")); // Stored as text.
+                    shared = Number(localStorage.getItem(key)); // Stored as text.
                 } catch (e) {}
 
                 // Unreadable, or in the future after a clock change: long ago.
-                return time > 0 && time <= Date.now() ? time : 0;
+                return Math.max(...[shared, lastRunHere].map(time => time > 0 && time <= Date.now() ? time : 0));
             };
 
             const runIfDue = function () {
@@ -24,7 +25,7 @@
                 // Before the request, so the other tabs see it right away.
                 lastRunHere = Date.now();
                 try {
-                    localStorage.setItem("lastCronRun", lastRunHere);
+                    localStorage.setItem(key, lastRunHere);
                 } catch (e) {}
 
                 jQuery.get('{!! BASE_URL !!}/cron/run');

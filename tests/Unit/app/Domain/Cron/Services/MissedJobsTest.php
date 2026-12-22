@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Cron\Services;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Domain\Cron\Services\MissedJobs;
 use Unit\TestCase;
 
@@ -43,14 +44,17 @@ class MissedJobsTest extends TestCase
         $schedule->call(fn () => $this->ran['fifteen']++)->name('fifteen')->everyFifteenMinutes();
         $schedule->call(fn () => $this->ran['daily']++)->name('daily')->daily();
 
-        $missedJobs = new MissedJobs;
-        $missedJobs->rememberRuns($schedule);
-        if ($byPage) {
-            $missedJobs->makeMissedJobsDue($schedule);
-        }
+        (new MissedJobs)->prepare($schedule, $byPage);
+        $this->finish($schedule);
+    }
 
+    /** What `schedule:run` does with the jobs that are due. */
+    private function finish(Schedule $schedule): void
+    {
         foreach ($schedule->dueEvents(app()) as $job) {
-            $job->run(app());
+            if ($job->filtersPass(app())) {
+                $job->run(app());
+            }
         }
     }
 
@@ -83,21 +87,61 @@ class MissedJobsTest extends TestCase
         $this->assertSame(1, $this->ran['daily']);
     }
 
+    public function test_a_page_in_the_same_minute_does_not_repeat_the_scheduler(): void
+    {
+        $this->runAt('23 00:00:01', byPage: false);
+        $this->runAt('23 00:00:30', byPage: true);
+
+        $this->assertSame(1, $this->ran['daily']);
+        $this->assertSame(1, $this->ran['five']);
+    }
+
+    /** Two runs that both picked their jobs before either has run one. */
+    private function runBothAt(string $firstTime, bool $firstByPage, string $secondTime, bool $secondByPage): void
+    {
+        $schedules = [];
+        foreach ([[$firstTime, $firstByPage], [$secondTime, $secondByPage]] as [$time, $byPage]) {
+            Carbon::setTestNow(Carbon::parse('2026-12-'.$time, 'UTC'));
+            $schedule = new Schedule('UTC');
+            $schedule->call(fn () => $this->ran['daily']++)->name('daily')->daily();
+            (new MissedJobs)->prepare($schedule, $byPage);
+            $schedules[] = [$schedule, $schedule->dueEvents(app())];
+        }
+
+        foreach (array_reverse($schedules) as [, $due]) {
+            foreach ($due as $job) {
+                if ($job->filtersPass(app())) {
+                    $job->run(app());
+                }
+            }
+        }
+    }
+
     public function test_two_pages_at_once_run_a_missed_job_once(): void
     {
         $this->runAt('22 10:58', byPage: true);
+        $this->runBothAt('23 00:03', true, '23 00:03', true);
 
-        // Both pages build their schedule before either job has run.
-        Carbon::setTestNow(Carbon::parse('2026-12-22 11:03', 'UTC'));
-        $due = [];
-        foreach ([1, 2] as $page) {
-            $schedule = new Schedule('UTC');
-            $schedule->call(fn () => null)->name('five')->everyFiveMinutes();
-            (new MissedJobs)->makeMissedJobsDue($schedule);
-            $due[] = $schedule->dueEvents(app())->count();
-        }
+        $this->assertSame(1, $this->ran['daily']);
+    }
 
-        $this->assertSame([1, 0], $due);
+    public function test_a_scheduler_that_is_running_late_does_not_repeat_a_page(): void
+    {
+        $this->runAt('22 10:58', byPage: true);
+        // The scheduler picked the job at midnight, but a page ran it before it got there.
+        $this->runBothAt('23 00:00', false, '23 00:03', true);
+
+        $this->assertSame(1, $this->ran['daily']);
+    }
+
+    public function test_jobs_still_run_when_the_cache_does_not_work(): void
+    {
+        Cache::shouldReceive('lock')->andThrow(new \RuntimeException('Permission denied'));
+
+        $this->runAt('23 00:00', byPage: false);
+
+        $this->assertSame(1, $this->ran['daily']);
+        $this->assertSame(1, $this->ran['five']);
     }
 
     public function test_a_scheduler_runs_jobs_only_when_they_are_due(): void

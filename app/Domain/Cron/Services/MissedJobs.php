@@ -7,6 +7,7 @@ use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Lets scheduled jobs run late on installs without a scheduler.
@@ -15,8 +16,9 @@ use Illuminate\Support\Facades\Date;
  * minutes", at midnight for "daily". A scheduler asks every minute, so it never misses one. An open
  * page only asks every five minutes, at any minute, so it could miss the same jobs every time.
  *
- * So each run is remembered, whoever started it, and a run started by a page also takes the jobs
- * that came due since they last ran. A job that a scheduler already ran isn't run again.
+ * So each run is remembered, whoever started it. A run started by a page also takes the jobs that
+ * came due since they last ran, and each time a job is due, it runs once: a page doesn't repeat
+ * what a scheduler ran, or the other way around.
  *
  * Not part of the JSON-RPC surface.
  */
@@ -25,73 +27,79 @@ class MissedJobs
     private const EVERY_MINUTE = '* * * * *';
 
     /**
-     * Remembers when each job runs. Jobs that run every minute can't be missed. Call it before
-     * {@see makeMissedJobsDue()}, which gives missed jobs another schedule.
-     */
-    public function rememberRuns(Schedule $schedule): void
-    {
-        foreach ($this->jobs($schedule) as $job) {
-            $job->before(fn () => Cache::forever($this->key($job), Date::now()->getTimestamp()));
-        }
-    }
-
-    /**
-     * Makes the jobs due now that came due since they last ran.
-     */
-    public function makeMissedJobsDue(Schedule $schedule): void
-    {
-        $now = Date::now();
-
-        foreach ($this->jobs($schedule) as $job) {
-            if ($job->isDue(app())) {
-                continue;
-            }
-
-            $lastRun = Cache::get($this->key($job));
-
-            if ($lastRun === null) {
-                // Never seen before, so there is nothing to have missed yet. Count from here.
-                Cache::forever($this->key($job), $now->getTimestamp());
-
-                continue;
-            }
-
-            $wasDue = (new CronExpression($job->expression))
-                ->getPreviousRunDate($now->toDateTimeImmutable(), 0, true, $this->timezone($job))
-                ->getTimestamp();
-
-            // The claim keeps two people's pages from both running it.
-            if ($wasDue > (int) $lastRun && Cache::add($this->key($job).'.'.$wasDue, true, now()->addDay())) {
-                $job->cron(self::EVERY_MINUTE);
-            }
-        }
-    }
-
-    /**
-     * The jobs that don't run every minute.
+     * Prepares the jobs that don't run every minute. Those that do can't be missed.
      *
-     * @return list<Event>
+     * @param  bool  $startedByPage  Whether a page visit, not a scheduler, starts this run.
      */
-    private function jobs(Schedule $schedule): array
+    public function prepare(Schedule $schedule, bool $startedByPage): void
     {
-        return array_values(array_filter(
-            $schedule->events(),
-            fn (Event $job): bool => $job->expression !== self::EVERY_MINUTE
-        ));
+        foreach ($schedule->events() as $job) {
+            if ($job->expression === self::EVERY_MINUTE) {
+                continue;
+            }
+
+            $wasDue = $this->lastTimeDue($job);
+
+            if ($startedByPage && ! $job->isDue(app())) {
+                $lastRun = Cache::get($this->key($job));
+
+                if ($lastRun === null) {
+                    // Never seen before, so there is nothing to have missed yet. Count from here.
+                    Cache::forever($this->key($job), Date::now()->getTimestamp());
+                } elseif ($wasDue > (int) $lastRun) {
+                    $job->cron(self::EVERY_MINUTE);
+                }
+            }
+
+            // Asked right before the job would run.
+            $job->when(fn (): bool => $this->claim($job, $wasDue));
+        }
+    }
+
+    /**
+     * Records that a job runs now, unless it already ran since it was last due. The lock keeps two
+     * runs at the same moment from both getting it. When the cache doesn't work, the job runs:
+     * twice is better than never.
+     */
+    private function claim(Event $job, int $wasDue): bool
+    {
+        try {
+            return (bool) Cache::lock($this->key($job).'.lock', 10)->get(function () use ($job, $wasDue): bool {
+                if ((int) Cache::get($this->key($job)) >= $wasDue) {
+                    return false;
+                }
+
+                Cache::forever($this->key($job), Date::now()->getTimestamp());
+
+                return true;
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Couldn\'t record a scheduled job\'s run: '.$e->getMessage());
+
+            return true;
+        }
+    }
+
+    /**
+     * The last time the job was due, up to and including this minute.
+     */
+    private function lastTimeDue(Event $job): int
+    {
+        // The timezone Laravel reads the job's schedule in.
+        $timezone = $job->timezone ?: date_default_timezone_get();
+
+        return (new CronExpression($job->expression))
+            ->getPreviousRunDate(
+                Date::now()->toDateTimeImmutable(),
+                0,
+                true,
+                $timezone instanceof \DateTimeZone ? $timezone->getName() : (string) $timezone
+            )
+            ->getTimestamp();
     }
 
     private function key(Event $job): string
     {
         return 'cron.lastRun.'.sha1($job->description ?? $job->command ?? $job->mutexName());
-    }
-
-    /**
-     * The timezone Laravel reads the job's schedule in.
-     */
-    private function timezone(Event $job): string
-    {
-        $timezone = $job->timezone ?: date_default_timezone_get();
-
-        return $timezone instanceof \DateTimeZone ? $timezone->getName() : (string) $timezone;
     }
 }

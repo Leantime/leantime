@@ -12,12 +12,5 @@ EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedul
         return;
     }
 
-    $missedJobs = app()->make(MissedJobs::class);
-
-    // First, because a missed job is given another schedule below.
-    $missedJobs->rememberRuns($schedule);
-
-    if (app()->bound(Cron::STARTED_BY_PAGE)) {
-        $missedJobs->makeMissedJobsDue($schedule);
-    }
+    app()->make(MissedJobs::class)->prepare($schedule, startedByPage: app()->bound(Cron::STARTED_BY_PAGE));
 }, 1000);
