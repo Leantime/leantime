@@ -68,7 +68,8 @@
                                 @foreach ($milestone->keyTasks as $task)
                                     <li>
                                         <i class="fa fa-fw {{ $task->isDone ? 'fa-check tw-opacity-60' : 'fa-circle-o' }}"></i>
-                                        {{ $tpl->escape($task->headline) }}
+                                        {{ $tpl->escape($task->headline) }}@if ($task->isDone) <span class="sr-only">({{ __('status.done') }})</span>@endif
+
                                     </li>
                                 @endforeach
                                 @if ($milestone->taskStats['total'] > count($milestone->keyTasks))

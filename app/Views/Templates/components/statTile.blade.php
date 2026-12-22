@@ -100,12 +100,12 @@
                     {{ (float) $deltaValue > 0 ? '+' : '−' }}{{ \Leantime\Core\Support\Format::number(abs((float) $deltaValue), 1) }}
                 @endif
                 {{-- The colour and the tooltip, in words. A tooltip that already has the number
-                     ("+3 vs prior period") would say it twice. --}}
+                     ("+3 vs prior period") gives the words only. --}}
                 @php
-                    $deltaHint = (string) ($delta['label'] ?? '');
+                    $deltaHint = trim((string) preg_replace('/^[+\-−]?\d[\d.,]*\s*/u', '', (string) ($delta['label'] ?? '')));
                     $deltaWords = array_filter([
                         ['up' => __('label.change_better'), 'down' => __('label.change_worse')][$deltaTone] ?? '',
-                        preg_match('/\d/', $deltaHint) === 1 ? '' : $deltaHint,
+                        $deltaHint,
                     ]);
                 @endphp
                 @if ($deltaWords !== [])

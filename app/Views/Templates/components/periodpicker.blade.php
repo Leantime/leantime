@@ -235,16 +235,7 @@
                     // Picking a preset closes the menu — with hx-get the body swaps in
                     // place, so nothing else would dismiss it and it hung open over the
                     // report until the next outside click.
-                    var picked = e.target.closest('.lt-periodpicker-opt');
-                    if (picked) {
-                        // The report swaps in place and this menu stays, so the mark moves here.
-                        if (root && picked.hasAttribute('hx-get')) {
-                            root.querySelectorAll('.lt-periodpicker-opt').forEach(function (option) {
-                                option.classList.toggle('on', option === picked);
-                                option.removeAttribute('aria-current');
-                            });
-                            picked.setAttribute('aria-current', 'true');
-                        }
+                    if (e.target.closest('.lt-periodpicker-opt')) {
                         closeAll();
                         if (root) { setOpen(root, false); }
                         return;
@@ -255,6 +246,18 @@
                     if (e.target.closest('.lt-periodpicker-menu')) { return; }
 
                     closeAll();
+                });
+
+                // The report swaps in place and this menu stays, so the "current" mark moves to the
+                // chosen period, once its report has loaded.
+                document.addEventListener('htmx:afterOnLoad', function (e) {
+                    var picked = e.detail && e.detail.successful !== false && e.detail.elt;
+                    if (!picked || !picked.matches || !picked.matches('.lt-periodpicker-opt[hx-get]')) { return; }
+                    picked.closest('[data-lt-periodpicker]').querySelectorAll('.lt-periodpicker-opt').forEach(function (option) {
+                        option.classList.toggle('on', option === picked);
+                        option.removeAttribute('aria-current');
+                    });
+                    picked.setAttribute('aria-current', 'true');
                 });
 
                 document.addEventListener('keydown', function (e) {
