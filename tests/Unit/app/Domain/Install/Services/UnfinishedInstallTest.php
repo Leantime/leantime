@@ -80,6 +80,14 @@ class UnfinishedInstallTest extends TestCase
         $this->assertSame(UnfinishedInstall::STOPPED, $this->state());
     }
 
+    public function test_an_install_can_not_go_on_with_an_older_versions_tables(): void
+    {
+        $this->createAllTables();
+        Schema::table('zp_notifications', fn ($table) => $table->dropColumn('message'));
+
+        $this->assertSame(UnfinishedInstall::STOPPED, $this->state());
+    }
+
     public function test_an_install_with_a_user_is_left_alone(): void
     {
         $this->createAllTables();

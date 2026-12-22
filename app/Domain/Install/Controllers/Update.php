@@ -47,6 +47,11 @@ class Update extends Controller
      */
     public function post($params): Response
     {
+        // The update page may still be open from before.
+        if (app()->make(UnfinishedInstall::class)->state() !== null) {
+            return FrontcontrollerCore::redirect(BASE_URL.'/install');
+        }
+
         if (isset($_POST['updateDB'])) {
             $success = $this->installService->runUpdate();
 

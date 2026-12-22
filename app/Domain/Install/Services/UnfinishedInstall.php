@@ -2,7 +2,7 @@
 
 namespace Leantime\Domain\Install\Services;
 
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 
 /**
@@ -47,6 +47,7 @@ class UnfinishedInstall
     public function state(): ?string
     {
         try {
+            /** @var Connection $connection */
             $connection = $this->db->connection();
             $tables = $this->leantimeTables($connection);
 
@@ -66,7 +67,7 @@ class UnfinishedInstall
                 return null;
             }
 
-            return array_diff($this->installerTables($connection), $tables) === [] ? self::CAN_CONTINUE : self::STOPPED;
+            return $this->hasEverythingTheInstallerMakes($connection, $tables) ? self::CAN_CONTINUE : self::STOPPED;
         } catch (\Throwable) {
             // Can't tell, so nothing changes: a database that can't be reached is reported elsewhere.
             return null;
@@ -78,7 +79,7 @@ class UnfinishedInstall
      *
      * @return list<string>
      */
-    private function leantimeTables(ConnectionInterface $connection): array
+    private function leantimeTables(Connection $connection): array
     {
         $schema = $connection->getSchemaBuilder();
 
@@ -93,7 +94,7 @@ class UnfinishedInstall
      *
      * @param  list<string>  $tables
      */
-    private function allEmpty(ConnectionInterface $connection, array $tables): bool
+    private function allEmpty(Connection $connection, array $tables): bool
     {
         foreach (array_diff($tables, self::FILLED_AT_START) as $table) {
             if ($connection->table($table)->exists()) {
@@ -108,26 +109,46 @@ class UnfinishedInstall
     /**
      * @param  list<string>  $tables
      */
-    private function recordedItsVersion(ConnectionInterface $connection, array $tables): bool
+    private function recordedItsVersion(Connection $connection, array $tables): bool
     {
         return in_array('zp_settings', $tables, true)
             && $connection->table('zp_settings')->where('key', 'db-version')->exists();
     }
 
     /**
-     * The tables an install creates, read from the statements the installer would run. Pretending
-     * runs none of them.
+     * Whether every table and column is there. An older version may have made the tables, and going
+     * on would then skip the updates it still needs.
      *
-     * @return list<string>
+     * @param  list<string>  $tables
      */
-    private function installerTables(ConnectionInterface $connection): array
+    private function hasEverythingTheInstallerMakes(Connection $connection, array $tables): bool
+    {
+        foreach ($this->installerTables($connection) as $table => $columns) {
+            if (! in_array($table, $tables, true)
+                || array_diff($columns, $connection->getSchemaBuilder()->getColumnListing($table)) !== []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The tables an install creates and their columns, read from the statements the installer would
+     * run. Pretending runs none of them.
+     *
+     * @return array<string, list<string>>
+     */
+    private function installerTables(Connection $connection): array
     {
         $statements = $connection->pretend(fn () => $this->schemaBuilder->createAllTables());
 
         $tables = [];
         foreach ($statements as $statement) {
-            if (preg_match('/^create table [`"]?(\w+)/i', $statement['query'], $match) === 1) {
-                $tables[] = $match[1];
+            if (preg_match('/^create table [`"](\w+)[`"] \(/i', $statement['query'], $match) === 1) {
+                // A column is a quoted name with its type after it: (`id` bigint, `name` varchar(…
+                preg_match_all('/[(,]\s*[`"](\w+)[`"] [a-z]/i', $statement['query'], $columns);
+                $tables[$match[1]] = $columns[1];
             }
         }
 
