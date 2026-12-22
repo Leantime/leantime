@@ -67,6 +67,8 @@ class PluginListTest extends TestCase
                 'unreadablePluginFolders' => [],
                 'areFilesMissing' => fn (InstalledPlugin $plugin) => $plugin->foldername === 'Gone',
                 'withDisplayNames' => fn (array $plugins) => $plugins,
+                // Not the plugins and the store's list that happen to be on this machine.
+                'marketplaceIdentifier' => fn (InstalledPlugin $plugin) => $plugin->getIdentifier(),
                 'getMarketplacePlugins' => function () use ($listed): array {
                     if ($listed === null) {
                         throw new MarketplaceUnreachableException;

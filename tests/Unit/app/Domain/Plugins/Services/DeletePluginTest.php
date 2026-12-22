@@ -126,6 +126,30 @@ class DeletePluginTest extends TestCase
         }
     }
 
+    public function test_a_plugin_whose_clean_up_cannot_start_is_not_deleted_either(): void
+    {
+        self::$cleanUp = null;
+        app()->bind(DeleteMePluginStub::class, fn () => throw new \Exception('no settings'));
+
+        try {
+            $this->service()->removePlugin(3);
+            $this->fail('It was deleted anyway');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('was not deleted', $e->getMessage());
+        }
+
+        $this->assertSame(1, $this->rows());
+        $this->assertDirectoryExists($this->pluginFolder.'DeleteMe');
+    }
+
+    public function test_a_plugin_without_a_clean_up_is_deleted_without_starting_it(): void
+    {
+        app()->bind(\stdClass::class, fn () => throw new \Exception('never made'));
+
+        $this->assertTrue($this->service(['getPluginClassName' => \stdClass::class])->removePlugin(3));
+        $this->assertDirectoryDoesNotExist($this->pluginFolder.'DeleteMe');
+    }
+
     public function test_it_checks_that_it_may_delete_the_files_before_it_touches_the_data(): void
     {
         chmod($this->pluginFolder, 0555);

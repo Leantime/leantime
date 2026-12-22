@@ -921,7 +921,7 @@ class Plugins
             }
 
             $pluginClassName = $this->getPluginClassName($plugin);
-            $service = class_exists($pluginClassName) ? app()->make($pluginClassName) : null;
+            $hasCleanUp = method_exists($pluginClassName, 'uninstall');
         } catch (\Throwable $e) {
             Log::warning('Deleting plugin '.$plugin->foldername.' without its own clean-up: '.$e->getMessage());
             $this->dataLeftBehind = true;
@@ -929,12 +929,13 @@ class Plugins
             return;
         }
 
-        if ($service === null || ! method_exists($service, 'uninstall')) {
+        if (! $hasCleanUp) {
             return;
         }
 
+        // From here on its data can be deleted, so a failure stops: the next try can still do it.
         try {
-            $cleanedUp = $service->uninstall() !== false;
+            $cleanedUp = app()->make($pluginClassName)->uninstall() !== false;
         } catch (\Throwable $e) {
             report($e);
             $cleanedUp = false;
