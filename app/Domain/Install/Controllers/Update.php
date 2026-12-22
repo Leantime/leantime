@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Domain\Install\Services\Install as InstallService;
+use Leantime\Domain\Install\Services\UnfinishedInstall;
 use Symfony\Component\HttpFoundation\Response;
 
 class Update extends Controller
@@ -27,6 +28,11 @@ class Update extends Controller
      */
     public function get($params)
     {
+        // An install that stopped partway has no version either, but there is nothing to update yet.
+        if (app()->make(UnfinishedInstall::class)->state() !== null) {
+            return FrontcontrollerCore::redirect(BASE_URL.'/install');
+        }
+
         if (! $this->installService->needsUpdate()) {
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/login');
         }

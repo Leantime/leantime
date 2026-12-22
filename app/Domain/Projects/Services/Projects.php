@@ -1739,6 +1739,12 @@ class Projects extends BaseService implements ChecksProjectAccess
             return true;
         }
 
+        // Nobody is signed in on the command line (installing with db:migrate), so there is no
+        // project to open.
+        if (session('userdata.id') === null) {
+            return false;
+        }
+
         session(['currentProjectName' => '']);
 
         if ($this->isUserAssignedToProject(session('userdata.id'), $projectId) === true) {
