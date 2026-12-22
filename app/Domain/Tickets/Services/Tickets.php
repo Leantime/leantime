@@ -5691,6 +5691,59 @@ class Tickets extends BaseService
     }
 
     /**
+     * The project a quick-add form was rendered for. The board and list pages send it with the
+     * form, because another tab may have switched the session's project since the page loaded.
+     * A form without it (a page cached from before) falls back to the session's project.
+     * quickAddTicket() still checks create rights on whichever project this returns.
+     *
+     * @param  mixed  $postedProjectId  The form's projectId field, or null when it is missing.
+     */
+    public function quickAddProjectId(mixed $postedProjectId): ?int
+    {
+        $projectId = filter_var($postedProjectId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($projectId !== false) {
+            return $projectId;
+        }
+
+        $sessionProjectId = session('currentProject');
+
+        return $sessionProjectId === null ? null : (int) $sessionProjectId;
+    }
+
+    /**
+     * Where the board or list goes after a quick add: the same page, for the project the to-do
+     * was added to. When that isn't the session's project (another tab switched it), the page
+     * gets ?projectId= so the reload opens that project, like any project link, and the new
+     * to-do is on screen. The view's other query parameters (filters, grouping) are kept.
+     * Opening a project clears the sprint the session remembers, so the form's sprint goes in
+     * the URL too (unless the URL already names one), and the view stays on that sprint.
+     * A project the person can't see is never put in the URL.
+     *
+     * @param  string  $pageUrl  The page the form was sent from, with its query string.
+     * @param  int|null  $projectId  The project the form saved to.
+     * @param  mixed  $sprint  The form's sprint field: the sprint the view showed, or empty for none.
+     */
+    public function quickAddReturnUrl(string $pageUrl, ?int $projectId, mixed $sprint = null): string
+    {
+        if ($projectId === null || $projectId <= 0 || $projectId === (int) session('currentProject')) {
+            return $pageUrl;
+        }
+
+        if (! $this->can(TicketsPermissions::VIEW, $projectId)) {
+            return $pageUrl;
+        }
+
+        [$path, $queryString] = array_pad(explode('?', $pageUrl, 2), 2, '');
+        parse_str($queryString, $query);
+        if (! isset($query['sprint']) && is_scalar($sprint) && (string) $sprint !== '') {
+            $query['sprint'] = (string) $sprint;
+        }
+        $query['projectId'] = $projectId;
+
+        return $path.'?'.http_build_query($query);
+    }
+
+    /**
      * Handles the Kanban quick-add flow: maps the active swimlane context onto
      * the new task (priority, story points, milestone, editor, sprint, type or
      * a due-date bucket), creates the task, and manages the
