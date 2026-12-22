@@ -58,10 +58,7 @@ class PostgresPreparesOptionTest extends TestCase
     public function test_the_setting_turns_them_off_and_keeps_the_other_options(): void
     {
         foreach (['true', 'on', '1'] as $setting) {
-            $options = $this->pgsqlOptions($setting);
-
-            $this->assertTrue($options[self::DISABLE_PREPARES], $setting);
-            $this->assertArrayHasKey(\PDO::ATTR_TIMEOUT, $options);
+            $this->assertSame($this->pgsqlOptions(null) + [self::DISABLE_PREPARES => true], $this->pgsqlOptions($setting), $setting);
         }
     }
 }
