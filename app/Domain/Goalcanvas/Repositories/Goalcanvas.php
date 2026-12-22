@@ -903,7 +903,7 @@ class Goalcanvas extends Blueprints
             })
             ->leftJoin('zp_user as t1', 'zp_canvas_items.author', '=', 't1.id')
             ->where('board.projectId', $projectId)
-            ->groupBy(['id', 'board.id', 'board.title', 'parentKPI.description', 'parentGoal.description', 't1.firstname', 't1.lastname', 'milestone.headline', 'milestone.editTo'])
+            ->groupBy(['zp_canvas_items.id', 'board.id', 'board.title', 'parentKPI.description', 'parentGoal.description', 't1.firstname', 't1.lastname', 'milestone.headline', 'milestone.editTo'])
             ->orderBy('board.id')
             ->get();
 
