@@ -153,4 +153,24 @@ class MissedJobsTest extends TestCase
 
         $this->assertSame(0, $this->ran['five']);
     }
+
+    public function test_unnamed_jobs_due_at_the_same_time_all_run(): void
+    {
+        foreach ([false, true] as $byPage) {
+            Carbon::setTestNow(Carbon::parse('2026-12-23 00:00', 'UTC'));
+            $ran = [];
+            $schedule = new Schedule('UTC');
+            $schedule->call(function () use (&$ran): void {
+                $ran[] = 'hourly';
+            })->hourly();
+            $schedule->call(function () use (&$ran): void {
+                $ran[] = 'daily';
+            })->daily();
+
+            (new MissedJobs)->prepare($schedule, $byPage);
+            $this->finish($schedule);
+
+            $this->assertSame(['hourly', 'daily'], $ran);
+        }
+    }
 }

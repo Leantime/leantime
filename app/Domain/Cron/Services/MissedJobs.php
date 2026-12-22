@@ -27,14 +27,16 @@ class MissedJobs
     private const EVERY_MINUTE = '* * * * *';
 
     /**
-     * Prepares the jobs that don't run every minute. Those that do can't be missed.
+     * Prepares the jobs that don't run every minute. Those that do can't be missed. A closure
+     * without a name can't be told apart from another one, so it isn't remembered: it runs when
+     * Laravel says it's due.
      *
      * @param  bool  $startedByPage  Whether a page visit, not a scheduler, starts this run.
      */
     public function prepare(Schedule $schedule, bool $startedByPage): void
     {
         foreach ($schedule->events() as $job) {
-            if ($job->expression === self::EVERY_MINUTE) {
+            if ($job->expression === self::EVERY_MINUTE || $this->identity($job) === null) {
                 continue;
             }
 
@@ -114,8 +116,13 @@ class MissedJobs
             ->getTimestamp();
     }
 
+    private function identity(Event $job): ?string
+    {
+        return $job->description ?? $job->command;
+    }
+
     private function key(Event $job): string
     {
-        return 'cron.lastRun.'.sha1($job->description ?? $job->command ?? $job->mutexName());
+        return 'cron.lastRun.'.sha1((string) $this->identity($job));
     }
 }
