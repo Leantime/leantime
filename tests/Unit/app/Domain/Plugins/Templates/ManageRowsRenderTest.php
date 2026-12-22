@@ -185,6 +185,32 @@ class ManageRowsRenderTest extends TestCase
         $this->assertTrue($row->query('//*[contains(@class, "plugin-key-box")]')->item(0)->hasAttribute('hidden'));
     }
 
+    public function test_a_plugin_without_its_files_never_says_on(): void
+    {
+        $missing = ['filesMissing' => true, 'enabled' => true];
+
+        // With a key, one button puts them back.
+        $row = $this->row('installedRow', ['plugin' => $this->installed($missing)]);
+        $actions = $this->text($row, '//*[contains(@class, "lt-accordion-actions")]');
+        $this->assertStringContainsString('Files missing', $actions);
+        $this->assertStringContainsString('Install again', $actions);
+        $this->assertStringNotContainsString(' On ', $actions);
+        $form = $row->query('//form[contains(@hx-post, "/installAgain")]')->item(0);
+        $this->assertSame('post', $form->getAttribute('method'));
+        $this->assertSame(0, $row->query('.//input[@name="license"]', $form)->length);
+        $this->assertStringNotContainsString(self::KEY, $row->document->saveHTML());
+
+        // Without one, the key box is open.
+        $row = $this->row('installedRow', ['plugin' => $this->installed($missing + ['license' => ''])]);
+        $this->assertFalse($row->query('//*[contains(@class, "plugin-key-box")]')->item(0)->hasAttribute('hidden'));
+        $this->assertStringContainsString('Paste its key', $this->text($row));
+
+        // A copied plugin has no key.
+        $row = $this->row('installedRow', ['plugin' => $this->installed($missing + ['type' => 'custom', 'format' => 'folder'])]);
+        $this->assertStringContainsString('Copy its folder into app/Plugins', $this->text($row));
+        $this->assertSame(0, $row->query('//form')->length);
+    }
+
     public function test_the_bundle_offer_shows_only_when_asked_for_and_not_with_a_problem(): void
     {
         $offers = fn (array $data) => $this->row('installedRow', $data + ['plugin' => $this->installed()])->query('//*[@data-plugin-use-key]')->length;
@@ -236,7 +262,7 @@ class ManageRowsRenderTest extends TestCase
             (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
             fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
         );
-        $this->assertCount(5, $actions);
+        $this->assertCount(6, $actions);
 
         foreach ($actions as $action) {
             $permission = ($action->getAttributes(RequiresPermission::class)[0] ?? null)?->newInstance();

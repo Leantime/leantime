@@ -69,14 +69,15 @@ class DeletePluginTest extends TestCase
         ]);
     }
 
-    private function service(string $configPlugins = ''): Plugins
+    /** @param array<string, mixed> $overrides */
+    private function service(array $overrides = []): Plugins
     {
         $settings = new AppSettings;
         $settings->appVersion = '3.18.0';
 
-        return $this->make(Plugins::class, [
+        return $this->make(Plugins::class, $overrides + [
             'pluginDirectory' => $this->pluginFolder,
-            'config' => $this->make(Environment::class, ['plugins' => $configPlugins]),
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
             'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
@@ -179,6 +180,24 @@ class DeletePluginTest extends TestCase
         }
     }
 
+    public function test_a_plugin_without_its_files_can_be_turned_off_and_deleted_and_releases_its_license(): void
+    {
+        Http::fake(['*' => Http::response(['valid' => true])]);
+        $this->row(9, ['foldername' => 'Store', 'format' => 'phar', 'license' => 'MADE-UP-KEY-1234', 'activatedInstallId' => 'install-1']);
+
+        // The real signature check throws without an archive, or makes an empty one.
+        $service = $this->service(['pharSignature' => fn () => $this->fail('there is no archive to read')]);
+        $this->assertTrue($service->disablePlugin(9));
+        $this->assertNull($this->database->table('zp_plugins')->where('id', 9)->value('activatedInstallId'), 'released');
+
+        $this->database->table('zp_plugins')->where('id', 9)->update(['enabled' => 1, 'activatedInstallId' => 'install-1']);
+        $this->assertSame(['notification.plugin_remove_data_left', 'success'], $service->performPluginAction('remove', 9));
+
+        $this->assertCount(2, Http::recorded());
+        $this->assertFalse(Http::recorded()[1][0]->hasHeader('X-Phar-Hash'));
+        $this->assertDirectoryDoesNotExist($this->pluginFolder.'Store');
+    }
+
     public function test_it_says_when_the_license_may_still_count_as_used(): void
     {
         Http::fake(['*' => Http::response('<h1>Down</h1>', 503)]);
@@ -244,7 +263,7 @@ class DeletePluginTest extends TestCase
 
     public function test_a_plugin_from_the_config_file_stays(): void
     {
-        $this->assertFalse($this->service('Other,DeleteMe')->removePlugin(3));
+        $this->assertFalse($this->service(['config' => $this->make(Environment::class, ['plugins' => 'Other,DeleteMe'])])->removePlugin(3));
         $this->assertSame(1, $this->rows());
         $this->assertDirectoryExists($this->pluginFolder.'DeleteMe');
     }

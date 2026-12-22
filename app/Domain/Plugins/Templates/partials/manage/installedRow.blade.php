@@ -16,13 +16,19 @@
     $isMarketplace = $plugin->type === 'marketplace';
     $fits = $plugin->compatible !== false;
     $problem ??= null;
-    $needsKey = $isMarketplace && (! empty($keyProblem) || ($problem !== null && \Leantime\Domain\Plugins\Models\PluginProblem::needsKey($problem['problem'])));
+    $filesMissing = $plugin->filesMissing === true;
+    $hasKey = $isMarketplace && trim((string) $plugin->license) !== '';
+    // Its files can only come back with a key: the one it has ("Install again"), or a new one.
+    $needsKey = $isMarketplace && (! empty($keyProblem) || ($filesMissing && ! $hasKey) || ($problem !== null && \Leantime\Domain\Plugins\Models\PluginProblem::needsKey($problem['problem'])));
     $offerKey = ! empty($offerKey) && $problem === null;
     $key = 'installed-'.($plugin->id ?? $plugin->foldername);
 
     // The small line under the name: what needs an answer. The button next to it is the answer.
     // The end date is a calendar day: it is set on "now" in the user's timezone, so no timezone moves it.
     $line = match (true) {
+        $filesMissing && $hasKey => __('text.plugin_files_missing_install_again'),
+        $filesMissing && $isMarketplace => __('text.plugin_files_missing_paste_key'),
+        $filesMissing => __('text.plugin_files_missing_copy'),
         $problem !== null => $problem['message'],
         ! $fits && $plugin->needsLeantime !== null => sprintf(__('text.plugin_needs_leantime'), $plugin->needsLeantime, $appVersion),
         ! $fits => sprintf(__('text.plugin_too_old'), $appVersion),
@@ -48,7 +54,9 @@
         </x-slot:title>
 
         <x-slot:actions>
-            @if (! $fits)
+            @if ($filesMissing)
+                <x-global::elements.badge tone="warning">{{ __('label.plugin_files_missing') }}</x-global::elements.badge>
+            @elseif (! $fits)
                 <x-global::elements.badge tone="muted">{{ __('label.plugin_incompatible') }}</x-global::elements.badge>
             @elseif ($plugin->enabled)
                 <span class="plugin-state plugin-state--on"><i class="fa fa-circle-check" aria-hidden="true"></i> {{ __('label.plugin_on') }}</span>
@@ -56,7 +64,18 @@
                 <span class="plugin-state">{{ __('label.plugin_off') }}</span>
             @endif
 
-            @if ($offerKey)
+            @if ($filesMissing && $hasKey)
+                <span class="plugin-action plugin-key" data-plugin-key>
+                    <form method="post" class="plugin-key-form" hx-post="{{ BASE_URL }}/hx/plugins/manage/installAgain" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all"
+                        data-plugin-key-form data-failed="{{ __('text.plugin_no_answer') }}">
+                        <input type="hidden" name="id" value="{{ (int) $plugin->id }}" />
+                        <x-global::forms.button contentRole="default" inputType="submit" id="pluginInstall-again-{{ (int) $plugin->id }}" :ariaLabel="__('buttons.install_again').': '.$plugin->name">{{ __('buttons.install_again') }}</x-global::forms.button>
+                    </form>
+                    @include('plugins::partials.manage.busy', ['busy' => __('text.plugin_installing')])
+                </span>
+            @elseif ($filesMissing)
+                <span class="plugin-action"></span>
+            @elseif ($offerKey)
                 <span class="plugin-action">
                     <x-global::forms.button contentRole="default" inputType="button" data-plugin-offer data-plugin-use-key>{{ __('buttons.use_key_for_rest') }}</x-global::forms.button>
                 </span>
@@ -88,7 +107,7 @@
                     @if ($plugin->enabled)
                         <li><a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="disable" data-post-value="{{ $plugin->id }}"><i class="fa fa-fw fa-power-off" aria-hidden="true"></i> {{ __('buttons.disable') }}</a></li>
                     @endif
-                    @if ($plugin->enabled && $fits && $plugin->hasSettingsPage())
+                    @if ($plugin->enabled && $fits && ! $filesMissing && $plugin->hasSettingsPage())
                         <li><a href="{{ BASE_URL }}/{{ $plugin->foldername }}/settings"><i class="fa fa-fw fa-cog" aria-hidden="true"></i> {{ __('label.settings') }}</a></li>
                     @endif
                     {{-- The question says it can delete data: the plugin's own clean-up decides that. --}}

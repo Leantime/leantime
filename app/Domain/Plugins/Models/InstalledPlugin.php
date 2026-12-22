@@ -77,6 +77,9 @@ class InstalledPlugin implements PluginDisplayStrategy
      */
     public ?array $place = null;
 
+    /** Whether its files are gone from this server, so it isn't running; null until it has been checked. */
+    public ?bool $filesMissing = null;
+
     /**
      * The last characters of the saved license key, so people can tell which one it is. Null when
      * there is none, or it is too short to show a part of it.

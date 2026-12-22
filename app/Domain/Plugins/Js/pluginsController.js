@@ -48,6 +48,13 @@ leantime.pluginsController = (function () {
             error.textContent = message;
         }
 
+        // In an installed row the error sits with the key box, which may be closed.
+        var keyArea = error ? error.closest('.plugin-key-box') : null;
+        if (keyArea && message !== '') {
+            keyArea.hidden = false;
+            row.querySelector('details').open = true;
+        }
+
         var box = keyBox(form);
         if (box) {
             if (message === '') {

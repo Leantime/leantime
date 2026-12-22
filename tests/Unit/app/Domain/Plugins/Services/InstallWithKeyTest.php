@@ -30,6 +30,9 @@ class InstallWithKeyTest extends TestCase
     /** @var array<int, array{0: string, 1: string, 2: string}> [identifier, version, license] of each install. */
     private array $installs = [];
 
+    /** @var array<string, mixed> */
+    private array $settings = [];
+
     private SqliteStandInForInstalledDatabase $database;
 
     private string $pluginFolder;
@@ -61,7 +64,15 @@ class InstallWithKeyTest extends TestCase
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
             'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
-            'settingsService' => $this->make(SettingsService::class, ['getCompanyId' => 'install-1', 'getSetting' => false]),
+            'settingsService' => $this->make(SettingsService::class, [
+                'getCompanyId' => 'install-1',
+                'getSetting' => fn (string $key) => $this->settings[$key] ?? false,
+                'saveSetting' => function (string $key, mixed $value): bool {
+                    $this->settings[$key] = $value;
+
+                    return true;
+                },
+            ]),
             'usersService' => $this->make(UsersService::class, ['getNumberOfUsers' => 4]),
             'pluginDirectory' => $this->pluginFolder,
             'pharSignature' => ['hash' => 'x', 'hash_type' => 'SHA-256'],
@@ -180,9 +191,11 @@ class InstallWithKeyTest extends TestCase
     public function test_another_key_is_saved_once_the_marketplace_accepts_it_and_the_old_one_is_released(): void
     {
         $this->installedNotes();
+        $this->settings['plugins.renewalUpdates'] = json_encode(['Notes' => ['version' => '2.0', 'endedOn' => '2026-01-01'], 'Other' => ['version' => '3.0', 'endedOn' => '2026-01-01']]);
         Http::fake(['*' => Http::response(['valid' => true])]);
 
         $this->assertNull($this->service()->changeLicenseKey(3, self::KEY.' '));
+        $this->assertSame(['Other'], array_keys(json_decode($this->settings['plugins.renewalUpdates'], true)), 'the old key\'s ended updates say nothing about the new one');
 
         $row = $this->database->table('zp_plugins')->where('id', 3)->first();
         $this->assertSame(self::KEY, $row->license);

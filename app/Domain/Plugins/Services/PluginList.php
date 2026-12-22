@@ -36,7 +36,7 @@ class PluginList
     ) {}
 
     /**
-     * The installed plugins by name, each with the place where people find it.
+     * The installed plugins by name, each with the place where people find it and whether its files are there.
      *
      * @return array<int, InstalledPlugin>
      */
@@ -46,7 +46,8 @@ class PluginList
         $plugins = $this->withPlainText($this->plugins->withDisplayNames($this->plugins->getAllPlugins() ?: []));
 
         foreach ($plugins as $plugin) {
-            $plugin->place = $plugin->enabled && $plugin->compatible !== false ? $this->placeOf((string) $plugin->foldername) : null;
+            $plugin->filesMissing = $this->plugins->areFilesMissing($plugin);
+            $plugin->place = $plugin->enabled && $plugin->compatible !== false && ! $plugin->filesMissing ? $this->placeOf((string) $plugin->foldername) : null;
         }
 
         return $plugins;

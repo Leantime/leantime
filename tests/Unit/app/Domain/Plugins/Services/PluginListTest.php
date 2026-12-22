@@ -65,6 +65,7 @@ class PluginListTest extends TestCase
                 'getAllPlugins' => $installed,
                 'discoverNewPlugins' => $inFolder,
                 'unreadablePluginFolders' => [],
+                'areFilesMissing' => fn (InstalledPlugin $plugin) => $plugin->foldername === 'Gone',
                 'withDisplayNames' => fn (array $plugins) => $plugins,
                 'getMarketplacePlugins' => function () use ($listed): array {
                     if ($listed === null) {
@@ -132,11 +133,13 @@ class PluginListTest extends TestCase
             installed: [
                 $this->installedPlugin('MyWeek', 'Week'), $this->installedPlugin('CustomRoles', 'Roles'), $this->installedPlugin('Boards', 'Boards'),
                 $this->installedPlugin('Pomodoro', 'Pomodoro'), $this->installedPlugin('Repeat', 'Repeat'), $this->installedPlugin('Notes', 'Notes', enabled: false),
+                $this->installedPlugin('Gone', 'Gone'),
             ],
             menuItems: [
                 ['menu' => 'personal', 'group' => null, 'title' => 'Notes', 'href' => '/notes/showNotes', 'module' => 'notes'],
                 ['menu' => 'personal', 'group' => null, 'title' => 'Weekly Planner', 'href' => '/my-week/show', 'module' => 'my-week'],
                 ['menu' => 'company', 'group' => 'Administration', 'title' => 'Roles & Permissions', 'href' => '/custom-roles/show', 'module' => ''],
+                ['menu' => 'personal', 'group' => null, 'title' => 'Gone', 'href' => '/gone/show', 'module' => 'gone'],
                 ['menu' => 'default', 'group' => 'Make', 'title' => 'Boards', 'href' => '/boards/show', 'module' => 'boards'],
             ],
             widgets: ['pomodoro' => (object) ['widgetUrl' => BASE_URL.'/pomodoro/pomodoro/get'], 'todos' => (object) ['widgetUrl' => BASE_URL.'/widgets/myToDos/get']],
@@ -151,6 +154,7 @@ class PluginListTest extends TestCase
         $this->assertSame(['path' => ['My Work', 'Dashboard'], 'url' => BASE_URL.'/dashboard/home'], $places['Pomodoro']);
         $this->assertNull($places['Repeat']);
         $this->assertNull($places['Notes'], 'a plugin that is off has no place');
+        $this->assertNull($places['Gone'], 'and one without its files does not run');
     }
 
     public function test_the_first_sentence_is_plain_text_and_keeps_numbers_whole(): void

@@ -96,6 +96,25 @@ class Manage extends HtmxController
     }
 
     /**
+     * "Install again": puts back the files of a plugin that are gone from this server.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installAgain(): Response
+    {
+        $id = (int) $this->posted('id');
+
+        try {
+            $this->pluginService->installAgain($id);
+            // As after "Turn on": its menu item is there from the next request on.
+            $this->tpl->assign('loadAgain', true);
+        } catch (\Throwable $e) {
+            $this->tpl->assign('keyProblem', $this->problem($e));
+        }
+
+        return $this->installedRow($this->pluginList->find($id));
+    }
+
+    /**
      * "Turn on".
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]

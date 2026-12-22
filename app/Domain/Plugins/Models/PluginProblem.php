@@ -130,7 +130,7 @@ final class PluginProblem
      */
     public static function needsKey(string $problem): bool
     {
-        return in_array($problem, ['license_key_missing', 'license_key_unknown', 'not_in_bundle', 'files_missing'], true);
+        return in_array($problem, ['license_key_missing', 'license_key_unknown', 'not_in_bundle'], true);
     }
 
     /**
