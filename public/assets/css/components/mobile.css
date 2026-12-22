@@ -92,6 +92,10 @@ min-width: 1200px
         top:50px;
         left:5px;
         background:#555;
+        /* The drawer is always this dark grey, so its menu text is white in every theme and colour,
+           and the picked or hovered row is a light tint of the drawer rather than the theme's light fill. */
+        --nav-link-color: #fff;
+        --main-menu-link-hover-bg: rgba(255, 255, 255, 0.15);
         z-index: 999;
     }
 

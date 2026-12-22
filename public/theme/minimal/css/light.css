@@ -12,7 +12,8 @@
     --accent2-color:#fff;
 
     --nav-link-color: #222;
-    --header-nav-link-color: #fff;
+    /* The top bar is the first accent: dark text when it is too light for white (sections/header). */
+    --header-nav-link-color: var(--main-action-label-color, #fff);
 
     --tab-background: rgba(230, 230, 230, 1);
     --tab-color: var(--accent1-text);

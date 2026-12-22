@@ -148,12 +148,24 @@
         }
     }
 
-    // Both stops of the tour gradient need to work with the same label color.
+    // Both stops of the accent gradient (the tour header, and the nav in the default theme's light
+    // mode) need to work with the same label color.
     $secondaryLum = $accentLuminance($accents[1] ?? null);
     $tourHeaderNeedsContrast = $primaryLum !== null && $secondaryLum !== null
         && 1.05 / (max($primaryLum, $secondaryLum) + 0.05) < 4.5;
-    $tourHeaderCanUseDarkLabel = $tourHeaderNeedsContrast
-        && (min($primaryLum, $secondaryLum) + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
+    // The dark label has to read along the whole gradient, not only at its two stops: between two
+    // light but different colours (green to magenta, say) the sRGB blend can be much darker.
+    $gradientDarkestLum = null;
+    if ($tourHeaderNeedsContrast) {
+        $stops = array_map(static fn ($color) => sscanf(ltrim($color, '#'), '%02x%02x%02x'), [$accents[0], $accents[1]]);
+        for ($step = 0; $step <= 10; $step++) {
+            $mix = array_map(static fn ($a, $b) => (int) round($a + ($b - $a) * $step / 10), $stops[0], $stops[1]);
+            $lum = $accentLuminance(sprintf('#%02x%02x%02x', ...$mix));
+            $gradientDarkestLum = $gradientDarkestLum === null ? $lum : min($gradientDarkestLum, $lum);
+        }
+    }
+    $tourHeaderCanUseDarkLabel = $gradientDarkestLum !== null
+        && ($gradientDarkestLum + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
 @endphp
 <style id="colorSchemeSetter">
     :root { --nav-scrim: {{ $navNeedsScrim ? '0.22' : '0' }}; }
@@ -161,7 +173,7 @@
         :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
     @endif
     @if($tourHeaderCanUseDarkLabel)
-        :root { --tour-header-color: #1a1a1a; }
+        :root { --tour-header-color: #1a1a1a; --accent-gradient-label-color: #1a1a1a; }
     @elseif($tourHeaderNeedsContrast)
         :root {
             --tour-header-bg: var(--main-action-bg);

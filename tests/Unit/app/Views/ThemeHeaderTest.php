@@ -19,6 +19,7 @@ class ThemeHeaderTest extends TestCase
 
         $this->assertStringContainsString('--main-action-label-color: #1a1a1a;', $header);
         $this->assertStringContainsString('--tour-header-color: #1a1a1a;', $header);
+        $this->assertStringContainsString('--accent-gradient-label-color: #1a1a1a;', $header);
         $this->assertStringNotContainsString('--tour-header-bg:', $header);
     }
 
@@ -28,6 +29,7 @@ class ThemeHeaderTest extends TestCase
 
         $this->assertStringNotContainsString('--main-action-label-color:', $header);
         $this->assertStringNotContainsString('--tour-header-color:', $header);
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
         $this->assertStringNotContainsString('--tour-header-bg:', $header);
     }
 
@@ -37,6 +39,16 @@ class ThemeHeaderTest extends TestCase
 
         $this->assertStringContainsString('--tour-header-bg: var(--main-action-bg);', $header);
         $this->assertStringContainsString('--tour-header-color: var(--main-action-label-color, var(--main-action-color));', $header);
+        // Neither label reads on both stops of the nav gradient, so the nav keeps white.
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
+    }
+
+    public function test_gradient_label_checks_the_blend_between_the_stops(): void
+    {
+        // Both stops read with dark text, but the green-to-magenta blend passes through a dark purple.
+        $header = $this->renderHeader(['#00cc00', '#ff00ff']);
+
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
     }
 
     /** Render the header with an isolated Blade factory so the theme test needs no database. */
