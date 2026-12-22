@@ -29,62 +29,42 @@
             </div>
         </div>
 
-        @php
-            // A count of zero stays hidden: "0 done" adds noise, not news, and the My To-Dos widget
-            // has its own empty state. The scheduled tile shows while anything is scheduled today,
-            // so "0/2" still tells you what is planned.
-            $statCounts = [
-                'scheduled' => (int) $totalTodayCount,
-                'done' => (int) $closedTicketsCount,
-                'left' => (int) $totalTickets,
-                'goals' => (int) $ticketsInGoals,
-            ];
-        @endphp
+        {{-- Every tile always shows, so people learn what each one counts. A tile with nothing
+             to count is muted (is-muted), so a zero reads as quiet, not as a score. The
+             scheduled tile is muted only when nothing is scheduled today: "0/1" stays as is. --}}
+        <div class="tw-flex tw-gap-x-[10px]">
 
-        @if (array_sum($statCounts) > 0)
-        {{-- Four equal columns: with a tile hidden the others keep their size and line up from the left. --}}
-        <div class="tw-grid tw-grid-cols-4 tw-gap-x-[10px]">
-
-            @if ($statCounts['scheduled'] > 0)
-            <div class="bigNumberBox">
+            <div @class(['bigNumberBox tw-flex-1 tw-flex-grow', 'is-muted' => (int) $totalTodayCount === 0])>
                 <div class="bigNumberBoxInner">
                     <div class="bigNumberBoxNumber">⏱️ {{ $doneTodayCount }}/{{ $totalTodayCount }} </div>
                     <div class="bigNumberBoxText">{{ __("welcome_widget.timeboxed_completed") }}</div>
                 </div>
             </div>
-            @endif
 
-            @if ($statCounts['done'] > 0)
-            <div class="bigNumberBox">
+            <div @class(['bigNumberBox tw-flex-1 tw-flex-grow', 'is-muted' => (int) $closedTicketsCount === 0])>
                 <div class="bigNumberBoxInner">
                     <div class="bigNumberBoxNumber">🥳 {{ $closedTicketsCount }} </div>
                     <div class="bigNumberBoxText">{{ __("welcome_widget.tasks_completed") }}</div>
                 </div>
             </div>
-            @endif
 
-            @if ($statCounts['left'] > 0)
-            <div class="bigNumberBox">
+            <div @class(['bigNumberBox tw-flex-1 tw-flex-grow', 'is-muted' => (int) $totalTickets === 0])>
 
                 <div class="bigNumberBoxInner">
                     <div class="bigNumberBoxNumber">📥 {{ $totalTickets }} </div>
                     <div class="bigNumberBoxText">{{ __("welcome_widget.tasks_left") }}</div>
                 </div>
             </div>
-            @endif
 
-            @if ($statCounts['goals'] > 0)
-            <div class="bigNumberBox">
+            <div @class(['bigNumberBox tw-flex-1 tw-flex-grow', 'is-muted' => (int) $ticketsInGoals === 0])>
 
                 <div class="bigNumberBoxInner">
                     <div class="bigNumberBoxNumber">🎯 {{ $ticketsInGoals }} </div>
                     <div class="bigNumberBoxText">{{ __("welcome_widget.goals_contributing_to") }}</div>
                 </div>
             </div>
-            @endif
 
         </div>
-        @endif
     </div>
 
     <div class="clear"></div>
