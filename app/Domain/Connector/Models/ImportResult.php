@@ -25,6 +25,9 @@ class ImportResult
     /** Sprints the import created for sprint names the projects didn't have yet. */
     public int $sprints = 0;
 
+    /** Statuses the import added to projects (the person chose "New status" on the check step). */
+    public int $statuses = 0;
+
     /** @var array<int, string> Projects the import created (the person chose "Create" on the check step): id => name. */
     public array $projects = [];
 

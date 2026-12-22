@@ -406,7 +406,7 @@ class CalendarServiceTest extends TestCase
         app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
 
         $plannedDay = [
-            'id' => 21, 'headline' => 'Draft the survey', 'description' => '', 'projectId' => 3, 'status' => 3,
+            'id' => 21, 'headline' => 'Draft the survey', 'description' => '', 'projectId' => 3, 'projectName' => 'Food Pantry', 'status' => 3,
             'dateToFinish' => '',
             'editFrom' => '2026-11-24 08:00:00', // midnight in Los Angeles
             'editTo' => null,
@@ -441,6 +441,9 @@ class CalendarServiceTest extends TestCase
         $this->assertSame([21, 22], array_keys($shown), 'planned days show by default');
         $this->assertTrue($shown[21]['allDay'], 'a planned day shows as all-day, not at midnight');
         $this->assertFalse($shown[22]['allDay']);
+        $this->assertSame('Food Pantry', $shown[21]['projectName'], 'a to-do event carries its project, shown on its own line');
+        $this->assertSame('', $shown[22]['projectName'], 'no project name in the row: empty, never missing');
+        $this->assertStringNotContainsString('Food Pantry', $shown[21]['title'], 'the title itself stays as it was');
 
         $hidden = $editEvents('0');
         $this->assertSame([22], array_keys($hidden), 'turned off, only the time box shows');

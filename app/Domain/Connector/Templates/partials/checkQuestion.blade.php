@@ -33,7 +33,21 @@
     $reason = fn (array $choice): string => isset($reasons[$choice['problem'] ?? '']) ? __($reasons[$choice['problem']]) : '';
     // "…, or create it as a new project" when the person may create the projects the file names.
     $canCreate = $kind === 'project' && collect($choices)->contains(fn ($choice) => isset($choice['options'][\Leantime\Domain\Connector\Services\Connector::NEW_PROJECT.$choice['from']]));
-    $description = __('text.import_question_'.$kind.($one ? '_one' : '').($canCreate ? '_create' : ''));
+    // "…, or add them as new statuses" when the person may add statuses to the project.
+    $canAdd = $kind === 'status' && collect($choices)->contains(fn ($choice) => collect(array_keys($choice['options']))->contains(fn ($value) => str_starts_with((string) $value, \Leantime\Domain\Connector\Services\Connector::NEW_STATUS)));
+    $description = __('text.import_question_'.$kind.($one ? '_one' : '').($canCreate ? '_create' : '').($canAdd ? '_add' : ''));
+    // Several statuses: one answer can go to all of them (a board's many lists), each still changeable.
+    $allOptions = [];
+    if ($kind === 'status' && ! $one) {
+        foreach ($choices[0]['options'] as $value => $label) {
+            if (str_starts_with((string) $value, 'kind:')) {
+                $allOptions[$value] = $label;
+            }
+        }
+        foreach ($canAdd ? \Leantime\Domain\Connector\Services\Connector::NEW_STATUS_KINDS : [] as $statusKind) {
+            $allOptions[\Leantime\Domain\Connector\Services\ReviewFixes::EACH_NEW_STATUS.$statusKind] = __('label.import_status_add_each_'.$statusKind);
+        }
+    }
 @endphp
 
 <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-question">
@@ -41,6 +55,17 @@
     <input type="hidden" name="questionKind" value="{{ $kind }}" />
 
     <x-global::elements.section-header as="h3" :eyebrow="sprintf(__('label.import_question_n'), $number, $total)" :description="$description">{{ $title }}</x-global::elements.section-header>
+
+    @if ($allOptions !== [])
+        <x-global::forms.field for="chooseAll" :label="__('label.import_question_all_status')" :help="__('text.import_question_all_status')">
+            <x-global::forms.select name="chooseAll" id="chooseAll" width="lg" aria-describedby="chooseAll-help">
+                <option value="">{{ __('label.import_question_choose_status') }}</option>
+                @foreach ($allOptions as $value => $label)
+                    <option value="{{ $value }}">{{ $label }}</option>
+                @endforeach
+            </x-global::forms.select>
+        </x-global::forms.field>
+    @endif
 
     <x-global::elements.card>
         <ul class="lt-list">
@@ -53,7 +78,8 @@
                     <x-slot:trailing>
                         <input type="hidden" name="choose[{{ $choice['key'] }}][column]" value="{{ $choice['column'] }}" />
                         <input type="hidden" name="choose[{{ $choice['key'] }}][from]" value="{{ $choice['from'] }}" />
-                        <x-global::forms.select name="choose[{{ $choice['key'] }}][to]" id="fix-{{ $choice['key'] }}" required
+                        {{-- With "Use one for all", a value can be left for it to answer. --}}
+                        <x-global::forms.select name="choose[{{ $choice['key'] }}][to]" id="fix-{{ $choice['key'] }}" :required="$allOptions === []"
                             aria-label="{{ sprintf(__('label.import_question_becomes'), $choice['from']) }}">
                             <option value="">{{ __('label.import_question_choose_'.$kind) }}</option>
                             @foreach ($choice['options'] as $value => $label)
@@ -74,7 +100,7 @@
         @if ($previous !== null)
             <x-global::forms.button inputType="submit" contentRole="tertiary" name="backTo" value="{{ $previous }}" formnovalidate>{{ __('buttons.back') }}</x-global::forms.button>
         @else
-            <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+            <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back-to-matching">{{ __('buttons.back') }}</x-global::forms.button>
         @endif
         <span class="lt-import-actions-end">
             @if ($canSkip)

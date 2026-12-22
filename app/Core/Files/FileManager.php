@@ -2,7 +2,9 @@
 
 namespace Leantime\Core\Files;
 
+use Aws\S3\Exception\S3Exception;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -263,6 +265,103 @@ class FileManager implements FileManagerInterface
         }
 
         return HeaderUtils::makeDisposition($disposition, $filename, $asciiFallback);
+    }
+
+    /**
+     * The start of a stored file, without reading the rest: at most $maxBytes bytes, with the
+     * file's full size and content type. For showing a text file's beginning, e.g. to an AI
+     * assistant, without loading a large file or transferring it all from S3.
+     *
+     * @return array{content: string, size: int, mimeType: string}|false False when the file is missing or can't be read.
+     */
+    public function readStart(string $fileName, int $maxBytes, string $disk = 'default'): array|false
+    {
+        try {
+            if ($disk === 'default') {
+                $disk = $this->filesystemManager->getDefaultDriver();
+            }
+            if ($disk === 'public' && $this->config->useS3) {
+                $disk = 's3';
+            }
+
+            $storage = $this->filesystemManager->disk($disk);
+
+            // S3: ask for the first bytes only. readStream() would transfer the whole object first.
+            if ($storage instanceof AwsS3V3Adapter) {
+                return $this->readStartFromS3($storage, $fileName, $maxBytes);
+            }
+
+            if (! $storage->exists($fileName)) {
+                return false;
+            }
+
+            $stream = $storage->readStream($fileName);
+            if (! is_resource($stream)) {
+                return false;
+            }
+
+            $content = '';
+            try {
+                while (strlen($content) < $maxBytes && ! feof($stream)) {
+                    $chunk = fread($stream, $maxBytes - strlen($content));
+                    if ($chunk === false) {
+                        Log::error('FileManager::readStart: could not read '.$fileName);
+
+                        return false;
+                    }
+                    if ($chunk === '') {
+                        break;
+                    }
+                    $content .= $chunk;
+                }
+            } finally {
+                fclose($stream);
+            }
+
+            return [
+                'content' => $content,
+                'size' => (int) $storage->size($fileName),
+                'mimeType' => $storage->mimeType($fileName) ?: 'application/octet-stream',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('FileManager::readStart: '.$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * The first $maxBytes bytes of an S3 object, with one ranged GET.
+     *
+     * @return array{content: string, size: int, mimeType: string}|false False when the object is missing.
+     */
+    private function readStartFromS3(AwsS3V3Adapter $storage, string $fileName, int $maxBytes): array|false
+    {
+        try {
+            $result = $storage->getClient()->getObject([
+                'Bucket' => $storage->getConfig()['bucket'] ?? '',
+                'Key' => $storage->path($fileName),
+                'Range' => 'bytes=0-'.($maxBytes - 1),
+            ]);
+        } catch (S3Exception $e) {
+            if ($e->getStatusCode() === 404) {
+                return false;
+            }
+            throw $e;
+        }
+
+        $content = (string) $result['Body'];
+
+        // "bytes 0-199/48213" holds the full size; without a range (a small object) it's the length.
+        $size = preg_match('#/(\d+)$#', (string) ($result['ContentRange'] ?? ''), $total) === 1
+            ? (int) $total[1]
+            : (int) ($result['ContentLength'] ?? strlen($content));
+
+        return [
+            'content' => substr($content, 0, $maxBytes),
+            'size' => $size,
+            'mimeType' => (string) ($result['ContentType'] ?? '') ?: 'application/octet-stream',
+        ];
     }
 
     /**

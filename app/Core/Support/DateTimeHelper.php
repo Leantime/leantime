@@ -143,7 +143,15 @@ class DateTimeHelper extends CarbonImmutable
             // Try standard formats first (non timezone formats are assumed user timezone)
             $standardFormat = $this->tryParseStandardFormats($userDate, $this->userTimezone);
             if ($standardFormat !== false) {
-                $this->datetime = $standardFormat;
+                // A bare YYYY-MM-DD with 'start' or 'end' means that day's start or end here too;
+                // it would otherwise come back at noon (e.g. for an m/d/Y user) and land a day late
+                // in views that round noon up. A value with a time keeps its time.
+                $dateOnly = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($userDate)) === 1;
+                $this->datetime = match (true) {
+                    $dateOnly && $userTime === 'start' => $standardFormat->startOfDay(),
+                    $dateOnly && $userTime === 'end' => $standardFormat->endOfDay(),
+                    default => $standardFormat,
+                };
 
                 return $this->datetime;
             }
@@ -194,6 +202,8 @@ class DateTimeHelper extends CarbonImmutable
         $standardFormats = [
             "Y-m-d\TH:i:sP",     // ISO 8601 with timezone offset (e.g., 2025-04-16T00:00:00-04:00)
             "Y-m-d\TH:i:s\Z",    // ISO 8601 UTC/Zulu time (e.g., 2025-04-16T00:00:00Z)
+            "Y-m-d\TH:i:s.uP",   // ISO 8601 with fractional seconds, as JavaScript's toISOString() writes (e.g., 2025-04-16T00:00:00.000Z)
+            "Y-m-d\TH:i:s.u",    // ISO 8601 with fractional seconds and no timezone, read in the given timezone (e.g., 2025-04-16T00:00:00.000)
             'Y-m-d H:i:s',
             DateTime::ATOM,
             DateTime::ISO8601,
@@ -289,6 +299,26 @@ class DateTimeHelper extends CarbonImmutable
     public function setCarbonDate(CarbonImmutable|Carbon $date): string|CarbonImmutable|bool
     {
         return $this->datetime = CarbonImmutable::create($date)->locale($this->userLanguage);
+    }
+
+    /**
+     * True when a value names a day that doesn't exist, like 2026-02-30 or 02/30/2026 for an m/d/Y
+     * user. The parser would otherwise roll it over to another day (March 2) without saying so.
+     * Values that aren't dates at all return false: the parser reports those itself.
+     */
+    public function isImpossibleDay(string $value): bool
+    {
+        $value = trim($value);
+
+        // Anything that starts with a YYYY-MM-DD day (a plain date, ISO 8601 or a stored timestamp).
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $value, $day) === 1) {
+            return ! checkdate((int) $day[2], (int) $day[3], (int) $day[1]);
+        }
+
+        $parsed = date_parse_from_format($this->userDateFormat, $value);
+
+        // Only a value that fits the user's format but names no real day.
+        return $parsed['error_count'] === 0 && $parsed['warning_count'] > 0;
     }
 
     /**

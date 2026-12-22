@@ -9,6 +9,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
@@ -41,7 +42,7 @@ class GetTimesheetSummaryTool extends Tool
             'projectId' => $schema->integer()
                 ->description('Project ID to filter by (optional).'),
             'userId' => $schema->integer()
-                ->description('User ID to filter by (optional, managers only).'),
+                ->description('Whose time. Without it (or with 0), your own. Someone else\'s time needs the permission to see others\' timesheets (company managers and up by default).'),
         ];
     }
 
@@ -68,14 +69,10 @@ class GetTimesheetSummaryTool extends Tool
         $arguments = $request->all();
 
         $currentUserId = (int) session('userdata.id');
-        $userRole = session('userdata.role');
 
-        // User ID 0 (or omitted) means the current user per server instructions
+        // User ID 0 (or omitted) means the current user per server instructions. Someone else's
+        // time needs timesheets.manage: the service checks it, so custom roles apply.
         $userId = (int) ($arguments['userId'] ?? 0) ?: $currentUserId;
-
-        if ($userId !== $currentUserId && ! in_array($userRole, ['admin', 'manager', 'owner'])) {
-            return Response::error("You don't have permission to view other users' timesheet data.");
-        }
 
         $fromDate = dtHelper()->parseUserDateTime($arguments['dateFrom']);
         $toDate = dtHelper()->parseUserDateTime($arguments['dateTo']);
@@ -83,13 +80,17 @@ class GetTimesheetSummaryTool extends Tool
         $projectId = ($arguments['projectId'] ?? null);
         $targetUserId = $userId;
 
-        $timesheets = $this->timesheetsService->getAll(
-            dateFrom: $fromDate,
-            dateTo: $toDate,
-            projectId: $projectId ?? -1,
-            kind: 'all',
-            userId: $targetUserId
-        );
+        try {
+            $timesheets = $this->timesheetsService->getAll(
+                dateFrom: $fromDate,
+                dateTo: $toDate,
+                projectId: $projectId ?? -1,
+                kind: 'all',
+                userId: $targetUserId
+            );
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if (empty($timesheets)) {
             return Response::text('No timesheet entries found for the specified criteria.');

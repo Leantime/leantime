@@ -70,6 +70,8 @@ class AddTaskTool extends Tool
                 ->description('Priority (1 is highest, 5 is lowest).'),
             'storypoints' => $schema->number()
                 ->description('Effort in story points.'),
+            'planHours' => $schema->number()
+                ->description('Planned hours, for example 0.5 for 30 minutes.'),
             'projectId' => $schema->integer()
                 ->description('Project ID.'),
             'editorId' => $schema->integer()
@@ -77,7 +79,7 @@ class AddTaskTool extends Tool
             'userId' => $schema->integer()
                 ->description('Creator user ID.'),
             'dateToFinish' => $schema->string()
-                ->description('Due date in ISO8601 format.'),
+                ->description('Due date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'status' => $schema->union(['integer', 'string'])
                 ->description('Status id (see getStatusLabels), status name ("New") or status type (new, inprogress, done). Defaults to the project\'s NEW status.'),
             'sprint' => $schema->integer()
@@ -105,6 +107,7 @@ class AddTaskTool extends Tool
             'collaborators' => ($arguments['collaborators'] ?? []),
             'priority' => ($arguments['priority'] ?? null),
             'storypoints' => ($arguments['storypoints'] ?? null),
+            'planHours' => ($arguments['planHours'] ?? null),
             'projectId' => ($arguments['projectId'] ?? null),
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),

@@ -216,6 +216,39 @@ class Sprints
         return true;
     }
 
+    /**
+     * Writes only the given columns of a sprint (name, startDate, endDate) and its modified time.
+     * In one transaction, it locks the row, merges the change into it and runs $check on the
+     * result before writing, so edits at the same moment are checked one after the other.
+     *
+     * @param  array<string, string>  $fields
+     * @param  \Closure(array{name: string|null, startDate: string|null, endDate: string|null, projectId: int|string|null}): void  $check  Throws to refuse.
+     * @return bool False when the sprint is gone.
+     */
+    public function patchSprint(int $id, array $fields, \Closure $check): bool
+    {
+        $fields = array_intersect_key($fields, array_flip(['name', 'startDate', 'endDate']));
+        if ($fields === []) {
+            return false;
+        }
+
+        return $this->db->transaction(function () use ($id, $fields, $check): bool {
+            $row = $this->db->table('zp_sprints')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first(['name', 'startDate', 'endDate', 'projectId']);
+            if ($row === null) {
+                return false;
+            }
+
+            $check($fields + (array) $row);
+
+            return $this->db->table('zp_sprints')
+                ->where('id', $id)
+                ->update($fields + ['modified' => dtHelper()->dbNow()->formatDateTimeForDb()]) > 0;
+        });
+    }
+
     public function delSprint(int|string $id): void
     {
         // Clear sprint from tickets

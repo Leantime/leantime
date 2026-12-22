@@ -13,6 +13,7 @@
         'color' =>   'var(--accent2)',
         'enitityType' =>  'ticket',
         'url' =>  BASE_URL.'#/tickets/showTicket/'.$ticket['id'],
+        'projectName' => $ticket['projectName'] ?? '',
     ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
 
     $hasChildren = !empty($ticket['children']);
@@ -67,13 +68,7 @@
 
                 </div>
                 <div class="tw-flex-grow">
-                    <div hx-trigger="load"
-                         hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}"
-                         hx-get="<?= BASE_URL ?>/hx/tickets/milestones/progress?milestoneId=<?= $ticket['id'] ?>&progressColor={{ trim($ticket['tags'], "#") }}">
-                        <div class="htmx-indicator">
-                                <?= $tpl->__('label.loading_milestone') ?>
-                        </div>
-                    </div>
+                    <x-tickets::milestone-progress :due="$ticket['editTo'] ?? null" :percentDone="$ticket['percentDone'] ?? 0" :color="$ticket['tags'] ?? null" />
                 </div>
             </div>
         @else
@@ -179,7 +174,7 @@
                     <div class="tw-content-center">
                         <div class="scheduler">
                             @if (dtHelper()->isValidDateString($ticket['editFrom'] ?? null))
-                                <i class="fa-solid fa-calendar-check infoIcon" style="color:var(--accent2)"
+                                <i class="fa-solid fa-calendar-check infoIcon" style="color:var(--accent2-text, var(--accent2))"
                                    data-tippy-content="{{ __('text.schedule_to_start_on') }} {{ format($ticket['editFrom'])->date() }}"></i>
                             @else
                                 <i class="fa-regular fa-calendar-xmark infoIcon"
