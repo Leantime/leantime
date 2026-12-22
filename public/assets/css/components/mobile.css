@@ -870,7 +870,10 @@ min-width: 1200px
         cursor: pointer;
     }
 
-    .ticketBox .dropdown > a {
+    /* Not the status and other picker pills (.ticketDropdown): they keep
+       their pill shape. The 44px minimum turned them into tall blobs with
+       the label stuck at the top. */
+    .ticketBox .dropdown:not(.ticketDropdown) > a {
         min-height: 44px;
         padding: 8px 12px;
     }
