@@ -1195,7 +1195,7 @@ ul.list-inline li {
     margin-top: 20px;
 }
 
-.errortitle .errorbtns a {
+.errortitle .errorbtns .btn {
     margin-right: 7px;
     display: inline-block;
 }
