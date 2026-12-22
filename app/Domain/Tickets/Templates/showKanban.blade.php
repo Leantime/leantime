@@ -71,9 +71,9 @@
         <div class="kanban-column-headers {{ $columnHeaderClass }}" style="
             display: flex;
             position: sticky;
-            top: 110px;
+            top: var(--header-height, 50px);
             justify-content: flex-start;
-            z-index: 9;
+            z-index: var(--zlayer-3, 10);
             ">
         @foreach ($allKanbanColumns as $key => $statusRow)
             {{-- Ungrouped: the header and the column below it are one hover scope, so pointing at a
