@@ -1223,12 +1223,18 @@ class Plugins
             throw new \Exception(__('notification.plugin_cant_download'));
         }
 
+        $installed = $this->findInstalledMarketplacePlugin((string) $plugin->identifier);
+        $installId = $installed !== null ? $this->activatedInstallId((int) $installed->id) : $this->settingsService->getCompanyId();
+        if ($installId === null) {
+            throw new \RuntimeException(__('notification.plugin_install_id_unavailable'));
+        }
+
         $this->installStage = 'download';
         $response = $this->downloadMarketplaceArchive(
             "{$this->marketplaceUrl}/ltmp-api/download/{$plugin->identifier}/{$version}",
             [
                 'X-License-Key' => $plugin->license,
-                'X-Instance-Id' => $this->settingsService->getCompanyId(),
+                'X-Instance-Id' => $installId,
                 'X-User-Count' => $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false),
                 'X-Leantime-Version' => $this->appSettings->appVersion,
             ] + $this->serverDetailsHeaders()
@@ -1300,7 +1306,7 @@ class Plugins
                 ? $this->pluginFromComposer($composer, $foldername, (string) $plugin->license, 'phar')
                 : $this->createPluginFromComposer($foldername, (string) $plugin->license);
 
-            $this->recordInstalledPlugin($pluginModel);
+            $pluginId = $this->recordInstalledPlugin($pluginModel);
         } catch (\Throwable $e) {
             // The files changed but the database didn't: an update goes back to the previous
             // version rather than leaving the two out of step.
@@ -1315,8 +1321,57 @@ class Plugins
             throw $e;
         }
 
+        $this->recordActivation($pluginId, $installId);
         $this->forgetAvailableUpdate($foldername);
         $this->clearCache();
+    }
+
+    /**
+     * This installation's id, for a marketplace call that can't be made without it.
+     *
+     * @throws \RuntimeException When the id can't be read right now: the call must not be made.
+     */
+    private function requireInstallId(): string
+    {
+        return $this->settingsService->getCompanyId()
+            ?? throw new \RuntimeException(__('notification.plugin_install_id_unavailable'));
+    }
+
+    /**
+     * Keeps the install ID a plugin's license was activated with, so exactly that activation is
+     * released later ({@see deactivate()}). Failing to save it never fails the caller: the license
+     * is activated already, and the next license check records it again.
+     */
+    private function recordActivation(int $pluginId, string $installId): void
+    {
+        try {
+            $this->pluginRepository->recordActivatedInstallId($pluginId, $installId);
+        } catch (\Exception $e) {
+            Log::error('Could not save the install ID plugin '.$pluginId.' was activated with: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * The install ID for the marketplace calls of an installed plugin: the one it was activated
+     * with, or the current one when none is recorded (not activated, or before this was stored).
+     * A plugin's license is always checked and released with the same ID. The push relay uses it too,
+     * for the license it sends.
+     *
+     * Not @api: which install ID a license uses is only for calls core makes itself.
+     *
+     * @return string|null Null when it can't be read: the call must not be made.
+     */
+    public function activatedInstallId(int $pluginId): ?string
+    {
+        try {
+            $activated = $this->pluginRepository->getActivatedInstallId($pluginId);
+        } catch (\Exception $e) {
+            Log::error('Could not read the install ID plugin '.$pluginId.' was activated with: '.$e->getMessage());
+
+            return null;
+        }
+
+        return $activated ?: $this->settingsService->getCompanyId();
     }
 
     /**
@@ -1344,7 +1399,7 @@ class Plugins
         try {
             Http::timeout(3)
                 ->withHeaders([
-                    'X-Instance-Id' => $this->settingsService->getCompanyId(),
+                    'X-Instance-Id' => $this->requireInstallId(),
                     'X-Leantime-Version' => $this->appSettings->appVersion,
                     'X-User-Count' => $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false),
                 ] + $this->serverDetailsHeaders())
@@ -1388,23 +1443,29 @@ class Plugins
      * (keeping it enabled and, when no new key was given, its license) instead of adding a
      * second, disabled one; extra rows left by earlier updates are removed.
      *
+     * @return int The id of the plugin's row.
+     *
      * @throws \Exception When a new plugin can't be added.
      */
-    private function recordInstalledPlugin(InstalledPlugin $pluginModel): void
+    private function recordInstalledPlugin(InstalledPlugin $pluginModel): int
     {
         $existingIds = $this->pluginRepository->getPluginIdsByFolder((string) $pluginModel->foldername);
 
         if ($existingIds === []) {
-            if (! $this->pluginRepository->addPlugin($pluginModel)) {
+            $id = $this->pluginRepository->addPlugin($pluginModel);
+            if (! $id) {
                 throw new \Exception(__('notification_cant_add_to_db'));
             }
 
             PluginInstalled::dispatch(plugin: (string) $pluginModel->foldername, format: (string) $pluginModel->format);
 
-            return;
+            return (int) $id;
         }
 
-        $this->pluginRepository->replacePluginRows(array_shift($existingIds), $pluginModel, $existingIds);
+        $id = array_shift($existingIds);
+        $this->pluginRepository->replacePluginRows($id, $pluginModel, $existingIds);
+
+        return $id;
     }
 
     /**
@@ -1677,11 +1738,13 @@ class Plugins
      * an update it held back (the license key's updates plan ended) on this instance.
      *
      * @return array<string, string>
+     *
+     * @throws \RuntimeException When the install ID can't be read: the check is not made.
      */
     private function updateCheckHeaders(): array
     {
         return [
-            'X-Instance-Id' => (string) $this->settingsService->getCompanyId(),
+            'X-Instance-Id' => $this->requireInstallId(),
             'X-Leantime-Version' => (string) $this->appSettings->appVersion,
         ];
     }
@@ -2121,7 +2184,9 @@ class Plugins
     }
 
     /**
-     * Validates the license of a given plugin.
+     * Validates the license of a given plugin. A plugin the marketplace can't be asked about
+     * (unreachable, or the install ID can't be read) keeps running. The check uses the install ID
+     * the plugin was activated with.
      *
      * @param  InstalledPlugin  $plugin  The plugin object for which the license validity is being checked.
      * @return bool Returns true if the license is valid or the plugin is not of the marketplace type; returns false otherwise.
@@ -2133,16 +2198,14 @@ class Plugins
             return true;
         }
 
+        $instanceId = $this->activatedInstallId((int) $plugin->id);
+        if ($instanceId === null) {
+            return true;
+        }
+
         $numberOfUsers = $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false);
-        $instanceId = $this->settingsService->getCompanyId();
 
-        $phar = new \Phar(
-            Str::finish($this->pluginDirectory, DIRECTORY_SEPARATOR)
-            .Str::finish($plugin->foldername, DIRECTORY_SEPARATOR)
-            .Str::finish($plugin->foldername, '.phar')
-        );
-
-        $signature = $phar->getSignature();
+        $signature = $this->pharSignature($plugin);
 
         $response = null;
 
@@ -2184,7 +2247,30 @@ class Plugins
             return false;
         }
 
+        // Enabling a plugin again after Disable, or one installed before the ID was recorded. Any
+        // other ID than the current one came from the record; saving it again could bring it back
+        // after a Disable that ran during this check.
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === true && $instanceId === $this->settingsService->getCompanyId()) {
+            $this->recordActivation((int) $plugin->id, $instanceId);
+        }
+
         return true;
+    }
+
+    /**
+     * The signature of a marketplace plugin's archive, sent along with license calls.
+     *
+     * @return array{hash: string, hash_type: string}|false
+     */
+    protected function pharSignature(InstalledPlugin $plugin): array|false
+    {
+        $phar = new \Phar(
+            Str::finish($this->pluginDirectory, DIRECTORY_SEPARATOR)
+            .Str::finish($plugin->foldername, DIRECTORY_SEPARATOR)
+            .Str::finish($plugin->foldername, '.phar')
+        );
+
+        return $phar->getSignature();
     }
 
     /**
@@ -2410,6 +2496,9 @@ class Plugins
      * Deactivates the specified plugin by performing necessary operations
      * such as sending a request to the marketplace and validating the response.
      *
+     * The license is released from the install ID it was activated with, also when this
+     * installation has another one by now.
+     *
      * @param  InstalledPlugin  $plugin  The plugin instance to be deactivated.
      * @return bool Returns true if the plugin was successfully deactivated
      *              or does not require deactivation; false otherwise.
@@ -2420,16 +2509,14 @@ class Plugins
             return true;
         }
 
+        $instanceId = $this->activatedInstallId((int) $plugin->id);
+        if ($instanceId === null) {
+            return true;
+        }
+
         $numberOfUsers = $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false);
-        $instanceId = $this->settingsService->getCompanyId();
 
-        $phar = new \Phar(
-            Str::finish($this->pluginDirectory, DIRECTORY_SEPARATOR)
-            .Str::finish($plugin->foldername, DIRECTORY_SEPARATOR)
-            .Str::finish($plugin->foldername, '.phar')
-        );
-
-        $signature = $phar->getSignature();
+        $signature = $this->pharSignature($plugin);
 
         $response = null;
 
@@ -2460,10 +2547,20 @@ class Plugins
             Log::error($e);
         }
 
-        if ($response->ok() && $jsonResult['valid'] === false) {
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
             Log::warning($jsonResult['error']);
 
             return false;
+        }
+
+        // Released: enabling the plugin again activates it with the install ID of that moment.
+        // Without a clear answer the ID stays, so the next attempt releases the same activation.
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === true) {
+            try {
+                $this->pluginRepository->clearActivatedInstallId((int) $plugin->id);
+            } catch (\Exception $e) {
+                Log::error('Could not clear the install ID plugin '.$plugin->id.' was activated with: '.$e->getMessage());
+            }
         }
 
         return true;

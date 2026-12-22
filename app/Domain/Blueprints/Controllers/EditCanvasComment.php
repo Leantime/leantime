@@ -328,7 +328,14 @@ class EditCanvasComment
                 'commentParent' => ($data['father']),
             ];
 
-            $this->commentsRepo->addComment($values, $commentModule);
+            // false = the parent vanished underneath this reply (concurrent delete): no row was
+            // stored, so don't claim success or notify the project.
+            if ($this->commentsRepo->addComment($values, $commentModule) === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasComment/'.$itemId);
+            }
+
             $this->tpl->setNotification(
                 $this->language->__('notifications.comment_create_success'),
                 'success',
