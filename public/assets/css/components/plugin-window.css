@@ -238,8 +238,10 @@
     margin-top: 10px;
 }
 
-.plugin-window-sizes .dropdown-menu {
-    width: 276px;
+/* mobile.css makes every menu in a window as wide as the window, with !important. */
+.nyroModalCont .plugin-window-sizes .dropdown-menu {
+    width: 276px !important;
+    max-width: calc(100vw - 20px) !important;
     padding: 10px 8px;
 }
 
