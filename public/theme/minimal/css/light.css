@@ -331,7 +331,7 @@
     --color-surface-overlay: rgba(0, 0, 0, 0.5);
 
     --color-text-default: var(--lt-color-gray-800);
-    --color-text-link: var(--color-brand-primary);
+    --color-text-link: var(--accent1-text);
     --color-text-on-emphasis: #ffffff;
 
     --color-state-danger: var(--lt-color-red-500);

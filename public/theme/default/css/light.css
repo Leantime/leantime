@@ -383,7 +383,7 @@
 
     /* Colors: Text */
     --color-text-default: var(--lt-color-gray-800);
-    --color-text-link: var(--color-brand-primary);
+    --color-text-link: var(--accent1-text);
     --color-text-on-emphasis: #ffffff;
 
     /* Colors: State */
