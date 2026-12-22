@@ -24,7 +24,7 @@ class PluginProblemTest extends TestCase
     public function test_the_messages_send_people_to_the_tabs_by_name(): void
     {
         foreach (['invalid_user_count', 'bundle_plan_inactive', 'some_new_code'] as $error) {
-            $this->assertStringContainsString('click Enable in My plugins', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
+            $this->assertStringContainsString('click Enable under Manage', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
         }
 
         foreach (['Missing required parameters', 'invalid_license', 'plugin_not_in_bundle'] as $error) {
