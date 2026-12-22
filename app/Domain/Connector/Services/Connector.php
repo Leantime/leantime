@@ -75,6 +75,13 @@ class Connector
     /** The id of a milestone an earlier import made, which a to-do goes into. */
     public const MILESTONE_ID = '__milestoneId';
 
+    /**
+     * The id of a milestone an earlier import made from the row's list (a Trello board's lists,
+     * imported as milestones then, as statuses now): an update takes the to-do out of it, and only
+     * out of it, so a milestone set by hand stays.
+     */
+    public const LEFT_MILESTONE = '__leftMilestone';
+
     /** The key of the row (a to-do in the same file) a subtask belongs to. */
     public const PARENT_KEY = '__parentKey';
 
@@ -160,7 +167,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -1301,6 +1308,7 @@ class Connector
      */
     private function importTickets(array $finalMappings, array $finalValues): ImportResult
     {
+        $this->storedTickets = [];
         $result = new ImportResult;
         $items = [];
         $milestoneItems = [];
@@ -1453,6 +1461,11 @@ class Connector
                     $ticket['milestoneid'] = (int) $milestoneId;
                 } else {
                     $leftOut++;
+                }
+            } elseif (isset($row[self::LEFT_MILESTONE]) && $this->hasId($ticket['id'] ?? null)) {
+                $stored = $this->storedTicket((int) $ticket['id']);
+                if ($stored && (int) ($stored->milestoneid ?? 0) === (int) $row[self::LEFT_MILESTONE]) {
+                    $ticket['milestoneid'] = 0;
                 }
             }
             if ($kind === 'subtask') {
@@ -1977,6 +1990,7 @@ class Connector
      */
     private function importMilestones(array $finalMappings, array $finalValues): ImportResult
     {
+        $this->storedTickets = [];
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
@@ -2488,6 +2502,23 @@ class Connector
         return preg_match('/^\d+$/', $id) === 1 && (int) $id > 0;
     }
 
+    /** @var array<int, mixed> The to-dos and milestones the import read, by id: each is read once. */
+    private array $storedTickets = [];
+
+    /**
+     * A to-do or milestone as stored, read once per import (an update's checks read it twice).
+     *
+     * @return mixed The ticket, or false when there is none the person can see.
+     */
+    private function storedTicket(int $id): mixed
+    {
+        if (! array_key_exists($id, $this->storedTickets)) {
+            $this->storedTickets[$id] = $this->ticketService->getTicket($id);
+        }
+
+        return $this->storedTickets[$id];
+    }
+
     /**
      * Whether an Id names a to-do (or, for a milestone import, a milestone) that the person
      * can see, so the row updates what it means to.
@@ -2497,7 +2528,7 @@ class Connector
      */
     private function isTicketToUpdate(mixed $id, bool $milestone): bool
     {
-        $existing = $this->isWholeId($id) ? $this->ticketService->getTicket((int) $id) : false;
+        $existing = $this->isWholeId($id) ? $this->storedTicket((int) $id) : false;
         if (! $existing) {
             return false;
         }
