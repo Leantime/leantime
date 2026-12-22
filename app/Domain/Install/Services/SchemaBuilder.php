@@ -14,6 +14,11 @@ use Leantime\Core\Configuration\AppSettings;
  * This class uses Laravel's Schema Builder to create all database tables,
  * supporting both MySQL and PostgreSQL. It replaces the raw SQL DDL statements
  * that were previously MySQL-specific.
+ *
+ * On MySQL and MariaDB, text() is TEXT and holds 64 KB; a longer value is cut off without an
+ * error, because the connection does not use strict mode. Columns that hold what people write
+ * (docs, boards, notes, descriptions, comments) or stored settings use mediumText(), 16 MB.
+ * PostgreSQL uses its unlimited text type for both.
  */
 class SchemaBuilder
 {
@@ -161,7 +166,7 @@ class SchemaBuilder
             $table->integer('userId')->nullable();
             $table->dateTime('dateFrom')->nullable();
             $table->dateTime('dateTo')->nullable();
-            $table->text('description')->nullable();
+            $table->mediumText('description')->nullable();
             $table->string('kind', 255)->nullable();
             $table->string('allDay', 10)->nullable();
 
@@ -197,10 +202,10 @@ class SchemaBuilder
     {
         Schema::create('zp_canvas_items', function (Blueprint $table) {
             $table->id();
-            $table->text('description')->nullable();
-            $table->text('assumptions')->nullable();
-            $table->text('data')->nullable();
-            $table->text('conclusion')->nullable();
+            $table->mediumText('description')->nullable();
+            $table->mediumText('assumptions')->nullable();
+            $table->mediumText('data')->nullable();
+            $table->mediumText('conclusion')->nullable();
             $table->text('why_this_matters')->nullable();
             $table->text('starting_picture')->nullable();
             $table->string('box', 255)->nullable();
@@ -217,11 +222,11 @@ class SchemaBuilder
             $table->integer('featured')->nullable();
             $table->text('tags')->nullable();
             $table->integer('kpi')->nullable();
-            $table->text('data1')->nullable();
-            $table->text('data2')->nullable();
-            $table->text('data3')->nullable();
-            $table->text('data4')->nullable();
-            $table->text('data5')->nullable();
+            $table->mediumText('data1')->nullable();
+            $table->mediumText('data2')->nullable();
+            $table->mediumText('data3')->nullable();
+            $table->mediumText('data4')->nullable();
+            $table->mediumText('data5')->nullable();
             $table->dateTime('startDate')->nullable();
             $table->dateTime('endDate')->nullable();
             $table->text('setting')->nullable();
@@ -297,7 +302,7 @@ class SchemaBuilder
             $table->integer('commentParent')->nullable();
             $table->dateTime('date')->nullable();
             $table->integer('moduleId')->nullable();
-            $table->text('text')->nullable();
+            $table->mediumText('text')->nullable();
             $table->string('status', 50)->nullable();
 
             $table->index(['moduleId', 'module', 'commentParent'], 'idx_comment_moduleId_module_commentParent');
@@ -342,7 +347,7 @@ class SchemaBuilder
         Schema::create('zp_gcallinks', function (Blueprint $table) {
             $table->id();
             $table->integer('userId')->nullable();
-            $table->text('url')->nullable();
+            $table->mediumText('url')->nullable();
             $table->string('name', 255)->nullable();
             $table->string('colorClass', 100)->nullable();
 
@@ -359,7 +364,7 @@ class SchemaBuilder
             $table->id();
             $table->integer('userId')->nullable();
             $table->string('title', 255)->nullable();
-            $table->text('description')->nullable();
+            $table->mediumText('description')->nullable();
         });
     }
 
@@ -372,13 +377,13 @@ class SchemaBuilder
             $table->id();
             $table->string('name', 100)->nullable();
             $table->integer('clientId')->nullable();
-            $table->text('details')->nullable();
+            $table->mediumText('details')->nullable();
             $table->integer('state')->nullable();
             $table->string('hourBudget', 255)->nullable()->default('');
             $table->integer('dollarBudget')->nullable();
             $table->integer('active')->nullable();
-            $table->text('menuType')->nullable();
-            $table->text('psettings')->nullable();
+            $table->mediumText('menuType')->nullable();
+            $table->mediumText('psettings')->nullable();
             $table->text('metadata')->nullable();
             $table->integer('parent')->nullable();
             $table->string('type', 45)->nullable();
@@ -386,8 +391,8 @@ class SchemaBuilder
             $table->dateTime('end')->nullable();
             $table->dateTime('created')->nullable();
             $table->dateTime('modified')->nullable();
-            $table->text('avatar')->nullable();
-            $table->text('cover')->nullable();
+            $table->mediumText('avatar')->nullable();
+            $table->mediumText('cover')->nullable();
             $table->integer('sortIndex')->nullable();
         });
     }
@@ -495,8 +500,8 @@ class SchemaBuilder
             $table->id();
             $table->integer('projectId')->nullable();
             $table->string('headline', 255)->nullable();
-            $table->text('description')->nullable();
-            $table->text('acceptanceCriteria')->nullable();
+            $table->mediumText('description')->nullable();
+            $table->mediumText('acceptanceCriteria')->nullable();
             $table->text('outcomeImpact')->nullable();
             $table->dateTime('date')->nullable();
             $table->dateTime('dateToFinish')->nullable();
@@ -561,7 +566,7 @@ class SchemaBuilder
             $table->integer('ticketId')->nullable();
             $table->dateTime('workDate')->nullable();
             $table->float('hours')->nullable();
-            $table->text('description')->nullable();
+            $table->mediumText('description')->nullable();
             $table->string('kind', 175)->nullable();
             $table->integer('invoicedEmpl')->nullable();
             $table->integer('invoicedComp')->nullable();
@@ -602,7 +607,7 @@ class SchemaBuilder
             $table->integer('hours')->nullable();
             $table->integer('weekly_hours')->nullable();
             $table->string('employment_type', 20)->nullable();
-            $table->text('description')->nullable();
+            $table->mediumText('description')->nullable();
             $table->integer('clientId')->nullable();
             $table->integer('notifications')->nullable();
             $table->string('pwReset', 100)->nullable();
@@ -610,7 +615,7 @@ class SchemaBuilder
             $table->integer('pwResetCount')->nullable();
             $table->tinyInteger('forcePwReset')->nullable();
             $table->dateTime('lastpwd_change')->nullable();
-            $table->text('settings')->nullable();
+            $table->mediumText('settings')->nullable();
             $table->tinyInteger('twoFAEnabled')->default(0);
             $table->string('twoFASecret', 200)->nullable();
             $table->dateTime('createdOn')->nullable();
@@ -693,7 +698,7 @@ class SchemaBuilder
     {
         Schema::create('zp_settings', function (Blueprint $table) {
             $table->string('key', 175)->primary();
-            $table->text('value')->nullable();
+            $table->mediumText('value')->nullable();
         });
     }
 

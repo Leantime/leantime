@@ -9,5 +9,5 @@ class AppSettings
 {
     public string $appVersion = '3.18.0';
 
-    public string $dbVersion = '3.5.40';
+    public string $dbVersion = '3.5.43';
 }
