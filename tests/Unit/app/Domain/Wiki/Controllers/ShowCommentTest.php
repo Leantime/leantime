@@ -24,22 +24,26 @@ class ShowCommentTest extends TestCase
     /** @var list<array{0: string, 1: int, 2: mixed}> addComment($module,,) */
     private array $comments = [];
 
+    /** @var list<int> */
+    private array $deleted = [];
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->comments = [];
+        $this->deleted = [];
         session(['currentProject' => 5, 'userdata.id' => 3]);
     }
 
     protected function tearDown(): void
     {
-        unset($_GET['id'], $_POST['comment']);
+        unset($_GET['id'], $_POST['comment'], $_POST['delComment']);
 
         parent::tearDown();
     }
 
-    private function postComment(\Closure $getArticleById): void
+    private function postComment(\Closure $getArticleById, array $post = ['comment' => '1']): void
     {
         app()->instance(WikiService::class, $this->make(WikiService::class, [
             'getArticleById' => $getArticleById,
@@ -53,6 +57,11 @@ class ShowCommentTest extends TestCase
 
                 return 1;
             },
+            'deleteComment' => function ($id): bool {
+                $this->deleted[] = $id;
+
+                return true;
+            },
         ]));
         app()->instance(TicketService::class, $this->make(TicketService::class));
 
@@ -60,7 +69,7 @@ class ShowCommentTest extends TestCase
         $language->method('__')->willReturnArgument(0);
 
         $_GET['id'] = '42';
-        $_POST['comment'] = '1';
+        $_POST = $post;
         (new Show($this->createMock(IncomingRequest::class), $this->createMock(Template::class), $language))->post([]);
     }
 
@@ -84,5 +93,19 @@ class ShowCommentTest extends TestCase
         });
 
         $this->assertSame([], $this->comments);
+    }
+
+    public function test_a_comment_is_deleted_only_on_a_doc_the_user_can_open(): void
+    {
+        $this->postComment(function (): never {
+            throw new AuthorizationException;
+        }, ['delComment' => '17']);
+        $this->assertSame([], $this->deleted);
+
+        $article = new Article;
+        $article->id = 42;
+        $article->projectId = 9;
+        $this->postComment(fn () => $article, ['delComment' => '17']);
+        $this->assertSame([17], $this->deleted);
     }
 }

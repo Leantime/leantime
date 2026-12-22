@@ -149,34 +149,38 @@ class Show extends Controller
     #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function post(array $params): Response
     {
-        // Delete comment (POST only: it changes data)
-        if (isset($_POST['delComment']) === true) {
-            if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
-                $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'wikicomment_deleted');
-            }
+        $id = (int) ($_GET['id'] ?? 0);
+        $currentArticle = false;
 
-            $redirectId = isset($_GET['id']) ? '/'.(int) $_GET['id'] : '';
-
-            return Frontcontroller::redirect(BASE_URL.'/wiki/show'.$redirectId);
-        }
-
-        if (isset($_GET['id']) === true) {
-            $id = (int) ($_GET['id']);
+        if ($id > 0) {
             // By id, from the article's own project (not the session's): the comment and its
             // permission check belong to this article, even when another tab opened a different
             // project.
             try {
                 $currentArticle = $this->wikiService->getArticleById($id);
             } catch (AuthorizationException) {
-                $currentArticle = false;
+                // Handled below like an unknown id.
             }
 
-            // Unknown id, another user's draft, or no access: no commenting on what the user
-            // cannot open.
+            // Unknown id, another user's draft, or no access: no commenting, and no deleting
+            // comments, on what the user cannot open.
             if ($currentArticle === false) {
                 return Frontcontroller::redirect(BASE_URL.'/errors/error404');
             }
+        } elseif (! can(WikiPermissions::VIEW, (int) session('currentProject') ?: null)) {
+            throw new AuthorizationException;
+        }
 
+        // Delete comment (POST only: it changes data)
+        if (isset($_POST['delComment']) === true) {
+            if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'wikicomment_deleted');
+            }
+
+            return Frontcontroller::redirect(BASE_URL.'/wiki/show'.($id > 0 ? '/'.$id : ''));
+        }
+
+        if ($currentArticle !== false) {
             if (isset($_POST['comment']) === true) {
                 if ($this->commentService->addComment($_POST, 'article', $id, $currentArticle)) {
                     $this->tpl->setNotification(
