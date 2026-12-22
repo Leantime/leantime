@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Codeception\Test\Feature\Stub;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Db\Db as DbCore;
@@ -190,6 +191,51 @@ class InstallWithKeyTest extends TestCase
 
         $sent = Http::recorded()->map(fn (array $pair) => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
         $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-0']], $sent);
+    }
+
+    public function test_a_store_that_does_not_confirm_the_release_does_not_undo_the_new_key(): void
+    {
+        $this->installedNotes();
+        Http::fake([
+            'https://marketplace.test/ltmp-api/verify/*' => Http::response(['valid' => true]),
+            '*' => Http::response('<h1>Down</h1>', 503),
+        ]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+
+        $row = $this->database->table('zp_plugins')->where('id', 3)->first();
+        $this->assertSame([self::KEY, 'install-1'], [$row->license, $row->activatedInstallId]);
+    }
+
+    public function test_a_key_is_not_changed_while_the_plugin_is_being_updated(): void
+    {
+        $this->installedNotes();
+        Http::fake(['*' => Http::response(['valid' => true])]);
+        $update = Cache::lock('plugins.install.acme_notes', 60);
+        $this->assertTrue($update->get());
+
+        try {
+            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY)));
+        } finally {
+            $update->release();
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame('OLD-MADE-UP-KEY', $this->database->table('zp_plugins')->where('id', 3)->value('license'));
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY), 'and the lock is free again');
+    }
+
+    public function test_missing_files_come_back_with_the_new_key_and_the_old_one_is_released(): void
+    {
+        $this->installedNotes();
+        unlink($this->pluginFolder.'Notes/Notes.phar');
+        $this->offer(['1.0.0']);
+        Http::fake(['https://marketplace.test/ltmp-api/deactivate/*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+
+        $this->assertSame([['acme_notes', '1.0.0', self::KEY]], $this->installs);
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/deactivate/') && $request->hasHeader('X-License-Key', 'OLD-MADE-UP-KEY') && $request->hasHeader('X-Instance-Id', 'install-0'));
     }
 
     public function test_a_key_the_marketplace_refuses_is_not_saved(): void

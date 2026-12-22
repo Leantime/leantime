@@ -1372,7 +1372,18 @@ class Plugins
         // Decided from an earlier snapshot (the scheduler, or a page opened a while ago): with the
         // lock held, the target must still be newer than what is installed now. Never a reinstall
         // or a downgrade after someone else updated in between.
-        $currentVersion = $expectedFolder !== null ? $this->installedPluginFor($expectedFolder)?->version : null;
+        $current = $expectedFolder !== null ? $this->installedPluginFor($expectedFolder) : null;
+        if ($expectedFolder !== null && $current === null) {
+            // Deleted in between: an update must not bring it back.
+            throw new \RuntimeException(sprintf(__('notification.plugin_update_deleted'), $expectedFolder));
+        }
+
+        // The key too: someone may have changed it in between, and the update saves the one it used.
+        if ($current !== null) {
+            $plugin->license = $current->license;
+        }
+
+        $currentVersion = $current?->version;
         if ($currentVersion !== null && version_compare(ltrim($version, 'v'), ltrim((string) $currentVersion, 'v'), '<=')) {
             throw new \RuntimeException(sprintf(__('notification.plugin_update_not_newer'), $expectedFolder, $currentVersion, $version));
         }
@@ -1590,7 +1601,9 @@ class Plugins
 
         // Without its files there is nothing to check the key for: installing puts them back.
         if (! $this->pluginFilesExist($installed)) {
+            $installId = $this->activatedInstallId($id);
             $this->installWithKey($installed->getIdentifier(), $licenseKey);
+            $this->releaseReplacedKey($installed, $installId, $licenseKey);
 
             return null;
         }
@@ -1646,15 +1659,34 @@ class Plugins
             throw $e;
         }
 
-        // Only now that the new key is saved: the old one can be used somewhere else.
-        if ((string) $replaced->license !== '' && $replaced->license !== $licenseKey && $replacedInstallId !== null
-            && $this->releaseLicense($replaced, $replacedInstallId) === null) {
-            Log::warning('The marketplace did not confirm that the old license key of plugin '.$installed->foldername.' is released.');
-        }
-
+        $this->releaseReplacedKey($replaced, $replacedInstallId, $licenseKey);
         $this->clearCache();
 
         return null;
+    }
+
+    /**
+     * Releases the key a plugin had, once another one is saved, so it can be used somewhere else.
+     *
+     * @param  InstalledPlugin  $replaced  The plugin with its old key.
+     * @param  string|null  $installId  The install ID the old key was activated with.
+     */
+    private function releaseReplacedKey(InstalledPlugin $replaced, ?string $installId, #[\SensitiveParameter] string $newKey): void
+    {
+        if (trim((string) $replaced->license) === '' || $replaced->license === $newKey || $installId === null) {
+            return;
+        }
+
+        try {
+            $released = $this->releaseLicense($replaced, $installId);
+        } catch (\Throwable $e) {
+            // An archive that can't be read. The new key is saved, so this is no reason to fail.
+            $released = null;
+        }
+
+        if ($released === null) {
+            Log::warning('The marketplace did not confirm that the old license key of plugin '.$replaced->foldername.' is released.');
+        }
     }
 
     /**

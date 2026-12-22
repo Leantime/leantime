@@ -137,6 +137,45 @@ class PluginUpdateFlowTest extends TestCase
         Http::assertSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-123'));
     }
 
+    public function test_an_update_uses_and_keeps_a_key_that_was_changed_in_the_meantime(): void
+    {
+        $saved = [];
+        $service = $this->service([$this->composer('1.5.0'), null], [
+            'getAllPlugins' => function () {
+                $installed = $this->installedNotes();
+                $installed->license = 'key-new';
+
+                return [$installed];
+            },
+            'replacePluginRows' => function (int $id, $plugin) use (&$saved): void {
+                $saved[] = $plugin->license;
+            },
+        ]);
+
+        // The update started from the plugin as it was before, with key-123.
+        $service->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+
+        Http::assertSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-new'));
+        Http::assertNotSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-123'));
+        $this->assertSame(['key-new'], $saved);
+    }
+
+    public function test_an_update_does_not_bring_back_a_plugin_that_was_deleted_in_the_meantime(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], ['getAllPlugins' => []]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+            $this->fail('The deleted plugin came back');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(sprintf(__('notification.plugin_update_deleted'), 'Notes'), $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame([], $this->archiveInstalls);
+        $this->assertSame([], $this->rowUpdates);
+    }
+
     public function test_an_install_keeps_the_install_id_it_was_downloaded_with(): void
     {
         $recorded = [];
