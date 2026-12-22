@@ -657,6 +657,107 @@ dl.lt-details--inline {
     padding: 0 16px 16px;
 }
 
+/* `row`: the section is one row of an `lt-list`, on its own or between elements.list-item rows.
+   Same 8px row padding and hairline as a list row, and 32px for the title line, with or without
+   actions. Child selectors only, so an accordion inside the body keeps its own look. */
+.lt-accordion--row {
+    /* Width of what comes before the title (icon or picture, plus the gap): what moves under the
+       title on phones lines up with it. A caller with a picture in the title slot sets its own. */
+    --lt-accordion-lead: 0px;
+    margin-bottom: 0;
+    padding: 8px 0;
+}
+
+.lt-accordion--row:has(> details > .lt-accordion-summary > .lt-accordion-chevron + i) {
+    --lt-accordion-lead: 30px;
+}
+
+.lt-list > * + .lt-accordion--row,
+.lt-list > * + li:has(> .lt-accordion--row),
+.lt-list > .lt-accordion--row + .lt-list-item,
+.lt-list > li:has(> .lt-accordion--row) + .lt-list-item {
+    border-top: 1px solid var(--main-border-color);
+}
+
+.lt-accordion--row > details > .lt-accordion-summary {
+    gap: 10px;
+    min-height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.lt-accordion--row > details > .lt-accordion-summary--actions {
+    /* Actions that wrap to a second line make the row taller, as without `row`. */
+    min-height: var(--lt-accordion-actions-h, 32px);
+}
+
+/* The icon takes the same 20px box as a list row's, so the titles line up too. */
+.lt-accordion--row > details > .lt-accordion-summary > .lt-accordion-chevron + i {
+    flex: none;
+    min-width: 20px;
+    text-align: center;
+}
+
+/* The chevron is hidden from screen readers and can't be focused, so `order` changes only where
+   it is drawn. */
+.lt-accordion--row > details > .lt-accordion-summary > .lt-accordion-chevron {
+    order: 1;
+}
+
+.lt-accordion--row > details > .lt-accordion-summary .lt-accordion-title {
+    overflow-wrap: break-word;
+}
+
+.lt-accordion--row > details > .lt-accordion-body {
+    padding: 4px 0;
+}
+
+.lt-accordion--row > .lt-accordion-actions {
+    top: 8px;
+    min-height: 32px;
+}
+
+/* Phones: a button, select or field in the actions moves under the title, as a list row's trailing
+   control does. Text, badges and a ⋮ menu (whatever is in the menu) stay on the right. */
+@media (max-width: 575px) {
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > .lt-accordion-actions {
+        position: static;
+        order: 1;
+        max-width: none;
+        margin-top: 4px;
+        padding-left: var(--lt-accordion-lead);
+        justify-content: flex-start;
+    }
+
+    /* The ⋮ keeps its place at the end of the row. */
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > .lt-accordion-actions > .inlineDropDownContainer:last-child {
+        margin-left: auto;
+    }
+
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > details > .lt-accordion-summary {
+        min-height: 32px;
+        padding-right: 0;
+    }
+
+    /* Open: the button stays between the title and the body. The actions are outside <details>, so
+       its summary and its content become items of the same column. A browser without
+       ::details-content shows the button after the body. */
+    @supports selector(::details-content) {
+        .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > details {
+            display: contents;
+        }
+
+        .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > details::details-content {
+            order: 2;
+        }
+    }
+}
+
 /* Print every section in full, collapsed or not (persisted state must not drop content from a
    hard copy). Chromium hides closed <details> content via ::details-content. */
 @media print {
