@@ -846,7 +846,7 @@ class Plugins
      * The marketplace answers with a JSON body ({"error": "..."}). It is read from the response
      * itself: the exception message carries only the first 120 characters of the body, which cut
      * the longer marketplace messages (license key not found, user limit, ...) into invalid JSON.
-     * Falls back to a generic installation error.
+     * Without one, the marketplace did not answer.
      *
      * @param  RequestException  $exception  The exception thrown while installing.
      * @return string A clean error message safe to show to the user.
@@ -864,10 +864,9 @@ class Plugins
             return $message;
         }
 
-        // The marketplace explains its refusals (above); an error without a word is the marketplace being down.
-        return $exception->response->serverError() || self::isNoAnswer($exception->response)
-            ? __('notification.marketplace_unreachable')
-            : 'There was an error installing the plugin';
+        // The marketplace explains its refusals (above). Anything else that isn't a plugin package came
+        // from something in between, or from a marketplace that is down.
+        return __('notification.marketplace_unreachable');
     }
 
     /**

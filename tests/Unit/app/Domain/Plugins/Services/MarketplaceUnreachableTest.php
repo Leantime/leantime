@@ -156,6 +156,8 @@ class MarketplaceUnreachableTest extends TestCase
             [Http::response('{}', 503), __('notification.marketplace_unreachable')],
             [Http::response('<html>Blocked by your organization</html>', 403), __('notification.marketplace_unreachable')],
             [Http::response(['message' => 'Forbidden'], 403), __('notification.marketplace_unreachable')],
+            [Http::response(['status' => 'blocked']), __('notification.marketplace_unreachable')],
+            [Http::response('Blocked by your organization', 200, ['Content-Type' => 'text/plain']), __('notification.marketplace_unreachable')],
             [Http::response(['error' => 'This bundle license does not include this plugin.'], 403), 'This bundle license does not include this plugin.'],
             [Http::response(['error' => 'Too many download requests from this server.'], 429), 'Too many download requests from this server.'],
             [Http::response('<h1>Down for maintenance</h1>', 200, ['Content-Type' => 'text/html']), __('notification.marketplace_unreachable')],
