@@ -1,0 +1,731 @@
+/* Help guide: the corner button and its card (Help/Templates/partials/helpGuide.blade.php).
+   One clear primary per view (brand fill); everything else is quieter. */
+
+.lt-help-guide {
+    --lt-guide-brand: var(--main-action-bg, #006c9e);
+    --lt-guide-on-brand: var(--accent1-color, var(--main-action-color, #fff));
+    --lt-guide-bg: var(--secondary-background, #fff);
+    --lt-guide-ink: var(--primary-font-color, #1f2a30);
+    /* Secondary text: the theme's muted text colour, at least 4.5:1 on the card in all four themes
+       (the earlier 62% mix of the ink was 3.9:1 on white). */
+    --lt-guide-soft: var(--color-text-muted, color-mix(in srgb, var(--lt-guide-ink) 75%, transparent));
+    --lt-guide-faint: color-mix(in srgb, var(--lt-guide-ink) 8%, transparent);
+    --lt-guide-tint: color-mix(in srgb, var(--lt-guide-brand) 10%, transparent);
+    --lt-guide-gap: 16px;
+    /* Leantime's accent gradient (as on the sign-in page): follows the colour scheme and company colours. */
+    --lt-guide-gradient: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    position: fixed;
+    right: var(--lt-help-guide-right, 20px);
+    bottom: var(--lt-help-guide-bottom, 20px);
+    /* Under modals (nyroModal 100), over page content. */
+    z-index: 90;
+    font-family: var(--primary-font-family);
+    color: var(--lt-guide-ink);
+}
+
+/* Closed: a pill. */
+.lt-help-guide__launch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 16px 6px 6px;
+    background: var(--lt-guide-bg);
+    color: var(--lt-guide-ink);
+    box-shadow: 0 4px 16px rgba(0, 30, 50, 0.22);
+    cursor: pointer;
+    text-align: left;
+    line-height: 1.2;
+}
+
+.lt-help-guide__launch:focus-visible,
+.lt-help-guide button:focus-visible,
+.lt-help-guide a:focus-visible {
+    outline: 2px solid var(--focus-ring-color, var(--lt-guide-brand));
+    outline-offset: 2px;
+}
+
+.lt-help-guide__launch-text strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.lt-help-guide__launch-text small {
+    display: block;
+    font-size: 12px;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__dot {
+    position: absolute;
+    top: 2px;
+    left: 30px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--lt-guide-brand);
+    border: 2px solid var(--lt-guide-bg);
+}
+
+.lt-help-guide.is-open .lt-help-guide__launch {
+    display: none;
+}
+
+/* Open: the card. */
+.lt-help-guide__card {
+    display: none;
+    position: relative;
+    width: min(312px, calc(100vw - 24px));
+    max-height: min(560px, calc(100vh - 90px));
+    overflow-y: auto;
+    background: var(--lt-guide-gradient) top / 100% 3px no-repeat, var(--lt-guide-bg);
+    color: var(--lt-guide-ink);
+    border-radius: 16px;
+    padding: 14px 16px 14px;
+    /* A clear edge, so the card doesn't melt into a white widget behind it. */
+    border: 1px solid var(--main-border-color, rgba(0, 0, 0, 0.12));
+    box-shadow: 0 2px 6px rgba(0, 20, 40, 0.12), 0 18px 44px rgba(0, 20, 40, 0.38);
+}
+
+.lt-help-guide.is-open .lt-help-guide__card {
+    display: block;
+}
+
+.lt-help-guide:not(.is-animating) .lt-help-guide__card {
+    animation: lt-help-guide-in 160ms ease-out;
+}
+
+@keyframes lt-help-guide-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Opening by itself after the first to-do: the card grows out of the corner button. */
+.lt-help-guide.is-growing .lt-help-guide__card {
+    transform-origin: bottom right;
+    animation: lt-help-guide-grow 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes lt-help-guide-grow {
+    from { opacity: 0; transform: scale(0.35); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-help-guide .lt-help-guide__card,
+    .lt-help-guide:not(.is-animating) .lt-help-guide__card,
+    .lt-help-guide.is-growing .lt-help-guide__card {
+        animation: none;
+    }
+}
+
+.lt-help-guide__bar {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+}
+
+/* Plugin tabs take a full row. */
+.lt-help-guide__bar:has(.lt-help-guide__tabs) {
+    position: static;
+    margin-bottom: 12px;
+}
+
+.lt-help-guide__tabs {
+    flex: 1;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__tabs button {
+    flex: 1 1 0; /* equal halves, whatever the label or icon */
+    min-width: 0;
+    border: 0;
+    background: none;
+    color: var(--lt-guide-soft);
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.lt-help-guide__tabs button span {
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.lt-help-guide__tabs .lt-help-guide__leo {
+    flex: none;
+}
+
+/* A plugin tab's panel (a chat, for example), shown by helpGuide.js while its tab is chosen. */
+.lt-help-guide__view.is-shown {
+    display: block;
+}
+
+/* A chat tab gets room: wider, and as tall as the screen allows. */
+.lt-help-guide.is-wide .lt-help-guide__card {
+    width: min(380px, calc(100vw - 24px));
+}
+
+/* Room in the bar for a tab's own button (a full-screen button, for example). */
+.lt-help-guide.is-wide .lt-help-guide__tabs {
+    margin-right: 32px;
+}
+
+.lt-help-guide__tabs button.is-active {
+    background: var(--lt-guide-bg);
+    color: var(--lt-guide-ink);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.lt-help-guide__icon {
+    border: 0;
+    background: none;
+    color: var(--lt-guide-soft);
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex: none;
+}
+
+.lt-help-guide__icon:hover {
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__view {
+    display: none;
+}
+
+.lt-help-guide[data-view="page"] [data-lt-guide-panel="page"] {
+    display: block;
+}
+
+.lt-help-guide h2 {
+    margin: 0;
+    color: var(--lt-guide-ink);
+}
+
+.lt-help-guide__title {
+    padding-right: 60px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 30px;
+    margin-bottom: 0 !important;
+}
+
+.lt-help-guide__lead {
+    margin: 4px 0 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+.lt-help-guide .lt-help-guide__links a {
+    /* The readable text version of the accent in dark mode, once the theme defines it. */
+    color: var(--accent1-text, var(--lt-guide-brand));
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--lt-guide-brand) 35%, transparent);
+    text-underline-offset: 3px;
+}
+
+.lt-help-guide .lt-help-guide__links a:hover {
+    text-decoration-color: currentColor;
+}
+
+.lt-help-guide__ext {
+    margin-left: 2px;
+    font-size: 10px;
+}
+
+.lt-help-guide__links:empty {
+    display: none;
+}
+
+/* Ring */
+.lt-help-guide__ring {
+    flex: none;
+}
+
+.lt-help-guide__ring .is-on {
+    stroke: var(--lt-guide-brand);
+}
+
+.lt-help-guide__ring .is-off {
+    stroke: var(--lt-guide-faint);
+    stroke: color-mix(in srgb, var(--lt-guide-ink) 14%, transparent);
+}
+
+/* Leo on the Guide button: his outline is the ring. Leo's own colours, so he reads as Leo
+   in every theme; the ring follows the accent gradient. */
+.lt-help-guide__leo .lt-help-guide__leo-ear,
+.lt-help-guide__leo .lt-help-guide__leo-visor {
+    fill: #1f6fbf;
+}
+
+.lt-help-guide__leo .lt-help-guide__leo-head,
+.lt-help-guide__leo .lt-help-guide__leo-eye {
+    fill: #fff;
+}
+
+.lt-help-guide__leo .is-on,
+.lt-help-guide__leo .lt-help-guide__leo-full {
+    stroke: url(#lt-guide-leo-gradient);
+}
+
+.lt-help-guide__leo .lt-help-guide__leo-full,
+.lt-help-guide__leo.is-complete .lt-help-guide__leo-steps {
+    display: none;
+}
+
+.lt-help-guide__leo.is-complete .lt-help-guide__leo-full {
+    display: inline;
+}
+
+/* This page */
+.lt-help-guide__items {
+    list-style: none;
+    margin: 0 0 var(--lt-guide-gap);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lt-help-guide__item > a,
+.lt-help-guide__item > span:first-child {
+    display: block;
+}
+
+.lt-help-guide__item {
+    padding: 9px 12px;
+    border-radius: 12px;
+}
+
+.lt-help-guide .lt-help-guide__item a,
+.lt-help-guide .lt-help-guide__item a:hover,
+.lt-help-guide .lt-help-guide__item a:focus {
+    color: var(--lt-guide-ink);
+    text-decoration: none;
+}
+
+.lt-help-guide__item-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.lt-help-guide__item-text {
+    display: block;
+    font-size: 13px;
+    color: var(--lt-guide-soft);
+    margin-top: 2px;
+}
+
+.lt-help-guide__fits {
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__fits strong {
+    color: var(--lt-guide-ink);
+    font-weight: 600;
+}
+
+.lt-help-guide .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+}
+
+@media (max-width: 480px) {
+    .lt-help-guide {
+        right: 12px;
+        bottom: 12px;
+    }
+
+    .lt-help-guide__tabs button {
+        font-size: 12px;
+        padding: 6px 4px;
+    }
+}
+
+@media print {
+    .lt-help-guide {
+        display: none;
+    }
+}
+
+/* The card takes focus when it opens so keyboard users land in it; no ring around the whole card. */
+.lt-help-guide__card:focus {
+    outline: none;
+}
+
+/* The arrow on My To-Dos' + for a new account (takes the place of the first-login pop-up). */
+.lt-help-coach {
+    position: fixed;
+    z-index: 89;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 260px;
+    padding: 10px 10px 10px 14px;
+    border-radius: 12px;
+    /* The built-in accent colours, run left to right: on a short flag the 45deg version reads as one flat colour. */
+    background: linear-gradient(90deg, var(--accent1) 20%, var(--accent2) 100%);
+    color: var(--accent1-color, #fff);
+    font-family: var(--primary-font-family);
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 30, 50, 0.28);
+}
+
+/* Pointing at a link in the left menu: over its drawer (1001) on phones and tablets. */
+.lt-help-coach.is-over-menu {
+    z-index: 1002;
+}
+
+.lt-help-coach::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -6px;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    background: var(--accent1);
+    transform: rotate(45deg);
+}
+
+.lt-help-coach.is-left::before {
+    left: auto;
+    right: -6px;
+    background: var(--accent2);
+}
+
+.lt-help-coach.is-below::before {
+    top: -6px;
+    left: var(--lt-coach-arrow-x, 18px);
+    margin-top: 0;
+}
+
+.lt-help-coach.is-above::before {
+    top: auto;
+    bottom: -6px;
+    left: var(--lt-coach-arrow-x, 18px);
+    margin-top: 0;
+}
+
+/* A big target (a whole widget): a ring around it and a light dim on the rest of the page. */
+.lt-help-spotlight {
+    position: fixed;
+    z-index: 88;
+    pointer-events: none;
+    border-radius: 14px;
+    box-shadow:
+        0 0 0 3px var(--accent2),
+        0 0 0 7px color-mix(in srgb, var(--accent2) 30%, transparent),
+        0 0 0 9999px rgba(15, 23, 42, 0.28);
+    transition: left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-help-spotlight {
+        transition: none;
+    }
+}
+
+/* A quiet ×: small and see-through until hovered; the 22px box keeps it easy to hit. */
+.lt-help-coach button {
+    flex: none;
+    align-self: flex-start;
+    width: 22px;
+    height: 22px;
+    margin: -4px -4px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    opacity: 0.6;
+    cursor: pointer;
+}
+
+.lt-help-coach button:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.lt-help-coach button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+/* The + it points at shows even where it normally waits for hover. */
+.lt-help-coach-target {
+    opacity: 1 !important;
+    visibility: visible !important;
+    /* Follows the button's own shape (pill, square, round) instead of forcing a box around it. */
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent1) 35%, transparent);
+}
+
+.lt-help-guide__steps {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* The three steps as a checklist, in order: a circle (ticked once done) and the title. */
+.lt-help-guide__step {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: start;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--lt-guide-ink);
+}
+
+.lt-help-guide__step .lt-help-guide__mark {
+    margin-top: 2px;
+}
+
+.lt-help-guide__step.is-done .lt-help-guide__step-title {
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__step-text,
+.lt-help-guide__show {
+    display: none;
+}
+
+/* The next step is open: its title stands out, then a sentence and "Show me". */
+.lt-help-guide__step.is-next .lt-help-guide__mark {
+    border-color: var(--lt-guide-brand);
+}
+
+.lt-help-guide__step.is-next .lt-help-guide__step-title {
+    font-weight: 600;
+}
+
+.lt-help-guide__step.is-next .lt-help-guide__step-text {
+    display: block;
+    margin: 2px 0 8px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__step.is-next .lt-help-guide__show {
+    display: inline-block;
+}
+
+.lt-help-guide .lt-help-guide__show {
+    border: 0;
+    border-radius: 8px;
+    padding: 5px 12px;
+    /* A primary button: the first accent with its label colour (white, or dark on a light accent;
+       sections/header), so the label reads on every colour scheme. */
+    background: var(--lt-guide-brand);
+    color: var(--main-action-label-color, var(--lt-guide-on-brand));
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.lt-help-guide .lt-help-guide__show:hover {
+    filter: brightness(1.1);
+}
+
+/* A small circle, filled with a check once done. */
+.lt-help-guide__mark {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--lt-guide-ink) 22%, transparent);
+    font-size: 8px;
+    color: transparent;
+}
+
+.lt-help-guide__mark.is-done {
+    border: 0;
+    background: var(--lt-guide-gradient);
+    color: var(--lt-guide-on-brand);
+}
+
+.lt-help-guide__foot {
+    justify-content: space-between;
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.lt-help-guide__foot a {
+    font-weight: 400 !important;
+}
+
+/* My Work after its three: More to try, one line of why each. */
+.lt-help-guide__extras {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lt-help-guide .lt-help-guide__extras a {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px;
+    margin: 0 -6px;
+    border-radius: 10px;
+    color: var(--lt-guide-ink);
+    text-decoration: none;
+}
+
+.lt-help-guide .lt-help-guide__extras a:hover {
+    background: var(--lt-guide-faint);
+}
+
+.lt-help-guide__extra-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--lt-guide-tint);
+    color: var(--accent1-text, var(--lt-guide-brand));
+    font-size: 14px;
+}
+
+.lt-help-guide__extra-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.lt-help-guide__extra-text strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.lt-help-guide__extra-text span {
+    display: block;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__extras li.is-done strong {
+    color: var(--lt-guide-soft);
+}
+
+.lt-help-guide__extras .lt-help-guide__mark {
+    margin-top: 7px;
+}
+
+/* Up to 1366px wide: a smaller card. */
+@media (max-width: 1366px) {
+    .lt-help-guide__card {
+        width: min(280px, calc(100vw - 24px));
+        padding: 12px 14px;
+    }
+}
+
+/* A drag step: a ring marked 1 where the drag starts and 2 where it ends; no dim, no motion. */
+.lt-help-ring {
+    position: fixed;
+    z-index: 88;
+    pointer-events: none;
+    border-radius: 12px;
+    box-shadow:
+        0 0 0 3px var(--accent2),
+        0 0 0 7px color-mix(in srgb, var(--accent2) 28%, transparent);
+}
+
+.lt-help-ring.is-from {
+    box-shadow:
+        0 0 0 3px var(--accent1),
+        0 0 0 7px color-mix(in srgb, var(--accent1) 28%, transparent);
+}
+
+.lt-help-ring__number {
+    position: absolute;
+    top: -11px;
+    left: -11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
+    color: var(--accent1-color, #fff);
+    font-family: var(--primary-font-family);
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 20, 40, 0.3);
+}
+
+/* Hidden means hidden, whatever display a rule above gives these. */
+.lt-help-guide [hidden],
+.lt-help-coach[hidden] {
+    display: none !important;
+}
+
+/* "Show me" puts focus on the bubble: a ring for keyboard users only. */
+.lt-help-coach:focus {
+    outline: none;
+}
+
+.lt-help-coach:focus-visible {
+    outline: 2px solid var(--lt-guide-on-brand, #fff);
+    outline-offset: 2px;
+}
