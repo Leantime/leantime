@@ -1,6 +1,17 @@
 @extends($layout)
 @section('content')
 
+@php
+    // The password form is hidden only while another way to sign in is on the page. Plugins print
+    // their buttons at the end of the page, so that part is rendered first and placed below.
+    ob_start();
+@endphp
+@dispatchEvent('beforeRegcontentClose')
+@php
+    $pluginSignIn = (string) ob_get_clean();
+    $noLoginForm = $noLoginForm && ($oidcEnabled || \Leantime\Domain\Auth\Services\Auth::offersSignIn($pluginSignIn));
+@endphp
+
 <x-global::layout.page-header>
     {!! __('headlines.login') !!}
 </x-global::layout.page-header>
@@ -53,7 +64,7 @@
         </div>
     @endif
 
-    @dispatchEvent('beforeRegcontentClose')
+    {!! $pluginSignIn !!}
 </div>
 
 @endsection

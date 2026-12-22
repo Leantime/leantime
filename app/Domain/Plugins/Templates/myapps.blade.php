@@ -3,7 +3,7 @@
 @section('content')
 
     <x-global::layout.page-header icon="fa fa-puzzle-piece">
-        {{ __('headlines.my_apps') }}
+        {{ __('headlines.plugins') }}
     </x-global::layout.page-header>
 
     @displayNotification()
@@ -13,6 +13,17 @@
         @include('plugins::partials.plugintabs',  ["currentUrl" => "installed"])
 
         <x-global::layout.content-box>
+
+            @if (! empty($pluginProblem))
+                <x-global::feedback.alert tone="warning" dismissible class="tw-mb-m" :title="sprintf(__('headlines.plugin_not_turned_on'), $pluginProblem['plugin'])">
+                    {{ $pluginProblem['message'] }}
+                    @if (! empty($pluginProblem['helpUrl']))
+                        <a href="{{ $pluginProblem['helpUrl'] }}" target="_blank" rel="noopener noreferrer">{{ __('links.plugin_problem_help') }}</a>
+                    @else
+                        @dispatchFilter('problemHelp', '', ['problem' => $pluginProblem['help'] ?? ''])
+                    @endif
+                </x-global::feedback.alert>
+            @endif
 
             <div class="row">
                 <div class="col-lg-12">
@@ -47,6 +58,10 @@
                     <x-global::elements.section-header as="h5" class="tw-mb-m" style="margin-bottom:15px;">
                         {{ __("text.new_plugins") }}
                     </x-global::elements.section-header>
+                    {{-- Only someone who added a plugin by hand can have something here that Leantime can't read. --}}
+                    @if ($unreadablePlugins !== [])
+                        <x-global::feedback.alert tone="warning" class="tw-mb-m">{{ sprintf(__('text.plugin_folder_unreadable'), implode(', ', $unreadablePlugins)) }}</x-global::feedback.alert>
+                    @endif
                     <ul class="sortableTicketList" >
                         @if (count($newPlugins) > 0)
                             @foreach ($newPlugins as $newplugin)
@@ -55,10 +70,11 @@
                                         <div class="row">
 
                                             <div class="col-md-4">
-                                                <strong>{{ $newplugin->name }}<br /></strong>
+                                                <strong>{{ html_entity_decode($newplugin->name) }}<br /></strong>
                                             </div>
                                             <div class="col-md-4">
-                                                {{ $newplugin->description }}<br />
+                                                {{-- The marketplace text is HTML; this row shows it as plain text. --}}
+                                                {{ html_entity_decode(strip_tags($newplugin->description)) }}<br />
                                                 {{ $tpl->__("text.version") }} {{ $newplugin->version }}
                                                 @if (is_array($newplugin->authors) && count($newplugin->authors) > 0)
                                                     | {{ $tpl->__("text.by") }} <a href="mailto:{{ $newplugin->authors[0]["email"] }}">{{ $newplugin->authors[0]["name"] }}</a>
@@ -74,9 +90,8 @@
                                     </x-global::elements.card>
                                 </li>
                             @endforeach
-                        @else
-                            <x-global::elements.empty-state image="undraw_no_data_re_kwbl.svg" titleAs="h3" :title="__('headlines.no_new_plugins')"
-                                :description="__('text.no_new_plugins')" />
+                        @elseif ($unreadablePlugins === [])
+                            <x-global::elements.empty-state image="undraw_no_data_re_kwbl.svg" titleAs="h3" :title="__('headlines.no_new_plugins')" />
                         @endif
                     </ul>
                 </div>

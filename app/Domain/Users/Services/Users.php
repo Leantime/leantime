@@ -75,8 +75,10 @@ class Users extends BaseService
     public function getProfilePicture($id): SVG|Response|string
     {
 
-        // Get profile picture definition from db
-        $profile = $this->userRepo->getProfilePicture($id);
+        // The image route also gets "false" and empty values, when there's no user to show. Those
+        // aren't ids, so they never reach the database.
+        $userId = filter_var($id, FILTER_VALIDATE_INT);
+        $profile = $userId === false ? false : $this->userRepo->getProfilePicture($userId);
 
         // If can't find user, return ghost
         if (empty($profile)) {

@@ -14,5 +14,6 @@ class TemplateServiceProvider extends ServiceProvider
     public function register()
     {
         $this->app->singleton(Template::class, Template::class);
+        $this->app->singleton(PageTitle::class, PageTitle::class);
     }
 }
