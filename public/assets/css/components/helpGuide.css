@@ -1,6 +1,14 @@
 /* Help guide: the corner button and its card (Help/Templates/partials/helpGuide.blade.php).
    One clear primary per view (brand fill); everything else is quieter. */
 
+/* Text on the accent gradient. sections/header picks a readable label, and a solid background
+   (--tour-header-bg) for accents where no label reads along the whole gradient. */
+.lt-help-guide,
+.lt-help-coach,
+.lt-help-ring {
+    --lt-guide-on-gradient: var(--tour-header-color, var(--accent1-color, #fff));
+}
+
 .lt-help-guide {
     --lt-guide-brand: var(--main-action-bg, #006c9e);
     --lt-guide-on-brand: var(--accent1-color, var(--main-action-color, #fff));
@@ -411,9 +419,8 @@
     padding: 10px 10px 10px 14px;
     border-radius: 12px;
     /* The built-in accent colours, run left to right: on a short flag the 45deg version reads as one flat colour. */
-    background: linear-gradient(90deg, var(--accent1) 20%, var(--accent2) 100%);
-    /* White, or dark when the accents are too light for white (sections/header). */
-    color: var(--accent-gradient-label-color, var(--accent1-color, #fff));
+    background: var(--tour-header-bg, linear-gradient(90deg, var(--accent1) 20%, var(--accent2) 100%));
+    color: var(--lt-guide-on-gradient);
     font-family: var(--primary-font-family);
     font-size: 14px;
     font-weight: 600;
@@ -433,14 +440,14 @@
     width: 12px;
     height: 12px;
     margin-top: -6px;
-    background: var(--accent1);
+    background: var(--tour-header-bg, var(--accent1));
     transform: rotate(45deg);
 }
 
 .lt-help-coach.is-left::before {
     left: auto;
     right: -6px;
-    background: var(--accent2);
+    background: var(--tour-header-bg, var(--accent2));
 }
 
 .lt-help-coach.is-below::before {
@@ -597,8 +604,8 @@
 
 .lt-help-guide__mark.is-done {
     border: 0;
-    background: var(--lt-guide-gradient);
-    color: var(--accent-gradient-label-color, var(--lt-guide-on-brand));
+    background: var(--tour-header-bg, var(--lt-guide-gradient));
+    color: var(--lt-guide-on-gradient);
 }
 
 .lt-help-guide__foot {
@@ -710,9 +717,8 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
-    /* White, or dark when the accents are too light for white (sections/header). */
-    color: var(--accent-gradient-label-color, var(--accent1-color, #fff));
+    background: var(--tour-header-bg, linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%));
+    color: var(--lt-guide-on-gradient);
     font-family: var(--primary-font-family);
     font-size: 12px;
     font-weight: 700;
