@@ -1232,6 +1232,18 @@ a.barmenu:hover {
     padding-top:17px;
 }
 
+/* A long project name stays on one line and ends in "…" (the full name is its tooltip), instead of
+   wrapping onto a second line that the 50px bar cuts off mid-name. */
+.headerinner .bigProjectSelector .projectSelectorName {
+    display: inline-block;
+    max-width: calc(100% - 60px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    vertical-align: top;
+    line-height: 50px; /* the bar's height, so the name stays centred like before */
+}
+
 .headerinner .bigProjectSelector .projectAvatar img{
     max-height:30px;
     margin:10px 5px 0px 0px;
