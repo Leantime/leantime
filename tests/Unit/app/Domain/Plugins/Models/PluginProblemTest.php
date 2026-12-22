@@ -21,6 +21,17 @@ class PluginProblemTest extends TestCase
         $this->assertStringContainsString('/installation/plugin-licenses/#what-happens-when', $problem->helpUrl);
     }
 
+    public function test_the_messages_send_people_to_the_tabs_by_name(): void
+    {
+        foreach (['invalid_user_count', 'bundle_plan_inactive', 'some_new_code'] as $error) {
+            $this->assertStringContainsString('click Enable in My plugins', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
+        }
+
+        foreach (['Missing required parameters', 'invalid_license', 'plugin_not_in_bundle'] as $error) {
+            $this->assertStringContainsString('Open it in the Store', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
+        }
+    }
+
     public function test_without_the_limit_it_still_gives_the_number_it_knows(): void
     {
         $problem = PluginProblem::fromMarketplace(['valid' => false, 'error' => 'invalid_user_count'], 10);
