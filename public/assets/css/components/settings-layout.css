@@ -249,11 +249,17 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         flex: none;
         width: 7px;
         height: 7px;
-        margin: 0 4px 0 auto;
+        margin-block: 0;
+        margin-inline: auto 4px;
         border-right: 2px solid currentColor;
         border-bottom: 2px solid currentColor;
         color: var(--color-text-muted);
         transform: rotate(-45deg);
+    }
+
+    /* Right-to-left: the menu sits on the right, so the chevron points left, toward the panel. */
+    body .lt-section-tabs--menu > ul > li > a:dir(rtl)::after {
+        transform: rotate(135deg);
     }
 
     body .lt-section-tabs--menu > ul > li > a:not([aria-selected="true"]):hover {
