@@ -59,10 +59,11 @@
                                         <div class="row">
 
                                             <div class="col-md-4">
-                                                <strong>{{ $newplugin->name }}<br /></strong>
+                                                <strong>{{ html_entity_decode($newplugin->name) }}<br /></strong>
                                             </div>
                                             <div class="col-md-4">
-                                                {{ $newplugin->description }}<br />
+                                                {{-- The marketplace text is HTML; this row shows it as plain text. --}}
+                                                {{ html_entity_decode(strip_tags($newplugin->description)) }}<br />
                                                 {{ $tpl->__("text.version") }} {{ $newplugin->version }}
                                                 @if (is_array($newplugin->authors) && count($newplugin->authors) > 0)
                                                     | {{ $tpl->__("text.by") }} <a href="mailto:{{ $newplugin->authors[0]["email"] }}">{{ $newplugin->authors[0]["name"] }}</a>
