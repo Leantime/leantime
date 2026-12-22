@@ -114,7 +114,9 @@ class MyToDos extends HtmxController
     {
         $params = $this->incomingRequest->request->all();
 
-        if (isset($params['id']) && isset($params['date'])) {
+        // The reset button posts an empty date, which arrives as null (ConvertEmptyStringsToNull):
+        // that clears the date, so check that the field was sent rather than isset().
+        if (isset($params['id']) && array_key_exists('date', $params)) {
             $result = $this->patchTask($params['id'], ['dateToFinish' => $params['date']]);
 
             if ($result) {
