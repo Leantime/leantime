@@ -463,7 +463,7 @@ a:link.btn{
 .btn.btn-danger:link {
     background: var(--red);
     border-color: var(--dark-red);
-    color: #fff;
+    color: var(--red-text-color);
     font-weight: bold;
 }
 
@@ -473,36 +473,43 @@ a:link.btn{
 .btn.btn-group.open
 .btn.btn-danger.dropdown-toggle {
     background: var(--dark-red);
+    color: var(--dark-red-text-color);
 }
 
 .btn.btn-warning, .btn.btn-warning:link {
     background: var(--yellow);
     border-color: var(--yellow);
+    color: var(--yellow-text-color);
 }
 
 .btn-warning:hover, .btn-warning:active, .btn-warning:focus,
 .btn-group.open .btn-warning.dropdown-toggle {
     background: var(--yellow);
+    color: var(--yellow-text-color);
 }
 
 .btn-success, .btn-success:link {
     background: var(--green);
     border-color: var(--dark-green);
+    color: var(--green-text-color);
 }
 
 .btn-success:hover, .btn-success:active, .btn-success:focus,
 .btn-group.open .btn-success.dropdown-toggle {
     background: var(--dark-green);
+    color: var(--dark-green-text-color);
 }
 
 .btn-info, .btn-info:link {
     background: var(--blue);
     border-color: var(--dark-blue);
+    color: var(--blue-text-color);
 }
 
 .btn-info:hover, .btn-info:active, .btn-info:focus,
 .btn-group.open .btn-info.dropdown-toggle {
     background: var(--dark-blue);
+    color: var(--dark-blue-text-color);
 }
 
 .btn-inverse, .btn-inverse:link {
@@ -545,7 +552,7 @@ a:link.btn{
 .btn-circle.btn-warning:active, .btn-circle.btn-warning.active,
 .btn-circle.btn-warning.disabled, .btn-circle.btn-warning[disabled] {
     border-color: var(--yellow);
-    color: var(--yellow);
+    color: var(--color-text-yellow);
     background: none;
 }
 
@@ -553,7 +560,7 @@ a:link.btn{
 .btn-circle.btn-success:active, .btn-circle.btn-success.active,
 .btn-circle.btn-success.disabled, .btn-circle.btn-success[disabled] {
     border-color: var(--green);
-    color: var(--green);
+    color: var(--color-text-green);
     background: none;
 }
 
@@ -935,7 +942,7 @@ body .btn.btn-outline.active {
 
 body .btn.btn-danger-outline {
     background:transparent;
-    color:var(--red);
+    color:var(--color-text-red);
     border:1px solid var(--red);
 }
 
@@ -1206,7 +1213,7 @@ body .croppie-container {
 }
 
 .stdform label.valid {
-    color: var(--green);
+    color: var(--color-text-green);
 }
 
 .stdform small.desc {
@@ -1318,7 +1325,7 @@ body .croppie-container {
 }
 
 .warning {
-    color: var(--yellow);
+    color: var(--color-text-yellow);
 }
 
 .exceeded {
@@ -2234,7 +2241,7 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
 }
 
 .lt-checklist > li[data-state="done"] .lt-checklist-icon {
-    color: var(--green);
+    color: var(--color-text-green);
     font-weight: 900;
 }
 
@@ -2243,7 +2250,7 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
 }
 
 .lt-checklist > li[data-state="missing"] .lt-checklist-icon {
-    color: var(--yellow);
+    color: var(--color-text-yellow);
     font-weight: 900;
 }
 
