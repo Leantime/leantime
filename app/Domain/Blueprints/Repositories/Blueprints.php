@@ -732,29 +732,7 @@ class Blueprints extends Repository
         $values = ['title' => $canvasTitle, 'author' => $authorId, 'projectId' => $projectId];
         $newCanvasId = $this->addCanvas($values, $canvasType);
 
-        $columns = [
-            'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
-            'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-        ];
-
-        $selectQuery = $this->connection->table('zp_canvas_items')
-            ->select([
-                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            ])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw('? as '.$this->dbHelper->wrapColumn('canvasId'), [$newCanvasId])
-            ->select(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->select([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->where('canvasId', $canvasId);
-
-        $this->connection->table('zp_canvas_items')->insertUsing($columns, $selectQuery);
+        $this->copyItems($canvasId, (int) $newCanvasId);
 
         return (int) $newCanvasId;
     }
@@ -765,31 +743,40 @@ class Blueprints extends Repository
      */
     public function mergeCanvas(int $canvasId, int $mergeId): bool
     {
-        $columns = [
+        $this->copyItems($mergeId, $canvasId);
+
+        return true;
+    }
+
+    /**
+     * Copy every item of a board to another board. The copies start without a milestone.
+     *
+     * @param  int  $fromCanvasId  Source canvas ID
+     * @param  int  $toCanvasId  Target canvas ID
+     */
+    private function copyItems(int $fromCanvasId, int $toCanvasId): void
+    {
+        // addSelect() throughout: select() would replace the columns chosen before it.
+        $items = $this->connection->table('zp_canvas_items')
+            ->addSelect(['title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author'])
+            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
+            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
+            ->selectRaw($toCanvasId.' as '.$this->dbHelper->wrapColumn('canvasId'))
+            ->addSelect(['status', 'relates'])
+            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
+            ->addSelect([
+                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
+                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
+            ])
+            ->where('canvasId', $fromCanvasId)
+            ->orderBy('id');
+
+        $this->connection->table('zp_canvas_items')->insertUsing([
             'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
             'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
             'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
             'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-        ];
-
-        $selectQuery = $this->connection->table('zp_canvas_items')
-            ->select([
-                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            ])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw('? as '.$this->dbHelper->wrapColumn('canvasId'), [$canvasId])
-            ->select(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->select([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->where('canvasId', $mergeId);
-
-        $this->connection->table('zp_canvas_items')->insertUsing($columns, $selectQuery);
-
-        return true;
+        ], $items);
     }
 
     /**
