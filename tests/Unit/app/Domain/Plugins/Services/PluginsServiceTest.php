@@ -163,7 +163,7 @@ class PluginsServiceTest extends TestCase
         $this->assertSame($licenseNotFound, $service->parseMarketplaceError($exception));
     }
 
-    public function test_parse_marketplace_error_falls_back_to_generic_message(): void
+    public function test_parse_marketplace_error_without_a_reason_says_the_store_is_unreachable(): void
     {
         /** @var PluginService $service */
         $service = $this->make(PluginService::class);
@@ -172,7 +172,7 @@ class PluginsServiceTest extends TestCase
             new HttpResponse(new PsrResponse(200, [], 'not-json'))
         );
 
-        $this->assertSame('There was an error installing the plugin', $service->parseMarketplaceError($exception));
+        $this->assertSame(__('notification.marketplace_unreachable'), $service->parseMarketplaceError($exception));
     }
 
     public function test_perform_plugin_action_returns_success_descriptor(): void

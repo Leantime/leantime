@@ -4,6 +4,7 @@ namespace Leantime\Domain\Plugins\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
+use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,12 +26,13 @@ class Details extends Controller
             throw new \Exception('Plugin Identifier is required');
         }
 
-        /**
-         * @var \Leantime\Domain\Plugins\Models\MarketplacePlugin|false $plugin
-         */
-        $plugin = $this->pluginService->getMarketplacePlugin(
-            $this->incomingRequest->query->get('id'),
-        );
+        try {
+            $plugin = $this->pluginService->getMarketplacePlugin(
+                $this->incomingRequest->query->get('id'),
+            );
+        } catch (MarketplaceUnreachableException) {
+            return $this->tpl->display('plugins.detailsUnreachable', 'blank');
+        }
 
         if (! $plugin) {
             return $this->tpl->display('errors.error404', 'blank');
