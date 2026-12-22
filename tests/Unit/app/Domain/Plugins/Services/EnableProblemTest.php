@@ -107,15 +107,21 @@ class EnableProblemTest extends TestCase
 
     public function test_missing_files_are_said_in_plain_words(): void
     {
-        $phar = $this->service('phar');
-        $this->assertFalse($phar->enablePlugin(3));
-        $this->assertSame(__('text.plugin_problem_files_missing'), $phar->lastEnableProblem(3)['message']);
+        Http::fake();
+
+        // The folder is there without the archive: found before the license check, which could create an empty one.
+        $service = $this->service('phar');
+        $this->assertFalse($service->enablePlugin(3));
+        $this->assertSame(__('text.plugin_problem_files_missing'), $service->lastEnableProblem(3)['message']);
 
         rmdir($this->pluginDir.'Notes');
-        $folder = $this->service('folder');
-        $this->assertFalse($folder->enablePlugin(3));
-        $this->assertSame(__('text.plugin_problem_files_missing'), $folder->lastEnableProblem(3)['message']);
-        mkdir($this->pluginDir.'Notes');
+        foreach (['phar', 'folder'] as $format) {
+            $service = $this->service($format);
+            $this->assertFalse($service->enablePlugin(3));
+            $this->assertSame(__('text.plugin_problem_files_missing'), $service->lastEnableProblem(3)['message'], $format);
+        }
+
+        Http::assertNothingSent();
     }
 
     private function refusedByMarketplace(): void

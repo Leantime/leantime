@@ -533,7 +533,10 @@ class Plugins
         $this->enableProblem = null;
         $pluginModel = $this->pluginRepository->getPlugin($id);
 
-        if ($pluginModel->format !== 'phar' && ! $this->pluginFilesExist($pluginModel)) {
+        // An archive missing from its folder has to be caught before the license check opens it: where
+        // phar.readonly is off, PHP would create an empty one instead of failing.
+        $folderExists = is_dir($this->pluginDirectory.$pluginModel->foldername);
+        if ($pluginModel->format === 'phar' ? $folderExists && ! $this->pluginFilesExist($pluginModel) : ! $folderExists) {
             $this->enableProblem = PluginProblem::of('files_missing');
 
             return false;
@@ -553,7 +556,7 @@ class Plugins
             $this->enablingByHand = $leantimeVersion === null && ! $pluginModel->enabled;
             $licensed = $pluginModel->format !== 'phar' || $this->validLicense($pluginModel);
         } catch (\UnexpectedValueException $e) {
-            // The license check reads the plugin's archive, which PHP can't open.
+            // The license check reads the plugin's archive, which PHP can't open: its folder is gone too.
             if ($this->pluginFilesExist($pluginModel)) {
                 throw $e;
             }
