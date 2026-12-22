@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
@@ -62,6 +63,7 @@ class InstallWithKeyTest extends TestCase
 
         $service = $this->make(Plugins::class, [
             'marketplaceUrl' => $marketplace,
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
             'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
@@ -345,7 +347,7 @@ class InstallWithKeyTest extends TestCase
         $this->assertTrue($other->get());
 
         try {
-            foreach (['changeLicenseKey' => [3, self::KEY], 'installAgain' => [3]] as $action => $arguments) {
+            foreach (['changeLicenseKey' => [3, self::KEY], 'installAgain' => [3], 'enablePlugin' => [3], 'performPluginAction' => ['disable', 3], 'removePlugin' => [3]] as $action => $arguments) {
                 $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->{$action}(...$arguments)));
             }
         } finally {
@@ -387,17 +389,30 @@ class InstallWithKeyTest extends TestCase
         $this->assertNull($this->service()->changeLicenseKey(3, self::KEY), 'and the lock is free again');
     }
 
-    public function test_missing_files_come_back_with_the_new_key_and_the_old_one_is_released(): void
+    public function test_missing_files_come_back_with_the_new_key(): void
     {
         $this->installedNotes();
         unlink($this->pluginFolder.'Notes/Notes.phar');
         $this->offer(['1.0.0']);
-        Http::fake(['https://marketplace.test/ltmp-api/deactivate/*' => Http::response(['valid' => true])]);
 
         $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
 
         $this->assertSame([['acme_notes', '1.0.0', self::KEY]], $this->installs);
-        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/deactivate/') && $request->hasHeader('X-License-Key', 'OLD-MADE-UP-KEY') && $request->hasHeader('X-Instance-Id', 'install-0'));
+    }
+
+    public function test_a_second_window_waits_for_the_first_install(): void
+    {
+        Http::fake();
+        $first = Cache::lock('plugins.add.acmenotes', 60);
+        $this->assertTrue($first->get());
+
+        try {
+            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', self::KEY)));
+        } finally {
+            $first->release();
+        }
+
+        Http::assertNothingSent();
     }
 
     public function test_a_key_the_marketplace_refuses_is_not_saved(): void

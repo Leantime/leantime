@@ -228,16 +228,18 @@ class Plugins
 
     /**
      * Forgets the recorded install ID, once the license is no longer activated with it. Only for the
-     * license key that was released: when the plugin has another one by now, its ID stays.
+     * license key and install ID that were released: when the plugin has others by now, they stay.
      */
-    public function clearActivatedInstallId(int $id, #[\SensitiveParameter] string $license): void
+    public function clearActivatedInstallId(int $id, #[\SensitiveParameter] string $license, string $installId): void
     {
-        // Compared here: a query with the key in it could show it in an error.
-        if ((string) $this->db->table('zp_plugins')->where('id', $id)->value('license') !== $license) {
-            return;
-        }
+        $this->db->transaction(function () use ($id, $license, $installId): void {
+            // The row stays locked until it is saved. The key is compared here, so it isn't in a query.
+            $row = $this->db->table('zp_plugins')->select('license')->where('id', $id)->lockForUpdate()->first();
 
-        $this->db->table('zp_plugins')->where('id', $id)->update(['activatedInstallId' => null]);
+            if ($row !== null && (string) $row->license === $license) {
+                $this->db->table('zp_plugins')->where('id', $id)->where('activatedInstallId', $installId)->update(['activatedInstallId' => null]);
+            }
+        });
     }
 
     /**

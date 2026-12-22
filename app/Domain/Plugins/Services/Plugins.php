@@ -572,7 +572,10 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function enablePlugin(int $id): bool
     {
-        return $this->enable($id, null);
+        $plugin = $this->pluginRepository->getPlugin($id);
+
+        // Its license is checked with the key it has once it is its turn.
+        return $plugin !== false && ($this->oneAtATime($plugin, fn () => $this->enable($id, null)) ?? false);
     }
 
     /**
@@ -753,8 +756,8 @@ class Plugins
     }
 
     /**
-     * Runs $work on an installed plugin while nobody else deletes it, changes its key or puts its files
-     * back. $work may install the plugin itself; {@see whileNotUpdating()} keeps installs out too.
+     * Runs $work on an installed plugin while nobody else turns it on or off, deletes it, changes its key
+     * or puts its files back. $work may install the plugin itself; {@see whileNotUpdating()} keeps installs out too.
      *
      * @template T
      *
@@ -765,7 +768,7 @@ class Plugins
      */
     private function oneAtATime(InstalledPlugin $plugin, \Closure $work): mixed
     {
-        return $this->withFreshPlugin($plugin, Cache::lock('plugins.change.'.(int) $plugin->id, 900), $work);
+        return $this->withFreshPlugin($plugin, $this->changeLock((int) $plugin->id), $work);
     }
 
     /**
@@ -806,6 +809,12 @@ class Plugins
         } finally {
             $lock->release();
         }
+    }
+
+    /** One change to an installed plugin at a time. */
+    private function changeLock(int $id): Lock
+    {
+        return Cache::lock('plugins.change.'.$id, 900);
     }
 
     /** One install or update of a plugin at a time, however its identifier is spelled. */
@@ -1575,6 +1584,14 @@ class Plugins
         $this->recordActivation($pluginId, $installId);
         $this->forgetAvailableUpdate($foldername);
         $this->installedPluginId = $pluginId;
+        if ($installed !== null) {
+            try {
+                $this->afterKeyChange($installed, $installId, (string) $plugin->license);
+            } catch (\Throwable $e) {
+                // The plugin is installed and saved with its new key by now.
+                Log::warning('Could not finish the key change of plugin '.$foldername.': '.$e->getMessage());
+            }
+        }
         $this->clearCache();
     }
 
@@ -1600,15 +1617,25 @@ class Plugins
 
         $licenseKey = self::cleanLicenseKey($licenseKey);
 
-        // Installed in the meantime, from another window: then this is another key for it.
-        $installed = $this->findInstalledMarketplacePlugin($identifier);
-        if ($installed !== null) {
-            $problem = $this->changeLicenseKey((int) $installed->id, $licenseKey);
-
-            return $problem === null ? (int) $installed->id : throw new \RuntimeException($problem->message);
+        // From two windows at once, the second one has to see what the first one installed.
+        $lock = Cache::lock('plugins.add.'.self::plainIdentifier($identifier), 900);
+        if (! $lock->get()) {
+            throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
 
-        return $this->installNewestRelease($identifier, $licenseKey);
+        try {
+            // Installed in the meantime: then this is another key for it.
+            $installed = $this->findInstalledMarketplacePlugin($identifier);
+            if ($installed !== null) {
+                $problem = $this->changeLicenseKey((int) $installed->id, $licenseKey);
+
+                return $problem === null ? (int) $installed->id : throw new \RuntimeException($problem->message);
+            }
+
+            return $this->installNewestRelease($identifier, $licenseKey);
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -1743,9 +1770,7 @@ class Plugins
         return $this->oneAtATime($installed, function (InstalledPlugin $installed) use ($licenseKey): ?PluginProblem {
             // Without its files there is nothing to check the key for: installing puts them back.
             if (! $this->pluginFilesExist($installed)) {
-                $heldWith = $this->activatedInstallId((int) $installed->id);
                 $this->installNewestRelease($this->marketplaceIdentifier($installed), $licenseKey);
-                $this->afterKeyChange($installed, $heldWith, $licenseKey);
 
                 return null;
             }
@@ -1789,21 +1814,20 @@ class Plugins
     }
 
     /**
-     * Once a plugin has another key: releases the use of the old one, so it can be used somewhere else,
-     * and forgets what was known about its updates.
+     * Once a plugin has another key, or another install ID: releases the use of the old one, so it can be
+     * used somewhere else, and forgets what was known about its updates. Does nothing when both stayed.
      *
      * @param  InstalledPlugin  $before  The plugin with its old key.
      * @param  string|null  $heldWith  The install ID the old key was used with; null when that can't be read.
      */
     private function afterKeyChange(InstalledPlugin $before, ?string $heldWith, #[\SensitiveParameter] string $newKey): void
     {
-        $this->forgetRenewalUpdate((string) $before->foldername);
-
         $installId = $this->activatedInstallId((int) $before->id);
-        $sameKey = $before->license === $newKey;
-        if ($heldWith === null || trim((string) $before->license) === '' || ($sameKey && $heldWith === $installId)) {
+        if ($heldWith === null || trim((string) $before->license) === '' || ($before->license === $newKey && $heldWith === $installId)) {
             return;
         }
+
+        $this->forgetRenewalUpdate((string) $before->foldername);
 
         if ($this->releaseLicense($before, $heldWith) !== true) {
             Log::info('The marketplace did not release the old license key of plugin '.$before->foldername.'. It may not have been in use.');
@@ -3129,7 +3153,7 @@ class Plugins
         // Without a clear answer the ID stays, so the next attempt releases the same activation.
         if ($released === true) {
             try {
-                $this->pluginRepository->clearActivatedInstallId((int) $plugin->id, (string) $plugin->license);
+                $this->pluginRepository->clearActivatedInstallId((int) $plugin->id, (string) $plugin->license, $instanceId);
             } catch (\Exception $e) {
                 Log::error('Could not clear the install ID plugin '.$plugin->id.' was activated with: '.$e->getMessage());
             }
@@ -3166,14 +3190,7 @@ class Plugins
             return null;
         }
 
-        $jsonResult = [];
-
-        try {
-            $body = $response->getBody()->getContents();
-            $jsonResult = json_decode($body, true);
-        } catch (Exception $e) {
-            Log::error($e);
-        }
+        $jsonResult = $response->json();
 
         if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
             Log::warning($jsonResult['error'] ?? 'The marketplace did not release the license of plugin '.$plugin->foldername);
@@ -3210,7 +3227,13 @@ class Plugins
             throw new \InvalidArgumentException("Unsupported plugin action: {$action}");
         }
 
-        $succeeded = $this->{"{$action}Plugin"}($id);
+        if ($action === 'disable') {
+            // The key it has once it is its turn is the one that is released.
+            $plugin = $this->pluginRepository->getPlugin((int) $id);
+            $succeeded = $plugin !== false && ($this->oneAtATime($plugin, fn () => $this->disablePlugin((int) $id)) ?? false);
+        } else {
+            $succeeded = $this->{"{$action}Plugin"}($id);
+        }
 
         if (! $succeeded && $action === 'enable') {
             $plugin = $this->pluginRepository->getPlugin((int) $id);
@@ -3219,12 +3242,13 @@ class Plugins
             }
         }
 
-        if ($succeeded && $action === 'remove' && $this->dataLeftBehind) {
-            return ['notification.plugin_remove_data_left', 'success'];
-        }
-
-        if ($succeeded && $action === 'remove' && $this->licenseStillInUse) {
-            return ['notification.plugin_remove_license_in_use', 'success'];
+        if ($succeeded && $action === 'remove') {
+            return [match (true) {
+                $this->dataLeftBehind && $this->licenseStillInUse => 'notification.plugin_remove_data_left_license_in_use',
+                $this->dataLeftBehind => 'notification.plugin_remove_data_left',
+                $this->licenseStillInUse => 'notification.plugin_remove_license_in_use',
+                default => 'notification.plugin_remove_success',
+            }, 'success'];
         }
 
         return $succeeded

@@ -170,6 +170,25 @@ class PluginUpdateFlowTest extends TestCase
         $this->assertSame(['TeamNotes'], $folders, 'and no second plugin is added');
     }
 
+    public function test_installing_over_a_plugin_with_another_key_releases_the_old_one(): void
+    {
+        Http::fake(['https://marketplace.test/ltmp-api/*' => Http::response(['valid' => true])]);
+        $service = $this->service([$this->composer('1.5.0'), null], ['getActivatedInstallId' => 'install-1']);
+        $typed = $this->notes();
+        $typed->license = 'key-new';
+
+        $service->installMarketplacePlugin($typed, '1.5.0');
+
+        $calls = Http::recorded()->map(fn (array $pair) => [explode('/', $pair[0]->url())[4], $pair[0]->header('X-License-Key')[0] ?? null])->reject(fn (array $call) => $call[0] === 'install-result')->values()->all();
+        $this->assertSame([['download', 'key-new'], ['deactivate', 'key-123'], ['verify', 'key-new']], $calls);
+
+        // An update keeps the key, so there is nothing to release.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        $this->setUp();
+        $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/deactivate/'));
+    }
+
     public function test_a_new_plugin_that_cannot_be_saved_leaves_no_folder_behind(): void
     {
         rmdir($this->pluginDir.'Notes');
