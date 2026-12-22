@@ -1122,6 +1122,11 @@ class Plugins
             return false;
         }
 
+        // Before asking the marketplace which version is newest: that answer can't help without a key.
+        if (trim((string) $installed->license) === '') {
+            throw new \RuntimeException(__('notification.plugin_update_needs_license_key'));
+        }
+
         $version = $this->findUpdate($installed);
         if ($version === null) {
             return false;

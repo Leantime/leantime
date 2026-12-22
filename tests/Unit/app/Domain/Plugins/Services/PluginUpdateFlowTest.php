@@ -260,8 +260,18 @@ class PluginUpdateFlowTest extends TestCase
         $plugin = $this->notes();
         $plugin->license = '';
 
-        $this->expectExceptionMessage(__('notification.plugin_update_needs_license_key'));
-        $this->service([[], null], ['getAllPlugins' => fn () => [$installed]])->installMarketplacePlugin($plugin, '1.5.0', 'Notes');
+        $service = $this->service([[], null], ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed]);
+
+        foreach ([fn () => $service->updatePlugin(3), fn () => $service->installMarketplacePlugin($plugin, '1.5.0', 'Notes')] as $update) {
+            try {
+                $update();
+                $this->fail('An update without a key must fail');
+            } catch (\RuntimeException $e) {
+                $this->assertSame(__('notification.plugin_update_needs_license_key'), $e->getMessage());
+            }
+        }
+
+        Http::assertNothingSent();
     }
 
     public function test_a_download_the_marketplace_refused_is_not_reported_again(): void
