@@ -40,19 +40,35 @@ class MissedJobs
 
             $wasDue = $this->lastTimeDue($job);
 
-            if ($startedByPage && ! $job->isDue(app())) {
-                $lastRun = Cache::get($this->key($job));
-
-                if ($lastRun === null) {
-                    // Never seen before, so there is nothing to have missed yet. Count from here.
-                    Cache::forever($this->key($job), Date::now()->getTimestamp());
-                } elseif ($wasDue > (int) $lastRun) {
-                    $job->cron(self::EVERY_MINUTE);
-                }
+            if ($startedByPage && ! $job->isDue(app()) && $this->wasMissed($job, $wasDue)) {
+                $job->cron(self::EVERY_MINUTE);
             }
 
             // Asked right before the job would run.
             $job->when(fn (): bool => $this->claim($job, $wasDue));
+        }
+    }
+
+    /**
+     * Whether a job came due since it last ran.
+     */
+    private function wasMissed(Event $job, int $wasDue): bool
+    {
+        try {
+            $lastRun = Cache::get($this->key($job));
+
+            if ($lastRun === null) {
+                // Never seen before, so there is nothing to have missed yet. Count from here.
+                Cache::forever($this->key($job), Date::now()->getTimestamp());
+
+                return false;
+            }
+
+            return $wasDue > (int) $lastRun;
+        } catch (\Throwable $e) {
+            Log::error('Couldn\'t read when a scheduled job last ran: '.$e->getMessage());
+
+            return false;
         }
     }
 
@@ -74,7 +90,7 @@ class MissedJobs
                 return true;
             });
         } catch (\Throwable $e) {
-            Log::warning('Couldn\'t record a scheduled job\'s run: '.$e->getMessage());
+            Log::error('Couldn\'t record a scheduled job\'s run: '.$e->getMessage());
 
             return true;
         }

@@ -138,10 +138,12 @@ class MissedJobsTest extends TestCase
     {
         Cache::shouldReceive('lock')->andThrow(new \RuntimeException('Permission denied'));
 
-        $this->runAt('23 00:00', byPage: false);
+        Cache::shouldReceive('get')->andThrow(new \RuntimeException('Permission denied'));
 
-        $this->assertSame(1, $this->ran['daily']);
-        $this->assertSame(1, $this->ran['five']);
+        $this->runAt('23 00:00', byPage: false);
+        $this->runAt('23 00:03', byPage: true);
+
+        $this->assertSame(['minute' => 2, 'five' => 1, 'fifteen' => 1, 'daily' => 1], $this->ran);
     }
 
     public function test_a_scheduler_runs_jobs_only_when_they_are_due(): void
