@@ -8,6 +8,7 @@ use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Auth\Contracts\ChecksProjectAccess;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Http\ApiRequest;
 use Leantime\Core\Http\HtmxRequest;
@@ -34,6 +35,9 @@ use Symfony\Component\HttpFoundation\Response;
  * role. Both are refreshed here from the database, so a role an admin changes takes effect on the
  * user's next request instead of after their next login (#4090).
  *
+ * When the company set an idle timeout, a session without activity for that long ends here too
+ * ({@see IdleTimeout}).
+ *
  * Costs one primary-key lookup per authenticated web request, plus one indexed membership lookup
  * when a user below manager has a current project.
  */
@@ -47,6 +51,7 @@ class AuthenticateSession implements AuthenticatesSessions
 
     public function __construct(
         private readonly UserRepository $userRepo,
+        private readonly IdleTimeout $idleTimeout,
     ) {}
 
     /**
@@ -96,6 +101,16 @@ class AuthenticateSession implements AuthenticatesSessions
 
         if (! PasswordFingerprint::matches($storedFingerprint, $currentPasswordHash)) {
             return $this->endSession($request, 'password changed');
+        }
+
+        // Checked before the request can count as activity, so opening a page can't revive an
+        // expired session.
+        if ($this->idleTimeout->hasExpired($session)) {
+            return $this->endSession($request, 'no activity', '/auth/login?signedOut=idle');
+        }
+
+        if ($this->isPageLoad($request)) {
+            $this->idleTimeout->recordActivity($session);
         }
 
         $this->syncRolesFromDatabase($session, $user);
@@ -166,9 +181,26 @@ class AuthenticateSession implements AuthenticatesSessions
     }
 
     /**
+     * Whether the person opened a page, as opposed to a script or widget fetching something in the
+     * background. Browsers say so in the Sec-Fetch headers; they leave those out on plain HTTP,
+     * where a request counts when it asks for HTML and isn't marked as an AJAX or htmx request.
+     */
+    private function isPageLoad(IncomingRequest $request): bool
+    {
+        if ($request->headers->has('Sec-Fetch-Mode')) {
+            return $request->headers->get('Sec-Fetch-Mode') === 'navigate'
+                && $request->headers->get('Sec-Fetch-Dest') === 'document';
+        }
+
+        return ! $request->ajax()
+            && ! $request->headers->has('HX-Request')
+            && str_contains((string) $request->headers->get('Accept'), 'text/html');
+    }
+
+    /**
      * Log the session out and send the client back to the login page.
      */
-    private function endSession(IncomingRequest $request, string $reason): Response
+    private function endSession(IncomingRequest $request, string $reason, string $loginPath = '/auth/login'): Response
     {
         Log::info('Ending session for user '.$request->session()->get('userdata.id').': '.$reason);
 
@@ -178,7 +210,7 @@ class AuthenticateSession implements AuthenticatesSessions
             return new Response(json_encode(['error' => 'Session expired']), Response::HTTP_UNAUTHORIZED);
         }
 
-        $loginUrl = BASE_URL.'/auth/login';
+        $loginUrl = BASE_URL.$loginPath;
 
         if ($request instanceof HtmxRequest) {
             return new Response('', Response::HTTP_OK, ['HX-Redirect' => $loginUrl]);

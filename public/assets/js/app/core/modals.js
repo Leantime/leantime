@@ -40,7 +40,10 @@ leantime.modals = (function () {
         var originalFetch = window.fetch;
         window.fetch = function (input, init) {
             var method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
-            noteWriteWhileModalOpen(method);
+            // ltBackground: a POST that changes nothing on the page (the idle timeout's heartbeat).
+            if (!(init && init.ltBackground)) {
+                noteWriteWhileModalOpen(method);
+            }
             return originalFetch.apply(this, arguments);
         };
     }

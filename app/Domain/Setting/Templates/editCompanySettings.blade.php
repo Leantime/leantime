@@ -82,6 +82,16 @@
                                         </x-global::forms.field>
                                     @endif
                                     <br />
+                                    <x-global::elements.section-header icon="fa fa-lock">{{ __('subtitles.security') }}</x-global::elements.section-header>
+                                    <x-global::forms.field layout="inline" for="idleTimeoutMinutes" :label="__('label.idle_timeout')" :help="__('text.idle_timeout_helper')">
+                                        <x-global::forms.select name="idleTimeoutMinutes" id="idleTimeoutMinutes" aria-describedby="idleTimeoutMinutes-help">
+                                            <option value="0">{{ __('label.idle_timeout_off') }}</option>
+                                            @foreach ($idleTimeoutOptions as $minutes)
+                                                <option value="{{ $minutes }}" @selected($companySettings['idleTimeoutMinutes'] === $minutes)>{{ $minutes < 60 ? sprintf(__('label.idle_timeout_minutes'), $minutes) : ($minutes === 60 ? __('label.1h') : sprintf(__('label.idle_timeout_hours'), $minutes / 60)) }}</option>
+                                            @endforeach
+                                        </x-global::forms.select>
+                                    </x-global::forms.field>
+                                    <br />
                                     <x-global::elements.section-header icon="fa fa-bell">{!! __('label.default_notification_types') !!}</x-global::elements.section-header>
                                     <p>{!! __('label.default_notification_types_description') !!}</p>
                                     <div class="row">

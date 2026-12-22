@@ -9,6 +9,7 @@ use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 use Leantime\Core\Auth\AccountStatus;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
@@ -391,6 +392,8 @@ class Auth implements Authenticatable
         $currentUser['pwfp'] = PasswordFingerprint::of($passwordHash);
 
         session(['userdata' => $currentUser]);
+        // A new login starts with a fresh idle time.
+        session()->forget(IdleTimeout::SESSION_KEY);
         session(['usersettings' => $currentUser['settings']]);
 
         // The login page itself ran the Localization middleware without a user and cached that,
