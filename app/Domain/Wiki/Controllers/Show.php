@@ -139,13 +139,14 @@ class Show extends Controller
 
     /**
      * Deletes or adds a comment on an article. Commenting on an unknown id or on another user's
-     * draft goes to the 404 page.
+     * draft goes to the 404 page. Access is checked in the article's own project: here for the
+     * article, in the comment service for the comment.
      *
      * @param  array  $params  Route params
      *
      * @throws BindingResolutionException
      */
-    #[RequiresPermission(WikiPermissions::VIEW)]
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function post(array $params): Response
     {
         // Delete comment (POST only: it changes data)

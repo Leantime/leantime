@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Wiki\Controllers;
 
+use Leantime\Core\Auth\Permissions\PermissionEnforcer;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
@@ -38,6 +40,9 @@ class ArticleDialogTest extends TestCase
 
     /** @var array<string, mixed> */
     private array $lookups = [];
+
+    /** Whether the user may view docs in the session's project (false when Docs is off there). */
+    private bool $mayViewSessionProject = true;
 
     protected function setUp(): void
     {
@@ -112,6 +117,12 @@ class ArticleDialogTest extends TestCase
         app()->instance(WikiService::class, $wikiService);
         app()->instance(TicketService::class, $ticketService);
 
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(
+            fn (string $permission, ?int $projectId = null) => $projectId === self::SESSION_PROJECT && $this->mayViewSessionProject
+        );
+        app()->instance(PermissionService::class, $permissions);
+
         $tpl = $this->createMock(Template::class);
         $tpl->method('displayPartial')->willReturn(new Response('dialog'));
         $language = $this->createMock(Language::class);
@@ -149,6 +160,36 @@ class ArticleDialogTest extends TestCase
 
         $this->assertSame(self::SESSION_WIKI, $this->lookups['headlinesWiki']);
         $this->assertSame(self::SESSION_PROJECT, $this->lookups['milestonesProject']);
+    }
+
+    public function test_the_window_opens_and_saves_a_doc_when_docs_is_off_in_the_sessions_project(): void
+    {
+        $this->mayViewSessionProject = false;
+        $controller = $this->controller(fn (int $id) => $id === 42 ? $this->article() : false);
+        $enforcer = new PermissionEnforcer(app(PermissionService::class));
+
+        $enforcer->enforce($controller, 'get');
+        $this->assertSame(200, $controller->get(['id' => '42'])->getStatusCode());
+
+        $_GET['id'] = '42';
+        $enforcer->enforce($controller, 'post');
+        $controller->post($this->form());
+        $this->assertCount(1, $this->saved);
+    }
+
+    public function test_a_new_article_needs_docs_rights_in_the_sessions_project(): void
+    {
+        $this->mayViewSessionProject = false;
+        $controller = $this->controller(fn () => false);
+
+        foreach ([fn () => $controller->get([]), fn () => $controller->post($this->form())] as $request) {
+            try {
+                $request();
+                $this->fail('A new article must be refused without docs rights in the current project.');
+            } catch (AuthorizationException) {
+                $this->assertSame([], $this->lookups);
+            }
+        }
     }
 
     public function test_the_window_for_a_missing_article_goes_to_the_404_page(): void

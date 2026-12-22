@@ -33,8 +33,9 @@ class ArticleDialog extends Controller
      * @param  array  $params  Route params (optional article id)
      *
      * @throws BindingResolutionException
+     * @throws AuthorizationException For a new article, when the user may not view docs in the session's project.
      */
-    #[RequiresPermission(WikiPermissions::VIEW)]
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function get($params): Response
     {
 
@@ -59,6 +60,8 @@ class ArticleDialog extends Controller
             // the window keeps its parent and milestone.
             $wikiId = $article->canvasId;
             $projectId = $article->projectId;
+        } else {
+            $this->authorizeSessionProject();
         }
 
         if ($wikiId != '') {
@@ -76,14 +79,15 @@ class ArticleDialog extends Controller
     }
 
     /**
-     * Creates or updates an article. A real dispatch-time VIEW gate guards the handler (entityScoped
-     * is a no-op at dispatch, which would leave this action — and its internal getArticle/
-     * getAllProjectWikis reads — ungated); the precise CREATE/EDIT enforcement is done in the
-     * service's createArticle/updateArticle against the article's real project.
+     * Creates or updates an article. An existing one is loaded by its id with EDIT checked in its
+     * own project; a new one needs VIEW in the session's project first, because it reads that
+     * project's notebooks. The service's createArticle/updateArticle check CREATE/EDIT again
+     * against the article's real project.
      *
      * @throws BindingResolutionException
+     * @throws AuthorizationException For a new article, when the user may not view docs in the session's project.
      */
-    #[RequiresPermission(WikiPermissions::VIEW)]
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function post($params): Response
     {
         // Delete milestone relationship (POST only: it changes data)
@@ -146,6 +150,8 @@ class ArticleDialog extends Controller
             }
         } else {
             // New
+            $this->authorizeSessionProject();
+
             $article->title = $params['title'];
             $article->author = session('userdata.id');
 
@@ -187,6 +193,16 @@ class ArticleDialog extends Controller
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id.'?closeModal=1');
         } else {
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id);
+        }
+    }
+
+    /**
+     * A new article starts in the session's project, so docs must be viewable there.
+     */
+    private function authorizeSessionProject(): void
+    {
+        if (! can(WikiPermissions::VIEW, (int) session('currentProject') ?: null)) {
+            throw new AuthorizationException;
         }
     }
 

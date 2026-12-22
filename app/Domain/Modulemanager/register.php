@@ -48,6 +48,8 @@ $moduleRegistry->register(new Module(
     icon: 'fa fa-fw fa-book',
     routes: ['wiki'],
     permissionDomain: 'wiki',
+    // Autosave, the edit window and the comment form act on a doc by its id, in the doc's project.
+    itemRoutes: ['wiki.articleContent' => 'articleId', 'wiki.articleDialog' => 'id', 'wiki.show' => 'id'],
 ));
 
 // The file library (/files/browse) only. files.* also guards ticket attachments and images
