@@ -235,7 +235,16 @@
                     // Picking a preset closes the menu — with hx-get the body swaps in
                     // place, so nothing else would dismiss it and it hung open over the
                     // report until the next outside click.
-                    if (e.target.closest('.lt-periodpicker-opt')) {
+                    var picked = e.target.closest('.lt-periodpicker-opt');
+                    if (picked) {
+                        // The report swaps in place and this menu stays, so the mark moves here.
+                        if (root && picked.hasAttribute('hx-get')) {
+                            root.querySelectorAll('.lt-periodpicker-opt').forEach(function (option) {
+                                option.classList.toggle('on', option === picked);
+                                option.removeAttribute('aria-current');
+                            });
+                            picked.setAttribute('aria-current', 'true');
+                        }
                         closeAll();
                         if (root) { setOpen(root, false); }
                         return;

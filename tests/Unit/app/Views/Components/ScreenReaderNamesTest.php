@@ -49,6 +49,11 @@ class ScreenReaderNamesTest extends TestCase
         $this->assertStringContainsString('role="img" aria-label="Ana Lee"', $html);
         $this->assertStringContainsString('>AL</span>', $html);
         $this->assertStringNotContainsString('profileImage', $html);
+
+        // The label is escaped already: the name is read as typed, the HTML tooltip keeps the escaping.
+        $html = $this->render('<x-global::kanban.user-avatar :username="$name" />', ['name' => 'Ana O&#039;Neil']);
+        $this->assertStringContainsString('aria-label="Ana O&#039;Neil"', $html);
+        $this->assertStringContainsString('data-tippy-content="Ana O&amp;#039;Neil"', $html);
     }
 
     public function test_an_empty_effort_does_not_say_effort_twice(): void
@@ -78,6 +83,9 @@ class ScreenReaderNamesTest extends TestCase
         $this->assertMatchesRegularExpression('/\+3 \((worse|label\.change_worse), vs last month\)/', $tile(3));
         $this->assertMatchesRegularExpression('/−3 \((better|label\.change_better), vs last month\)/u', $tile(-3));
         $this->assertStringContainsString('±0 (vs last month)', $tile(0));
+
+        $withNumber = $this->render('<x-global::statTile :value="5" label="Done" :delta="$delta" />', ['delta' => ['value' => 3, 'goodWhenUp' => true, 'label' => '+3 vs prior period']]);
+        $this->assertMatchesRegularExpression('/\((better|label\.change_better)\)/', $withNumber, 'the number is not read twice');
     }
 
     public function test_the_custom_range_fields_have_labels(): void

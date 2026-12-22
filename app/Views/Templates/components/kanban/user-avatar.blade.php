@@ -15,13 +15,15 @@ $sizeStyles = $sizeMap[$size] ?? $sizeMap['md'];
 
 // The board's group label puts the person's photo before the name; only the name belongs here.
 $username = trim(strip_tags((string) $username));
+// That label is escaped already (the tooltip renders it as HTML); the name read out and the initials are plain text.
+$plainName = html_entity_decode($username, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
 $initials = '';
 if ($username) {
-    $parts = explode(' ', $username);
-    $initials = strtoupper(substr($parts[0], 0, 1));
+    $parts = explode(' ', $plainName);
+    $initials = mb_strtoupper(mb_substr($parts[0], 0, 1));
     if (count($parts) > 1) {
-        $initials .= strtoupper(substr($parts[1], 0, 1));
+        $initials .= mb_strtoupper(mb_substr($parts[1], 0, 1));
     }
 }
 
@@ -49,7 +51,7 @@ if ($username && $username !== 'Unassigned') {
 
 {{-- One picture with the person's name, whether the photo or the initials show. --}}
 <div {{ $attributes->merge(['class' => 'user-avatar']) }}
-     @if ($username) role="img" aria-label="{{ $username }}" @endif
+     @if ($username) role="img" aria-label="{{ $plainName }}" @endif
      style="display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background-color: {{ $colors['bg'] }}; width: {{ $sizeStyles['width'] }}; height: {{ $sizeStyles['height'] }}; font-size: {{ $sizeStyles['fontSize'] }}; flex-shrink: 0;"
      data-tippy-content="{{ $username }}">
     @if($userId)
