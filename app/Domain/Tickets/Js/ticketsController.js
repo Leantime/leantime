@@ -168,8 +168,9 @@ leantime.ticketsController = (function () {
             return String(jQuery(this).attr("data-lane-value")) === String(newSwimlaneValue);
         }).find(".contentInner.status_" + statusId);
 
-        if (!$targetColumn.length) {
-            console.warn("Target swimlane not found:", newSwimlaneValue, statusId);
+        // Exactly one lane: two lanes can carry the same value (e.g. unassigned stored as '' and 0).
+        if ($targetColumn.length !== 1) {
+            console.warn("Target swimlane not found or not unique:", newSwimlaneValue, statusId);
             location.reload(); // Fallback to reload
             return;
         }

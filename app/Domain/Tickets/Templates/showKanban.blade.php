@@ -112,7 +112,9 @@
 
             @if ($group['label'] != 'all')
                 @php
-                $swimlaneExpanded = app(\Leantime\Core\UI\UiState::class)->get('swimlane_'.$group['id'], 'open') !== 'closed';
+                // Fold state is saved per grouping (kanbanController.toggleSwimlane), so lanes of
+                // different groupings with the same id don't fold together.
+                $swimlaneExpanded = app(\Leantime\Core\UI\UiState::class)->get('swimlane_'.$currentGroupBy.'_'.$group['id'], 'open') !== 'closed';
                 $groupBy = $searchCriteria['groupBy'] ?? 'status';
                 $groupId = $group['id'];
                 $groupIdKey = (string) $groupId;
