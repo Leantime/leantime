@@ -2190,7 +2190,7 @@ class Tickets
         'outcomeImpact' => true,
         'dependingTicketId' => true,
         'milestoneid' => true,
-        'sortIndex' => true,
+        'sortindex' => true,
         'kanbanSortIndex' => true,
     ];
 
@@ -2320,7 +2320,7 @@ class Tickets
         $this->addTicketChange(session('userdata.id'), $id, $params);
 
         // Match field names case-insensitively, then write the CANONICAL column name.
-        // PATCHABLE_COLUMNS is mostly camelCase but 'milestoneid' matches the real column, so a
+        // PATCHABLE_COLUMNS is mostly camelCase but 'milestoneid' and 'sortindex' match the real columns, so a
         // caller sending the documented 'milestoneId' fell through the case-sensitive isset()
         // and was silently dropped while the call still reported success (#3692). Resolving to
         // the canonical name (rather than aliasing) also keeps the UPDATE correct on
