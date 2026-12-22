@@ -105,7 +105,7 @@ class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
-            ]),
+            ] + $this->projectsCanHoldTodos()),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -187,5 +187,16 @@ class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
         $this->assertSame('', $this->written['dependingTicketId']);
         $this->assertSame('2026-03-04 09:15:00', $this->written['date']);
         $this->assertSame('Kept description', $this->written['description']);
+    }
+
+    /**
+     * Stub for Projects::canHoldTodos() (#4273: to-dos live in projects only), only where that
+     * method exists, so this test passes with or without it and merge order doesn't matter.
+     *
+     * @return array<string, \Closure>
+     */
+    private function projectsCanHoldTodos(): array
+    {
+        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : [];
     }
 }
