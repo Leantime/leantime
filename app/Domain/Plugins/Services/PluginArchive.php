@@ -96,7 +96,7 @@ class PluginArchive
         $incomingDir = $parentDir.DIRECTORY_SEPARATOR.'.'.basename($pluginDir).'.incoming-'.$suffix;
         $backupDir = $parentDir.DIRECTORY_SEPARATOR.'.'.basename($pluginDir).'.previous-'.$suffix;
 
-        if (! File::copyDirectory($stagingDir, $incomingDir)) {
+        if (! self::copyDirectory($stagingDir, $incomingDir)) {
             self::removeDirectory($incomingDir);
 
             throw new \RuntimeException(sprintf('Directory "%s" was not created', $pluginDir));
@@ -180,7 +180,7 @@ class PluginArchive
                 return true;
             }
 
-            if (File::copyDirectory($directory, $target)) {
+            if (self::copyDirectory($directory, $target)) {
                 self::removeDirectory($directory);
 
                 return true;
@@ -188,10 +188,26 @@ class PluginArchive
 
             self::removeDirectory($target);
         } catch (\Throwable $e) {
-            Log::warning('Could not keep the previous plugin version at '.$target.': '.$e->getMessage());
+            rescue(fn () => Log::warning('Could not keep the previous plugin version at '.$target.': '.$e->getMessage()), report: false);
         }
 
         return false;
+    }
+
+    /**
+     * Copies a directory. False when it can't be copied completely, also when PHP reports that as an
+     * error (a full disk): the caller then removes what is there.
+     */
+    private static function copyDirectory(string $from, string $to): bool
+    {
+        try {
+            return File::copyDirectory($from, $to);
+        } catch (\Throwable $e) {
+            // On a full disk the log may not be writable either. The caller still has to clean up.
+            rescue(fn () => Log::error('Could not copy '.$from.' to '.$to.': '.$e->getMessage()), report: false);
+
+            return false;
+        }
     }
 
     /**
