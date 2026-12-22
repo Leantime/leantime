@@ -2697,16 +2697,15 @@ min-width: 1200px
         line-height: 32px;
     }
     /* Show essentials only on mobile (title + status + actions menu). The
-       timer, due date, recurring and scheduler icons cram the ~240px card, and
+       timer, recurring and scheduler icons cram the ~240px card, and
        the floated status pill ends up overlapping the title/date. All of this
-       is available in the task detail. Per product guidance for mobile cards. */
+       is available in the task detail. Per product guidance for mobile cards.
+       The due date stays on tablets; phones hide it (see the phone block below). */
     /* NB: ':not(.col-md-12)' — on the project-dashboard card variant the title
        link lives inside a .col-md-12.timerContainer; only hide the small
        play/timer button (the .tw-relative timerContainer), never the title. */
     .ticketBox .timerContainer:not(.col-md-12),
-    .ticketBox .due-date-container,
     .ticketBox .placeholder-container,
-    .ticketBox .date-picker-form-control,
     .ticketBox .scheduler {
         display: none !important;
     }
@@ -2736,8 +2735,9 @@ min-width: 1200px
 
     /* Project-dashboard "Latest To-Dos" card variant uses a .col-md-4 / .col-md-8
        grid with floated effort/milestone/status dropdowns that squeeze the title
-       to zero width. Stack the columns, hide effort/milestone/due-date (in the
-       detail), un-float the dropdowns, and give the title room. */
+       to zero width. Stack the columns, hide effort/milestone (in the detail),
+       un-float the dropdowns, and give the title room. The due date and its icon
+       stay on tablets; phones hide them (see the phone block below). */
     .ticketBox .col-md-4,
     .ticketBox .col-md-8 {
         width: 100% !important;
@@ -2746,10 +2746,8 @@ min-width: 1200px
     }
     .ticketBox .effortDropdown,
     .ticketBox .milestoneDropdown,
-    .ticketBox .due-date-container,
     .ticketBox .business-time,
-    .ticketBox .infoIcon,
-    .ticketBox .duedates {
+    .ticketBox .infoIcon:not(.fa-business-time) {
         display: none !important;
     }
     .ticketBox .dropdown.ticketDropdown,
@@ -2916,5 +2914,33 @@ min-width: 1200px
 @media (pointer: coarse) {
     .ui-sortable-handle {
         -webkit-touch-callout: none;
+    }
+}
+
+/* ============================================================================
+   Phones: to-do cards keep to the essentials, so the due date is hidden (it is
+   in the to-do itself). An overdue to-do on My To-Dos keeps a compact marker:
+   the icon and the date, in the person's date format, without the reset button
+   or the extras next to it. Tablets (576px and up) show the due date.
+   ============================================================================ */
+@media (max-width: 575.98px) {
+    .ticketBox .due-date-container,
+    .ticketBox .date-picker-form-control,
+    .ticketBox .duedates,
+    .ticketBox .infoIcon.fa-business-time {
+        display: none !important;
+    }
+    .ticketBox .due-date-container.is-overdue {
+        display: flex !important;
+        flex: 0 1 auto;
+    }
+    .ticketBox .due-date-container.is-overdue .date-picker-form-control,
+    .ticketBox .due-date-container.is-overdue .duedates,
+    .ticketBox .due-date-container.is-overdue .infoIcon.fa-business-time {
+        display: inline-block !important;
+    }
+    .ticketBox .due-date-container.is-overdue .reset-button,
+    .ticketBox .due-date-container.is-overdue > :not(:first-child) {
+        display: none !important;
     }
 }
