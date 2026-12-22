@@ -111,7 +111,8 @@
                 @endif
         </div>
 
-        <div class="tw-flex tw-justify-between tw-items-center">
+        {{-- The install form's wrapper is "contents", so its messages can take a line of their own in this row. --}}
+        <div class="tw-flex tw-flex-wrap tw-justify-between tw-items-center tw-gap-base">
             @if (! empty($plugin->marketplaceUrl))
                 <x-global::button
                     :link="$plugin->marketplaceUrl"
@@ -127,16 +128,14 @@
                     @if (isset($formNotification) && ! empty($formNotification))
                         <div class="tw-text-green-500">{!! $formNotification !!}</div>
                     @else
-                        <div id="installForm{{ $plugin->marketplaceId }}">
-
-
+                        <div id="installForm{{ $plugin->marketplaceId }}" class="tw-contents">
                             @if (! empty($formError))
-                                <div class="tw-text-red-500">{!! $formError !!}</div>
+                                <div class="tw-text-red-500 tw-w-full tw-order-first">{!! $formError !!}</div>
                             @endif
 
                             @if($isBundle === false)
                                 <form
-                                class="tw-flex tw-gap-2 tw-items-center"
+                                class="tw-flex tw-flex-1 tw-min-w-[300px] tw-justify-end tw-gap-2 tw-items-center"
                                 hx-post="{{ BASE_URL }}/hx/plugins/details/install"
                                 hx-swap="outerHTML"
                                 hx-indicator=".htmx-indicator-small, .htmx-loaded-content"
@@ -147,7 +146,8 @@
                                         unset($plugin->version);
                                     }
                                 @endphp
-                                @foreach ((array) $plugin as $prop => $value)
+                                {{-- The license key has its own box below. --}}
+                                @foreach (\Illuminate\Support\Arr::except((array) $plugin, ['license']) as $prop => $value)
                                     <input type="hidden" name="plugin[{{ $prop }}]" value="{{ is_array($value) || is_object($value) ? json_encode($value) : $value }}" />
                                 @endforeach
                                 <x-global::forms.select width="auto" class="!tw-mb-none !tw-py-[4px]" name="plugin[version]">
@@ -155,7 +155,11 @@
                                         <option value="{{ $compatibility['version_number'] }}">{{ $compatibility['version_number'] }}</option>
                                     @endforeach
                                 </x-global::forms.select>
-                                <x-global::forms.text-input class="!tw-mb-none !tw-py-[4px]" name="plugin[license]" :placeholder="__('label.license_key')" />
+                                {{-- Required unless the plugin is installed with a key: the browser then says so right away, without a request.
+                                     hx-preserve keeps what was typed when the answer is an error; the server never sends the key back. --}}
+                                <x-global::forms.text-input class="!tw-mb-none !tw-py-[4px] tw-min-w-0" id="licenseKey{{ $plugin->marketplaceId }}" hx-preserve="true" autocomplete="off" name="plugin[license]" :placeholder="__('label.license_key')"
+                                    :required="empty($licenseKeyStored)" :data-required-text="__('notification.plugin_license_key_required')"
+                                    oninvalid="this.setCustomValidity(this.dataset.requiredText)" oninput="this.setCustomValidity('')" />
                                 <x-global::button
                                     :tag="'button'"
                                     :type="'secondary'"
@@ -164,6 +168,9 @@
                                     <x-global::loader id="loadingthis" size="25px" />
                                 </div>
                             </form>
+                            @if (empty($licenseKeyStored))
+                                <div class="tw-text-sm tw-w-full">{!! sprintf(__('text.plugin_license_key_where'), e($licenseKeysUrl)) !!}</div>
+                            @endif
                             @endif
 
 

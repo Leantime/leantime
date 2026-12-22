@@ -918,6 +918,12 @@ class Plugins
             $plugin->license = $this->findInstalledMarketplacePlugin((string) $plugin->identifier)?->license;
         }
 
+        // Every marketplace plugin needs a key, the free ones too: without one there is nothing to
+        // ask the marketplace. An update has no key box, so it says where to enter one.
+        if (trim((string) $plugin->license) === '') {
+            throw new \RuntimeException(__($expectedFolder === null ? 'notification.plugin_license_key_required' : 'notification.plugin_update_needs_license_key'));
+        }
+
         // The archive is code this server will run, so it is only ever fetched over verified
         // HTTPS (unlike the other marketplace calls made through httpClient()): the marketplace
         // URL must be https and redirects may not leave https (downloadMarketplaceArchive()).
@@ -1128,6 +1134,11 @@ class Plugins
 
         if ($installed === false || $installed->format !== $this->pluginFormat['phar']) {
             return false;
+        }
+
+        // Before asking the marketplace which version is newest: that answer can't help without a key.
+        if (trim((string) $installed->license) === '') {
+            throw new \RuntimeException(__('notification.plugin_update_needs_license_key'));
         }
 
         $version = $this->findUpdate($installed);
@@ -1666,6 +1677,27 @@ class Plugins
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
             ->first(fn (InstalledPlugin $installed) => $installed->format === $this->pluginFormat['phar']
                 && strcasecmp($installed->getIdentifier(), $identifier) === 0);
+    }
+
+    /**
+     * Whether this marketplace plugin is installed with a license key, so an update can go ahead
+     * without typing the key again.
+     *
+     * Not @api: only the plugin details dialog needs it.
+     */
+    public function hasStoredLicenseKey(string $identifier): bool
+    {
+        return trim((string) $this->findInstalledMarketplacePlugin($identifier)?->license) !== '';
+    }
+
+    /**
+     * Where people find their license keys in their marketplace account.
+     *
+     * Not @api: only the plugin details dialog needs it.
+     */
+    public function licenseKeysUrl(): string
+    {
+        return $this->marketplaceUrl.'/my-account/my-license-keys/';
     }
 
     /**

@@ -36,6 +36,9 @@ class Details extends HtmxController
         $this->tpl->assign('plugin', $pluginModel);
         $this->tpl->assign('isBundle', $this->pluginService->isBundle($pluginModel));
 
+        $this->tpl->assign('licenseKeyStored', $this->pluginService->hasStoredLicenseKey((string) $pluginModel->identifier));
+        $this->tpl->assign('licenseKeysUrl', $this->pluginService->licenseKeysUrl());
+
         try {
             $this->pluginService->installMarketplacePlugin($pluginModel, $version);
         } catch (RequestException $e) {
