@@ -137,6 +137,7 @@ class MoveMilestoneTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
+                'canHoldTodos' => fn () => true,
                 'getProjectRole' => fn () => '',
                 'notifyProjectUsers' => fn () => null,
             ]),

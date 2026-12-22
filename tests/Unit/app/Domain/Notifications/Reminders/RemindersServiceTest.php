@@ -74,7 +74,7 @@ class RemindersServiceTest extends TestCase
                 },
             ]),
             $this->make(PermissionService::class, [
-                'authorize' => function (string $permission, ?int $projectId = null, ?bool $forceGlobal = null) {
+                'authorize' => function (string $permission, ?int $projectId = null, ?bool $forceGlobal = null): void {
                     if ($permission === 'company.settings.edit' && $forceGlobal === true && $this->companyEditor) {
                         return;
                     }

@@ -325,7 +325,7 @@ class WikiServiceTest extends TestCase
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             // createArticle resolves the project from the target wiki (canvasId) to authorize.
             'getWiki' => fn () => $this->make(WikiModel::class, ['id' => 3, 'projectId' => 9]),
-            'createArticle' => function () {
+            'createArticle' => function (): void {
                 throw new \RuntimeException('create must not be reached when denied');
             },
         ]));
@@ -364,7 +364,7 @@ class WikiServiceTest extends TestCase
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getArticleProjectId' => fn () => 9,
-            'updateArticle' => function () {
+            'updateArticle' => function (): void {
                 throw new \RuntimeException('update must not be reached when denied');
             },
         ]));
@@ -380,7 +380,7 @@ class WikiServiceTest extends TestCase
     public function test_create_wiki_is_denied_without_create_permission(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'createWiki' => function () {
+            'createWiki' => function (): void {
                 throw new \RuntimeException('create must not be reached when denied');
             },
         ]));
@@ -477,7 +477,7 @@ class WikiServiceTest extends TestCase
             auditRepo: $this->make(AuditRepository::class, [
                 // Accept the full storeEvent signature (variadic) — deleteArticle calls it with
                 // several named args; only the action is asserted.
-                'storeEvent' => function (string $action, ...$rest) use (&$auditedAction) {
+                'storeEvent' => function (string $action, ...$rest) use (&$auditedAction): void {
                     $auditedAction = $action;
                 },
             ]),
@@ -635,7 +635,7 @@ class WikiServiceTest extends TestCase
         $history = [];
         session(['currentProject' => 0]);
         $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, [
-            'storeEvent' => function (string $action, $values, $entity, $entityId, $userId, $projectId) use (&$history) {
+            'storeEvent' => function (string $action, $values, $entity, $entityId, $userId, $projectId) use (&$history): void {
                 $history[] = [$action, $projectId];
             },
         ]));
@@ -809,7 +809,7 @@ class WikiServiceTest extends TestCase
                 },
             ]),
             auditRepo: $this->make(AuditRepository::class, [
-                'storeEvent' => function (string $action, ...$rest) use (&$history) {
+                'storeEvent' => function (string $action, ...$rest) use (&$history): void {
                     $history[] = $action;
                 },
             ]),

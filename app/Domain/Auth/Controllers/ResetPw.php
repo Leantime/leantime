@@ -31,7 +31,7 @@ class ResetPw extends Controller
      */
     public function get(array $params): Response
     {
-        if ((isset($params['id']) === true && $this->authService->validateResetLink($params['id']))) {
+        if ((isset($params['id']) && $this->authService->validateResetLink($params['id']))) {
             return $this->tpl->display('auth.resetPw', 'entry');
         }
 
@@ -58,7 +58,7 @@ class ResetPw extends Controller
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/');
         }
 
-        if (isset($_POST['username']) === true) {
+        if (isset($_POST['username'])) {
             // Everyone gets the same answer, whether or not the address has an account and whether
             // or not the email could be sent. It goes out after the answer, so nobody waits for
             // the mail server.
@@ -77,7 +77,7 @@ class ResetPw extends Controller
             return $response;
         }
 
-        if (isset($_POST['password']) === true && isset($_POST['password2']) === true) {
+        if (isset($_POST['password']) && isset($_POST['password2'])) {
             $result = $this->authService->resetPassword($_POST['password'], $_POST['password2'], $params['id']);
 
             if ($result === 'success') {

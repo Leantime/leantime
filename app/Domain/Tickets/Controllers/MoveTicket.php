@@ -44,7 +44,7 @@ class MoveTicket extends Controller
         // another project's page.
         $this->authorizeFor($ticket->projectId);
 
-        $projects = $this->projectService->getProjectsAssignedToUser(session('userdata.id'));
+        $projects = $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(session('userdata.id')));
 
         $this->tpl->assign('ticket', $ticket);
         $this->tpl->assign('projects', $projects);

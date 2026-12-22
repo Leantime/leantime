@@ -40,7 +40,7 @@ class PushDuplicatesTest extends TestCase
             ->setConstructorArgs([$this->createMock(Client::class), $relay])
             ->onlyMethods(['send'])
             ->getMock();
-        $this->push->method('send')->willReturnCallback(function (array $users, string $title, string $body) {
+        $this->push->method('send')->willReturnCallback(function (array $users, string $title, string $body): void {
             $this->sent[] = ['users' => $users, 'title' => $title, 'body' => $body];
         });
     }

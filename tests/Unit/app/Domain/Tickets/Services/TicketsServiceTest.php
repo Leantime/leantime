@@ -72,7 +72,7 @@ class TicketsServiceTest extends TestCase
         $ticketRepository = $this->make(TicketRepository::class);
         $timesheetsRepo = $this->make(TimesheetRepository::class);
         $settingsRepo = $this->make(SettingRepository::class);
-        $projectService = $this->make(ProjectService::class);
+        $projectService = $this->make(ProjectService::class, ['canHoldTodos' => true]);
         $timesheetService = $this->make(TimesheetService::class);
         $sprintService = $this->make(SprintService::class);
         $ticketHistoryRepo = $this->make(TicketHistory::class);
@@ -404,7 +404,7 @@ class TicketsServiceTest extends TestCase
             ticketRepository: $this->make(TicketRepository::class),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['canHoldTodos' => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -427,7 +427,7 @@ class TicketsServiceTest extends TestCase
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['canHoldTodos' => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -479,7 +479,7 @@ class TicketsServiceTest extends TestCase
                 $this->make(TicketRepository::class),
                 $this->make(TimesheetRepository::class),
                 $this->make(SettingRepository::class),
-                $this->make(ProjectService::class),
+                $this->make(ProjectService::class, ['canHoldTodos' => true]),
                 $this->make(TimesheetService::class),
                 $this->make(SprintService::class),
                 $this->make(TicketHistory::class),
@@ -518,6 +518,7 @@ class TicketsServiceTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
             ]),
@@ -572,7 +573,7 @@ class TicketsServiceTest extends TestCase
         // Editor in project 9 only; ticket 5 lives in project 7 where the caller is read-only.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'bulkUpdateSortIndex' => function () {
+            'bulkUpdateSortIndex' => function (): void {
                 throw new \RuntimeException('must not re-sort when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -589,7 +590,7 @@ class TicketsServiceTest extends TestCase
         // Ticket 5 is editable (project 9), ticket 6 is in project 7 — a mixed batch must fail.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, (int) $id === 5 ? 9 : 7),
-            'bulkUpdateSortIndex' => function () {
+            'bulkUpdateSortIndex' => function (): void {
                 throw new \RuntimeException('must not re-sort a batch containing a foreign ticket');
             },
         ], $this->permissionsForProjects([9]));
@@ -605,7 +606,7 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicketStatus' => function () {
+            'updateTicketStatus' => function (): void {
                 throw new \RuntimeException('must not change status when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -620,7 +621,7 @@ class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('patch must not write without edit rights');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -644,7 +645,7 @@ class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write without tickets.edit in project 7');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -661,7 +662,7 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write a milestone moved into project 8');
             },
         ], $this->permissionsForProjects([7]));
@@ -873,7 +874,7 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService([
             // The real parent (id 5) lives in project 7.
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'addTicket' => function () {
+            'addTicket' => function (): void {
                 throw new \RuntimeException('must not create a subtask when denied');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -899,7 +900,7 @@ class TicketsServiceTest extends TestCase
                 77 => $this->ticketIn(77, 4, ['dependingTicketId' => 0]),
                 default => false,
             },
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not overwrite a ticket that is not this parent\'s subtask');
             },
         ], $this->permissionsForProjects([9]));
@@ -1008,7 +1009,7 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
 
         $service = $this->buildAuthzService([
-            'getAllPossibleParents' => function () {
+            'getAllPossibleParents' => function (): void {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $this->permissionsForProjects([9]));
@@ -1608,6 +1609,7 @@ class TicketsServiceTest extends TestCase
             ],
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5], ['id' => 7]],
         ]);
 
@@ -1633,6 +1635,7 @@ class TicketsServiceTest extends TestCase
             'getTicketsByIdsWithinProjects' => fn (...$args) => [['id' => 10, 'editorId' => '99']],
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => false,
         ]);
 
@@ -1654,6 +1657,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1679,6 +1683,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1705,6 +1710,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1731,6 +1737,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 

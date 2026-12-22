@@ -351,10 +351,10 @@ class Calendar extends RepositoryCore
     {
         $results = $this->db->table('zp_tickets')
             ->select('id', 'headline', 'dateToFinish')
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('userId', session('userdata.id'))
                     ->orWhere('editorId', (string) session('userdata.id'))
-                    ->orWhereExists(function ($subquery) {
+                    ->orWhereExists(function ($subquery): void {
                         $subquery->selectRaw('1')
                             ->from('zp_entity_relationship')
                             ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
@@ -374,10 +374,10 @@ class Calendar extends RepositoryCore
     {
         $results = $this->db->table('zp_tickets')
             ->select('id', 'headline', 'editFrom', 'editTo')
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('userId', session('userdata.id'))
                     ->orWhere('editorId', (string) session('userdata.id'))
-                    ->orWhereExists(function ($subquery) {
+                    ->orWhereExists(function ($subquery): void {
                         $subquery->selectRaw('1')
                             ->from('zp_entity_relationship')
                             ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')

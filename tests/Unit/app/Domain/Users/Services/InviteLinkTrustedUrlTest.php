@@ -30,7 +30,7 @@ class InviteLinkTrustedUrlTest extends TestCase
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
             'setContext' => fn () => null,
             'setSubject' => fn () => null,
-            'setHtml' => function ($html) {
+            'setHtml' => function ($html): void {
                 $this->sentHtml[] = $html;
             },
             'sendMail' => fn () => true,

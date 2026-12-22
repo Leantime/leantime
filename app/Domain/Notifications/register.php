@@ -20,7 +20,7 @@ EventDispatcher::add_event_listener(TicketAssigned::class, NotifyAssignee::class
 EventDispatcher::add_event_listener(ProjectMemberAdded::class, NotifyProjectMember::class);
 
 // Scheduled jobs.
-EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params) {
+EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params): void {
 
     if (get_class($scheduler = $params['schedule']) !== Schedule::class) {
         return;

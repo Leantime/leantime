@@ -30,7 +30,7 @@ class TrustedAppUrlLearningTest extends TestCase
 
         $this->learnedRoles = [];
         app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, [
-            'learnFromAdminLogin' => function (mixed $role) {
+            'learnFromAdminLogin' => function (mixed $role): void {
                 $this->learnedRoles[] = $role;
             },
         ]));

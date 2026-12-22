@@ -77,7 +77,7 @@ class NewUserTest extends TestCase
         app()->instance(ClientService::class, $this->createMock(ClientService::class));
 
         $tpl = $this->createMock(Template::class);
-        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type) {
+        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });
         $tpl->method('displayPartial')->willReturn(new Response(''));

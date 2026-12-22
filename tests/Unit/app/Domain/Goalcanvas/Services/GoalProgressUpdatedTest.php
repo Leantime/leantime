@@ -33,7 +33,7 @@ class GoalProgressUpdatedTest extends TestCase
         }
 
         $this->updates = [];
-        EventDispatcher::add_event_listener(GoalProgressUpdated::class, function (GoalProgressUpdated $event) {
+        EventDispatcher::add_event_listener(GoalProgressUpdated::class, function (GoalProgressUpdated $event): void {
             $this->updates[] = $event;
         });
     }
