@@ -63,6 +63,36 @@ class I18nServiceTest extends TestCase
         $this->assertSame('Europe/Berlin', $this->exportedTimezone('Europe/Berlin'));
     }
 
+    public function test_version_stays_the_same_until_the_content_changes(): void
+    {
+        session()->forget('usersettings.timezone');
+        $words = ['label.save' => 'Save'];
+
+        $version = $this->versionOf($words);
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $version, 'safe to print in an address');
+        $this->assertSame($version, $this->versionOf($words));
+        $this->assertNotSame($version, $this->versionOf(['label.save' => 'Keep']), 'changed wording');
+        $this->assertNotSame($version, $this->versionOf($words + ['plugin.label' => 'New']), 'a plugin with words');
+        $this->assertNotSame($version, $this->versionOf($words, dateFormat: 'd.m.Y'), 'another date format');
+
+        session(['usersettings.timezone' => 'America/New_York']);
+        $this->assertNotSame($version, $this->versionOf($words), 'another timezone');
+    }
+
+    /**
+     * @param  array<string, string>  $words
+     */
+    private function versionOf(array $words, string $dateFormat = 'm/d/Y'): string
+    {
+        $language = $this->make(Language::class, [
+            'ini_array' => $words,
+            '__' => fn (string $index) => $index === 'language.dateformat' ? $dateFormat : 'H:i',
+        ]);
+
+        return (new I18nService($language, $this->config('Europe/Berlin')))->jsDictionaryVersion();
+    }
+
     private function exportedTimezone(string $defaultTimezone): string
     {
         $language = $this->make(Language::class, [

@@ -216,7 +216,7 @@ class UpdateLeantime extends Command
                 if ($plugins->enablePluginForVersion($plugin->id, $targetVersion)) {
                     $io->text($plugin->name.': Enabled');
                 } else {
-                    $io->text($plugin->name.': could not be enabled (license check failed); enable it in My Apps');
+                    $io->text($plugin->name.': could not be enabled (license check failed); enable it in Plugins');
                 }
             }
         }

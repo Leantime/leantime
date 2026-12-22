@@ -11,7 +11,8 @@
     'compact' => false,          // smaller collaborator avatars (kanban cards)
 ])
 
-{{-- A to-do's assignee chip (avatar + name). Saves `editorId`. --}}
+{{-- A to-do's assignee chip (avatar + name). Saves `editorId`.
+     Collaborator avatars get a ring in the card's surface color; the "+N" pill is the theme's neutral fill with its text color. --}}
 @php
     $hasEditor = $editorId !== null && $editorId !== '' && (string) $editorId !== '0' && $editorName !== '';
     $avatarUrl = fn ($userId) => BASE_URL.'/api/users?profileImage='.$userId;
@@ -32,10 +33,10 @@
             @if (! empty($collaborators))
                 <span class="ticket-collaborators" style="display:inline-flex; align-items:center; margin-left:{{ $compact ? 6 : 4 }}px;">
                     @foreach ($collaborators as $index => $collaboratorId)
-                        <span class="ticket-collaborator-avatar" title="{{ __('label.collaborators') }}" style="display:inline-flex; width:{{ $collaboratorSize }}px; height:{{ $collaboratorSize }}px; border-radius:999px; border:2px solid var(--main-background-color, #fff); overflow:hidden; {{ $index > 0 ? 'margin-left:-8px;' : '' }}"><img src="{{ $avatarUrl((int) $collaboratorId) }}" width="{{ $collaboratorSize }}" height="{{ $collaboratorSize }}" style="display:block; width:{{ $collaboratorSize }}px; height:{{ $collaboratorSize }}px;" alt=""/></span>
+                        <span class="ticket-collaborator-avatar" title="{{ __('label.collaborators') }}" style="display:inline-flex; width:{{ $collaboratorSize }}px; height:{{ $collaboratorSize }}px; border-radius:999px; border:2px solid var(--color-surface-card); overflow:hidden; {{ $index > 0 ? 'margin-left:-8px;' : '' }}"><img src="{{ $avatarUrl((int) $collaboratorId) }}" width="{{ $collaboratorSize }}" height="{{ $collaboratorSize }}" style="display:block; width:{{ $collaboratorSize }}px; height:{{ $collaboratorSize }}px;" alt=""/></span>
                     @endforeach
                     @if ($collaboratorOverflow > 0)
-                        <span class="ticket-collaborator-more" title="{{ __('label.collaborators') }}" style="display:inline-flex; align-items:center; justify-content:center; min-width:{{ $collaboratorSize }}px; height:{{ $collaboratorSize }}px; padding:0 {{ $compact ? 4 : 5 }}px; margin-left:4px; border-radius:999px; background:var(--accent-color, #e9ecef); color:var(--secondary-font-color, #333); font-size:{{ $compact ? 10 : 11 }}px; line-height:{{ $collaboratorSize }}px;">+{{ (int) $collaboratorOverflow }}</span>
+                        <span class="ticket-collaborator-more" title="{{ __('label.collaborators') }}" style="display:inline-flex; align-items:center; justify-content:center; min-width:{{ $collaboratorSize }}px; height:{{ $collaboratorSize }}px; padding:0 {{ $compact ? 4 : 5 }}px; margin-left:4px; border-radius:999px; background:var(--neutral); color:var(--secondary-font-color); font-size:{{ $compact ? 10 : 11 }}px; line-height:{{ $collaboratorSize }}px;">+{{ (int) $collaboratorOverflow }}</span>
                     @endif
                 </span>
             @endif

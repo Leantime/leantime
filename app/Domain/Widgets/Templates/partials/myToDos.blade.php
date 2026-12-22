@@ -47,8 +47,8 @@
 
         @dispatchEvent("beforeTodoWidgetGroupByDropdown")
 
-        <x-global::actions.dropdown variant="filter" menu-class="pull-right" class="left">
-            <x-slot:trigger class="btn-link btn-round-icon f-right" data-tippy-content="{{ __('text.group_by') }}"><span class="fa-solid fa-diagram-project"></span></x-slot:trigger>
+        <x-global::actions.dropdown variant="filter" menu-class="pull-right" class="left" :ariaLabel="__('text.group_by')">
+            <x-slot:trigger class="btn-link btn-round-icon f-right" data-tippy-content="{{ __('text.group_by') }}"><span class="fa-solid fa-diagram-project" aria-hidden="true"></span></x-slot:trigger>
             <li class="nav-header">{!! __("text.group_by") !!}</li>
             <li>
                 <span class="radio">
@@ -102,9 +102,9 @@
             </li>
 
         </x-global::actions.dropdown>
-        <x-global::actions.dropdown variant="filter" menu-class="pull-right" class="left">
+        <x-global::actions.dropdown variant="filter" menu-class="pull-right" class="left" :ariaLabel="__('label.filter')">
             <x-slot:trigger class="btn-link btn-round-icon f-right">
-                <i class="fas fa-filter"></i>
+                <i class="fas fa-filter" aria-hidden="true"></i>
                 @if($projectFilter != '')
                     <span class='badge badge-primary'>1</span>
                 @endif

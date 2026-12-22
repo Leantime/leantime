@@ -2,6 +2,7 @@
 
 namespace Leantime\Views\Composers;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\UI\Composer;
@@ -19,18 +20,24 @@ class PageBottom extends Composer
 
     protected Environment $environment;
 
-    public function init(AppSettings $settings, Environment $environment): void
+    protected IdleTimeout $idleTimeout;
+
+    public function init(AppSettings $settings, Environment $environment, IdleTimeout $idleTimeout): void
     {
+        $this->idleTimeout = $idleTimeout;
         $this->settings = $settings;
         $this->environment = $environment;
     }
 
     public function with(): array
     {
+        $loggedIn = session()->exists('userdata');
+
         return [
             'version' => $this->settings->appVersion,
             'poorMansCron' => $this->environment->get('poorMansCron'),
-            'loggedIn' => session()->exists('userdata'),
+            'loggedIn' => $loggedIn,
+            'idleTimeoutMinutes' => $loggedIn ? $this->idleTimeout->minutes() : 0,
         ];
     }
 }
