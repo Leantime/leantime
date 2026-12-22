@@ -294,6 +294,69 @@ class ReviewFixesTest extends TestCase
         $this->assertSame([Connector::NEW_PROJECT.'Website v2', Connector::NEW_PROJECT.'Website v2'], array_column($this->fixes(true)->apply($rows, $applied), 'Project'));
     }
 
+    public function test_a_status_leantime_does_not_have_can_be_added_by_people_who_may_edit_projects(): void
+    {
+        $fields = [['sourceField' => 'List', 'leantimeField' => 'status']];
+        $fixable = ['List' => [Connector::UNKNOWN_STATUS => ['Waiting on council' => [2, 3]]]];
+        $rows = [['List' => 'Waiting on council'], ['List' => 'Waiting on council']];
+
+        $allowed = $this->fixes(true)->choices('tickets', $fields, $rows, $fixable, [], []);
+        $this->assertSame([
+            'kind:new', 'kind:inprogress', 'kind:done',
+            Connector::NEW_STATUS.'new:Waiting on council', Connector::NEW_STATUS.'inprogress:Waiting on council', Connector::NEW_STATUS.'done:Waiting on council',
+        ], array_keys($allowed['open'][0]['options']), 'the usual kinds first, then adding it as each kind');
+
+        $notAllowed = $this->fixes(false)->choices('tickets', $fields, $rows, $fixable, [], []);
+        $this->assertSame(['kind:new', 'kind:inprogress', 'kind:done'], array_keys($notAllowed['open'][0]['options']), 'only people who may edit projects are offered it');
+
+        // Chosen: it reads as the new status, and Customize can switch it.
+        $key = ReviewFixes::fixKey('List', 'Waiting on council');
+        $applied = [$key => ['column' => 'List', 'from' => 'Waiting on council', 'to' => Connector::NEW_STATUS.'inprogress:Waiting on council']];
+        $chosen = $this->fixes(true)->choices('tickets', $fields, $rows, [], $applied, ['status' => ['name' => 'Status']]);
+        $this->assertSame('label.import_status_add_inprogress', $chosen['applied'][0]['toLabel']);
+        $this->assertCount(6, $chosen['applied'][0]['options']);
+    }
+
+    public function test_one_status_for_all_answers_the_values_left_open_and_each_new_status_takes_its_own_name(): void
+    {
+        $choose = [
+            'a' => ['column' => 'List', 'from' => 'Q1 2026', 'to' => ''],
+            'b' => ['column' => 'List', 'from' => 'Q2 2026', 'to' => 'kind:done'],
+        ];
+
+        $kind = $this->fixes()->fromRequest(['choose' => $choose, 'chooseAll' => 'kind:inprogress']);
+        $this->assertSame(['kind:inprogress', 'kind:done'], array_column($kind, 'to'), 'a value chosen below keeps its choice');
+
+        $each = $this->fixes()->fromRequest(['choose' => $choose, 'chooseAll' => ReviewFixes::EACH_NEW_STATUS.'new']);
+        $this->assertSame([Connector::NEW_STATUS.'new:Q1 2026', 'kind:done'], array_column($each, 'to'));
+
+        // The request turns an empty answer into null (ConvertEmptyStringsToNull).
+        $choose['a']['to'] = null;
+        $this->assertSame(['kind:inprogress', 'kind:done'], array_column($this->fixes()->fromRequest(['choose' => $choose, 'chooseAll' => 'kind:inprogress']), 'to'));
+
+        $none = $this->fixes()->fromRequest(['choose' => $choose]);
+        $this->assertSame(['kind:done'], array_column($none, 'to'), 'without it, a value left at Choose… stays open');
+    }
+
+    public function test_a_new_status_is_named_after_the_file_value_only(): void
+    {
+        $chosen = $this->fixes()->fromRequest(['choose' => [
+            'a' => ['column' => 'List', 'from' => 'Waiting', 'to' => Connector::NEW_STATUS.'done:Something else'],
+            'b' => ['column' => 'List', 'from' => 'Ready', 'to' => Connector::NEW_STATUS.'soon:Ready'],
+            'c' => ['column' => 'List', 'from' => 'Doing', 'to' => Connector::NEW_STATUS.'inprogress:Doing'],
+        ]]);
+
+        $this->assertSame([Connector::NEW_STATUS.'inprogress:Doing'], array_column($chosen, 'to'), 'another name or an unknown kind is dropped');
+    }
+
+    public function test_every_caller_checks_a_new_status_the_same_way(): void
+    {
+        $this->assertTrue(ReviewFixes::isAllowed('Doing', Connector::NEW_STATUS.'inprogress:Doing'));
+        $this->assertTrue(ReviewFixes::isAllowed('Doing', 'kind:done'), 'other choices are not this check\'s business');
+        $this->assertFalse(ReviewFixes::isAllowed('Waiting', Connector::NEW_STATUS.'done:Anything'));
+        $this->assertFalse(ReviewFixes::isAllowed('Ready', Connector::NEW_STATUS.'soon:Ready'));
+    }
+
     public function test_a_skipped_choice_reads_skipped_for_now(): void
     {
         $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
@@ -328,5 +391,44 @@ class ReviewFixesTest extends TestCase
             [2 => ['Assignee' => ['No one is called Zed Nobody']]],
             $fixable,
         ));
+    }
+
+    public function test_a_cell_naming_several_people_goes_to_the_first_one_leantime_knows(): void
+    {
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId'], ['sourceField' => 'Title', 'leantimeField' => 'headline']];
+        $rows = [
+            ['Owner' => 'Zed Nobody, ben ORTIZ', 'Title' => 'By name, after someone unknown'],
+            ['Owner' => 'ops@example.com; Ben Ortiz', 'Title' => 'By email address'],
+            ['Owner' => 'zednobody, samr', 'Title' => 'Trello usernames: no one known'],
+            ['Owner' => 'Ben Ortiz', 'Title' => 'One person: found by the review'],
+            ['Owner' => 'Zed Nobody, ben ORTIZ', 'Title' => 'The same cell again'],
+        ];
+
+        $choices = $this->fixes()->firstKnownPeople('tickets', $fields, $rows);
+
+        $this->assertSame([
+            ReviewFixes::fixKey('Owner', 'Zed Nobody, ben ORTIZ') => ['column' => 'Owner', 'from' => 'Zed Nobody, ben ORTIZ', 'to' => 'ben@example.com'],
+            ReviewFixes::fixKey('Owner', 'ops@example.com; Ben Ortiz') => ['column' => 'Owner', 'from' => 'ops@example.com; Ben Ortiz', 'to' => 'ops@example.com'],
+        ], $choices, 'a cell with no one known stays a question');
+        $this->assertSame([], $this->fixes()->firstKnownPeople('ideas', $fields, $rows), 'only to-dos and milestones have a person to assign');
+        $this->assertSame([], $this->fixes()->firstKnownPeople('tickets', [['sourceField' => 'Owner', 'leantimeField' => 'description']], $rows));
+    }
+
+    public function test_of_two_people_with_the_same_name_neither_is_picked(): void
+    {
+        $fixes = new ReviewFixes(
+            $this->make(Users::class, ['getAll' => fn () => [
+                ['id' => 2, 'firstname' => 'Sam', 'lastname' => 'Lee', 'username' => 'sam@example.com'],
+                ['id' => 3, 'firstname' => 'Sam', 'lastname' => 'Lee', 'username' => 'sam.lee@example.com'],
+                ['id' => 4, 'firstname' => 'Ada', 'lastname' => 'Park', 'username' => 'ada@example.com'],
+            ]]),
+            $this->make(Projects::class),
+            $this->make(Tickets::class),
+            $this->make(Language::class),
+        );
+
+        $choices = $fixes->firstKnownPeople('tickets', [['sourceField' => 'Owner', 'leantimeField' => 'editorId']], [['Owner' => 'Sam Lee, Ada Park']]);
+
+        $this->assertSame(['ada@example.com'], array_column($choices, 'to'), 'the next person who can be told apart');
     }
 }

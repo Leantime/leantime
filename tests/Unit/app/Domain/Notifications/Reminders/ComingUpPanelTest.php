@@ -135,7 +135,7 @@ class ComingUpPanelTest extends TestCase
         $this->assertSame(0, $assigned['__limit'], 'all of it, not the top 5');
         $this->assertTrue($assigned['summaryOn']);
         $this->assertSame('07:30', $assigned['summaryTime'], '24-hour format');
-        $this->assertSame('02:00 PM', $this->openPanel(['summaryTime' => '14:00'], timeFormat: 'h:i A')['summaryTime'], '12-hour format');
+        $this->assertSame('2:00 PM', $this->openPanel(['summaryTime' => '14:00'], timeFormat: 'h:i A')['summaryTime'], '12-hour format');
         $this->assertCount(4, $assigned['panel']['sections']);
     }
 
@@ -201,7 +201,10 @@ class ComingUpPanelTest extends TestCase
     public function test_times_are_formatted_from_storage(): void
     {
         $this->assertSame('14:00', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('14:00', 'H:i'));
-        $this->assertSame('02:00 PM', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('14:00', 'h:i A'));
+        $this->assertSame('2:00 PM', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('14:00', 'h:i A'));
+        $this->assertSame('8:05 AM', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('08:05', 'h:i A'), 'no leading zero in a 12-hour time');
+        $this->assertSame('08:05', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('08:05', 'H:i'), '24-hour times keep it');
+        $this->assertSame('h 8', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('08:05', '\\h h'), 'an escaped h stays a letter');
         $this->assertSame('8:02 am', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('08:02', 'g:i a'));
         $this->assertSame('nonsense', \Leantime\Domain\Notifications\Services\ReminderSettings::formatTime('nonsense', 'H:i'), 'left as it is');
     }

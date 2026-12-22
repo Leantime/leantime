@@ -195,6 +195,9 @@ class Calendar extends RepositoryCore
                 }
 
                 $statusName = $statusLabel['name'];
+                // Calendar apps show only the title, so the feed names the project there
+                // ("Planned: Order shelving (New) · Food Pantry"); Leantime's calendars show it on its own line.
+                $projectSuffix = ($ticket['projectName'] ?? '') !== '' ? ' · '.$ticket['projectName'] : '';
                 $statusColor = $this->classColorMap[$statusLabel['class'] ?? ''] ?? 'var(--grey)';
 
                 $backgroundColor = 'var(--accent2)';
@@ -210,7 +213,7 @@ class Calendar extends RepositoryCore
                     $allDay = $isEndOfDay;
 
                     $newValues[] = $this->mapEventData(
-                        title: $context.$ticket['headline'].' ('.$statusName.')',
+                        title: $context.$ticket['headline'].' ('.$statusName.')'.$projectSuffix,
                         description: $ticket['description'],
                         allDay: $allDay,
                         id: $ticket['id'],
@@ -243,7 +246,7 @@ class Calendar extends RepositoryCore
                         : $this->language->__('label.planned_edit');
 
                     $event = $this->mapEventData(
-                        title: $context.$ticket['headline'].' ('.$statusName.')',
+                        title: $context.$ticket['headline'].' ('.$statusName.')'.$projectSuffix,
                         description: $ticket['description'],
                         allDay: $allDay,
                         id: $ticket['id'],

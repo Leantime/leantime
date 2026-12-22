@@ -785,7 +785,8 @@ class Calendar extends BaseService
                         backgroundColor: $backgroundColor,
                         borderColor: $statusColor,
                         dateFrom: $ticket['dateToFinish'],
-                        dateTo: $ticket['dateToFinish']
+                        dateTo: $ticket['dateToFinish'],
+                        projectName: $ticket['projectName'] ?? null
                     );
                 }
 
@@ -836,7 +837,8 @@ class Calendar extends BaseService
                         backgroundColor: $backgroundColor,
                         borderColor: $statusColor,
                         dateFrom: $ticket['editFrom'],
-                        dateTo: $hasValidEditTo ? $ticket['editTo'] : $ticket['editFrom']
+                        dateTo: $hasValidEditTo ? $ticket['editTo'] : $ticket['editFrom'],
+                        projectName: $ticket['projectName'] ?? null
                     );
                 }
             }
@@ -1352,6 +1354,9 @@ class Calendar extends BaseService
 
     /**
      * Generates an event array for fullcalendar.io frontend.
+     *
+     * A to-do's event carries its project's name (`projectName`), which the calendars show on its
+     * own line above the title; personal events have none.
      */
     private function mapEventData(
         string $title,
@@ -1364,7 +1369,8 @@ class Calendar extends BaseService
         ?string $backgroundColor,
         ?string $borderColor,
         ?string $dateFrom,
-        ?string $dateTo
+        ?string $dateTo,
+        ?string $projectName = null
     ): array {
         // Ticket records in MySQL can legitimately have NULL for any of
         // the user-facing optional fields here (description, dates, colours)
@@ -1384,6 +1390,7 @@ class Calendar extends BaseService
             'dateTo' => $dateTo ?? '',
             'id' => $id ?? 0,
             'projectId' => $projectId ?? 0,
+            'projectName' => $projectName ?? '',
             'eventType' => $eventType,
             'dateContext' => $dateContext,
             'backgroundColor' => $backgroundColor ?? '',

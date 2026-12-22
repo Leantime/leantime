@@ -3,16 +3,14 @@
 namespace Leantime\Domain\Timesheets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
-use Leantime\Core\Auth\Permissions\PermissionService;
-use Leantime\Domain\Auth\Models\Roles;
-use Leantime\Domain\Projects\Services\Projects;
-use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
@@ -25,8 +23,6 @@ class GetProjectTimesheetsTool extends Tool
 {
     public function __construct(
         private Timesheets $timesheetsService,
-        private Projects $projectsService,
-        private PermissionService $permissionService,
     ) {}
 
     /**
@@ -45,7 +41,7 @@ class GetProjectTimesheetsTool extends Tool
                 ->description('End date in ISO8601 format.')
                 ->required(),
             'userId' => $schema->integer()
-                ->description('Filter by specific user ID (optional).'),
+                ->description('Only this person\'s entries. Without it, everyone\'s.'),
         ];
     }
 
@@ -61,7 +57,7 @@ class GetProjectTimesheetsTool extends Tool
 
     public function description(): string
     {
-        return 'Gets timesheet entries for an entire project.';
+        return 'Gets timesheet entries for an entire project. Everyone\'s time needs the permission to see others\' timesheets (company managers and up by default); with userId set to your own ID, only your own entries, which needs only the permission to see your own time.';
     }
 
     /**
@@ -73,38 +69,30 @@ class GetProjectTimesheetsTool extends Tool
 
         $projectId = (int) ($arguments['projectId'] ?? 0);
 
-        // Company-wide timesheet managers read any project; otherwise a manager role in this project is needed.
-        if (! $this->permissionService->currentUserCan(TimesheetsPermissions::MANAGE)) {
-            // getProjectRole() returns a stored role key (usually a numeric string like "30");
-            // resolve it to a role name before comparing.
-            $projectRoleKey = $this->projectsService->getProjectRole(session('userdata.id'), $projectId);
-            $projectRole = ctype_digit((string) $projectRoleKey)
-                ? Roles::getRoleString((int) $projectRoleKey)
-                : $projectRoleKey;
-
-            if ($projectRole === false || ! Roles::isAtLeast($projectRole, Roles::$manager)) {
-                return Response::error("You don't have permission to view project-wide timesheet data. This requires a manager role or above, or a manager role in this project.");
-            }
-        }
-
         $fromDate = dtHelper()->parseUserDateTime($arguments['dateFrom']);
         $toDate = dtHelper()->parseUserDateTime($arguments['dateTo']);
         $userId = ($arguments['userId'] ?? null);
 
-        $timesheets = $this->timesheetsService->getAll(
-            dateFrom: $fromDate,
-            dateTo: $toDate,
-            projectId: $projectId,
-            userId: $userId
-        );
+        // The service checks it: timesheets.manage for everyone's or someone else's time,
+        // timesheets.view for your own. So custom roles apply.
+        try {
+            $timesheets = $this->timesheetsService->getAll(
+                dateFrom: $fromDate,
+                dateTo: $toDate,
+                projectId: $projectId,
+                userId: $userId
+            );
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if (empty($timesheets)) {
             return Response::text('No timesheet entries found for this project in the specified date range.');
         }
 
-        $project = $this->projectsService->getProject($projectId);
-
-        $projectName = is_array($project) ? ($project['name'] ?? '') : '';
+        // The project's name comes with the entries the service allowed: reading your own time
+        // there needs no separate right to open the project.
+        $projectName = Str::sanitizeForLLM((string) ($timesheets[0]['name'] ?? ''), true);
         $response = '## Project Timesheet Summary: '.($projectName !== '' ? $projectName : 'Project #'.$projectId)."\n";
         $response .= 'From: '.$fromDate->formatDateForUser().' to '.$toDate->formatDateForUser()."\n\n";
 

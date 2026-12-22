@@ -40,8 +40,7 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * read back.
  *
  * The due date in the push is formatted for the assignee: their timezone,
- * date format and language, not the acting user's. A calendar-only due date
- * (stored as midnight, see Tickets::prepareTicketDates) is never shifted.
+ * date format and language, not the acting user's.
  */
 class AssignmentNotifier
 {

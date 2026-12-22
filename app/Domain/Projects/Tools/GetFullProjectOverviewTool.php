@@ -3,12 +3,14 @@
 namespace Leantime\Domain\Projects\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -63,7 +65,7 @@ class GetFullProjectOverviewTool extends Tool
 
     public function description(): string
     {
-        return 'Gets comprehensive project information in a single call, combining project details, progress, comments, and optionally timesheets.';
+        return 'Gets comprehensive project information in a single call, combining project details, progress, comments, and optionally timesheets. Project start and end dates and status update dates are UTC (YYYY-MM-DD hh:mm:ss).';
     }
 
     /**
@@ -89,13 +91,13 @@ class GetFullProjectOverviewTool extends Tool
             }
 
             $response .= "## Project Details\n";
-            $response .= "**Name:** {$project['name']}\n";
-            $response .= '**Client:** '.($project['clientName'] ?? 'No client')."\n";
+            $response .= '**Name:** '.Str::sanitizeForLLM((string) $project['name'], true)."\n";
+            $response .= '**Client:** '.Str::sanitizeForLLM((string) ($project['clientName'] ?? 'No client'), true)."\n";
             $response .= "**Type:** {$project['type']}\n";
             $response .= '**Status:** '.($project['state'] ?? 'Not set')."\n";
-            $response .= '**Start Date:** '.($project['start'] ?? 'Not set')."\n";
-            $response .= '**End Date:** '.($project['end'] ?? 'Not set')."\n";
-            $response .= "**Description:** {$project['details']}\n\n";
+            $response .= '**Start Date (UTC):** '.($project['start'] ?? 'Not set')."\n";
+            $response .= '**End Date (UTC):** '.($project['end'] ?? 'Not set')."\n";
+            $response .= "**Description:**\n".PeopleText::wrap($project['details'] ?? '')."\n\n";
 
             // Get project progress (equivalent to getProjectProgress tool)
             $progress = $this->projectService->getProjectProgress($projectId);
@@ -115,8 +117,8 @@ class GetFullProjectOverviewTool extends Tool
             } else {
                 foreach ($comments as $comment) {
                     $status = $this->formatRagStatus($comment['status'] ?? '');
-                    $response .= "**{$comment['date']}** - {$status}\n";
-                    $response .= "*{$comment['firstname']} {$comment['lastname']}:* {$comment['text']}\n\n";
+                    $response .= "**{$comment['date']} UTC** - {$status}\n";
+                    $response .= '*'.Str::sanitizeForLLM(trim($comment['firstname'].' '.$comment['lastname']), true).":*\n".PeopleText::wrap($comment['text'])."\n\n";
                 }
             }
 

@@ -213,12 +213,12 @@
 
 .progressWrapper .step.complete .innerCircle {
     background:var(--accent1);
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
 
 }
 
 .progressWrapper .step.complete .title{
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
     opacity:1;
 }
 
@@ -229,7 +229,7 @@
 }
 
 .progressWrapper .step.current .title{
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
     font-weight:var(--font-weight-bold);
     opacity:1;
 }
@@ -250,7 +250,7 @@
 }
 
 .progressWrapper .step .dropdown-menu li label {
-    color:var(--accent1);
+    color:var(--accent1-text, var(--accent1));
 }
 
 .progressWrapper .step .dropdown-menu li.done {
@@ -408,24 +408,24 @@
  */
 @-webkit-keyframes color-change-2x {
     0% {
-        color: var(--accent1);
+        color: var(--accent1-text, var(--accent1));
     }
     50% {
-        color: var(--accent2);
+        color: var(--accent2-text, var(--accent2));
     }
     100% {
-        color: var(--accent1);
+        color: var(--accent1-text, var(--accent1));
     }
 }
 @keyframes color-change-2x {
     0% {
-        color: var(--accent1);
+        color: var(--accent1-text, var(--accent1));
     }
     50% {
-        color: var(--accent2);
+        color: var(--accent2-text, var(--accent2));
     }
     100% {
-        color: var(--accent1);
+        color: var(--accent1-text, var(--accent1));
     }
 }
 

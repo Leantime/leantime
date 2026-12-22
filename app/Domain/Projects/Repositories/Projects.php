@@ -8,6 +8,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Db\DatabaseHelper;
@@ -378,10 +379,10 @@ class Projects implements StoresProjectModules
                 $q->whereNotNull('zp_relationuserproject.userId');
 
                 if (($project['psettings'] ?? '') == 'all') {
-                    $q->orWhere('zp_user.status', 'a');
+                    $q->orWhereIn('zp_user.status', AccountStatus::ACTIVE_VALUES);
                 } elseif (($project['psettings'] ?? '') == 'clients') {
                     $q->orWhere(function ($q2) use ($project) {
-                        $q2->where('zp_user.status', 'a')
+                        $q2->whereIn('zp_user.status', AccountStatus::ACTIVE_VALUES)
                             ->where('zp_user.clientId', $project['clientId']);
                     });
                 }

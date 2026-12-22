@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Comments\Services\Comments;
 
 /**
@@ -99,10 +100,10 @@ class GetDecisionLogTool extends Tool
                 ? 'to-do #'.$decision['entityId'].' '.$decision['entityHeadline']
                 : 'the project';
 
-            return "### {$decision['date']}, {$decision['author']}, on {$on}\n{$decision['text']}\nLink: {$decision['link']}";
+            return Str::sanitizeForLLM("### {$decision['date']}, {$decision['author']}, on {$on}")."\n".PeopleText::wrap($decision['text'])."\nLink: {$decision['link']}";
         }, $decisions);
 
         // Decision text, headlines and names are text people typed.
-        return Response::text(Str::sanitizeForLLM("## Decision log for project #{$projectId}\n\n".implode("\n\n", $entries)));
+        return Response::text("## Decision log for project #{$projectId}\n\n".implode("\n\n", $entries));
     }
 }

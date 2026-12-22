@@ -60,9 +60,10 @@ class WeeklySummaryDispatcher implements ScheduledSummary
     /**
      * Since when (UTC, the person's local Monday midnight) this week's summary counts as sent,
      * when it is due at $nowUtc: weekly summary on, today is their weekly day, and their local
-     * time is inside the window after their weekly time. Null when it isn't due.
+     * time is inside the window after their weekly send time (the morning summary's time while
+     * that is on, see {@see ReminderSettings::weeklySendTime()}). Null when it isn't due.
      *
-     * @param  array{weekly: bool, weeklyDay: int, weeklyTime: string, timezone: string}  $mine
+     * @param  array{weekly: bool, weeklyDay: int, weeklyTime: string, timezone: string, summary?: bool, summaryTime?: string}  $mine
      */
     public static function dueSince(array $mine, CarbonImmutable $nowUtc): ?string
     {
@@ -75,7 +76,7 @@ class WeeklySummaryDispatcher implements ScheduledSummary
             return null;
         }
 
-        [$hours, $minutes] = array_map('intval', explode(':', ReminderDispatcher::dueTime($mine['weeklyTime'])));
+        [$hours, $minutes] = array_map('intval', explode(':', ReminderDispatcher::dueTime(ReminderSettings::weeklySendTime($mine))));
         $minutesPast = (int) $localNow->format('G') * 60 + (int) $localNow->format('i') - ($hours * 60 + $minutes);
         if ($minutesPast < 0 || $minutesPast > ReminderDispatcher::WINDOW_MINUTES) {
             return null;
@@ -183,7 +184,7 @@ class WeeklySummaryDispatcher implements ScheduledSummary
         $recorded = $this->recorded[$userId] ?? $summary;
         unset($this->recorded[$userId]);
 
-        $this->notifier->deliverWeekly($user, $recorded, $mine['weeklyDay'], $mine['weeklyTime']);
+        $this->notifier->deliverWeekly($user, $recorded, $mine['weeklyDay'], ReminderSettings::weeklySendTime($mine));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Repositories;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
@@ -905,6 +906,11 @@ class Tickets
                             ->whereIn('zp_entity_relationship.entityB', $userIds);
                     });
             });
+        }
+
+        // Comma-separated ticket ids (callers load a known set in one query).
+        if (isset($searchCriteria['ids']) && $searchCriteria['ids'] !== '') {
+            $query->whereIn('zp_tickets.id', array_map('intval', explode(',', (string) $searchCriteria['ids'])));
         }
 
         if (isset($searchCriteria['milestone']) && $searchCriteria['milestone'] != '') {
@@ -2796,6 +2802,28 @@ class Tickets
             ->get();
 
         return array_map(fn ($item) => (array) $item, $results->toArray());
+    }
+
+    /**
+     * Run a write while holding the ticket locks shared by deletion and timesheet writes.
+     *
+     * @template T
+     *
+     * @param  non-empty-list<int>  $ticketIds
+     * @param  Closure(): T  $write
+     * @return T|null Null if any ticket no longer exists.
+     */
+    public function withLockedTickets(array $ticketIds, Closure $write): mixed
+    {
+        return $this->connection->transaction(function () use ($ticketIds, $write) {
+            $locked = $this->connection->table('zp_tickets')
+                ->whereIn('id', $ticketIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+
+            return $locked->count() === count($ticketIds) ? $write() : null;
+        });
     }
 
     /**

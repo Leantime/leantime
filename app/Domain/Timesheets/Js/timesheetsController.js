@@ -50,6 +50,10 @@ leantime.timesheetsController = (function () {
                         exportOptions: {
                             format: {
                                 body: function ( data, row, column, node ) {
+                                    // data-export: the value the user sees when the sort key is a raw UTC date.
+                                    if ( typeof jQuery(node).attr('data-export') !== 'undefined') {
+                                        return jQuery(node).attr('data-export');
+                                    }
                                     if ( typeof jQuery(node).data('order') !== 'undefined') {
                                         data = jQuery(node).data('order');
                                     }

@@ -43,7 +43,7 @@ class ConnectorTicketImportTest extends TestCase
         $noArgument = ['notification.import_choose_project'];
         // notification.import_reserved_column and the rest take three.
 
-        $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty'];
+        $oneArgument = ['notification.import_row_save_uncertain', 'notification.import_row_id_not_found', 'notification.import_column_required', 'notification.import_row_project_empty', 'notification.import_row_title_empty'];
 
         $twoArguments = ['notification.import_mapped_twice', 'notification.import_row_not_an_email', 'notification.import_row_unknown_email', 'notification.import_row_unknown_person', 'notification.import_row_person_ambiguous', 'notification.import_row_unknown_project', 'notification.import_row_unknown_board'];
 
@@ -218,6 +218,165 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('status', $calls[1][1], 'a new ticket gets its project NEW status');
         $this->assertArrayNotHasKey('id', $calls[1][1], 'a blank id is not sent when adding');
         $this->assertSame(11, $calls[2][1]['status']);
+    }
+
+    public function test_a_status_chosen_as_new_is_added_once_per_project_and_its_rows_get_it(): void
+    {
+        $calls = [];
+        $added = [];
+        $statuses = [9 => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS']], 12 => [3 => ['name' => 'New', 'statusType' => 'NEW']]];
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'List', 'leantimeField' => 'status'],
+        ];
+        $waiting = Connector::NEW_STATUS.'inprogress:Waiting on council';
+        $values = [
+            ['Title' => 'Permit', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $waiting],
+            ['Title' => 'Tank', 'List' => $waiting, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $waiting],
+            ['Title' => 'Other project', 'List' => $waiting, 'status' => null, 'projectId' => 12, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $waiting],
+            ['Title' => 'Plain', 'List' => 'kind:new', 'status' => 3, 'projectId' => 9, 'editorId' => 1],
+        ];
+
+        $result = $this->connector($calls, [
+            'getStatusLabels' => function (int $projectId) use (&$statuses) {
+                return $statuses[$projectId] ?? [];
+            },
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added, &$statuses) {
+                $added[] = [$projectId, $name, $type];
+                $id = 20 + count($added);
+                $statuses[$projectId][$id] = ['name' => $name, 'statusType' => $type];
+
+                return $id;
+            },
+        ])->importValues($fields, $values, 'tickets');
+
+        $this->assertSame([[9, 'Waiting on council', 'INPROGRESS'], [12, 'Waiting on council', 'INPROGRESS']], $added, 'once per project, as the kind chosen');
+        $this->assertSame([21, 21, 22, 3], array_map(fn ($call) => $call[1]['status'] ?? null, $calls));
+        $this->assertSame(2, $result->statuses);
+    }
+
+    public function test_a_new_status_a_project_has_by_now_is_used_and_one_that_cant_be_added_falls_back_with_a_note(): void
+    {
+        $calls = [];
+        $this->texts['notification.import_status_not_added'] = '%1$s not added: %2$s';
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'List', 'leantimeField' => 'status'],
+        ];
+        $values = [
+            // Added since the review (a second import): used, not added twice.
+            ['Title' => 'A', 'List' => Connector::NEW_STATUS.'inprogress:Waiting', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'inprogress:Waiting'],
+            // Refused: the project's usual status of that kind instead.
+            ['Title' => 'B', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'done:Shipped'],
+        ];
+
+        $result = $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'addStatusLabel' => function () {
+                throw new \Leantime\Core\Exceptions\AuthorizationException('You may not edit this project.');
+            },
+        ])->importValues($fields, $values, 'tickets');
+
+        $this->assertSame([7, 0], array_map(fn ($call) => $call[1]['status'] ?? null, $calls));
+        $this->assertSame(0, $result->statuses);
+        $this->assertSame(['Shipped not added: You may not edit this project.'], $result->notes);
+    }
+
+    public function test_an_updated_to_do_gets_its_new_status_and_milestones_add_none(): void
+    {
+        $calls = [];
+        $added = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'List', 'leantimeField' => 'status'],
+        ];
+        $row = ['ID' => '5', 'Title' => 'Existing', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'done:Shipped'];
+        $overrides = [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
+            'addStatusLabel' => function (int $projectId, string $name) use (&$added) {
+                $added[] = $name;
+
+                return 30;
+            },
+        ];
+
+        $this->connector($calls, $overrides)->importValues($fields, [$row], 'tickets');
+        $this->assertSame(['update', 30], [$calls[0][0], $calls[0][1]['status'] ?? null]);
+
+        // No milestone question offers a new status, so a milestone row never adds one.
+        $calls = [];
+        $added = [];
+        $this->connector($calls, $overrides)->importValues($fields, [['ID' => ''] + $row], 'milestones');
+        $this->assertSame([], $added);
+    }
+
+    public function test_a_new_row_without_a_title_is_named_on_the_check_step(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Name', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+            ['sourceField' => 'End', 'leantimeField' => 'editTo'],
+        ];
+        $rows = [
+            ['ID' => '', 'Name' => 'Order seeds', 'Start' => '', 'End' => ''],
+            // A Notion row with only a date filled in.
+            ['ID' => '', 'Name' => '  ', 'Start' => '', 'End' => ''],
+            // An update: it keeps its own title.
+            ['ID' => '12', 'Name' => '', 'Start' => '', 'End' => ''],
+        ];
+
+        $flags = implode("\n", $connector->parseValues($fields, $rows, 'tickets', 9));
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags);
+        $this->assertStringNotContainsString('notification.import_row_title_empty|2', $flags);
+        $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
+
+        $milestoneRows = array_map(fn (array $row) => ['Start' => '2026-12-01', 'End' => '2026-12-20'] + $row, $rows);
+        $flags = implode("\n", $connector->parseValues($fields, $milestoneRows, 'milestones', 9));
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags, 'milestones too');
+        $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
+    }
+
+    public function test_a_row_a_re_import_updates_is_not_flagged_for_an_empty_title(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        // The review matches the to-do an earlier import made first, as the Id (see ImportReview).
+        $fields = [
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+        ];
+        $rows = [
+            [Connector::IMPORTED_ID => '12', 'Summary' => ''],
+            [Connector::IMPORTED_ID => '', 'Summary' => ''],
+        ];
+
+        $flags = implode("\n", $connector->parseValues($fields, $rows, 'tickets', 9));
+
+        $this->assertStringNotContainsString('notification.import_row_title_empty|2', $flags);
+        $this->assertStringContainsString('notification.import_row_title_empty|3', $flags);
+    }
+
+    public function test_an_update_with_an_empty_title_keeps_the_title_it_has(): void
+    {
+        $calls = [];
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+        ];
+        $row = ['ID' => '12', 'Title' => ' ', 'projectId' => 9];
+
+        $this->connector($calls)->importValues($fields, [$row], 'tickets');
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('headline', $calls[0][1], 'updateTicket() keeps a title it isn\'t given');
+
+        $calls = [];
+        $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')])->importValues($fields, [$row], 'milestones');
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('headline', $calls[0][1], 'a milestone too');
     }
 
     public function test_a_new_to_do_gets_the_creation_date_of_the_file(): void
@@ -1645,6 +1804,88 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('1.5', $connector->reviewedValues()[1]['Hours']);
     }
 
+    public function test_a_new_status_survives_the_review_when_the_file_column_is_called_status(): void
+    {
+        $calls = [];
+        $added = [];
+        $connector = $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added) {
+                $added[] = [$projectId, $name, $type];
+
+                return 40;
+            },
+        ], [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ]);
+        // The review writes the resolved status id into "status": a file column of that name too.
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'status', 'leantimeField' => 'status'],
+        ];
+
+        $flags = $connector->parseValues($fields, [
+            ['Summary' => 'Poster', 'Project' => 'Website', 'status' => Connector::NEW_STATUS.'inprogress:At the printer'],
+        ], 'tickets');
+        $this->assertSame([], $flags);
+        $reviewed = $connector->reviewedValues();
+        $this->assertSame(Connector::NEW_STATUS.'inprogress:At the printer', $reviewed[0][Connector::NEW_STATUS_CHOSEN]);
+
+        $connector->importValues($fields, $reviewed, 'tickets');
+        $this->assertSame([[9, 'At the printer', 'INPROGRESS']], $added);
+        $this->assertSame(40, $calls[0][1]['status'] ?? null);
+    }
+
+    public function test_a_new_status_someone_added_since_the_review_is_used_without_a_note(): void
+    {
+        $calls = [];
+        $reads = 0;
+        $chosen = Connector::NEW_STATUS.'inprogress:Waiting';
+        $result = $this->connector($calls, [
+            // The second read (after the refusal) has the status another import just added.
+            'getStatusLabels' => function () use (&$reads) {
+                $reads++;
+
+                return [3 => ['name' => 'New', 'statusType' => 'NEW']] + ($reads > 1 ? [9 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS']] : []);
+            },
+            'addStatusLabel' => function () {
+                throw new \Leantime\Core\Exceptions\ValidationException(['name' => ['taken']], 'This project already has a status called “Waiting”.');
+            },
+        ])->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'List', 'leantimeField' => 'status']],
+            [['Title' => 'A', 'List' => $chosen, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $chosen]],
+            'tickets'
+        );
+
+        $this->assertSame(9, $calls[0][1]['status'] ?? null);
+        $this->assertSame([], $result->notes);
+    }
+
+    public function test_a_new_status_named_like_a_kind_is_added_by_its_name(): void
+    {
+        $calls = [];
+        $added = [];
+        $chosen = Connector::NEW_STATUS.'inprogress:kind:done';
+        $this->connector($calls, [
+            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added) {
+                $added[] = [$name, $type];
+
+                return 41;
+            },
+        ])->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'List', 'leantimeField' => 'status']],
+            [['Title' => 'Odd list', 'List' => $chosen, 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => $chosen]],
+            'tickets'
+        );
+
+        $this->assertSame([['kind:done', 'INPROGRESS']], $added, 'a name, not the Done kind');
+        $this->assertSame(41, $calls[0][1]['status'] ?? null);
+    }
+
     public function test_jira_dates_are_read_and_statuses_resolve_by_kind_or_name(): void
     {
         $this->assertSame('2026-12-01 09:00:00', Connector::exportDate('01/Dec/26 9:00 AM'));
@@ -2138,6 +2379,35 @@ class ConnectorTicketImportTest extends TestCase
         );
         $this->assertArrayNotHasKey('type', $calls[0][1]);
         $this->assertSame('task', $calls[1][1]['type']);
+    }
+
+    public function test_tags_are_saved_separated_by_commas_without_spaces_each_once(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags'], ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags']],
+            [
+                // Planner and Outlook separate with ";", Trello and ClickUp with ", ".
+                ['Title' => 'Fix the fence', 'Labels' => 'Repairs; Outdoor;', 'Labels (2)' => 'repairs, Spring', 'projectId' => 9, 'editorId' => 1],
+                ['Title' => 'Order seeds', 'Labels' => '', 'Labels (2)' => '', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame('Repairs,Outdoor,Spring', $calls[0][1]['tags'], 'the tag filter compares the text between commas');
+        $this->assertSame('', $calls[1][1]['tags']);
+    }
+
+    public function test_a_milestones_colour_is_kept_as_it_is(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Colour', 'leantimeField' => 'tags']],
+            [['Title' => 'Launch', 'Colour' => 'rgba(255, 255, 255, 0.5)', 'projectId' => 9, 'editorId' => 1]],
+            'milestones',
+        );
+
+        $this->assertSame('rgba(255, 255, 255, 0.5)', $calls[0][1]['tags'] ?? null, 'a milestone\'s "tags" is its colour');
     }
 
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void

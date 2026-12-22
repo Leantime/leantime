@@ -303,6 +303,20 @@ class JsonrpcTest extends \Unit\TestCase
     }
 
     /**
+     * editStatusLabel's status ids reach the service as sent, so it refuses true or 4.5 instead of
+     * changing status 1 or 4.
+     */
+    public function test_status_ids_reach_edit_status_label_as_sent(): void
+    {
+        $prepare = new \ReflectionMethod(Jsonrpc::class, 'prepareParameters');
+        $prepare->setAccessible(true);
+        $methodParams = (new \ReflectionMethod(\Leantime\Domain\Tickets\Services\Tickets::class, 'editStatusLabel'))->getParameters();
+
+        $this->assertSame([12, true, false, true, false], $prepare->invoke($this->controller, ['projectId' => 12, 'statusId' => true, 'showOnBoard' => false, 'afterStatusId' => true], $methodParams));
+        $this->assertSame([12, 4.5, null, null, false], $prepare->invoke($this->controller, ['projectId' => 12, 'statusId' => 4.5], $methodParams));
+    }
+
+    /**
      * #3755: board/goal methods that authorize against the real project are reachable over RPC.
      */
     public function test_goalcanvas_board_methods_are_rpc_reachable(): void
@@ -364,6 +378,7 @@ class JsonrpcTest extends \Unit\TestCase
         // context (client/role, or post to project webhooks unauthenticated), so they stay internal.
         $mustBeInternal[] = [\Leantime\Domain\Users\Services\Users::class, 'inviteNewUser'];
         $mustBeInternal[] = [\Leantime\Domain\Notifications\Services\Messengers::class, 'sendNotificationToMessengers'];
+        $mustBeInternal[] = [\Leantime\Domain\Widgets\Services\Dashboard::class, 'sendAnonymousTelemetry'];
 
         foreach ($mustBeInternal as [$class, $method]) {
             $this->assertFalse($invoke($class, $method), "$class::$method must not be reachable over JSON-RPC");
@@ -423,7 +438,7 @@ class JsonrpcTest extends \Unit\TestCase
             $this->assertTrue($attributes[0]->newInstance()->global);
         }
 
-        foreach (['review', 'import', 'presetChoices', 'recognise'] as $method) {
+        foreach (['review', 'import', 'startingChoices', 'recognise'] as $method) {
             $this->assertFalse($isApiMethod->invoke($this->controller, \Leantime\Domain\Connector\Services\ImportReview::class, $method), "$method stays internal");
         }
     }

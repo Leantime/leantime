@@ -114,11 +114,14 @@ class CommentRecordsTest extends TestCase
             $posted[] = $event;
         });
 
-        $this->assertSame(601, $this->service()->logWorkSummary('project', 9, "Moved the docs.\nLive at /docs.", 40));
+        $this->assertSame(601, $this->service()->logWorkSummary('project', 9, "Moved the docs.\nLive at /docs.\n\n- Redirects\n- Search", 40));
         $this->assertSame(602, $this->service()->logDecision('project', 9, 'Ship on Monday?', ['Yes', 'No'], 'Yes'));
 
         $this->assertSame(['summary', 'decision'], array_column($this->stored, 'status'));
-        $this->assertStringContainsString('Moved the docs.<br />', $this->stored[0]['text']);
+        $this->assertStringContainsString('Moved the docs.<br>Live at /docs.', $this->stored[0]['text']);
+        $this->assertStringContainsString('<li>Redirects</li>', $this->stored[0]['text'], 'lists are kept, like in any comment');
+        $this->service()->logWorkSummary('project', 9, "Removed the <br> after each line.\nTests pass.");
+        $this->assertStringContainsString('Removed the &lt;br&gt; after each line.<br>Tests pass.', $this->stored[2]['text'], 'a typed tag stays text');
         $this->assertStringContainsString('label.work_summary_minutes', $this->stored[0]['text']);
         $this->assertSame([], $posted, 'decisions and summaries on a project are not status updates');
 

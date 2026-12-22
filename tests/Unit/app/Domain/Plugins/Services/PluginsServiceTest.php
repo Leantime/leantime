@@ -224,4 +224,30 @@ class PluginsServiceTest extends TestCase
 
         $this->assertSame(1, $flushed);
     }
+
+    /**
+     * PostgreSQL refused installs at the "record" step: the install date was written as
+     * date('y-m-d') ("26-12-15"), which MySQL accepts and PostgreSQL rejects for a DATETIME.
+     */
+    public function test_installed_plugin_gets_a_full_utc_install_timestamp(): void
+    {
+        $service = $this->make(PluginService::class, [
+            'compatibility' => app(\Leantime\Core\Plugins\PluginCompatibility::class),
+        ]);
+
+        $before = \Carbon\CarbonImmutable::now('UTC')->subSecond();
+        $plugin = (new \ReflectionMethod($service, 'pluginFromComposer'))->invoke($service, [
+            'name' => 'leantime/acme',
+            'description' => 'Acme',
+            'version' => '1.0.0',
+            'homepage' => 'https://example.com',
+            'authors' => [],
+        ], 'Acme', '', 'phar');
+        $after = \Carbon\CarbonImmutable::now('UTC')->addSecond();
+
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $plugin->installdate);
+
+        $installed = \Carbon\CarbonImmutable::createFromFormat('Y-m-d H:i:s', $plugin->installdate, 'UTC');
+        $this->assertTrue($installed->between($before, $after), 'installdate is the current time in UTC');
+    }
 }

@@ -177,9 +177,9 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringContainsString('href="https://pm.example.test/dashboard/home#/notifications/comingUp"', $html, 'the closing button opens the Coming up panel');
         $this->assertStringNotContainsString("\n", $html);
 
-        $this->assertStringContainsString('at 07:30 AM (your time)', $html, 'no time format of their own: the language default (h:i A)');
+        $this->assertStringContainsString('at 7:30 AM (your time)', $html, 'no time format of their own: the language default (h:i A)');
         $this->assertStringContainsString("href='https://pm.example.test/users/editOwn#notifications'", $html);
-        $this->assertGreaterThan(strpos($html, '>See what&#039;s coming up</a>'), strpos($html, 'at 07:30 AM (your time)'), 'the settings line is small print under the card');
+        $this->assertGreaterThan(strpos($html, '>See what&#039;s coming up</a>'), strpos($html, 'at 7:30 AM (your time)'), 'the settings line is small print under the card');
         $this->assertStringNotContainsString('unsubscribe', $html);
 
         $text = $email['text'];
@@ -192,7 +192,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertStringContainsString("Coming up this week\n- Beta (Ends in 7 days · Website): https://pm.example.test/x/3", $text);
         $this->assertStringContainsString('3 still open from earlier', $text);
         $this->assertStringContainsString("See what's coming up: https://pm.example.test/dashboard/home#/notifications/comingUp", $text);
-        $this->assertStringContainsString('at 07:30 AM (your time). Change the time or turn it off in your notification settings: https://pm.example.test/users/editOwn#notifications', $text);
+        $this->assertStringContainsString('at 7:30 AM (your time). Change the time or turn it off in your notification settings: https://pm.example.test/users/editOwn#notifications', $text);
     }
 
     public function test_nothing_leaves_the_server_when_the_inbox_row_is_not_written(): void
@@ -236,13 +236,13 @@ class ReminderNotifierTest extends TestCase
 
         $this->settings['usersettings.7.time_format'] = 'h:i A';
         $this->notifier()->sendSummary($user, $this->summary(), $this->now(), '14:00');
-        $this->assertStringContainsString('at 02:00 PM (your time)', $this->emails[1]['html'], '12-hour');
-        $this->assertStringContainsString('at 02:00 PM (your time). Change the time', $this->emails[1]['text']);
+        $this->assertStringContainsString('at 2:00 PM (your time)', $this->emails[1]['html'], '12-hour');
+        $this->assertStringContainsString('at 2:00 PM (your time). Change the time', $this->emails[1]['text']);
 
         $this->settings['usersettings.8.time_format'] = 'H:i'; // someone else's setting doesn't count
         unset($this->settings['usersettings.7.time_format']);
         $this->notifier()->sendSummary($user, $this->summary(), $this->now(), '14:00');
-        $this->assertStringContainsString('at 02:00 PM (your time)', $this->emails[2]['html'], 'the language default');
+        $this->assertStringContainsString('at 2:00 PM (your time)', $this->emails[2]['html'], 'the language default');
     }
 
     public function test_the_email_falls_back_to_the_plain_greeting_without_a_first_name(): void
@@ -251,7 +251,7 @@ class ReminderNotifierTest extends TestCase
 
         $this->assertStringContainsString('>Hi there,</p>', $this->emails[0]['html']);
         $this->assertStringContainsString("Morning summary\n\nHi there,\n\n", $this->emails[0]['text']);
-        $this->assertStringContainsString('at 08:00 AM (your time)', $this->emails[0]['html'], 'the default time');
+        $this->assertStringContainsString('at 8:00 AM (your time)', $this->emails[0]['html'], 'the default time');
     }
 
     public function test_the_inbox_row_is_written_before_email_and_push(): void
@@ -407,7 +407,7 @@ class ReminderNotifierTest extends TestCase
         }
         $this->assertStringNotContainsString('<Ada>', $email['html'], 'escaped');
         $this->assertStringContainsString('dashboard/home#/notifications/thisWeek', $email['html']);
-        $this->assertStringContainsString('on Friday at 04:30 PM (your time)', $email['html'], 'the person\'s day and time format');
+        $this->assertStringContainsString('on Friday at 4:30 PM (your time)', $email['html'], 'the person\'s day and time format');
         $this->assertStringContainsString('- Call <Ada> (Fri · Website): ', $email['text'], 'the text part mirrors it');
         $this->assertStringNotContainsString('<p', $email['text']);
     }

@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\CsvImport\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\CsvImport\Services\Presets;
 use Unit\TestCase;
 
@@ -10,6 +11,8 @@ use Unit\TestCase;
  */
 class PresetsTest extends TestCase
 {
+    use \Codeception\Test\Feature\Stub;
+
     /** Headings of a raw Jira export after the reader numbered the repeats. */
     private const JIRA = ['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Priority', 'Assignee', 'Reporter', 'Created', 'Due date', 'Labels', 'Labels (2)', 'Sprint', 'Description'];
 
@@ -194,5 +197,164 @@ class PresetsTest extends TestCase
         $this->assertSame('Issue id', $presets->refColumn($jira, self::JIRA), 'Jira\'s Issue id tells two Jira sites apart');
         $this->assertNull($presets->keyColumn($jira, ['Summary', 'Status']));
         $this->assertNull($presets->keyColumn(null, self::JIRA));
+    }
+
+    public function test_tools_with_export_steps_are_listed_once_by_name_for_the_upload_page(): void
+    {
+        $presets = new class extends Presets
+        {
+            public function all(): array
+            {
+                return [
+                    'trello-csv' => ['id' => 'trello-csv', 'name' => 'Trello'],
+                    'trello' => ['id' => 'trello', 'name' => 'Trello'],
+                    'monday' => ['id' => 'monday', 'name' => 'monday.com'],
+                    'jira' => ['id' => 'jira', 'name' => 'Jira'],
+                    'nameless' => ['id' => 'nameless', 'name' => ''],
+                    'plugin' => ['id' => 'plugin', 'name' => 'A plugin\'s tool'],
+                    // Two presets of one tool, only the second with steps.
+                    'acme-old' => ['id' => 'acme-old', 'name' => 'Acme'],
+                    'acme-new' => ['id' => 'acme-new', 'name' => 'Acme'],
+                ];
+            }
+        };
+        $steps = ['text.import_from_acme-new' => 'Acme steps', 'text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Jira steps'];
+        $language = $this->make(Language::class, ['__' => fn (string $key, string $default = '') => $steps[$key] ?? ($default !== '' ? $default : $key)]);
+
+        $this->assertSame([
+            'acme' => ['name' => 'Acme', 'steps' => 'Acme steps'],
+            'jira' => ['name' => 'Jira', 'steps' => 'Jira steps'],
+            'mondaycom' => ['name' => 'monday.com', 'steps' => 'monday steps'],
+            'trello' => ['name' => 'Trello', 'steps' => 'Trello JSON steps'],
+        ], $presets->tools($language), 'one per tool, the preset named like it first; a tool without steps is left out; sorted by name');
+    }
+
+    /** Headings the file reader writes for a Trello board export (see TrelloBoard). */
+    private const TRELLO = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist', 'Budget', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'];
+
+    public function test_a_trello_board_is_recognised_and_its_columns_suggested(): void
+    {
+        $presets = new Presets;
+        $preset = $presets->recognise(self::TRELLO, 'tickets');
+
+        $this->assertSame('trello', $preset['id'] ?? null);
+        $this->assertSame([
+            'Type' => 'type',
+            'Name' => 'headline',
+            'Description' => 'description',
+            'Status' => 'status',
+            'Assigned to' => 'editorId',
+            'Due date' => 'dateToFinish',
+            'Start date' => 'editFrom',
+            'Created' => 'date',
+            'Labels' => 'tags',
+            'Labels (2)' => 'tags',
+        ], $presets->suggest(self::TRELLO, self::FIELDS, $preset, 'tickets'), 'never the id, the parent or a leftover');
+        $this->assertSame('Card ID', $presets->keyColumn($preset, self::TRELLO));
+    }
+
+    public function test_trello_lists_and_checklist_states_become_status_choices(): void
+    {
+        $presets = new Presets;
+        $preset = $presets->recognise(self::TRELLO, 'tickets');
+        $rows = [
+            ['Status' => 'To Do', 'Type' => 'Card'],
+            ['Status' => 'Complete', 'Type' => 'Checklist item'],
+            ['Status' => 'Waiting on council', 'Type' => 'Card'],
+        ];
+
+        $this->assertSame([
+            ['column' => 'Status', 'from' => 'To Do', 'to' => 'kind:new'],
+            ['column' => 'Status', 'from' => 'Complete', 'to' => 'kind:done'],
+            ['column' => 'Type', 'from' => 'Card', 'to' => 'task'],
+            ['column' => 'Type', 'from' => 'Checklist item', 'to' => 'task'],
+        ], $presets->valueChoices($preset, [
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+            ['sourceField' => 'Type', 'leantimeField' => 'type'],
+        ], $rows), 'a list Leantime can\'t know (Waiting on council) is left for the check step to ask about');
+    }
+
+    /** Headings of Trello's CSV export. */
+    private const TRELLO_CSV = ['Card ID', 'Card Name', 'Card URL', 'Card Description', 'Labels', 'Members', 'Due Date', 'Attachment Count', 'Attachment Links', 'Checklist Item Total Count', 'Checklist Item Completed Count', 'Vote Count', 'Comment Count', 'Last Activity Date', 'List ID', 'List Name', 'Board ID', 'Board Name', 'Archived', 'Start Date', 'Due Complete'];
+
+    public function test_a_planner_export_is_recognised_and_matched(): void
+    {
+        $presets = new Presets;
+        $classic = ['Task ID', 'Task Name', 'Bucket Name', 'Progress', 'Priority', 'Assigned To', 'Created By', 'Created Date', 'Start Date', 'Due Date', 'Late', 'Completed Date', 'Completed By', 'Description', 'Completed Checklist Items', 'Checklist Items', 'Labels'];
+        $planner = $presets->recognise($classic, 'tickets');
+        $this->assertSame(['planner', 'Microsoft Planner'], [$planner['id'] ?? null, $planner['name'] ?? null]);
+        $newer = ['Task ID', 'Task Name', 'Bucket Name', 'Progress', 'Priority', 'Assigned To', 'Created By', 'Created Date', 'Start date', 'Due date', 'Is Recurring', 'Late', 'Completed Date', 'Completed By', 'Completed Checklist Items', 'Checklist Items', 'Labels', 'Description'];
+        $this->assertSame('planner', $presets->recognise($newer)['id'] ?? null, 'with Is Recurring and lower-case dates');
+
+        $this->assertSame([
+            'Task Name' => 'headline', 'Progress' => 'status', 'Priority' => 'priority', 'Assigned To' => 'editorId', 'Created Date' => 'date',
+            'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Description' => 'description', 'Labels' => 'tags',
+        ], $presets->suggest($classic, self::FIELDS, $planner, 'tickets'), 'the bucket isn\'t a status');
+        $this->assertSame('Task ID', $presets->keyColumn($planner, $classic));
+
+        $choices = $presets->valueChoices($planner, [['sourceField' => 'Progress', 'leantimeField' => 'status'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']],
+            [['Progress' => 'Not started', 'Priority' => 'Urgent'], ['Progress' => 'Completed', 'Priority' => 'Important'], ['Progress' => 'In progress', 'Priority' => 'Medium']]);
+        $this->assertSame(['kind:new', 'kind:done', 'kind:inprogress', '1', '2'], array_column($choices, 'to'), 'Medium is Leantime\'s own');
+
+    }
+
+    public function test_an_outlook_task_export_is_recognised_as_microsoft_to_do(): void
+    {
+        $presets = new Presets;
+        $headings = ['Subject', 'Start Date', 'Due Date', 'Reminder On/Off', 'Reminder Date', 'Reminder Time', 'Date Completed', '% Complete', 'Total Work', 'Actual Work', 'Billing Information', 'Categories', 'Companies', 'Contacts', 'Mileage', 'Notes', 'Priority', 'Private', 'Role', 'Schedule+ Priority', 'Sensitivity', 'Status'];
+        $outlook = $presets->recognise($headings, 'tickets');
+        $this->assertSame(['outlook-tasks', 'Microsoft To Do'], [$outlook['id'] ?? null, $outlook['name'] ?? null]);
+
+        $this->assertSame([
+            'Subject' => 'headline', 'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Categories' => 'tags', 'Notes' => 'description', 'Priority' => 'priority', 'Status' => 'status',
+        ], $presets->suggest($headings, self::FIELDS, $outlook, 'tickets'));
+
+        $choices = $presets->valueChoices($outlook, [['sourceField' => 'Status', 'leantimeField' => 'status']], [['Status' => 'Waiting on someone else'], ['Status' => 'Completed'], ['Status' => 'Deferred']]);
+        $this->assertSame(['kind:inprogress', 'kind:done', 'kind:new'], array_column($choices, 'to'));
+    }
+
+    public function test_a_trello_csv_export_is_recognised_matched_and_its_list_names_translated(): void
+    {
+        $presets = new Presets;
+        $trello = $presets->recognise(self::TRELLO_CSV, 'tickets');
+        $this->assertSame(['trello-csv', 'Trello'], [$trello['id'] ?? null, $trello['name'] ?? null]);
+        $this->assertNull($presets->recognise(['Card Name', 'Labels', 'Members']), 'a few of its headings aren\'t enough');
+
+        $suggested = $presets->suggest(self::TRELLO_CSV, self::FIELDS, $trello, 'tickets');
+        $this->assertSame([
+            'Card Name' => 'headline', 'Card Description' => 'description', 'Labels' => 'tags', 'Members' => 'editorId',
+            'Due Date' => 'dateToFinish', 'List Name' => 'status', 'Board Name' => 'projectName', 'Start Date' => 'editFrom',
+        ], $suggested, 'never the Card ID, nor a count or an id Leantime has no field for');
+        $this->assertSame('Card ID', $presets->keyColumn($trello, self::TRELLO_CSV));
+        $this->assertSame('trello', Presets::source($trello), 'remembered as Trello\'s, like the board JSON import');
+        $this->assertSame('jira', Presets::source($presets->all()['jira']), 'a preset without a source is its own');
+
+        $fields = [['sourceField' => 'List Name', 'leantimeField' => 'status']];
+        $choices = $presets->valueChoices($trello, $fields, [['List Name' => 'To Do'], ['List Name' => 'Doing'], ['List Name' => 'done'], ['List Name' => 'Waiting on legal']]);
+        $this->assertSame([
+            ['column' => 'List Name', 'from' => 'To Do', 'to' => 'kind:new'],
+            ['column' => 'List Name', 'from' => 'Doing', 'to' => 'kind:inprogress'],
+            ['column' => 'List Name', 'from' => 'done', 'to' => 'kind:done'],
+        ], $choices, 'a list name it doesn\'t know stays a question');
+    }
+
+    public function test_trello_label_colours_are_left_out_of_the_tags(): void
+    {
+        $presets = new Presets;
+        $trello = $presets->recognise(self::TRELLO_CSV);
+        $tags = [['sourceField' => 'Labels', 'leantimeField' => 'tags']];
+        $rows = [
+            ['Labels' => 'CICD (purple), Urgent (red), In Progress (yellow_dark)'],
+            ['Labels' => 'Ideas (green_light), (sky), Q3 (Plan)'],
+            ['Labels' => ''],
+        ];
+
+        $read = $presets->withoutLabelColours($trello, $rows, $tags);
+
+        $this->assertSame('CICD, Urgent, In Progress', $read[0]['Labels']);
+        $this->assertSame('Ideas, Q3 (Plan)', $read[1]['Labels'], 'a label that is only a colour is left out, other brackets stay');
+        $this->assertSame('', $read[2]['Labels']);
+        $this->assertSame($rows, $presets->withoutLabelColours($trello, $rows, [['sourceField' => 'Labels', 'leantimeField' => 'description']]), 'only when matched to Tags');
+        $this->assertSame($rows, $presets->withoutLabelColours($presets->recognise(self::JIRA), $rows, $tags), 'only for a tool that writes colours');
     }
 }

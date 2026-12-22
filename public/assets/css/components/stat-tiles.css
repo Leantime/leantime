@@ -203,7 +203,7 @@
 .lt-stat.has-detail:hover .see-list,
 .lt-stat.has-detail.open .see-list {
     opacity: 1;
-    color: var(--accent1);
+    color: var(--accent1-text, var(--accent1));
 }
 
 .lt-stat.has-detail.open .see-list i {
