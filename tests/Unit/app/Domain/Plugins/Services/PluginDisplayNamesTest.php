@@ -101,13 +101,13 @@ class PluginDisplayNamesTest extends TestCase
 
     public function test_only_what_is_not_a_readable_plugin_gets_the_tip(): void
     {
-        foreach (['Notes', 'Broken', '.git', '__MACOSX'] as $folder) {
+        foreach (['Notes', 'Notes.v2', 'Broken', '.git', '__MACOSX'] as $folder) {
             mkdir($this->pluginFolder.$folder);
         }
         foreach (['Notes.zip', 'Planner.zip', 'readme.txt', '.gitkeep'] as $file) {
             touch($this->pluginFolder.$file);
         }
 
-        $this->assertSame(['Broken', 'Planner.zip'], $this->service()->unreadablePluginFolders([$this->plugin('acme/notes', 'Notes')]));
+        $this->assertSame(['Broken', 'Notes.v2', 'Planner.zip'], $this->service()->unreadablePluginFolders([$this->plugin('acme/notes', 'Notes')]));
     }
 }

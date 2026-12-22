@@ -315,8 +315,10 @@ class Plugins
         return collect(scandir($this->pluginDirectory) ?: [])
             // Dot folders (.git) and the folder macOS adds to a zip are never meant as plugins.
             ->reject(fn (string $entry) => str_starts_with($entry, '.') || $entry === '__MACOSX')
-            ->filter(fn (string $entry) => is_dir($this->pluginDirectory.$entry) || Str::endsWith(Str::lower($entry), ['.zip', '.phar']))
-            ->reject(fn (string $entry) => in_array(Str::lower(pathinfo($entry, PATHINFO_FILENAME)), $readable, true) || in_array(Str::lower($entry), $readable, true))
+            ->filter(fn (string $entry) => is_dir($this->pluginDirectory.$entry)
+                ? ! in_array(Str::lower($entry), $readable, true)
+                // A package left next to the folder it was unzipped to is fine.
+                : preg_match('/^(.+)\.(zip|phar)$/', Str::lower($entry), $package) === 1 && ! in_array($package[1], $readable, true))
             ->values()
             ->all();
     }
