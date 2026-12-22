@@ -89,6 +89,8 @@ class LoginFormRenderTest extends TestCase
             "\n<div class=\"providers\">\n</div>\n",
             '<!-- '.self::PROVIDER_BUTTON.' -->',
             '<form><input type="hidden" name="provider" value="acme"></form>',
+            '<div hidden>'.self::PROVIDER_BUTTON.'<button>Go</button><input type="submit"></div>',
+            '<template>'.self::PROVIDER_BUTTON.'</template>',
         ] as $fromPlugins) {
             $this->assertTrue($this->hasPasswordForm($this->page(hide: true, fromPlugins: $fromPlugins)), $fromPlugins);
         }

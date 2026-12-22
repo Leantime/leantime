@@ -856,11 +856,12 @@ class Auth implements Authenticatable
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
-        // Comments, hidden inputs and switched-off buttons offer nothing.
+        // Comments, hidden inputs, switched-off buttons and anything inside a hidden part offer nothing.
         return (new \DOMXPath($page))->query(
-            '//a[normalize-space(@href) != "" or @onclick][not(@hidden)]'
-            .'|//button[not(@disabled) and not(@hidden)]'
-            .'|//input[@type="submit" or @type="button" or @type="image"][not(@disabled) and not(@hidden)]'
+            '//*[self::a[normalize-space(@href) != "" or @onclick]'
+            .' or self::button[not(@disabled)]'
+            .' or self::input[@type="submit" or @type="button" or @type="image"][not(@disabled)]]'
+            .'[not(ancestor-or-self::*[@hidden or self::template])]'
         )->length > 0;
     }
 
