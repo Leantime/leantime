@@ -101,15 +101,16 @@ leantime.commentsController = (function () {
         return section;
     };
 
+    var postedValue = function (data, name) {
+        var field = data.find(function (entry) { return entry.name === name; });
+        return field ? field.value : '';
+    };
+
     var showCommentError = function (data) {
-        var value = function (name) {
-            var field = data.find(function (entry) { return entry.name === name; });
-            return field ? field.value : '';
-        };
         var key = 'notifications.comment_create_error';
-        if (value('delComment')) {
+        if (postedValue(data, 'delComment')) {
             key = 'notifications.comment_deleted_error';
-        } else if (value('edit-comment-helper')) {
+        } else if (postedValue(data, 'edit-comment-helper')) {
             key = 'notifications.comment_edit_error';
         }
         jQuery.growl({ message: leantime.i18n.__(key), style: 'error' });
@@ -156,10 +157,15 @@ leantime.commentsController = (function () {
 
         var data = jQuery(form).serializeArray();
 
-        // Nothing was stored, or we can't tell (signed out, server error): keep what was typed.
-        var failed = function () {
+        // Keeps the section as it is, with the comment typed in it.
+        var keepSection = function () {
             section.removeAttribute('aria-busy');
             jQuery(form).find('input[name="delComment"]').remove();
+        };
+
+        // Nothing was stored, or we can't tell (signed out, server error).
+        var failed = function () {
+            keepSection();
             showCommentError(data);
         };
 
@@ -172,8 +178,11 @@ leantime.commentsController = (function () {
                     return;
                 }
 
-                // The section is gone when the window was closed in the meantime.
-                if (section.isConnected) {
+                // The app refused the comment (e.g. the edited comment was deleted elsewhere): the message
+                // below says so. A refused delete has no typed text to keep, so it refreshes the list.
+                if (page.querySelector('script[data-lt-notification="error"]') && !postedValue(data, 'delComment')) {
+                    keepSection();
+                } else if (section.isConnected) { // Gone when the window was closed in the meantime.
                     replaceCommentsSection(form, section, page, freshSection);
                 }
                 page.querySelectorAll('script[data-lt-notification]').forEach(function (script) {
