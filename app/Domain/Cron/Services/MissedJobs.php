@@ -57,11 +57,13 @@ class MissedJobs
     private function wasMissed(Event $job, int $wasDue): bool
     {
         try {
-            $lastRun = Cache::get($this->key($job));
+            $firstSeenKey = $this->key($job).'.firstSeen';
+            $lastRun = Cache::get($this->key($job)) ?? Cache::get($firstSeenKey);
 
             if ($lastRun === null) {
-                // Never seen before, so there is nothing to have missed yet. Count from here.
-                Cache::forever($this->key($job), Date::now()->getTimestamp());
+                // Never seen before, so there is nothing to have missed yet. Count from here. Kept apart
+                // from the last run, so a scheduler that already picked this job still runs it.
+                Cache::forever($firstSeenKey, Date::now()->getTimestamp());
 
                 return false;
             }

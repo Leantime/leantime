@@ -134,6 +134,14 @@ class MissedJobsTest extends TestCase
         $this->assertSame(1, $this->ran['daily']);
     }
 
+    public function test_a_page_that_sees_a_job_for_the_first_time_does_not_stop_a_late_scheduler(): void
+    {
+        // Empty cache: the scheduler picked the job at midnight and a page comes before it runs.
+        $this->runBothAt('23 00:00', false, '23 00:03', true);
+
+        $this->assertSame(1, $this->ran['daily']);
+    }
+
     public function test_jobs_still_run_when_the_cache_does_not_work(): void
     {
         Cache::shouldReceive('lock')->andThrow(new \RuntimeException('Permission denied'));
