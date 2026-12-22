@@ -58,6 +58,13 @@ leantime.signupSetup = (function () {
             showName(this);
         });
 
+        // Show the answer that is already picked: this browser may not have the saved look yet, e.g.
+        // when an invite is continued on another computer.
+        var pickedRadio = document.querySelector('form[data-setup-choice] .selectable input:checked');
+        if (pickedRadio) {
+            showChoice(pickedRadio.closest('.selectable'));
+        }
+
         var firstVisit = document.querySelector('form[data-setup-match-computer]');
         if (firstVisit) {
             // After the selectable component has set up its click handlers.
