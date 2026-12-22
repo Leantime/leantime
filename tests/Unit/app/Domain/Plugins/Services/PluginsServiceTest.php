@@ -66,6 +66,34 @@ class PluginsServiceTest extends TestCase
         $this->assertSame('', $plugin->marketplaceUrl);
     }
 
+    /** @param  array<int, string>  $identifiers */
+    private function category(string $name, array $identifiers): array
+    {
+        return ['name' => $name, 'description' => '', 'plugins' => array_fill_keys($identifiers, new MarketplacePlugin)];
+    }
+
+    public function test_each_plugin_is_listed_once_in_its_first_section(): void
+    {
+        /** @var PluginService $service */
+        $service = $this->make(PluginService::class);
+
+        $sections = $service->listEachPluginOnce([
+            'plugins' => $this->category('Plugins', ['notes', 'fields', 'planner']),
+            'favorites' => $this->category('Favorites', ['fields', 'notes']),
+            'focus' => $this->category('Focus', ['planner', 'notes']),
+            'teams' => $this->category('Teams', ['fields']),
+            'empty' => $this->category('Empty', []),
+        ]);
+
+        // Section order kept, "teams" and "empty" have nothing left to show, "plugins" holds everything.
+        $this->assertSame([
+            'plugins' => ['notes', 'fields', 'planner'],
+            'favorites' => ['fields', 'notes'],
+            'focus' => ['planner'],
+        ], array_map(fn (array $section) => array_keys($section['plugins']), $sections));
+        $this->assertSame('Focus', $sections['focus']['name']);
+    }
+
     public function test_is_bundle_true_when_bundles_category_present(): void
     {
         /** @var PluginService $service */

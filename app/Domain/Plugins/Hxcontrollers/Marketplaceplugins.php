@@ -24,13 +24,12 @@ class Marketplaceplugins extends HtmxController
      */
     public function getlist(): void
     {
-        /** @var MarketplacePlugin[] $plugins */
-        $plugins = $this->pluginService->getMarketplacePlugins(
+        $categories = $this->pluginService->getMarketplacePlugins(
             $this->incomingRequest->query->get('page', 1),
             $this->incomingRequest->query->get('search', ''),
         );
 
-        $this->tpl->assign('plugins', $plugins);
+        $this->tpl->assign('plugins', $this->pluginService->listEachPluginOnce($categories));
     }
 
     public function getLatest()

@@ -675,6 +675,41 @@ class Plugins
     }
 
     /**
+     * The sections of the plugin list with each plugin only in the first section it belongs to.
+     * The marketplace lists a plugin under every category it has. The section order stays, and a
+     * section left without plugins is dropped.
+     *
+     * The "plugins" category holds every plugin and is not shown as a section, so it is left as it is.
+     *
+     * Not @api: only the plugin list page needs it.
+     *
+     * @param  array<string, array{name: string, description: string, plugins: array<string, MarketplacePlugin>}>  $categories  From {@see getMarketplacePlugins()}.
+     * @return array<string, array{name: string, description: string, plugins: array<string, MarketplacePlugin>}>
+     */
+    public function listEachPluginOnce(array $categories): array
+    {
+        $listed = [];
+
+        foreach ($categories as $slug => $category) {
+            if ($slug === 'plugins') {
+                continue;
+            }
+
+            $plugins = array_diff_key($category['plugins'], $listed);
+            if ($plugins === []) {
+                unset($categories[$slug]);
+
+                continue;
+            }
+
+            $categories[$slug]['plugins'] = $plugins;
+            $listed += $plugins;
+        }
+
+        return $categories;
+    }
+
+    /**
      * Builds a MarketplacePlugin from listing API data with proper type coercion.
      *
      * The marketplace API may return unexpected types (string instead of array,
