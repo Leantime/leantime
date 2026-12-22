@@ -256,6 +256,30 @@ class InstallWithKeyTest extends TestCase
         $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-1'], ['verify', self::KEY, 'install-1']], $this->calls());
     }
 
+    public function test_it_says_so_when_the_new_key_is_refused_after_the_old_one_was_released(): void
+    {
+        $this->installedNotes(['activatedInstallId' => 'install-1']);
+        $checks = 0;
+        Http::fake(function (Request $request) use (&$checks) {
+            // Another Leantime took the use that was free for a moment.
+            $valid = ! str_contains($request->url(), '/verify/') || ++$checks === 1;
+
+            return Http::response($valid ? ['valid' => true] : ['valid' => false, 'error' => 'Remaining activations is equal to zero']);
+        });
+
+        $problem = $this->service()->changeLicenseKey(3, self::KEY);
+
+        $this->assertSame(__('text.plugin_install_no_activations_left'), $problem?->message);
+        $row = $this->database->table('zp_plugins')->where('id', 3)->first();
+        $this->assertSame(self::KEY, $row->license, 'the new key is saved');
+        $this->assertNull($row->activatedInstallId, 'and known not to be in use');
+
+        // Nothing of it is left for the next change.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response(['valid' => true])]);
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
+    }
+
     public function test_the_old_key_is_released_too_when_no_use_of_it_was_recorded(): void
     {
         $this->installedNotes(['enabled' => 0, 'activatedInstallId' => null]);

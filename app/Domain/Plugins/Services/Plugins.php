@@ -113,6 +113,9 @@ class Plugins
     /** Whether the last {@see removePlugin()} could not run the plugin's own clean-up, so its data may still be there. */
     private bool $dataLeftBehind = false;
 
+    /** Why the key saved by the last {@see changeLicenseKey()} is not in use here after all; null when it is. */
+    private ?PluginProblem $keyChangeProblem = null;
+
     /** Whether the last {@see removePlugin()} could not release the license: the marketplace didn't answer. */
     private bool $licenseStillInUse = false;
 
@@ -923,7 +926,7 @@ class Plugins
             $pluginClassName = $this->getPluginClassName($plugin);
             $hasCleanUp = method_exists($pluginClassName, 'uninstall');
         } catch (\Throwable $e) {
-            Log::warning('Deleting plugin '.$plugin->foldername.' without its own clean-up: '.$e->getMessage());
+            Log::error('Deleting plugin '.$plugin->foldername.' without its own clean-up: '.$e->getMessage());
             $this->dataLeftBehind = true;
 
             return;
@@ -957,7 +960,7 @@ class Plugins
         $previousVersion = $this->previousVersionPath(basename($directory));
         File::deleteDirectory($previousVersion);
         if (is_dir($previousVersion)) {
-            Log::warning('The previous version of a deleted plugin is still in '.$previousVersion);
+            rescue(fn () => Log::error('The previous version of a deleted plugin is still in '.$previousVersion), report: false);
         }
 
         if (is_link($directory)) {
@@ -1590,7 +1593,7 @@ class Plugins
                 $this->afterKeyChange($installed, $installId, (string) $plugin->license);
             } catch (\Throwable $e) {
                 // The plugin is installed and saved with its new key by now.
-                Log::warning('Could not finish the key change of plugin '.$foldername.': '.$e->getMessage());
+                rescue(fn () => Log::error('Could not finish the key change of plugin '.$foldername.': '.$e->getMessage()), report: false);
             }
         }
         $this->clearCache();
@@ -1750,7 +1753,7 @@ class Plugins
      *
      * Not @api: only the plugin page needs it.
      *
-     * @return PluginProblem|null Why the key was not saved; null when it was.
+     * @return PluginProblem|null Why the plugin can't use the key; null when it can.
      *
      * @throws \RuntimeException With a message for the administrator.
      */
@@ -1768,12 +1771,14 @@ class Plugins
             throw new \RuntimeException(__('notification.plugin_cant_download'));
         }
 
+        $this->keyChangeProblem = null;
+
         return $this->oneAtATime($installed, function (InstalledPlugin $installed) use ($licenseKey): ?PluginProblem {
             // Without its files there is nothing to check the key for: installing puts them back.
             if (! $this->pluginFilesExist($installed)) {
                 $this->installNewestRelease($this->marketplaceIdentifier($installed), $licenseKey);
 
-                return null;
+                return $this->keyChangeProblem;
             }
 
             return $this->whileNotUpdating($installed, fn (InstalledPlugin $installed) => $this->replaceLicenseKey($installed, $licenseKey));
@@ -1811,7 +1816,7 @@ class Plugins
         $this->afterKeyChange($installed, $heldWith, $licenseKey);
         $this->clearCache();
 
-        return null;
+        return $this->keyChangeProblem;
     }
 
     /**
@@ -1841,7 +1846,12 @@ class Plugins
             $after->license = $newKey;
 
             try {
-                $this->askWhetherLicensed($after, $installId);
+                $answer = $this->askWhetherLicensed($after, $installId);
+                if (! $answer['valid']) {
+                    // Someone else took the use in between. The new key is saved, but not in use here.
+                    $this->keyChangeProblem = PluginProblem::fromTypedKey($answer, (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false));
+                    rescue(fn () => $this->pluginRepository->clearActivatedInstallId((int) $before->id, $newKey, $installId));
+                }
             } catch (MarketplaceUnreachableException) {
                 Log::info('The new license key of plugin '.$before->foldername.' is checked again by the daily license check.');
             }
@@ -2884,7 +2894,7 @@ class Plugins
         try {
             $signature = $this->pharSignature($plugin);
         } catch (\Throwable $e) {
-            Log::warning('Could not read the archive of plugin '.$plugin->foldername.': '.$e->getMessage());
+            Log::error('Could not read the archive of plugin '.$plugin->foldername.': '.$e->getMessage());
             $signature = false;
         }
 
