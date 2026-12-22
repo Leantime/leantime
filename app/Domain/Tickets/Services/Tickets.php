@@ -663,6 +663,8 @@ class Tickets extends BaseService
      */
     public function prepareTicketSearchArray(array $searchParams): array
     {
+        // users[]=2 and users=2 filter the same way; the views and the search read the string form.
+        $searchParams = TicketRepository::normalizeListFilters($searchParams);
 
         $searchCriteria = [
             'currentProject' => session('currentProject') ?? '',
@@ -1165,6 +1167,8 @@ class Tickets extends BaseService
      */
     private function normalizeApiTicketFilters(array $searchCriteria): array
     {
+        $searchCriteria = TicketRepository::normalizeListFilters($searchCriteria);
+
         foreach (['modifiedAfter', 'modifiedBefore'] as $dateFilter) {
             if (! isset($searchCriteria[$dateFilter]) || $searchCriteria[$dateFilter] === '') {
                 continue;
