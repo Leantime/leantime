@@ -133,8 +133,49 @@ leantime.pluginsController = (function () {
         }
     };
 
+    // Plugins > Manage opened at one plugin ("#plugin-acme_notes"): the cursor goes in its key box, or
+    // an installed plugin's row opens.
+    var goToRow = function (hash) {
+        var id = hash.slice(1).toLowerCase();
+        var row = id.indexOf('plugin-') === 0 ? Array.prototype.find.call(document.querySelectorAll('[data-plugin-row]'), function (element) {
+            return element.id.toLowerCase() === id;
+        }) : null;
+        if (!row) {
+            return;
+        }
+
+        var details = row.querySelector('details');
+        if (details) {
+            details.open = true;
+        }
+        row.scrollIntoView({ block: 'center' });
+        var target = details ? row.querySelector('summary') : row.querySelector('[data-plugin-key-form] input[name="license"], [data-plugin-key-form] button');
+        if (target) {
+            target.focus({ preventScroll: true });
+        }
+    };
+
+    window.addEventListener('hashchange', function () {
+        var hash = window.location.hash;
+        if (hash.indexOf('#plugin-') !== 0) {
+            return;
+        }
+
+        // From the plugin's window, opened on this same page: closing it gives the focus back first.
+        var hasWindow = document.querySelector('.nyroModalCont') !== null;
+        if (hasWindow) {
+            window.leantime.modals.closeModal();
+        }
+        setTimeout(goToRow, hasWindow ? 600 : 0, hash);
+    });
+
     document.addEventListener('htmx:load', function (event) {
         var row = event.detail.elt;
+        if (row.matches && row.matches('.plugin-available')) {
+            goToRow(window.location.hash);
+
+            return;
+        }
         if (!row.matches || !row.matches('[data-plugin-row]')) {
             return;
         }

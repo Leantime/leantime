@@ -133,21 +133,6 @@ class PluginList
     }
 
     /**
-     * The first sentence of a marketplace text, as plain text.
-     */
-    public static function firstSentence(string $html): string
-    {
-        // A space for every tag, so "<p>One.</p><p>Two.</p>" keeps its words apart.
-        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5);
-        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
-
-        // A full stop inside a name or number ("SAML 2.0 and more") doesn't end a sentence.
-        return preg_match('/^.+?[.!?](?=\s+\p{Lu})/u', $text, $sentence) === 1
-            ? $sentence[0]
-            : Str::limit($text, 200, '…', preserveWords: true);
-    }
-
-    /**
      * The same plugins by name, with their marketplace HTML as plain text. Everything is escaped
      * again where it is shown.
      *
@@ -163,9 +148,9 @@ class PluginList
                 $plugin->name = trim(html_entity_decode(strip_tags((string) $plugin->name), ENT_QUOTES | ENT_HTML5));
 
                 if ($plugin instanceof MarketplacePlugin) {
-                    $plugin->excerpt = self::firstSentence((string) $plugin->excerpt);
+                    $plugin->excerpt = MarketplacePlugin::firstSentence((string) $plugin->excerpt);
                 } else {
-                    $plugin->description = self::firstSentence((string) ($plugin->description ?? ''));
+                    $plugin->description = MarketplacePlugin::firstSentence((string) ($plugin->description ?? ''));
                 }
 
                 return $plugin;

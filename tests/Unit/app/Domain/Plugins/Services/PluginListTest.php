@@ -162,10 +162,10 @@ class PluginListTest extends TestCase
             '' => '',
             '<b>One</b><i>Two</i>' => 'One Two',
         ] as $html => $sentence) {
-            $this->assertSame($sentence, PluginList::firstSentence($html));
+            $this->assertSame($sentence, MarketplacePlugin::firstSentence($html));
         }
 
-        $this->assertLessThanOrEqual(201, mb_strlen(PluginList::firstSentence(str_repeat('word ', 100))));
+        $this->assertLessThanOrEqual(201, mb_strlen(MarketplacePlugin::firstSentence(str_repeat('word ', 100))));
     }
 
     public function test_only_plugins_that_change_things_for_others_have_a_note(): void
