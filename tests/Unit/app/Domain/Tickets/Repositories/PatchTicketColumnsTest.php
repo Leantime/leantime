@@ -74,6 +74,15 @@ class PatchTicketColumnsTest extends TestCase
         $this->assertTrue($run['result']);
     }
 
+    public function test_sort_index_is_written_to_the_real_column(): void
+    {
+        $run = $this->runPatch(['sortIndex' => 4, 'kanbanSortIndex' => 2]);
+
+        $this->assertSame(4, $run['updates']['sortindex'] ?? null, 'the timeline sends sortIndex; the column is sortindex');
+        $this->assertArrayNotHasKey('sortIndex', $run['updates']);
+        $this->assertSame(2, $run['updates']['kanbanSortIndex'] ?? null);
+    }
+
     public function test_lowercase_milestoneid_still_works(): void
     {
         $run = $this->runPatch(['milestoneid' => 9]);
