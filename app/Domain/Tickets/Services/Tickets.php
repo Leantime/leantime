@@ -1410,6 +1410,10 @@ class Tickets extends BaseService
 
         $groupByOptions = $this->getGroupByFieldOptions();
 
+        // Sort key of each milestone lane (keyed like $ticketGroups): lanes are keyed by milestone
+        // id but ordered by name.
+        $milestoneSortKeys = [];
+
         foreach ($tickets as $ticket) {
             $class = '';
             $moreInfo = '';
@@ -1498,6 +1502,12 @@ class Tickets extends BaseService
                                 $sortId = 'a_'.preg_replace('/[^a-zA-Z0-9_-]/', '_', $ticket['milestoneHeadline']); // Named milestones sort first alphabetically
                             }
 
+                            // The lane id is the milestone id, never its name: two milestones can
+                            // share a name, and the id keys the lane's fold state, its counts and
+                            // the milestone a card gets when it is dragged into the lane.
+                            $milestoneSortKeys[$groupedFieldValue] = $sortId;
+                            $sortId = null;
+
                             break;
                         case 'editorId':
                             $editorName = htmlspecialchars(trim($ticket['editorFirstname'].' '.$ticket['editorLastname']), ENT_QUOTES, 'UTF-8');
@@ -1548,6 +1558,7 @@ class Tickets extends BaseService
                         'more-info' => $moreInfo,
                         'id' => $sortId ?? strtolower($groupedFieldValue),
                         'value' => $groupedFieldValue,
+                        'laneValue' => $this->laneValue($searchCriteria['groupBy'], $groupedFieldValue),
                         'class' => $class,
                         'color' => $groupColor,
                         'items' => [$ticket],
@@ -1558,12 +1569,18 @@ class Tickets extends BaseService
 
         // Sort main groups by appropriate field
         switch ($searchCriteria['groupBy']) {
+            case 'milestoneid':
+                // Named milestones first, alphabetically; "No Milestone" last
+                $ticketGroups = collect($ticketGroups)
+                    ->sortBy(fn (array $group, string|int $key) => $milestoneSortKeys[$key] ?? '', SORT_NATURAL)
+                    ->values()
+                    ->all();
+                break;
             case 'status':
             case 'priority':
             case 'storypoints':
-            case 'milestoneid':
             case 'dependingTicketId':
-                // Sort by ID for ordered fields (named milestones first, "No Milestone" last)
+                // Sort by ID for ordered fields
                 $ticketGroups = array_sort($ticketGroups, 'id');
                 break;
             default:
@@ -1573,6 +1590,27 @@ class Tickets extends BaseService
         }
 
         return $ticketGroups;
+    }
+
+    /**
+     * The value a card dropped into a board lane gets, in the form the field takes.
+     *
+     * A lane's id is only its key (and, for effort and priority, its sort order), so it can't be
+     * saved. Lanes without a value save "nothing" the way the field's own picker does: '' for
+     * priority and effort, 0 for milestone, user and sprint. An effort or priority the field
+     * doesn't know (e.g. 97, saved by an older board) also saves "nothing".
+     *
+     * @param  string  $groupBy  The grouped field (getAllGrouped()'s groupBy).
+     * @param  string  $groupedFieldValue  The lane's grouping value.
+     */
+    private function laneValue(string $groupBy, string $groupedFieldValue): string
+    {
+        return match ($groupBy) {
+            'priority' => isset($this->getPriorityLabels()[$groupedFieldValue]) ? $groupedFieldValue : '',
+            'storypoints' => isset($this->getEffortLabels()[$groupedFieldValue]) ? $groupedFieldValue : '',
+            'milestoneid', 'editorId', 'sprint' => $groupedFieldValue === '' ? '0' : $groupedFieldValue,
+            default => $groupedFieldValue,
+        };
     }
 
     /**

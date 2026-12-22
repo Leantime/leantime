@@ -112,7 +112,9 @@
 
             @if ($group['label'] != 'all')
                 @php
-                $swimlaneExpanded = app(\Leantime\Core\UI\UiState::class)->get('swimlane_'.$group['id'], 'open') !== 'closed';
+                // Fold state is saved per grouping (kanbanController.toggleSwimlane), so lanes of
+                // different groupings with the same id don't fold together.
+                $swimlaneExpanded = app(\Leantime\Core\UI\UiState::class)->get('swimlane_'.$currentGroupBy.'_'.$group['id'], 'open') !== 'closed';
                 $groupBy = $searchCriteria['groupBy'] ?? 'status';
                 $groupId = $group['id'];
                 $groupIdKey = (string) $groupId;
@@ -144,7 +146,8 @@
                     <div class="kanban-swimlane-content{{ !$swimlaneExpanded ? ' collapsed' : '' }}" id="swimlane-content-{{ $group['id'] }}">
             @endif
 
-                    <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" style="margin-top:-5px;">
+                    {{-- data-lane-value: what a card dropped into this lane saves; the id is only the lane's key. --}}
+                    <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" data-lane-value="{{ $group['laneValue'] ?? $group['value'] ?? '' }}" style="margin-top:-5px;">
 
                         <div class="row-fluid">
 
