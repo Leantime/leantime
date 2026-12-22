@@ -80,4 +80,18 @@ class ViewsServiceProviderComposerPathsTest extends \Unit\TestCase
         $this->expectException(\RuntimeException::class);
         $plugins->getEnabledPluginPaths(strict: true);
     }
+
+    public function test_a_file_in_the_plugin_folder_is_not_taken_for_a_plugin(): void
+    {
+        $directory = sys_get_temp_dir().'/leantime-plugins-'.bin2hex(random_bytes(6));
+        mkdir($directory.'/Notes', 0777, true);
+        touch($directory.'/Loose.zip');
+
+        try {
+            $folders = (new \ReflectionMethod(ViewsServiceProvider::class, 'pluginFolders'))->invoke($this->provider(), $directory);
+            $this->assertSame([$directory.'/Notes'], $folders);
+        } finally {
+            exec('rm -rf '.escapeshellarg($directory));
+        }
+    }
 }

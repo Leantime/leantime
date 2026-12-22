@@ -115,6 +115,14 @@ leantime.pluginsController = (function () {
                 setState(form, null);
                 showError(form, form.getAttribute('data-failed'));
             }
+
+            // "More plugins" didn't come: say so, with a way to try again, in place of the loading lines.
+            var list = form.closest ? form.closest('.plugin-available') : null;
+            var failed = list ? list.querySelector('[data-plugin-load-failed]') : null;
+            if (failed) {
+                list.querySelector('[data-plugin-loading]').hidden = true;
+                failed.hidden = false;
+            }
         });
     });
 
