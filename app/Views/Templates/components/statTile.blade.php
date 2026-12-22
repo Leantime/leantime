@@ -99,6 +99,13 @@
                 @else
                     {{ (float) $deltaValue > 0 ? '+' : '−' }}{{ \Leantime\Core\Support\Format::number(abs((float) $deltaValue), 1) }}
                 @endif
+                {{-- The colour and the tooltip, in words --}}
+                @if ($deltaTone !== 'flat' || ! empty($delta['label']))
+                    <span class="sr-only">({{ implode(', ', array_filter([
+                        ['up' => __('label.change_better'), 'down' => __('label.change_worse')][$deltaTone] ?? '',
+                        $delta['label'] ?? '',
+                    ])) }})</span>
+                @endif
             </span>
         @endif
     </div>

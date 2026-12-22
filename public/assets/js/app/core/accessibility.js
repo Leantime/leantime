@@ -121,6 +121,29 @@ leantime.accessibilityController = (function () {
         });
     };
 
+    // Font Awesome icons are letters in an icon font, so they end up in the name of the link or
+    // button they sit in, or are read on their own. An icon that says nothing itself (no name,
+    // title or tooltip of its own) is hidden from screen readers. Many come from the language
+    // files ("<i class='fa fa-list'></i> List"), so this runs on the page and not per template.
+    var iconSelector = ['fa', 'fas', 'far', 'fab', 'fa-solid', 'fa-regular', 'fa-brands'].map(function (style) {
+        return 'i.' + style + ', span.' + style;
+    }).join(', ');
+    var ownName = '[aria-hidden], [aria-label], [aria-labelledby], [title], [role], [tabindex], [data-tippy-content]';
+
+    var hideDecorativeIcons = function(root) {
+        if (!root || !root.querySelectorAll) {
+            return;
+        }
+        root.querySelectorAll(iconSelector).forEach(function(icon) {
+            if (!icon.matches(ownName) && icon.textContent.trim() === '') {
+                icon.setAttribute('aria-hidden', 'true');
+            }
+        });
+    };
+    htmx.onLoad(hideDecorativeIcons);
+    // Content inserted outside an htmx swap (dialogs …): see leantime.initLoadedContent in app.js.
+    document.addEventListener('lt:ui:content.loaded', function(event) { hideDecorativeIcons(event.detail.root); });
+
     /**
      * Initialize all accessibility enhancements
      */

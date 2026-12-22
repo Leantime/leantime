@@ -14,7 +14,6 @@
         <div class="header">
 
             <div class="headerinner">
-                <a class="btnmenu" href="javascript:void(0);"></a>
 
                 <a class="barmenu" href="javascript:void(0);">
                     <span class="fa fa-bars"></span>

@@ -13,6 +13,9 @@ $sizeMap = [
 
 $sizeStyles = $sizeMap[$size] ?? $sizeMap['md'];
 
+// The board's group label puts the person's photo before the name; only the name belongs here.
+$username = trim(strip_tags((string) $username));
+
 $initials = '';
 if ($username) {
     $parts = explode(' ', $username);
@@ -44,12 +47,14 @@ if ($username && $username !== 'Unassigned') {
 }
 @endphp
 
+{{-- One picture with the person's name, whether the photo or the initials show. --}}
 <div {{ $attributes->merge(['class' => 'user-avatar']) }}
+     @if ($username) role="img" aria-label="{{ $username }}" @endif
      style="display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background-color: {{ $colors['bg'] }}; width: {{ $sizeStyles['width'] }}; height: {{ $sizeStyles['height'] }}; font-size: {{ $sizeStyles['fontSize'] }}; flex-shrink: 0;"
      data-tippy-content="{{ $username }}">
     @if($userId)
         <img src="{{ BASE_URL }}/api/users?profileImage={{ $userId }}"
-             alt="{{ $username }}"
+             alt=""
              style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;"
              onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';"
              loading="lazy">
