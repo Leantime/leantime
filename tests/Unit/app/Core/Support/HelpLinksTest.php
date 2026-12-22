@@ -18,11 +18,12 @@ class HelpLinksTest extends TestCase
 
         $this->assertStringContainsString('href="'.$url.'"', HelpLinks::forMessage('install-incomplete'));
         $this->assertSame('Help with this problem: '.$url, HelpLinks::forMessage('install-incomplete', asText: true));
+        $this->assertSame('https://docs.leantime.io/installation/common-issues/#install-has-data', HelpLinks::url('install-has-data'));
     }
 
     public function test_a_problem_without_a_page_gets_nothing(): void
     {
-        $this->assertSame('', HelpLinks::forMessage('install-has-data'));
+        $this->assertSame('', HelpLinks::forMessage('no-such-problem'));
         $this->assertSame('', HelpLinks::forMessage(''));
     }
 

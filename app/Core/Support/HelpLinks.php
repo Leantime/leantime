@@ -17,6 +17,7 @@ class HelpLinks
     private const PAGES = [
         'database-connection' => '/installation/common-issues/#install-database-connection',
         'install-incomplete' => '/installation/common-issues/#install-incomplete',
+        'install-has-data' => '/installation/common-issues/#install-has-data',
         'backup' => '/installation/backup-restore/#backup-before-update-failed',
         'database-update' => '/installation/upgrade-guide/#database-update-failed',
         'email' => '/installation/email-configuration/#email-not-sent',
