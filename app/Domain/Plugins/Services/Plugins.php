@@ -863,8 +863,8 @@ class Plugins
             return $message;
         }
 
-        // The marketplace explains its refusals; an error page without a word is the marketplace being down.
-        return self::isNoAnswer($exception->response)
+        // The marketplace explains its refusals (above); an error without a word is the marketplace being down.
+        return $exception->response->serverError() || self::isNoAnswer($exception->response)
             ? __('notification.marketplace_unreachable')
             : 'There was an error installing the plugin';
     }

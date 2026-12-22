@@ -147,6 +147,8 @@ class MarketplaceUnreachableTest extends TestCase
     {
         foreach ([
             [Http::response('<h1>Bad gateway</h1>', 502), __('notification.marketplace_unreachable')],
+            [Http::response('{}', 503), __('notification.marketplace_unreachable')],
+            [Http::response(['error' => 'Too many download requests from this server.'], 429), 'Too many download requests from this server.'],
             [Http::response('<h1>Down for maintenance</h1>', 200, ['Content-Type' => 'text/html']), __('notification.marketplace_unreachable')],
             [Http::response(['error' => 'Your updates plan has ended.'], 500), 'Your updates plan has ended.'],
         ] as [$download, $message]) {
