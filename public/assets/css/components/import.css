@@ -66,7 +66,7 @@
 
 /* Done: the success mark is green, not the muted empty-state grey. */
 .lt-import-done .lt-empty-icon {
-    color: var(--green);
+    color: var(--color-text-green);
 }
 
 /* Done: what a plugin did with the import, each on its own line under the result. */
