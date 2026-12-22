@@ -27,6 +27,34 @@ spec:
       serviceAccountName: {{ include "leantime.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if include "leantime.pluginVolume" . }}
+      # Only for custom images that come with plugins: the volume would hide those, so they are copied
+      # into it, and the image's version wins on every start. The official image has none.
+      initContainers:
+        - name: plugins-from-image
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              for plugin in /var/www/html/app/Plugins/*; do
+                [ -e "$plugin" ] || continue
+                kept="/plugins/$(basename "$plugin")"
+                if diff -rq "$plugin" "$kept" >/dev/null 2>&1; then continue; fi
+                rm -rf "$kept"
+                cp -R "$plugin" "$kept"
+              done
+          volumeMounts:
+          - name: plugins
+            mountPath: /plugins
+            subPath: plugins
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
@@ -38,6 +66,12 @@ spec:
             mountPath: "/var/www/html/public/userfiles"
           - name: userfiles
             mountPath: "/var/www/html/userfiles"
+          {{- if include "leantime.pluginVolume" . }}
+          # A subfolder, so the disk's own lost+found folder isn't taken for a plugin.
+          - name: plugins
+            mountPath: "/var/www/html/app/Plugins"
+            subPath: plugins
+          {{- end }}
           env:
           - name: LEAN_DB_HOST
             value: {{ .Release.Name }}-mariadb
@@ -152,6 +186,11 @@ spec:
       - name: userfiles
         persistentVolumeClaim:
           claimName: {{ include "leantime.fullname" . }}-userfiles
+      {{- if include "leantime.pluginVolume" . }}
+      - name: plugins
+        persistentVolumeClaim:
+          claimName: {{ include "leantime.fullname" . }}-plugins
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
