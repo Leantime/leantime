@@ -145,7 +145,7 @@ class KanbanViewSettingsTest extends TestCase
     public function test_save_fails_closed_for_a_project_the_user_cannot_view(): void
     {
         $settingService = $this->make(SettingService::class, [
-            'saveSetting' => function () {
+            'saveSetting' => function (): void {
                 throw new \RuntimeException('must not save a preference for a forbidden project');
             },
         ]);
@@ -162,7 +162,7 @@ class KanbanViewSettingsTest extends TestCase
     public function test_save_rejects_a_missing_project(): void
     {
         $service = new KanbanViewSettings($this->make(SettingService::class, [
-            'saveSetting' => function () {
+            'saveSetting' => function (): void {
                 throw new \RuntimeException('must not save without a project');
             },
         ]));

@@ -1616,7 +1616,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             ->select('projectId')
             ->selectRaw('MAX(modified) AS user_last_activity')
             ->whereIn('projectId', $projectIds)
-            ->where(function ($q) use ($userId) {
+            ->where(function ($q) use ($userId): void {
                 $q->where('editorId', (string) $userId)
                     ->orWhere('userId', $userId);
             })

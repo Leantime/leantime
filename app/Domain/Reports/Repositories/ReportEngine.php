@@ -215,7 +215,7 @@ class ReportEngine
                 'zp_user.firstname as authorFirstname',
                 'zp_user.lastname as authorLastname',
             ])
-            ->joinSub($latest, 'latest', function ($join) {
+            ->joinSub($latest, 'latest', function ($join): void {
                 $join->on('zp_comment.moduleId', '=', 'latest.moduleId')
                     ->on('zp_comment.date', '=', 'latest.maxDate');
             })
@@ -347,18 +347,18 @@ class ReportEngine
      */
     private function applyAccessPredicate(Builder $query, int $userId, int $clientId): void
     {
-        $query->leftJoin('zp_user as requestor', function ($join) use ($userId) {
+        $query->leftJoin('zp_user as requestor', function ($join) use ($userId): void {
             $join->on('requestor.id', '=', $this->connection->raw((string) $userId));
         });
 
-        $query->where(function ($q) use ($userId, $clientId) {
-            $q->whereIn('zp_projects.id', function ($subquery) use ($userId) {
+        $query->where(function ($q) use ($userId, $clientId): void {
+            $q->whereIn('zp_projects.id', function ($subquery) use ($userId): void {
                 $subquery->select('projectId')
                     ->from('zp_relationuserproject')
                     ->where('zp_relationuserproject.userId', $userId);
             })
                 ->orWhere('zp_projects.psettings', 'all')
-                ->orWhere(function ($q2) use ($clientId) {
+                ->orWhere(function ($q2) use ($clientId): void {
                     $q2->where('zp_projects.psettings', 'clients')
                         ->where('zp_projects.clientId', $clientId);
                 })

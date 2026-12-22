@@ -396,7 +396,7 @@ class Canvas extends BlueprintsRepository
             ->leftJoin('zp_canvas as board', 'board.id', '=', 'zp_canvas_items.canvasId')
             ->leftJoin('zp_canvas_items as parentKPI', 'zp_canvas_items.kpi', '=', 'parentKPI.id')
             ->leftJoin('zp_canvas_items as parentGoal', 'zp_canvas_items.parent', '=', 'parentGoal.id')
-            ->leftJoin('zp_tickets as milestone', function ($join) {
+            ->leftJoin('zp_tickets as milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
             ->leftJoin('zp_user as t1', 'zp_canvas_items.author', '=', 't1.id')
@@ -451,7 +451,7 @@ class Canvas extends BlueprintsRepository
             ->leftJoin('zp_canvas', 'zp_canvas.id', '=', 'zp_canvas_items.canvasId')
             ->leftJoin('zp_projects as project', 'zp_canvas.projectId', '=', 'project.id')
             ->whereIn('zp_canvas.projectId', $parentProjectIds)
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('zp_canvas_items.setting', 'linkAndReport')
                     ->orWhere('zp_canvas_items.setting', 'linkonly');
             })

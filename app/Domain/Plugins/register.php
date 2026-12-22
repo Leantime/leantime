@@ -7,13 +7,13 @@ use Leantime\Core\Events\EventDispatcher;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
 use Leantime\Domain\Users\Services\Users as UsersService;
 
-EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params) {
+EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params): void {
 
     if (get_class($params['schedule']) !== Schedule::class) {
         return;
     }
 
-    $params['schedule']->call(function () {
+    $params['schedule']->call(function (): void {
         /**
          * @var Services\Plugins $pluginsService
          **/
@@ -22,7 +22,7 @@ EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedul
         collect($pluginsService->getAllPlugins(true))
             ->filter(fn ($plugin) => $plugin->type === 'marketplace')
             ->filter(fn ($plugin) => $plugin->enabled)
-            ->each(function (Models\InstalledPlugin $plugin) use ($pluginsService) {
+            ->each(function (Models\InstalledPlugin $plugin) use ($pluginsService): void {
                 static $instanceId, $numberOfUsers;
                 $instanceId ??= app()->make(SettingsService::class)->getCompanyId();
                 $numberOfUsers ??= app()->make(UsersService::class)->getNumberOfUsers(activeOnly: true, includeApi: false);
@@ -37,7 +37,7 @@ EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedul
 
     // New marketplace versions: shown in My Apps and sent to the admins once per version. With
     // automatic updates on (off by default), minor and patch releases are installed too.
-    $params['schedule']->call(function () {
+    $params['schedule']->call(function (): void {
         app()->make(Services\Plugins::class)->runScheduledUpdates();
     })->name('plugins:checkUpdates')->daily();
 });

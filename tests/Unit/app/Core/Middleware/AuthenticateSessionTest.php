@@ -41,7 +41,7 @@ class AuthenticateSessionTest extends \Unit\TestCase
         $this->logoutCalls = 0;
 
         app()->instance(AuthService::class, $this->make(AuthService::class, [
-            'logout' => function () {
+            'logout' => function (): void {
                 $this->logoutCalls++;
             },
         ]));

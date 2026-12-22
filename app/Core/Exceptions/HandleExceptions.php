@@ -98,7 +98,7 @@ class HandleExceptions
 
         $options = static::$app['config']->get('logging.deprecations') ?? [];
 
-        with($logger->channel('deprecations'), function ($log) use ($message, $file, $line, $level, $options) {
+        with($logger->channel('deprecations'), function ($log) use ($message, $file, $line, $level, $options): void {
             if ($options['trace'] ?? false) {
                 $log->warning((string) new ErrorException($message, 0, $level, $file, $line));
             } else {
@@ -128,7 +128,7 @@ class HandleExceptions
      */
     protected function ensureDeprecationLoggerIsConfigured()
     {
-        with(static::$app['config'], function ($config) {
+        with(static::$app['config'], function ($config): void {
             if ($config->get('logging.channels.deprecations')) {
                 return;
             }
@@ -152,7 +152,7 @@ class HandleExceptions
      */
     protected function ensureNullLogDriverIsConfigured()
     {
-        with(static::$app['config'], function ($config) {
+        with(static::$app['config'], function ($config): void {
             if ($config->get('logging.channels.null')) {
                 return;
             }

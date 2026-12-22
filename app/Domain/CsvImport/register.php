@@ -17,7 +17,7 @@ EventDispatcher::add_filter_listener(
 );
 
 // Uploaded import files and reviewed rows are temporary: remove the ones older than a day.
-EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params) {
+EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params): void {
 
     if (get_class($scheduler = $params['schedule']) !== Schedule::class) {
         return;

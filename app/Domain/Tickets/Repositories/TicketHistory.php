@@ -89,9 +89,9 @@ class TicketHistory
             )
             ->where('zp_tickethistory.ticketId', $ticketId)
             ->where('zp_tickethistory.changeType', $changeType)
-            ->where(function ($query) use ($beforeDate, $beforeId) {
+            ->where(function ($query) use ($beforeDate, $beforeId): void {
                 $query->where('zp_tickethistory.dateModified', '<', $beforeDate)
-                    ->orWhere(function ($sameTime) use ($beforeDate, $beforeId) {
+                    ->orWhere(function ($sameTime) use ($beforeDate, $beforeId): void {
                         $sameTime->where('zp_tickethistory.dateModified', '=', $beforeDate)
                             ->where('zp_tickethistory.id', '<', $beforeId);
                     });

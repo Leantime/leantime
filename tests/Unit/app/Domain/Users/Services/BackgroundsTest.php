@@ -57,10 +57,10 @@ class BackgroundsTest extends TestCase
         $config->unsplashAccessKey = $accessKey;
 
         $theme = $this->make(Theme::class, [
-            'setBackgroundImage' => function (string $url) {
+            'setBackgroundImage' => function (string $url): void {
                 $this->storedImages[] = $url;
             },
-            'setBackgroundType' => function (string $type) {
+            'setBackgroundType' => function (string $type): void {
                 $this->storedTypes[] = $type;
             },
         ]);
@@ -85,7 +85,7 @@ class BackgroundsTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) {
+            'deleteSetting' => function ($key): void {
                 unset($this->settings[$key]);
             },
         ]);

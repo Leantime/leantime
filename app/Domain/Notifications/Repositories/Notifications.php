@@ -188,9 +188,9 @@ class Notifications
                 ->where('userId', $userId)
                 // A mention record is "read" from the start; it says nothing about what was seen.
                 ->where('type', '!=', self::MENTION_RECORD)
-                ->where(function ($query) use ($chunk) {
+                ->where(function ($query) use ($chunk): void {
                     foreach ($chunk as $pair) {
-                        $query->orWhere(function ($entity) use ($pair) {
+                        $query->orWhere(function ($entity) use ($pair): void {
                             $entity->where('module', $pair['module'])->where('moduleId', $pair['moduleId']);
                         });
                     }
@@ -245,7 +245,7 @@ class Notifications
         return (int) $this->db->table('zp_notifications')
             ->where('userId', $userId)
             ->whereNotIn('type', self::NOT_IN_INBOX)
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->where('read', 0)->orWhereNull('read');
             })
             ->count();
