@@ -812,6 +812,18 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
         border-radius: inherit;
     }
 
+    /* Chips often sit side by side, a few px apart, and a title often runs right up to a ⋮ on its
+       left. So a chip grows only in height (and at most 2px sideways), and a ⋮ reaches at most 2px
+       to its left; the rules below open that up where there is room. */
+    .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        left: max(-2px, calc(50% - var(--tap-target-size) / 2));
+        right: max(-2px, calc(50% - var(--tap-target-size) / 2));
+    }
+
+    .inlineDropDownContainer > a.ticketDropDown::after {
+        left: max(-2px, calc(50% - var(--tap-target-size) / 2));
+    }
+
     /* To-do cards: the ⋮ sits at the right edge, next to the title, with the status chip 9–12px above
        or below it. The ⋮ reaches right into the card's padding, never left over the title, and the
        two meet halfway between them. */
@@ -822,8 +834,10 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
         bottom: -4px;
     }
 
+    /* Chips on a card can wrap onto two lines with no gap, so a chip doesn't reach up over the one
+       above it. (Reaching down is safe: the chip below is drawn on top and keeps its taps.) */
     .ticketBox .dropdown.ticketDropdown > a.dropdown-toggle::after {
-        top: max(-4px, calc(50% - var(--tap-target-size) / 2));
+        top: 0;
         bottom: max(-4px, calc(50% - var(--tap-target-size) / 2));
     }
 
@@ -866,10 +880,18 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
         overflow: visible;
     }
 
-    /* List view: the round status buttons are stacked 11px apart. */
+    /* That row also holds the parent to-do's name: a very long word wraps instead of running past
+       the card's edge. */
+    .kanbanBoard .ticketBox .row:has(> .col-md-12 > .inlineDropDownContainer) > .col-md-12 {
+        overflow-wrap: anywhere;
+    }
+
+    /* List view: the round status buttons are stacked 11px apart, with room on both sides. */
     .listStyleTable td.roundStatusBtn .dropdown.ticketDropdown > a.dropdown-toggle::after {
         top: max(-5px, calc(50% - var(--tap-target-size) / 2));
         bottom: max(-5px, calc(50% - var(--tap-target-size) / 2));
+        left: min(0px, calc(50% - var(--tap-target-size) / 2));
+        right: min(0px, calc(50% - var(--tap-target-size) / 2));
     }
 
     /* Widget headers that stay on top while their list scrolls (My Work): the list scrolls past just
