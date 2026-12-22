@@ -28,7 +28,7 @@ class AddTimeToExistingEntryTest extends TestCase
         $this->assertCount(1, $queries);
         // Pretend mode fills in the values; take them out again to look at the statement itself.
         $statement = preg_replace("/'[^']*'/", '?', $queries[0]['query']);
-        $this->assertStringContainsString('CONCAT(CAST(? AS TEXT), description)', $statement);
+        $this->assertStringContainsString('CONCAT(CAST(? AS TEXT), COALESCE(description, ?))', $statement);
         foreach (['userId', 'ticketId', 'workDate'] as $column) {
             $this->assertStringContainsString('"'.$column.'" = ', $statement);
         }
