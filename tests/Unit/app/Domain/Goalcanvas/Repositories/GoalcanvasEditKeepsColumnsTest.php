@@ -10,8 +10,8 @@ use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use Unit\TestCase;
 
 /**
- * Goalcanvas::editCanvasItem writes the whole row (through Blueprints::editCanvasItem).
- * A column the payload leaves out must keep its stored value, not be blanked.
+ * Blueprints::editCanvasItem writes the whole row. Goalcanvas::editCanvasItem writes only
+ * the columns its payload has, so a column the payload leaves out keeps its stored value.
  *
  * Faked connection, no DB: zp_canvas_items serves one stored goal row and records updates.
  */
@@ -164,14 +164,16 @@ class GoalcanvasEditKeepsColumnsTest extends TestCase
             'endDate' => '2027-03-31 23:59:59',
         ]);
 
-        $this->assertCount(1, $this->updates);
+        $this->assertCount(1, $this->updates, 'One update statement.');
         $written = $this->updates[0];
 
-        $this->assertSame('linkAndReport', $written['setting']);
-        $this->assertSame(9, $written['parent']);
-        $this->assertSame(3, $written['assignedTo']);
-        $this->assertSame(12, $written['kpi']);
-        $this->assertSame('101', $written['milestoneId']);
+        // Columns the payload leaves out aren't written at all, so they keep their values
+        // (also a NULL, and also a value another request changed in the meantime).
+        foreach (['setting', 'parent', 'assignedTo', 'kpi', 'milestoneId', 'data', 'tags'] as $column) {
+            $this->assertArrayNotHasKey($column, $written, "$column must not be written.");
+        }
+        $this->assertSame('Grow revenue faster', $written['title']);
+        $this->assertArrayHasKey('modified', $written);
     }
 
     public function test_columns_in_the_payload_are_written_as_sent(): void
@@ -196,13 +198,13 @@ class GoalcanvasEditKeepsColumnsTest extends TestCase
         $this->assertSame('', $written['kpi']);
     }
 
-    public function test_a_kept_current_value_does_not_add_a_history_row(): void
+    public function test_a_left_out_current_value_does_not_add_a_history_row(): void
     {
         $repo = $this->repo($this->storedGoal());
 
         $repo->editCanvasItem(['itemId' => 5, 'title' => 'Grow revenue faster']);
 
-        $this->assertSame('10.00', $this->updates[0]['currentValue']);
+        $this->assertArrayNotHasKey('currentValue', $this->updates[0]);
         $this->assertSame([], $this->history);
     }
 }
