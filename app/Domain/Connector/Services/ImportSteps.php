@@ -185,9 +185,10 @@ class ImportSteps
         }
 
         // Leantime decides the clear cases and says so on "Ready", where the person can change
-        // them: epics become milestones, new sprints are created, rows imported before are updated.
-        foreach (['importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update'] as $name => $default) {
-            if (! in_array((string) ($params[$name] ?? ''), ['milestones', 'todos', 'create', 'leave', 'update', 'new'], true)) {
+        // them: epics become milestones, new sprints are created, rows imported before are updated,
+        // tasks completed in the tool are done.
+        foreach (['importEpics' => 'milestones', 'newSprints' => 'create', 'importedBefore' => 'update', 'completedTasks' => 'done'] as $name => $default) {
+            if (! in_array((string) ($params[$name] ?? ''), ['milestones', 'todos', 'create', 'leave', 'update', 'new', 'done', 'keep'], true)) {
                 $params[$name] = $default;
             }
         }
@@ -227,6 +228,7 @@ class ImportSteps
         $review = $this->importReview->review($values, $fields, $entity, $projectId, $this->reviewFixes->fromRequest($params), (string) ($params['importedBefore'] ?? ''), [
             'epics' => (string) ($params['importEpics'] ?? ''),
             'newSprints' => (string) ($params['newSprints'] ?? ''),
+            'completed' => (string) ($params['completedTasks'] ?? ''),
             'lists' => (string) ($params['importLists'] ?? ''),
         ], keepForImport: true);
         $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => '', 'listOnlyStatuses' => []];
@@ -340,7 +342,7 @@ class ImportSteps
             // The matching is sent again with the choices, so the check runs on the same columns.
             'matchParams' => array_filter(
                 $params,
-                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'importLists', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId'], true)),
+                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'importLists', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId', 'completedTasks'], true)),
                 ARRAY_FILTER_USE_BOTH
             ),
             'importedBefore' => array_keys($review['importedBefore']),

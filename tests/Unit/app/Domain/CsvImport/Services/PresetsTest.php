@@ -327,6 +327,35 @@ class PresetsTest extends TestCase
         ], $rows), 'a list Leantime can\'t know (Waiting on council) is left for the check step to ask about');
     }
 
+    /** Headings of Asana's CSV export, with two custom fields. */
+    private const ASANA = ['Task ID', 'Created At', 'Completed At', 'Last Modified', 'Name', 'Section/Column', 'Assignee', 'Assignee Email', 'Start Date', 'Due Date', 'Tags', 'Notes', 'Projects', 'Parent task', 'Blocked By (Dependencies)', 'Blocking (Dependencies)', 'Priority', 'Status'];
+
+    public function test_an_asana_export_is_recognised_and_matched_with_the_assignee_by_email(): void
+    {
+        $presets = new Presets;
+        $asana = $presets->recognise(self::ASANA, 'tickets');
+        $this->assertSame('asana', $asana['id'] ?? null);
+        $this->assertSame('asana', $presets->recognise(['Task ID', 'Created At', 'Completed At', 'Name', 'Notes', 'Section/Column', 'Assignee', 'Assignee Email', 'Due Date', 'Start Date', 'Tags', 'Parent task'])['id'] ?? null, 'an export without Projects and Last Modified');
+
+        $suggested = $presets->suggest(self::ASANA, self::FIELDS, $asana, 'tickets');
+        $this->assertSame([
+            'Created At' => 'date', 'Name' => 'headline', 'Section/Column' => 'status', 'Assignee Email' => 'editorId',
+            'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Tags' => 'tags', 'Notes' => 'description', 'Priority' => 'priority',
+        ], $suggested, 'the section is the status, not the Status custom field; Assignee only shows a name');
+        $this->assertSame(['Task ID', 'Completed At'], [$presets->keyColumn($asana, self::ASANA), $presets->doneColumn($asana, self::ASANA)]);
+        $this->assertNull($presets->doneColumn($presets->recognise(self::JIRA), self::JIRA));
+
+        $choices = $presets->valueChoices($asana, [['sourceField' => 'Section/Column', 'leantimeField' => 'status']], [['Section/Column' => '(no section)'], ['Section/Column' => 'Doing'], ['Section/Column' => 'Design needed']]);
+        $this->assertSame(['kind:new', 'kind:inprogress'], array_column($choices, 'to'), 'a section it doesn\'t know stays a question');
+    }
+
+    public function test_without_a_preset_the_first_column_with_a_usual_heading_still_wins(): void
+    {
+        $suggested = (new Presets)->suggest(['Assignee', 'Assignee Email', 'Title'], self::FIELDS, null, 'tickets');
+
+        $this->assertSame(['Assignee' => 'editorId', 'Title' => 'headline'], $suggested);
+    }
+
     use \Codeception\Test\Feature\Stub;
 
     public function test_tools_with_export_steps_are_listed_once_by_name_for_the_upload_page(): void

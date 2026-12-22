@@ -64,6 +64,9 @@ trait ImportToolSupport
             'newSprints' => $schema->string()
                 ->enum(['create', 'leave'])
                 ->description('For sprint names the projects don\'t have yet: "create" them (dates from their to-dos) or "leave" their to-dos out of sprints. Required when previewImport lists structure.newSprints.'),
+            'completed' => $schema->string()
+                ->enum(['done', 'keep'])
+                ->description('For rows the other tool marks completed (Asana\'s Completed At, listed in structure.completed): "done" (the default) gives them the project\'s done status, "keep" keeps their status from the file.'),
         ];
     }
 
@@ -102,6 +105,7 @@ trait ImportToolSupport
             'importedBefore' => (string) ($arguments['importedBefore'] ?? ''),
             'epics' => (string) ($arguments['epics'] ?? ''),
             'newSprints' => (string) ($arguments['newSprints'] ?? ''),
+            'completed' => (string) ($arguments['completed'] ?? ''),
             'lists' => (string) ($arguments['lists'] ?? ''),
         ];
     }
@@ -123,7 +127,7 @@ trait ImportToolSupport
     }
 
     /**
-     * Epics, lists, sub-tasks and new sprints, for the assistant: what was found and what was chosen.
+     * Epics, lists, sub-tasks, new sprints and completed rows, for the assistant: what was found and what was chosen.
      *
      * @param  array<string, mixed>  $structure  ImportReview's structure.
      * @return array<string, mixed>|null Null when the file has none of them.
@@ -133,7 +137,8 @@ trait ImportToolSupport
         $epics = (int) ($structure['epics'] ?? 0);
         $newSprints = (array) ($structure['newSprints'] ?? []);
         $lists = (array) ($structure['lists'] ?? []);
-        if ($epics === 0 && $lists === [] && $newSprints === [] && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
+        $completed = (int) ($structure['completed'] ?? 0);
+        if ($epics === 0 && $lists === [] && $newSprints === [] && $completed === 0 && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
             return null;
         }
 
@@ -157,6 +162,8 @@ trait ImportToolSupport
                 ], $newSprints),
                 'choice' => ($structure['sprintChoice'] ?? '') !== '' ? $structure['sprintChoice'] : 'not chosen yet: pass newSprints "create" or "leave"',
             ],
+            // Done unless the assistant passes completed "keep".
+            'completed' => $completed === 0 ? null : ['count' => $completed, 'choice' => (string) ($structure['completedChoice'] ?? 'done')],
         ];
     }
 

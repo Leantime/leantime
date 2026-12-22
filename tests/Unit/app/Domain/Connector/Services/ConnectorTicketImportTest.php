@@ -2409,33 +2409,27 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('task', $calls[1][1]['type']);
     }
 
-    public function test_tags_are_saved_separated_by_commas_without_spaces_each_once(): void
+    public function test_a_to_do_the_file_gives_no_parent_leaves_its_old_parent_on_an_update(): void
     {
         $calls = [];
-        $this->connector($calls)->importValues(
-            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags'], ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags']],
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, (int) $id === 12 ? 'subtask' : 'story')]);
+
+        // Asana: no Type column; the review marks each row without a parent as a to-do.
+        $connector->importValues(
+            [['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'], ['sourceField' => 'Name', 'leantimeField' => 'headline']],
             [
-                // Planner and Outlook separate with ";", Trello and ClickUp with ", ".
-                ['Title' => 'Fix the fence', 'Labels' => 'Repairs; Outdoor;', 'Labels (2)' => 'repairs, Spring', 'projectId' => 9, 'editorId' => 1],
-                ['Title' => 'Order seeds', 'Labels' => '', 'Labels (2)' => '', 'projectId' => 9, 'editorId' => 1],
+                [Connector::IMPORTED_ID => '12', 'Name' => 'Was a subtask', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+                [Connector::IMPORTED_ID => '13', 'Name' => 'A story', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+                [Connector::IMPORTED_ID => '', 'Name' => 'New', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
             ],
             'tickets',
         );
 
-        $this->assertSame('Repairs,Outdoor,Spring', $calls[0][1]['tags'], 'the tag filter compares the text between commas');
-        $this->assertSame('', $calls[1][1]['tags']);
-    }
-
-    public function test_a_milestones_colour_is_kept_as_it_is(): void
-    {
-        $calls = [];
-        $this->connector($calls)->importValues(
-            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Colour', 'leantimeField' => 'tags']],
-            [['Title' => 'Launch', 'Colour' => 'rgba(255, 255, 255, 0.5)', 'projectId' => 9, 'editorId' => 1]],
-            'milestones',
-        );
-
-        $this->assertSame('rgba(255, 255, 255, 0.5)', $calls[0][1]['tags'] ?? null, 'a milestone\'s "tags" is its colour');
+        $this->assertSame([0, 'task'], [$calls[0][1]['dependingTicketId'], $calls[0][1]['type']], 'a former subtask becomes a task of its own');
+        $this->assertSame(0, $calls[1][1]['dependingTicketId']);
+        $this->assertArrayNotHasKey('type', $calls[1][1], 'a story stays a story');
+        $this->assertSame(['add', 'task'], [$calls[2][0], $calls[2][1]['type']]);
+        $this->assertArrayNotHasKey('dependingTicketId', $calls[2][1]);
     }
 
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void
@@ -2875,5 +2869,34 @@ class ConnectorTicketImportTest extends TestCase
         $connector->parseValues($fields, $rows, 'tickets');
         $this->assertSame([], $statusLookups, 'never the session\'s project');
         $this->assertNull($connector->reviewedValues()[0]['status']);
+    }
+
+    public function test_tags_are_saved_separated_by_commas_without_spaces_each_once(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags'], ['sourceField' => 'Labels (2)', 'leantimeField' => 'tags']],
+            [
+                // Planner and Outlook separate with ";", Trello and ClickUp with ", ".
+                ['Title' => 'Fix the fence', 'Labels' => 'Repairs; Outdoor;', 'Labels (2)' => 'repairs, Spring', 'projectId' => 9, 'editorId' => 1],
+                ['Title' => 'Order seeds', 'Labels' => '', 'Labels (2)' => '', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame('Repairs,Outdoor,Spring', $calls[0][1]['tags'], 'the tag filter compares the text between commas');
+        $this->assertSame('', $calls[1][1]['tags']);
+    }
+
+    public function test_a_milestones_colour_is_kept_as_it_is(): void
+    {
+        $calls = [];
+        $this->connector($calls)->importValues(
+            [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Colour', 'leantimeField' => 'tags']],
+            [['Title' => 'Launch', 'Colour' => 'rgba(255, 255, 255, 0.5)', 'projectId' => 9, 'editorId' => 1]],
+            'milestones',
+        );
+
+        $this->assertSame('rgba(255, 255, 255, 0.5)', $calls[0][1]['tags'] ?? null, 'a milestone\'s "tags" is its colour');
     }
 }
