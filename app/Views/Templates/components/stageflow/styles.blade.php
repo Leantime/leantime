@@ -240,7 +240,8 @@
 }
 .sf-dot--blue { background: var(--blue); }
 .sf-dot--orange { background: var(--yellow); }
-.sf-dot--green { background: var(--green); }
+/* The dot is the only sign of the status, so it takes the green made for shapes where the theme has one. */
+.sf-dot--green { background: var(--color-shape-green, var(--green)); }
 .sf-dot--red { background: var(--red); }
 .sf-dot--grey { background: var(--grey); }
 
