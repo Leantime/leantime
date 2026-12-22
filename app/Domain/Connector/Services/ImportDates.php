@@ -43,7 +43,7 @@ class ImportDates
         foreach (self::ZONED_FORMATS as $format => $timezone) {
             try {
                 $date = CarbonImmutable::createFromFormat('!'.$format, $value, $timezone);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 continue;
             }
 

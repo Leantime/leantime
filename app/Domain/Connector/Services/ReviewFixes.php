@@ -559,7 +559,7 @@ class ReviewFixes
                 foreach ($this->projectService->todoProjects($this->projectService->getAllProjects()) as $project) {
                     $options[(string) $project['name']] = (string) $project['name'];
                 }
-                uksort($options, 'strnatcasecmp');
+                uksort($options, strnatcasecmp(...));
                 break;
             case 'priority':
                 foreach ($this->ticketService->getPriorityLabels() as $number => $label) {

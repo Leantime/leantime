@@ -416,7 +416,7 @@ class SettingServiceTest extends TestCase
                 ['emojiSuggestions' => $sent, 'name' => 'Acme', 'language' => 'en-US', 'messageFrequency' => 3600]
             );
             $this->fail('An invalid value must throw a ValidationException.');
-        } catch (ValidationException $exception) {
+        } catch (ValidationException) {
             $this->assertSame([], $written);
         }
     }

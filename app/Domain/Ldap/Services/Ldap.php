@@ -428,6 +428,6 @@ class Ldap
      */
     private static function withDefaultKeys(object $configured): object
     {
-        return (object) array_merge(self::DEFAULT_LDAP_KEYS, array_filter((array) $configured, 'is_string'));
+        return (object) array_merge(self::DEFAULT_LDAP_KEYS, array_filter((array) $configured, is_string(...)));
     }
 }

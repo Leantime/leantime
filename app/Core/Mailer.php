@@ -266,7 +266,7 @@ class Mailer
         if ($parts === false) {
             $parts = preg_split('/\r\n|\n|\r/', $text) ?: [$text];
         }
-        $lines = array_map('trim', $parts);
+        $lines = array_map(trim(...), $parts);
         $text = preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '';
 
         return trim($text);

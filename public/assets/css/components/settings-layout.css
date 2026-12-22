@@ -1,0 +1,296 @@
+/*
+ * Settings layout building blocks (opt-in). Every rule here names one of the new classes, so pages that don't
+ * opt in can't change (tests/Unit/app/Views/Components/SettingsLayoutInertTest.php checks it):
+ *   lt-section-tabs--menu        navigation.section-tabs layout="menu"
+ *   lt-list-item--tile           elements.list-item lead="tile"
+ *   lt-list-item--current        elements.list-item current
+ *   lt-list-item--edge           elements.list-item edge="status"
+ *   lt-btn-group--radio          forms.button-group name="…" (segmented radios that post in a form)
+ *   lt-settings-section / -row   settings.section, settings.row
+ * Tokens only. Looks borrowed from existing parts: the card (menu card), the soft badge mix (tiles), the
+ * segmented track (radios), the board column status colours (edges).
+ */
+
+/* ── ListItem lead="tile": the icon in a 32px rounded square tinted with its tone ───────────────────────── */
+.lt-list-item--tile {
+    align-items: center;
+}
+
+.lt-list-item--tile > .lt-list-item-tile {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    border-radius: var(--box-radius-small);
+    /* The tone classes set `color`; the tile is that colour at the soft badge mix. */
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Phones: a trailing control moves under the text (cards.css); line it up with the text after a tile. */
+@media (max-width: 575px) {
+    /* Same selector shape as the 30px rule in cards.css, so this later rule wins. */
+    .lt-list-item--tile:has(> .lt-list-item-lead):has(> .lt-list-item-trail :is(select, input:not([type=hidden]), button, .btn)) > .lt-list-item-trail {
+        padding-inline: 42px 0;
+    }
+}
+
+/* ── ListItem current: "you are here" ──────────────────────────────────────────────────────────────────── */
+.lt-list-item--current {
+    --lt-list-item-current-bg: color-mix(in srgb, var(--accent1) 6%, transparent);
+    /* The tint reaches 10px past the text on both sides without moving it or the row dividers. */
+    background: var(--lt-list-item-current-bg);
+    box-shadow: -10px 0 0 var(--lt-list-item-current-bg), 10px 0 0 var(--lt-list-item-current-bg);
+}
+
+.lt-list-item--current > .lt-list-item-main > .lt-list-item-title,
+.lt-list-item--current > .lt-list-item-main > .lt-list-item-title a {
+    color: var(--accent1-text, var(--accent1));
+}
+
+/* ── ListItem edge="status": a 3px status colour edge on the left ──────────────────────────────────────── */
+.lt-list-item--edge {
+    position: relative;
+    padding-left: 12px;
+}
+
+/* The span carries `title-border-{status}` for the colour (kanban.css), so drop that rule's bottom border. */
+.lt-list-item--edge > .lt-list-item-edge {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    width: 3px;
+    border: 0;
+    border-radius: var(--box-radius-small);
+    background: var(--status-color, var(--grey));
+}
+
+/* ── ButtonGroup name="…": segmented radios ────────────────────────────────────────────────────────────── */
+body .lt-btn-group--radio > label.btn {
+    display: inline-flex;
+    align-items: center;
+    float: none;
+    width: auto;
+    margin: 0;
+    cursor: pointer;
+}
+
+/* The picked option: the same look as the active segment (forms.css). */
+body .lt-btn-group--radio > label.btn:has(> input:checked) {
+    background: var(--secondary-background);
+    box-shadow: var(--min-shadow);
+    color: var(--accent1-text, var(--accent1));
+}
+
+/* High contrast mode drops backgrounds and shadows: mark the picked option with the system's selection colours. */
+@media (forced-colors: active) {
+    body .lt-btn-group--radio > label.btn:has(> input:checked) {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    }
+}
+
+body .lt-btn-group--radio > label.btn:has(> input:focus-visible) {
+    outline: 2px solid var(--accent1);
+    outline-offset: 1px;
+}
+
+body .lt-btn-group--radio > label.btn:has(> input:disabled) {
+    cursor: not-allowed;
+    opacity: .5;
+}
+
+/* ── settings.section / settings.row ───────────────────────────────────────────────────────────────────── */
+.lt-settings-section + .lt-settings-section {
+    margin-top: 16px;
+}
+
+.lt-settings-section .lt-settings-section-list {
+    margin: 0;
+}
+
+/* The row title is the control's <label>: keep the row title look, not the form label rules. */
+body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
+    display: inline;
+    float: none;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.lt-settings-row > .lt-list-item-trail {
+    min-height: 32px;
+}
+
+/* A toggle on the right stays a toggle on phones (cards.css widens trailing inputs to 100%). */
+@media (max-width: 575px) {
+    .lt-settings-row > .lt-list-item-trail input[type="checkbox"].toggle {
+        width: 40px;
+    }
+}
+
+/* stack: the control goes under the label, full width. */
+.lt-settings-row--stack {
+    flex-wrap: wrap;
+}
+
+.lt-settings-row--stack > .lt-list-item-main {
+    flex-basis: 0;
+}
+
+.lt-settings-row--stack > .lt-list-item-trail {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+}
+
+.lt-settings-row--stack > .lt-list-item-trail > :is(textarea, input:not([type=hidden]), select, .lt-field) {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+}
+
+.lt-settings-row--stack.lt-list-item--tile > .lt-list-item-trail {
+    padding-inline: 42px 0;
+}
+
+/* ── navigation.section-tabs layout="menu": a menu card beside the open section (992px and up) ─────────── */
+/* Same markup as the tab row: `ul > li > a[href=#id]` and the panels stay direct children of the box. Below
+   992px nothing here applies, so it is today's scrolling tab row. */
+@media (min-width: 992px) {
+    .lt-section-tabs--menu {
+        display: grid;
+        grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+        /* The menu's row fits the menu; a tall panel stretches the row below it, so actions stay under the menu. */
+        grid-template-rows: auto 1fr;
+        column-gap: 24px;
+        align-items: start;
+    }
+
+    /* Panels (and anything else a plugin prints into the box) go in the right column. */
+    .lt-section-tabs--menu > * {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        min-width: 0;
+    }
+
+    .lt-section-tabs--menu > ul:first-of-type {
+        grid-column: 1;
+        grid-row: 1;
+        display: flex;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 2px;
+        overflow: visible;
+        margin: 15px 0 0;
+        padding: 6px;
+        list-style: none;
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: var(--card-radius);
+        box-shadow: var(--card-shadow);
+        -webkit-mask-image: none;
+        mask-image: none;
+        animation: none;
+    }
+
+    /* Actions for the whole thing (a direct child `.lt-section-tabs-actions`, e.g. Copy / Delete) sit under the menu. */
+    .lt-section-tabs--menu > .lt-section-tabs-actions {
+        grid-column: 1;
+        grid-row: 2;
+        margin-top: 12px;
+    }
+
+    .lt-section-tabs--menu > ul:first-of-type > li {
+        float: none;
+        width: auto;
+        flex: none;
+        margin: 0;
+        border: 0;
+    }
+
+    body .lt-section-tabs--menu > ul:first-of-type > li > a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: auto;
+        min-height: 44px;
+        margin: 0;
+        padding: 6px 10px;
+        border: 0;
+        border-radius: var(--box-radius-small);
+        color: var(--primary-font-color);
+        font-size: var(--base-font-size);
+        font-weight: var(--font-weight-semibold);
+        line-height: 20px;
+        white-space: normal;
+        text-decoration: none;
+    }
+
+    /* The first icon in a row becomes its tile (ListItem lead="tile"). */
+    body .lt-section-tabs--menu > ul:first-of-type > li > a > :is(.fa, [class*="fa-"]):first-child {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--box-radius-small);
+        background: color-mix(in srgb, currentColor 12%, transparent);
+        color: var(--color-text-muted);
+        font-size: var(--base-font-size);
+    }
+
+    /* A row without an icon gets an empty neutral tile, so the labels line up. */
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:not(:has(> :is(.fa, [class*="fa-"]):first-child))::before {
+        content: "";
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--box-radius-small);
+        background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
+    }
+
+    /* Chevron at the end of each row, drawn with borders so it adds nothing to the tab's name. */
+    body .lt-section-tabs--menu > ul:first-of-type > li > a::after {
+        content: "";
+        flex: none;
+        width: 7px;
+        height: 7px;
+        margin-block: 0;
+        margin-inline: auto 4px;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        color: var(--color-text-muted);
+        transform: rotate(-45deg);
+    }
+
+    /* Right-to-left: the menu sits on the right, so the chevron points left, toward the panel. */
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:dir(rtl)::after {
+        transform: rotate(135deg);
+    }
+
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:not([aria-selected="true"]):hover {
+        background: var(--tab-hover-background, var(--neutral));
+        color: var(--primary-font-color);
+    }
+
+    /* "You are here" (ListItem current): the open section. */
+    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"] {
+        background: color-mix(in srgb, var(--accent1) 6%, transparent);
+        color: var(--accent1-text, var(--accent1));
+    }
+
+    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"] > :is(.fa, [class*="fa-"]):first-child,
+    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"]::after {
+        color: var(--accent1-text, var(--accent1));
+    }
+
+    body .lt-section-tabs--menu > ul:first-of-type > li > a:focus-visible {
+        outline: 2px solid var(--accent1);
+        outline-offset: -2px;
+    }
+}

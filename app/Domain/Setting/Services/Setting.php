@@ -34,6 +34,13 @@ class Setting extends BaseService
     /** The client a new project goes under when none is chosen (Company settings). Not set: no client. */
     public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
 
+    /**
+     * Temporary switch while the settings pages move to the new layout. Off unless stored as '1'. Company
+     * settings shows it once the first page uses it. Read it through usesNewSettingsLayout(); it goes
+     * away once every settings page has moved.
+     */
+    public const SETTING_NEW_SETTINGS_LAYOUT = 'companysettings.ui.newSettingsLayout';
+
     private FileManagerInterface $fileManager;
 
     private TicketRepository $ticketsRepo;
@@ -161,21 +168,41 @@ class Setting extends BaseService
      * created on first read. A random UUID, not sensitive: analytics clients (the mobile app)
      * scope their PostHog distinct ids with it as `{companyId}:{userId}`, matching the web.
      *
+     * Once it exists it never changes: a new one is only created when the database confirms there
+     * is none. When the database can't answer, nothing is created and the caller gets null, and
+     * leaves out whatever needed the id (a marketplace call, telemetry).
+     *
      * Intentionally no #[RequiresPermission]: any authenticated user may read it. JSON-RPC
      * still requires an authenticated caller (AuthCheck).
      *
+     * @return string|null The id, or null when the database can't be read right now.
+     *
      * @api
      */
-    public function getCompanyId(): string
+    public function getCompanyId(): ?string
     {
-        $companyId = $this->getSetting('companysettings.telemetry.anonymousId');
-
-        if (! $companyId) {
-            $companyId = Uuid::uuid4()->toString();
-            $this->saveSetting('companysettings.telemetry.anonymousId', $companyId);
+        $companyId = $this->getSetting(SettingRepository::INSTALL_ID);
+        if ($companyId) {
+            return (string) $companyId;
         }
 
-        return $companyId;
+        // The cache may hold an outdated "not set", and a failed read looks the same as a missing
+        // row, so only the database decides whether there is an id.
+        try {
+            $companyId = $this->settingsRepo->getStoredSetting(SettingRepository::INSTALL_ID);
+
+            if ($companyId === null) {
+                // Never overwrites: when another process stored an id first, that one is read back.
+                $this->settingsRepo->addSettingIfAbsent(SettingRepository::INSTALL_ID, Uuid::uuid4()->toString());
+                $companyId = $this->settingsRepo->getStoredSetting(SettingRepository::INSTALL_ID);
+            }
+        } catch (\Exception $e) {
+            Log::error('Could not read the install ID: '.$e->getMessage());
+
+            return null;
+        }
+
+        return $companyId ?: null;
     }
 
     public function onboardingHandler()
@@ -368,6 +395,7 @@ class Setting extends BaseService
             'messageFrequency' => '',
             'emojiSuggestions' => $this->settingsRepo->getSetting(self::SETTING_EMOJI_SUGGESTIONS) !== '0',
             'defaultClientId' => $this->getDefaultClientId(),
+            'newSettingsLayout' => $this->usesNewSettingsLayout(),
             'idleTimeoutMinutes' => (int) $this->settingsRepo->getSetting(IdleTimeout::SETTING),
         ];
 
@@ -427,6 +455,17 @@ class Setting extends BaseService
             'pushRelayEnabled' => $this->settingsRepo->getSetting(PushRelay::SETTING_ENABLED) === '1',
             'pushRelayContent' => self::pushContentLevel($this->settingsRepo->getSetting(PushRelay::SETTING_CONTENT)),
         ];
+    }
+
+    /**
+     * Whether settings pages show the new layout (a menu card beside the open section, settings in
+     * cards). The one check every settings page uses while the layout is being tried, e.g.
+     * `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`.
+     * Off unless switched on.
+     */
+    public function usesNewSettingsLayout(): bool
+    {
+        return $this->settingsRepo->getSetting(self::SETTING_NEW_SETTINGS_LAYOUT) === '1';
     }
 
     /**
@@ -511,9 +550,10 @@ class Setting extends BaseService
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions is sent but is not a boolean, defaultClientId is
-     *                             sent but isn't 0 or the id of a client, or idleTimeoutMinutes is sent
-     *                             but isn't 0 or an offered choice. Nothing is saved then.
+     * @throws ValidationException When emojiSuggestions or newSettingsLayout is sent but is not a boolean,
+     *                             defaultClientId is sent but isn't 0 or the id of a client, or
+     *                             idleTimeoutMinutes is sent but isn't 0 or an offered choice. Nothing is
+     *                             saved then.
      * @throws \Exception When telemetry opt-out fails.
      *
      * @api
@@ -526,6 +566,21 @@ class Setting extends BaseService
         // The default client for new projects: 0 or empty means none. Checked before anything is
         // saved, so a wrong id doesn't leave the form half saved.
         $defaultClientId = array_key_exists('defaultClientId', $params) ? $this->defaultClientIdFromInput($params['defaultClientId']) : null;
+
+        // The new settings layout switch: a boolean or nothing (a blank value is refused too). Checked before anything is saved, so a
+        // wrong value can neither turn it off nor leave the form half saved.
+        $newSettingsLayout = null;
+        if (array_key_exists('newSettingsLayout', $params)) {
+            $sent = $params['newSettingsLayout'];
+            $newSettingsLayout = $sent === null || (is_string($sent) && trim($sent) === '')
+                ? null
+                : filter_var($sent, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($newSettingsLayout === null) {
+                $message = 'newSettingsLayout must be a boolean: true, false, 1 or 0.';
+
+                throw new ValidationException(['newSettingsLayout' => [$message]], $message);
+            }
+        }
 
         // Minutes without activity until people are signed out. Written only when sent, so a caller
         // that doesn't know the setting can't switch it off.
@@ -547,6 +602,13 @@ class Setting extends BaseService
             }
 
             $this->settingsRepo->saveSetting(self::SETTING_EMOJI_SUGGESTIONS, $emojiSuggestions ? '1' : '0');
+            $saved = true;
+        }
+
+        // Try the new settings layout (temporary). Written only when sent. The value was checked above,
+        // before anything was saved.
+        if ($newSettingsLayout !== null) {
+            $this->settingsRepo->saveSetting(self::SETTING_NEW_SETTINGS_LAYOUT, $newSettingsLayout ? '1' : '0');
             $saved = true;
         }
 

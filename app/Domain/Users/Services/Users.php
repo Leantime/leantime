@@ -1803,7 +1803,7 @@ class Users extends BaseService
             }
 
             $this->authorize(ProjectsPermissions::EDIT, null, true);
-            $values['projects'] = array_map('intval', array_values($projects));
+            $values['projects'] = array_map(intval(...), array_values($projects));
         }
 
         return $this->inviteNewUser($values, session('userdata.clientId'), $this->invitesStayInOwnClient());

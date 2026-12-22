@@ -80,10 +80,10 @@ class Preview extends Controller
         $integration = $this->integrations->get($integrationId);
         $this->tpl->assign('chosenEntity', is_object($integration) ? (string) ($integration->entity ?? '') : '');
         // A file from a tool Leantime knows: the hint says so (nothing is chosen for the person).
-        $preset = $this->presets->recognise(array_map('strval', $table->headers));
+        $preset = $this->presets->recognise(array_map(strval(...), $table->headers));
         $this->tpl->assign('preset', $preset);
         // A tool's export without the column that names each row: how to get it next time.
-        $this->tpl->assign('missingKeyHint', $this->presets->missingKeyHint($preset, array_map('strval', $table->headers)));
+        $this->tpl->assign('missingKeyHint', $this->presets->missingKeyHint($preset, array_map(strval(...), $table->headers)));
 
         return $this->tpl->display('csvImport.preview');
     }

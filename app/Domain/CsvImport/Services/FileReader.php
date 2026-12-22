@@ -160,6 +160,7 @@ class FileReader
         }
         $table = $this->tableBuilder->build($grid, 'trello', 1, $this->maxCells, $this->maxUnpackedBytes);
         $table->archived = $trello->archived();
+        $table->linkCards = $trello->linkCards();
 
         return $table;
     }

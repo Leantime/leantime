@@ -109,7 +109,7 @@ class PluginCompatibility
 
         try {
             return Semver::satisfies($pluginVersion, $affectedVersions) ? $lastLeantimeVersion : null;
-        } catch (\UnexpectedValueException $e) {
+        } catch (\UnexpectedValueException) {
             return null;
         }
     }

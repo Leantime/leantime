@@ -114,9 +114,7 @@ class Projects implements StoresProjectModules
 
             // Group by moduleId and take only the first (latest) per project
             foreach ($comments as $comment) {
-                if (! isset($latestComments[$comment->moduleId])) {
-                    $latestComments[$comment->moduleId] = $comment->status;
-                }
+                $latestComments[$comment->moduleId] ??= $comment->status;
             }
         }
 
@@ -188,9 +186,7 @@ class Projects implements StoresProjectModules
                 ->get();
 
             foreach ($comments as $comment) {
-                if (! isset($latestComments[$comment->moduleId])) {
-                    $latestComments[$comment->moduleId] = $comment->status;
-                }
+                $latestComments[$comment->moduleId] ??= $comment->status;
             }
         }
 
@@ -226,7 +222,7 @@ class Projects implements StoresProjectModules
     public function getTicketsPeopleIds(array $ticketIds): array
     {
         $people = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             $rows = $this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'userId', 'editorId']);
@@ -247,7 +243,7 @@ class Projects implements StoresProjectModules
     public function getTicketsAssignees(array $ticketIds): array
     {
         $assignees = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
@@ -480,7 +476,7 @@ class Projects implements StoresProjectModules
             $query->where('project.state', -1);
         }
 
-        return array_map('intval', $query->distinct()->pluck('project.id')->all());
+        return array_map(intval(...), $query->distinct()->pluck('project.id')->all());
     }
 
     public function getUserProjects(int $userId, string $projectStatus = 'all', ?int $clientId = null, string $accessStatus = 'assigned', string $projectTypes = 'all'): false|array

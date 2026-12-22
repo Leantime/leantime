@@ -13,7 +13,6 @@ use Leantime\Domain\Notifications\Services\PushRelay;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
-use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Users\Services\Users as UserService;
 use Unit\TestCase;
 
@@ -35,23 +34,25 @@ class PushRelayTest extends TestCase
      * @param  array<string, mixed>  $settings
      * @return array<int, mixed>
      */
-    private function relayDependencies(array $settings, bool $pluginEnabled, ?string $license, array $responses = []): array
+    private function relayDependencies(array $settings, bool $pluginEnabled, ?string $license, array $responses = [], ?string $installId = 'instance-uuid'): array
     {
         $mock = new MockHandler($responses ?: [new Response(200, [], json_encode(['results' => []]))]);
         $stack = HandlerStack::create($mock);
         $stack->push(Middleware::history($this->requests));
 
         $plugin = new InstalledPlugin;
+        $plugin->id = 12;
         $plugin->foldername = 'AdvancedAuth';
         $plugin->license = $license;
 
         return [
             new Client(['handler' => $stack]),
             $this->make(SettingRepository::class, ['getSetting' => fn ($key) => $settings[$key] ?? false]),
-            $this->make(SettingService::class, ['getCompanyId' => fn () => 'instance-uuid']),
             $this->make(PluginService::class, [
                 'isEnabled' => fn () => $pluginEnabled,
                 'getAllPlugins' => fn () => [$plugin],
+                // The ID AdvancedAuth's own license is activated with.
+                'activatedInstallId' => fn (int $pluginId) => $pluginId === 12 ? $installId : 'another-plugin',
             ]),
             $this->make(UserService::class, ['getNumberOfUsers' => fn () => 7]),
             $this->make(AppSettings::class, ['appVersion' => '3.12.0']),
@@ -115,6 +116,15 @@ class PushRelayTest extends TestCase
         $this->assertSame('Fix login', $body['messages'][0]['title']);
         $this->assertSame('Sam assigned this to you', $body['messages'][0]['body']);
         $this->assertSame('ticket-9', $body['messages'][0]['threadId']);
+    }
+
+    public function test_nothing_is_sent_without_a_readable_install_id(): void
+    {
+        $dependencies = $this->relayDependencies([PushRelay::SETTING_ENABLED => '1'], true, 'LIC', installId: null);
+
+        (new PushRelay(...$dependencies))->send($this->rows(1), 'Fix login', 'Sam assigned this to you', []);
+
+        $this->assertSame([], $this->requests);
     }
 
     public function test_content_free_mode_strips_text_but_keeps_routing(): void

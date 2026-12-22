@@ -103,7 +103,7 @@ class ImportFiles
 
         try {
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
+        } catch (\JsonException) {
             Log::warning('Unreadable import table '.$id);
 
             return null;

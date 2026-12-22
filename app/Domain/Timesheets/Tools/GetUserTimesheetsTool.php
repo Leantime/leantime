@@ -108,12 +108,10 @@ class GetUserTimesheetsTool extends Tool
 
             $totalHours += $hours;
 
-            if (! isset($projectTotals[$entryProjectId])) {
-                $projectTotals[$entryProjectId] = [
-                    'name' => $projectName,
-                    'hours' => 0,
-                ];
-            }
+            $projectTotals[$entryProjectId] ??= [
+                'name' => $projectName,
+                'hours' => 0,
+            ];
             $projectTotals[$entryProjectId]['hours'] += $hours;
         }
 

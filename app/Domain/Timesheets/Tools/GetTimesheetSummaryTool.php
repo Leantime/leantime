@@ -143,12 +143,10 @@ class GetTimesheetSummaryTool extends Tool
                     $groupLabel = 'All Entries';
             }
 
-            if (! isset($groupedData[$groupKey])) {
-                $groupedData[$groupKey] = [
-                    'label' => $groupLabel,
-                    'hours' => 0,
-                ];
-            }
+            $groupedData[$groupKey] ??= [
+                'label' => $groupLabel,
+                'hours' => 0,
+            ];
             $groupedData[$groupKey]['hours'] += $hours;
         }
 
