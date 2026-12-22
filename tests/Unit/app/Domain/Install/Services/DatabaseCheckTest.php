@@ -38,6 +38,7 @@ class DatabaseCheckTest extends TestCase
             'MySQL: no rights on the database' => ["SQLSTATE[HY000] [1044] Access denied for user 'lt'@'%' to database 'lt'", 1044, DatabaseCheck::MISSING],
             'PostgreSQL: not running' => ['SQLSTATE[08006] [7] connection to server at "db", port 5432 failed: Connection refused', 7, DatabaseCheck::UNREACHABLE],
             'PostgreSQL: wrong password' => ['SQLSTATE[08006] [7] connection to server at "db" failed: FATAL:  password authentication failed for user "lt"', 7, DatabaseCheck::SIGN_IN],
+            'PostgreSQL: no password set' => ['SQLSTATE[08006] [7] connection to server at "db" failed: fe_sendauth: no password supplied', 7, DatabaseCheck::SIGN_IN],
             'PostgreSQL: no such database' => ['SQLSTATE[08006] [7] connection to server at "db" failed: FATAL:  database "lt" does not exist', 7, DatabaseCheck::MISSING],
             'something else' => ['could not find driver', 0, DatabaseCheck::UNREACHABLE],
         ];

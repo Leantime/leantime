@@ -74,7 +74,7 @@ class DatabaseCheck
         // PostgreSQL reports every connection error under one code; only the text tells them apart.
         $message = $error->getMessage();
 
-        if (str_contains($message, 'authentication failed') || preg_match('/role ".*" does not exist/', $message) === 1) {
+        if (preg_match('/authentication failed|no password supplied|role ".*" does not exist/', $message) === 1) {
             return self::SIGN_IN;
         }
 
