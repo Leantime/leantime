@@ -391,20 +391,20 @@
 
 /* Scheme colours as TEXT (links, tabs, active menu items). The scheme colour stays as it is for
    buttons and fills; text gets a darker version of the same hue that reads on white and on the
-   grey tabs (at least 4.5:1 on #e6e6e6) for every scheme, including light company colours.
-   Lightness 0.47 with chroma up to 0.15 stays at or above 4.5:1 for every hue (checked in
+   grey tabs and the picked menu row (at least 4.5:1 on #e0e0e0) for every scheme, including light company colours.
+   Lightness 0.46 with chroma up to 0.15 stays at or above 4.5:1 for every hue (checked in
    tests/Unit/app/Views/LightThemeAccentTextTest.php). Accents that are already dark keep their lightness. */
 :root {
-    --accent1-text: color-mix(in srgb, var(--accent1) 40%, #000);
-    --accent2-text: color-mix(in srgb, var(--accent2) 40%, #000);
+    --accent1-text: color-mix(in srgb, var(--accent1) 36%, #000);
+    --accent2-text: color-mix(in srgb, var(--accent2) 36%, #000);
     --primary-color-text: var(--accent1-text);
     --secondary-color-text: var(--accent2-text);
 }
 
 @supports (color: oklch(from red l c h)) {
     :root {
-        --accent1-text: oklch(from var(--accent1) min(l, 0.47) min(c, 0.15) h);
-        --accent2-text: oklch(from var(--accent2) min(l, 0.47) min(c, 0.15) h);
+        --accent1-text: oklch(from var(--accent1) min(l, 0.46) min(c, 0.15) h);
+        --accent2-text: oklch(from var(--accent2) min(l, 0.46) min(c, 0.15) h);
     }
 }
 
