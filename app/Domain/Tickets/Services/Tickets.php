@@ -5345,7 +5345,10 @@ class Tickets extends BaseService
         }
 
         // The milestone window doesn't show the created date or the to-do fields a milestone
-        // doesn't use, so a save keeps their stored values instead of resetting them.
+        // doesn't use, so a save keeps their stored values instead of resetting them. A move to
+        // another project cleared the sprint and related to-do (moveTicket()): those belong to the
+        // old project, so they stay cleared.
+        $movedProject = $targetProjectId !== $currentProjectId;
         $values = [
             'headline' => $params['headline'],
             'type' => 'milestone',
@@ -5359,10 +5362,10 @@ class Tickets extends BaseService
             'storypoints' => $existingMilestone->storypoints ?? '',
             'hourRemaining' => $existingMilestone->hourRemaining ?? '',
             'planHours' => $existingMilestone->planHours ?? '',
-            'sprint' => $existingMilestone->sprint ?? '',
+            'sprint' => $movedProject ? '' : ($existingMilestone->sprint ?? ''),
             'acceptanceCriteria' => $existingMilestone->acceptanceCriteria ?? '',
             'priority' => $existingMilestone->priority ?? 3,
-            'dependingTicketId' => $existingMilestone->dependingTicketId ?? '',
+            'dependingTicketId' => $movedProject ? '' : ($existingMilestone->dependingTicketId ?? ''),
             'milestoneid' => $params['dependentMilestone'],
             'tags' => $params['tags'],
             'editFrom' => $params['editFrom'] ?? '',

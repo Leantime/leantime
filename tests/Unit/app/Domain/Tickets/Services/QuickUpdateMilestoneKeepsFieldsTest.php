@@ -74,12 +74,22 @@ class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
         ]);
     }
 
+    /** @var array<int, array<string, mixed>> patch() calls made by moveTicket() */
+    private array $patched = [];
+
     private function service(): TicketsService
     {
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
                 'getTicket' => fn () => $this->storedMilestone(),
+                'getAllSubtasks' => fn () => [],
+                'getAllBySearchCriteria' => fn () => [],
+                'patchTicket' => function ($id, array $params): bool {
+                    $this->patched[] = ['id' => $id] + $params;
+
+                    return true;
+                },
                 'getStateLabels' => fn () => [
                     1 => ['name' => 'New', 'statusType' => 'NEW'],
                     3 => ['name' => 'In progress', 'statusType' => 'INPROGRESS'],
@@ -165,5 +175,17 @@ class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
         $this->assertSame('More orders', $this->written['outcomeImpact']);
         $this->assertSame('2026-12-01 00:00:00', $this->written['editFrom']);
         $this->assertSame('2026-12-08 23:59:59', $this->written['editTo']);
+    }
+
+    public function test_moving_to_another_project_keeps_the_sprint_and_related_to_do_cleared(): void
+    {
+        $this->service()->quickUpdateMilestone(array_merge($this->windowPost(), ['projectId' => 8]));
+
+        $this->assertNotNull($this->written, 'The milestone was not saved.');
+        $this->assertSame(8, $this->written['projectId']);
+        $this->assertSame('', $this->written['sprint']);
+        $this->assertSame('', $this->written['dependingTicketId']);
+        $this->assertSame('2026-03-04 09:15:00', $this->written['date']);
+        $this->assertSame('Kept description', $this->written['description']);
     }
 }
