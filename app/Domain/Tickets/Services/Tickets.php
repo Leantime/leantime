@@ -1441,8 +1441,10 @@ class Tickets extends BaseService
             $groupColor = '';
             $sortId = null; // Custom sort ID, defaults to groupedFieldValue if null
 
+            // A to-do without a milestone may store NULL instead of 0 (e.g. one added without
+            // picking a milestone); it belongs in the "No Milestone" lane, not off the board.
             if (isset($ticket[$searchCriteria['groupBy']])
-                || (in_array($searchCriteria['groupBy'], ['dependingTicketId', 'priority', 'storypoints'], true)
+                || (in_array($searchCriteria['groupBy'], ['dependingTicketId', 'priority', 'storypoints', 'milestoneid'], true)
                     && array_key_exists($searchCriteria['groupBy'], $ticket))
             ) {
                 $groupedFieldValue = strtolower((string) ($ticket[$searchCriteria['groupBy']] ?? '0'));
