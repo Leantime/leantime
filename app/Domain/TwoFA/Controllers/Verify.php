@@ -44,7 +44,7 @@ class Verify extends Controller
     {
 
         if (session()->exists('userdata') && $this->authService->use2FA()) {
-            if (isset($params['twoFA_code']) === true) {
+            if (isset($params['twoFA_code'])) {
                 // redirectUrl round-trips as a form field, so it is just as
                 // attacker-controllable here as the GET param — and FILTER_SANITIZE_URL is a
                 // sanitizer, not a safety check ("//attacker.com" passes through it

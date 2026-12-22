@@ -47,7 +47,7 @@ class OnboardingServiceTest extends TestCase
     {
         $userService = $this->make(UserService::class, [
             'checkPasswordStrength' => fn () => false,
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('editUser must not be called for a weak password');
             },
         ]);

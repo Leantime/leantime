@@ -121,7 +121,7 @@ class BulkAddTicketsTest extends TestCase
     public function test_a_failed_to_do_is_logged_without_its_text(): void
     {
         $logged = [];
-        \Illuminate\Support\Facades\Log::shouldReceive('error')->andReturnUsing(function ($message) use (&$logged) {
+        \Illuminate\Support\Facades\Log::shouldReceive('error')->andReturnUsing(function ($message) use (&$logged): void {
             $logged[] = (string) $message;
         });
         $tickets = $this->make(Tickets::class, [

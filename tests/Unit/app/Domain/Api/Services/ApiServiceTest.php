@@ -64,7 +64,7 @@ class ApiServiceTest extends TestCase
 
                 return true;
             },
-            'deleteAllProjectRelations' => function () use (&$deleteCalled) {
+            'deleteAllProjectRelations' => function () use (&$deleteCalled): void {
                 $deleteCalled = true;
             },
         ]);
@@ -93,7 +93,7 @@ class ApiServiceTest extends TestCase
 
                 return true;
             },
-            'deleteAllProjectRelations' => function ($id) use (&$deleteCalledWith) {
+            'deleteAllProjectRelations' => function ($id) use (&$deleteCalledWith): void {
                 $deleteCalledWith = $id;
             },
         ]);
@@ -118,7 +118,7 @@ class ApiServiceTest extends TestCase
 
                 return true;
             },
-            'deleteAllProjectRelations' => function () use (&$touched) {
+            'deleteAllProjectRelations' => function () use (&$touched): void {
                 $touched = true;
             },
         ]);
@@ -224,7 +224,7 @@ class ApiServiceTest extends TestCase
     {
         session(['userdata' => ['id' => 4, 'role' => 'admin']]);
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => function () {
+            'addUser' => function (): void {
                 $this->fail('the owner-role key must not be created');
             },
         ]);
@@ -241,7 +241,7 @@ class ApiServiceTest extends TestCase
             'getUser' => fn ($id) => $id === 1
                 ? ['firstname' => 'Owner', 'username' => 'owner@example.com', 'status' => 'a', 'role' => '50', 'source' => '']
                 : ['firstname' => 'Key', 'username' => 'lt_key', 'status' => 'a', 'role' => '20', 'source' => 'api'],
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('nothing may be stored');
             },
         ]);

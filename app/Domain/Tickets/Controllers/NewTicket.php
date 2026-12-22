@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
@@ -85,7 +86,7 @@ class NewTicket extends Controller
         $this->tpl->assign('userInfo', $this->userService->getUser(session('userdata.id')));
         $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject((int) session('currentProject')));
 
-        $allAssignedprojects = $this->projectService->getProjectsUserHasAccessTo(session('userdata.id'));
+        $allAssignedprojects = $this->projectService->todoProjects($this->projectService->getProjectsUserHasAccessTo(session('userdata.id')));
         $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
 
         return $this->tpl->displayPartial('tickets.newTicketModal');
@@ -103,18 +104,26 @@ class NewTicket extends Controller
             $params['timeFrom'] = format(value: $params['timeFrom'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
             $params['timeTo'] = format(value: $params['timeTo'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
 
-            $result = $this->ticketService->addTicket($params);
+            // With no project picked, addTicket() falls back to the open project; a strategy or
+            // program is refused there (#4015) and the form comes back with the message.
+            $errorMessage = null;
+            try {
+                $result = $this->ticketService->addTicket($params);
+            } catch (ValidationException $e) {
+                $errorMessage = $e->getClientMessage();
+                $result = [];
+            }
 
             if (is_array($result) === false) {
                 $this->tpl->setNotification($this->language->__('notifications.ticket_saved'), 'success');
 
-                if (isset($params['saveAndCloseTicket']) === true && $params['saveAndCloseTicket'] == 1) {
+                if (isset($params['saveAndCloseTicket']) && $params['saveAndCloseTicket'] == 1) {
                     return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$result.'?closeModal=1');
                 } else {
                     return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$result);
                 }
             } else {
-                $this->tpl->setNotification($this->language->__($result['msg']), 'error');
+                $this->tpl->setNotification($errorMessage ?? $this->language->__($result['msg']), 'error');
 
                 $ticket = app()->makeWith(TicketModel::class, ['values' => $params]);
                 $ticket->userLastname = session('userdata.name');
@@ -138,7 +147,7 @@ class NewTicket extends Controller
                 $this->tpl->assign('userInfo', $this->userService->getUser(session('userdata.id')));
                 $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject((int) session('currentProject')));
 
-                $allAssignedprojects = $this->projectService->getProjectsUserHasAccessTo(session('userdata.id'));
+                $allAssignedprojects = $this->projectService->todoProjects($this->projectService->getProjectsUserHasAccessTo(session('userdata.id')));
                 $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
 
                 return $this->tpl->displayPartial('tickets.newTicketModal');

@@ -130,7 +130,7 @@ class TicketUpdateNotificationsTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => function (Notification $notification) {
+                'notifyProjectUsers' => function (Notification $notification): void {
                     $this->sent[] = $notification;
                 },
             ]),

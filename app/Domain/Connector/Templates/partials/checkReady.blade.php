@@ -25,6 +25,11 @@
     </x-global::feedback.alert>
 @endif
 
+@if (! empty($structure['clearsParents']))
+    {{-- Also undoes nesting made by hand in Leantime: said before the import. --}}
+    <x-global::feedback.alert tone="warning">{{ __('text.import_ready_clears_parents') }}</x-global::feedback.alert>
+@endif
+
 <x-global::elements.card class="lt-import-ready">
     @if ($isReimport)
         <x-global::elements.accordion icon="fa-solid fa-clock-rotate-left" :title="sprintf(__(count($importedBefore) === 1 ? 'label.import_ready_before_one' : 'label.import_ready_before'), number_format(count($importedBefore)))">

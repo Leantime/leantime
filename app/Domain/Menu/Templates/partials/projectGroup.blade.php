@@ -22,7 +22,7 @@
                 @endif
 
                 @if(!empty($project['children']) && count($project['children']) >0)
-                    <a href="javascript:void(0);" class="toggler {{ $parentState }}" id="{{ $prefix }}-toggler-{{ $project["id"] }}" onclick="leantime.menuController.toggleProjectDropDownList('{{ $project["id"] }}', '', '{{ $prefix }}')">
+                    <a href="javascript:void(0);" class="toggler {{ $parentState }}" id="{{ $prefix }}-toggler-{{ $project["id"] }}" aria-label="{{ __('label.show_hide_projects') }}" onclick="leantime.menuController.toggleProjectDropDownList('{{ $project["id"] }}', '', '{{ $prefix }}')">
                         @if($parentState == 'closed')
                             <i class="fa fa-angle-right"></i>
                         @else

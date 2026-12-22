@@ -26,7 +26,7 @@ class ShowMy extends Controller
      */
     public function get(): Response
     {
-        $clientId = (isset($_GET['client']) === true && $_GET['client'] != '') ? (int) $_GET['client'] : null;
+        $clientId = (isset($_GET['client']) && $_GET['client'] != '') ? (int) $_GET['client'] : null;
 
         $hubData = $this->projectService->getProjectHubData(session('userdata.id'), $clientId);
 

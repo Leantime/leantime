@@ -13,7 +13,7 @@
     $hasAuthor = $userId !== null && $userId !== '' && (string) $userId !== '0';
 @endphp
 <div {{ $attributes->class(['authorAvatar', 'ticketDropdown', 'userDropdown', 'noBg', 'show', 'right', 'lastDropdown']) }}>
-    <a class="f-left" @if ($name !== '') title="{{ $name }}" aria-label="{{ $name }}" @endif>
+    <a class="f-left" @if ($name !== '') role="img" title="{{ $name }}" aria-label="{{ $name }}" @endif>
         <span class="text"><x-global::elements.avatar :user-id="$hasAuthor ? $userId : null" size="sm" /></span>
     </a>
 </div>

@@ -2,6 +2,7 @@
 
 namespace Unit\app\Core\Middleware;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Http\ApiRequest;
@@ -29,6 +30,9 @@ class AuthenticateSessionTest extends \Unit\TestCase
 
     private int $logoutCalls = 0;
 
+    /** The stored company setting; false = never set. */
+    private string|false $idleTimeoutSetting = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -37,7 +41,7 @@ class AuthenticateSessionTest extends \Unit\TestCase
         $this->logoutCalls = 0;
 
         app()->instance(AuthService::class, $this->make(AuthService::class, [
-            'logout' => function () {
+            'logout' => function (): void {
                 $this->logoutCalls++;
             },
         ]));
@@ -57,7 +61,9 @@ class AuthenticateSessionTest extends \Unit\TestCase
             },
         ]);
 
-        return new AuthenticateSession($userRepo);
+        return new AuthenticateSession($userRepo, new IdleTimeout($this->make(SettingRepository::class, [
+            'getSetting' => fn () => $this->idleTimeoutSetting,
+        ])));
     }
 
     private function attachSession(IncomingRequest $request): IncomingRequest
@@ -231,6 +237,107 @@ class AuthenticateSessionTest extends \Unit\TestCase
         $this->assertFalse($reached);
     }
 
+    /**
+     * Runs a request of a signed-in user whose last activity was the given number of minutes ago
+     * (null = no activity time stored yet) and returns whether it reached the app.
+     */
+    private function requestAfterIdleMinutes(?int $minutes, IncomingRequest $request, ?Response &$response = null): bool
+    {
+        session()->flush();
+        session(['userdata' => ['id' => 7, 'pwfp' => PasswordFingerprint::of('$2y$x')]]);
+        if ($minutes !== null) {
+            session([IdleTimeout::SESSION_KEY => time() - $minutes * 60]);
+        }
+
+        $reached = false;
+        $response = $this->runMiddleware($this->middlewareWithPasswordHash('$2y$x'), $this->attachSession($request), $reached);
+
+        return $reached;
+    }
+
+    private function pageLoad(): IncomingRequest
+    {
+        return IncomingRequest::create('/dashboard/home', server: ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document']);
+    }
+
+    public function test_an_idle_session_is_signed_out_even_when_a_page_is_opened(): void
+    {
+        $this->idleTimeoutSetting = '20';
+
+        $this->assertFalse($this->requestAfterIdleMinutes(20, $this->pageLoad(), $response));
+        $this->assertSame(1, $this->logoutCalls);
+        $this->assertTrue($response->isRedirect(BASE_URL.'/auth/login?signedOut=idle'));
+
+        $this->assertFalse($this->requestAfterIdleMinutes(20, HtmxRequest::create('/hx/tickets/foo'), $response));
+        $this->assertSame(BASE_URL.'/auth/login?signedOut=idle', $response->headers->get('HX-Redirect'));
+
+        $this->assertFalse($this->requestAfterIdleMinutes(20, ApiRequest::create('/api/jsonrpc', 'POST'), $response));
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
+    }
+
+    public function test_opening_a_page_counts_as_activity(): void
+    {
+        $this->idleTimeoutSetting = '20';
+
+        $this->assertTrue($this->requestAfterIdleMinutes(19, $this->pageLoad()));
+        $this->assertGreaterThanOrEqual(time() - 5, session(IdleTimeout::SESSION_KEY));
+
+        // Browsers send no Sec-Fetch headers on plain HTTP.
+        $this->assertTrue($this->requestAfterIdleMinutes(19, IncomingRequest::create('/dashboard/home', server: ['HTTP_ACCEPT' => 'text/html,*/*'])));
+        $this->assertGreaterThanOrEqual(time() - 5, session(IdleTimeout::SESSION_KEY));
+    }
+
+    public function test_background_requests_do_not_keep_an_idle_session_alive(): void
+    {
+        $this->idleTimeoutSetting = '20';
+
+        $background = [
+            'htmx widget' => HtmxRequest::create('/hx/widgets/foo', server: ['HTTP_HX_REQUEST' => 'true', 'HTTP_ACCEPT' => 'text/html']),
+            'jQuery cron ping' => IncomingRequest::create('/cron/run', server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'text/html']),
+            'fetch' => IncomingRequest::create('/api/i18n', server: ['HTTP_SEC_FETCH_MODE' => 'cors', 'HTTP_SEC_FETCH_DEST' => 'empty', 'HTTP_ACCEPT' => 'text/html']),
+            'iframe' => IncomingRequest::create('/dashboard/home', server: ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'iframe', 'HTTP_ACCEPT' => 'text/html']),
+        ];
+
+        foreach ($background as $name => $request) {
+            $this->assertTrue($this->requestAfterIdleMinutes(19, $request), $name);
+            $this->assertLessThanOrEqual(time() - 19 * 60, session(IdleTimeout::SESSION_KEY), $name);
+        }
+    }
+
+    public function test_a_session_without_an_activity_time_starts_counting_now(): void
+    {
+        $this->idleTimeoutSetting = '20';
+
+        $this->assertTrue($this->requestAfterIdleMinutes(null, HtmxRequest::create('/hx/widgets/foo')));
+        $this->assertGreaterThanOrEqual(time() - 5, session(IdleTimeout::SESSION_KEY));
+    }
+
+    public function test_without_the_setting_nobody_is_signed_out_and_no_old_time_is_kept(): void
+    {
+        // Never set, off, and a value that isn't offered.
+        foreach ([false, '0', '3'] as $setting) {
+            $this->idleTimeoutSetting = $setting;
+
+            $this->assertTrue($this->requestAfterIdleMinutes(5000, $this->pageLoad()));
+            $this->assertFalse(session()->has(IdleTimeout::SESSION_KEY));
+        }
+        $this->assertSame(0, $this->logoutCalls);
+    }
+
+    public function test_a_validated_token_is_exempt_from_the_idle_timeout(): void
+    {
+        $this->idleTimeoutSetting = '20';
+        session(['userdata' => ['id' => 7], IdleTimeout::SESSION_KEY => time() - 86400]);
+
+        $request = ApiRequest::create('/api/jsonrpc', 'POST');
+        $request->attributes->set(AuthenticateSession::TOKEN_AUTHENTICATED, true);
+
+        $reached = false;
+        $this->runMiddleware($this->middlewareWithPasswordHash('$2y$x'), $this->attachSession($request), $reached);
+
+        $this->assertTrue($reached);
+    }
+
     public function test_guest_request_is_not_checked(): void
     {
         $lookups = 0;
@@ -285,7 +392,7 @@ class AuthenticateSessionTest extends \Unit\TestCase
     public function test_login_regenerates_session_id_and_pins_password(): void
     {
         session()->start();
-        session(['preLogin' => 'kept']);
+        session(['preLogin' => 'kept', IdleTimeout::SESSION_KEY => 1]);
         $idBeforeLogin = session()->getId();
 
         $this->makeAuthService()->setUserSession([
@@ -298,6 +405,7 @@ class AuthenticateSessionTest extends \Unit\TestCase
 
         $this->assertNotSame($idBeforeLogin, session()->getId(), 'a planted pre-login session id must not survive login');
         $this->assertSame(5, session('userdata.id'));
+        $this->assertFalse(session()->has(IdleTimeout::SESSION_KEY), 'an old activity time must not end the new login');
         $this->assertSame(PasswordFingerprint::of('$2y$hash-ada'), session(PasswordFingerprint::SESSION_KEY));
     }
 

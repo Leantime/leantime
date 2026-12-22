@@ -44,7 +44,7 @@ class Cron
         $consoleKernel = app()->make(ConsoleKernel::class);
         $result = $consoleKernel->call('schedule:run', [], $output);
 
-        register_shutdown_function(function () use ($output) {
+        register_shutdown_function(function () use ($output): void {
             if ($this->environment->debug) {
                 Log::info('Cron Schedule Output: '.$output->fetch());
             }

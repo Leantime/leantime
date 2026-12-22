@@ -1,3 +1,11 @@
+@if ($idleTimeoutMinutes > 0)
+    {{-- Shown by idleTimeout.js in the last minute before the person is signed out. --}}
+    <div id="lt-idle-warning" class="lt-idle-warning" role="alertdialog" aria-labelledby="lt-idle-warning-text" data-timeout-minutes="{{ $idleTimeoutMinutes }}" hidden>
+        <p id="lt-idle-warning-text">{{ __('text.idle_timeout_warning') }}</p>
+        <x-global::forms.button contentRole="primary" inputType="button">{{ __('buttons.stay_signed_in') }}</x-global::forms.button>
+    </div>
+@endif
+
 @if ($poorMansCron && $loggedIn)
     <script>
 

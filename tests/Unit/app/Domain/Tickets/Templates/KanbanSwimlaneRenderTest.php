@@ -32,7 +32,7 @@ class KanbanSwimlaneRenderTest extends TestCase
         app()->instance(Gate::class, app(Gate::class)->forUser((object) ['id' => 7]));
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $this->db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $this->db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });
@@ -40,13 +40,13 @@ class KanbanSwimlaneRenderTest extends TestCase
 
     public function test_saved_collapse_survives_a_new_request_and_can_be_reopened(): void
     {
-        (new UiState($this->db))->set('swimlane_launch', 'closed');
+        (new UiState($this->db))->set('swimlane_milestoneid_launch', 'closed');
         $html = $this->renderBoard();
         $this->assertStringContainsString('data-expanded="false" id="swimlane-row-launch"', $html);
         $this->assertStringContainsString('kanban-swimlane-content collapsed', $html);
         $this->assertStringContainsString('aria-expanded="false"', $html);
 
-        (new UiState($this->db))->set('swimlane_launch', 'open');
+        (new UiState($this->db))->set('swimlane_milestoneid_launch', 'open');
         $html = $this->renderBoard();
         $this->assertStringContainsString('data-expanded="true" id="swimlane-row-launch"', $html);
         $this->assertStringNotContainsString('kanban-swimlane-content collapsed', $html);
@@ -54,9 +54,23 @@ class KanbanSwimlaneRenderTest extends TestCase
 
     public function test_new_user_does_not_inherit_another_users_collapse(): void
     {
-        (new UiState($this->db))->set('swimlane_launch', 'closed');
+        (new UiState($this->db))->set('swimlane_milestoneid_launch', 'closed');
         session(['userdata.id' => 8]);
         $this->assertStringContainsString('data-expanded="true" id="swimlane-row-launch"', $this->renderBoard());
+    }
+
+    public function test_a_fold_saved_for_another_grouping_does_not_fold_this_lane(): void
+    {
+        // Lanes of different groupings can share an id (user 2, sprint 2, milestone 2).
+        (new UiState($this->db))->set('swimlane_editorId_launch', 'closed');
+        (new UiState($this->db))->set('swimlane_launch', 'closed');
+
+        $this->assertStringContainsString('data-expanded="true" id="swimlane-row-launch"', $this->renderBoard());
+    }
+
+    public function test_the_lane_carries_the_value_a_dropped_card_saves(): void
+    {
+        $this->assertStringContainsString('id="kanboard-launch" data-lane-value="12"', $this->renderBoard());
     }
 
     /** @dataProvider alerts */
@@ -106,7 +120,7 @@ class KanbanSwimlaneRenderTest extends TestCase
         return view('tickets::showKanban', $globals + [
             'layout' => 'swimlanetest::layout',
             'ticketTypeIcons' => [],
-            'allTickets' => [['id' => 'launch', 'label' => 'Launch', 'items' => []]],
+            'allTickets' => [['id' => 'launch', 'label' => 'Launch', 'value' => '12', 'laneValue' => '12', 'items' => []]],
             'allKanbanColumns' => [1 => ['name' => 'New', 'class' => 'label-info']],
             'searchCriteria' => ['groupBy' => 'milestoneid'],
             'statusBreakdown' => ['launch' => ['statusCounts' => [1 => 0], 'totalCount' => 0, 'timeAlert' => $alert]],

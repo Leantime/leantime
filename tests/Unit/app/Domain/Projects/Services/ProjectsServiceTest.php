@@ -227,13 +227,13 @@ class ProjectsServiceTest extends TestCase
 
         // Email rows and the webhook rows share the zp_queue table; the email queue is resolved from the container.
         $this->fakeQueueRepo = $this->make(QueueRepository::class, [
-            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null, $summary = null, $batchId = null) use (&$seen) {
+            'queueMessageToUsers' => function ($recipients, $message = '', $subject = '', $projectId = 0, $module = null, $moduleId = null, $summary = null, $batchId = null) use (&$seen): void {
                 $seen['emailRecipients'] = array_values($recipients);
                 $seen['emailEntity'] = ['module' => $module, 'moduleId' => $moduleId];
                 $seen['emailBatch'] = $batchId;
                 $seen['order'][] = 'email';
             },
-            'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0) {
+            'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0): void {
                 $msghash = md5(count($this->queueTable).$subject.$message);
                 $thedate = sprintf('2026-09-30 10:00:%02d', count($this->queueTable));
                 $this->queueTable[$msghash] = ['msghash' => $msghash, 'channel' => $channel->value, 'subject' => $subject, 'message' => $message, 'userId' => $userId, 'projectId' => $projectId, 'thedate' => $thedate];
@@ -254,28 +254,28 @@ class ProjectsServiceTest extends TestCase
         ]);
         app()->instance(QueueRepository::class, $this->fakeQueueRepo);
         app()->instance(Push::class, $this->make(Push::class, [
-            'sendFromNotification' => function ($notification, $userIds) use (&$seen) {
+            'sendFromNotification' => function ($notification, $userIds) use (&$seen): void {
                 $seen['pushRecipients'] = array_values($userIds);
             },
         ]));
         // The in-app listener resolves the notifications service from the container too.
         $notificationService = $this->make(NotificationService::class, [
             'processMentions' => fn () => null,
-            'addNotifications' => function ($notifications) use (&$seen) {
+            'addNotifications' => function ($notifications) use (&$seen): void {
                 $seen['inAppNotifications'] = $notifications;
                 $seen['order'][] = 'inbox';
             },
         ]);
         app()->instance(NotificationService::class, $notificationService);
         $messengers = $this->make(Messengers::class, [
-            'sendNotificationToMessengers' => function () use (&$seen) {
+            'sendNotificationToMessengers' => function () use (&$seen): void {
                 $seen['messengerCalls']++;
             },
         ]);
 
         $webhooks ??= new Webhooks(
             $this->make(WebhookTransport::class, [
-                'post' => function (string $url) {
+                'post' => function (string $url): void {
                     $this->webhookPosts[] = $url;
                 },
             ]),
@@ -393,7 +393,7 @@ class ProjectsServiceTest extends TestCase
     public function test_a_notification_about_no_single_item_gets_no_entity_and_one_without_an_id_keeps_the_project(): void
     {
         // An import summary: under the project's id (5) it would share its identity with to-do #5.
-        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification): void {
             $notification->entity = ['id' => null, 'projectId' => 5];
         });
 
@@ -403,14 +403,14 @@ class ProjectsServiceTest extends TestCase
         }
 
         // The same as an object entity, whose batch id reaches the email too.
-        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification): void {
             $notification->entity = (object) ['id' => null, 'projectId' => 5, 'batchId' => 'b-7'];
         });
         $this->assertSame(['module' => 'tickets', 'moduleId' => null], $seen['emailEntity']);
         $this->assertSame('b-7', $seen['emailBatch'], 'two batch emails in one second stay two');
 
         // Without an id at all, the project's id is still used, as before.
-        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification): void {
             $notification->entity = ['projectId' => 5];
         });
         $this->assertSame(['module' => 'tickets', 'moduleId' => 5], $seen['emailEntity']);
@@ -513,7 +513,7 @@ class ProjectsServiceTest extends TestCase
     public function test_notify_project_users_still_delivers_every_other_channel_when_webhooks_fail(): void
     {
         $webhooks = $this->make(Webhooks::class, [
-            'queueToUsers' => function () {
+            'queueToUsers' => function (): void {
                 throw new \RuntimeException('webhook queue outage');
             },
         ]);
@@ -606,7 +606,7 @@ class ProjectsServiceTest extends TestCase
     public function test_project_activity_that_involves_nobody_pushes_to_nobody(): void
     {
         // A project status update: the entity is the comment, and nobody on the team is named.
-        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification): void {
             $notification->module = 'comments';
             $notification->action = 'commented';
             $notification->entity = ['id' => 9, 'text' => 'On track', 'userId' => 1, 'moduleId' => 5, 'module' => 'project'];
@@ -618,7 +618,7 @@ class ProjectsServiceTest extends TestCase
 
     public function test_a_comment_on_your_task_pushes_to_the_task_people(): void
     {
-        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification) {
+        $seen = $this->runNotifyProjectUsers([], adjustNotification: function (Notification $notification): void {
             $notification->module = 'comments';
             $notification->action = 'commented';
             $notification->entity = ['id' => 9, 'text' => 'Looks good', 'userId' => 1, 'moduleId' => 42, 'module' => 'ticket'];
@@ -636,7 +636,7 @@ class ProjectsServiceTest extends TestCase
      */
     public static function storedPeopleCases(): array
     {
-        $set = fn (string $module, string $action, array $entity) => function (Notification $notification) use ($module, $action, $entity) {
+        $set = fn (string $module, string $action, array $entity) => function (Notification $notification) use ($module, $action, $entity): void {
             $notification->module = $module;
             $notification->action = $action;
             $notification->entity = $entity;
@@ -686,7 +686,7 @@ class ProjectsServiceTest extends TestCase
      */
     public static function boardMentionCases(): array
     {
-        $set = fn (string $module, string $action, array $entity) => function (Notification $notification) use ($module, $action, $entity) {
+        $set = fn (string $module, string $action, array $entity) => function (Notification $notification) use ($module, $action, $entity): void {
             $notification->module = $module;
             $notification->action = $action;
             $notification->entity = $entity;
@@ -719,7 +719,7 @@ class ProjectsServiceTest extends TestCase
 
         $seen = $this->runNotifyProjectUsers([
             'usersettings.4.projectNotificationLevels' => json_encode([5 => 'muted']),
-        ], adjustNotification: function (Notification $notification) {
+        ], adjustNotification: function (Notification $notification): void {
             $notification->module = 'goalcanvas';
             $notification->action = 'commented';
             $notification->entity = ['text' => '<a data-tagged-user-id="4">@Four</a> ok?', 'userId' => 1, 'moduleId' => 77];
@@ -747,7 +747,7 @@ class ProjectsServiceTest extends TestCase
             $myWork["usersettings.{$userId}.projectNotificationLevels"] = json_encode([5 => 'my_work']);
         }
         $asTaskComment = function (array $involved) {
-            return function (Notification $notification) use ($involved) {
+            return function (Notification $notification) use ($involved): void {
                 $notification->module = 'comments';
                 $notification->action = 'commented';
                 $notification->entity = ['id' => 9, 'text' => 'Looks good', 'userId' => 1, 'moduleId' => 42, 'module' => 'ticket'];
@@ -768,7 +768,7 @@ class ProjectsServiceTest extends TestCase
         $seen = $this->runNotifyProjectUsers([
             'usersettings.3.projectNotificationLevels' => json_encode([5 => 'my_work']),
             'usersettings.4.projectNotificationLevels' => json_encode([5 => 'muted']),
-        ], adjustNotification: function (Notification $notification) {
+        ], adjustNotification: function (Notification $notification): void {
             $notification->module = 'comments';
             $notification->entity = ['id' => 9, 'text' => 'Looks good', 'userId' => 1, 'moduleId' => 42, 'module' => 'ticket'];
             $notification->involvedUserIds = [3, 4];
@@ -829,7 +829,7 @@ class ProjectsServiceTest extends TestCase
 
         $captured = null;
         $queueRepo = $this->make(QueueRepository::class, [
-            'queueMessageToUsers' => function ($recipients, $message, $subject, $projectId) use (&$captured) {
+            'queueMessageToUsers' => function ($recipients, $message, $subject, $projectId) use (&$captured): void {
                 $captured = compact('recipients', 'message', 'subject', 'projectId');
             },
         ]);
@@ -852,7 +852,7 @@ class ProjectsServiceTest extends TestCase
 
         $captured = null;
         $queueRepo = $this->make(QueueRepository::class, [
-            'queueMessageToUsers' => function ($recipients, $message) use (&$captured) {
+            'queueMessageToUsers' => function ($recipients, $message) use (&$captured): void {
                 $captured = $message;
             },
         ]);
@@ -918,13 +918,13 @@ class ProjectsServiceTest extends TestCase
     public function test_project_mutations_self_authorize(): void
     {
         $projectRepo = $this->make(ProjectRepository::class, [
-            'addProject' => function () {
+            'addProject' => function (): void {
                 throw new \RuntimeException('must not create without projects.create');
             },
-            'patch' => function () {
+            'patch' => function (): void {
                 throw new \RuntimeException('must not patch without projects.edit');
             },
-            'editProject' => function () {
+            'editProject' => function (): void {
                 throw new \RuntimeException('must not edit without projects.edit');
             },
         ]);
@@ -1216,7 +1216,7 @@ class ProjectsServiceTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) use (&$deletedKey) {
+            'deleteSetting' => function ($key) use (&$deletedKey): void {
                 $deletedKey = $key;
             },
         ]);
@@ -1240,7 +1240,7 @@ class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $deleteCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'deleteSetting' => function () use (&$deleteCalls) {
+            'deleteSetting' => function () use (&$deleteCalls): void {
                 $deleteCalls++;
             },
         ]);
@@ -1262,7 +1262,7 @@ class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $deleteCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'deleteSetting' => function () use (&$deleteCalls) {
+            'deleteSetting' => function () use (&$deleteCalls): void {
                 $deleteCalls++;
             },
         ]);
@@ -1349,7 +1349,7 @@ class ProjectsServiceTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) use (&$deletedKey) {
+            'deleteSetting' => function ($key) use (&$deletedKey): void {
                 $deletedKey = $key;
             },
         ]);
@@ -1373,7 +1373,7 @@ class ProjectsServiceTest extends TestCase
         foreach (['0', '-5', 'not-a-topic'] as $topic) {
             $deleteCalls = 0;
             $settingsRepo = $this->make(SettingRepository::class, [
-                'deleteSetting' => function () use (&$deleteCalls) {
+                'deleteSetting' => function () use (&$deleteCalls): void {
                     $deleteCalls++;
                 },
             ]);
@@ -1750,6 +1750,95 @@ class ProjectsServiceTest extends TestCase
         $this->assertEmpty(array_intersect(array_keys($patches), [10, 11, 12, 13]), 'source To-Dos must not be modified');
     }
 
+    /**
+     * Future To-Dos anchor the copy to their earliest work start or due date.
+     * The gaps are calendar days, including across months and daylight saving changes.
+     *
+     * @dataProvider duplicateProjectDateCases
+     */
+    public function test_duplicate_project_moves_the_earliest_date_to_the_start_date_and_keeps_the_gaps(string $timezone, array $sourceDates, array $expectedCopyDates): void
+    {
+        session(['userdata.role' => 'admin', 'usersettings.timezone' => $timezone]);
+        CarbonImmutable::mixin(new CarbonMacros($timezone, 'en-US', 'Y-m-d', 'H:i'));
+
+        $sourceTickets = [];
+        foreach ($sourceDates as $index => [$dateToFinish, $editFrom, $editTo]) {
+            $sourceTickets[] = (object) ['id' => 10 + $index, 'dateToFinish' => $dateToFinish, 'editFrom' => $editFrom, 'editTo' => $editTo];
+        }
+        foreach ($sourceTickets as $ticket) {
+            foreach (['headline', 'type', 'description', 'editorId', 'status', 'storypoints', 'hourRemaining', 'planHours', 'priority', 'acceptanceCriteria', 'tags', 'milestoneid', 'dependingTicketId'] as $field) {
+                $ticket->$field = '';
+            }
+        }
+
+        $copies = [];
+        $ticketRepo = $this->make(TicketRepository::class, [
+            'getAllByProjectId' => fn () => $sourceTickets,
+            'addTicket' => function (array $values) use (&$copies) {
+                $copies[] = [$values['dateToFinish'], $values['editFrom'], $values['editTo']];
+
+                return 100 + count($copies);
+            },
+            'patchTicket' => fn () => true,
+        ]);
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn ($id) => ['id' => $id, 'details' => '', 'state' => 0, 'hourBudget' => 0, 'dollarBudget' => 0, 'psettings' => 'restricted'],
+            'addProject' => fn () => 50,
+            'getModuleOverrides' => fn () => [],
+            'updateModuleOverrides' => fn () => true,
+        ]);
+        $settingsRepo = $this->make(SettingRepository::class, ['getSetting' => fn () => false]);
+
+        foreach ([\Leantime\Domain\Ideas\Repositories\Ideas::class, \Leantime\Domain\Goalcanvas\Repositories\Goalcanvas::class, \Leantime\Domain\Wiki\Repositories\Wiki::class, \Leantime\Domain\Blueprints\Repositories\Blueprints::class] as $canvasRepository) {
+            app()->instance($canvasRepository, $this->make($canvasRepository, ['getAllCanvas' => fn () => []]));
+        }
+
+        $service = $this->makeService(projectRepo: $projectRepo, ticketRepo: $ticketRepo, settingsRepo: $settingsRepo);
+
+        $copyId = CarbonImmutable::withTestNow('2026-12-15 12:00:00 UTC', fn () => $service->duplicateProject(5, 3, 'Copy', '2027-06-01', false));
+
+        $this->assertSame(50, $copyId);
+
+        $this->assertSame($expectedCopyDates, $copies);
+    }
+
+    /**
+     * Each row is [due, work start, work end] for a copy starting June 1, 2027.
+     * Dates are stored in UTC; in New York the stored times are local midnight, 9:00 and 17:00.
+     */
+    public static function duplicateProjectDateCases(): array
+    {
+        return [
+            'UTC' => ['UTC', [
+                ['2027-01-15 00:00:00', '', ''],
+                ['2027-02-28 00:00:00', '2027-02-20 09:00:00', '2027-02-21 17:00:00'],
+                ['2027-03-01 00:00:00', '', ''],
+            ], [
+                ['2027-06-01 00:00:00', '', ''],
+                ['2027-07-15 00:00:00', '2027-07-07 09:00:00', '2027-07-08 17:00:00'],
+                ['2027-07-16 00:00:00', '', ''],
+            ]],
+            'New York, across the DST change' => ['America/New_York', [
+                ['2027-01-15 05:00:00', '', ''],
+                ['2027-02-28 05:00:00', '2027-02-20 14:00:00', '2027-02-21 22:00:00'],
+                ['2027-03-01 05:00:00', '', ''],
+            ], [
+                ['2027-06-01 04:00:00', '', ''],
+                ['2027-07-15 04:00:00', '2027-07-07 13:00:00', '2027-07-08 21:00:00'],
+                ['2027-07-16 04:00:00', '', ''],
+            ]],
+            'earlier copy anchored by work start, with an undated To-Do' => ['UTC', [
+                ['2027-07-04 00:00:00', '', ''],
+                ['', '2027-07-01 09:00:00', '2027-07-02 17:00:00'],
+                [null, '0000-00-00 00:00:00', ''],
+            ], [
+                ['2027-06-04 00:00:00', '', ''],
+                ['', '2027-06-01 09:00:00', '2027-06-02 17:00:00'],
+                ['', '', ''],
+            ]],
+        ];
+    }
+
     // ---------------------------------------------------------------------
     // Authorized JSON-RPC entry points for project sort/status/patch.
     // The /api/projects controller (which had a route-level gate) was retired,
@@ -1800,7 +1889,7 @@ class ProjectsServiceTest extends TestCase
     {
         $deletedIds = [];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'deleteProject' => function ($id) use (&$deletedIds) {
+            'deleteProject' => function ($id) use (&$deletedIds): void {
                 $deletedIds[] = $id;
             },
             'deleteAllUserRelations' => null,
@@ -2267,7 +2356,7 @@ class ProjectsServiceTest extends TestCase
         $repo = $this->makeEmpty(ProjectRepository::class, [
             'getProject' => fn () => ['id' => 42],
             'isUserMemberOfProject' => fn () => false,
-            'addProjectRelation' => function ($userId, $projectId, $role) use (&$added) {
+            'addProjectRelation' => function ($userId, $projectId, $role) use (&$added): void {
                 $added[] = [$userId, $projectId, $role];
             },
             'editUserProjectRelations' => fn () => throw new \LogicException(
@@ -2298,7 +2387,7 @@ class ProjectsServiceTest extends TestCase
             'isUserAssignedToProject' => fn () => true,
             // ...but holds no relation row for this one.
             'isUserMemberOfProject' => fn () => false,
-            'addProjectRelation' => function ($userId, $projectId, $role) use (&$added) {
+            'addProjectRelation' => function ($userId, $projectId, $role) use (&$added): void {
                 $added[] = [$userId, $projectId, $role];
             },
         ]);
@@ -2318,7 +2407,7 @@ class ProjectsServiceTest extends TestCase
         $repo = $this->makeEmpty(ProjectRepository::class, [
             'getProject' => fn () => ['id' => 42],
             'isUserMemberOfProject' => fn () => true,
-            'addProjectRelation' => function () use (&$addCalls) {
+            'addProjectRelation' => function () use (&$addCalls): void {
                 $addCalls++;
             },
         ]);
@@ -2342,7 +2431,7 @@ class ProjectsServiceTest extends TestCase
 
                 return false;
             },
-            'addProjectRelation' => function () use (&$touched) {
+            'addProjectRelation' => function () use (&$touched): void {
                 $touched++;
             },
         ]);
@@ -2365,7 +2454,7 @@ class ProjectsServiceTest extends TestCase
         $mkRepo = fn (bool $projectExists) => $this->makeEmpty(ProjectRepository::class, [
             'getProject' => fn () => $projectExists ? ['id' => 42] : false,
             'isUserMemberOfProject' => fn () => false,
-            'addProjectRelation' => function () use (&$added) {
+            'addProjectRelation' => function () use (&$added): void {
                 $added++;
             },
         ]);
@@ -2483,7 +2572,7 @@ class ProjectsServiceTest extends TestCase
         try {
             \Leantime\Core\Events\EventDispatcher::add_event_listener(
                 \Leantime\Domain\Projects\Events\ProjectMemberAdded::class,
-                function (...$args) use (&$added) {
+                function (...$args) use (&$added): void {
                     foreach ($args as $arg) {
                         if ($arg instanceof \Leantime\Domain\Projects\Events\ProjectMemberAdded) {
                             $added[] = $arg->userId;
@@ -2547,7 +2636,7 @@ class ProjectsServiceTest extends TestCase
             $this->make(Webhooks::class),
         ], [
             'editProject' => fn () => true,
-            'notifyProjectUsers' => function (Notification $notification) use (&$captured) {
+            'notifyProjectUsers' => function (Notification $notification) use (&$captured): void {
                 $captured = $notification;
             },
         ]);
@@ -2637,7 +2726,7 @@ class ProjectsServiceTest extends TestCase
 
                 return 50;
             },
-            'editProject' => function () use (&$saved) {
+            'editProject' => function () use (&$saved): void {
                 $saved++;
             },
             'getProject' => fn () => ['id' => 9, 'type' => 'project', 'state' => 0],
@@ -2708,7 +2797,7 @@ class ProjectsServiceTest extends TestCase
         $saved = [];
         $projectRepo = $this->make(ProjectRepository::class, [
             'getProject' => fn () => $stored,
-            'editProject' => function ($values) use (&$saved) {
+            'editProject' => function ($values) use (&$saved): void {
                 $saved[] = $values;
             },
         ]);

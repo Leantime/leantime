@@ -41,7 +41,7 @@ class ConsoleKernelScheduleTest extends \Unit\TestCase
 
         // Priority 1 runs before the domain register.php listeners, which need services this
         // database-less unit environment cannot fully provide.
-        EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function () {
+        EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function (): void {
             $this->cronEventCount++;
         }, 1);
     }

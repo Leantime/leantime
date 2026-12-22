@@ -43,9 +43,6 @@ class Audit
         ]);
     }
 
-    /**
-     * @return mixed|null
-     */
     public function getLastEvent(string $action = ''): mixed
     {
         $query = $this->db->table('zp_audit');

@@ -8,6 +8,7 @@
  * @var string|null $swimlaneKey  Swimlane identifier
  * @var bool        $withToggle   Render the "+" above the form (grouped boards)
  * @var array|null  $reopenState  Session flash data: re-show the form after a failed or "add another" save
+ * @var int|null    $kanbanViewProjectId  The board's project (from ShowKanban); the session's project when unset
  */
 $panelId = 'quickadd-'.$statusId.'-'.($swimlaneKey ?? 'default');
 $isActive = !empty($reopenState)
@@ -31,6 +32,8 @@ $hasError = $isActive && !empty($reopenState['error']);
           data-quickadd-form
           data-submitting="false">
         <input type="hidden" name="quickadd" value="1" />
+        {{-- This board's project: another tab may switch projects before this form is sent. --}}
+        <input type="hidden" name="projectId" value="{{ (int) ($kanbanViewProjectId ?? session('currentProject')) }}" />
         <input type="hidden" name="status" value="{{ $statusId }}" />
         <input type="hidden" name="swimlane" value="{{ $swimlaneKey ?? '' }}" />
         <input type="hidden" name="groupBy" value="{{ $currentGroupBy ?? '' }}" />

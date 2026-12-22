@@ -103,7 +103,7 @@ class GetStandupTool extends Tool
      */
     public static function json(array $data): string
     {
-        array_walk_recursive($data, function (&$value, $key) {
+        array_walk_recursive($data, function (&$value, $key): void {
             if (is_string($value)) {
                 $value = $key === 'text' ? PeopleText::wrap($value) : Str::sanitizeForLLM($value);
             }

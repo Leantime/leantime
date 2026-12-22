@@ -19,6 +19,9 @@ use PDO;
 
 class Timesheets extends Repository
 {
+    /** The ticket id of general work: time that belongs to no to-do, and so to no project. */
+    public const GENERAL_WORK_TICKET_ID = -1;
+
     private ConnectionInterface $db;
 
     private DatabaseHelper $dbHelper;
@@ -200,27 +203,27 @@ class Timesheets extends Repository
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
             ->leftJoin('zp_tickets as milestone', 'zp_tickets.milestoneid', '=', 'milestone.id')
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $userId = session('userdata.id') ?? '-1';
                 $clientId = session('userdata.clientId') ?? '-1';
                 $requesterRole = session()->exists('userdata') ? session('userdata.role') : -1;
 
-                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($userId) {
+                $q->whereIn('zp_tickets.projectId', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     })
-                    ->orWhere(function ($q3) use ($requesterRole) {
+                    ->orWhere(function ($q3) use ($requesterRole): void {
                         if ($requesterRole === 'admin' || $requesterRole === 'manager') {
                             $q3->whereRaw('1=1');
                         }
                     })
-                    ->orWhere(function ($q4) use ($userId) {
+                    ->orWhere(function ($q4) use ($userId): void {
                         // General-work time (virtual ticketId -1 → no matching
                         // ticket/project after the left joins) has no project to
                         // gate on, so it fails every project-access branch above
@@ -870,7 +873,7 @@ class Timesheets extends Repository
         // unique-key violation from a concurrent insert rolls back to a savepoint instead of
         // aborting the surrounding punchOut transaction. On conflict, fall back to the increment.
         try {
-            $this->db->transaction(function () use ($userId, $ticketId, $workDate, $kind, $hours, $now) {
+            $this->db->transaction(function () use ($userId, $ticketId, $workDate, $kind, $hours, $now): void {
                 $this->db->table('zp_timesheets')->insert([
                     'userId' => $userId,
                     'ticketId' => $ticketId,
@@ -904,14 +907,17 @@ class Timesheets extends Repository
     {
         $descriptionPrefix = $values['date']."\n".($values['description'] ?? '')."\n--\n\n";
 
+        // The names are quoted and the prefix is cast because PostgreSQL lower-cases unquoted names
+        // and can't tell the type of a value passed to CONCAT. An entry from the timer or the weekly
+        // timesheet has no description: on MySQL, CONCAT with NULL would lose the new one.
         $this->db->update(
             'UPDATE zp_timesheets
                 SET hours = hours + ?,
-                    description = CONCAT(?, description),
+                    description = CONCAT('.$this->dbHelper->castAs('?', 'text').', COALESCE(description, \'\')),
                     modified = ?
-              WHERE userId = ?
-                AND ticketId = ?
-                AND workDate = ?
+              WHERE '.$this->dbHelper->wrapColumn('userId').' = ?
+                AND '.$this->dbHelper->wrapColumn('ticketId').' = ?
+                AND '.$this->dbHelper->wrapColumn('workDate').' = ?
                 AND kind = ?',
             [
                 (float) $values['hours'],
@@ -967,6 +973,7 @@ class Timesheets extends Repository
 
     /**
      * Serialize with ticket deletion and reject a write if deletion won the race.
+     * General work has no ticket to lock or delete.
      *
      * @template T of bool|int
      *
@@ -975,7 +982,9 @@ class Timesheets extends Repository
      */
     private function writeTimeOnTicket(int $ticketId, Closure $write): bool|int
     {
-        $result = $this->tickets->withLockedTickets([$ticketId], $write);
+        $result = $ticketId === self::GENERAL_WORK_TICKET_ID
+            ? $this->db->transaction($write)
+            : $this->tickets->withLockedTickets([$ticketId], $write);
         if ($result === null) {
             throw new AuthorizationException;
         }

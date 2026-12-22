@@ -11,7 +11,8 @@
       icon         string    Font Awesome classes for a leading icon, e.g. 'fas fa-lock'.
       count        int|null  Number shown before the title (kanban columns; their script rewrites it).
       statusClass  string    The column's status colour class (`label-info`, `label-purple` …): the
-                             tint, a coloured bottom rule, and the count in that colour.
+                             tint, a coloured bottom rule, and the count in that colour's readable
+                             text shade (--color-text-*).
       align        string    'start' (default) or 'center' (Blueprint section and label rows).
       column       string    The column's key on its board (a status id, a day). With `focusable`,
                              the column can be highlighted (see below).

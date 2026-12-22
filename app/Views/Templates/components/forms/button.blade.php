@@ -10,7 +10,7 @@
     'trailingVisual' => '',       // icon class
     'labelText' => '',            // text label; falls back to the slot
     'icon' => '',                 // icon-only button: Font Awesome classes; needs ariaLabel
-    'ariaLabel' => '',            // accessible name (and tooltip) of an icon-only button
+    'ariaLabel' => '',            // accessible name; on an icon-only button also its tooltip
 ])
 
 {{--
@@ -30,6 +30,8 @@
     Icon-only (⋮, ×, row actions): icon="fa fa-pen" ariaLabel="Edit" → a square button, no text.
       ariaLabel is required (render throws without it); a <button> defaults to type="button"
       (pass inputType="submit" for an icon submit).
+    ariaLabel without icon: names a button whose slot has no words (an icon plus a dot or badge
+      that `icon` can't carry). Only aria-label is added; any tooltip stays the caller's.
     JS-coupled buttons (.dropdown-toggle) are migrated in the dropdown phase, not here.
 --}}
 @php
@@ -83,7 +85,7 @@
         $inputType = 'button';
     }
     $classes = trim('btn '.$colorClass.' '.$scaleClass.($isIconOnly ? ' btn-icon' : ''));
-    $iconAttributes = $isIconOnly && $ariaLabel !== '' ? ['aria-label' => $ariaLabel, 'data-tippy-content' => $ariaLabel] : [];
+    $iconAttributes = $ariaLabel === '' ? [] : ($isIconOnly ? ['aria-label' => $ariaLabel, 'data-tippy-content' => $ariaLabel] : ['aria-label' => $ariaLabel]);
 
     // Inner content: leading icon + (labelText or slot) + trailing icon, matching the
     // hand-written "<i class="fa …"></i> Label" markup buttons use today.

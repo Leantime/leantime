@@ -30,7 +30,7 @@ class JsonrpcApiMethodCalledTest extends TestCase
         }
 
         $this->calls = [];
-        EventDispatcher::add_event_listener(ApiMethodCalled::class, function (ApiMethodCalled $event) {
+        EventDispatcher::add_event_listener(ApiMethodCalled::class, function (ApiMethodCalled $event): void {
             $this->calls[] = $event;
         });
     }

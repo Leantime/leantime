@@ -33,9 +33,15 @@ class Roadmap extends Controller
         $this->tpl->assign('enableTaskTypeToggle', true);
         $this->tpl->assign('showTasks', $params['showTasks'] ?? 'false');
 
-        $template_assignments = $this->ticketService->getTicketTemplateAssignments($params);
+        // type=milestone is this view's default, not a filter the person picked.
+        $template_assignments = $this->ticketService->getTicketTemplateAssignments(
+            $params,
+            filterDefaults: $this->ticketService->normalizeRoadmapParams([]),
+        );
 
         array_map([$this->tpl, 'assign'], array_keys($template_assignments), array_values($template_assignments));
+        // Milestone pages list milestones, so their Type filter keeps "milestone".
+        $this->tpl->assign('types', $this->ticketService->getTypeFilterOptions(milestoneView: true));
 
         $allProjectMilestones = $this->ticketService->getAllMilestones($template_assignments['searchCriteria'], 'standard');
         $allProjectMilestones = $this->ticketService->getBulkMilestoneProgress($allProjectMilestones);
@@ -53,6 +59,8 @@ class Roadmap extends Controller
 
         $template_assignments = $this->ticketService->getTicketTemplateAssignments($params);
         array_map([$this->tpl, 'assign'], array_keys($template_assignments), array_values($template_assignments));
+        // Milestone pages list milestones, so their Type filter keeps "milestone".
+        $this->tpl->assign('types', $this->ticketService->getTypeFilterOptions(milestoneView: true));
 
         $allProjectMilestones = $this->ticketService->getAllMilestones($template_assignments['searchCriteria']);
 

@@ -211,6 +211,8 @@ class Reports extends BaseService
      * pass null to make PermissionEnforcer::resolveProjectId() fall back to the session project
      * (its isset() check treats explicit null as absent), which would dodge the per-target gate.
      *
+     * Its tickets field is always null: the counted to-dos aren't stored per day.
+     *
      * @api
      */
     #[RequiresPermission(ReportsPermissions::VIEW, projectIdParam: 'projectId')]
@@ -398,7 +400,7 @@ class Reports extends BaseService
         $telemetry['date'] = $today;
 
         try {
-            return $this->postTelemetry($telemetry)->then(function () use ($today) {
+            return $this->postTelemetry($telemetry)->then(function () use ($today): void {
                 $this->settings->saveSetting('companysettings.telemetry.lastUpdate', $today);
             });
         } catch (\Exception $e) {

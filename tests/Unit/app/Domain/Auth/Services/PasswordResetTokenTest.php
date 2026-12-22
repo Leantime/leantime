@@ -34,7 +34,7 @@ class PasswordResetTokenTest extends TestCase
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
             'setContext' => fn () => null,
             'setSubject' => fn () => null,
-            'setHtml' => function ($html) use (&$sentHtml) {
+            'setHtml' => function ($html) use (&$sentHtml): void {
                 $sentHtml[] = $html;
             },
             'sendMail' => fn () => true,
@@ -121,7 +121,7 @@ class PasswordResetTokenTest extends TestCase
         $this->trustAppUrl(null);
 
         $authRepo = $this->make(AuthRepository::class, [
-            'setPWResetLink' => function () {
+            'setPWResetLink' => function (): void {
                 $this->fail('no reset token may be minted when the link cannot be trusted');
             },
         ]);
@@ -160,10 +160,10 @@ class PasswordResetTokenTest extends TestCase
     public function test_empty_token_never_reaches_the_repository(): void
     {
         $authRepo = $this->make(AuthRepository::class, [
-            'validateResetLink' => function () {
+            'validateResetLink' => function (): void {
                 $this->fail('empty token must not be looked up');
             },
-            'changePW' => function () {
+            'changePW' => function (): void {
                 $this->fail('empty token must not be looked up');
             },
         ]);

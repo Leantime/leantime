@@ -473,7 +473,7 @@
 
 .wiki-activity-icon.comment {
     background: var(--green-bg, rgba(40, 167, 69, 0.1));
-    color: var(--green);
+    color: var(--color-text-green);
 }
 
 .wiki-activity-content {
