@@ -207,7 +207,7 @@
                                                             <input type='file' name='file' onchange="leantime.settingController.readURL(this)" />
                                                         </span>
 
-                                                        <a href='#' style="margin-left:5px;" class='btn btn-default fileupload-exists' data-dismiss='fileupload' onclick="leantime.usersController.clearCroppie()">{!! __('buttons.remove') !!}</a>
+                                                        <a href='#' class='btn btn-default fileupload-exists' data-dismiss='fileupload' onclick="leantime.usersController.clearCroppie()">{!! __('buttons.remove') !!}</a>
                                                     </div>
                                                     <p class='stdformbutton'>
                                                         <span id="save-logo" class="btn btn-primary fileupload-exists ld-ext-right">

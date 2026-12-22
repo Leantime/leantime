@@ -124,7 +124,7 @@
                 @dispatchEvent('beforeDueDate', ['ticket' => (object)$ticket])
                 @php $isOverdue = $ticket['isOverdue'] ?? false; @endphp
                 <div
-                    class="due-date-container tw-flex-1 tw-justify-right tw-flex tw-flex-row tw-justify-end tw-content-center due-date-wrapper">
+                    class="due-date-container tw-flex-1 tw-justify-right tw-flex tw-flex-row tw-justify-end tw-content-center due-date-wrapper{{ $isOverdue ? ' is-overdue' : '' }}">
                     <div class="tw-content-center">
                         <div class="date-picker-form-control">
                             @if ($isOverdue)

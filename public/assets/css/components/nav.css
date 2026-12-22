@@ -959,6 +959,9 @@ a.barmenu:hover {
     height: 15px;
     width: 15px;
     background: var(--red);
+    /* The red label's own text colour (white on the light themes' red, black on the dark themes'
+       lighter red), not the header text it would inherit. */
+    color: var(--red-text-color);
     border-radius: 10px;
     line-height: 15px;
     text-align: center;
@@ -1230,6 +1233,18 @@ a.barmenu:hover {
 .headerinner .bigProjectSelector > .fa-caret-down {
     float:right;
     padding-top:17px;
+}
+
+/* A long project name stays on one line and ends in "…" (the full name is its tooltip), instead of
+   wrapping onto a second line that the 50px bar cuts off mid-name. */
+.headerinner .bigProjectSelector .projectSelectorName {
+    display: inline-block;
+    max-width: calc(100% - 60px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    vertical-align: top;
+    line-height: 50px; /* the bar's height, so the name stays centred like before */
 }
 
 .headerinner .bigProjectSelector .projectAvatar img{
