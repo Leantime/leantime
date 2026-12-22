@@ -125,20 +125,23 @@
 
 /* Token-driven, not the deck's hardcoded #dcf1e6/#fbe0e8 pair: --green/--red
    already differ per theme, so mixing the tint from them means the pills adapt
-   in dark mode without a parallel set of overrides. */
+   in dark mode without a parallel set of overrides.
+   The text is the same colour mixed toward the theme's text colour (as the
+   risk sub-line above does): a darker shade in light mode, a lighter one in
+   dark mode, so it reads on its tint (4.5:1 or more in every theme). */
 .lt-stat-delta.up {
-    color: var(--color-text-green);
+    color: color-mix(in srgb, var(--green) 40%, var(--primary-font-color));
     background: color-mix(in srgb, var(--green) 16%, transparent);
 }
 
 .lt-stat-delta.down {
-    color: var(--red);
+    color: color-mix(in srgb, var(--red) 40%, var(--primary-font-color));
     background: color-mix(in srgb, var(--red) 16%, transparent);
 }
 
 /* Neutral delta (±0) — no signal, so no color. */
 .lt-stat-delta.flat {
-    color: color-mix(in srgb, var(--primary-font-color) 65%, transparent);
+    color: color-mix(in srgb, var(--primary-font-color) 80%, transparent);
     background: color-mix(in srgb, var(--primary-font-color) 7%, transparent);
 }
 

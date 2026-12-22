@@ -766,6 +766,28 @@ input.secretInput:focus {
     margin-left: 5px;
 }
 
+/* File picker: what shows before and after a file is picked. Stronger than the library's own
+   rule, so a button style (.btn-default:link) can't show "Remove" before there is a file. */
+.fileupload.fileupload-new .fileupload-exists,
+.fileupload.fileupload-exists .fileupload-new {
+    display: none;
+}
+
+/* The picker's field and buttons wrap onto the next line in a narrow column instead of running
+   past its edge (buttons are full width between 576px and 1200px). */
+.fileupload .input-append {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 5px;
+    white-space: normal;
+}
+
+.fileupload .input-append > .btn,
+.fileupload .input-append > .fileupload-exists {
+    margin-left: 0;
+}
+
 .input-append .fa-file::before {
     font-family: "Font Awesome 6 Free";
     content: "\f15b";
@@ -877,15 +899,18 @@ input.secretInput:focus {
 }
 
 
+/* The picked person's border and icon use the theme's readable text version of the accent where
+   it has one (dark mode), else the accent itself, so the pick stands out on dark cards too. The
+   icon is cut out of that fill in the card colour. */
 .profileBox.active {
-    border:1px solid var(--main-action-bg);
+    border:1px solid var(--accent1-text, var(--main-action-bg));
     box-shadow:var(--large-shadow);
 }
 
 .profileBox.active .commentImage .fa {
-    border-color:var(--main-action-bg);
-    background-color:var(--main-action-bg);
-    color:var(--main-action-color);
+    border-color:var(--accent1-text, var(--main-action-bg));
+    background-color:var(--accent1-text, var(--main-action-bg));
+    color:var(--card-bg);
 }
 
 .profileBox .commentImage.gradient img{
@@ -2023,6 +2048,27 @@ body .btn.btn-icon.btn-small {
     width: 24px;
     height: 24px;
     font-size: var(--font-size-s);
+}
+
+/* The smallest comfortable tap area on a touch screen (WCAG 2.5.5, Apple and Material all use about
+   44px). Small controls reach it with a transparent ::after on coarse pointers, so they look the same
+   (icon buttons below, chips and ⋮ menus in dropdowns.css). */
+:root {
+    --tap-target-size: 44px;
+}
+
+@media (pointer: coarse) {
+    body .btn.btn-icon {
+        position: relative;
+    }
+
+    body .btn.btn-icon::after {
+        content: "";
+        position: absolute;
+        /* 50% is half the height for top and bottom, half the width for left and right. */
+        inset: min(0px, calc(50% - var(--tap-target-size) / 2));
+        border-radius: inherit;
+    }
 }
 
 /* elements.info-tip — (?) button next to a label or title; opens on hover, focus or tap. */
