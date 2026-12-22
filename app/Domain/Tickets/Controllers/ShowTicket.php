@@ -60,7 +60,7 @@ class ShowTicket extends Controller
     public function get($params): Response
     {
         if (! isset($params['id'])) {
-            return $this->tpl->displayPartial('errors.error400', responseCode: 400);
+            return $this->tpl->display('errors.error400', responseCode: 400);
         }
 
         $id = (int) ($params['id']);
@@ -70,12 +70,17 @@ class ShowTicket extends Controller
             return $this->tpl->display('errors.error500', responseCode: 500);
         }
 
-        // Ensure this ticket belongs to the current project
-        if (session('currentProject') != $ticket->projectId) {
+        // Opened as a page (a direct link), the to-do's project becomes the current project. Opened
+        // in a window (the modal, or the board's preload, loads it in the background), the page behind keeps its project, so
+        // closing the window leaves the person where they were. Everything below reads the to-do's
+        // own project, never the session's.
+        if (! $this->loadedInBackground() && (int) session('currentProject') !== (int) $ticket->projectId) {
             $this->projectService->changeCurrentSessionProject($ticket->projectId);
 
             return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id);
         }
+
+        $ticketProjectId = (int) $ticket->projectId;
 
         // Delete Subtask
         if (isset($params['delSubtask']) === true) {
@@ -83,8 +88,8 @@ class ShowTicket extends Controller
         }
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket));
-        $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
+        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket, (string) $ticketProjectId));
+        $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($ticketProjectId));
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('ticketTypeIcons', $this->ticketService->getTypeIcons());
         $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());
@@ -93,10 +98,10 @@ class ShowTicket extends Controller
         $allProjectMilestones = $this->ticketService->getAllMilestones([
             'sprint' => '',
             'type' => 'milestone',
-            'currentProject' => session('currentProject'),
+            'currentProject' => $ticketProjectId,
         ]);
         $this->tpl->assign('milestones', $allProjectMilestones);
-        $this->tpl->assign('sprints', $this->sprintService->getAllSprints(session('currentProject')));
+        $this->tpl->assign('sprints', $this->sprintService->getAllSprints($ticketProjectId));
 
         $this->tpl->assign('kind', $this->timesheetService->getLoggableHourTypes());
         $this->tpl->assign('ticketHours', $this->timesheetService->getLoggedHoursForTicketByDate($id));
@@ -107,7 +112,7 @@ class ShowTicket extends Controller
         $this->tpl->assign('remainingHours', $this->timesheetService->getRemainingHours($ticket));
 
         $this->tpl->assign('userInfo', $this->userService->getUser(session('userdata.id')));
-        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject((int) $ticket->projectId));
+        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject($ticketProjectId));
 
         $projectData = $this->projectService->getProject($ticket->projectId);
         $this->tpl->assign('projectData', $projectData);
@@ -243,5 +248,14 @@ class ShowTicket extends Controller
         }
 
         return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id.''.$tab);
+    }
+
+    /**
+     * Whether the request loads in the background (the modal's jQuery request, or an htmx request
+     * such as the board's hover preload) rather than as a page.
+     */
+    private function loadedInBackground(): bool
+    {
+        return $this->incomingRequest->ajax() || $this->incomingRequest->isHtmxRequest();
     }
 }

@@ -24,8 +24,10 @@ class CurrentProject
 
             $actionPath = $request->getModuleName();
 
-            // Only change/set project if the request is not htmx, api or cron
-            if (! ($request instanceof HtmxRequest) && $actionPath != 'api' && $actionPath != 'cron') {
+            // Only change/set project if the request is not htmx, a background (XHR) request, api or
+            // cron. A window (modal) loads in the background: a ?projectId= on its link must not
+            // switch the project of the page behind it.
+            if (! ($request instanceof HtmxRequest) && ! $request->ajax() && $actionPath != 'api' && $actionPath != 'cron') {
                 app()->make(ProjectService::class)->setCurrentProject();
 
                 // Ensure the user has a default project on first login.

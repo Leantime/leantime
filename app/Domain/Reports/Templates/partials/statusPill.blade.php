@@ -7,7 +7,7 @@
 --}}
 @php
     $pillColors = [
-        'green' => 'var(--green)',
+        'green' => 'var(--color-shape-green)',
         'yellow' => 'var(--yellow)',
         'red' => 'var(--red)',
     ];

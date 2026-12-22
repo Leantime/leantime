@@ -72,7 +72,7 @@ class ShowKanban extends Controller
                 'status' => $_POST['status'] ?? '',
                 'milestone' => $_POST['milestone'] ?? '',
                 'sprint' => $_POST['sprint'] ?? '',
-                'projectId' => session('currentProject'),
+                'projectId' => $this->ticketService->quickAddProjectId($_POST['projectId'] ?? null),
                 'editorId' => session('userdata.id'),
             ];
 
@@ -89,7 +89,10 @@ class ShowKanban extends Controller
                 $this->tpl->setNotification(sprintf($this->language->__('notification.task_created'), htmlspecialchars($result['headline'])), 'success');
             }
 
-            return Frontcontroller::redirect(CURRENT_URL.'#status-'.$result['status']);
+            // Back to this board for the project the form was for, even if another tab switched projects.
+            $returnUrl = $this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId'], $formParams['sprint']);
+
+            return Frontcontroller::redirect($returnUrl.'#status-'.$result['status']);
         }
 
         return Frontcontroller::redirect(CURRENT_URL);

@@ -61,11 +61,11 @@
                     <option class="fc-multiMonthYear-button fc-button fc-state-default fc-corner-right" value="multiMonthYear" {{ $myCalendarView == 'multiMonthYear' ? 'selected' : '' }}>{{ __('label.year') }}</option>
                 </x-global::forms.select>
                 <button class="fc-today-button btn btn-default" type="button">{{ __('label.today_lowercase') }}</button>
-                <button class="fc-prev-button btn btn-default" type="button">
-                    <span class="fc-icon fc-icon-chevron-left"></span>
+                <button class="fc-prev-button btn btn-default" type="button" aria-label="{{ __('datatables.previous') }}">
+                    <span class="fc-icon fc-icon-chevron-left" aria-hidden="true"></span>
                 </button>
-                <button class="fc-next-button btn btn-default" type="button">
-                    <span class="fc-icon fc-icon-chevron-right"></span>
+                <button class="fc-next-button btn btn-default" type="button" aria-label="{{ __('datatables.next') }}">
+                    <span class="fc-icon fc-icon-chevron-right" aria-hidden="true"></span>
                 </button>
                 <x-global::forms.button tag="a" link="#/calendar/export" contentRole="default">{{ __('links.export') }}</x-global::forms.button>
             </div>

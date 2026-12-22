@@ -6,7 +6,9 @@
     'align' => 'start',
 ])
 
-{{-- A to-do's effort (t-shirt size) chip. Saves `storypoints`. --}}
+{{-- A to-do's effort (t-shirt size) chip. Saves `storypoints`.
+     No effort yet is grey like every other empty chip (label-default's grey and its text color); a picked
+     size clears those colors (core/chips.js) and the chip goes back to the effort style. --}}
 @php
     $hasEffort = $storypoints !== null && $storypoints !== '' && $storypoints > 0;
     $currentLabel = $hasEffort ? ($efforts[(string) $storypoints] ?? $storypoints) : __('label.story_points_unkown');
@@ -19,6 +21,8 @@
     :value="$storypoints"
     :label="$currentLabel"
     :toggle-class="$float ? 'label-default effort f-left' : 'label-default effort'"
+    :color="$hasEffort ? '' : 'var(--grey)'"
+    :text-color="$hasEffort ? '' : 'var(--grey-text-color)'"
     :header="__('dropdown.how_big_todo')"
     :align="$align">
     @foreach ($efforts as $effortKey => $effortLabel)

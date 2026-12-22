@@ -191,8 +191,8 @@ ol.lt-list {
 }
 
 .lt-list-item-icon--accent  { color: var(--accent1-text, var(--accent1)); }
-.lt-list-item-icon--success { color: var(--green); }
-.lt-list-item-icon--warning { color: var(--yellow); }
+.lt-list-item-icon--success { color: var(--color-text-green); }
+.lt-list-item-icon--warning { color: var(--color-text-yellow); }
 .lt-list-item-icon--danger  { color: var(--red); }
 .lt-list-item-icon--info    { color: var(--blue); }
 
@@ -657,6 +657,108 @@ dl.lt-details--inline {
     padding: 0 16px 16px;
 }
 
+/* `row`: the section is one row of an `lt-list`, on its own or between elements.list-item rows.
+   Same 8px row padding and hairline as a list row, and 32px for the title line, with or without
+   actions. Child selectors only, so an accordion inside the body keeps its own look. */
+.lt-accordion--row {
+    /* Width of what comes before the title (icon or picture, plus the gap): what moves under the
+       title on phones lines up with it. A caller with a picture in the title slot sets its own. */
+    --lt-accordion-lead: 0px;
+    margin-bottom: 0;
+    padding: 8px 0;
+}
+
+.lt-accordion--row:has(> details > .lt-accordion-summary > .lt-accordion-chevron + i) {
+    --lt-accordion-lead: 30px;
+}
+
+.lt-list > * + .lt-accordion--row,
+.lt-list > * + li:has(> .lt-accordion--row),
+.lt-list > .lt-accordion--row + .lt-list-item,
+.lt-list > li:has(> .lt-accordion--row) + .lt-list-item {
+    border-top: 1px solid var(--main-border-color);
+}
+
+.lt-accordion--row > details > .lt-accordion-summary {
+    gap: 10px;
+    min-height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.lt-accordion--row > details > .lt-accordion-summary--actions {
+    /* Actions that wrap to a second line make the row taller, as without `row`. */
+    min-height: var(--lt-accordion-actions-h, 32px);
+}
+
+/* The icon takes the same 20px box as a list row's, so the titles line up too. */
+.lt-accordion--row > details > .lt-accordion-summary > .lt-accordion-chevron + i {
+    flex: none;
+    min-width: 20px;
+    text-align: center;
+}
+
+/* The chevron is hidden from screen readers and can't be focused, so `order` changes only where
+   it is drawn. */
+.lt-accordion--row > details > .lt-accordion-summary > .lt-accordion-chevron {
+    order: 1;
+}
+
+.lt-accordion--row > details > .lt-accordion-summary .lt-accordion-title {
+    overflow-wrap: break-word;
+}
+
+.lt-accordion--row > details > .lt-accordion-body {
+    padding: 4px 0;
+}
+
+.lt-accordion--row > .lt-accordion-actions {
+    top: 8px;
+    min-height: 32px;
+}
+
+/* Phones: actions with a button, select or field in them move under the title as one line, as a
+   list row's trailing slot does. Actions with only text, badges or a ⋮ menu (whatever is in the
+   menu) stay beside the title. */
+@media (max-width: 575px) {
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > .lt-accordion-actions {
+        position: static;
+        order: 1;
+        max-width: none;
+        margin-top: 4px;
+        padding-left: var(--lt-accordion-lead);
+        justify-content: flex-start;
+    }
+
+    /* The ⋮ sits at the end of that line. */
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > .lt-accordion-actions > .inlineDropDownContainer:last-child {
+        margin-left: auto;
+    }
+
+    .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > details > .lt-accordion-summary {
+        min-height: 32px;
+        padding-right: 0;
+    }
+
+    /* Open: the button stays between the title and the body. The actions are outside <details>, so
+       its summary and its content become items of the same column. A browser without
+       ::details-content shows the button after the body. */
+    @supports selector(::details-content) {
+        .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > details {
+            display: contents;
+        }
+
+        .lt-accordion--row:has(> .lt-accordion-actions :is(select, input:not([type=hidden]), button, .btn):not(.dropdown-menu *)) > details::details-content {
+            order: 2;
+        }
+    }
+}
+
 /* Print every section in full, collapsed or not (persisted state must not drop content from a
    hard copy). Chromium hides closed <details> content via ::details-content. */
 @media print {
@@ -751,6 +853,28 @@ body .btn.lt-add-toggle--icon[aria-expanded="true"] {
     float: right;
     margin-top: -4px;
     margin-bottom: -4px;
+}
+
+/* Touch screens: the icon "+" gets the bigger tap area of every icon-only button (forms.css). In a
+   column's title bar the ⋮ sits right against it, so it reaches left only. In a My Work group
+   heading the filter button is 3px to its left, and the list's scroll box ends 8px to its right
+   (reaching past that would let the list scroll sideways). */
+@media (pointer: coarse) {
+    body .board-column-header .btn.lt-add-toggle--icon::after {
+        right: 0;
+    }
+
+    /* The column's name (it focuses the column) can end 8px from the "+": it stays on top of the
+       "+"'s area, so a tap on the name still focuses the column. */
+    .board-column-header .lt-column-focus {
+        position: relative;
+        z-index: var(--zlayer-1, 1);
+    }
+
+    body .lt-accordion-actions .btn.lt-add-toggle--icon::after {
+        left: -1px;
+        right: -8px;
+    }
 }
 
 /* Grouped To-Do kanban: the "+" of a swimlane's column, at its top right. */

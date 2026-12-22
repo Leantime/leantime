@@ -172,31 +172,33 @@
 }
 
 /* Status colour of a board column (statusClass on elements.board-column-header). One variable
-   drives the header's rule, its tint and the count, so a new status colour is one line. */
-.title-border-label-important { --status-color: var(--red); }
-.title-border-label-danger { --status-color: var(--dark-red); }
-.title-border-label-info { --status-color: var(--dark-blue); }
-.title-border-label-warning { --status-color: var(--yellow); }
-.title-border-label-success { --status-color: var(--green); }
-.title-border-label-default { --status-color: var(--grey); }
-.title-border-label-purple { --status-color: var(--purple); }
-.title-border-label-pink { --status-color: var(--pink); }
-.title-border-label-brown { --status-color: var(--brown); }
-.title-border-label-blue { --status-color: var(--blue); }
-.title-border-label-dark-blue { --status-color: var(--dark-blue); }
-.title-border-label-darker-blue { --status-color: var(--darker-blue); }
-.title-border-label-green { --status-color: var(--green); }
-.title-border-dark-green { --status-color: var(--dark-green); }
-.title-border-red { --status-color: var(--red); }
-.title-border-dark-red { --status-color: var(--dark-red); }
-.title-border-grey { --status-color: var(--grey); }
+   drives the header's rule and its tint, a second the count: the same colour as a word that reads
+   on the header (--color-text-*). A new status colour is one line. */
+.title-border-label-important { --status-color: var(--red); --status-text-color: var(--color-text-red); }
+.title-border-label-danger { --status-color: var(--dark-red); --status-text-color: var(--color-text-dark-red); }
+.title-border-label-info { --status-color: var(--dark-blue); --status-text-color: var(--color-text-dark-blue); }
+.title-border-label-warning { --status-color: var(--yellow); --status-text-color: var(--color-text-yellow); }
+.title-border-label-success { --status-color: var(--green); --status-text-color: var(--color-text-green); }
+.title-border-label-default { --status-color: var(--grey); --status-text-color: var(--color-text-grey); }
+.title-border-label-purple { --status-color: var(--purple); --status-text-color: var(--color-text-purple); }
+.title-border-label-pink { --status-color: var(--pink); --status-text-color: var(--color-text-pink); }
+.title-border-label-brown { --status-color: var(--brown); --status-text-color: var(--color-text-brown); }
+.title-border-label-blue { --status-color: var(--blue); --status-text-color: var(--color-text-blue); }
+.title-border-label-dark-blue { --status-color: var(--dark-blue); --status-text-color: var(--color-text-dark-blue); }
+.title-border-label-darker-blue { --status-color: var(--darker-blue); --status-text-color: var(--color-text-darker-blue); }
+.title-border-label-green { --status-color: var(--green); --status-text-color: var(--color-text-green); }
+.title-border-label-dark-green,
+.title-border-dark-green { --status-color: var(--dark-green); --status-text-color: var(--color-text-dark-green); }
+.title-border-red { --status-color: var(--red); --status-text-color: var(--color-text-red); }
+.title-border-dark-red { --status-color: var(--dark-red); --status-text-color: var(--color-text-dark-red); }
+.title-border-grey { --status-color: var(--grey); --status-text-color: var(--color-text-grey); }
 
 [class*="title-border-"] {
     border-bottom: 3px solid var(--status-color);
 }
 
 [class*="title-border-"] .count {
-    color: var(--status-color);
+    color: var(--status-text-color, var(--status-color));
 }
 
 .sortableTicketList li{
@@ -341,7 +343,7 @@ body .maincontent .commentStatus-yellow{
 
 body .maincontent .priority-border-4,
 body .maincontent .commentStatus-green{
-    border-left: 3px solid var(--green);
+    border-left: 3px solid var(--color-shape-green);
 }
 
 body .maincontent .priority-border-5 {
@@ -387,31 +389,31 @@ body .maincontent .ticketDropdown .priority-bg-5{
 body .maincontent .priority-text-1,
 body .maincontent .priority-text-1 a,
 body .maincontent .priority-text-1 a:link{
-    color:var(--dark-red);
+    color:var(--color-text-dark-red);
 }
 
 body .maincontent .priority-text-2,
 body .maincontent .priority-text-2 a,
 body .maincontent .priority-text-2 a:link {
-    color:var(--red);
+    color:var(--color-text-red);
 }
 
 body .maincontent .priority-text-3,
 body .maincontent .priority-text-3 a,
 body .maincontent .priority-text-3 a:link {
-    color:var(--yellow);
+    color:var(--color-text-yellow);
 }
 
 body .maincontent .priority-text-4,
 body .maincontent .priority-text-4 a,
 body .maincontent .priority-text-4 a:link {
-    color:var(--green);
+    color:var(--color-text-green);
 }
 
 body .maincontent .priority-text-5,
 body .maincontent .priority-text-5 a,
 body .maincontent .priority-text-5 a:link {
-    color:var(--dark-grey);
+    color:var(--color-text-dark-grey);
 }
 
 .widgettitle {
@@ -1109,7 +1111,7 @@ body .maincontent .priority-text-5 a:link {
 }
 
 .compact-ticket.priority-border-4 {
-    border-left-color: var(--green);
+    border-left-color: var(--color-shape-green);
 }
 
 .compact-ticket.priority-border-5 {
@@ -1131,6 +1133,16 @@ body .maincontent .priority-text-5 a:link {
         outline: 2px solid var(--accent1);
         outline-offset: 2px;
     }
+}
+
+/* Sticky column headers: .primaryContent clips sideways with overflow-x:hidden, which also makes
+   it a scroll container, and a sticky element sticks inside its nearest scroll container. That
+   box never scrolls (the window does), so the headers scrolled away with the page. overflow-x:
+   clip cuts off the same overflow without making a scroll container, so the headers stick to the
+   window, right under the top bar. flow-root keeps the floats contained, as hidden did. */
+.primaryContent:has(.kanban-column-headers) {
+    overflow-x: clip;
+    display: flow-root;
 }
 
 /* Column headers alignment with swimlane sidebar */
@@ -1160,6 +1172,16 @@ body .maincontent .priority-text-5 a:link {
         margin: -8px calc(-1 * var(--header-shadow-room)) 0;
         overflow-x: auto;
         overflow-y: hidden;
+        /* The row is sticky here: the content box's own background, so cards scrolling up under
+           it don't show through the gaps between the headers. Looks the same at rest. */
+        background: var(--glass-background);
+    }
+
+    /* mobile.css gives .maincontentinner overflow:auto up to and including 1200px, which would
+       again make a non-scrolling scroll container around the sticky headers at exactly 1200px.
+       From 1200px the board's rows and header scroll sideways on their own, as at 1201px. */
+    .primaryContent:has(.kanban-column-headers) .maincontentinner {
+        overflow: visible;
     }
 
     /* When grouped, the header is shifted right by the sidebar width, so
@@ -1333,8 +1355,6 @@ body .maincontent .priority-text-5 a:link {
 .micro-progress-bar .segment-count {
     font-size: var(--font-size-s);
     font-weight: 700;
-    color: white;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
     opacity: 0;
     transition: opacity 0.2s ease;
     white-space: nowrap;
@@ -1349,14 +1369,17 @@ body .maincontent .priority-text-5 a:link {
     display: none;
 }
 
-/* Status-specific colors */
-.status-segment.status-3 { background-color: var(--status-new-color, #60a5fa); }
-.status-segment.status-4 { background-color: var(--status-in-progress-color, #f59e0b); }
-.status-segment.status-5 { background-color: var(--status-done-color, #10b981); }
-.status-segment.status-1 { background-color: #ef4444; } /* Blocked - Red */
-.status-segment.status-2 { background-color: #f97316; } /* Waiting for approval - Orange */
-.status-segment.status-0 { background-color: #10b981; } /* Done - Green */
-.status-segment.status--1 { background-color: #9ca3af; } /* Archived - Gray */
+/* Status-specific colors: the default status pills' colours (label-info, label-important,
+   label-warning, label-success, label-default), with the text colour that reads on each. */
+.status-segment { background-color: var(--segment-color); }
+.status-segment .segment-count { color: var(--segment-text-color, #fff); }
+.status-segment.status-3 { --segment-color: var(--dark-blue); --segment-text-color: var(--dark-blue-text-color); } /* New */
+.status-segment.status-4 { --segment-color: var(--yellow); --segment-text-color: var(--yellow-text-color); } /* In Progress */
+.status-segment.status-5 { --segment-color: var(--green); --segment-text-color: var(--green-text-color); }
+.status-segment.status-1 { --segment-color: var(--red); --segment-text-color: var(--red-text-color); } /* Blocked */
+.status-segment.status-2 { --segment-color: var(--yellow); --segment-text-color: var(--yellow-text-color); } /* Waiting for Approval */
+.status-segment.status-0 { --segment-color: var(--green); --segment-text-color: var(--green-text-color); } /* Done */
+.status-segment.status--1 { --segment-color: var(--grey); --segment-text-color: var(--grey-text-color); } /* Archived */
 
 /* Allow dropdown menus to overflow in kanban columns */
 .kanban-swimlane-content .column .contentInner {
