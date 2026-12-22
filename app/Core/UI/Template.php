@@ -559,13 +559,14 @@ class Template
      * here (no scripts, event handlers or javascript: links) and passed with html: true, since growl
      * shows plain text otherwise. The style becomes a class name, so it keeps only class-safe
      * characters. Both values are JSON-encoded so a quote or "</script>" can't end the string or
-     * the script.
+     * the script. data-lt-notification (the style) lets a script that refreshes only part of a page
+     * still show the notification, and tell an error (commentsController.js).
      */
     public function growlScript(string $message, string $style): string
     {
         $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 
-        return '<script type="text/javascript">jQuery.growl({message: '
+        return '<script type="text/javascript" data-lt-notification="'.self::growlStyle($style).'">jQuery.growl({message: '
             .json_encode($this->escapeMinimal($message), $flags)
             .', style: '.json_encode(self::growlStyle($style), $flags).', html: true});</script>';
     }
@@ -1068,9 +1069,6 @@ class Template
         }
     }
 
-    /**
-     * @return null|mixed
-     */
     private function dispatchTplHook(string $type, string $hookName, mixed $payload, array $available_params = []): mixed
     {
         if (! in_array($type, ['event', 'filter'])) {

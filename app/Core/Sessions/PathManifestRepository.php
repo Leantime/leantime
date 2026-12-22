@@ -46,8 +46,6 @@ class PathManifestRepository
 
     /**
      * Create a new service repository instance.
-     *
-     * @return void
      */
     public function __construct(ApplicationContract $app, CompiledPhp $files, private AppSettings $appSettings)
     {

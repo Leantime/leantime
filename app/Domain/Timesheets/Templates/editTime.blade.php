@@ -1,5 +1,6 @@
 @php
 use Leantime\Core\Support\FromFormat;
+use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 @endphp
 
 <script type="text/javascript">
@@ -79,6 +80,10 @@ use Leantime\Core\Support\FromFormat;
 
 <x-global::forms.field id="ticketSelect" for="tickets" :label="__('label.ticket')">
     <x-global::forms.select enhanced name="tickets" id="tickets" class="ticket-select">
+        {{-- General work has no to-do: without its own option the first to-do would be picked, and saving would move the entry there. --}}
+        @if ($values['ticket'] == TimesheetRepository::GENERAL_WORK_TICKET_ID)
+            <option value="{{ TimesheetRepository::GENERAL_WORK_TICKET_ID }}" selected="selected">{{ __('label.general') }}</option>
+        @endif
         @foreach ($allTickets as $row)
             <option class="project_{{ $row['projectId'] }}" data-value="{{ $row['projectId'] }}" value="{{ $row['id'] }}"
                 @if ($row['id'] == $values['ticket'])

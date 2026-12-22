@@ -99,8 +99,6 @@ class ExceptionHandler implements ExceptionHandlerContract
 
     /**
      * Create a new exception handler instance.
-     *
-     * @return void
      */
     public function __construct(Application $container)
     {

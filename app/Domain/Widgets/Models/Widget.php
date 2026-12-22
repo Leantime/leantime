@@ -23,7 +23,6 @@ class Widget
      * @param  string  $widgetLoadingIndicator  The loading indicator type for the widget (default: "text").
      * @param  string  $widgetBackground  The background type for the widget (default: "default").
      * @param  bool  $alwaysVisible  Indicates if the widget is always visible (default: false).
-     * @return void
      */
     public function __construct(
         public string $id,

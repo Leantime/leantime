@@ -40,7 +40,6 @@ class Widgets
      * Initializes the object and sets the available widgets and default widgets.
      *
      * @param  Setting  $settingRepo  The Setting repository object
-     * @return void
      */
     public function __construct(
         Setting $settingRepo,

@@ -119,6 +119,7 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
             <form class="formModal" action="{{ BASE_URL }}/tickets/showTicket/{{ $ticket->id }}" method="post">
                 @include('tickets::submodules.ticketDetails')
             </form>
+            @include('comments::submodules.commentForm')
         </div>
 
         <div id="files">

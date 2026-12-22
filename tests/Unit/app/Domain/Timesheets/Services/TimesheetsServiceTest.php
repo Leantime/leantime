@@ -654,6 +654,200 @@ class TimesheetsServiceTest extends TestCase
         }
     }
 
+    // ---- General work: time on no to-do (ticket id -1), so on no project ----
+
+    /**
+     * Service whose repository records its writes and holds entry 50 on general work, owned by
+     * $entryOwner. No ticket may be looked up: general work has none.
+     *
+     * @param  array<int, string>  $granted  The caller's capabilities.
+     * @param  array<int, array{0: string, 1: array<string, mixed>}>  $writes  Filled with [method, values].
+     */
+    private function generalWorkService(array $granted, array &$writes, int $entryOwner = 1): TimesheetService
+    {
+        $record = function (string $method) use (&$writes) {
+            return function (...$arguments) use (&$writes, $method) {
+                $writes[] = [$method, ...$arguments];
+
+                return true;
+            };
+        };
+        $repo = $this->make(TimesheetRepository::class, [
+            'addTime' => $record('addTime'),
+            'upsertTimesheetEntry' => $record('upsertTimesheetEntry'),
+            'updateTime' => function ($values) use (&$writes): void {
+                $writes[] = ['updateTime', $values];
+            },
+            'patchTime' => $record('patchTime'),
+            'deleteTime' => function ($id) use (&$writes): void {
+                $writes[] = ['deleteTime', $id];
+            },
+            'punchIn' => $record('punchIn'),
+            'getTimesheet' => fn () => ['id' => 50, 'userId' => $entryOwner, 'ticketId' => -1, 'projectId' => null, 'invoicedEmpl' => 0, 'paid' => 0],
+        ]);
+        $ticketRepo = $this->make(TicketRepository::class, [
+            'getTicket' => fn ($id) => (int) $id > 0
+                ? new TicketModel(['id' => (int) $id, 'projectId' => 9])
+                : $this->fail('general work has no ticket to look up'),
+        ]);
+        $userRepo = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+
+        return $this->makeService(timesheetsRepo: $repo, userRepo: $userRepo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting($granted));
+    }
+
+    public function test_general_work_is_logged_for_yourself_without_any_project(): void
+    {
+        $writes = [];
+        // EDITOR_KEYS has no tickets.view, so every project check would be refused.
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
+        $params = ['userId' => 2, 'date' => '2026-01-05', 'hours' => 1.5, 'kind' => 'GENERAL_BILLABLE'];
+
+        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service, $params) {
+            $this->assertTrue($service->logTime(-1, $params));
+            $this->assertTrue($service->upsertTime(-1, $params));
+            $service->addTime(['ticket' => '-1'] + $params);
+        });
+
+        $this->assertSame(['addTime', 'upsertTimesheetEntry', 'addTime'], array_column($writes, 0));
+        foreach ($writes as [$method, $values]) {
+            $this->assertEquals(-1, $values['ticket']);
+            $this->assertSame(1, $values['userId'], "$method: without timesheets.manage the time is always your own");
+        }
+        $this->assertCount(3, $events);
+        $this->assertSame(-1, $events[0]->ticketId);
+        $this->assertNull($events[0]->projectId);
+    }
+
+    public function test_a_manager_can_log_general_work_for_someone_else(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService([...self::EDITOR_KEYS, TimesheetsPermissions::MANAGE], $writes);
+
+        $service->logTime(-1, ['userId' => 2, 'date' => '2026-01-05', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE']);
+
+        $this->assertSame(2, $writes[0][1]['userId']);
+    }
+
+    public function test_general_work_needs_the_right_to_log_time(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService([TimesheetsPermissions::VIEW, 'tickets.view'], $writes);
+        $params = ['date' => '2026-01-05', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE'];
+
+        $this->assertRefused([
+            'logTime' => fn () => $service->logTime(-1, $params),
+            'upsertTime' => fn () => $service->upsertTime(-1, $params),
+            'addTime' => fn () => $service->addTime(['ticket' => -1] + $params),
+            'updateTime' => fn () => $service->updateTime(['id' => 50, 'ticket' => -1] + $params),
+            'patchTime' => fn () => $service->patchTime(50, ['hours' => 2]),
+        ]);
+        $this->assertSame([], $writes);
+    }
+
+    public function test_only_minus_one_is_general_work(): void
+    {
+        $writes = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['addTime' => function () use (&$writes) {
+                $writes[] = 'addTime';
+
+                return true;
+            }]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn () => false]),
+        );
+        $params = ['date' => '2026-01-05', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE'];
+
+        $calls = [
+            'logTime 0' => fn () => $service->logTime(0, $params),
+            'logTime -2' => fn () => $service->logTime(-2, $params),
+            'upsertTime 0' => fn () => $service->upsertTime(0, $params),
+            'upsertTime -2' => fn () => $service->upsertTime(-2, $params),
+        ];
+        foreach ([0, -2, '0', '-2', '', 'general', '-1abc', ' -1', '-01', '-1.0', -1.0, true, null, [-1]] as $ticket) {
+            $calls['addTime '.json_encode($ticket)] = fn () => $service->addTime(['ticket' => $ticket] + $params);
+        }
+
+        $this->assertRefused($calls);
+        $this->assertSame([], $writes);
+    }
+
+    public function test_your_own_general_work_can_be_edited_and_deleted(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
+
+        // The database can return the stored ticket id as text, and the edit form posts it as text.
+        $service->updateTime(['id' => 50, 'ticket' => '-1', 'hours' => 2]);
+        $this->assertTrue($service->patchTime(50, ['hours' => 3]));
+        $this->assertTrue($service->deleteTime(50));
+
+        $this->assertSame(['updateTime', 'patchTime', 'deleteTime'], array_column($writes, 0));
+    }
+
+    public function test_someone_elses_general_work_stays_theirs(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes, entryOwner: 2);
+
+        $service->updateTime(['id' => 50, 'ticket' => -1, 'hours' => 2]);
+        $this->assertFalse($service->patchTime(50, ['hours' => 3]));
+        $this->assertFalse($service->deleteTime(50));
+
+        $this->assertSame([], $writes);
+    }
+
+    public function test_general_work_moves_only_onto_a_to_do_the_caller_can_view(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
+
+        $this->assertRefused(['updateTime' => fn () => $service->updateTime(['id' => 50, 'ticket' => 3, 'hours' => 2])]);
+        $this->assertSame([], $writes);
+    }
+
+    public function test_a_timer_needs_a_to_do(): void
+    {
+        $writes = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, ['punchIn' => function () use (&$writes) {
+            $writes[] = 'punchIn';
+
+            return true;
+        }]));
+
+        $this->assertRefused(['punchIn' => fn () => $service->punchIn(-1)]);
+        $this->assertSame([], $writes);
+    }
+
+    public function test_weekly_save_keeps_the_general_work_row(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
+
+        $service->saveWeeklyTimesheetEntries([
+            '-1|GENERAL_BILLABLE|2026-01-05|1767571200' => '2',
+            '-2|GENERAL_BILLABLE|2026-01-05|1767571200' => '2',
+            ' -1|GENERAL_BILLABLE|2026-01-05|1767571200' => '2',
+        ]);
+
+        $this->assertCount(1, $writes);
+        $this->assertSame(-1, $writes[0][1]['ticket']);
+        $this->assertSame('2', $writes[0][1]['hours']);
+    }
+
+    /** @param  array<string, callable>  $calls  Calls that must all be refused, by name. */
+    private function assertRefused(array $calls): void
+    {
+        foreach ($calls as $name => $call) {
+            $refused = false;
+            try {
+                $call();
+            } catch (AuthorizationException) {
+                $refused = true;
+            }
+            $this->assertTrue($refused, "$name must be refused");
+        }
+    }
+
     // ---- Weekly grid bucketing across DST (#3310: Monday entry echoed on previous week's Sunday) ----
 
     /** Switches the datetime helpers to America/New_York for the DST bucketing tests. */

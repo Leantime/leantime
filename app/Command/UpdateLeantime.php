@@ -27,7 +27,7 @@ class UpdateLeantime extends Command
     protected function configure(): void
     {
         parent::configure();
-        $this->addOption(name: 'skipDbBackup', mode: InputOption::VALUE_NONE);
+        $this->addOption(name: 'skipDbBackup', mode: InputOption::VALUE_NONE, description: 'Update without making a database backup first');
     }
 
     /**
@@ -113,13 +113,13 @@ class UpdateLeantime extends Command
         $io->section('Database Backup');
         $skipBackup = $input->getOption('skipDbBackup');
 
-        if ($skipBackup === false) {
-            $backUp = new ArrayInput([
-                // The command name is passed as first argument
-                'command' => 'db:backup',
+        if ($skipBackup === false && ! $this->backUpDatabase($output)) {
+            $io->error([
+                'The update stopped, because the database backup failed. Nothing was updated.',
+                'Fix the reason above, then run system:update again. Or make a backup yourself and run: php bin/leantime system:update --skipDbBackup',
             ]);
 
-            $this->getApplication()->doRun($backUp, $output);
+            return self::FAILURE;
         }
 
         // Download and extract + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + + */
@@ -227,5 +227,16 @@ class UpdateLeantime extends Command
         $io->success('Update applied Successfully');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Runs db:backup.
+     *
+     * @return bool Whether there is a backup.
+     */
+    protected function backUpDatabase(OutputInterface $output): bool
+    {
+        // The command name is passed as first argument
+        return $this->getApplication()->doRun(new ArrayInput(['command' => 'db:backup']), $output) === self::SUCCESS;
     }
 }

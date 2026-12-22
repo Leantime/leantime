@@ -47,7 +47,6 @@ class Calendar extends RepositoryCore
      * @param  DbCore  $dbCore  The DbCore object.
      * @param  LanguageCore  $language  The LanguageCore object.
      * @param  Environment  $config  The Environment object.
-     * @return void
      */
     public function __construct(
         DbCore $dbCore,
