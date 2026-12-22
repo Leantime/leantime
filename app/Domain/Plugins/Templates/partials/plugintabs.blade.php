@@ -11,7 +11,7 @@
             </li>
             <li class="{{ $currentUrl == 'installed' ? "active" : ""  }}">
                 <a href="<?=BASE_URL ?>/plugins/myapps">
-                    <i class="fa-solid fa-puzzle-piece"></i> {{ __('links.my_plugins') }}
+                    <i class="fa-solid fa-puzzle-piece"></i> {{ __('links.manage_plugins') }}
                 </a>
             </li>
         </ul>
