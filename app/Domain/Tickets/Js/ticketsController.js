@@ -893,6 +893,12 @@ leantime.ticketsController = (function () {
             // Update date input to have "text-anytime" instead of old date
             jQuery("#due-date-picker-"+id).val(leantime.i18n.__("text.anytime"));
 
+            // A button that saves itself (hx-post, the My To-Dos widget) already sends its own
+            // request; saving here as well would clear the date twice.
+            if (this.hasAttribute('hx-post')) {
+                return;
+            }
+
             // Set date to null to reset
             leantime.ticketsRepository.updateDueDates(id, null, function () {
                 // Notify user that due date is updated
@@ -901,6 +907,14 @@ leantime.ticketsController = (function () {
         });
 
         leantime.dateController.initDatePicker(".quickDueDates, .duedates", function(date, instance) {
+            // A field that saves itself (hx-post, the My To-Dos widget) gets a real change event,
+            // so a picked date is saved by the same request as a typed one and the widget moves
+            // the to-do to its new group. jQuery UI fires no change event when onSelect is set.
+            if (this.hasAttribute('hx-post')) {
+                this.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+
             //TODO: Update to use htmx, this is awful
             var day = instance.currentDay;
             var month = instance.currentMonth;
