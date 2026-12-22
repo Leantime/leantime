@@ -815,8 +815,10 @@ class Auth implements Authenticatable
     }
 
     /**
-     * shouldHideLoginForm - determines whether the default login form should be hidden,
+     * shouldHideLoginForm - whether this installation asks for the default login form to be hidden,
      * combining the admin setting with the configured disableLoginForm flag.
+     *
+     * The login page only does so while it shows another way to sign in ({@see offersSignIn()}).
      *
      * @return bool returns true if the default login form should be hidden
      *
@@ -831,6 +833,20 @@ class Auth implements Authenticatable
         }
 
         return (bool) $this->config->disableLoginForm;
+    }
+
+    /**
+     * offersSignIn - whether what plugins add to the login page has something to sign in with: a
+     * link, a button or a form. Read from the page itself, because only that says whether a plugin's
+     * buttons are really there: its settings stay saved while it is off.
+     *
+     * Not @api: only the login page needs it.
+     *
+     * @param  string  $html  What the listeners of the login page's events printed.
+     */
+    public static function offersSignIn(string $html): bool
+    {
+        return preg_match('/<(a|button|form|input)\b/i', $html) === 1;
     }
 
     /**
