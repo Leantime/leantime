@@ -240,6 +240,88 @@ class Plugins
     }
 
     /**
+     * The same plugins with the name, image and text people know them by, for the plugin page.
+     *
+     * A plugin that still carries its package name ("acme/note-taker") gets its marketplace
+     * listing: found by the package name, or by the product id in its composer.json when the two are
+     * spelled differently. Without a listing the package name is made readable ("Note Taker").
+     *
+     * For display only: everything else (console commands, marketplace calls) uses the package name.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<InstalledPlugin>  $plugins
+     * @return array<InstalledPlugin>
+     */
+    public function withDisplayNames(array $plugins): array
+    {
+        /** @var array<string, MarketplacePlugin> $listings */
+        $listings = Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [];
+
+        foreach ($plugins as $plugin) {
+            if (! str_contains((string) $plugin->name, '/')) {
+                continue;
+            }
+
+            $listing = null;
+            if ($listings !== []) {
+                $productId = $this->readComposer((string) $plugin->foldername)['extra']['marketplace']['softwareProductId'] ?? '';
+                $listing = $listings[Str::lower(Str::replace('/', '_', $plugin->name))]
+                    ?? $listings[is_string($productId) ? Str::lower($productId) : '']
+                    ?? null;
+            }
+
+            if ($listing === null) {
+                $plugin->name = self::readablePackageName($plugin->name);
+
+                continue;
+            }
+
+            $plugin->name = (string) $listing->name;
+            $plugin->imageUrl = (string) $listing->imageUrl;
+            $plugin->description = (string) $listing->excerpt;
+            $plugin->vendorDisplayName = (string) $listing->vendorDisplayName;
+            $plugin->vendorId = $listing->vendorId;
+            $plugin->vendorEmail = (string) $listing->vendorEmail;
+        }
+
+        return $plugins;
+    }
+
+    /**
+     * "acme/note-taker" or "acme/noteTaker" as "Note Taker".
+     */
+    private static function readablePackageName(string $packageName): string
+    {
+        $words = preg_split('/[-_.\s]+|(?<=[a-z0-9])(?=[A-Z])/', Str::after($packageName, '/'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return $words === [] ? $packageName : implode(' ', array_map(Str::ucfirst(...), $words));
+    }
+
+    /**
+     * What sits in the plugin folder without being a plugin Leantime can read: a folder that is
+     * none of the given plugins, or a package that was not unzipped. Only someone adding a plugin
+     * by hand has these.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<InstalledPlugin>  $readablePlugins  Every installed and downloaded plugin.
+     * @return array<int, string> File and folder names.
+     */
+    public function unreadablePluginFolders(array $readablePlugins): array
+    {
+        $readable = array_map(fn (InstalledPlugin $plugin) => Str::lower((string) $plugin->foldername), $readablePlugins);
+
+        return collect(scandir($this->pluginDirectory) ?: [])
+            // Dot folders (.git) and the folder macOS adds to a zip are never meant as plugins.
+            ->reject(fn (string $entry) => str_starts_with($entry, '.') || $entry === '__MACOSX')
+            ->filter(fn (string $entry) => is_dir($this->pluginDirectory.$entry) || Str::endsWith(Str::lower($entry), ['.zip', '.phar']))
+            ->reject(fn (string $entry) => in_array(Str::lower(pathinfo($entry, PATHINFO_FILENAME)), $readable, true) || in_array(Str::lower($entry), $readable, true))
+            ->values()
+            ->all();
+    }
+
+    /**
      * @throws BindingResolutionException
      *
      * @api
