@@ -2807,7 +2807,9 @@ h4 .helperTooltip,
 
 .bigNumberBox {
     border-radius: 10px;
-    /* A theme can give the tiles their own backing (--big-number-box-bg); the default is a light glass tint. */
+    /* A theme can give the tiles their own backing (--big-number-box-bg) and the text colour that
+       goes with it (--big-number-box-color); the default is a light glass tint. */
+    color: var(--big-number-box-color, var(--main-titles-color));
     background: var(--big-number-box-bg, linear-gradient(135deg, var(--col-row-striped) -50%, transparent 100%));
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -2822,20 +2824,20 @@ h4 .helperTooltip,
 
 .bigNumberBox .icon .fa {
     font-size: 40px;
-    color: var(--main-titles-color);
+    color: var(--big-number-box-color, var(--main-titles-color));
 }
 
 
 .bigNumberBoxNumber {
     font-size: 36px;
-    color: var(--main-titles-color);
+    color: var(--big-number-box-color, var(--main-titles-color));
     font-weight: normal;
     text-shadow: var(--min-shadow);
     line-height: 1;
 }
 
 .bigNumberBoxText {
-    color: var(--main-titles-color);
+    color: var(--big-number-box-color, var(--main-titles-color));
     font-weight: bold;
 }
 
