@@ -61,7 +61,8 @@ use Leantime\Core\UI\UiState;
  *      ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'myplugin::partials.chatTab',
  *       'icon' => 'leo', 'wide' => true, 'hint' => 'Who Leo is, as hover text']
  *          (a tab next to Guide; 'icon' is 'leo' for Leo's head or a Font Awesome class, 'wide'
- *          widens the card while the tab shows, for a chat. The guide remembers the last tab and
+ *          widens the card while the tab shows, for a chat. 'key' is up to 40 letters, digits,
+ *          "-" or "_"; a tab with a longer one is left out. The guide remembers the last tab and
  *          dispatches "lt:guide:view" on document, detail {view, open}, when the view changes.)
  *    Rows show with the links under the steps. Params: route, userId.
  *
@@ -84,8 +85,8 @@ class HelpGuide
     /** UI state: "1" once the guide opened (by itself or by the person). It then never opens by itself. */
     public const STATE_AUTO_OPENED = 'helpGuide.autoOpened';
 
-    /** UI state: comma-separated page keys the person opened the guide on (no dot there any more). */
-    public const STATE_SEEN = 'helpGuide.seen';
+    /** UI state prefix (+ page key): "1" once the person opened the guide on that page (no dot there any more). */
+    public const STATE_SEEN = 'helpGuide.seen.';
 
     public const VIEWS = ['page'];
 
@@ -101,9 +102,6 @@ class HelpGuide
 
     /** The page the guide opens by itself on, once. */
     public const AUTO_OPEN_ROUTE = 'dashboard.home';
-
-    /** How many seen page keys are kept. */
-    private const MAX_SEEN = 100;
 
     /** Folder with the core page entries. */
     private string $pagesPath;
@@ -177,12 +175,10 @@ class HelpGuide
     /**
      * Whether the button shows the dot: the page has an entry, the person never opened the guide
      * on it, and the guide is closed. One button, so one dot at most.
-     *
-     * @param  list<string>  $seen
      */
-    public static function showDot(?string $pageKey, array $seen, bool $open): bool
+    public static function showDot(bool $hasEntry, bool $seen, bool $open): bool
     {
-        return $pageKey !== null && ! $open && ! in_array($pageKey, $seen, true);
+        return $hasEntry && ! $seen && ! $open;
     }
 
     /**
@@ -244,7 +240,7 @@ class HelpGuide
                 continue;
             }
             if (($section['type'] ?? 'row') === 'tab') {
-                if (! empty($section['view']) && is_string($section['view'])) {
+                if (! empty($section['view']) && is_string($section['view']) && self::isTabView('tab-'.$key)) {
                     $icon = isset($section['icon']) ? (string) $section['icon'] : '';
                     $tabs[] = [
                         'key' => $key,
@@ -299,11 +295,8 @@ class HelpGuide
             return false;
         }
 
-        $seen = $this->seen();
-        if (! in_array($page, $seen, true)) {
-            $seen[] = $page;
-            $this->uiState->set(self::STATE_SEEN, implode(',', array_slice($seen, -self::MAX_SEEN)));
-        }
+        // One state per page, so two tabs that save at the same time both count.
+        $this->uiState->set(self::STATE_SEEN.$page, '1');
 
         return true;
     }
@@ -353,16 +346,6 @@ class HelpGuide
     private static function seenKey(string $page): string
     {
         return strtolower(trim($page));
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function seen(): array
-    {
-        $stored = (string) $this->uiState->get(self::STATE_SEEN, '');
-
-        return $stored === '' ? [] : array_values(array_filter(explode(',', $stored), fn ($k) => $k !== ''));
     }
 
     /**

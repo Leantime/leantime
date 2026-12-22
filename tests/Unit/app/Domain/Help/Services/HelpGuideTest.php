@@ -96,6 +96,7 @@ class HelpGuideTest extends TestCase
             ['type' => 'tab', 'key' => 'notes', 'label' => 'Notes', 'view' => 'notes::guideTab', 'icon' => 'fa-x" onclick="y'],
             ['type' => 'row', 'key' => '', 'label' => 'No key, left out'],
             ['type' => 'tab', 'key' => 'noview', 'label' => 'No view, left out'],
+            ['type' => 'tab', 'key' => str_repeat('a', 41), 'label' => 'Key too long to remember, left out', 'view' => 'myplugin::partials.chatTab'],
         ]);
 
         $sections = $this->guide()->sections('dashboard.home', self::USER);
@@ -119,11 +120,18 @@ class HelpGuideTest extends TestCase
         $this->assertFalse($guide->markSeen(''));
         $this->assertFalse($guide->markSeen('a,b'));
         $this->assertFalse($guide->markSeen(str_repeat('a', 65)));
-        $this->assertSame([], $guide->seen());
+        $this->assertSame(0, $this->db->table('zp_settings')->where('key', 'like', '%seen%')->count());
+    }
 
-        $guide->markSeen('todos');
-        $guide->markSeen('todos');
-        $this->assertSame(['todos'], $guide->seen());
+    public function test_pages_seen_in_two_tabs_at_once_are_both_remembered(): void
+    {
+        $one = $this->guide();
+        $two = $this->guide();
+        $this->assertTrue($one->markSeen('todos'));
+        $this->assertTrue($two->markSeen('Weekly-Planner'));
+
+        $this->assertSame('1', $this->state(HelpGuide::STATE_SEEN.'todos'));
+        $this->assertSame('1', $this->state(HelpGuide::STATE_SEEN.'weekly-planner'), 'saved in small letters');
     }
 
     public function test_core_goal_steps_name_the_goals_module_and_to_dos_point_at_every_view(): void
@@ -220,10 +228,10 @@ class HelpGuideTest extends TestCase
 
     public function test_the_dot_shows_until_the_guide_is_opened_on_that_page(): void
     {
-        $this->assertTrue(HelpGuide::showDot('todos', [], false));
-        $this->assertFalse(HelpGuide::showDot('todos', [], true), 'not while open');
-        $this->assertFalse(HelpGuide::showDot(null, [], false), 'not without an entry');
-        $this->assertFalse(HelpGuide::showDot('todos', ['todos'], false), 'seen');
+        $this->assertTrue(HelpGuide::showDot(true, false, false));
+        $this->assertFalse(HelpGuide::showDot(true, false, true), 'not while open');
+        $this->assertFalse(HelpGuide::showDot(true, true, false), 'not once seen');
+        $this->assertFalse(HelpGuide::showDot(false, false, false), 'not without an entry');
     }
 
     public function test_accounts_from_before_the_guide_get_the_quiet_guide(): void
