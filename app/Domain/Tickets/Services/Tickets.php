@@ -1824,8 +1824,13 @@ class Tickets extends BaseService
                 // Check for overdue (highest priority): the person's own day, and a done to-do
                 // never counts (DueDate). Done to-dos aren't "due soon" either.
                 // The legacy no-date values ('0000-00-00 ...', '1969-12-31 00:00:00') mean "no deadline", not a past date.
+                // Program boards annotate rows with a lowercase type; a status hidden from the
+                // board has no column, so read its type from the ticket's own project.
                 $statusType = $ticket['statusType'] ?? (is_array($statusColumns[$status] ?? null) ? ($statusColumns[$status]['statusType'] ?? null) : null);
-                $isDone = $statusType === 'DONE';
+                if (($statusType === null || $statusType === '') && isset($ticket['projectId'])) {
+                    $statusType = $this->statusTypeOf($ticket['status'] ?? null, (int) $ticket['projectId']);
+                }
+                $isDone = strtoupper((string) $statusType) === 'DONE';
                 $dueDate = $this->parseDbDateTimeOrNull($ticket['dateToFinish'] ?? null);
                 if ($dueDate !== null && ! $isDone) {
                     if (DueDate::isOverdue($ticket['dateToFinish'], $userNow)) {

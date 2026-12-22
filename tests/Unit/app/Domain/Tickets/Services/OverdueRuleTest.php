@@ -93,6 +93,36 @@ class OverdueRuleTest extends TestCase
         $this->assertSame('overdue', $lanes['open']['timeAlert']);
     }
 
+    public function test_a_done_to_do_on_a_program_board_or_in_a_hidden_column_is_not_overdue(): void
+    {
+        $this->atLocalTime('Europe/Berlin', '2026-12-28 09:00:00');
+        $service = $this->service(['getStateLabels' => fn ($projectId = null) => [
+            0 => ['name' => 'Done', 'statusType' => 'DONE'],
+            3 => ['name' => 'New', 'statusType' => 'NEW'],
+        ]]);
+        $due = '2026-12-21 22:59:59';
+        $modified = '2026-12-28 08:00:00';
+
+        // Program boards annotate rows with a lowercase type.
+        $program = $service->getStatusBreakdownBySwimlane(
+            [['id' => 'lane', 'label' => 'Lane', 'items' => [['statusType' => 'done', 'dateToFinish' => $due, 'modified' => $modified]]]],
+            ['DONE' => 'Done', 'NEW' => 'New'],
+            'statusType'
+        );
+        $this->assertNull($program['lane']['timeAlert']);
+
+        // Done is hidden from the board, so its column (and type) isn't passed in.
+        $hidden = $service->getStatusBreakdownBySwimlane(
+            [
+                ['id' => 'done', 'label' => 'Done', 'items' => [['status' => 0, 'projectId' => 5, 'dateToFinish' => $due, 'modified' => $modified]]],
+                ['id' => 'open', 'label' => 'Open', 'items' => [['status' => 3, 'projectId' => 5, 'dateToFinish' => $due, 'modified' => $modified]]],
+            ],
+            [3 => ['name' => 'New', 'statusType' => 'NEW']]
+        );
+        $this->assertNull($hidden['done']['timeAlert']);
+        $this->assertSame('overdue', $hidden['open']['timeAlert']);
+    }
+
     public function test_this_week_ends_on_the_persons_last_day_of_the_week(): void
     {
         // Saturday Dec 26, 11 pm in Los Angeles is already Sunday Dec 27 in UTC, where a new
@@ -114,11 +144,14 @@ class OverdueRuleTest extends TestCase
         return $reflection->invoke($service, ...$arguments);
     }
 
-    private function service(): Tickets
+    /**
+     * @param  array<string, mixed>  $repository  Stubbed repository methods.
+     */
+    private function service(array $repository = []): Tickets
     {
         return new Tickets(
             language: $this->make(Language::class),
-            ticketRepository: $this->make(TicketRepository::class),
+            ticketRepository: $this->make(TicketRepository::class, $repository),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(Setting::class),
             projectService: $this->make(Projects::class),
