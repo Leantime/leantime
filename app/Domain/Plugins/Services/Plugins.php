@@ -6,6 +6,7 @@ use Exception;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -24,6 +25,7 @@ use Leantime\Domain\Notifications\Services\Notifications;
 use Leantime\Domain\Plugins\Events\PluginDisabled;
 use Leantime\Domain\Plugins\Events\PluginEnabled;
 use Leantime\Domain\Plugins\Events\PluginInstalled;
+use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
@@ -101,6 +103,9 @@ class Plugins
      * scheduled automatic update). Reported to the marketplace with the install result.
      */
     private string $installTrigger = 'manual';
+
+    /** Seconds to wait for a list or details that someone is looking at a loading page for. */
+    private const BROWSE_TIMEOUT = 20;
 
     /** Redirect hops followed when downloading a marketplace archive. */
     private const MAX_DOWNLOAD_REDIRECTS = 5;
@@ -575,22 +580,80 @@ class Plugins
     }
 
     /**
+     * Asks the marketplace something to show on a page: the plugin list or one plugin's details.
+     *
+     * @param  string  $path  The path below ltmp-api, with its query string.
+     * @return array<string, mixed>|null The answer, or null when the marketplace says there is no such thing.
+     *
+     * @throws MarketplaceUnreachableException No connection, a timeout, a server error, or a page that isn't data.
+     */
+    private function askMarketplace(string $path): ?array
+    {
+        try {
+            $response = $this->httpClient()->timeout(self::BROWSE_TIMEOUT)->get("{$this->marketplaceUrl}/ltmp-api{$path}");
+        } catch (ConnectionException $e) {
+            Log::warning('The marketplace could not be reached: '.$e->getMessage());
+
+            throw new MarketplaceUnreachableException($e);
+        }
+
+        if ($response->clientError() && ! in_array($response->status(), [408, 429], true)) {
+            return null;
+        }
+
+        $answer = $response->successful() ? $response->json() : null;
+
+        if (! is_array($answer)) {
+            Log::warning('The marketplace gave no usable answer (HTTP '.$response->status().').');
+
+            throw new MarketplaceUnreachableException;
+        }
+
+        return $answer;
+    }
+
+    /**
+     * A plugin list from the marketplace. An answer that is no list at all counts as no answer, so
+     * it is never shown, or kept, as "there are no plugins".
+     *
+     * @return array{categories: array<int, array<string, mixed>>}
+     *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer with a list.
+     */
+    private function askMarketplaceForPlugins(string $path): array
+    {
+        $answer = $this->askMarketplace($path) ?? [];
+
+        // Not grouped by category, the marketplace may send the plugins as one list ("data").
+        $categories = $answer['categories'] ?? (is_array($answer['data'] ?? null)
+            ? [['slug' => 'plugins', 'name' => '', 'description' => '', 'products' => $answer['data']]]
+            : null);
+
+        if (! is_array($categories)) {
+            Log::warning('The marketplace answered without a plugin list.');
+
+            throw new MarketplaceUnreachableException;
+        }
+
+        return ['categories' => $categories];
+    }
+
+    /**
      * Fetches marketplace plugins from a specified URL and organizes them by category.
      *
      * @param  int  $page  The page number to fetch.
      * @param  string  $query  Optional search query to filter plugins by name or identifier.
      * @return array An associative array containing plugin categories, each with associated plugins.
      *               The categories include metadata such as name, description, and plugins categorized under them.
+     *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer. An empty array means it lists no plugins.
      */
     public function getMarketplacePlugins(int $page, string $query = ''): array
     {
-        $plugins = $this->httpClient()->get(
-            "{$this->marketplaceUrl}/ltmp-api"
-            .(! empty($query) ? "/search/$query" : '/index')
+        $pluginArray = $this->askMarketplaceForPlugins(
+            (! empty($query) ? "/search/$query" : '/index')
             ."/$page".'?lt-v='.$this->appSettings->appVersion.'&groupBy=category'
         );
-
-        $pluginArray = $plugins->collect()->toArray();
 
         $plugins = [];
         $pluginsFlat = [];
@@ -630,13 +693,10 @@ class Plugins
 
     public function getLatestPluginUpdates(int $page, string $query = ''): array
     {
-        $plugins = $this->httpClient()->get(
-            "{$this->marketplaceUrl}/ltmp-api"
-            .(! empty($query) ? "/search/$query" : '/index')
+        $pluginArray = $this->askMarketplaceForPlugins(
+            (! empty($query) ? "/search/$query" : '/index')
             ."/$page".'?lt-v='.$this->appSettings->appVersion
         );
-
-        $pluginArray = $plugins->collect()->toArray();
 
         $plugins = [];
         $pluginsFlat = [];
@@ -787,26 +847,33 @@ class Plugins
 
         $message = $errors->error ?? $errors->message ?? null;
 
-        return is_string($message) && $message !== '' ? $message : 'There was an error installing the plugin';
+        if (is_string($message) && $message !== '') {
+            return $message;
+        }
+
+        // The marketplace explains its refusals; a server error without a word is the marketplace being down.
+        return $exception->response->serverError()
+            ? __('notification.marketplace_unreachable')
+            : 'There was an error installing the plugin';
     }
 
     /**
      * Retrieves a marketplace plugin's details by its identifier.
      *
      * @param  string  $identifier  The unique identifier of the marketplace plugin.
-     * @return MarketplacePlugin|false Returns a MarketplacePlugin instance if found, or false if the plugin could not be retrieved.
+     * @return MarketplacePlugin|false Returns a MarketplacePlugin instance if found, or false if the marketplace doesn't know it.
+     *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer.
      *
      * @api
      */
     public function getMarketplacePlugin(string $identifier): MarketplacePlugin|false
     {
-        $response = $this->httpClient()->get("$this->marketplaceUrl/ltmp-api/details/$identifier?lt-v=".$this->appSettings->appVersion);
+        $data = $this->askMarketplace("/details/$identifier?lt-v=".$this->appSettings->appVersion);
 
-        if (! $response->ok()) {
+        if ($data === null) {
             return false;
         }
-
-        $data = $response->json();
 
         return build(new MarketplacePlugin)
             ->set('identifier', $identifier)
@@ -1188,7 +1255,7 @@ class Plugins
                 $answer = $this->marketplaceReleases($plugin, $batch);
                 $version = $this->findUpdate($plugin, $answer['releases']);
             } catch (\Throwable $e) {
-                Log::warning('Could not check for an update of plugin '.$plugin->foldername.': '.$e->getMessage());
+                Log::warning('Could not check for an update of plugin '.$plugin->foldername.': '.($e->getPrevious() ?? $e)->getMessage());
                 $failed[] = (string) $plugin->foldername;
                 if (isset($previousUpdates[$plugin->foldername])) {
                     $updates[$plugin->foldername] = $previousUpdates[$plugin->foldername];
@@ -1289,12 +1356,20 @@ class Plugins
         }
 
         // Verified TLS: this answer picks the version that gets installed.
-        $response = $this->verifiedHttpClient()
-            ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) || ! $this->marketplaceIsHttps() ? [] : ['X-License-Key' => (string) $plugin->license]))
-            ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
-                'lt-v' => $this->appSettings->appVersion,
-            ]);
+        try {
+            $response = $this->verifiedHttpClient()
+                ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) || ! $this->marketplaceIsHttps() ? [] : ['X-License-Key' => (string) $plugin->license]))
+                ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
+                    'lt-v' => $this->appSettings->appVersion,
+                ]);
+        } catch (ConnectionException $e) {
+            throw new MarketplaceUnreachableException($e);
+        }
         $releases = $response->ok() ? $response->json('compatibility') : null;
+
+        if ($response->serverError()) {
+            throw new MarketplaceUnreachableException;
+        }
 
         if (! is_array($releases)) {
             throw new \RuntimeException('The marketplace did not answer for '.$plugin->getIdentifier());
@@ -1720,6 +1795,7 @@ class Plugins
      * @param  string  $url  The marketplace download URL.
      * @param  array<string, mixed>  $marketplaceHeaders  Headers meant for the marketplace only.
      *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer.
      * @throws \Exception When a redirect leaves https or the redirect limit is exceeded.
      */
     private function downloadMarketplaceArchive(string $url, array $marketplaceHeaders): Response
@@ -1733,10 +1809,14 @@ class Plugins
 
             $headers = self::urlOrigin($url) === $marketplaceOrigin ? $marketplaceHeaders : [];
 
-            $response = Http::timeout($this->timeout)
-                ->withOptions(['allow_redirects' => false])
-                ->withHeaders($headers)
-                ->get($url);
+            try {
+                $response = Http::timeout($this->timeout)
+                    ->withOptions(['allow_redirects' => false])
+                    ->withHeaders($headers)
+                    ->get($url);
+            } catch (ConnectionException $e) {
+                throw new MarketplaceUnreachableException($e);
+            }
 
             if (! $response->redirect()) {
                 return $response;
