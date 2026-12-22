@@ -203,7 +203,7 @@ class PluginArchive
         try {
             return File::copyDirectory($from, $to);
         } catch (\Throwable $e) {
-            Log::warning('Could not copy '.$from.' to '.$to.': '.$e->getMessage());
+            Log::error('Could not copy '.$from.' to '.$to.': '.$e->getMessage());
 
             return false;
         }

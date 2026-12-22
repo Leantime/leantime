@@ -1807,7 +1807,7 @@ class Plugins
 
         // The same answer every day helps nobody: the plugin page says it when someone presses Update.
         if ($this->phpCommand() === null) {
-            Log::warning('Plugins are not updated automatically: this server cannot start PHP to test an update first.');
+            Log::error('Plugins are not updated automatically: this server cannot start PHP to test an update first.');
 
             return $result;
         }
