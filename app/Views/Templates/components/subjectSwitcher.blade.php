@@ -38,6 +38,11 @@
     'switchStyle' => 'legacy',
 ])
 
+@php
+    // Names the browser tab after the section ("To-Dos"), or the subject when there is no parent.
+    app(\Leantime\Core\UI\PageTitle::class)->offer(! empty($parent) ? $parent : $current);
+@endphp
+
 <h1 @class(['subjectSwitcher', 'subjectSwitcher--pill' => $switchStyle === 'pill'])>
     @if (! empty($parent))
         @if (! empty($parentHref))

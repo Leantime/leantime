@@ -10,6 +10,11 @@
                        Omit for no icon (login, install).
       eyebrow  string  The small line above the title ("Administration", "Client / Project").
                        Escaped; use the `eyebrow` slot for markup.
+      title    string  The page name in the browser tab title, when it should differ from the
+                       heading. Default: the heading's text (or the subjectSwitcher's parent
+                       crumb). The tab reads "<page name> · <project> · <site name>".
+      visuallyHidden bool  Hide the header card but keep its <h1> for screen readers and the
+                       tab title, on pages whose look has no header card (My Work, Project Hub).
 
     Slots:
       default   The title text. Rendered inside the <h1>; markup is allowed, so escape
@@ -28,11 +33,20 @@
 @props([
     'icon' => null,
     'eyebrow' => null,
+    'title' => null,
+    'visuallyHidden' => false,
 ])
+
+@php
+    // The first page header on a page names the browser tab: the `title` prop, else the name
+    // the subjectSwitcher in the switcher slot offered (it rendered first), else the heading.
+    app(\Leantime\Core\UI\PageTitle::class)->claim((string) $slot, $title);
+@endphp
 
 @dispatchEvent('beforePageHeaderOpen')
 
-<div {{ $attributes->class(['pageheader']) }}>
+{{-- Hidden: no .pageheader card styles, which would outweigh .sr-only and show the card. --}}
+<div {{ $attributes->class(['pageheader' => ! $visuallyHidden, 'sr-only' => $visuallyHidden]) }}>
 
     @dispatchEvent('afterPageHeaderOpen')
 

@@ -65,7 +65,7 @@
 
                 <h3>{{ session("currentProjectClient") }}</h3>
 
-                <h1 class="articleHeadline">{{ $currentProjectName }}</h1>
+                <h2 class="articleHeadline">{{ $currentProjectName }}</h2>
 
                 <br/>
 
