@@ -117,7 +117,7 @@
                                     <div class="plugin-window-people">{{ $people === 1 ? __('text.plugin_your_one_person') : sprintf(__('text.plugin_your_people'), $people) }}</div>
                                     @foreach ($prices->sizes as $size)
                                         <button type="button" class="plugin-window-size" @if ($size['tooSmall']) disabled @endif @if ($size['fits']) aria-current="true" @endif
-                                            data-plugin-size="{{ $size['people'] }}" data-price="{{ $size['price'] }}" data-url="{{ $size['url'] }}">
+                                            data-plugin-size="{{ $size['people'] }}" data-price="{{ $size['price'] }}">
                                             <span>{{ sprintf(__('label.plugin_size'), $size['people']) }}
                                                 @if ($size['tooSmall'])
                                                     <small>{{ sprintf(__('label.plugin_size_too_small'), $people) }}</small>

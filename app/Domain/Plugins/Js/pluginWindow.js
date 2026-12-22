@@ -70,8 +70,11 @@ leantime.pluginWindow = (function () {
         });
         details.querySelector('[data-plugin-price]').textContent = size.getAttribute('data-price');
         people.textContent = people.getAttribute('data-text').replace('%s', size.getAttribute('data-plugin-size'));
-        if (store && size.getAttribute('data-url')) {
-            store.href = size.getAttribute('data-url');
+        if (store) {
+            // The same page in the store, with this size picked.
+            var search = new URLSearchParams(store.search);
+            search.set('attribute_pa_users', 'tier' + Number(size.getAttribute('data-plugin-size')));
+            store.search = search.toString();
         }
 
         // The menu closes, so the focus goes back to what opened it.
