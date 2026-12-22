@@ -824,6 +824,12 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
         left: -2px;
     }
 
+    /* Pickers that fill their table cell sit edge to edge with the next cell's picker. */
+    td.dropdown-cell .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        left: 0;
+        right: 0;
+    }
+
     /* To-do cards: the ⋮ sits at the right edge, next to the title, with the status chip 9–12px above
        or below it. The ⋮ reaches right into the card's padding, never left over the title, and the
        two meet halfway between them. */
