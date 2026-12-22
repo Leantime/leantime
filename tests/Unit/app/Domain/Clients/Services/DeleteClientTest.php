@@ -56,7 +56,7 @@ class DeleteClientTest extends TestCase
 
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
 
-        app()->instance(SettingService::class, $this->make(SettingService::class, ['forgetDefaultClient' => function (int $clientId) {
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['forgetDefaultClient' => function (int $clientId): void {
             $this->forgottenDefaults[] = $clientId;
         }]));
 
@@ -100,7 +100,7 @@ class DeleteClientTest extends TestCase
         // A resolved permission engine, so PermissionService::projectAccessChanged() reaches it.
         $permissions = $this->make(PermissionService::class, [
             'currentUserCan' => fn (string $permissionKey) => in_array($permissionKey, $this->grantedPermissions, true),
-            'forgetResolvedProjects' => function () {
+            'forgetResolvedProjects' => function (): void {
                 $this->accessChangedSignals++;
             },
         ]);

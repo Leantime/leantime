@@ -162,7 +162,8 @@ class AccordionTest extends TestCase
         // The service escapes user text in labels; markup it builds (icons, avatars) stays.
         $this->assertStringContainsString('In <b>Progress</b>', $html);
         $this->assertStringContainsString('<span class="lt-badge lt-badge--count">2</span>', $html);
-        $this->assertStringContainsString('--lt-accordion-title-color: var(--yellow)', $html);
+        // The title is a word on the page: the readable text version of the status colour.
+        $this->assertStringContainsString('--lt-accordion-title-color: var(--color-text-yellow)', $html);
         $this->assertStringContainsString('ROWS', $html);
     }
 
@@ -182,7 +183,7 @@ class AccordionTest extends TestCase
     {
         // "0.5" and "0" must stay different states (the id escapes the dot: "0~2e5").
         $db = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
-        $db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });
@@ -216,7 +217,7 @@ class AccordionTest extends TestCase
         ]);
 
         $this->assertStringContainsString('data-lt-accordion="tickets-priority-3"', $html);
-        $this->assertStringContainsString('--lt-accordion-title-color: var(--yellow)', $html);
+        $this->assertStringContainsString('--lt-accordion-title-color: var(--color-text-yellow)', $html);
     }
 
     public function test_a_milestone_colour_wins_over_the_status_colour(): void
@@ -226,7 +227,7 @@ class AccordionTest extends TestCase
         ]);
 
         $this->assertStringContainsString('--lt-accordion-title-color: #ff8800', $html);
-        $this->assertStringNotContainsString('var(--dark-blue)', $html);
+        $this->assertStringNotContainsString('var(--color-text-dark-blue)', $html);
     }
 
     /**

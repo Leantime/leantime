@@ -110,7 +110,7 @@ class CommentRecordsTest extends TestCase
     public function test_a_summary_is_a_marked_comment_and_a_project_record_is_not_a_status_update(): void
     {
         $posted = [];
-        \Illuminate\Support\Facades\Event::listen(ProjectStatusUpdatePosted::class, function ($event) use (&$posted) {
+        \Illuminate\Support\Facades\Event::listen(ProjectStatusUpdatePosted::class, function ($event) use (&$posted): void {
             $posted[] = $event;
         });
 

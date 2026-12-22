@@ -8,9 +8,9 @@ if (!$type) {
 }
 
 $configs = [
-    'dueSoon' => ['icon' => '⏳', 'label' => 'Due Soon - Within 3 days'],
-    'overdue' => ['icon' => '⏰', 'label' => 'Overdue - Past due date'],
-    'stale' => ['icon' => '💤', 'label' => 'Stale - No activity for 14+ days']
+    'dueSoon' => ['icon' => '⏳', 'label' => __('label.time_alert_due_soon')],
+    'overdue' => ['icon' => '⏰', 'label' => __('label.time_alert_overdue')],
+    'stale' => ['icon' => '💤', 'label' => __('label.time_alert_stale')]
 ];
 
 $config = $configs[$type] ?? null;

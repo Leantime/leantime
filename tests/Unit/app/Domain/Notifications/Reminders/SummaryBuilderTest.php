@@ -424,7 +424,9 @@ class SummaryBuilderTest extends TestCase
         $this->addTicket(2, ['editorId' => '7', 'dateToFinish' => $due, 'priority' => '1', 'headline' => 'B critical']);
         $this->addTicket(3, ['editorId' => '7', 'dateToFinish' => $due, 'priority' => '', 'headline' => 'C missing']);
 
-        $this->assertSame([2, 1, 3], $this->ids($this->build()));
+        $built = $this->build();
+        $this->assertSame([2, 1, 3], $this->ids($built));
+        $this->assertSame([1, null, null], array_column($built['items'], 'priority'), 'each item carries its priority; 0 and missing are none');
     }
 
     public function test_items_sort_by_day_then_projects_milestones_tasks(): void

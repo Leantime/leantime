@@ -87,7 +87,7 @@ class Wiki extends Blueprints
             )
             ->leftJoin('zp_canvas', 'zp_canvas.id', '=', 'zp_canvas_items.canvasId')
             ->leftJoin('zp_user', 'zp_canvas_items.author', '=', 'zp_user.id')
-            ->leftJoin('zp_tickets AS milestone', function ($join) {
+            ->leftJoin('zp_tickets AS milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=',
                     $this->dbConnection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
@@ -202,7 +202,7 @@ class Wiki extends Blueprints
             // Same rule as Wiki::isVisibleToCurrentUser(): everything but a draft, or the user's
             // own drafts. Articles created from content templates before they got a status have
             // none and are listed.
-            ->where(function ($query) use ($userId) {
+            ->where(function ($query) use ($userId): void {
                 $query->whereNull('status')
                     ->orWhere('status', '<>', 'draft')
                     ->orWhere('author', $userId);

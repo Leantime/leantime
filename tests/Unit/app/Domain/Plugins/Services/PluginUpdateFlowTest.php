@@ -72,17 +72,17 @@ class PluginUpdateFlowTest extends TestCase
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'pluginArchive' => $this->makeEmpty(PluginArchive::class, [
-                'install' => function (...$args) {
+                'install' => function (...$args): void {
                     $this->archiveInstalls[] = $args;
                 },
-                'restore' => function () {
+                'restore' => function (): void {
                     $this->restores++;
                 },
             ]),
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, $repositoryCalls + [
                 'getAllPlugins' => fn () => [$this->installedNotes()],
                 'getPluginIdsByFolder' => fn () => [3],
-                'replacePluginRows' => function (int $id, $plugin, array $duplicates) {
+                'replacePluginRows' => function (int $id, $plugin, array $duplicates): void {
                     $this->rowUpdates[] = [$id, $plugin->version];
                 },
             ]),

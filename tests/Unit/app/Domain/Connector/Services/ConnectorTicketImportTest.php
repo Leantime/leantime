@@ -181,7 +181,7 @@ class ConnectorTicketImportTest extends TestCase
 
                 return $items;
             },
-            'remember' => function (...$args) {
+            'remember' => function (...$args): void {
                 $this->remembered[] = $args;
             },
         ]);
@@ -300,7 +300,7 @@ class ConnectorTicketImportTest extends TestCase
 
         $result = $this->connector($calls, [
             'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-            'addStatusLabel' => function () {
+            'addStatusLabel' => function (): void {
                 throw new \Leantime\Core\Exceptions\AuthorizationException('You may not edit this project.');
             },
         ])->importValues($fields, $values, 'tickets');
@@ -1217,7 +1217,7 @@ class ConnectorTicketImportTest extends TestCase
             [],
             [
                 'getProject' => fn (int $id) => $id === 3 ? ['id' => 3] : false,
-                'editProject' => function ($values, $id) use (&$edited) {
+                'editProject' => function ($values, $id) use (&$edited): void {
                     $edited[] = ['project', $id];
                 },
             ],
@@ -1228,13 +1228,13 @@ class ConnectorTicketImportTest extends TestCase
                     21 => ['canvasId' => 5, 'box' => 'idea'],
                     default => false,
                 },
-                'editCanvasItem' => function ($values) use (&$edited) {
+                'editCanvasItem' => function ($values) use (&$edited): void {
                     $edited[] = ['goal', $values['itemId']];
                 },
             ],
             [
                 'getSingleCanvasItem' => fn (int $id) => $id === 30 ? ['canvasId' => 7] : false,
-                'editCanvasItem' => function ($values) use (&$edited) {
+                'editCanvasItem' => function ($values) use (&$edited): void {
                     $edited[] = ['idea', $values['itemId']];
                 },
             ],
@@ -1879,7 +1879,7 @@ class ConnectorTicketImportTest extends TestCase
 
                 return [3 => ['name' => 'New', 'statusType' => 'NEW']] + ($reads > 1 ? [9 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS']] : []);
             },
-            'addStatusLabel' => function () {
+            'addStatusLabel' => function (): void {
                 throw new \Leantime\Core\Exceptions\ValidationException(['name' => ['taken']], 'This project already has a status called “Waiting”.');
             },
         ])->importValues(
@@ -2105,7 +2105,7 @@ class ConnectorTicketImportTest extends TestCase
         session(['userdata.id' => 5]);
         $this->importedItems();
         $announced = [];
-        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function (ItemsImported $event) use (&$announced) {
+        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function (ItemsImported $event) use (&$announced): void {
             $announced[] = $event;
         });
         $calls = [];
@@ -2152,13 +2152,13 @@ class ConnectorTicketImportTest extends TestCase
         $this->importedItems();
         // Listeners stay registered for the rest of the run: only this test's import gets notes.
         $active = true;
-        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function (ItemsImported $event) use (&$active) {
+        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function (ItemsImported $event) use (&$active): void {
             if ($active) {
                 $event->addNote(' 2 custom field values saved. ');
                 $event->addNote('2 custom field values saved.');
             }
         });
-        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function () use (&$active) {
+        \Leantime\Core\Events\EventDispatcher::add_event_listener(ItemsImported::class, function () use (&$active): void {
             if ($active) {
                 throw new \RuntimeException('a broken plugin');
             }
@@ -2353,7 +2353,7 @@ class ConnectorTicketImportTest extends TestCase
                     return [['id' => 7]];
                 },
                 'getSingleCanvasItem' => fn (int $id) => $id === 30 ? ['canvasId' => 7] : false,
-                'editCanvasItem' => function ($values) use (&$edited) {
+                'editCanvasItem' => function ($values) use (&$edited): void {
                     $edited[] = $values['itemId'];
                 },
             ],

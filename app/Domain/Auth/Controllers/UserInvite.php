@@ -48,7 +48,7 @@ class UserInvite extends Controller
      */
     public function get(array $params): Response
     {
-        if (isset($params['id']) === true) {
+        if (isset($params['id'])) {
 
             $inviteId = htmlspecialchars($params['id']);
             $user = $this->authService->getUserByInviteLink($params['id']);

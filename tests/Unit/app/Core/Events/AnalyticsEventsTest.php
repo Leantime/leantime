@@ -192,7 +192,7 @@ class AnalyticsEventsTest extends TestCase
     public function test_namespace_wildcard_listener_receives_typed_class_events(): void
     {
         $received = [];
-        EventDispatcher::add_event_listener('Leantime\\Domain\\*\\Events\\*', function ($event) use (&$received) {
+        EventDispatcher::add_event_listener('Leantime\\Domain\\*\\Events\\*', function ($event) use (&$received): void {
             $received[] = $event;
         });
 
@@ -212,7 +212,7 @@ class AnalyticsEventsTest extends TestCase
     public function test_domain_scoped_wildcard_listener_ignores_other_domains(): void
     {
         $received = [];
-        EventDispatcher::add_event_listener('Leantime\\Domain\\Tickets\\Events\\*', function ($event) use (&$received) {
+        EventDispatcher::add_event_listener('Leantime\\Domain\\Tickets\\Events\\*', function ($event) use (&$received): void {
             $received[] = $event;
         });
 

@@ -340,6 +340,13 @@ class EditCanvasItem extends Controller
             ];
 
             $commentId = $this->commentsRepo->addComment($values, static::CANVAS_NAME.'canvas'.'item');
+            // false = the parent vanished underneath this reply: nothing was stored.
+            if ($commentId === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'/editCanvasItem/'.$itemId);
+            }
+
             $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             $values['id'] = $commentId;
 

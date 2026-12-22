@@ -88,7 +88,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('manager');
         $service = $this->makeService([
-            'addUser' => function () {
+            'addUser' => function (): void {
                 $this->fail('no account may be created');
             },
         ]);
@@ -102,7 +102,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('manager');
         $service = $this->makeService([
-            'addUser' => function () {
+            'addUser' => function (): void {
                 $this->fail('no account may be created');
             },
         ]);
@@ -200,7 +200,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('admin');
         $service = $this->makeService([
-            'addUser' => function () {
+            'addUser' => function (): void {
                 $this->fail('no account may be created without a username');
             },
         ]);
@@ -215,7 +215,7 @@ class UserRoleCeilingTest extends TestCase
         $this->actAs('manager');
         $service = $this->makeService([
             'usernameExist' => fn () => false,
-            'addUser' => function () {
+            'addUser' => function (): void {
                 $this->fail('no account may be created');
             },
         ]);
@@ -284,7 +284,7 @@ class UserRoleCeilingTest extends TestCase
         ], grantedKeys: [UsersPermissions::CREATE]);
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn (string $key) => $key === UsersPermissions::CREATE,
-            'authorize' => function (string $key) {
+            'authorize' => function (string $key): void {
                 if ($key !== UsersPermissions::CREATE) {
                     throw new AuthorizationException;
                 }
@@ -310,7 +310,7 @@ class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $service = $this->makeService([
             'getUser' => fn () => ['id' => 1, 'role' => 50],
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('an owner account must not be modified by an admin');
             },
         ]);
@@ -325,10 +325,10 @@ class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $service = $this->makeService([
             'getUser' => fn () => ['id' => self::CALLER_ID, 'role' => 40],
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('the promotion must not be stored');
             },
-            'patchUser' => function () {
+            'patchUser' => function (): void {
                 $this->fail('the promotion must not be stored');
             },
         ]);
@@ -364,7 +364,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('editor');
         $service = $this->makeService([
-            'addUser' => function () {
+            'addUser' => function (): void {
                 $this->fail('no account may be created without users.create');
             },
         ]);
@@ -403,7 +403,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('admin');
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function () {
+            'upsertUsers' => function (): void {
                 $this->fail('nothing may be imported');
             },
         ]));
@@ -422,7 +422,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('admin');
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function () {
+            'upsertUsers' => function (): void {
                 $this->fail('the owner account must not be modified');
             },
         ]));
@@ -441,7 +441,7 @@ class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('admin');
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function () {
+            'upsertUsers' => function (): void {
                 $this->fail('the deactivated owner account must not be modified');
             },
         ]));

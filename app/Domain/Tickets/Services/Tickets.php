@@ -687,34 +687,34 @@ class Tickets extends BaseService
         ];
 
         // Isset is all we want to do since empty values are valid
-        if (isset($searchParams['currentProject']) === true) {
+        if (isset($searchParams['currentProject'])) {
             $searchCriteria['currentProject'] = $searchParams['currentProject'];
         }
 
         // currentUser/currentClient are deliberately NOT taken from $searchParams: they define the
         // project-membership scope of the query and must always be the session user/client.
 
-        if (isset($searchParams['users']) === true) {
+        if (isset($searchParams['users'])) {
             $searchCriteria['users'] = $searchParams['users'];
         }
 
-        if (isset($searchParams['status']) === true) {
+        if (isset($searchParams['status'])) {
             $searchCriteria['status'] = $searchParams['status'];
         }
 
-        if (isset($searchParams['term']) === true) {
+        if (isset($searchParams['term'])) {
             $searchCriteria['term'] = $searchParams['term'];
         }
 
-        if (isset($searchParams['effort']) === true) {
+        if (isset($searchParams['effort'])) {
             $searchCriteria['effort'] = $searchParams['effort'];
         }
 
-        if (isset($searchParams['excludeType']) === true) {
+        if (isset($searchParams['excludeType'])) {
             $searchCriteria['excludeType'] = $searchParams['excludeType'];
         }
 
-        if (isset($searchParams['type']) === true) {
+        if (isset($searchParams['type'])) {
             $searchCriteria['type'] = $searchParams['type'];
 
             // Give inclusion higher priority than exclusion for now
@@ -725,43 +725,43 @@ class Tickets extends BaseService
             $searchCriteria['excludeType'] = implode(',', $typeOutFiltered);
         }
 
-        if (isset($searchParams['milestone']) === true) {
+        if (isset($searchParams['milestone'])) {
             $searchCriteria['milestone'] = $searchParams['milestone'];
         }
 
-        if (isset($searchParams['ids']) === true) {
+        if (isset($searchParams['ids'])) {
             $searchCriteria['ids'] = $searchParams['ids'];
         }
 
-        if (isset($searchParams['groupBy']) === true) {
+        if (isset($searchParams['groupBy'])) {
             $searchCriteria['groupBy'] = $searchParams['groupBy'];
         }
 
-        if (isset($searchParams['orderBy']) === true) {
+        if (isset($searchParams['orderBy'])) {
             $searchCriteria['orderBy'] = $searchParams['orderBy'];
         }
 
-        if (isset($searchParams['orderDirection']) === true) {
+        if (isset($searchParams['orderDirection'])) {
             $searchCriteria['orderDirection'] = $searchParams['orderDirection'];
         }
 
-        if (isset($searchParams['priority']) === true) {
+        if (isset($searchParams['priority'])) {
             $searchCriteria['priority'] = $searchParams['priority'];
         }
 
-        if (isset($searchParams['clients']) === true) {
+        if (isset($searchParams['clients'])) {
             $searchCriteria['clients'] = $searchParams['clients'];
         }
 
         // Multi-project filter (comma separated project ids). Used by program-level
         // cross-project task views. When set it takes precedence over the single
         // currentProject filter in the repository (see getAllBySearchCriteria).
-        if (isset($searchParams['projects']) === true) {
+        if (isset($searchParams['projects'])) {
             $searchCriteria['projects'] = $searchParams['projects'];
         }
 
         // The sprint selector is just a filter but remains in place across the session. Setting session here when it's selected
-        if (isset($searchParams['sprint']) === true) {
+        if (isset($searchParams['sprint'])) {
             $searchCriteria['sprint'] = $searchParams['sprint'];
             session(['currentSprint' => $searchCriteria['sprint']]);
         }
@@ -770,14 +770,29 @@ class Tickets extends BaseService
     }
 
     /**
+     * Counts the filters shown on the Filter button.
+     *
+     * @param  array  $searchCriteria  Result of prepareTicketSearchArray().
+     * @param  array  $defaults  The view's own defaults (e.g. the milestone views' type=milestone).
+     *                           A filter that still has its default value was not set by the
+     *                           person, so it is not counted.
+     *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::VIEW)]
-    public function countSetFilters(array $searchCriteria): int
+    public function countSetFilters(array $searchCriteria, array $defaults = []): int
     {
+        $searchCriteria = array_filter(
+            $searchCriteria,
+            fn ($value, $key) => ! array_key_exists($key, $defaults) || (string) $defaults[$key] !== (string) $value,
+            ARRAY_FILTER_USE_BOTH
+        );
+
         $count = 0;
         $setFilters = [];
         foreach ($searchCriteria as $key => $value) {
+            // excludeType is the built-in "hide milestones" default, not something the person
+            // picked in the Filter panel, so it must not show up in the Filter count.
             if (
                 $key != 'groupBy'
                 && $key != 'currentProject'
@@ -786,6 +801,7 @@ class Tickets extends BaseService
                 && $key != 'currentClient'
                 && $key != 'sprint'
                 && $key != 'orderDirection'
+                && $key != 'excludeType'
             ) {
                 if ($value != '') {
                     $count++;
@@ -813,7 +829,7 @@ class Tickets extends BaseService
                 && $key != 'sprint'
                 && $key != 'orderDirection'
             ) {
-                if ($includeGroup === true && $key == 'groupBy' && $value != '') {
+                if ($includeGroup && $key == 'groupBy' && $value != '') {
                     $setFilters[$key] = $value;
                 } elseif ($value != '') {
                     $setFilters[$key] = $value;
@@ -1425,8 +1441,10 @@ class Tickets extends BaseService
             $groupColor = '';
             $sortId = null; // Custom sort ID, defaults to groupedFieldValue if null
 
+            // A to-do without a milestone may store NULL instead of 0 (e.g. one added without
+            // picking a milestone); it belongs in the "No Milestone" lane, not off the board.
             if (isset($ticket[$searchCriteria['groupBy']])
-                || (in_array($searchCriteria['groupBy'], ['dependingTicketId', 'priority', 'storypoints'], true)
+                || (in_array($searchCriteria['groupBy'], ['dependingTicketId', 'priority', 'storypoints', 'milestoneid'], true)
                     && array_key_exists($searchCriteria['groupBy'], $ticket))
             ) {
                 $groupedFieldValue = strtolower((string) ($ticket[$searchCriteria['groupBy']] ?? '0'));
@@ -2025,7 +2043,7 @@ class Tickets extends BaseService
     public function getOpenUserTicketsThisWeekAndLater($userId, $projectId = null, bool $includeDoneTickets = false, bool $includeMilestones = false, ?int $limit = null, ?int $offset = null, ?string $group = null): array
     {
 
-        if ($includeDoneTickets === true) {
+        if ($includeDoneTickets) {
             $searchStatus = 'all';
         } else {
             $searchStatus = 'not_done';
@@ -2053,7 +2071,7 @@ class Tickets extends BaseService
             }
 
             // There is a chance that the status was removed after it was assigned to a ticket
-            if (isset($statusLabels[$row['projectId']][$row['status']]) && ($statusLabels[$row['projectId']][$row['status']]['statusType'] != 'DONE' || $includeDoneTickets === true)) {
+            if (isset($statusLabels[$row['projectId']][$row['status']]) && ($statusLabels[$row['projectId']][$row['status']]['statusType'] != 'DONE' || $includeDoneTickets)) {
                 if ($row['dateToFinish'] == '0000-00-00 00:00:00' || $row['dateToFinish'] == '1969-12-31 00:00:00' || $row['dateToFinish'] == null) {
                     if (isset($tickets['later']['tickets'])) {
                         $tickets['later']['tickets'][] = $row;
@@ -5731,7 +5749,7 @@ class Tickets extends BaseService
             $params['type'] = 'milestone';
         }
 
-        if (isset($params['showTasks']) === true) {
+        if (isset($params['showTasks'])) {
             $params['type'] = '';
             $params['excludeType'] = '';
         }
@@ -6973,8 +6991,10 @@ class Tickets extends BaseService
      * @param  array  $params  Incoming request/search parameters.
      * @param  string  $kanbanSort  Card order (a KanbanViewSettings::SORT_OPTIONS key); defaults to
      *                              the manual kanban order. Unknown values fall back to manual.
+     * @param  array  $filterDefaults  The view's own filter defaults, left out of the Filter count
+     *                                 (see countSetFilters()).
      */
-    public function getTicketTemplateAssignments($params, string $kanbanSort = KanbanViewSettings::DEFAULT_SORT): array
+    public function getTicketTemplateAssignments($params, string $kanbanSort = KanbanViewSettings::DEFAULT_SORT, array $filterDefaults = []): array
     {
 
         $currentSprint = $this->sprintService->getCurrentSprintId((int) session('currentProject'));
@@ -6991,7 +7011,7 @@ class Tickets extends BaseService
 
         $ticketTypeIcons = $this->getTypeIcons();
 
-        $numOfFilters = $this->countSetFilters($searchCriteria);
+        $numOfFilters = $this->countSetFilters($searchCriteria, $filterDefaults);
 
         $onTheClock = $this->timesheetService->isClocked(session('userdata.id'));
 
@@ -7010,8 +7030,10 @@ class Tickets extends BaseService
         $newField = $this->getNewFieldOptions();
         $sortOptions = $this->getSortByFieldOptions();
 
+        // The tab links carry every active filter, the view's defaults included: the Calendar tab
+        // next to Milestones needs type=milestone even though it isn't counted on the button.
         $searchUrlString = '';
-        if ($numOfFilters > 0 || $searchCriteria['groupBy'] != '') {
+        if ($this->countSetFilters($searchCriteria) > 0 || $searchCriteria['groupBy'] != '') {
             $searchUrlString = '?'.http_build_query($this->getSetFilters($searchCriteria, true));
         }
 

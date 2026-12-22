@@ -211,8 +211,7 @@
 .maincontentinner .reportTable th,
 .maincontentinner .table thead td,
 .maincontentinner .dataTable thead td,
-.maincontentinner .table.table-bordered th,
-.maincontentinner .table tr.dtrg-group td{
+.maincontentinner .table.table-bordered th{
     font-weight: normal;
     text-transform:none;
     font-size: var(--base-font-size);
@@ -298,20 +297,6 @@
 .maincontentinner .table th.sorting_asc {
 }
 
-
-/* Group header rows (group-by view) — a labelled band that separates runs of
-   rows. Same uppercase column-label language as the header, one step louder,
-   so a grouped table has a clear second level of structure. */
-.maincontentinner .table tr.dtrg-group td {
-    color: color-mix(in srgb, var(--primary-font-color) 68%, transparent);
-    padding: 22px 10px 7px 10px;
-    font-size: var(--font-size-s);
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    background: transparent;
-    border-bottom: 1px solid color-mix(in srgb, var(--primary-font-color) 14%, transparent);
-}
 
 .maincontentinner .table {
     margin-top:10px;
@@ -599,10 +584,6 @@ table td{
 
 }
 
-.maincontentinner .table.listStyleTable .dtrg-group td {
-    border:0px;
-}
-
 .maincontentinner .table.listStyleTable tr:hover {
     box-shadow: none;
     cursor:pointer;
@@ -635,10 +616,6 @@ table td{
 
 .maincontentinner .table.listStyleTable td.roundStatusBtn .f-left {
     float:none !important;
-}
-
-.maincontentinner .table.listStyleTable .dtrg-start:first-child td{
-    padding-top:0px
 }
 
 /* Totals row — separated from the data by a rule that is clearly heavier than
@@ -702,21 +679,23 @@ table.fc-multimonth-header-table {
 }
 
 /* Resting state: the white pill of the bar's Filter / Group By triggers. */
-.tableButtons .dt-buttons .dt-button:not(:hover):not(.dt-button-active):not([aria-expanded="true"]) {
+.tableButtons .dt-buttons > .dt-button:not(:hover):not(.dt-button-active):not([aria-expanded="true"]) {
     background: var(--secondary-background);
 }
 
-/* Hover and open: the same dark fill as a hovered Filter (.lt-tabs-actions .btn-link:hover). */
-.tableButtons .dt-buttons .dt-button:hover,
-.tableButtons .dt-buttons .dt-button.dt-button-active,
-.tableButtons .dt-buttons .dt-button[aria-expanded="true"] {
+/* Hover and open: the same dark fill as a hovered Filter (.lt-tabs-actions .btn-link:hover).
+   Only the bar's own buttons (">"): the Columns menu opens inside .dt-buttons too, and its
+   switched-on items are .dt-button-active, which painted every one of them dark. */
+.tableButtons .dt-buttons > .dt-button:hover,
+.tableButtons .dt-buttons > .dt-button.dt-button-active,
+.tableButtons .dt-buttons > .dt-button[aria-expanded="true"] {
     border-color: var(--secondary-action-hover-bg);
     background: var(--secondary-action-hover-bg);
     color: var(--secondary-action-hover-color);
 }
 
-.tableButtons .dt-buttons .dt-button:hover i,
-.tableButtons .dt-buttons .dt-button[aria-expanded="true"] i {
+.tableButtons .dt-buttons > .dt-button:hover i,
+.tableButtons .dt-buttons > .dt-button[aria-expanded="true"] i {
     color: var(--secondary-action-hover-color);
 }
 
@@ -764,4 +743,50 @@ td.lt-cell--problem {
 th .lt-cell-note {
     display: block;
     font-weight: 400;
+}
+
+/* A table that is wider than its box scrolls sideways inside the box; the page never does.
+   Opt-in: DataTables' `dom` wraps the table in .lt-table-scroll (the to-do table), and the
+   page's JS adds --overflowing only while the table is too wide, so menus in a table that
+   fits are never clipped by the scroll box. */
+.lt-table-scroll--overflowing {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* To-do table (the one in .lt-table-scroll): columns give way before the table outgrows its
+   box. The title wraps onto more lines instead of being squeezed to a word, long chip labels
+   (status, milestone, sprint) end in "…" and the due date is only as wide as a date. Whatever
+   still doesn't fit is hidden by ticketsController (least needed first) and stays in the
+   Columns menu. */
+.lt-table-scroll > .ticketTable th.title-col {
+    min-width: 12em;
+    max-width: 350px;
+}
+
+.lt-table-scroll > .ticketTable .ticketDropdown > .dropdown-toggle .text {
+    display: inline-block;
+    max-width: 9em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: top;
+}
+
+.lt-table-scroll > .ticketTable input.quickDueDates {
+    width: 7.5em;
+}
+
+/* Grouped to-do tables share one set of column widths (ticketsController sets them on the
+   header cells), so columns line up from group to group. */
+.lt-table-scroll > .ticketTable.lt-table-aligned {
+    table-layout: fixed;
+}
+
+.lt-table-scroll > .ticketTable.lt-table-aligned > thead > tr > th {
+    box-sizing: border-box;
+}
+
+/* Columns menu: one line per column, so it never wraps into a narrow strip. */
+body div.dt-button-collection .dt-button {
+    white-space: nowrap;
 }

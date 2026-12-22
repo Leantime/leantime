@@ -75,7 +75,7 @@ class PatchFieldNamesTest extends TestCase
 
         $this->notifiedParents = [];
         $this->authorizations = [];
-        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event) {
+        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event): void {
             $this->notifiedParents[] = $event->parentTicketId;
         });
     }
@@ -154,7 +154,7 @@ class PatchFieldNamesTest extends TestCase
         );
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn () => true,
-            'authorize' => function (...$arguments) {
+            'authorize' => function (...$arguments): void {
                 $this->authorizations[] = $arguments;
             },
         ]));

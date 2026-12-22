@@ -60,7 +60,7 @@ class GoalParentLinkToolsTest extends TestCase
         $goals = $this->make(Goalcanvas::class, [
             'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
-            'createGoal' => function () {
+            'createGoal' => function (): void {
                 throw new \RuntimeException('must not create a goal with a parent the project does not offer');
             },
         ]);
@@ -75,7 +75,7 @@ class GoalParentLinkToolsTest extends TestCase
     {
         $goals = $this->make(Goalcanvas::class, [
             'getSingleCanvas' => fn () => false,
-            'getParentKPIs' => function () {
+            'getParentKPIs' => function (): void {
                 throw new \RuntimeException('must not look up parent goals for an unknown board');
             },
         ]);
@@ -90,7 +90,7 @@ class GoalParentLinkToolsTest extends TestCase
     {
         $written = null;
         $goals = $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => function () {
+            'getSingleCanvas' => function (): void {
                 throw new \RuntimeException('no board lookup is needed without a parent goal');
             },
             'createGoal' => function ($values) use (&$written) {
@@ -130,7 +130,7 @@ class GoalParentLinkToolsTest extends TestCase
     {
         $patched = null;
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => function () {
+            'getGoalItem' => function (): void {
                 throw new \RuntimeException('removing a link needs no parent lookup');
             },
             'patchGoalItem' => function ($id, $params) use (&$patched) {
@@ -151,7 +151,7 @@ class GoalParentLinkToolsTest extends TestCase
         $goals = $this->make(Goalcanvas::class, [
             'getGoalItem' => fn () => ['id' => 1, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
-            'patchGoalItem' => function () {
+            'patchGoalItem' => function (): void {
                 throw new \RuntimeException('must not link to a parent the project does not offer');
             },
         ]);
@@ -167,7 +167,7 @@ class GoalParentLinkToolsTest extends TestCase
         $goals = $this->make(Goalcanvas::class, [
             'getGoalItem' => fn () => ['id' => 1, 'projectId' => 8],
             'getParentKPIs' => $this->parentKPIs(),
-            'patchGoalItem' => function () {
+            'patchGoalItem' => function (): void {
                 throw new \RuntimeException('must not link a goal outside a program');
             },
         ]);
@@ -192,7 +192,7 @@ class GoalParentLinkToolsTest extends TestCase
     public function test_edit_refuses_an_unknown_child_linking_value(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'patchGoalItem' => function () {
+            'patchGoalItem' => function (): void {
                 throw new \RuntimeException('must not write an unknown setting');
             },
         ]);

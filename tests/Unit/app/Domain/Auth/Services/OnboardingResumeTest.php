@@ -120,7 +120,7 @@ class OnboardingResumeTest extends TestCase
     public function test_last_step_in_a_new_session_changes_nothing_instead_of_failing(): void
     {
         $userService = $this->make(UserService::class, [
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('the account must stay pending when nobody can be logged in');
             },
         ]);

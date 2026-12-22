@@ -169,36 +169,49 @@ class Show extends Controller
 
     /**
      * Deletes or adds a comment on an article. Commenting on an unknown id or on another user's
-     * draft goes to the 404 page.
+     * draft goes to the 404 page. Access is checked in the article's own project: here for the
+     * article, in the comment service for the comment.
      *
      * @param  array  $params  Route params
      *
      * @throws BindingResolutionException
      */
-    #[RequiresPermission(WikiPermissions::VIEW)]
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function post(array $params): Response
     {
+        $id = (int) ($_GET['id'] ?? 0);
+        $currentArticle = false;
+
+        if ($id > 0) {
+            // By id, from the article's own project (not the session's): the comment and its
+            // permission check belong to this article, even when another tab opened a different
+            // project.
+            try {
+                $currentArticle = $this->wikiService->getArticleById($id);
+            } catch (AuthorizationException) {
+                // Handled below like an unknown id.
+            }
+
+            // Unknown id, another user's draft, or no access: no commenting, and no deleting
+            // comments, on what the user cannot open.
+            if ($currentArticle === false) {
+                return Frontcontroller::redirect(BASE_URL.'/errors/error404');
+            }
+        } elseif (! can(WikiPermissions::VIEW, (int) session('currentProject') ?: null)) {
+            throw new AuthorizationException;
+        }
+
         // Delete comment (POST only: it changes data)
-        if (isset($_POST['delComment']) === true) {
+        if (isset($_POST['delComment'])) {
             if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'wikicomment_deleted');
             }
 
-            $redirectId = isset($_GET['id']) ? '/'.(int) $_GET['id'] : '';
-
-            return Frontcontroller::redirect(BASE_URL.'/wiki/show'.$redirectId);
+            return Frontcontroller::redirect(BASE_URL.'/wiki/show'.($id > 0 ? '/'.$id : ''));
         }
 
-        if (isset($_GET['id']) === true) {
-            $id = (int) ($_GET['id']);
-            $currentArticle = $this->wikiService->getArticle($id, session('currentProject'));
-
-            // Unknown id, or another user's draft: no commenting on what the user cannot open.
-            if ($currentArticle === false) {
-                return Frontcontroller::redirect(BASE_URL.'/errors/error404');
-            }
-
-            if (isset($_POST['comment']) === true) {
+        if ($currentArticle !== false) {
+            if (isset($_POST['comment'])) {
                 if ($this->commentService->addComment($_POST, 'article', $id, $currentArticle)) {
                     $this->tpl->setNotification(
                         $this->language->__('notifications.comment_create_success'),

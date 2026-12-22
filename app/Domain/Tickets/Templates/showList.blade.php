@@ -69,7 +69,7 @@
                         <tbody>
                         @dispatchEvent('allTicketsTable.beforeFirstRow', ['tickets' => $allTickets])
                         @foreach ($allTickets as $rowNum => $row)
-                            <tr onclick="leantime.ticketsController.loadTicketToContainer('{{ $row['id'] }}', '#ticketContent')" id="row-{{ $row['id'] }}" class="ticketRows">
+                            <tr onclick="leantime.ticketsController.loadTicketToContainer('{{ $row['id'] }}', '#ticketContent', event)" id="row-{{ $row['id'] }}" class="ticketRows">
                                 @dispatchEvent('allTicketsTable.afterRowStart', ['rowNum' => $rowNum, 'tickets' => $allTickets])
                                 @php
                                 // Program (cross-project) board: render/edit each row with its own
