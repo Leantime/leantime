@@ -1055,6 +1055,23 @@ class Theme
     }
 
     /**
+     * The current scheme's own colours, before the dark-mode lightening (DARK_MODE_COLOR_SCHEMES).
+     * The entry pages paint their gradient panel with them, so white text stays readable there in
+     * dark mode. Null when the scheme isn't one of the predefined ones (those aren't lightened).
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public function getBaseAccentColors(): ?array
+    {
+        $scheme = $this->colorSchemes[$this->getColorScheme()] ?? null;
+        if (! is_array($scheme) || ! isset($scheme['primaryColor'], $scheme['secondaryColor'])) {
+            return null;
+        }
+
+        return [(string) $scheme['primaryColor'], (string) $scheme['secondaryColor']];
+    }
+
+    /**
      * Retrieves the primary color from the user's settings or the default color scheme.
      *
      * @return string The primary color.

@@ -313,6 +313,68 @@ class Onboarding
     }
 
     /**
+     * Whether the person already answered a set-up question (so a first visit can pre-pick
+     * light or dark from their computer instead).
+     */
+    public function hasSetupChoice(array $userInvite, string $choice): bool
+    {
+        return (bool) $this->settingService->getSetting('usersettings.'.$userInvite['id'].'.'.$choice);
+    }
+
+    /**
+     * saveSetupChoice - saves one answer from the set-up screens (light or dark, how much on
+     * screen, text, background) and applies it right away. Values that aren't on offer are
+     * ignored.
+     *
+     * @param  array  $userInvite  the invited user record
+     * @param  string  $choice  colorMode, theme, themeFont or colorScheme
+     * @param  string  $value  the picked value
+     * @return bool whether it was saved
+     *
+     * @throws BindingResolutionException
+     */
+    public function saveSetupChoice(array $userInvite, string $choice, string $value): bool
+    {
+        $allowed = match ($choice) {
+            'colorMode' => ['light', 'dark'],
+            'theme' => array_keys($this->themeCore->getAll()),
+            'themeFont' => array_values($this->themeCore->getAvailableFonts()),
+            'colorScheme' => array_keys($this->themeCore->getAvailableColorSchemes()),
+            default => [],
+        };
+
+        if (! in_array($value, $allowed, true)) {
+            return false;
+        }
+
+        $key = 'usersettings.'.$userInvite['id'].'.'.$choice;
+        // saveSetting() also returns false when the value was already there; only a real failure stops here.
+        if (! $this->settingService->saveSetting($key, $value) && $this->settingService->getSetting($key) !== $value) {
+            return false;
+        }
+
+        $this->themeCore->clearCache();
+        match ($choice) {
+            'colorMode' => $this->themeCore->setColorMode($value),
+            'theme' => $this->themeCore->setActive($value),
+            'themeFont' => $this->themeCore->setFont($value),
+            'colorScheme' => $this->themeCore->setColorScheme($value),
+            default => null,
+        };
+        $this->themeCore->clearCache();
+
+        self::dispatchEvent('onboarding_setup_'.$choice.'_'.$value, [], self::EVENT_CONTEXT);
+        // The names the earlier sign-up used, for anything that still listens for them.
+        self::dispatchEvent(
+            (in_array($choice, ['theme', 'themeFont'], true) ? 'onboarding_themechoice_' : 'onboarding_colorchoice_').$value,
+            [],
+            self::EVENT_CONTEXT
+        );
+
+        return true;
+    }
+
+    /**
      * saveSchedule - fourth onboarding step: assembles the day schedule from the
      * submitted values, dispatches the related onboarding events and persists it.
      *
