@@ -520,7 +520,9 @@ class UsersServiceTest extends TestCase
             'getUser' => fn ($id) => [
                 'id' => $id, 'firstname' => 'A', 'lastname' => 'B', 'username' => 'a@b.com',
                 'phone' => '', 'notifications' => 1, 'twoFAEnabled' => 0,
+                'role' => '20', 'jobTitle' => '', 'jobLevel' => '', 'department' => '',
             ],
+            'getProfilePicture' => [],
             'editOwn' => function () use (&$editOwnCalls) {
                 $editOwnCalls++;
 
@@ -886,6 +888,101 @@ class UsersServiceTest extends TestCase
         // Every credential/session/reset field is stripped.
         foreach (['password', 'twoFASecret', 'session', 'sessiontime', 'pwReset', 'pwResetExpiration', 'pwResetCount'] as $secret) {
             $this->assertArrayNotHasKey($secret, $user, "getUser must not leak {$secret} over the API");
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $daySchedule  The stored schedule, null for none.
+     */
+    private function localeService(?array $daySchedule, array &$saved): UserService
+    {
+        $stored = $daySchedule === null ? [] : ['usersettings.1.daySchedule' => serialize($daySchedule)];
+
+        return $this->makeService($this->profileRepo(), [
+            'settingsService' => $this->settingsStore($stored, $saved),
+            'language' => $this->make(LanguageCore::class, [
+                '__' => fn ($key) => $key,
+                'getCurrentLanguage' => 'en-US',
+                'getLanguageList' => [],
+                'setLanguage' => true,
+            ]),
+            'themeCore' => $this->make(ThemeCore::class, [
+                'getAvailableColorSchemes' => [],
+                'getAvailableFonts' => [],
+                'getAll' => [],
+            ]),
+        ]);
+    }
+
+    public function test_work_hours_are_saved_in_the_sign_up_format_for_the_session_user_only(): void
+    {
+        $saved = [];
+        $service = $this->localeService(['wakeup' => '', 'workStart' => '8', 'lunch' => '12', 'workEnd' => '16', 'bed' => ''], $saved);
+
+        $service->saveOwnLocaleSettings(99, ['language' => 'en-US', 'workStart' => '9', 'workEnd' => '17']);
+
+        $this->assertArrayNotHasKey('usersettings.99.daySchedule', $saved);
+        $this->assertEquals(
+            ['wakeup' => '', 'workStart' => '9', 'lunch' => '12', 'workEnd' => '17', 'bed' => ''],
+            unserialize($saved['usersettings.1.daySchedule'])
+        );
+        $schedule = $service->getMyDaySchedule();
+        $this->assertSame(['9', '12', '17'], [$schedule['workStart'], $schedule['lunch'], $schedule['workEnd']]);
+    }
+
+    public function test_work_hours_past_midnight_are_saved(): void
+    {
+        $saved = [];
+        $this->localeService(null, $saved)->saveOwnLocaleSettings(1, ['workStart' => '22', 'workEnd' => '6']);
+
+        $schedule = unserialize($saved['usersettings.1.daySchedule']);
+        $this->assertSame(['22', '6'], [$schedule['workStart'], $schedule['workEnd']]);
+    }
+
+    public function test_invalid_work_hours_are_rejected_and_nothing_is_saved(): void
+    {
+        foreach ([
+            ['workStart' => '24', 'workEnd' => '16'],
+            ['workStart' => '-1', 'workEnd' => '16'],
+            ['workStart' => '8.5', 'workEnd' => '16'],
+            ['workStart' => 'abc', 'workEnd' => '16'],
+            ['workStart' => ['8'], 'workEnd' => '16'],
+            ['workStart' => null, 'workEnd' => '16'],
+            ['workStart' => '8'],
+            ['workStart' => '9', 'workEnd' => '9'],
+        ] as $hours) {
+            $saved = [];
+            try {
+                $this->localeService(null, $saved)->saveOwnLocaleSettings(1, ['language' => 'de-DE'] + $hours);
+                $this->fail('Accepted: '.json_encode($hours));
+            } catch (ValidationException) {
+                $this->assertSame([], $saved, json_encode($hours));
+            }
+        }
+    }
+
+    public function test_locale_settings_without_work_hours_keep_the_stored_hours(): void
+    {
+        $saved = [];
+        $this->localeService(['workStart' => '10', 'workEnd' => '18'], $saved)
+            ->saveOwnLocaleSettings(1, ['language' => 'en-US', 'timezone' => 'UTC']);
+
+        $this->assertSame('UTC', $saved['usersettings.1.timezone']);
+        $this->assertArrayNotHasKey('usersettings.1.daySchedule', $saved);
+    }
+
+    public function test_the_profile_shows_the_stored_work_hours_or_the_sign_up_defaults(): void
+    {
+        $saved = [];
+        foreach ([
+            [['workStart' => '10', 'workEnd' => '18'], [10, 18]],
+            [null, [8, 16]],
+            // What the old sign-up stored when nothing was picked.
+            [['wakeup' => '', 'workStart' => '0', 'lunch' => '0', 'workEnd' => '0', 'bed' => ''], [8, 16]],
+        ] as [$stored, $expected]) {
+            $settings = $this->localeService($stored, $saved)->getOwnProfileSettings(1);
+
+            $this->assertSame($expected, [$settings['workStart'], $settings['workEnd']]);
         }
     }
 }
