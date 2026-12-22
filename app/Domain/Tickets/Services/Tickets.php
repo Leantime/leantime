@@ -5393,7 +5393,8 @@ class Tickets extends BaseService
     }
 
     /**
-     * moveTicket - Moves a ticket from one project to another. A milestone takes its children along, and they stay linked to it.
+     * moveTicket - Moves a ticket from one project to another. A milestone takes its children along and a
+     * To-Do its subtasks; they stay linked to it.
      *
      * @throws BindingResolutionException
      * @throws AuthorizationException When the caller may not edit the ticket or the target project.
@@ -5416,12 +5417,20 @@ class Tickets extends BaseService
         $this->authorize(TicketsPermissions::EDIT, $projectId);
 
         $milestoneTickets = [];
+        $subtasks = [];
         if ($ticket->type == 'milestone') {
             $milestoneTickets = $this->getAll(['milestone' => $ticket->id]);
+        } else {
+            $subtasks = $this->getSubtasksDeepestFirst((int) $ticket->id);
         }
 
-        // Move the milestone before its children: patch() keeps a child's milestone link only
-        // when that milestone is already in the target project.
+        // A subtask can live in another project. Check them all before anything is written.
+        foreach (array_unique(array_map('intval', array_column($subtasks, 'projectId'))) as $subtaskProjectId) {
+            $this->authorize(TicketsPermissions::EDIT, $subtaskProjectId);
+        }
+
+        // Move the ticket before its children: patch() keeps a child's milestone or parent link
+        // only when that ticket is already in the target project.
         $ticketMoved = $this->patch($ticket->id, [
             'projectId' => $projectId,
             'sprint' => null,
@@ -5440,6 +5449,23 @@ class Tickets extends BaseService
             ]);
 
             if (! $childMoved) {
+                return false;
+            }
+        }
+
+        foreach (array_reverse($subtasks) as $subtask) {
+            $changes = [
+                'projectId' => $projectId,
+                'sprint' => null,
+                'milestoneid' => null,
+            ];
+
+            // Archived counts as a DONE type, so patch() would map it to the target's Done status.
+            if ((int) $subtask['status'] === -1) {
+                $changes['status'] = -1;
+            }
+
+            if (! $this->patch((int) $subtask['id'], $changes)) {
                 return false;
             }
         }
