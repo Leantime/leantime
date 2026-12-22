@@ -167,6 +167,9 @@
                                     <x-global::loader id="loadingthis" size="25px" />
                                 </div>
                             </form>
+                                @if (empty($licenseKeyStored))
+                                    <div class="tw-text-sm tw-mt-xs">{!! sprintf(__('text.plugin_license_key_where'), e($licenseKeysUrl)) !!}</div>
+                                @endif
                             @endif
 
 

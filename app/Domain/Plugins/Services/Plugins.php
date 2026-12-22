@@ -1666,6 +1666,16 @@ class Plugins
     }
 
     /**
+     * Where people find their license keys in their marketplace account.
+     *
+     * Not @api: only the plugin details dialog needs it.
+     */
+    public function licenseKeysUrl(): string
+    {
+        return $this->marketplaceUrl.'/my-account/my-license-keys/';
+    }
+
+    /**
      * Drops a plugin from the stored available updates once it has been updated.
      */
     private function forgetAvailableUpdate(string $folder): void

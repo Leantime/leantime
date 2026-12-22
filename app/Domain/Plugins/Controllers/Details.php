@@ -38,6 +38,7 @@ class Details extends Controller
 
         $this->tpl->assign('isBundle', $this->pluginService->isBundle($plugin));
         $this->tpl->assign('licenseKeyStored', $this->pluginService->hasStoredLicenseKey((string) $plugin->identifier));
+        $this->tpl->assign('licenseKeysUrl', $this->pluginService->licenseKeysUrl());
         $this->tpl->assign('plugin', $plugin);
 
         return $this->tpl->display('plugins.plugindetails', 'blank');

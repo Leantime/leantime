@@ -68,6 +68,7 @@ class DetailsTest extends TestCase
                 $this->installs[] = $plugin->license;
             },
             'isEnabled' => false,
+            'marketplaceUrl' => 'https://store.example',
         ]);
     }
 
@@ -126,7 +127,25 @@ class DetailsTest extends TestCase
         $this->assertFalse($this->keyBox(licenseKeyStored: true)->hasAttribute('required'));
     }
 
+    public function test_it_says_where_to_find_the_key_with_a_link_to_the_configured_marketplace(): void
+    {
+        $this->install('');
+        $url = $this->assigned['licenseKeysUrl'];
+        $this->assertSame('https://store.example/my-account/my-license-keys/', $url);
+
+        $link = $this->dialog(licenseKeyStored: false)->query('//a[@href="'.$url.'"]')->item(0);
+        $this->assertNotNull($link);
+        $this->assertSame('_blank', $link->getAttribute('target'));
+
+        $this->assertNull($this->dialog(licenseKeyStored: true)->query('//a[@href="'.$url.'"]')->item(0));
+    }
+
     private function keyBox(bool $licenseKeyStored): \DOMElement
+    {
+        return $this->dialog($licenseKeyStored)->query('//input[@type="text" and @name="plugin[license]"]')->item(0);
+    }
+
+    private function dialog(bool $licenseKeyStored): \DOMXPath
     {
         $plugin = new MarketplacePlugin;
         $plugin->identifier = 'leantime_notes';
@@ -134,11 +153,12 @@ class DetailsTest extends TestCase
 
         $html = view('plugins::plugindetails', [
             'layout' => 'global::layouts.blank', 'plugin' => $plugin, 'isBundle' => false, 'licenseKeyStored' => $licenseKeyStored,
+            'licenseKeysUrl' => 'https://store.example/my-account/my-license-keys/',
         ])->fragment('plugin-installation');
 
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
 
-        return (new \DOMXPath($dom))->query('//input[@type="text" and @name="plugin[license]"]')->item(0);
+        return new \DOMXPath($dom);
     }
 }

@@ -40,6 +40,7 @@ class Details extends HtmxController
         // key", so it is only refused when there is none; the marketplace isn't asked then.
         $licenseKeyStored = $this->pluginService->hasStoredLicenseKey((string) $pluginModel->identifier);
         $this->tpl->assign('licenseKeyStored', $licenseKeyStored);
+        $this->tpl->assign('licenseKeysUrl', $this->pluginService->licenseKeysUrl());
 
         if (! $licenseKeyStored && trim((string) $pluginModel->license) === '') {
             $this->tpl->assign('formError', __('notification.plugin_license_key_required'));
