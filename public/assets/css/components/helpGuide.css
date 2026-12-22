@@ -6,7 +6,9 @@
     --lt-guide-on-brand: var(--accent1-color, var(--main-action-color, #fff));
     --lt-guide-bg: var(--secondary-background, #fff);
     --lt-guide-ink: var(--primary-font-color, #1f2a30);
-    --lt-guide-soft: color-mix(in srgb, var(--lt-guide-ink) 62%, transparent);
+    /* Secondary text: the theme's muted text colour, at least 4.5:1 on the card in all four themes
+       (the earlier 62% mix of the ink was 3.9:1 on white). */
+    --lt-guide-soft: var(--color-text-muted, color-mix(in srgb, var(--lt-guide-ink) 75%, transparent));
     --lt-guide-faint: color-mix(in srgb, var(--lt-guide-ink) 8%, transparent);
     --lt-guide-tint: color-mix(in srgb, var(--lt-guide-brand) 10%, transparent);
     --lt-guide-gap: 16px;
@@ -592,8 +594,10 @@
     border: 0;
     border-radius: 8px;
     padding: 5px 12px;
-    background: var(--lt-guide-gradient);
-    color: var(--lt-guide-on-brand);
+    /* A primary button: the first accent with its label colour (white, or dark on a light accent;
+       sections/header), so the label reads on every colour scheme. */
+    background: var(--lt-guide-brand);
+    color: var(--main-action-label-color, var(--lt-guide-on-brand));
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
