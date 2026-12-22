@@ -19,6 +19,7 @@ class ThemeHeaderTest extends TestCase
 
         $this->assertStringContainsString('--main-action-label-color: #1a1a1a;', $header);
         $this->assertStringContainsString('--tour-header-color: #1a1a1a;', $header);
+        $this->assertStringContainsString('--accent-gradient-label-color: #1a1a1a;', $header);
         $this->assertStringNotContainsString('--tour-header-bg:', $header);
     }
 
@@ -28,6 +29,7 @@ class ThemeHeaderTest extends TestCase
 
         $this->assertStringNotContainsString('--main-action-label-color:', $header);
         $this->assertStringNotContainsString('--tour-header-color:', $header);
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
         $this->assertStringNotContainsString('--tour-header-bg:', $header);
     }
 
@@ -37,6 +39,22 @@ class ThemeHeaderTest extends TestCase
 
         $this->assertStringContainsString('--tour-header-bg: var(--main-action-bg);', $header);
         $this->assertStringContainsString('--tour-header-color: var(--main-action-label-color, var(--main-action-color));', $header);
+        // Neither label reads on both stops of the nav gradient, so the nav keeps white.
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
+    }
+
+    public function test_gradient_label_checks_the_blend_between_the_stops(): void
+    {
+        // Both stops read with dark text, but the green-to-magenta blend passes through a dark purple.
+        $header = $this->renderHeader(['#00cc00', '#ff00ff']);
+
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
+    }
+
+    /** The word list's address follows its content, not the Leantime version (see Api\Services\I18n). */
+    public function test_the_word_list_is_asked_for_with_the_version_of_its_content(): void
+    {
+        $this->assertStringContainsString('/api/i18n?v=version-of-the-words"', $this->renderHeader(['#004666', '#006655']));
     }
 
     /** Render the header with an isolated Blade factory so the theme test needs no database. */
@@ -61,6 +79,7 @@ class ThemeHeaderTest extends TestCase
 
         return $factory->make('global::sections.header', [
             'sitename' => 'Leantime',
+            'pageTitle' => 'My Work · Leantime',
             'primaryColor' => $accents[0],
             'themeColorMode' => 'dark',
             'theme' => 'minimal',
@@ -69,12 +88,18 @@ class ThemeHeaderTest extends TestCase
             'themeScripts' => [],
             'themeStyles' => [],
             'themeFont' => 'Roboto',
+            'i18nVersion' => 'version-of-the-words',
             'accents' => $accents,
             'tpl' => new class
             {
                 public function needsComponent(string $component): bool
                 {
                     return false;
+                }
+
+                public function dispatchTplFilter(string $hookName, mixed $payload, array $available_params = []): mixed
+                {
+                    return $payload;
                 }
             },
         ])->render();

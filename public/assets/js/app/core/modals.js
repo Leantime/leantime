@@ -40,7 +40,10 @@ leantime.modals = (function () {
         var originalFetch = window.fetch;
         window.fetch = function (input, init) {
             var method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
-            noteWriteWhileModalOpen(method);
+            // ltBackground: a POST that changes nothing on the page (the idle timeout's heartbeat).
+            if (!(init && init.ltBackground)) {
+                noteWriteWhileModalOpen(method);
+            }
             return originalFetch.apply(this, arguments);
         };
     }
@@ -357,6 +360,10 @@ leantime.modals = (function () {
                 var oldContent = document.querySelector('.primaryContent');
                 releaseContent(oldContent, true);
                 oldContent.replaceWith(newContent);
+                // The tab title can change too (a renamed project, board or doc).
+                if (fetched.title) {
+                    document.title = fetched.title;
+                }
 
                 var currentScripts = document.getElementById('lt-page-scripts');
                 var freshScripts = fetched.getElementById('lt-page-scripts');

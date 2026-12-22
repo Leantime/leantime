@@ -214,7 +214,7 @@ class CommentRecordsTest extends TestCase
         ]);
         $engine = new \Leantime\Domain\Reports\Repositories\ReportEngine(
             $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
-            $this->make(\Leantime\Core\Db\DatabaseHelper::class),
+            new \Leantime\Core\Db\DatabaseHelper($connection),
         );
 
         $latest = $engine->getLatestStatusUpdateForProjects([9]);

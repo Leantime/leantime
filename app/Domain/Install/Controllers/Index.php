@@ -6,7 +6,9 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Http\TrustedAppUrl;
+use Leantime\Domain\Install\Services\DatabaseCheck;
 use Leantime\Domain\Install\Services\Install as InstallService;
+use Leantime\Domain\Install\Services\UnfinishedInstall;
 use Symfony\Component\HttpFoundation\Response;
 
 class Index extends Controller
@@ -30,11 +32,16 @@ class Index extends Controller
      */
     public function get($params): Response
     {
+        $unfinished = app()->make(UnfinishedInstall::class)->state();
+        if ($unfinished !== null) {
+            return $this->unfinishedInstall($unfinished);
+        }
+
         if ($this->installService->isInstalled()) {
             return $this->redirectInstalled();
         }
 
-        return $this->tpl->display('install.new', 'entry');
+        return $this->databaseProblemPage() ?? $this->tpl->display('install.new', 'entry');
     }
 
     /**
@@ -44,11 +51,20 @@ class Index extends Controller
      */
     public function post($params): Response
     {
-        if ($this->installService->isInstalled()) {
+        $unfinished = app()->make(UnfinishedInstall::class)->state();
+        if ($unfinished !== null && $unfinished !== UnfinishedInstall::CAN_CONTINUE) {
+            return $this->unfinishedInstall($unfinished);
+        }
+
+        if ($unfinished === null && $this->installService->isInstalled()) {
             return $this->redirectInstalled();
         }
 
         if (isset($_POST['install'])) {
+            if (($problemPage = $this->databaseProblemPage()) !== null) {
+                return $problemPage;
+            }
+
             $values = [
                 'email' => ($params['email']),
                 'firstname' => ($params['firstname']),
@@ -87,6 +103,26 @@ class Index extends Controller
     }
 
     /**
+     * databaseProblemPage - what to show instead of the form when Leantime can't use its database.
+     *
+     * A running site whose database is down ends up here too, because it then looks like it isn't
+     * installed. So the page answers 503 and its text fits both.
+     *
+     * @return Response|null The page, or null when the database works.
+     */
+    private function databaseProblemPage(): ?Response
+    {
+        $problem = app()->make(DatabaseCheck::class)->problem();
+        if ($problem === null) {
+            return null;
+        }
+
+        $this->tpl->assign('problem', $problem);
+
+        return $this->tpl->display('install.databaseProblem', 'entry', Response::HTTP_SERVICE_UNAVAILABLE);
+    }
+
+    /**
      * redirectInstalled - where /install sends a visitor once Leantime is installed.
      *
      * Normally to the start page. When the owner the installer created was never set up (the
@@ -102,5 +138,24 @@ class Index extends Controller
         }
 
         return FrontcontrollerCore::redirect(BASE_URL.'/');
+    }
+
+    /**
+     * unfinishedInstall - what /install shows after an install that stopped partway.
+     *
+     * When the tables are all there, the normal form: submitting it goes on from there. Otherwise a
+     * page that says what happened and what to do.
+     *
+     * @param  string  $state  One of the states in UnfinishedInstall.
+     */
+    private function unfinishedInstall(string $state): Response
+    {
+        if ($state === UnfinishedInstall::CAN_CONTINUE) {
+            return $this->tpl->display('install.new', 'entry');
+        }
+
+        $this->tpl->assign('state', $state);
+
+        return $this->tpl->display('install.unfinished', 'entry');
     }
 }

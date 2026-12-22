@@ -511,6 +511,42 @@ class Wiki extends BaseService
     }
 
     /**
+     * The article with this id, read from its own project (not the session's), when the current
+     * user may view it there. Unlike getArticle(), an unknown id never falls back to another
+     * (featured) article, so a page or window that writes back by id always gets this article.
+     *
+     * @param  int  $id  Article id
+     * @return Article|false False for an unknown id and for another user's draft
+     *
+     * @throws AuthorizationException When the user may not view the article's project.
+     */
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
+    public function getArticleById(int $id): Article|false
+    {
+        if ($this->getArticleProjectId($id) === null) {
+            return false;
+        }
+
+        return $this->loadVisibleArticle($id) ?? false;
+    }
+
+    /**
+     * The article with this id, read from its own project (not the session's), when the current
+     * user may edit it there. For save paths: an unknown id never falls back to another
+     * (featured) article.
+     *
+     * @param  int  $id  Article id
+     * @return Article|false False for an unknown id and for another user's draft
+     *
+     * @throws AuthorizationException When the user may not edit in the article's project.
+     */
+    #[RequiresPermission(WikiPermissions::EDIT, entityScoped: true)]
+    public function getEditableArticle(int $id): Article|false
+    {
+        return $this->editableArticle($id) ?? false;
+    }
+
+    /**
      * Resolves the project an article belongs to and authorizes VIEW there, so callers can
      * check further permissions against the article's real project instead of the session one.
      *
