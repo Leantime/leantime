@@ -57,7 +57,7 @@
 }
 .lt-tab:hover:not(.on) {
     color: var(--lt-tabs-ink, #fff);
-    background: color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent);
+    background: var(--lt-tabs-hover-bg, color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent));
 }
 .lt-tab:focus-visible {
     outline: 2px solid var(--lt-tabs-ink, #fff);
@@ -133,6 +133,12 @@
     /* Text and tints on the page background: white on the More gradient and in dark themes, dark grey
        on the plain light page of the Less light theme. Attached bands keep white (accent background). */
     --lt-tabs-ink: var(--main-titles-color, #fff);
+    /* Track and hover fill: tints of the ink, unless the theme names its own surfaces for them
+       (--view-tabs-track-bg, --view-tabs-track-border, --view-tabs-hover-bg; set by Less light, where
+       a tint of the dark text would read as muddy grey). */
+    --lt-tabs-track-bg: var(--view-tabs-track-bg, color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent));
+    --lt-tabs-track-border: var(--view-tabs-track-border, color-mix(in srgb, var(--lt-tabs-ink) 20%, transparent));
+    --lt-tabs-hover-bg: var(--view-tabs-hover-bg, color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent));
 }
 /* The view bar sits between the page header and the content box: same 10px gap below it as above
    (.maincontent's padding-top), so every page has one rhythm between boxes. */
@@ -143,8 +149,8 @@
 .lt-tabs--floating .lt-tabs-group {
     gap: 2px;
     padding: 4px;
-    background: color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--lt-tabs-ink) 20%, transparent);
+    background: var(--lt-tabs-track-bg);
+    border: 1px solid var(--lt-tabs-track-border);
     border-radius: 100px;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -189,7 +195,7 @@
 }
 .lt-tabs--links .lt-tabs-group li:not(.active) a:hover {
     color: var(--lt-tabs-ink, #fff);
-    background: color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent);
+    background: var(--lt-tabs-hover-bg, color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent));
 }
 .lt-tabs--links .lt-tabs-group li a:focus-visible {
     outline: 2px solid var(--lt-tabs-ink, #fff);
@@ -477,7 +483,11 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
 .lt-tabs--dark {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.16);
-    --lt-tabs-ink: var(--header-nav-link-color, #fff); /* text on the header, in every theme */
+    /* Text and tints for a header, in every theme (not the page surfaces a theme may set above). */
+    --lt-tabs-ink: var(--header-nav-link-color, #fff);
+    --lt-tabs-track-bg: color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent);
+    --lt-tabs-track-border: color-mix(in srgb, var(--lt-tabs-ink) 20%, transparent);
+    --lt-tabs-hover-bg: color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent);
 }
 .lt-tabs--dark .lt-tab.on {
     color: #182831;
