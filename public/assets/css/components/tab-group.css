@@ -405,10 +405,10 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     color: var(--secondary-action-hover-color);
 }
 
-/* The count badge and icon inherit the pill's ink, so they have to flip with
-   it or they vanish against the dark fill. */
-.lt-tabs .lt-tabs-actions .btn-link:hover i,
-.lt-tabs .lt-tabs-actions .btn-link:hover .badge {
+/* The icon inherits the pill's ink, so it has to flip with it or it vanishes
+   against the dark fill. The count badge keeps its own fill and text colour
+   (badges.css). */
+.lt-tabs .lt-tabs-actions .btn-link:hover i {
     color: var(--secondary-action-hover-color);
 }
 .lt-tabs .lt-tabs-actions .btn-link:focus-visible {
