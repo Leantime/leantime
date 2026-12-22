@@ -199,11 +199,48 @@ class Comments
         return $id ? (string) $id : false;
     }
 
+    /**
+     * Deletes a comment and the replies to it. Comment lists show replies only under their
+     * parent, so replies left behind were never shown again but still counted and came back
+     * from the API with a parent that no longer exists.
+     *
+     * @return bool Whether the comment itself was deleted.
+     */
     public function deleteComment(int $id): bool
     {
-        return $this->db->table('zp_comment')
-            ->where('id', $id)
-            ->delete() > 0;
+        if ($id <= 0) {
+            return false;
+        }
+
+        return $this->db->transaction(function () use ($id): bool {
+            // Replies attach to a top-level comment, but older rows can be nested deeper.
+            $replyIds = [];
+            $parents = [$id];
+            while ($parents !== []) {
+                $children = $this->db->table('zp_comment')
+                    ->whereIn('commentParent', $parents)
+                    ->pluck('id')
+                    ->map(fn ($childId) => (int) $childId)
+                    ->diff($replyIds)
+                    ->reject(fn (int $childId) => $childId === $id)
+                    ->values()
+                    ->all();
+                $replyIds = array_merge($replyIds, $children);
+                $parents = $children;
+            }
+
+            $deleted = $this->db->table('zp_comment')
+                ->where('id', $id)
+                ->delete() > 0;
+
+            if ($deleted && $replyIds !== []) {
+                $this->db->table('zp_comment')
+                    ->whereIn('id', $replyIds)
+                    ->delete();
+            }
+
+            return $deleted;
+        });
     }
 
     public function editComment(string $text, int $id): bool
