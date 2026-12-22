@@ -29,9 +29,14 @@ class HelpLinksTest extends TestCase
 
     public function test_the_plugin_messages_have_their_pages(): void
     {
-        foreach (['marketplace-unreachable', 'plugin-wont-enable', 'plugin-not-supported-on-server'] as $problem) {
-            $this->assertSame('https://docs.leantime.io/installation/plugin-installation/#'.$problem, HelpLinks::url($problem));
+        foreach ([
+            'marketplace-unreachable' => '#marketplace-unreachable',
+            'plugin-wont-enable' => '#plugin-wont-enable',
+            'plugin-files-missing' => '#plugin-disappears-after-container-restart',
+        ] as $problem => $section) {
+            $this->assertSame('https://docs.leantime.io/installation/plugin-installation/'.$section, HelpLinks::url($problem));
         }
+    }
     }
 
     /**

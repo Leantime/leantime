@@ -23,7 +23,7 @@ class HelpLinks
         'email' => '/installation/email-configuration/#email-not-sent',
         'marketplace-unreachable' => '/installation/plugin-installation/#marketplace-unreachable',
         'plugin-wont-enable' => '/installation/plugin-installation/#plugin-wont-enable',
-        'plugin-not-supported-on-server' => '/installation/plugin-installation/#plugin-not-supported-on-server',
+        'plugin-files-missing' => '/installation/plugin-installation/#plugin-disappears-after-container-restart',
     ];
 
     /**
