@@ -1338,7 +1338,13 @@ leantime.ticketsController = (function () {
                                 var storyPointLabels = {'0.5': '< 2min', '1': 'XS', '2': 'S', '3': 'M', '5': 'L', '8': 'XL', '13': 'XXL'};
                                 var $effortDropdown = jQuery('#effortDropdownMenuLink' + ticketId);
                                 if ($effortDropdown.length) {
-                                    $effortDropdown.find('span.text').text(storyPointLabels[newGroupValue] || newGroupValue);
+                                    var newEffortLabel = storyPointLabels[newGroupValue];
+                                    $effortDropdown.find('span.text').text(newEffortLabel || leantime.i18n.__('label.story_points_unkown'));
+                                    // A size clears the empty chip's grey, as picking one from the chip does
+                                    // (core/chips.js); no size makes it grey like every empty chip.
+                                    $effortDropdown.css(newEffortLabel
+                                        ? {'background-color': '', 'color': ''}
+                                        : {'background-color': 'var(--grey)', 'color': 'var(--grey-text-color)'});
                                 }
 
                             } else if (groupBy === 'sprint') {
