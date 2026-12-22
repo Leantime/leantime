@@ -149,6 +149,34 @@ leantime.commentsController = (function () {
         }
     };
 
+    // A comment, reply or edit with text in it that was not posted yet.
+    var hasUnpostedText = function (form) {
+        return Array.prototype.some.call(form.elements, function (field) {
+            var isBlank = field.name !== 'text' || field.value.replace(/<\/?(p|br)\b[^>]*>|&nbsp;|\s/g, '') === '';
+            return !isBlank && field.value.trim() !== field.defaultValue.trim();
+        });
+    };
+
+    // Saving the item reloads its window. When a comment is still in the box, it is posted first and
+    // the save waits on the section (ltItemSave): it continues once the comment is stored.
+    var continueItemSave = function (section) {
+        var itemSave = section.ltItemSave;
+        delete section.ltItemSave;
+        if (itemSave && itemSave.form.isConnected) {
+            itemSave.form.requestSubmit(itemSave.submitter);
+        }
+    };
+
+    // The window stays open, so undo what the click left in the item form for a later save.
+    var cancelItemSave = function (section) {
+        if (section.ltItemSave) {
+            var itemForm = jQuery(section.ltItemSave.form);
+            itemForm.find('input[type="hidden"][name="saveAndCloseTicket"]').val('0');
+            itemForm.find('input[type="hidden"][name="removeMilestone"]').remove();
+            delete section.ltItemSave;
+        }
+    };
+
     var postComment = function (form, section) {
         if (section.getAttribute('aria-busy') === 'true') {
             return;
@@ -161,6 +189,7 @@ leantime.commentsController = (function () {
         var keepSection = function () {
             section.removeAttribute('aria-busy');
             jQuery(form).find('input[name="delComment"]').remove();
+            cancelItemSave(section);
         };
 
         // Nothing was stored, or we can't tell (signed out, server error).
@@ -188,6 +217,7 @@ leantime.commentsController = (function () {
                 page.querySelectorAll('script[data-lt-notification]').forEach(function (script) {
                     jQuery.globalEval(script.textContent);
                 });
+                continueItemSave(section);
             })
             .fail(failed);
     };
@@ -196,16 +226,28 @@ leantime.commentsController = (function () {
     // the to-do list's side pane never see it.
     document.addEventListener('submit', function (event) {
         var form = event.target;
-        if (!(form instanceof HTMLFormElement) || (form.getAttribute('id') || '').indexOf('commentForm-') !== 0) {
+        if (!(form instanceof HTMLFormElement)) {
             return;
         }
-        var section = commentsSectionOf(form);
+
+        var section;
+        var commentForm = form;
+        if ((form.getAttribute('id') || '').indexOf('commentForm-') === 0) {
+            section = commentsSectionOf(form);
+        } else {
+            section = form.querySelector('[data-comments-section]');
+            commentForm = section && document.getElementById(section.getAttribute('data-comments-section'));
+            if (!commentForm || !hasUnpostedText(commentForm)) {
+                return;
+            }
+            section.ltItemSave = { form: form, submitter: event.submitter };
+        }
         if (!section) {
             return;
         }
         event.preventDefault();
         event.stopPropagation();
-        postComment(form, section);
+        postComment(commentForm, section);
     }, true);
 
     // Make public what you want to have public, everything else is private

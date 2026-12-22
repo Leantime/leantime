@@ -211,11 +211,17 @@
             } else {
                 jQuery(`.mainToggler-${formHash}`).show();
             }
+
+            // One box at a time: the form posts a single text, for the box opened last.
+            jQuery(`#comments-${formHash} .commentBox:has(textarea)`).each(function() {
+                cancel(this.id.split('-').pop(), formHash);
+            });
+            jQuery(`#edit-comment-helper-${formHash}`).val(editComment ? (commentId || id) : '');
+
             if (editComment) {
                 jQuery(`#comment-to-hide-on-edit-${formHash}-${id}`).hide();
                 jQuery(`#comment-link-to-hide-on-edit-${formHash}-${id}`).hide();
                 jQuery(`#comment-image-to-hide-on-edit-${formHash}-${id}`).hide();
-                jQuery(`#edit-comment-helper-${formHash}`).val(commentId || id);
                 jQuery('#submit-reply-button').val('{{ __('buttons.save') }}');
             }
 
@@ -264,7 +270,11 @@
             jQuery(`.commentBox-${formHash} textarea`).remove();
             jQuery(`#comment-link-to-hide-on-edit-${formHash}-${id}`).show();
             jQuery(`#comment-image-to-hide-on-edit-${formHash}-${id}`).show();
-            jQuery(`#comment-${formHash}-${id}`).hide();
+            var box = document.getElementById(`comment-${formHash}-${id}`);
+            if (window.leantime && window.leantime.tiptapController) {
+                leantime.tiptapController.registry.destroyWithin(box);
+            }
+            jQuery(box).hide().find('textarea, .tiptap-wrapper').remove();
         @endif
     }
 
