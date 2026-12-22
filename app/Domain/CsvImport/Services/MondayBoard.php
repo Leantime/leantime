@@ -148,6 +148,22 @@ class MondayBoard
                 }
                 $targets[$column] = $extraOf[$key];
             }
+            // A subitem's cell right of its last heading (a note typed there) keeps its value too:
+            // in that column when the board has no heading there, as an item's note does, else
+            // in a column of its own.
+            for ($below = $index + 1; isset($rowNumbers[$below]) && ! isset($grid[$rowNumbers[$below]][0]); $below++) {
+                foreach (array_keys($grid[$rowNumbers[$below]]) as $column) {
+                    if ($column <= 1 || isset($targets[$column])) {
+                        continue;
+                    }
+                    if (! isset($heading[$column]) && ! in_array($column, $targets, true)) {
+                        $targets[$column] = $column;
+                    } else {
+                        $extraOf["\0".$column] ??= $next++;
+                        $targets[$column] = $extraOf["\0".$column];
+                    }
+                }
+            }
             $subitemColumns[$rowNumber] = $targets;
         }
         $groupColumn = $next;

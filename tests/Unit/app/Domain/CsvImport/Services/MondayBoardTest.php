@@ -111,6 +111,26 @@ class MondayBoardTest extends TestCase
         $this->assertSame(['101', '102'], [$table[4][2], $table[6][2]]);
     }
 
+    public function test_a_subitem_cell_right_of_its_last_heading_is_kept(): void
+    {
+        $grid = [
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Person', 3 => 'Status', 4 => 'Date'],
+            4 => [0 => 'Fix the fence', 1 => 'Buy posts', 2 => 'Sam Rivera'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Owner'],
+            6 => [1 => 'Buy posts', 2 => 'Priya Nair', 3 => 'ask for a discount', 5 => 'by Friday'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame('Buy posts', $table[6][0]);
+        $this->assertSame('by Friday', $table[6][5], 'no board heading there: the same column, as an item\'s note');
+        $noteColumn = array_search('ask for a discount', $table[6], true);
+        $this->assertNotFalse($noteColumn, 'under the board\'s Status heading: a column of its own');
+        $this->assertNotSame(3, $noteColumn);
+        $this->assertArrayNotHasKey($noteColumn, $table[3], 'a note has no heading, as an item\'s note');
+    }
+
     public function test_a_row_without_a_name_is_kept_unless_it_ends_a_group(): void
     {
         $grid = [
