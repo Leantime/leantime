@@ -91,21 +91,6 @@ class MarketplacePlugin implements PluginDisplayStrategy
         return $links;
     }
 
-    /**
-     * The first sentence of a marketplace text, as plain text.
-     */
-    public static function firstSentence(string $html): string
-    {
-        // A space for every tag, so "<p>One.</p><p>Two.</p>" keeps its words apart.
-        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5);
-        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
-
-        // A full stop inside a name or number ("SAML 2.0 and more") doesn't end a sentence.
-        return preg_match('/^.+?[.!?](?=\s+\p{Lu})/u', $text, $sentence) === 1
-            ? $sentence[0]
-            : Str::limit($text, 200, '…', preserveWords: true);
-    }
-
     public function getPrice(): string
     {
         if (! empty($this->startingPrice)) {
@@ -138,5 +123,20 @@ class MarketplacePlugin implements PluginDisplayStrategy
     {
         return $this->type = 'marketplace';
 
+    }
+
+    /**
+     * The first sentence of a marketplace text, as plain text.
+     */
+    public static function firstSentence(string $html): string
+    {
+        // A space for every tag, so "<p>One.</p><p>Two.</p>" keeps its words apart.
+        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5);
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        // A full stop inside a name or number ("SAML 2.0 and more") doesn't end a sentence.
+        return preg_match('/^.+?[.!?](?=\s+\p{Lu})/u', $text, $sentence) === 1
+            ? $sentence[0]
+            : Str::limit($text, 200, '…', preserveWords: true);
     }
 }
