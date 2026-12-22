@@ -63,7 +63,7 @@ leftovers: [Checklist, Other members, Comments, Link]
 # its list: the check step asks what the board's lists are, unless every list has a name the
 # status values above know. Steps of the work: each list is a status (List rows aren't imported).
 # Groups of work: each list becomes a milestone with its cards inside, and a card is done when its
-# due date is marked complete (the "done" column), new otherwise.
+# due date is marked complete (the "done" column); otherwise a new to-do is new and an existing one keeps its status.
 structure:
   parent: [Parent]
   subtasks: [Checklist item]

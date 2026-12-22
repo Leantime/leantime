@@ -130,7 +130,7 @@ class ImportReview extends BaseService
         // Epics, sub-tasks and what they belong to (the person chooses what epics become). First:
         // an epic updates the milestone an earlier import made of it, not a to-do.
         $structure = $this->structure($recognised, $fields, $values, $keyColumn, $refColumn, $entity, $epicChoice, $listChoice);
-        // Cards in a list that became a milestone: their status (done or new), set on the rows
+        // Cards in a list that became a milestone: their status (done, or new for new to-dos), set on the rows
         // that are imported only, so the check table still shows the list each card is in.
         $listStatuses = $structure['listStatuses'];
         unset($structure['listStatuses']);
@@ -182,7 +182,9 @@ class ImportReview extends BaseService
         // still shows the file's value under each one.
         $inHours = $this->presets->withoutLabelColours($recognised, $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields), $fields);
         foreach ($listStatuses as $index => [$column, $status]) {
-            $inHours[$index][$column] = $status;
+            // Only a new to-do starts as new: an update without a status keeps the one set in Leantime.
+            $isUpdate = array_filter($idColumns, fn (string $idColumn) => trim((string) ($inHours[$index][$idColumn] ?? '')) !== '') !== [];
+            $inHours[$index][$column] = $isUpdate && $status === 'kind:new' ? '' : $status;
             // The card's status comes from the card now: a "Skip for now" on its list's name
             // (given while the lists were statuses) no longer applies.
             $skipped = array_values(array_diff(Connector::skippedColumns($inHours[$index]), [$column]));
@@ -260,7 +262,8 @@ class ImportReview extends BaseService
      * - lists (a Trello board's, by the Type column) are what the person chose: statuses (the
      *   list rows aren't imported; each card's status is its list, and it leaves a milestone an
      *   earlier import made of its list, see Connector::LEFT_MILESTONE), or milestones with their
-     *   cards inside, each card done when the preset's "done" column says so, new otherwise.
+     *   cards inside, each card done when the preset's "done" column says so; otherwise a new
+     *   to-do is new and an existing one keeps its status (see review()).
      *   Lists are statuses without asking when the preset's status values know every name.
      *
      * Besides the counts, it returns: lists (the list names), listsKnown (the preset knows every

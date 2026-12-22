@@ -180,6 +180,22 @@ class ImportReviewTest extends TestCase
         $this->assertSame('Spring', $result['values'][1]['Status'], 'the check table still shows the list the card is in');
     }
 
+    public function test_a_to_do_a_list_card_updates_keeps_its_status_unless_the_card_is_complete(): void
+    {
+        [$rows, $fields] = $this->trelloBoard();
+        // Order seeds (complete) and Book the hall (not) are to-dos already; Water the beds is new.
+        $rows[] = ['Card ID' => 'c-3', 'Name' => 'Water the beds'] + $rows[2];
+        $ids = ['c-1' => '12', 'c-2' => '13'];
+        $rows = array_map(fn (array $row) => $row + ['Leantime Id' => $ids[$row['Card ID']] ?? ''], $rows);
+
+        $parsed = [];
+        $this->structureReview($parsed)->review($rows, [...$fields, ['sourceField' => 'Leantime Id', 'leantimeField' => 'id']], 'tickets', 9, [], '', ['lists' => 'milestones']);
+
+        $this->assertSame('', $parsed[2]['Status'], 'an update without a status keeps the one set in Leantime');
+        $this->assertSame('kind:done', $parsed[1]['Status'], 'completed in Trello');
+        $this->assertSame('kind:new', $parsed[4]['Status'], 'a new to-do starts as new');
+    }
+
     public function test_a_status_skipped_while_lists_were_statuses_is_not_skipped_once_they_are_milestones(): void
     {
         [$rows, $fields] = $this->trelloBoard();
