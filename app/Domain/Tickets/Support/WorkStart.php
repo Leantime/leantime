@@ -84,10 +84,7 @@ final class WorkStart
             return [];
         }
 
-        $end = self::local($editTo, $timezone);
-        $lastDay = ($end !== null && $end->greaterThan($start))
-            ? $end->subSecond()->startOfDay()
-            : $start->startOfDay();
+        $lastDay = self::lastDay($start, self::local($editTo, $timezone));
 
         // Re-take the start of each day after stepping: where daylight saving skips midnight, a
         // day starts at 01:00 and stepping a whole day would carry that hour into later days.
@@ -97,6 +94,34 @@ final class WorkStart
         }
 
         return $days;
+    }
+
+    /**
+     * The days the Work Start covers, as an all-day calendar event: the first day, and the day
+     * after the last one, because calendars leave the end day of an all-day event out.
+     *
+     * Covers the same days as plannedDays(), without its day cap, so a long milestone keeps its
+     * whole span: no end (or an end at or before the start) is the start day only, and a span
+     * that ends at a local midnight leaves that day out.
+     *
+     * @param  string|null  $editFrom  Work Start as stored (UTC).
+     * @param  string|null  $editTo  Work End as stored (UTC), if any.
+     * @param  string  $timezone  The person's timezone.
+     * @return array{start: string, end: string}|null YYYY-MM-DD days, or null when there is no valid Work Start.
+     */
+    public static function allDayRange(?string $editFrom, ?string $editTo, string $timezone): ?array
+    {
+        $start = self::local($editFrom, $timezone);
+        if ($start === null) {
+            return null;
+        }
+
+        $lastDay = self::lastDay($start, self::local($editTo, $timezone));
+
+        return [
+            'start' => $start->format('Y-m-d'),
+            'end' => $lastDay->addDay()->startOfDay()->format('Y-m-d'),
+        ];
     }
 
     /**
@@ -142,6 +167,18 @@ final class WorkStart
         }
 
         return $start;
+    }
+
+    /**
+     * The start of the last local day a Work Start covers. Without an end, or with an end at or
+     * before the start, that's the start day. Otherwise it's the day of the instant before the
+     * end, so a span ending at a midnight leaves that day out.
+     */
+    private static function lastDay(CarbonImmutable $start, ?CarbonImmutable $end): CarbonImmutable
+    {
+        return ($end !== null && $end->greaterThan($start))
+            ? $end->subSecond()->startOfDay()
+            : $start->startOfDay();
     }
 
     /**

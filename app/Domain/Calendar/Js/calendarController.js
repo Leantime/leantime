@@ -57,91 +57,8 @@ leantime.calendarController = (function () {
         };
     };
 
-    // A to-do's project, as its own small line above the title (event.extendedProps.projectName,
-    // from Calendar::getCalendar()). Text only, never HTML. Null for events without a project.
-    var projectLine = function (info) {
-        var name = info && info.event && info.event.extendedProps ? info.event.extendedProps.projectName : '';
-        if (!name) {
-            return null;
-        }
-
-        var project = document.createElement('div');
-        project.className = 'lt-calendar-event-project';
-        project.textContent = name;
-
-        return project;
-    };
-
-    // FullCalendar's own event markup (time, then title), with the project line on top of the title,
-    // for every view of the widget and the Calendar page. Events without a project keep
-    // FullCalendar's default rendering (returning true). Reuses FullCalendar's classes, so the
-    // existing colours and theme CSS still apply.
-    var eventContentWithProject = function (info) {
-        var project = projectLine(info);
-        if (!project) {
-            return true;
-        }
-
-        var title = document.createElement('div');
-        title.className = 'fc-event-title';
-        title.appendChild(project);
-        title.appendChild(document.createTextNode(info.event.title || ''));
-
-        var time = null;
-        if (info.timeText) {
-            time = document.createElement('div');
-            time.className = 'fc-event-time';
-            time.textContent = info.timeText;
-        }
-
-        var viewType = (info.view && info.view.type) || '';
-
-        // List views: the title cell only. FullCalendar puts the title in a link to the event's
-        // url there (the only link in the row, so keyboard users reach the to-do through it): keep it.
-        if (viewType.indexOf('list') === 0) {
-            if (!info.event.url) {
-                return {domNodes: [title]};
-            }
-            var link = document.createElement('a');
-            link.href = info.event.url;
-            link.appendChild(title);
-
-            return {domNodes: [link]};
-        }
-
-        // Month grids show a timed event as a dot, its time and its title in a row.
-        var isDotEvent = !info.event.allDay && (viewType.indexOf('dayGrid') === 0 || viewType.indexOf('multiMonth') === 0);
-        if (isDotEvent) {
-            var dot = document.createElement('div');
-            dot.className = 'fc-daygrid-event-dot';
-            // The to-do's status colour, as FullCalendar's own dot has it.
-            dot.style.borderColor = info.borderColor || info.backgroundColor || '';
-
-            return {domNodes: time ? [dot, time, title] : [dot, title]};
-        }
-
-        var frame = document.createElement('div');
-        frame.className = 'fc-event-main-frame';
-        if (time) {
-            // A timed event in the day/week grid: the project joins the time line
-            // ("10:00 AM - 11:00 AM · Food Pantry"), so a one-hour slot still has room for the title.
-            title.removeChild(project);
-            project.className = 'lt-calendar-event-project lt-calendar-event-project--inline';
-            time.appendChild(document.createTextNode(' · '));
-            time.appendChild(project);
-            frame.appendChild(time);
-        }
-        var titleContainer = document.createElement('div');
-        titleContainer.className = 'fc-event-title-container';
-        title.classList.add('fc-sticky');
-        titleContainer.appendChild(title);
-        frame.appendChild(titleContainer);
-
-        return {domNodes: [frame]};
-    };
-
-    // The event's hover text: its title, after its project when it has one. Narrow columns cut the
-    // title and the project on the time line, so hovering shows them in full.
+    // The event's hover text: its title, after its project when it has one ("Food Pantry: Order
+    // supplies"). The cards show only the title; the project is on hover only.
     var setEventHoverTitle = function (info) {
         if (!info || !info.el || !info.event || !info.event.title) {
             return;
@@ -172,11 +89,6 @@ leantime.calendarController = (function () {
             time.className = 'fc-event-time';
             time.textContent = info.timeText;
             wrapper.appendChild(time);
-        }
-
-        var project = projectLine(info);
-        if (project) {
-            wrapper.appendChild(project);
         }
 
         var title = document.createElement('span');
@@ -437,7 +349,6 @@ leantime.calendarController = (function () {
             },
             droppable: true,
             eventSources: eventSources,
-            eventContent: eventContentWithProject,
 
             editable: true,
             headerToolbar: false,
@@ -814,7 +725,6 @@ leantime.calendarController = (function () {
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,
         initWidgetCalendar:initWidgetCalendar,
-        eventContentWithProject:eventContentWithProject,
         setEventHoverTitle:setEventHoverTitle
     };
 })();

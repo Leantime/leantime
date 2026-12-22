@@ -62,12 +62,12 @@ class PluginUpdateFlowTest extends TestCase
      * @param  array{0: array<string, mixed>, 1: string|null}  $verifyResult  What the fresh process reports.
      * @param  array<string, mixed>  $repositoryCalls  Overrides for the repository stub.
      */
-    private function service(array $verifyResult, array $repositoryCalls = []): Plugins
+    private function service(array $verifyResult, array $repositoryCalls = [], array $overrides = []): Plugins
     {
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
 
-        $plugins = $this->make(Plugins::class, [
+        $plugins = $this->make(Plugins::class, $overrides + [
             'marketplaceUrl' => 'https://marketplace.test',
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
@@ -153,6 +153,64 @@ class PluginUpdateFlowTest extends TestCase
             && $request->hasHeader('X-PHP-Version', PHP_VERSION));
     }
 
+    /**
+     * The `trigger` of every install result reported so far, in order.
+     *
+     * @return array<int, string>
+     */
+    private function reportedTriggers(): array
+    {
+        return Http::recorded(fn ($request) => str_contains($request->url(), '/ltmp-api/install-result/'))
+            ->map(fn ($pair) => $pair[0]['outcome'].':'.$pair[0]['trigger'])
+            ->values()
+            ->all();
+    }
+
+    /** With automatic updates on and Notes 1.5.0 found by the check. */
+    private function serviceWithScheduledUpdate(array $verifyResult): Plugins
+    {
+        return $this->service($verifyResult, overrides: [
+            'checkForUpdates' => fn () => ['updates' => ['Notes' => '1.5.0'], 'failed' => []],
+            'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
+                'getSetting' => fn ($key, $default = false) => $key === 'plugins.autoUpdate' ? '1' : $default,
+            ]),
+        ]);
+    }
+
+    public function test_an_administrators_update_is_reported_as_manual(): void
+    {
+        $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0');
+
+        $this->assertSame(['updated:manual'], $this->reportedTriggers());
+    }
+
+    /** The scheduled update reports "auto"; an administrator's install on the same service afterwards is "manual" again. */
+    public function test_a_scheduled_update_is_reported_as_auto_and_the_next_install_as_manual(): void
+    {
+        $plugins = $this->serviceWithScheduledUpdate([$this->composer('1.5.0'), null]);
+
+        $result = $plugins->runScheduledUpdates();
+        $plugins->installMarketplacePlugin($this->notes(), '1.5.0');
+
+        $this->assertSame(['Notes' => '1.5.0'], $result['updated']);
+        $this->assertSame(['updated:auto', 'updated:manual'], $this->reportedTriggers());
+    }
+
+    public function test_a_failed_scheduled_update_is_reported_as_auto_and_does_not_stick(): void
+    {
+        $plugins = $this->serviceWithScheduledUpdate([[], 'broken release (register.php:57)']);
+
+        $result = $plugins->runScheduledUpdates();
+        try {
+            $plugins->installMarketplacePlugin($this->notes(), '1.5.0');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertArrayHasKey('Notes', $result['failed']);
+        $this->assertSame(['failed:auto', 'failed:manual'], $this->reportedTriggers());
+    }
+
     public function test_an_update_that_does_not_load_is_reported_as_failed_at_the_load_stage(): void
     {
         try {
@@ -164,6 +222,56 @@ class PluginUpdateFlowTest extends TestCase
             && $request['outcome'] === 'failed'
             && $request['stage'] === 'load'
             && str_contains($request['error'], 'broken release'));
+    }
+
+    /** An empty box, or only spaces: said right away, without asking the marketplace. */
+    public function test_an_install_without_a_license_key_never_reaches_the_marketplace(): void
+    {
+        foreach (['', '  ', null] as $license) {
+            $plugin = $this->notes();
+            $plugin->license = $license;
+
+            try {
+                $this->service([[], null], ['getAllPlugins' => fn () => []])->installMarketplacePlugin($plugin, '1.5.0');
+                $this->fail('An install without a key must fail');
+            } catch (\RuntimeException $e) {
+                $this->assertSame(__('notification.plugin_license_key_required'), $e->getMessage());
+            }
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_an_update_uses_the_stored_license_key_when_the_box_is_empty(): void
+    {
+        $plugin = $this->notes();
+        $plugin->license = '';
+
+        $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($plugin, '1.5.0');
+
+        Http::assertSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-123'));
+    }
+
+    /** The Update link has no key box, so the message says where to enter the key. */
+    public function test_an_update_without_a_stored_key_says_where_to_enter_it(): void
+    {
+        $installed = $this->installedNotes();
+        $installed->license = '';
+        $plugin = $this->notes();
+        $plugin->license = '';
+
+        $service = $this->service([[], null], ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed]);
+
+        foreach ([fn () => $service->updatePlugin(3), fn () => $service->installMarketplacePlugin($plugin, '1.5.0', 'Notes')] as $update) {
+            try {
+                $update();
+                $this->fail('An update without a key must fail');
+            } catch (\RuntimeException $e) {
+                $this->assertSame(__('notification.plugin_update_needs_license_key'), $e->getMessage());
+            }
+        }
+
+        Http::assertNothingSent();
     }
 
     public function test_a_download_the_marketplace_refused_is_not_reported_again(): void

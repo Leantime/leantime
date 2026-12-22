@@ -2,8 +2,11 @@
 
 namespace Unit\app\Domain\Help\Services;
 
+use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Help\Services\Helper;
+use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Setting\Repositories\Setting;
+use Leantime\Domain\Tickets\Services\Tickets;
 use Unit\TestCase;
 
 /**
@@ -92,5 +95,63 @@ class HelperTest extends TestCase
 
         $this->assertSame('notfound', $template);
         $this->assertSame(1, session('usersettings.modals.notfound'));
+    }
+
+    /**
+     * The starter project holds only what the user adds. The onboarding emails and the
+     * first-login step ask for one to-do; seeded to-dos, a milestone or a goal would put
+     * work in front of the user that isn't theirs.
+     */
+    public function test_starter_project_is_created_empty_and_becomes_current(): void
+    {
+        $created = [];
+        $current = null;
+        $saved = [];
+        $seeded = [];
+
+        app()->instance(Projects::class, $this->make(Projects::class, [
+            'createProject' => function ($values) use (&$created) {
+                $created[] = $values;
+
+                return 42;
+            },
+            'changeCurrentSessionProject' => function ($id) use (&$current) {
+                $current = $id;
+
+                return true;
+            },
+        ]));
+        app()->instance(Tickets::class, $this->make(Tickets::class, [
+            'quickAddTicket' => function ($values) use (&$seeded) {
+                $seeded[] = $values;
+            },
+            'quickAddMilestone' => function ($values) use (&$seeded) {
+                $seeded[] = $values;
+            },
+        ]));
+        app()->instance(Goalcanvas::class, $this->make(Goalcanvas::class, [
+            'addCanvas' => function ($values) use (&$seeded) {
+                $seeded[] = $values;
+            },
+            'createGoal' => function ($values) use (&$seeded) {
+                $seeded[] = $values;
+            },
+        ]));
+
+        $settings = $this->make(Setting::class, [
+            'saveSetting' => function ($key, $value) use (&$saved) {
+                $saved[$key] = $value;
+
+                return true;
+            },
+        ]);
+
+        (new Helper($settings))->createDefaultProject(7, 'owner');
+
+        $this->assertCount(1, $created, 'One starter project');
+        $this->assertSame([['id' => 7, 'projectRole' => '']], $created[0]['assignedUsers']);
+        $this->assertSame([], $seeded, 'No to-dos, milestone or goal are seeded');
+        $this->assertSame(42, $saved[sprintf(Projects::ONBOARDING_PROJECT_SETTING, 7)] ?? null);
+        $this->assertSame(42, $current);
     }
 }

@@ -6,6 +6,7 @@ use Exception;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -24,8 +25,10 @@ use Leantime\Domain\Notifications\Services\Notifications;
 use Leantime\Domain\Plugins\Events\PluginDisabled;
 use Leantime\Domain\Plugins\Events\PluginEnabled;
 use Leantime\Domain\Plugins\Events\PluginInstalled;
+use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
+use Leantime\Domain\Plugins\Models\PluginProblem;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
@@ -93,8 +96,30 @@ class Plugins
 
     private int $timeout = 60;
 
+    /**
+     * Why the marketplace refused a plugin's license in this request: plugin id => problem.
+     *
+     * @var array<int, PluginProblem>
+     */
+    private array $licenseProblems = [];
+
+    /** Why the last {@see enablePlugin()} didn't turn the plugin on, when that is known. */
+    private ?PluginProblem $enableProblem = null;
+
+    /** Set while someone turns a plugin on that is off: they see the reason, so nobody is notified. */
+    private bool $enablingByHand = false;
+
     /** Where the running marketplace install is (prepare, download, unpack, load, record), for its result report. */
     private string $installStage = 'prepare';
+
+    /**
+     * Who started the install or update in progress: "manual" (an administrator) or "auto" (the
+     * scheduled automatic update). Reported to the marketplace with the install result.
+     */
+    private string $installTrigger = 'manual';
+
+    /** Seconds to wait for a list or details that someone is looking at a loading page for. */
+    private const BROWSE_TIMEOUT = 20;
 
     /** Redirect hops followed when downloading a marketplace archive. */
     private const MAX_DOWNLOAD_REDIRECTS = 5;
@@ -119,11 +144,13 @@ class Plugins
 
     /**
      * HTTP client for marketplace calls that decide what code gets installed (update checks):
-     * certificate-verified, unlike {@see httpClient()} used for browsing.
+     * certificate-verified, unlike {@see httpClient()} used for browsing, and never redirected.
      */
     protected function verifiedHttpClient()
     {
-        return Http::timeout($this->timeout);
+        // These calls carry the stored license keys (POST body, X-License-Key). A redirect could
+        // hand them to another host, so none is followed: a redirected check counts as unanswered.
+        return Http::timeout($this->timeout)->withoutRedirecting();
     }
 
     protected function httpClient()
@@ -164,6 +191,7 @@ class Plugins
     {
         $installedPluginsById = [];
         $availableUpdates = $this->getAvailableUpdates();
+        $renewalUpdates = $this->getRenewalUpdates();
 
         // Build array with pluginId as $key
         foreach ($installedPlugins as &$plugin) {
@@ -190,6 +218,12 @@ class Plugins
             $update = $availableUpdates[$plugin->foldername] ?? null;
             if (is_string($update) && version_compare($update, (string) $plugin->version, '>')) {
                 $plugin->availableUpdate = $update;
+            }
+            $renewal = $renewalUpdates[$plugin->foldername] ?? null;
+            if ($renewal !== null && version_compare(ltrim($renewal['version'], 'v'), ltrim((string) $plugin->version, 'v'), '>')) {
+                $plugin->renewalUpdate = $renewal['version'];
+                $plugin->updatesEndedOn = $renewal['endedOn'];
+                $plugin->renewUrl = $this->marketplaceUrl.'/my-account/subscriptions/';
             }
             $installedPluginsById[$plugin->foldername] = $plugin;
 
@@ -222,6 +256,90 @@ class Plugins
         $allPlugins = self::dispatch_filter('beforeReturnAllPlugins', $installedPluginsById, ['enabledOnly' => $enabledOnly], 'getAllPlugins');
 
         return $allPlugins;
+    }
+
+    /**
+     * The same plugins with the name, image and text people know them by, for the plugin page.
+     *
+     * A plugin that still carries its package name ("acme/note-taker") gets its marketplace
+     * listing: found by the package name, or by the product id in its composer.json when the two are
+     * spelled differently. Without a listing the package name is made readable ("Note Taker").
+     *
+     * For display only: everything else (console commands, marketplace calls) uses the package name.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<InstalledPlugin>  $plugins
+     * @return array<InstalledPlugin>
+     */
+    public function withDisplayNames(array $plugins): array
+    {
+        /** @var array<string, MarketplacePlugin> $listings */
+        $listings = Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [];
+
+        foreach ($plugins as $plugin) {
+            if (! str_contains((string) $plugin->name, '/')) {
+                continue;
+            }
+
+            $listing = null;
+            if ($listings !== []) {
+                $productId = $this->readComposer((string) $plugin->foldername)['extra']['marketplace']['softwareProductId'] ?? '';
+                $listing = $listings[Str::lower(Str::replace('/', '_', $plugin->name))]
+                    ?? $listings[is_string($productId) ? Str::lower($productId) : '']
+                    ?? null;
+            }
+
+            if ($listing === null) {
+                $plugin->name = self::readablePackageName($plugin->name);
+
+                continue;
+            }
+
+            $plugin->name = (string) $listing->name;
+            $plugin->imageUrl = (string) $listing->imageUrl;
+            $plugin->description = (string) $listing->excerpt;
+            $plugin->vendorDisplayName = (string) $listing->vendorDisplayName;
+            $plugin->vendorId = $listing->vendorId;
+            $plugin->vendorEmail = (string) $listing->vendorEmail;
+        }
+
+        return $plugins;
+    }
+
+    /**
+     * "acme/note-taker" or "acme/noteTaker" as "Note Taker".
+     */
+    private static function readablePackageName(string $packageName): string
+    {
+        $words = preg_split('/[-_.\s]+|(?<=[a-z0-9])(?=[A-Z])/', Str::after($packageName, '/'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return $words === [] ? $packageName : implode(' ', array_map(Str::ucfirst(...), $words));
+    }
+
+    /**
+     * What sits in the plugin folder without being a plugin Leantime can read: a folder that is
+     * none of the given plugins, or a package that was not unzipped. Only someone adding a plugin
+     * by hand has these.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<InstalledPlugin>  $readablePlugins  Every installed and downloaded plugin.
+     * @return array<int, string> File and folder names.
+     */
+    public function unreadablePluginFolders(array $readablePlugins): array
+    {
+        $readable = array_map(fn (InstalledPlugin $plugin) => Str::lower((string) $plugin->foldername), $readablePlugins);
+
+        return collect(scandir($this->pluginDirectory) ?: [])
+            // Dot folders (.git) and the folder macOS adds to a zip are never meant as plugins.
+            ->reject(fn (string $entry) => str_starts_with($entry, '.') || $entry === '__MACOSX')
+            ->filter(fn (string $entry) => is_dir($this->pluginDirectory.$entry)
+                ? ! in_array(Str::lower($entry), $readable, true)
+                // A package left next to the folder it was unzipped to is fine.
+                : preg_match('/^(.+)\.(zip|phar)$/', Str::lower($entry), $package) === 1 && ! in_array($package[1], $readable, true))
+            ->values()
+            ->all();
     }
 
     /**
@@ -436,6 +554,50 @@ class Plugins
     }
 
     /**
+     * Why the last {@see enablePlugin()} in this request didn't turn the plugin on; null when it did,
+     * or when the reason isn't known.
+     *
+     * Not @api: only the plugin page shows it.
+     *
+     * @return array{plugin: string, message: string, help: string, helpUrl: string|null}|null
+     */
+    public function lastEnableProblem(int $id): ?array
+    {
+        $plugin = $this->enableProblem !== null ? $this->pluginRepository->getPlugin($id) : false;
+
+        return $plugin === false ? null : [
+            'plugin' => $this->nameForMessage($plugin),
+            'message' => $this->enableProblem->message,
+            'help' => $this->enableProblem->help,
+            'helpUrl' => $this->enableProblem->helpUrl,
+        ];
+    }
+
+    /**
+     * A plugin's name for a message: its marketplace name when that is known, otherwise its package
+     * name made readable ("acme/note-taker" is "Note Taker").
+     */
+    private function nameForMessage(InstalledPlugin $plugin): string
+    {
+        $name = (string) ($this->buildPluginList([clone $plugin], false)[$plugin->foldername]->name ?? $plugin->name);
+
+        return str_contains($name, '/') ? Str::headline(Str::after($name, '/')) : html_entity_decode($name);
+    }
+
+    /**
+     * Whether an installed plugin's files are on this server. They can be gone while the database
+     * still lists the plugin: a container without a volume for app/Plugins loses them on an update.
+     */
+    private function pluginFilesExist(InstalledPlugin $plugin): bool
+    {
+        $path = $this->pluginDirectory.$plugin->foldername;
+
+        return $plugin->format === 'phar'
+            ? is_file("{$path}/{$plugin->foldername}.phar")
+            : is_dir($path);
+    }
+
+    /**
      * Enables a plugin after a core update, checking it against the version just installed.
      *
      * The updater still runs the previous release's code, so the running version is the old one;
@@ -458,16 +620,46 @@ class Plugins
     {
         $this->clearCache();
 
+        $this->enableProblem = null;
         $pluginModel = $this->pluginRepository->getPlugin($id);
+
+        // An archive missing from its folder has to be caught before the license check opens it: where
+        // phar.readonly is off, PHP would create an empty one instead of failing.
+        $folderExists = is_dir($this->pluginDirectory.$pluginModel->foldername);
+        if ($pluginModel->format === 'phar' ? $folderExists && ! $this->pluginFilesExist($pluginModel) : ! $folderExists) {
+            $this->enableProblem = PluginProblem::of('files_missing');
+
+            return false;
+        }
 
         $this->applyCompatibility($pluginModel, $leantimeVersion);
         if ($pluginModel->compatible === false) {
+            $this->enableProblem = $pluginModel->needsLeantime !== null
+                ? PluginProblem::of('needs_newer_leantime', $pluginModel->needsLeantime, $leantimeVersion ?? $this->appSettings->appVersion)
+                : PluginProblem::of('needs_newer_plugin', $leantimeVersion ?? $this->appSettings->appVersion);
             Log::warning('Not enabling plugin '.$pluginModel->foldername.': it supports Leantime '.$pluginModel->requires.', not '.($leantimeVersion ?? $this->appSettings->appVersion));
 
             return false;
         }
 
-        if ($pluginModel->format === 'phar' && ! $this->validLicense($pluginModel)) {
+        try {
+            $this->enablingByHand = $leantimeVersion === null && ! $pluginModel->enabled;
+            $licensed = $pluginModel->format !== 'phar' || $this->validLicense($pluginModel);
+        } catch (\UnexpectedValueException $e) {
+            // The license check reads the plugin's archive, which PHP can't open: its folder is gone too.
+            if ($this->pluginFilesExist($pluginModel)) {
+                throw $e;
+            }
+            $this->enableProblem = PluginProblem::of('files_missing');
+
+            return false;
+        } finally {
+            $this->enablingByHand = false;
+        }
+
+        if (! $licensed) {
+            $this->enableProblem = $this->licenseProblems[$id] ?? null;
+
             return false;
         }
 
@@ -560,22 +752,93 @@ class Plugins
     }
 
     /**
+     * Asks the marketplace something to show on a page: the plugin list or one plugin's details.
+     *
+     * @param  string  $path  The path below ltmp-api, with its query string.
+     * @return array<string, mixed>|null The answer, or null when the marketplace says there is no such thing.
+     *
+     * @throws MarketplaceUnreachableException No connection, a timeout, a server error, or a page that isn't data.
+     */
+    private function askMarketplace(string $path): ?array
+    {
+        try {
+            $response = $this->httpClient()->timeout(self::BROWSE_TIMEOUT)->get("{$this->marketplaceUrl}/ltmp-api{$path}");
+        } catch (ConnectionException $e) {
+            Log::error('The marketplace could not be reached: '.$e->getMessage());
+
+            throw new MarketplaceUnreachableException($e);
+        }
+
+        if ($response->clientError() && ! self::isNoAnswer($response)) {
+            return null;
+        }
+
+        $answer = $response->successful() ? $response->json() : null;
+
+        if (! is_array($answer)) {
+            Log::error('The marketplace gave no usable answer (HTTP '.$response->status().').');
+
+            throw new MarketplaceUnreachableException;
+        }
+
+        return $answer;
+    }
+
+    /**
+     * Whether a response is no answer from the marketplace: it is too busy, or something else
+     * answered (an error or maintenance page, a company firewall's "blocked" page). The marketplace
+     * says every refusal as JSON with an "error"; that is an answer.
+     */
+    private static function isNoAnswer(Response $response): bool
+    {
+        return in_array($response->status(), [408, 429], true)
+            || (! $response->successful() && ! is_string($response->json('error')))
+            || ($response->successful() && str_contains(strtolower((string) $response->header('Content-Type')), 'text/html'));
+    }
+
+    /**
+     * A plugin list from the marketplace. An answer that is no list at all counts as no answer, so
+     * it is never shown, or kept, as "there are no plugins".
+     *
+     * @return array<string, mixed> With the plugins under "categories".
+     *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer with a list.
+     */
+    private function askMarketplaceForPlugins(string $path): array
+    {
+        $answer = $this->askMarketplace($path) ?? [];
+
+        // Not grouped by category, the marketplace may send the plugins as one list ("data").
+        $categories = $answer['categories'] ?? null;
+        if ($categories === null && is_array($answer['data'] ?? null)) {
+            $categories = $answer['data'] === [] ? [] : [['slug' => 'all', 'name' => __('headlines.plugins'), 'description' => '', 'products' => $answer['data']]];
+        }
+
+        if (! is_array($categories)) {
+            Log::error('The marketplace answered without a plugin list.');
+
+            throw new MarketplaceUnreachableException;
+        }
+
+        return ['categories' => $categories];
+    }
+
+    /**
      * Fetches marketplace plugins from a specified URL and organizes them by category.
      *
      * @param  int  $page  The page number to fetch.
      * @param  string  $query  Optional search query to filter plugins by name or identifier.
      * @return array An associative array containing plugin categories, each with associated plugins.
      *               The categories include metadata such as name, description, and plugins categorized under them.
+     *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer. An empty array means it lists no plugins.
      */
     public function getMarketplacePlugins(int $page, string $query = ''): array
     {
-        $plugins = $this->httpClient()->get(
-            "{$this->marketplaceUrl}/ltmp-api"
-            .(! empty($query) ? "/search/$query" : '/index')
+        $pluginArray = $this->askMarketplaceForPlugins(
+            (! empty($query) ? "/search/$query" : '/index')
             ."/$page".'?lt-v='.$this->appSettings->appVersion.'&groupBy=category'
         );
-
-        $pluginArray = $plugins->collect()->toArray();
 
         $plugins = [];
         $pluginsFlat = [];
@@ -597,7 +860,7 @@ class Plugins
                         $months = 12;
                         $lowestUserTier = 10;
                         $perUserMonth = round(($price / $months / $lowestUserTier), 2);
-                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually"><i class="fa fa-circle-info"></i></a>';
+                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually" aria-label="10 user minimum, billed annually"><i class="fa fa-circle-info" aria-hidden="true"></i></a>';
                     }
 
                     $plugins[$category['slug']]['plugins'][Str::lower($plugin['identifier'])] = self::buildMarketplacePluginFromListData($plugin, $priceString);
@@ -615,13 +878,10 @@ class Plugins
 
     public function getLatestPluginUpdates(int $page, string $query = ''): array
     {
-        $plugins = $this->httpClient()->get(
-            "{$this->marketplaceUrl}/ltmp-api"
-            .(! empty($query) ? "/search/$query" : '/index')
+        $pluginArray = $this->askMarketplaceForPlugins(
+            (! empty($query) ? "/search/$query" : '/index')
             ."/$page".'?lt-v='.$this->appSettings->appVersion
         );
-
-        $pluginArray = $plugins->collect()->toArray();
 
         $plugins = [];
         $pluginsFlat = [];
@@ -643,7 +903,7 @@ class Plugins
                         $months = 12;
                         $lowestUserTier = 10;
                         $perUserMonth = round(($price / $months / $lowestUserTier), 2);
-                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually"><i class="fa fa-circle-info"></i></a>';
+                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually" aria-label="10 user minimum, billed annually"><i class="fa fa-circle-info" aria-hidden="true"></i></a>';
                     }
 
                     $plugins[$category['slug']]['plugins'][Str::lower($plugin['identifier'])] = self::buildMarketplacePluginFromListData($plugin, $priceString);
@@ -657,6 +917,41 @@ class Plugins
         Cache::store('installation')->set('plugins.marketplacePluginsFlat', $pluginsFlat);
 
         return $pluginsFlat;
+    }
+
+    /**
+     * The sections of the plugin list with each plugin only in the first section it belongs to.
+     * The marketplace lists a plugin under every category it has. The section order stays, and a
+     * section left without plugins is dropped.
+     *
+     * The "plugins" category holds every plugin and is not shown as a section, so it is left as it is.
+     *
+     * Not @api: only the plugin list page needs it.
+     *
+     * @param  array<string, array{name: string, description: string, plugins: array<string, MarketplacePlugin>}>  $categories  From {@see getMarketplacePlugins()}.
+     * @return array<string, array{name: string, description: string, plugins: array<string, MarketplacePlugin>}>
+     */
+    public function listEachPluginOnce(array $categories): array
+    {
+        $listed = [];
+
+        foreach ($categories as $slug => $category) {
+            if ($slug === 'plugins') {
+                continue;
+            }
+
+            $plugins = array_diff_key($category['plugins'], $listed);
+            if ($plugins === []) {
+                unset($categories[$slug]);
+
+                continue;
+            }
+
+            $categories[$slug]['plugins'] = $plugins;
+            $listed += $plugins;
+        }
+
+        return $categories;
     }
 
     /**
@@ -758,7 +1053,7 @@ class Plugins
      * The marketplace answers with a JSON body ({"error": "..."}). It is read from the response
      * itself: the exception message carries only the first 120 characters of the body, which cut
      * the longer marketplace messages (license key not found, user limit, ...) into invalid JSON.
-     * Falls back to a generic installation error.
+     * Without one, the marketplace did not answer.
      *
      * @param  RequestException  $exception  The exception thrown while installing.
      * @return string A clean error message safe to show to the user.
@@ -770,32 +1065,44 @@ class Plugins
         // Any status: the marketplace also answers 409 for a release that doesn't support this version.
         $errors = json_decode(trim($exception->response->body()));
 
-        $message = $errors->error ?? $errors->message ?? null;
+        $message = $errors->error ?? null;
 
-        return is_string($message) && $message !== '' ? $message : 'There was an error installing the plugin';
+        if (is_string($message) && $message !== '') {
+            return $message;
+        }
+
+        // The marketplace explains its refusals (above). Anything else that isn't a plugin package came
+        // from something in between, or from a marketplace that is down.
+        return __('notification.marketplace_unreachable');
     }
 
     /**
      * Retrieves a marketplace plugin's details by its identifier.
      *
      * @param  string  $identifier  The unique identifier of the marketplace plugin.
-     * @return MarketplacePlugin|false Returns a MarketplacePlugin instance if found, or false if the plugin could not be retrieved.
+     * @return MarketplacePlugin|false Returns a MarketplacePlugin instance if found, or false if the marketplace doesn't know it.
+     *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer.
      *
      * @api
      */
     public function getMarketplacePlugin(string $identifier): MarketplacePlugin|false
     {
-        $response = $this->httpClient()->get("$this->marketplaceUrl/ltmp-api/details/$identifier?lt-v=".$this->appSettings->appVersion);
+        $data = $this->askMarketplace("/details/$identifier?lt-v=".$this->appSettings->appVersion);
 
-        if (! $response->ok()) {
+        if ($data === null) {
             return false;
         }
 
-        $data = $response->json();
+        if (! is_string($data['name'] ?? null)) {
+            Log::error('The marketplace answered without the plugin.');
+
+            throw new MarketplaceUnreachableException;
+        }
 
         return build(new MarketplacePlugin)
             ->set('identifier', $identifier)
-            ->set('name', (string) ($data['name'] ?? ''))
+            ->set('name', $data['name'])
             ->set('icon', (string) ($data['icon'] ?? ''))
             ->set('excerpt', (string) ($data['excerpt'] ?? ''))
             ->set('imageUrl', (string) ($data['icon'] ?? ''))
@@ -811,9 +1118,23 @@ class Plugins
             ->set('version', (string) ($data['version'] ?? ''))
             ->set('pricingTiers', is_array($data['tiers'] ?? null) ? $data['tiers'] : [])
             ->set('categories', is_array($data['categories'] ?? null) ? $data['categories'] : [])
-            ->set('tags', is_array($data['tags'] ?? null) ? $data['tags'] : [])
+            ->set('tags', self::tagList($data['tags'] ?? null))
             ->set('compatibility', is_array($data['compatibility'] ?? null) ? $data['compatibility'] : [])
             ->get();
+    }
+
+    /**
+     * A plugin's tags as name and slug. The marketplace sends either that or only the slug ("new").
+     *
+     * @return array<int, array{name: string, slug: string}>
+     */
+    private static function tagList(mixed $tags): array
+    {
+        return collect(is_array($tags) ? $tags : [])
+            ->map(fn (mixed $tag) => is_string($tag) ? ['name' => Str::ucfirst($tag), 'slug' => $tag] : $tag)
+            ->filter(fn (mixed $tag) => is_array($tag) && is_string($tag['name'] ?? null) && is_string($tag['slug'] ?? null))
+            ->values()
+            ->all();
     }
 
     /**
@@ -887,6 +1208,12 @@ class Plugins
         // Updating an installed plugin: no need to type the license key again.
         if (empty($plugin->license)) {
             $plugin->license = $this->findInstalledMarketplacePlugin((string) $plugin->identifier)?->license;
+        }
+
+        // Every marketplace plugin needs a key, the free ones too: without one there is nothing to
+        // ask the marketplace. An update has no key box, so it says where to enter one.
+        if (trim((string) $plugin->license) === '') {
+            throw new \RuntimeException(__($expectedFolder === null ? 'notification.plugin_license_key_required' : 'notification.plugin_update_needs_license_key'));
         }
 
         // The archive is code this server will run, so it is only ever fetched over verified
@@ -1027,6 +1354,7 @@ class Plugins
                     'outcome' => $outcome,
                     'stage' => $stage,
                     'error' => Str::limit($error, 1000, ''),
+                    'trigger' => $this->installTrigger,
                 ])
                 ->throw();
         } catch (\Throwable $e) {
@@ -1100,6 +1428,11 @@ class Plugins
             return false;
         }
 
+        // Before asking the marketplace which version is newest: that answer can't help without a key.
+        if (trim((string) $installed->license) === '') {
+            throw new \RuntimeException(__('notification.plugin_update_needs_license_key'));
+        }
+
         $version = $this->findUpdate($installed);
         if ($version === null) {
             return false;
@@ -1124,7 +1457,13 @@ class Plugins
             ->set('license', (string) $installed->license)
             ->get();
 
-        $this->installMarketplacePlugin($marketplacePlugin, $version, (string) $installed->foldername);
+        try {
+            $this->installMarketplacePlugin($marketplacePlugin, $version, (string) $installed->foldername);
+        } catch (RequestException $e) {
+            // The exception's own text is the raw HTTP response; this one is shown on the page and
+            // sent to the administrators by the daily automatic update.
+            throw new \RuntimeException($this->parseMarketplaceError($e), 0, $e);
+        }
     }
 
     /**
@@ -1147,27 +1486,49 @@ class Plugins
         $updates = [];
         $failed = [];
         $previousUpdates = $this->getAvailableUpdates();
+        $renewals = [];
+        $previousRenewals = $this->getRenewalUpdates();
 
         $marketplacePlugins = collect($this->pluginRepository->getAllPlugins(false) ?: [])
             ->filter(fn (InstalledPlugin $plugin) => $plugin->format === $this->pluginFormat['phar']);
 
         // One request for all plugins when the marketplace offers it; otherwise one per plugin.
-        $releasesByIdentifier = $marketplacePlugins->isEmpty()
-            ? []
-            : $this->fetchLatestReleases($marketplacePlugins->map(fn (InstalledPlugin $plugin) => $plugin->getIdentifier())->values()->all());
+        // The license keys go along, so the marketplace only lists the releases each key gets:
+        // a key whose updates plan ended is not offered releases published after it.
+        $batch = $marketplacePlugins->isEmpty()
+            ? null
+            : $this->fetchLatestReleases(
+                $marketplacePlugins->map(fn (InstalledPlugin $plugin) => $plugin->getIdentifier())->values()->all(),
+                $marketplacePlugins
+                    ->filter(fn (InstalledPlugin $plugin) => $this->marketplaceIsHttps() && ! empty($plugin->license))
+                    ->mapWithKeys(fn (InstalledPlugin $plugin) => [$plugin->getIdentifier() => (string) $plugin->license])
+                    ->all()
+            );
 
         foreach ($marketplacePlugins as $plugin) {
             try {
                 // A plugin the batch answer left out is asked about on its own (never "up to date").
-                $version = $this->findUpdate($plugin, $releasesByIdentifier[strtolower($plugin->getIdentifier())] ?? null);
+                $answer = $this->marketplaceReleases($plugin, $batch);
+                $version = $this->findUpdate($plugin, $answer['releases']);
             } catch (\Throwable $e) {
-                Log::warning('Could not check for an update of plugin '.$plugin->foldername.': '.$e->getMessage());
+                Log::error('Could not check for an update of plugin '.$plugin->foldername.': '.($e->getPrevious() ?? $e)->getMessage());
                 $failed[] = (string) $plugin->foldername;
                 if (isset($previousUpdates[$plugin->foldername])) {
                     $updates[$plugin->foldername] = $previousUpdates[$plugin->foldername];
                 }
+                if (isset($previousRenewals[$plugin->foldername])) {
+                    $renewals[$plugin->foldername] = $previousRenewals[$plugin->foldername];
+                }
 
                 continue;
+            }
+
+            // A newer release the license key doesn't get, because its updates plan ended before
+            // the release came out: shown in My Apps with "renew to update", never installed.
+            $withheld = $answer['withheld'];
+            if ($withheld !== null && version_compare(ltrim($withheld['version'], 'v'), ltrim((string) $plugin->version, 'v'), '>')) {
+                $renewals[$plugin->foldername] = $withheld;
+                $this->notifyUpdateOnce($plugin, $withheld['version'], $withheld['endedOn']);
             }
 
             if ($version === null) {
@@ -1179,6 +1540,7 @@ class Plugins
         }
 
         $this->settingsService->saveSetting('plugins.availableUpdates', json_encode($updates));
+        $this->settingsService->saveSetting('plugins.renewalUpdates', json_encode($renewals));
         $this->settingsService->saveSetting('plugins.updatesCheckedAt', dtHelper()->dbNow()->formatDateTimeForDb());
         $this->clearCache();
 
@@ -1187,20 +1549,29 @@ class Plugins
 
     /**
      * The releases of several marketplace plugins in one request (`ltmp-api/latest`), keyed by
-     * lower-cased identifier, each in the shape of a plugin's compatibility list. Null when the
+     * lower-cased identifier, each in the shape of a plugin's compatibility list, plus the newer
+     * releases the license keys don't get (`withheld`, same keys). Null when the
      * marketplace doesn't offer the batch call (older marketplace) or it fails: the caller then
      * asks per plugin.
      *
+     * License keys are only ever sent in a POST body, never in the URL.
+     *
      * @param  array<int, string>  $identifiers  Marketplace identifiers of the installed plugins.
-     * @return array<string, array<int, array<string, mixed>>>|null
+     * @param  array<string, string>  $licenses  Marketplace identifier => license key.
+     * @return array{plugins: array<string, array<int, array<string, mixed>>>, withheld: array<string, mixed>}|null
      */
-    private function fetchLatestReleases(array $identifiers): ?array
+    private function fetchLatestReleases(array $identifiers, array $licenses = []): ?array
     {
+        $request = [
+            'identifiers' => implode(',', $identifiers),
+            'lt-v' => $this->appSettings->appVersion,
+        ];
+
         try {
-            $response = $this->verifiedHttpClient()->get("{$this->marketplaceUrl}/ltmp-api/latest", [
-                'identifiers' => implode(',', $identifiers),
-                'lt-v' => $this->appSettings->appVersion,
-            ]);
+            $client = $this->verifiedHttpClient()->withHeaders($this->updateCheckHeaders());
+            $response = $licenses === []
+                ? $client->get("{$this->marketplaceUrl}/ltmp-api/latest", $request)
+                : $client->post("{$this->marketplaceUrl}/ltmp-api/latest", $request + ['licenses' => $licenses]);
         } catch (\Throwable $e) {
             return null;
         }
@@ -1211,10 +1582,108 @@ class Plugins
             return null;
         }
 
-        return collect($releases)
-            ->filter(fn ($pluginReleases) => is_array($pluginReleases))
-            ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
-            ->all();
+        return [
+            'plugins' => collect($releases)
+                ->filter(fn ($pluginReleases) => is_array($pluginReleases))
+                ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
+                ->all(),
+            'withheld' => collect((array) $response->json('withheld'))
+                ->mapWithKeys(fn ($withheld, $identifier) => [strtolower((string) $identifier) => $withheld])
+                ->all(),
+        ];
+    }
+
+    /**
+     * What the marketplace offers this license key for one plugin: the releases for this Leantime
+     * version, and the newest release the key doesn't get (its updates plan ended), if any.
+     * Taken from the batch answer when the plugin is in it, else asked for on its own.
+     *
+     * @param  array{plugins: array<string, mixed>, withheld: array<string, mixed>}|null  $batch  {@see fetchLatestReleases()}
+     * @return array{releases: array<int, array<string, mixed>>, withheld: array{version: string, endedOn: string}|null}
+     *
+     * @throws \RuntimeException When the marketplace doesn't answer for the plugin (never "no update").
+     */
+    private function marketplaceReleases(InstalledPlugin $plugin, ?array $batch): array
+    {
+        $identifier = strtolower($plugin->getIdentifier());
+
+        if (isset($batch['plugins'][$identifier])) {
+            return ['releases' => $batch['plugins'][$identifier], 'withheld' => self::withheldUpdate($batch['withheld'][$identifier] ?? null)];
+        }
+
+        // Verified TLS: this answer picks the version that gets installed.
+        try {
+            $response = $this->verifiedHttpClient()
+                ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) || ! $this->marketplaceIsHttps() ? [] : ['X-License-Key' => (string) $plugin->license]))
+                ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
+                    'lt-v' => $this->appSettings->appVersion,
+                ]);
+        } catch (ConnectionException $e) {
+            throw new MarketplaceUnreachableException($e);
+        }
+        $releases = $response->ok() ? $response->json('compatibility') : null;
+
+        // Anything but its list of releases, or its own "no such plugin", is something else answering.
+        if (! is_array($releases) && ($response->successful() || $response->serverError() || self::isNoAnswer($response))) {
+            throw new MarketplaceUnreachableException;
+        }
+
+        if (! is_array($releases)) {
+            throw new \RuntimeException('The marketplace did not answer for '.$plugin->getIdentifier());
+        }
+
+        return ['releases' => $releases, 'withheld' => self::withheldUpdate($response->json('withheld_update'))];
+    }
+
+    /**
+     * A marketplace "withheld update" answer ({version, updates_ended}) as [version, endedOn], or
+     * null when there is none or it is not a plain version and date.
+     *
+     * @return array{version: string, endedOn: string}|null
+     */
+    private static function withheldUpdate(mixed $withheld): ?array
+    {
+        $version = is_array($withheld) ? ($withheld['version'] ?? null) : null;
+        $endedOn = is_array($withheld) ? ($withheld['updates_ended'] ?? $withheld['endedOn'] ?? null) : null;
+
+        if (! is_string($version) || preg_match('/^v?\d+(\.\d+)*$/', $version) !== 1) {
+            return null;
+        }
+
+        if (! is_string($endedOn) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $endedOn, $date) !== 1) {
+            return null;
+        }
+
+        // A real calendar day: "2026-02-30" would otherwise be shown as March 2.
+        if (! checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
+            return null;
+        }
+
+        return ['version' => ltrim($version, 'v'), 'endedOn' => $endedOn];
+    }
+
+    /**
+     * Stored license keys only ever leave over https. With a plain-http marketplace URL the update
+     * check still runs, without keys: it then lists every release, and the download (https only)
+     * decides.
+     */
+    private function marketplaceIsHttps(): bool
+    {
+        return strtolower((string) parse_url($this->marketplaceUrl, PHP_URL_SCHEME)) === 'https';
+    }
+
+    /**
+     * Headers that tell the marketplace which instance is checking for updates, so it can record
+     * an update it held back (the license key's updates plan ended) on this instance.
+     *
+     * @return array<string, string>
+     */
+    private function updateCheckHeaders(): array
+    {
+        return [
+            'X-Instance-Id' => (string) $this->settingsService->getCompanyId(),
+            'X-Leantime-Version' => (string) $this->appSettings->appVersion,
+        ];
     }
 
     /**
@@ -1279,6 +1748,7 @@ class Plugins
             try {
                 // Exactly the version that passed the minor/patch check, never a newer one the
                 // marketplace may list by now.
+                $this->installTrigger = 'auto';
                 $this->updatePluginTo($plugin, $version);
                 $result['updated'][$folder] = $version;
                 $message = sprintf(__('notification.plugin_auto_updated'), $plugin->name, $version);
@@ -1286,6 +1756,8 @@ class Plugins
                 $result['failed'][$folder] = $e->getMessage();
                 $message = sprintf(__('notification.plugin_auto_update_failed'), $plugin->name, $version, Str::limit($e->getMessage(), 300));
                 Log::warning('Automatic update of plugin '.$folder.' to '.$version.' failed: '.$e->getMessage());
+            } finally {
+                $this->installTrigger = 'manual';
             }
 
             try {
@@ -1328,6 +1800,24 @@ class Plugins
     }
 
     /**
+     * The newer releases the last {@see checkForUpdates()} found that the license keys don't get
+     * (updates plan ended): plugin folder => [version, endedOn (Y-m-d)].
+     *
+     * @return array<string, array{version: string, endedOn: string}>
+     */
+    private function getRenewalUpdates(): array
+    {
+        // Read for the plugin list like getAvailableUpdates(): no hint on a database error, never an error.
+        try {
+            $stored = json_decode((string) $this->settingsService->getSetting('plugins.renewalUpdates', '[]'), true);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return array_filter(array_map(fn ($renewal) => self::withheldUpdate($renewal), is_array($stored) ? $stored : []));
+    }
+
+    /**
      * The newest marketplace version of a plugin that supports this Leantime version and is newer
      * than the installed one, or null when there is none. A release core knows is broken on this
      * version ({@see PluginCompatibility::BROKEN_RELEASES}) is never offered, whatever its
@@ -1340,17 +1830,7 @@ class Plugins
      */
     private function findUpdate(InstalledPlugin $plugin, ?array $releases = null): ?string
     {
-        if ($releases === null) {
-            // Verified TLS: this answer picks the version that gets installed.
-            $response = $this->verifiedHttpClient()->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($plugin->getIdentifier()), [
-                'lt-v' => $this->appSettings->appVersion,
-            ]);
-            $releases = $response->ok() ? $response->json('compatibility') : null;
-
-            if (! is_array($releases)) {
-                throw new \RuntimeException('The marketplace did not answer for '.$plugin->getIdentifier());
-            }
-        }
+        $releases ??= $this->marketplaceReleases($plugin, null)['releases'];
 
         $latest = collect($releases)
             ->filter(fn ($release) => is_array($release) && ! empty($release['version_number']))
@@ -1507,6 +1987,27 @@ class Plugins
     }
 
     /**
+     * Whether this marketplace plugin is installed with a license key, so an update can go ahead
+     * without typing the key again.
+     *
+     * Not @api: only the plugin details dialog needs it.
+     */
+    public function hasStoredLicenseKey(string $identifier): bool
+    {
+        return trim((string) $this->findInstalledMarketplacePlugin($identifier)?->license) !== '';
+    }
+
+    /**
+     * Where people find their license keys in their marketplace account.
+     *
+     * Not @api: only the plugin details dialog needs it.
+     */
+    public function licenseKeysUrl(): string
+    {
+        return $this->marketplaceUrl.'/my-account/my-license-keys/';
+    }
+
+    /**
      * Drops a plugin from the stored available updates once it has been updated.
      */
     private function forgetAvailableUpdate(string $folder): void
@@ -1524,10 +2025,13 @@ class Plugins
     /**
      * One admin notification per plugin and new version (saved after it went out, so a failed
      * send is retried by the next check).
+     *
+     * @param  string|null  $updatesEndedOn  Set (Y-m-d) for a version the license key doesn't get:
+     *                                       the notification then says to renew the updates plan.
      */
-    private function notifyUpdateOnce(InstalledPlugin $plugin, string $version): void
+    private function notifyUpdateOnce(InstalledPlugin $plugin, string $version, ?string $updatesEndedOn = null): void
     {
-        $settingKey = 'plugins.updateNotified.'.$plugin->foldername;
+        $settingKey = ($updatesEndedOn === null ? 'plugins.updateNotified.' : 'plugins.renewalNotified.').$plugin->foldername;
 
         if (! isset($plugin->id) || $this->settingsService->getSetting($settingKey) === $version) {
             return;
@@ -1548,7 +2052,9 @@ class Plugins
             $this->notifyAdmins(
                 $plugin->id,
                 'plugin_update',
-                sprintf(__('notification.plugin_update_available'), $plugin->name, $version, $plugin->version)
+                $updatesEndedOn === null
+                    ? sprintf(__('notification.plugin_update_available'), $plugin->name, $version, $plugin->version)
+                    : sprintf(__('notification.plugin_update_needs_renewal'), $plugin->name, $version, $plugin->version)
             );
             $this->settingsService->saveSetting($settingKey, $version);
         } catch (\Throwable $e) {
@@ -1567,6 +2073,7 @@ class Plugins
      * @param  string  $url  The marketplace download URL.
      * @param  array<string, mixed>  $marketplaceHeaders  Headers meant for the marketplace only.
      *
+     * @throws MarketplaceUnreachableException When the marketplace doesn't answer.
      * @throws \Exception When a redirect leaves https or the redirect limit is exceeded.
      */
     private function downloadMarketplaceArchive(string $url, array $marketplaceHeaders): Response
@@ -1580,10 +2087,14 @@ class Plugins
 
             $headers = self::urlOrigin($url) === $marketplaceOrigin ? $marketplaceHeaders : [];
 
-            $response = Http::timeout($this->timeout)
-                ->withOptions(['allow_redirects' => false])
-                ->withHeaders($headers)
-                ->get($url);
+            try {
+                $response = Http::timeout($this->timeout)
+                    ->withOptions(['allow_redirects' => false])
+                    ->withHeaders($headers)
+                    ->get($url);
+            } catch (ConnectionException $e) {
+                throw new MarketplaceUnreachableException($e);
+            }
 
             if (! $response->redirect()) {
                 return $response;
@@ -1662,10 +2173,13 @@ class Plugins
             Log::error($e);
         }
 
-        if ($response->ok() && $jsonResult['valid'] === false) {
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
 
             // Notify owners of system
-            $this->disablePluginNotifyOwner($plugin->id);
+            $this->licenseProblems[(int) $plugin->id] = PluginProblem::fromMarketplace($jsonResult, (int) $numberOfUsers);
+            if (! $this->enablingByHand) {
+                $this->disablePluginNotifyOwner($plugin->id);
+            }
 
             return false;
         }
@@ -1689,7 +2203,11 @@ class Plugins
         $this->notifyAdmins(
             $pluginId,
             'plugin_license',
-            sprintf(__('notification.plugin_disabled_license'), $plugin->name)
+            sprintf(
+                __('notification.plugin_switched_off'),
+                $this->nameForMessage($plugin),
+                ($this->licenseProblems[(int) $pluginId] ?? PluginProblem::of('license_not_confirmed'))->message
+            )
         );
     }
 
@@ -1747,6 +2265,7 @@ class Plugins
 
         $plugin->requires = $this->compatibility->rangeFor($composer);
         $plugin->compatible = $this->compatibility->isCompatible($plugin->requires, $leantimeVersion);
+        $plugin->needsLeantime = $plugin->compatible ? null : $this->compatibility->newerLeantimeNeeded($plugin->requires, $leantimeVersion ?? $this->appSettings->appVersion);
 
         return $plugin;
     }

@@ -85,7 +85,7 @@
                             @can('projectsettings.labels.manage')
                                 <x-slot:actions>
                                     <a href="#/setting/editBoxLabel?module=idealabels&label={{ $key }}"
-                                       class="editHeadline"><i class="fas fa-edit"></i></a>
+                                       class="editHeadline" aria-label="{{ __('label.rename_column') }}"><i class="fas fa-edit" aria-hidden="true"></i></a>
                                 </x-slot:actions>
                             @endcan
                             {{ $statusRow['name'] }}
@@ -134,6 +134,7 @@
 
                                                     <a href="#/ideas/ideaDialog/{{ $row['id'] }}"
                                                         data="item_{{ $row['id'] }}"
+                                                        aria-label="{{ __('text.comments') }}"
                                                         {!! $row['commentCount'] == 0 ? 'style="color: grey;"' : '' !!}>
                                                         <span class="fas fa-comments"></span></a> <small>{{ $row['commentCount'] }}</small>
 

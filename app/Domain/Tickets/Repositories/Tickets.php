@@ -364,6 +364,43 @@ class Tickets
     }
 
     /**
+     * Search filters that hold a comma separated list of values (users=2,3).
+     */
+    public const LIST_FILTERS = [
+        'users', 'status', 'statusType', 'milestone', 'type', 'excludeType', 'priority',
+        'tags', 'ids', 'projects', 'sprint', 'clients',
+    ];
+
+    /**
+     * Turn list filters sent as an array (users[]=2&users[]=3) into the comma separated form
+     * (users=2,3) the search reads, so both forms filter the same way. Array items that are not
+     * plain values, and empty items, are dropped. Strings are left as they are, and each filter
+     * still checks and casts its values where it is applied.
+     *
+     * @param  array  $searchCriteria  Search filters, e.g. request params.
+     * @return array The same filters, with every list filter as a string.
+     */
+    public static function normalizeListFilters(array $searchCriteria): array
+    {
+        foreach (self::LIST_FILTERS as $filter) {
+            if (! isset($searchCriteria[$filter]) || ! is_array($searchCriteria[$filter])) {
+                continue;
+            }
+
+            $values = [];
+            foreach ($searchCriteria[$filter] as $value) {
+                if (is_scalar($value) && trim((string) $value) !== '') {
+                    $values[] = trim((string) $value);
+                }
+            }
+
+            $searchCriteria[$filter] = implode(',', $values);
+        }
+
+        return $searchCriteria;
+    }
+
+    /**
      * Resolve the set of project ids a search applies to. A multi-project `projects`
      * criterion (program cross-project views) wins over the single `currentProject`.
      *
@@ -728,6 +765,8 @@ class Tickets
      */
     public function getAllBySearchCriteria(array $searchCriteria, string $sort = 'standard', ?int $limit = null, $includeCounts = true, ?int $offset = null, ?int $scopeUserId = null, ?int $scopeClientId = null): bool|array
     {
+        $searchCriteria = self::normalizeListFilters($searchCriteria);
+
         $requestorId = session()->exists('userdata') ? session('userdata.id') : -1;
         $userId = session('userdata.id') ?? '-1';
         $clientId = session('userdata.clientId') ?? '-1';
@@ -906,6 +945,11 @@ class Tickets
                             ->whereIn('zp_entity_relationship.entityB', $userIds);
                     });
             });
+        }
+
+        // Comma-separated ticket ids (callers load a known set in one query).
+        if (isset($searchCriteria['ids']) && $searchCriteria['ids'] !== '') {
+            $query->whereIn('zp_tickets.id', array_map('intval', explode(',', (string) $searchCriteria['ids'])));
         }
 
         if (isset($searchCriteria['milestone']) && $searchCriteria['milestone'] != '') {
@@ -1653,6 +1697,8 @@ class Tickets
      */
     public function getAllMilestones(array $searchCriteria, string $sort = 'standard'): false|array
     {
+        $searchCriteria = self::normalizeListFilters($searchCriteria);
+
         $statusGroups = $this->getStatusListGroupedByType($searchCriteria['currentProject'] ?? session('currentProject'));
 
         $requestorId = session('userdata.id') ?? '-1';
@@ -2185,7 +2231,7 @@ class Tickets
         'outcomeImpact' => true,
         'dependingTicketId' => true,
         'milestoneid' => true,
-        'sortIndex' => true,
+        'sortindex' => true,
         'kanbanSortIndex' => true,
     ];
 
@@ -2315,7 +2361,7 @@ class Tickets
         $this->addTicketChange(session('userdata.id'), $id, $params);
 
         // Match field names case-insensitively, then write the CANONICAL column name.
-        // PATCHABLE_COLUMNS is mostly camelCase but 'milestoneid' matches the real column, so a
+        // PATCHABLE_COLUMNS is mostly camelCase but 'milestoneid' and 'sortindex' match the real columns, so a
         // caller sending the documented 'milestoneId' fell through the case-sensitive isset()
         // and was silently dropped while the call still reported success (#3692). Resolving to
         // the canonical name (rather than aliasing) also keeps the UPDATE correct on

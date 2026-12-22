@@ -515,7 +515,7 @@ class Messengers
 
         $message = [
             [
-                'color' => '#006d9f',
+                'color' => '#004666',
                 'fallback' => $notification->message,
                 'pretext' => $notification->message,
                 'title' => $headline,

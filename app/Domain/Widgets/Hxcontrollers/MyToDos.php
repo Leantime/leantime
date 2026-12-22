@@ -10,6 +10,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Widgets\Services\Dashboard as DashboardService;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Class MyToDos
@@ -54,14 +55,9 @@ class MyToDos extends HtmxController
     {
         $params = $this->incomingRequest->query->all();
 
-        // Set initial pagination - only load first page of tasks per group
-        if (! isset($params['limit'])) {
-            $params['limit'] = $this->limit;
-        }
+        $params['limit'] = $this->pageLimit($params);
 
         $tplVars = $this->dashboardService->getToDoWidgetData((int) session('userdata.id'), $params);
-
-        $this->tpl->assign('limit', $tplVars['limit']);
 
         array_map([$this->tpl, 'assign'], array_keys($tplVars), array_values($tplVars));
     }
@@ -114,12 +110,20 @@ class MyToDos extends HtmxController
 
     /**
      * Update task due date via HTMX.
+     *
+     * Answers with an empty body: the widget reloads itself on the ticket event (or shows the
+     * notification), and without a body nothing is swapped into the field or button that sent
+     * the request. Returning nothing rendered the whole widget into that element.
+     *
+     * @return Response Empty, with the queued notification and ticket events.
      */
-    public function updateDueDate()
+    public function updateDueDate(): Response
     {
         $params = $this->incomingRequest->request->all();
 
-        if (isset($params['id']) && isset($params['date'])) {
+        // The reset button posts an empty date, which arrives as null (ConvertEmptyStringsToNull):
+        // that clears the date, so check that the field was sent rather than isset().
+        if (isset($params['id']) && array_key_exists('date', $params)) {
             $result = $this->patchTask($params['id'], ['dateToFinish' => $params['date']]);
 
             if ($result) {
@@ -128,6 +132,8 @@ class MyToDos extends HtmxController
                 $this->tpl->setNotification($this->language->__('short_notifications.date_update_error'), 'error');
             }
         }
+
+        return $this->tpl->emptyResponse();
     }
 
     /**
@@ -193,8 +199,7 @@ class MyToDos extends HtmxController
         }
 
         // Refresh the todo widget
-        $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments($params);
-        array_map([$this->tpl, 'assign'], array_keys($tplVars), array_values($tplVars));
+        $this->assignWidgetPage($params);
     }
 
     /**
@@ -221,8 +226,29 @@ class MyToDos extends HtmxController
             }
         }
 
-        $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments($params);
+        $this->assignWidgetPage($params);
+    }
+
+    /**
+     * Render the widget's first page (or as many to-dos as were already loaded) after a change.
+     *
+     * @param  array  $params  The request parameters (filters; limit when the form sends one).
+     */
+    private function assignWidgetPage(array $params): void
+    {
+        $params['limit'] = $this->pageLimit($params);
+        $tplVars = $this->dashboardService->getToDoWidgetData((int) session('userdata.id'), $params);
         array_map([$this->tpl, 'assign'], array_keys($tplVars), array_values($tplVars));
+    }
+
+    /**
+     * How many to-dos to render: at least one page, or more when the list already showed more.
+     *
+     * @param  array  $params  The request parameters.
+     */
+    private function pageLimit(array $params): int
+    {
+        return max($this->limit, (int) filter_var($params['limit'] ?? 0, FILTER_VALIDATE_INT));
     }
 
     /**

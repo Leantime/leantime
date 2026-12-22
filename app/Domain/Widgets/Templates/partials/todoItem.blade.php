@@ -68,13 +68,7 @@
 
                 </div>
                 <div class="tw-flex-grow">
-                    <div hx-trigger="load"
-                         hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}"
-                         hx-get="<?= BASE_URL ?>/hx/tickets/milestones/progress?milestoneId=<?= $ticket['id'] ?>&progressColor={{ trim($ticket['tags'], "#") }}">
-                        <div class="htmx-indicator">
-                                <?= $tpl->__('label.loading_milestone') ?>
-                        </div>
-                    </div>
+                    <x-tickets::milestone-progress :due="$ticket['editTo'] ?? null" :percentDone="$ticket['percentDone'] ?? 0" :color="$ticket['tags'] ?? null" />
                 </div>
             </div>
         @else
@@ -93,7 +87,7 @@
                         <strong><a href="#/tickets/showTicket/{{ $ticket['id'] }}" preload="mouseover"
                                    class="ticket-headline-{{ $ticket['id'] }}">{{ $ticket['headline'] }}</a></strong>
                         &nbsp;<a href="javascript:void(0);" class="tw-hidden edit-button"
-                                 data-tippy-content="{{ __('text.edit_task_headline') }}"><i class="fa fa-edit"></i></a>
+                                 data-tippy-content="{{ __('text.edit_task_headline') }}" aria-label="{{ __('text.edit_task_headline') }}"><i class="fa fa-edit" aria-hidden="true"></i></a>
 
                     </div>
                     <div class="tw-hidden edit-form">
@@ -110,13 +104,10 @@
                                        value="{{ $ticket['headline'] }}" name="headline" />
                             </div>
                             <div>
-                                <x-global::forms.button inputType="submit" name="edit" contentRole="primary">
-                                    <i class="fa fa-check"></i>
-                                </x-global::forms.button>
+                                <x-global::forms.button inputType="submit" name="edit" contentRole="primary" icon="fa fa-check" :ariaLabel="__('buttons.save')" />
                             </div>
                             <div>
-                                <x-global::forms.button tag="a" link="javascript:void(0);" class="cancel-edit-task" data-group="{{ $groupKey }}"><i
-                                        class="fa fa-x"></i></x-global::forms.button>
+                                <x-global::forms.button tag="a" link="javascript:void(0);" class="cancel-edit-task" data-group="{{ $groupKey }}" icon="fa fa-x" :ariaLabel="__('buttons.cancel')" />
                             </div>
                         </form>
                     </div>
@@ -130,7 +121,7 @@
                 @dispatchEvent('beforeDueDate', ['ticket' => (object)$ticket])
                 @php $isOverdue = $ticket['isOverdue'] ?? false; @endphp
                 <div
-                    class="due-date-container tw-flex-1 tw-justify-right tw-flex tw-flex-row tw-justify-end tw-content-center due-date-wrapper">
+                    class="due-date-container tw-flex-1 tw-justify-right tw-flex tw-flex-row tw-justify-end tw-content-center due-date-wrapper{{ $isOverdue ? ' is-overdue' : '' }}">
                     <div class="tw-content-center">
                         <div class="date-picker-form-control">
                             @if ($isOverdue)
@@ -154,6 +145,7 @@
                                    hx-post="{{ BASE_URL }}/widgets/myToDos/updateDueDate"
                                    hx-trigger="change"
                                    hx-vals='{"id": "{{ $ticket['id'] }}"}'
+                                   hx-swap="none"
                                    hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}"/>
                             <button class="reset-button"
                                     data-id="{{ $ticket['id'] }}"
@@ -161,6 +153,7 @@
                                     data-lt-refresh-container
                                     hx-post="{{ BASE_URL }}/widgets/myToDos/updateDueDate"
                                     hx-vals='{"id": "{{ $ticket['id'] }}", "date": ""}'
+                                    hx-swap="none"
                                     hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}">
                                 <span class="sr-only">{{ __("language.resetDate") }}</span>
                                 <i class="fa fa-close"></i>

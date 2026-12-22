@@ -75,12 +75,13 @@
         <x-global::navigation.view-tabs>
             <x-slot:actions>
                 @php
-                    $statusColorMap = ['blue' => '#1B75BB', 'orange' => '#fdab3d', 'green' => '#75BB1B', 'red' => '#BB1B25', 'grey' => '#c3ccd4'];
+                    // Status colours as the label palette tokens (label-blue, label-green, ...); the old hex codes were their values in the minimal light theme
+                    $statusColorMap = ['blue' => 'var(--blue)', 'orange' => 'var(--yellow)', 'green' => 'var(--green)', 'red' => 'var(--red)', 'grey' => 'var(--grey)'];
                     if ($filter['status'] != 'all' && !isset($statusLabels[$filter['status']])) { $filter['status'] = 'all'; }
                     if ($filter['status'] == 'all') {
                         $statusFilterLabel = '<i class="fas fa-filter"></i> ' . $tpl->__('status.all');
                     } else {
-                        $sc = $statusColorMap[$statusLabels[$filter['status']]['color']] ?? '#666';
+                        $sc = $statusColorMap[$statusLabels[$filter['status']]['color']] ?? 'var(--grey)';
                         $statusFilterLabel = '<i class="fas fa-fw ' . $statusLabels[$filter['status']]['icon'] . '" style="color:' . $sc . '"></i> ' . $statusLabels[$filter['status']]['title'];
                     }
                 @endphp
@@ -88,7 +89,7 @@
                     <x-slot:trigger class="btn-link">{!! $statusFilterLabel !!}</x-slot:trigger>
                     <li><a href="{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas?filter_status=all" @if ($filter['status'] == 'all') class="active" @endif><i class="fas fa-globe"></i> {{ $tpl->__('status.all') }}</a></li>
                     @foreach ($statusLabels as $key => $data)
-                        @php $iconColor = $statusColorMap[$data['color']] ?? '#666'; @endphp
+                        @php $iconColor = $statusColorMap[$data['color']] ?? 'var(--grey)'; @endphp
                         <li><a href="{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas?filter_status={{ $key }}" @if ($filter['status'] == $key) class="active" @endif><i class="fas fa-fw {{ $data['icon'] }}" style="color:{{ $iconColor }}"></i> {{ $data['title'] }}</a></li>
                     @endforeach
                 </x-global::actions.dropdown>

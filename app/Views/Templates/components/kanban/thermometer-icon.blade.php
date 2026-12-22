@@ -28,6 +28,7 @@ $sizeConfig = $sizes[$size] ?? $sizes['md'];
         width="{{ $sizeConfig['width'] }}"
         height="{{ $sizeConfig['height'] }}"
         viewBox="0 0 14 24"
+        aria-hidden="true"
         style="flex-shrink: 0;">
         <!-- Background/outline -->
         <path
@@ -59,7 +60,9 @@ $sizeConfig = $sizes[$size] ?? $sizes['md'];
         </span>
     @endif
 
-    <span style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0;">
-        {{ sprintf(__('label.priority_level'), $label) }}
-    </span>
+    @unless($showLabel)
+        <span style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0;">
+            {{ sprintf(__('label.priority_level'), $label) }}
+        </span>
+    @endunless
 </span>

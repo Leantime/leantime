@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
@@ -87,7 +88,7 @@ class GetProjectTool extends Tool
         $result = [
             'id' => $project['id'],
             'name' => Str::sanitizeForLLM($project['name']),
-            'details' => Str::sanitizeForLLM($project['details']),
+            'details' => PeopleText::wrap($project['details']),
             'clientName' => Str::sanitizeForLLM($project['clientName'] ?? ''),
             'type' => $project['type'],
             'state' => $project['state'],
