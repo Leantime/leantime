@@ -31,15 +31,13 @@ leantime.signupSetup = (function () {
         }
     };
 
-    // First visit: start on the computer's own light or dark setting.
+    // First visit: start on the computer's own light or dark setting. Shown even when that choice is
+    // already picked: a cookie from an earlier sign-in can have drawn the page in the other one.
     var matchComputer = function (form) {
-        if (!window.matchMedia || !window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            return;
-        }
-
-        var dark = form.querySelector('input[value="dark"]');
-        var choice = dark ? dark.closest('.selectable') : null;
-        if (choice && !choice.classList.contains('active')) {
+        var wantsDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var radio = form.querySelector('input[value="' + (wantsDark ? 'dark' : 'light') + '"]');
+        var choice = radio ? radio.closest('.selectable') : null;
+        if (choice) {
             choice.click();
         }
     };
