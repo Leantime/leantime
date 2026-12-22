@@ -25,7 +25,6 @@ class Application extends \Illuminate\Foundation\Application
      * Constructor for the class.
      *
      * @param  string  $basePath  The base path for the application.
-     * @return void
      */
     public function __construct($basePath = null)
     {

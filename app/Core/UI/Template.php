@@ -1068,9 +1068,6 @@ class Template
         }
     }
 
-    /**
-     * @return null|mixed
-     */
     private function dispatchTplHook(string $type, string $hookName, mixed $payload, array $available_params = []): mixed
     {
         if (! in_array($type, ['event', 'filter'])) {

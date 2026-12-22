@@ -112,8 +112,6 @@ class Helper
     /**
      * Constructor for the class.
      * Initializes the availableModals property by dispatching the "addHelperModal" event.
-     *
-     * @return void
      */
     public function __construct(private Setting $settingsRepo)
     {
