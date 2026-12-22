@@ -1,0 +1,44 @@
+<?php
+
+namespace Unit\app\Core\Support;
+
+use Leantime\Core\Events\EventDispatcher;
+use Leantime\Core\Support\HelpLinks;
+use Unit\TestCase;
+
+/**
+ * Error messages ask for a help link by problem. A problem without a page gets nothing, so a
+ * message never carries a dead link.
+ */
+class HelpLinksTest extends TestCase
+{
+    public function test_a_page_gets_a_link_and_the_command_line_an_address(): void
+    {
+        $url = 'https://docs.leantime.io/installation/common-issues/#install-incomplete';
+
+        $this->assertStringContainsString('href="'.$url.'"', HelpLinks::forMessage('install-incomplete'));
+        $this->assertSame('Help with this problem: '.$url, HelpLinks::forMessage('install-incomplete', asText: true));
+    }
+
+    public function test_a_problem_without_a_page_gets_nothing(): void
+    {
+        $this->assertSame('', HelpLinks::forMessage('install-has-data'));
+        $this->assertSame('', HelpLinks::forMessage(''));
+    }
+
+    /**
+     * The names the installer, the updater and the commands ask with.
+     */
+    public function test_messages_get_their_link_through_the_filter(): void
+    {
+        include APP_ROOT.'/app/Domain/Help/register.php';
+
+        foreach (['leantime.domain.install.template', 'leantime.domain.auth.controllers.resetpw.post', 'leantime.command'] as $context) {
+            $this->assertStringContainsString(
+                '#email-not-sent',
+                EventDispatcher::dispatch_filter('problemHelp', '', ['problem' => 'email', 'format' => 'text'], $context),
+                $context
+            );
+        }
+    }
+}
