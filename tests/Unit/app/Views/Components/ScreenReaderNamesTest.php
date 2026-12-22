@@ -84,8 +84,11 @@ class ScreenReaderNamesTest extends TestCase
         $this->assertMatchesRegularExpression('/−3 \((better|label\.change_better), vs last month\)/u', $tile(-3));
         $this->assertStringContainsString('±0 (vs last month)', $tile(0));
 
-        $withNumber = $this->render('<x-global::statTile :value="5" label="Done" :delta="$delta" />', ['delta' => ['value' => 3, 'goodWhenUp' => true, 'label' => '+3 vs prior period']]);
-        $this->assertMatchesRegularExpression('/\((better|label\.change_better), vs prior period\)/', $withNumber, 'the number is not read twice');
+        // The number is in the hint too, at either end depending on the language.
+        foreach (['+3 vs prior period', 'vs prior period +3'] as $hint) {
+            $html = $this->render('<x-global::statTile :value="5" label="Done" :delta="$delta" />', ['delta' => ['value' => 3, 'goodWhenUp' => true, 'label' => $hint]]);
+            $this->assertMatchesRegularExpression('/\((better|label\.change_better), vs prior period\)/', $html, 'the number is not read twice');
+        }
     }
 
     public function test_the_custom_range_fields_have_labels(): void

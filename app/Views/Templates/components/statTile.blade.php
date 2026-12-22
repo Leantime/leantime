@@ -102,7 +102,7 @@
                 {{-- The colour and the tooltip, in words. A tooltip that already has the number
                      ("+3 vs prior period") gives the words only. --}}
                 @php
-                    $deltaHint = trim((string) preg_replace('/^[+\-−]?\d[\d.,]*\s*/u', '', (string) ($delta['label'] ?? '')));
+                    $deltaHint = trim((string) preg_replace('/\s*[+\-−]\d[\d.,]*\s*/u', ' ', (string) ($delta['label'] ?? '')));
                     $deltaWords = array_filter([
                         ['up' => __('label.change_better'), 'down' => __('label.change_worse')][$deltaTone] ?? '',
                         $deltaHint,

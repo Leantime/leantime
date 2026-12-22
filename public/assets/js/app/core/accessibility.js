@@ -139,7 +139,7 @@ leantime.accessibilityController = (function () {
                 return;
             }
             // A link or button with only this icon and no name keeps it: something to find it by.
-            var control = icon.closest('a, button, [role="button"]');
+            var control = icon.closest('a, button, [role="button"], [tabindex]');
             if (control && !control.matches('[aria-label], [aria-labelledby], [title]') && control.textContent.trim() === '' && !control.querySelector('img[alt]:not([alt=""])')) {
                 return;
             }
