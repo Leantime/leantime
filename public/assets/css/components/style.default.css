@@ -2842,7 +2842,8 @@ h4 .helperTooltip,
    stays, so a zero reads as "nothing here", not as a score. Same idea as the stat tile's
    is-muted state (the value's colour faded toward transparent); opacity fades the emoji
    icon with the number and grayscale takes its colour out. 0.6 keeps the number (36px,
-   large text) at 3:1 or more over the tile in the Less themes and the dark header theme. */
+   large text) at 3:1 or more over the tile in every theme (More light needs its darker
+   tile backing, --big-number-box-bg). */
 .bigNumberBox.is-muted .bigNumberBoxNumber {
     opacity: 0.6;
     filter: grayscale(1);
