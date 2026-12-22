@@ -2,6 +2,7 @@
 
 namespace Leantime\Core\Db;
 
+use Illuminate\Support\Facades\DB;
 use Leantime\Core\Configuration\Environment;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -73,13 +74,26 @@ class DatabaseBackup
     }
 
     /**
-     * The settings of the connection Leantime itself uses.
+     * The settings of the connection Leantime itself uses, also when they come from LEAN_DB_URL.
      *
      * @return array<string, mixed>
      */
     protected function connection(): array
     {
-        return (array) config('database.connections.'.config('database.default'));
+        return (array) DB::connection()->getConfig();
+    }
+
+    /**
+     * Whether some tables use an engine that can't show one moment in time (MyISAM or Aria, on
+     * installs that started years ago).
+     */
+    protected function hasTablesToLock(): bool
+    {
+        return DB::table('information_schema.tables')
+            ->whereRaw('table_schema = database()')
+            ->where('table_type', 'BASE TABLE')
+            ->where('engine', '!=', 'InnoDB')
+            ->exists();
     }
 
     /**
@@ -121,14 +135,16 @@ class DatabaseBackup
     {
         return [
             $tool,
-            // Has to be the first option.
-            '--defaults-extra-file='.$optionFile,
+            // Has to be the first option. Only this file: the server's own option files can have
+            // another user or host in them.
+            '--defaults-file='.$optionFile,
             // Without it, there is no closing line to check.
             '--comments',
             // The character set Leantime stores text in, emoji included.
             '--default-character-set=utf8mb4',
-            // One moment in time, without locking people out while it runs.
-            '--single-transaction',
+            // One moment in time, without locking people out while it runs. Older table engines
+            // can't do that, so those are locked.
+            $this->hasTablesToLock() ? '--lock-tables' : '--single-transaction',
             // Reading tablespaces needs a right that Leantime's database user usually lacks.
             '--no-tablespaces',
             '--result-file='.$file,
@@ -144,8 +160,14 @@ class DatabaseBackup
      */
     private function writeOptionFile(array $connection, bool $isMariaDb): string
     {
+        $content = self::optionFile($connection, $isMariaDb);
         $file = tempnam(sys_get_temp_dir(), 'ltb');
-        if ($file === false || file_put_contents($file, self::optionFile($connection, $isMariaDb)) === false) {
+
+        if ($file === false || file_put_contents($file, $content) !== strlen($content)) {
+            if ($file !== false) {
+                unlink($file);
+            }
+
             throw new \RuntimeException('Couldn\'t write a temporary file to '.sys_get_temp_dir().'.');
         }
 
@@ -164,11 +186,18 @@ class DatabaseBackup
             'password' => $connection['password'] ?? '',
         ];
 
-        if (! empty($connection['unix_socket'])) {
-            $options['socket'] = $connection['unix_socket'];
+        $host = (string) ($connection['host'] ?? '');
+        $socket = (string) ($connection['unix_socket'] ?? '');
+        if ($socket === '' && $host === 'localhost') {
+            // For "localhost", PHP uses its own socket. The tool may look for another one.
+            $socket = (string) ini_get('pdo_mysql.default_socket');
+            $socket = file_exists($socket) ? $socket : '';
+        }
+
+        if ($socket !== '') {
+            $options['socket'] = $socket;
         } else {
-            // "localhost" would make the tool look for a socket instead of the port.
-            $options['host'] = ($connection['host'] ?? '') === 'localhost' ? '127.0.0.1' : ($connection['host'] ?? '');
+            $options['host'] = $host === 'localhost' ? '127.0.0.1' : $host;
             $options['port'] = $connection['port'] ?? 3306;
         }
 
@@ -189,9 +218,11 @@ class DatabaseBackup
         $checksCertificate = defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')
             && ! empty($pdoOptions[\PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT]);
 
-        if ($isMariaDb && ! $checksCertificate) {
-            // MariaDB's tool turns down the certificate MySQL makes for itself, which Leantime's
-            // own connection accepts unless it's set to check.
+        // Checks the server's certificate when Leantime's own connection does. MariaDB's tool would
+        // otherwise always check, and turn down the one MySQL makes for itself.
+        if ($checksCertificate) {
+            $lines[] = $isMariaDb ? 'ssl-verify-server-cert' : 'ssl-mode=VERIFY_IDENTITY';
+        } elseif ($isMariaDb) {
             $lines[] = 'skip-ssl-verify-server-cert';
         }
 

@@ -39,7 +39,7 @@ class DatabaseBackupTest extends TestCase
      * @param  string  $whatItDoes  Shell commands; $FILE is the file the backup goes to.
      * @param  array<string, mixed>  $connection
      */
-    private function backup(string $whatItDoes, array $connection = []): DatabaseBackup
+    private function backup(string $whatItDoes, array $connection = [], bool $oldTables = false): DatabaseBackup
     {
         file_put_contents($this->tool, <<<SH
             #!/bin/sh
@@ -52,9 +52,9 @@ class DatabaseBackupTest extends TestCase
         $config = app(Environment::class);
         $config->dbBackupPath = $this->folder.'/';
 
-        return new class($config, $this->tool, $connection) extends DatabaseBackup
+        return new class($config, $this->tool, $connection, $oldTables) extends DatabaseBackup
         {
-            public function __construct(Environment $config, private string $tool, private array $connection)
+            public function __construct(Environment $config, private string $tool, private array $connection, private bool $oldTables)
             {
                 parent::__construct($config);
             }
@@ -62,6 +62,11 @@ class DatabaseBackupTest extends TestCase
             protected function connection(): array
             {
                 return $this->connection + ['driver' => 'mysql', 'host' => 'db', 'port' => '3306', 'database' => 'leantime', 'username' => 'lean', 'password' => 'secret'];
+            }
+
+            protected function hasTablesToLock(): bool
+            {
+                return $this->oldTables;
             }
 
             protected function tool(): string
@@ -159,10 +164,9 @@ class DatabaseBackupTest extends TestCase
 
     public function test_special_characters_reach_the_tool_unchanged(): void
     {
-        $options = DatabaseBackup::optionFile(['host' => 'localhost', 'username' => 'lean', 'password' => 'p\'a"s $x\\#1;&%é'], true);
+        $options = DatabaseBackup::optionFile(['host' => 'db', 'username' => 'lean', 'password' => 'p\'a"s $x\\#1;&%é'], true);
 
         $this->assertStringContainsString('password="p\'a\\"s $x\\\\#1;&%é"', $options);
-        $this->assertStringContainsString('host="127.0.0.1"', $options);
     }
 
     public function test_each_tool_gets_only_the_options_it_knows(): void
@@ -181,6 +185,24 @@ class DatabaseBackupTest extends TestCase
         $options = DatabaseBackup::optionFile(['host' => 'db', 'options' => [\PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => true, \PDO::MYSQL_ATTR_SSL_CA => '/etc/ca.pem']], true);
 
         $this->assertStringNotContainsString('skip-ssl-verify-server-cert', $options);
+        $this->assertStringContainsString("\nssl-verify-server-cert\n", $options);
         $this->assertStringContainsString('ssl-ca="/etc/ca.pem"', $options);
+    }
+
+    public function test_older_tables_are_locked_and_newer_ones_are_not(): void
+    {
+        $keep = '{ echo "$@"; echo "-- Dump completed"; } > "$FILE"';
+        $new = (string) file_get_contents($this->backup($keep)->create());
+        $old = (string) file_get_contents($this->backup($keep, oldTables: true)->create());
+
+        $this->assertStringContainsString('--single-transaction', $new);
+        $this->assertStringContainsString('--lock-tables', $old);
+        $this->assertStringNotContainsString('--single-transaction', $old);
+    }
+
+    public function test_it_connects_the_way_leantime_does(): void
+    {
+        $this->assertStringContainsString('socket="/run/mysql.sock"', DatabaseBackup::optionFile(['host' => 'localhost', 'unix_socket' => '/run/mysql.sock'], false));
+        $this->assertStringContainsString("host=\"db\"\nport=\"3307\"", DatabaseBackup::optionFile(['host' => 'db', 'port' => '3307'], false));
     }
 }
