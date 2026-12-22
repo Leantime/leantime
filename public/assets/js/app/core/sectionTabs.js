@@ -136,13 +136,21 @@ leantime.sectionTabs = (function () {
         return box.classList.contains('lt-section-tabs--menu');
     };
 
+    // One listener for every menu: a list replaced by an htmx swap or a dialog reload is no longer in the
+    // document, so it is skipped and nothing holds on to it.
+    var menuMedia = window.matchMedia(MENU_COLUMN);
+
     var setMenuOrientation = function (list) {
-        var media = window.matchMedia(MENU_COLUMN);
-        var update = function () {
-            list.setAttribute('aria-orientation', media.matches ? 'vertical' : 'horizontal');
-        };
-        update();
-        media.addEventListener('change', update);
+        list.setAttribute('aria-orientation', menuMedia.matches ? 'vertical' : 'horizontal');
+    };
+
+    menuMedia.addEventListener('change', function () {
+        document.querySelectorAll('.lt-section-tabs--menu[' + READY + '] > ul[role="tablist"]').forEach(setMenuOrientation);
+    });
+
+    // Up/Down only while the menu stands as a column; as a row they scroll the page as usual.
+    var isVerticalMenu = function (box) {
+        return isMenu(box) && menuMedia.matches;
     };
 
     // A dialog can sit on a page with its own set of the same panels (subtask To-Do over the To-Do page).
@@ -223,9 +231,9 @@ leantime.sectionTabs = (function () {
             }
 
             var next = null;
-            if (event.key === 'ArrowRight' || (event.key === 'ArrowDown' && isMenu(box))) {
+            if (event.key === 'ArrowRight' || (event.key === 'ArrowDown' && isVerticalMenu(box))) {
                 next = (current + 1) % currentTabs.length;
-            } else if (event.key === 'ArrowLeft' || (event.key === 'ArrowUp' && isMenu(box))) {
+            } else if (event.key === 'ArrowLeft' || (event.key === 'ArrowUp' && isVerticalMenu(box))) {
                 next = (current - 1 + currentTabs.length) % currentTabs.length;
             } else if (event.key === 'Home') {
                 next = 0;

@@ -506,8 +506,8 @@ class Setting extends BaseService
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions is sent but is not a boolean, or defaultClientId is
-     *                             sent but isn't 0 or the id of a client. Nothing is saved then.
+     * @throws ValidationException When emojiSuggestions or newSettingsLayout is sent but is not a boolean, or
+     *                             defaultClientId is sent but isn't 0 or the id of a client. Nothing is saved then.
      * @throws \Exception When telemetry opt-out fails.
      *
      * @api
@@ -520,6 +520,20 @@ class Setting extends BaseService
         // The default client for new projects: 0 or empty means none. Checked before anything is
         // saved, so a wrong id doesn't leave the form half saved.
         $defaultClientId = array_key_exists('defaultClientId', $params) ? $this->defaultClientIdFromInput($params['defaultClientId']) : null;
+
+        // The new settings layout switch: a boolean or nothing. Checked before anything is saved, so a
+        // wrong value can neither turn it off nor leave the form half saved.
+        $newSettingsLayout = null;
+        if (array_key_exists('newSettingsLayout', $params)) {
+            $newSettingsLayout = $params['newSettingsLayout'] === null
+                ? null
+                : filter_var($params['newSettingsLayout'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($newSettingsLayout === null) {
+                $message = 'newSettingsLayout must be a boolean: true, false, 1 or 0.';
+
+                throw new ValidationException(['newSettingsLayout' => [$message]], $message);
+            }
+        }
 
         // Emoji suggestions in the text editor. The switch is on by default, so it is written only
         // when sent: a caller without it (API, other forms) must not switch it off. The form posts
@@ -540,10 +554,9 @@ class Setting extends BaseService
             $saved = true;
         }
 
-        // Try the new settings layout (temporary). Off by default, so it is written only when sent: the
-        // form posts a hidden '0' before the toggle. Anything but a true value turns it off.
-        if (array_key_exists('newSettingsLayout', $params)) {
-            $newSettingsLayout = filter_var($params['newSettingsLayout'], FILTER_VALIDATE_BOOLEAN);
+        // Try the new settings layout (temporary). Written only when sent: the form posts a hidden '0'
+        // before the toggle. The value was checked above, before anything was saved.
+        if ($newSettingsLayout !== null) {
             $this->settingsRepo->saveSetting(self::SETTING_NEW_SETTINGS_LAYOUT, $newSettingsLayout ? '1' : '0');
             $saved = true;
         }

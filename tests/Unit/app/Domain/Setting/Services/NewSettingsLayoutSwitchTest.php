@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Setting\Services;
 
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
@@ -94,8 +95,38 @@ class NewSettingsLayoutSwitchTest extends TestCase
             'true' => [true, '1'],
             '"0"' => ['0', '0'],
             'false' => [false, '0'],
-            'a word' => ['enabled', '0'],
-            'null' => [null, '0'],
+            '"false"' => ['false', '0'],
+        ];
+    }
+
+    /**
+     * A value that isn't a boolean is refused before anything is saved, so it can't turn the switch off.
+     *
+     * @dataProvider invalidProvider
+     */
+    public function test_an_invalid_value_is_refused_before_anything_is_saved(mixed $sent): void
+    {
+        $written = [];
+
+        try {
+            $this->service([], $written)->saveCompanySettings(
+                ['newSettingsLayout' => $sent, 'name' => 'Acme', 'language' => 'en-US', 'messageFrequency' => 3600]
+            );
+            $this->fail('An invalid value must throw a ValidationException.');
+        } catch (ValidationException) {
+            $this->assertSame([], $written);
+        }
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function invalidProvider(): array
+    {
+        return [
+            'a word' => ['enabled'],
+            'null' => [null],
+            'an array' => [['1']],
         ];
     }
 
