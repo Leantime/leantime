@@ -116,6 +116,13 @@ class Install
     ];
 
     /**
+     * The step the last updateDB() run stopped at, and how many steps it finished before that.
+     *
+     * @var array{version: string, finished: int}|null
+     */
+    private ?array $failedUpdateStep = null;
+
+    /**
      * config object, passed into constructor
      */
     private Environment $config;
@@ -352,6 +359,8 @@ class Install
         $settingsCacheService->forget('db-version');
 
         $errors = [];
+        $finishedSteps = 0;
+        $this->failedUpdateStep = null;
 
         $this->selectDatabase($this->config->dbDatabase);
 
@@ -400,12 +409,11 @@ class Install
         // Find all update functions that need to be executed
         foreach ($this->dbUpdates as $updateVersion) {
             if ($currentDBVersion < $updateVersion) {
-                $functionName = 'update_sql_'.$updateVersion;
-
-                $result = $this->$functionName();
+                $result = $this->runUpdateStep($updateVersion);
 
                 if ($result !== true) {
                     $errors = array_merge($errors, $result);
+                    $this->failedUpdateStep = ['version' => $this->convert_version($updateVersion), 'finished' => $finishedSteps];
                 } else {
                     // Update version number in db
                     try {
@@ -417,9 +425,11 @@ class Install
                         // $stmn->execute();
 
                         $currentDBVersion = $updateVersion;
+                        $finishedSteps++;
                     } catch (PDOException $e) {
                         Log::error($e);
                         Log::error($e->getTraceAsString());
+                        $this->failedUpdateStep = ['version' => $this->convert_version($updateVersion), 'finished' => $finishedSteps];
 
                         return ['There was a problem updating the database'];
                     }
@@ -435,6 +445,39 @@ class Install
         session()->forget('dbVersion');
 
         return true;
+    }
+
+    /**
+     * Runs one update step. Whatever goes wrong ends up in the log with the step's version, also
+     * when the step throws instead of returning its errors.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    private function runUpdateStep(int $updateVersion): bool|array
+    {
+        try {
+            $result = $this->{'update_sql_'.$updateVersion}();
+        } catch (\Throwable $e) {
+            Log::error($e);
+            $result = [$e->getMessage()];
+        }
+
+        if ($result !== true) {
+            $result = $result === false ? ['No reason given'] : $result;
+            Log::error('The database update stopped at step '.$this->convert_version($updateVersion).': '.implode(' | ', $result));
+        }
+
+        return $result;
+    }
+
+    /**
+     * The step the last updateDB() run stopped at, or null when it didn't stop at a step.
+     *
+     * @return array{version: string, finished: int}|null
+     */
+    public function getFailedUpdateStep(): ?array
+    {
+        return $this->failedUpdateStep;
     }
 
     private function convert_version($inputVersion): string
