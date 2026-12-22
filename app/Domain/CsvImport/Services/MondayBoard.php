@@ -242,6 +242,7 @@ class MondayBoard
     /**
      * A heading row with any heading named like a column the table adds (Group, Board, Parent
      * item, also numbered: "Board (2)") renamed "… (column)", so the added ones stay the only ones.
+     * Compared without invisible characters, as the table's headings are cleaned later.
      *
      * @param  array<int, string>  $cells
      * @return array<int, string>
@@ -250,9 +251,9 @@ class MondayBoard
     {
         $added = array_map('mb_strtolower', [self::GROUP, self::BOARD, self::PARENT]);
         foreach ($cells as $column => $name) {
-            if (in_array(mb_strtolower(Presets::baseHeading($name)), $added, true)) {
-                $cells[$column] = $name.' (column)';
-            }
+            $name = TableBuilder::cleanHeading($name);
+            $isAdded = in_array(mb_strtolower(Presets::baseHeading($name)), $added, true);
+            $cells[$column] = $isAdded ? $name.' (column)' : $name;
         }
 
         return $cells;

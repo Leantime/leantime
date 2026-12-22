@@ -95,6 +95,17 @@ class MondayBoardTest extends TestCase
         $this->assertSame('CL3860-proof', $table[6][array_search('Label SKU', array_slice($table[3], 1, null, true), true)], 'its own Label SKU gets a column of its own');
     }
 
+    public function test_a_column_named_like_an_added_one_with_invisible_characters_is_renamed_too(): void
+    {
+        $table = MondayBoard::table([
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems', 2 => "Parent\u{00A0}item", 3 => "Bo\u{200B}ard"],
+            4 => [0 => 'Fix the fence', 2 => 'Something else', 3 => 'Wood'],
+        ]);
+
+        $this->assertSame(['Name', 'Subitems', 'Parent item (column)', 'Board (column)', 'Group', 'Board', 'Parent item'], array_values($table[3]));
+    }
+
     public function test_subitems_with_the_other_item_id_heading_fill_the_items_id_column(): void
     {
         $grid = [

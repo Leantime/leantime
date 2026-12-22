@@ -71,9 +71,10 @@ class Connector
 
     /**
      * The key a row of a file without a key column is linked by within one import: its sheet
-     * row number ("row:12"). Only for links between rows of the same import; never remembered.
+     * row number (" row:12"). Only for links between rows of the same import; never remembered.
+     * Starts with a space, which a file's own key never does (it is trimmed), so the two can't mix.
      */
-    public const ROW_LINK = 'row:';
+    public const ROW_LINK = ' row:';
 
     /** The key of the row (a milestone in the same file) a to-do goes into. */
     public const MILESTONE_KEY = '__milestoneKey';
