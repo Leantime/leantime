@@ -65,6 +65,8 @@ class SwimlaneRowHeaderTest extends TestCase
         $this->assertSame(1, $card->length);
         $this->assertStringContainsString('Suppliers and pricing', $card->item(0)->textContent);
         $this->assertStringContainsString('status: New', $card->item(0)->textContent);
+        $details = $header->query('//div[@class="tooltip-info"]')->item(0);
+        $this->assertSame($details->getAttribute('id'), $header->query('//div[@aria-expanded]/@aria-describedby')->item(0)->nodeValue, 'screen readers get the details too');
         // One hover text, not two.
         $this->assertSame(0, $header->query('//span[@class="swimlane-header-label"]/@data-tippy-content')->length);
     }
