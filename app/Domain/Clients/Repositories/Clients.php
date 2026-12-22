@@ -144,7 +144,7 @@ class Clients extends Repository
                 'status'
             )
             ->where('clientId', $clientId)
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->whereNull('source')
                     ->orWhere('source', '!=', 'api');
             })

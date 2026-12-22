@@ -149,7 +149,7 @@ class Search
         $this->applyCommonFilters($builder, 'project.id', 'project.modified', [], $query);
 
         foreach ($query->tokens as $token) {
-            $builder->where(function (Builder $group) use ($token, $query) {
+            $builder->where(function (Builder $group) use ($token, $query): void {
                 $this->whereAnyLike($group, ['project.name', 'project.details', 'client.name'], $token, $query);
             });
         }
@@ -340,7 +340,7 @@ class Search
 
             $this->joinCommentHosts($builder);
 
-            $builder->join('zp_projects as project', function (JoinClause $join) use ($projectIdExpression) {
+            $builder->join('zp_projects as project', function (JoinClause $join) use ($projectIdExpression): void {
                 $join->on('project.id', '=', $this->connection->raw($projectIdExpression));
             })
                 ->leftJoin('zp_user as author', 'comment.userId', '=', 'author.id');
@@ -414,16 +414,16 @@ class Search
 
         $this->joinFileHosts($builder);
 
-        $builder->leftJoin('zp_projects as project', function (JoinClause $join) use ($projectIdExpression) {
+        $builder->leftJoin('zp_projects as project', function (JoinClause $join) use ($projectIdExpression): void {
             $join->on('project.id', '=', $this->connection->raw($projectIdExpression));
         });
 
-        $builder->where(function (Builder $visibility) use ($query) {
-            $visibility->where(function (Builder $projectFiles) use ($query) {
+        $builder->where(function (Builder $visibility) use ($query): void {
+            $visibility->where(function (Builder $projectFiles) use ($query): void {
                 $projectFiles->whereIn('file.module', ['project', 'ticket', 'wiki'])
                     ->whereNotNull('project.id');
                 $this->applyProjectScope($projectFiles, 'project', 'project.id', $query);
-            })->orWhere(function (Builder $ownFiles) use ($query) {
+            })->orWhere(function (Builder $ownFiles) use ($query): void {
                 $ownFiles->whereIn('file.module', ['private', 'user'])
                     ->where('file.userId', $query->userId);
             });
@@ -432,7 +432,7 @@ class Search
         $this->applyCommonFilters($builder, 'project.id', 'file.date', ['file.userId'], $query);
 
         foreach ($query->tokens as $token) {
-            $builder->where(function (Builder $group) use ($token, $query) {
+            $builder->where(function (Builder $group) use ($token, $query): void {
                 $this->whereAnyLike($group, ['file.realName'], $token, $query);
             });
         }
@@ -492,7 +492,7 @@ class Search
         $this->applyCommonFilters($builder, null, 'user.modified', [], $query);
 
         foreach ($query->tokens as $token) {
-            $builder->where(function (Builder $group) use ($token, $query) {
+            $builder->where(function (Builder $group) use ($token, $query): void {
                 $this->whereAnyLike($group, ['user.firstname', 'user.lastname', 'user.username', 'user.jobTitle', 'user.department'], $token, $query);
             });
         }
@@ -601,7 +601,7 @@ class Search
         }
 
         foreach ($query->tokens as $token) {
-            $builder->where(function (Builder $group) use ($columns, $token, $query) {
+            $builder->where(function (Builder $group) use ($columns, $token, $query): void {
                 $this->whereAnyLike($group, $columns, $token, $query);
             });
         }
@@ -634,11 +634,11 @@ class Search
      */
     private function applyProjectScope(Builder $builder, string $projectAlias, string $projectIdColumn, SearchQuery $query): void
     {
-        $builder->where(function (Builder $group) use ($projectAlias) {
+        $builder->where(function (Builder $group) use ($projectAlias): void {
             $group->where($projectAlias.'.state', '<>', -1)
                 ->orWhereNull($projectAlias.'.state');
         })
-            ->where(function (Builder $group) use ($projectAlias) {
+            ->where(function (Builder $group) use ($projectAlias): void {
                 $group->where($projectAlias.'.active', '>', -1)
                     ->orWhereNull($projectAlias.'.active');
             });
@@ -681,7 +681,7 @@ class Search
 
         // Bound as a string: zp_tickets.editorId is varchar and PostgreSQL will not compare it to an int.
         if ($query->filter('mine') === true && $authorColumns !== []) {
-            $builder->where(function (Builder $group) use ($authorColumns, $query) {
+            $builder->where(function (Builder $group) use ($authorColumns, $query): void {
                 foreach ($authorColumns as $column) {
                     $group->orWhere($column, (string) $query->userId);
                 }
@@ -758,20 +758,20 @@ class Search
      */
     private function joinCommentHosts(Builder $builder): void
     {
-        $builder->leftJoin('zp_tickets as ticket', function (JoinClause $join) {
+        $builder->leftJoin('zp_tickets as ticket', function (JoinClause $join): void {
             $join->on('ticket.id', '=', 'comment.moduleId')->where('comment.module', 'ticket');
         })
-            ->leftJoin('zp_projects as hostProject', function (JoinClause $join) {
+            ->leftJoin('zp_projects as hostProject', function (JoinClause $join): void {
                 $join->on('hostProject.id', '=', 'comment.moduleId')->where('comment.module', 'project');
             })
-            ->leftJoin('zp_canvas_items as item', function (JoinClause $join) {
+            ->leftJoin('zp_canvas_items as item', function (JoinClause $join): void {
                 $join->on('item.id', '=', 'comment.moduleId')
-                    ->where(function (Builder $modules) {
+                    ->where(function (Builder $modules): void {
                         $modules->whereIn('comment.module', ['article', 'idea'])
                             ->orWhere('comment.module', 'LIKE', '%canvasitem');
                     });
             })
-            ->leftJoin('zp_canvas as canvas', function (JoinClause $join) {
+            ->leftJoin('zp_canvas as canvas', function (JoinClause $join): void {
                 $join->on('canvas.id', '=', 'item.canvasId')
                     ->on('canvas.type', '=', $this->connection->raw(
                         "CASE comment.module WHEN 'article' THEN 'wiki' WHEN 'idea' THEN 'idea' ELSE REPLACE(comment.module, 'canvasitem', 'canvas') END"
@@ -786,7 +786,7 @@ class Search
      */
     private function wherePublishedOrOwnDraft(Builder $builder, int $userId): void
     {
-        $builder->where(function (Builder $group) use ($userId) {
+        $builder->where(function (Builder $group) use ($userId): void {
             $group->whereNull('item.status')
                 ->orWhere('item.status', '<>', 'draft')
                 ->orWhere('item.author', $userId);
@@ -799,7 +799,7 @@ class Search
      */
     private function whereCommentHostVisible(Builder $builder, int $userId): void
     {
-        $builder->where(function (Builder $group) use ($userId) {
+        $builder->where(function (Builder $group) use ($userId): void {
             $group->where('comment.module', '<>', 'article')
                 ->orWhereNull('item.status')
                 ->orWhere('item.status', '<>', 'draft')
@@ -825,15 +825,15 @@ class Search
      */
     private function joinFileHosts(Builder $builder): void
     {
-        $builder->leftJoin('zp_tickets as ticket', function (JoinClause $join) {
+        $builder->leftJoin('zp_tickets as ticket', function (JoinClause $join): void {
             $join->on('ticket.id', '=', 'file.moduleId')->where('file.module', 'ticket');
         })
-            ->leftJoin('zp_canvas_items as article', function (JoinClause $join) {
+            ->leftJoin('zp_canvas_items as article', function (JoinClause $join): void {
                 $join->on('article.id', '=', 'file.moduleId')
                     ->where('file.module', 'wiki')
                     ->where('article.box', 'article');
             })
-            ->leftJoin('zp_canvas as wiki', function (JoinClause $join) {
+            ->leftJoin('zp_canvas as wiki', function (JoinClause $join): void {
                 $join->on('wiki.id', '=', 'article.canvasId')->where('wiki.type', 'wiki');
             });
     }

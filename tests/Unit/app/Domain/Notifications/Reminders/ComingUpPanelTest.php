@@ -100,7 +100,7 @@ class ComingUpPanelTest extends TestCase
     {
         $assigned = [];
         $tpl = $this->make(Template::class, [
-            'assign' => function ($name, $value) use (&$assigned) {
+            'assign' => function ($name, $value) use (&$assigned): void {
                 $assigned[$name] = $value;
             },
             'displayPartial' => fn (string $template, int $responseCode = 200) => new Response($template, $responseCode),
@@ -148,7 +148,7 @@ class ComingUpPanelTest extends TestCase
     public function test_only_for_a_signed_in_person(): void
     {
         $this->expectException(AuthorizationException::class);
-        $this->openPanel([], function () {
+        $this->openPanel([], function (): void {
             throw new AuthorizationException;
         });
     }

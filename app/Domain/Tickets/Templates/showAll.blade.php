@@ -91,7 +91,7 @@
                     @dispatchEvent('allTicketsTable.beforeHeadRow', ['tickets' => $allTickets])
                     <tr>
                         <th class="id-col">{!! __('label.id') !!}</th>
-                        <th style="max-width: 350px;">{!! __('label.title') !!}</th>
+                        <th class="title-col">{!! __('label.title') !!}</th>
                         <th class="status-col">{!! __('label.todo_status') !!}</th>
                         <th class="milestone-col">{!! __('label.milestone') !!}</th>
                         <th class="effort-col">{!! __('label.effort') !!}</th>

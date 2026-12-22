@@ -246,7 +246,7 @@ class Calendar extends BaseService
     #[RequiresPermission(CalendarPermissions::EDIT)]
     public function editEvent(array $values): bool
     {
-        if (isset($values['id']) === true) {
+        if (isset($values['id'])) {
             $id = $values['id'];
 
             $row = $this->calendarRepo->getEvent($id);

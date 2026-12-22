@@ -175,7 +175,7 @@ class Ldap
                 return true;
             }
 
-            if ((bool) $this->config->debug === true) {
+            if ((bool) $this->config->debug) {
                 Log::error(ldap_error($this->ldapConnection));
                 ldap_get_option($this->ldapConnection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $err);
                 if ($err) {
@@ -201,7 +201,7 @@ class Ldap
         $result = ldap_search($this->ldapConnection, $this->ldapDn, $filter, $attr) or exit('Unable to search LDAP server');
         $entries = ldap_get_entries($this->ldapConnection, $result);
 
-        if ($entries === false && (bool) $this->config->debug === true) {
+        if ($entries === false && (bool) $this->config->debug) {
             Log::error(ldap_error($this->ldapConnection));
             ldap_get_option($this->ldapConnection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $err);
             if ($err) {
@@ -229,7 +229,7 @@ class Ldap
         $entries = ldap_get_entries($this->ldapConnection, $result);
 
         if ($entries === false || ! isset($entries[0])) {
-            if ((bool) $this->config->debug === true) {
+            if ((bool) $this->config->debug) {
                 Log::error(ldap_error($this->ldapConnection));
                 ldap_get_option($this->ldapConnection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $err);
                 if ($err) {

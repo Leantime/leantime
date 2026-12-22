@@ -331,7 +331,7 @@ class PermissionRepository
      */
     public function replaceRolePermissions(int $roleId, array $permissionKeys): void
     {
-        $this->db->transaction(function () use ($roleId, $permissionKeys) {
+        $this->db->transaction(function () use ($roleId, $permissionKeys): void {
             $this->db->table('zp_role_permissions')->where('roleId', $roleId)->delete();
 
             if ($permissionKeys === []) {

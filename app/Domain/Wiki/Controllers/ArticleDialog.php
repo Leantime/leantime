@@ -91,7 +91,7 @@ class ArticleDialog extends Controller
     public function post($params): Response
     {
         // Delete milestone relationship (POST only: it changes data)
-        if (isset($_POST['removeMilestone']) === true && isset($_GET['id'])) {
+        if (isset($_POST['removeMilestone']) && isset($_GET['id'])) {
             $article = $this->findArticle((int) $_GET['id'], forEdit: true);
 
             if (is_object($article)) {
@@ -189,7 +189,7 @@ class ArticleDialog extends Controller
                 $this->tpl->setNotification('notification.article_created_successfully', 'success', 'article_created');
             }
         }
-        if (isset($params['saveAndCloseArticle']) === true && $params['saveAndCloseArticle'] == 1) {
+        if (isset($params['saveAndCloseArticle']) && $params['saveAndCloseArticle'] == 1) {
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id.'?closeModal=1');
         } else {
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id);

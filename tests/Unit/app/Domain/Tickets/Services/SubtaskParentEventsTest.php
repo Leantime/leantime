@@ -71,7 +71,7 @@ class SubtaskParentEventsTest extends TestCase
         }
 
         $this->notifiedParents = [];
-        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event) {
+        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event): void {
             $this->notifiedParents[] = $event->parentTicketId;
         });
     }

@@ -25,7 +25,7 @@ use Leantime\Domain\Blueprints\Controllers;
 // {canvasSlug} group so the literal "showBoards" path is never treated as a slug.
 Route::get('/blueprints/showBoards', [Controllers\ShowBoards::class, 'get'])->name('blueprints.showBoards');
 
-Route::prefix('blueprints/{canvasSlug}')->group(function () {
+Route::prefix('blueprints/{canvasSlug}')->group(function (): void {
     Route::get('/showCanvas/{id?}', [Controllers\ShowCanvas::class, 'get'])->name('blueprints.show');
     Route::post('/showCanvas/{id?}', [Controllers\ShowCanvas::class, 'post'])->name('blueprints.show.post');
 

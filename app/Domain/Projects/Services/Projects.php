@@ -1616,7 +1616,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             ->select('projectId')
             ->selectRaw('MAX(modified) AS user_last_activity')
             ->whereIn('projectId', $projectIds)
-            ->where(function ($q) use ($userId) {
+            ->where(function ($q) use ($userId): void {
                 $q->where('editorId', (string) $userId)
                     ->orWhere('userId', $userId);
             })
@@ -1668,7 +1668,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     public function setCurrentProject(): void
     {
 
-        if (isset($_GET['projectId']) === true) {
+        if (isset($_GET['projectId'])) {
             $projectId = filter_var($_GET['projectId'], FILTER_SANITIZE_NUMBER_INT);
 
             if ($this->changeCurrentSessionProject($projectId) === true) {

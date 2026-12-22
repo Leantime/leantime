@@ -84,7 +84,7 @@ class EditMilestone extends Controller
             $params['id'] = (int) $_GET['id'];
 
             // Delete comment (POST only: it changes data)
-            if (isset($_POST['delComment']) === true) {
+            if (isset($_POST['delComment'])) {
                 if ($this->commentsService->deleteComment((int) $_POST['delComment'])) {
                     $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success');
                 }
@@ -92,7 +92,7 @@ class EditMilestone extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
             }
 
-            if (isset($params['comment']) === true) {
+            if (isset($params['comment'])) {
                 $milestone = $this->ticketService->getMilestone($params['id']);
 
                 if ($this->ticketService->addMilestoneComment($params, $milestone)) {
@@ -104,7 +104,7 @@ class EditMilestone extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
             }
 
-            if (isset($params['headline']) === true) {
+            if (isset($params['headline'])) {
                 if ($this->ticketService->updateMilestoneFromDialog($params)) {
                     $this->tpl->setNotification($this->language->__('notification.milestone_edited_successfully'), 'success');
 

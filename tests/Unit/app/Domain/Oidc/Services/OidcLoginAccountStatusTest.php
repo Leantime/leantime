@@ -49,7 +49,7 @@ class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $authService = $this->make(AuthService::class, [
-            'setUserSession' => function () use (&$sessionsStarted) {
+            'setUserSession' => function () use (&$sessionsStarted): void {
                 $sessionsStarted++;
             },
             'learnTrustedAppUrl' => fn () => null,

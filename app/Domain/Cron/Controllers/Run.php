@@ -37,7 +37,7 @@ class Run extends Controller
             fn () => $this->cronService->runScheduledTasks()
         );
 
-        return tap(new Response, function ($response) {
+        return tap(new Response, function ($response): void {
             $response->headers->set('Content-Length', '0');
             $response->headers->set('Connection', 'close');
         });

@@ -272,7 +272,7 @@ class ImportStepsTest extends TestCase
     {
         session(['currentImportEntity' => 'tickets']);
         $forgotten = 0;
-        $integrations = ['forgetCachedImportPayload' => function () use (&$forgotten) {
+        $integrations = ['forgetCachedImportPayload' => function () use (&$forgotten): void {
             $forgotten++;
         }];
         $open = ['open' => [['key' => 'k', 'kind' => 'status', 'from' => 'Waiting', 'optional' => false, 'skip' => null]], 'applied' => []];

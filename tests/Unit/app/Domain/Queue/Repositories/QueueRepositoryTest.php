@@ -222,7 +222,7 @@ class QueueRepositoryTest extends TestCase
         $this->app->instance(ExceptionHandler::class, $exceptionHandler);
         $logged = [];
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-            Log::shouldReceive($level)->andReturnUsing(function ($logMessage, $context = []) use (&$logged, $level) {
+            Log::shouldReceive($level)->andReturnUsing(function ($logMessage, $context = []) use (&$logged, $level): void {
                 $logged[] = ['level' => $level, 'message' => $logMessage, 'context' => $context];
             });
         }

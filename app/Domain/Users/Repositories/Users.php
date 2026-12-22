@@ -160,7 +160,7 @@ class Users
         }
 
         if ($includeApi) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('source', '!=', 'api')
                     ->orWhereNull('source');
             });
@@ -217,7 +217,7 @@ class Users
             ])
             ->selectRaw("CASE WHEN firstname <> '' THEN firstname ELSE username END AS firstname")
             ->leftJoin('zp_clients', 'zp_clients.id', '=', 'zp_user.clientId')
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereNull('source')
                     ->orWhere('source', '!=', 'api');
             });

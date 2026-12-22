@@ -104,7 +104,7 @@ class Mailer
         if (filter_var($config->useSMTP, FILTER_VALIDATE_BOOLEAN) === true) {
             if ($config->debug) {
                 $this->mailAgent->SMTPDebug = 4;                // ensure all aspects (connection, TLS, SMTP, etc) are covered
-                $this->mailAgent->Debugoutput = function ($str, $level) {
+                $this->mailAgent->Debugoutput = function ($str, $level): void {
 
                     Log::debug($level.' '.$str);
                 };

@@ -377,7 +377,7 @@ class IdeasServiceTest extends TestCase
     {
         $edited = [];
         $service = $this->makeService(
-            ideasRepo: $this->ideaRepoInProject9(['editCanvasItem' => function (array $item) use (&$edited) {
+            ideasRepo: $this->ideaRepoInProject9(['editCanvasItem' => function (array $item) use (&$edited): void {
                 $edited[] = $item['data'];
             }]),
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
@@ -406,7 +406,7 @@ class IdeasServiceTest extends TestCase
             commentsRepo: $this->make(CommentRepository::class, ['addComment' => fn () => '41']),
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => '%s '.$key]),
             projects: $this->make(ProjectService::class, [
-                'notifyProjectUsers' => function ($notification) use (&$sent) {
+                'notifyProjectUsers' => function ($notification) use (&$sent): void {
                     $sent = $notification;
                 },
             ]),
@@ -628,7 +628,7 @@ class IdeasServiceTest extends TestCase
             },
         ]);
         $projects = $this->make(ProjectService::class, [
-            'notifyProjectUsers' => function ($notification) use (&$notifiedProject) {
+            'notifyProjectUsers' => function ($notification) use (&$notifiedProject): void {
                 $notifiedProject = $notification->projectId;
             },
         ]);

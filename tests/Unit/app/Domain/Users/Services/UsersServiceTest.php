@@ -720,7 +720,7 @@ class UsersServiceTest extends TestCase
         // the enabled webhook — delivery would keep going, so this must not look saved.
         $saved = [];
         $logged = [];
-        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged) {
+        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged): void {
             $logged[] = $message.' '.json_encode($context);
         });
         $settings = $this->settingsStore(
@@ -745,11 +745,11 @@ class UsersServiceTest extends TestCase
     {
         $saved = [];
         $logged = [];
-        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged) {
+        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged): void {
             $logged[] = $message.' '.json_encode($context);
         });
         // DB exceptions embed the bound values — here the webhook URL with its secret.
-        $settings = $this->settingsStore([], $saved, function ($key, $value) {
+        $settings = $this->settingsStore([], $saved, function ($key, $value): void {
             throw new \RuntimeException('SQLSTATE[HY000]: General error (SQL: update zp_settings set value = '.$value.')');
         });
 

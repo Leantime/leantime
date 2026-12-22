@@ -30,7 +30,7 @@ class GuardedServicesTest extends TestCase
         GuardedTestService::$ran = [];
 
         $enforcer = $this->createMock(PermissionEnforcer::class);
-        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params = []) {
+        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params = []): void {
             $class = is_object($class) ? $class::class : $class;
             $this->checked[] = [$class, $method, $params];
 

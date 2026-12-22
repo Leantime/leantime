@@ -48,7 +48,7 @@ class StaticAsset extends Controller
 
         return tap(
             new BinaryFileResponse($asset['path']),
-            function (BinaryFileResponse $response) use ($type, $debug) {
+            function (BinaryFileResponse $response) use ($type, $debug): void {
                 $response->headers->set('Content-Type', StaticAssetType::getMimeTypeByExtension($type));
                 // Only set Content-length when filesize() succeeds; on failure let
                 // BinaryFileResponse compute it rather than advertising a bogus 0-length body.
