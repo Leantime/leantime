@@ -27,14 +27,21 @@ class HelpLinksTest extends TestCase
         $this->assertSame('', HelpLinks::forMessage(''));
     }
 
+    public function test_the_plugin_messages_have_their_pages(): void
+    {
+        foreach (['marketplace-unreachable', 'plugin-wont-enable', 'plugin-not-supported-on-server'] as $problem) {
+            $this->assertSame('https://docs.leantime.io/installation/plugin-installation/#'.$problem, HelpLinks::url($problem));
+        }
+    }
+
     /**
-     * The names the installer, the updater and the commands ask with.
+     * The names the installer, the updater, the plugin pages and the commands ask with.
      */
     public function test_messages_get_their_link_through_the_filter(): void
     {
         include APP_ROOT.'/app/Domain/Help/register.php';
 
-        foreach (['leantime.domain.install.template', 'leantime.domain.auth.controllers.resetpw.post', 'leantime.command'] as $context) {
+        foreach (['leantime.domain.install.template', 'leantime.domain.auth.controllers.resetpw.post', 'leantime.domain.plugins.templates.myapps', 'leantime.command'] as $context) {
             $this->assertStringContainsString(
                 '#email-not-sent',
                 EventDispatcher::dispatch_filter('problemHelp', '', ['problem' => 'email', 'format' => 'text'], $context),
