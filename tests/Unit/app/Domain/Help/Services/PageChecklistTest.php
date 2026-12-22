@@ -9,6 +9,7 @@ use Leantime\Core\UI\UiState;
 use Leantime\Domain\Help\Services\OnboardingProgress;
 use Leantime\Domain\Help\Services\PageChecklist;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use PDO;
 use Unit\TestCase;
 
@@ -37,6 +38,7 @@ class PageChecklistTest extends TestCase
         $schema->create('zp_tickets', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('projectId');
+            $t->string('editorId')->nullable();
             $t->string('type')->nullable();
             $t->integer('status')->nullable();
             $t->integer('milestoneid')->nullable();
@@ -64,6 +66,7 @@ class PageChecklistTest extends TestCase
         $schema->create('zp_user', function (Blueprint $t) {
             $t->increments('id');
             $t->string('status')->nullable();
+            $t->string('source')->nullable();
         });
         $schema->create('zp_relationuserproject', function (Blueprint $t) {
             $t->increments('id');
@@ -239,7 +242,8 @@ class PageChecklistTest extends TestCase
         $this->assertTrue($this->done('company.logo'));
 
         $this->db->table('zp_user')->insert(['id' => self::USER, 'status' => 'a']);
-        $this->assertFalse($this->done('company.team'), 'only the person themselves');
+        $this->db->table('zp_user')->insert(['id' => 98, 'status' => 'a', 'source' => 'api']);
+        $this->assertFalse($this->done('company.team'), 'only the person themselves and an API key');
         $this->db->table('zp_user')->insert(['id' => 99, 'status' => 'i']);
         $this->assertTrue($this->done('company.team'));
 
@@ -258,9 +262,47 @@ class PageChecklistTest extends TestCase
         $this->assertTrue($this->done('projects.starred', null), 'sticky once done');
 
         $this->db->table('zp_relationuserproject')->insert(['userId' => self::USER, 'projectId' => 1]);
-        $this->assertFalse($this->done('projects.second', null));
+        $this->db->table('zp_relationuserproject')->insert(['userId' => self::USER, 'projectId' => 1]);
+        $this->assertFalse($this->done('projects.second', null), 'twice on one project is one project');
         $this->db->table('zp_relationuserproject')->insert(['userId' => self::USER, 'projectId' => 2]);
         $this->assertTrue($this->done('projects.second', null));
+    }
+
+    /** @param  array<int, array<int, string>>  $types  project => status id => type (NEW, INPROGRESS, DONE) */
+    private function projectStatuses(array $types): void
+    {
+        $tickets = $this->createMock(TicketRepository::class);
+        $tickets->method('getStateLabels')->willReturnCallback(fn ($project) => array_map(fn (string $type) => ['statusType' => $type], $types[$project] ?? []));
+        app()->instance(TicketRepository::class, $tickets);
+    }
+
+    public function test_open_to_dos_go_by_each_projects_own_statuses(): void
+    {
+        $this->projectStatuses([1 => [3 => 'NEW', 5 => 'DONE', 0 => 'DONE'], 2 => [5 => 'INPROGRESS']]);
+        $add = fn (int $project, int $status, string $type = 'task', int $who = self::USER) => $this->db->table('zp_tickets')
+            ->insert(['projectId' => $project, 'status' => $status, 'type' => $type, 'editorId' => (string) $who]);
+
+        $add(1, 5);
+        $add(1, 5);
+        $add(1, 0);
+        $add(1, 3, 'milestone');
+        $add(1, 3, 'task', 99);
+        $this->assertSame(0, $this->checklist()->openTodoCount(self::USER), 'done here, a milestone, someone else\'s');
+
+        $add(2, 5);
+        $this->assertSame(1, $this->checklist()->openTodoCount(self::USER), 'the same id is in progress in the other project');
+
+        $add(1, 3);
+        $add(1, 3);
+        $this->assertSame(2, $this->checklist()->openTodoCount(self::USER), 'counts to 2');
+    }
+
+    public function test_a_project_without_a_new_status_still_ticks_move_one_along(): void
+    {
+        $this->projectStatuses([self::PROJECT => [3 => 'INPROGRESS', 0 => 'DONE']]);
+        $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'task', 'status' => 3]);
+
+        $this->assertTrue($this->done('todos.moved'));
     }
 
     public function test_another_to_dos_view_ticks_on_a_visit_or_a_click(): void

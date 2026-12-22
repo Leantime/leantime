@@ -162,17 +162,16 @@ class OnboardingProgress
 
         try {
             $done = (bool) $check();
+            if ($done) {
+                $this->ui()->set(self::STATE_DONE.$key, '1');
+            }
+
+            return $done;
         } catch (\Throwable $e) {
             Log::error('Getting started: could not check "'.$key.'": '.$e->getMessage());
 
             return false;
         }
-
-        if ($done) {
-            $this->ui()->set(self::STATE_DONE.$key, '1');
-        }
-
-        return $done;
     }
 
     private function checkStep(string $key, int $userId): bool
@@ -195,13 +194,23 @@ class OnboardingProgress
         };
     }
 
-    /** Someone else has an account here (active or invited). */
     private function hasTeammate(int $userId): bool
     {
-        return (bool) $this->db()?->table('zp_user')
+        $db = $this->db();
+
+        return $db !== null && self::teammates($db, $userId)->exists();
+    }
+
+    /**
+     * The other people with an account here (active or invited). An API key has a row in the user
+     * table too (source "api"), but isn't a person.
+     */
+    public static function teammates(ConnectionInterface $db, int $userId): Builder
+    {
+        return $db->table('zp_user')
             ->where('id', '<>', $userId)
             ->where(fn (Builder $q) => $q->whereNull('status')->orWhereIn('status', ['a', 'A', 'i', 'I']))
-            ->exists();
+            ->where(fn (Builder $q) => $q->whereNull('source')->orWhere('source', '<>', 'api'));
     }
 
     /** A to-do (any type but milestone) the person created or is assigned. */

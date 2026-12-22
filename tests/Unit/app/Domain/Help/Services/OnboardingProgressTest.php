@@ -38,6 +38,7 @@ class OnboardingProgressTest extends TestCase
         $schema->create('zp_user', function (Blueprint $t) {
             $t->increments('id');
             $t->string('status')->nullable();
+            $t->string('source')->nullable();
             $t->dateTime('createdOn')->nullable();
         });
         $schema->create('zp_tickets', function (Blueprint $t) {
@@ -243,8 +244,21 @@ class OnboardingProgressTest extends TestCase
         $this->assertSame(['app', 'docs'], array_keys($this->line()['extras']), 'invited people: no team item');
         $this->assertFalse($owner()['extras']['team']);
 
+        $this->db->table('zp_user')->insert(['id' => 98, 'status' => 'a', 'source' => 'api']);
+        $this->assertFalse($owner()['extras']['team'], 'an API key is not a teammate');
+
         $this->db->table('zp_user')->insert(['id' => 99, 'status' => 'i']);
         $this->assertTrue($owner()['extras']['team'], 'an invited teammate counts');
+    }
+
+    public function test_a_step_that_could_not_be_saved_is_not_done_yet(): void
+    {
+        $ui = $this->createMock(UiState::class);
+        $ui->method('get')->willReturn(null);
+        $ui->method('set')->willThrowException(new \RuntimeException('read-only database'));
+        $this->addTodo();
+
+        $this->assertFalse((new OnboardingProgress($this->db, $ui))->stepDone('todo', self::USER), 'and no error on the page');
     }
 
     public function test_it_goes_away_when_every_extra_is_done(): void

@@ -171,7 +171,7 @@ class PageChecklist
 
     /**
      * How many open to-dos are the person's own (what My To-Dos lists), counting to 2 at most.
-     * Null when it can't be read.
+     * Null when it can't be read. Open or done goes by each project's own status list.
      */
     public function openTodoCount(int $userId): ?int
     {
@@ -181,13 +181,26 @@ class PageChecklist
                 return null;
             }
 
-            return $db->table('zp_tickets')
-                ->where('editorId', $userId)
+            $groups = $db->table('zp_tickets')
+                ->where('editorId', (string) $userId)
                 ->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'))
-                ->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '>', 0))
-                ->limit(2)
-                ->get(['id'])
-                ->count();
+                ->groupBy('projectId', 'status')
+                ->select('projectId', 'status')
+                ->selectRaw('COUNT(*) AS todos')
+                ->get();
+
+            $open = 0;
+            foreach ($groups as $group) {
+                $label = $this->statusList((int) $group->projectId)[(int) $group->status] ?? null;
+                if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) !== 'DONE') {
+                    $open += (int) $group->todos;
+                }
+                if ($open >= 2) {
+                    return 2;
+                }
+            }
+
+            return $open;
         } catch (\Throwable) {
             return null;
         }
@@ -286,21 +299,32 @@ class PageChecklist
     private function newStatuses(int $projectId): array
     {
         try {
-            $labels = app(TicketRepository::class)->getStateLabels($projectId);
-            $ids = [];
-            foreach ((array) $labels as $id => $label) {
-                if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) === 'NEW') {
-                    $ids[] = (int) $id;
-                }
-            }
-            if ($ids !== []) {
-                return $ids;
-            }
+            $labels = $this->statusList($projectId);
         } catch (\Throwable $e) {
             Log::error('Help guide: could not read the status list: '.$e->getMessage());
+
+            return [self::NEW_STATUS];
         }
 
-        return [self::NEW_STATUS];
+        // None is fine: a project can turn its New status into another one.
+        $ids = [];
+        foreach ($labels as $id => $label) {
+            if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) === 'NEW') {
+                $ids[] = (int) $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * A project's own statuses by id.
+     *
+     * @return array<int, mixed>
+     */
+    private function statusList(int $projectId): array
+    {
+        return app(TicketRepository::class)->getStateLabels($projectId);
     }
 
     private function workspaceCheck(string $check, int $userId): bool
@@ -311,10 +335,7 @@ class PageChecklist
             // A name of its own, not the default.
             'company.name' => ! in_array(trim((string) $setting('companysettings.sitename')), ['', 'Leantime'], true),
             'company.logo' => trim((string) $setting('companysettings.logoPath')) !== '',
-            'company.team' => (bool) $this->db()?->table('zp_user')
-                ->where('id', '<>', $userId)
-                ->where(fn (Builder $q) => $q->whereNull('status')->orWhereIn('status', ['a', 'A', 'i', 'I']))
-                ->exists(),
+            'company.team' => ($db = $this->db()) !== null && OnboardingProgress::teammates($db, $userId)->exists(),
             default => false,
         };
     }
@@ -330,7 +351,8 @@ class PageChecklist
             'projects.opened' => $db->table('zp_settings')->where('key', 'usersettings.'.$userId.'.lastProject')->exists(),
             'projects.starred' => $db->table('zp_reactions')
                 ->where('userId', $userId)->where('module', 'project')->where('reaction', 'favorite')->exists(),
-            'projects.second' => $db->table('zp_relationuserproject')->where('userId', $userId)->count() >= 2,
+            // A person can be on a project's list twice, so count projects, not rows.
+            'projects.second' => $db->table('zp_relationuserproject')->where('userId', $userId)->distinct()->count('projectId') >= 2,
             default => false,
         };
     }
