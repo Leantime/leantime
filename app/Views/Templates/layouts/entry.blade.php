@@ -6,6 +6,14 @@
         .leantimeLogo { position: fixed; bottom: 10px; right: 10px; }
     </style>
     @stack('styles')
+    @php
+        $entryTheme = app(\Leantime\Core\UI\Theme::class);
+        $entryAccents = $entryTheme->getColorMode() === 'dark' ? $entryTheme->getBaseAccentColors() : null;
+    @endphp
+    @if ($entryAccents && preg_match('/^#[0-9a-fA-F]{3,8}$/', $entryAccents[0]) && preg_match('/^#[0-9a-fA-F]{3,8}$/', $entryAccents[1]))
+        {{-- Dark mode lightens the accents for text; the gradient panel keeps the scheme's own colours. --}}
+        <style>body.loginpage { --entry-accent1: {{ $entryAccents[0] }}; --entry-accent2: {{ $entryAccents[1] }}; }</style>
+    @endif
 </head>
 
 <body class="loginpage" style="height:100%;" hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'>
@@ -25,11 +33,16 @@
             </a>
         </div>
 
-        <div class="welcomeContent">
-            @dispatchFilter('welcomeText', '<h1 class="mainWelcome">'.$language->__("headlines.welcome_back").'</h1>')
-        </div>
+        {{-- A page can replace this panel's content (the sign-up shows its steps here). --}}
+        @hasSection('entryLeft')
+            @yield('entryLeft')
+        @else
+            <div class="welcomeContent">
+                @dispatchFilter('welcomeText', '<h1 class="mainWelcome">'.$language->__("headlines.welcome_back").'</h1>')
+            </div>
 
-        @dispatchFilter('belowWelcomeText', '')
+            @dispatchFilter('belowWelcomeText', '')
+        @endif
 
     </div>
     <div class="col-md-8 col-sm-12 regRight">
