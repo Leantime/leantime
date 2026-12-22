@@ -754,7 +754,7 @@ a.barmenu:hover {
     width: 80%;
     overflow: hidden;
     text-overflow: ellipsis;
-    height: 30px;
+    height: 36px; /* room for g, p and y in the second line */
     text-wrap: nowrap;
 }
 

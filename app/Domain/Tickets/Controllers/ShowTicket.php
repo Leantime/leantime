@@ -60,7 +60,7 @@ class ShowTicket extends Controller
     public function get($params): Response
     {
         if (! isset($params['id'])) {
-            return $this->tpl->displayPartial('errors.error400', responseCode: 400);
+            return $this->tpl->display('errors.error400', responseCode: 400);
         }
 
         $id = (int) ($params['id']);

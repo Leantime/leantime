@@ -54,6 +54,9 @@ if ($groupBy === 'editorId') {
     $label = preg_replace('/<div class=[\'"]profileImage[\'"]>.*?<\/div>\s*/i', '', $label);
 }
 
+// Names that may be cut off, and groups with details (a milestone's dates and status), get a card on hover.
+$hasInfoCard = strlen(strip_tags($label)) > 12 || $moreInfo;
+
 // Transform statusColumns for micro-progress-bar
 $statusLabels = [];
 foreach ($statusColumns as $statusId => $statusData) {
@@ -104,7 +107,7 @@ foreach ($statusColumns as $statusId => $statusData) {
         @endif
 
         {{-- Label - truncates with ellipsis --}}
-        <span class="swimlane-header-label" data-tippy-content="{{ strip_tags($label) }}">
+        <span class="swimlane-header-label" @if(! $hasInfoCard) data-tippy-content="{{ strip_tags($label) }}" @endif>
             {!! $label !!}
         </span>
 
@@ -136,15 +139,17 @@ foreach ($statusColumns as $statusId => $statusData) {
         <span class="kanban-lane-count" data-tippy-content="{{ sprintf(__('label.task_count'), $totalCount) }}">{{ $totalCount }}</span>
     </div>
 
+    {{-- Card with the full name and details, shown while the header is hovered or focused (kanban.css).
+         Inside the inner wrapper, so it moves with the header when that sticks. The header's own
+         aria-label already says the name. --}}
+    @if($hasInfoCard)
+        <div class="kanban-sidebar-tooltip" aria-hidden="true">
+            <div class="tooltip-label">{!! $label !!}</div>
+            @if($moreInfo)
+                <div class="tooltip-info">{!! $moreInfo !!}</div>
+            @endif
+        </div>
+    @endif
+
     </div>{{-- .kanban-swimlane-sidebar-inner --}}
 </div>
-
-{{-- Tooltip shown on hover for long labels --}}
-@if(strlen(strip_tags($label)) > 12 || $moreInfo)
-<div class="kanban-sidebar-tooltip">
-    <div class="tooltip-label">{!! $label !!}</div>
-    @if($moreInfo)
-        <div class="tooltip-info">{!! $moreInfo !!}</div>
-    @endif
-</div>
-@endif
