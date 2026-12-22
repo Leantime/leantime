@@ -1,0 +1,74 @@
+# ClickUp's CSV export of tasks (a List, Folder or Space view → Export → CSV). One row per task
+# and per subtask; a subtask's "Parent ID" holds its parent's Task ID. Dates come in
+# milliseconds, with a "… Text" column beside each; people and tags in brackets.
+id: clickup
+name: ClickUp
+
+# A file is a ClickUp export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Task ID, Task Name, Task Content, Status, Date Created, Date Created Text, Due Date, Parent ID, Assignees, List Name, Space Name]
+  minimum: 0.75
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities).
+columns:
+  Task Name: headline
+  Task Content: description
+  Status: status
+  Assignees: editorId
+  Tags: tags
+  Priority: priority
+  Due Date: dateToFinish
+  Start Date: editFrom
+  # When the task was made: a new to-do keeps it.
+  Date Created: date
+  # In milliseconds: read as hours.
+  Time Estimated: planHours
+
+# The column that names each task in ClickUp. Leantime remembers it with the to-do, so importing
+# the same tasks again can update the to-dos instead of adding them twice.
+key: Task ID
+
+# How ClickUp writes an empty cell.
+empty: ["null", "NaN"]
+
+# Columns that hold a list in brackets: "[Ada Park, Sam Rivera]", "[]".
+lists: [Assignees, Tags]
+
+# Columns in milliseconds: dates since 1970 (1733143252375), read as dates when matched to a date
+# field (the "… Text" columns beside them say the same in words), and the estimate, read as hours
+# when matched to an hours field (3600000 is 1 h).
+milliseconds: [Date Created, Due Date, Start Date, Date Closed, Time Estimated]
+
+# Cell value => Leantime value, per field (case-insensitive). ClickUp's usual statuses go to a
+# kind of status (new, inprogress, done): the import uses the project's own status of that kind.
+# Each translation shows on the check step as a choice the person can undo.
+values:
+  status:
+    To do: new
+    Open: new
+    Backlog: new
+    In progress: inprogress
+    In review: inprogress
+    Review: inprogress
+    Complete: done
+    Completed: done
+    Closed: done
+    Done: done
+  # Only what Leantime doesn't read already: High and Low are its own.
+  priority:
+    Urgent: 1
+    Normal: 3
+
+# Columns ClickUp exports that the import doesn't use yet, so the matching step can say why.
+# Exports from 2020 call the Folder "Project Name": it isn't a Leantime project, so it isn't
+# matched to Project for the person (they can still match it).
+leftovers: [Attachments, Checklists, Comments, Assigned Comments, Time Spent, Rolled Up Time, Project Name]
+
+# How tasks hang together: a task whose Parent ID is another task in the file becomes its subtask.
+# ClickUp has no type column, so any task with a parent is a subtask.
+structure:
+  parent: [Parent ID]
+  subtaskWhenParent: true
