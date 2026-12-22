@@ -386,6 +386,13 @@ class EditCanvasItem
             ];
 
             $commentId = $this->commentsRepo->addComment($values, $commentModule);
+            // false = the parent vanished underneath this reply: nothing was stored.
+            if ($commentId === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasItem/'.$itemId);
+            }
+
             $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             $values['id'] = $commentId;
 

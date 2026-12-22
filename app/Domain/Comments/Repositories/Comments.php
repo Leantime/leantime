@@ -186,24 +186,88 @@ class Comments
 
     public function addComment(array $values, string $module): false|string
     {
-        $id = $this->db->table('zp_comment')->insertGetId([
-            'text' => $values['text'],
-            'userId' => $values['userId'],
-            'date' => $values['date'],
-            'moduleId' => $values['moduleId'],
-            'module' => $module,
-            'commentParent' => $values['commentParent'],
-            'status' => $values['status'] ?? '',
-        ]);
+        $parentId = (int) ($values['commentParent'] ?? 0);
 
-        return $id ? (string) $id : false;
+        return $this->db->transaction(function () use ($values, $module, $parentId): false|string {
+            // A reply locks its parent row before inserting. deleteComment() locks the same row
+            // first, so whichever transaction wins, no reply can commit under a parent that is
+            // being deleted. The service validates the parent up front; this re-check closes
+            // the race between that validation and the insert.
+            if ($parentId > 0) {
+                $parent = $this->db->table('zp_comment')
+                    ->where('id', $parentId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($parent === null) {
+                    return false;
+                }
+            }
+
+            $id = $this->db->table('zp_comment')->insertGetId([
+                'text' => $values['text'],
+                'userId' => $values['userId'],
+                'date' => $values['date'],
+                'moduleId' => $values['moduleId'],
+                'module' => $module,
+                'commentParent' => $values['commentParent'],
+                'status' => $values['status'] ?? '',
+            ]);
+
+            return $id ? (string) $id : false;
+        });
     }
 
+    /**
+     * Delete a comment and every reply beneath it.
+     *
+     * Threads are one level deep, but older rows can nest further. Walk descendants iteratively
+     * and delete the collected thread in one transaction, so no reply is left hidden under a
+     * missing parent while still counted on its entity. The walk is limited to the comment's own
+     * entity: rows pointing at it from another entity are legacy corruption migration 30541
+     * removes, and deleting them here would reach into a project the user may have no rights in.
+     */
     public function deleteComment(int $id): bool
     {
-        return $this->db->table('zp_comment')
-            ->where('id', $id)
-            ->delete() > 0;
+        return $this->db->transaction(function () use ($id): bool {
+            // Lock the comment before walking its thread. addComment() locks the same row before
+            // inserting a reply, so a concurrent reply either lands before the walk (and is
+            // deleted with the thread) or fails its parent check once the row is gone.
+            $comment = $this->db->table('zp_comment')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($comment === null) {
+                return false;
+            }
+
+            $commentIds = [$id];
+            $parentIds = [$id];
+
+            while ($parentIds !== []) {
+                // Locking read: canvas replies are not always flattened, so an insert can target
+                // a non-root reply. Locking every discovered descendant serializes those inserts
+                // with this deletion — and a locking read also sees rows committed after the
+                // transaction's snapshot, so nothing in the thread can slip past the walk.
+                $childIds = $this->db->table('zp_comment')
+                    ->where('module', $comment->module)
+                    ->where('moduleId', $comment->moduleId)
+                    ->whereIn('commentParent', $parentIds)
+                    ->lockForUpdate()
+                    ->pluck('id')
+                    ->map(fn ($childId) => (int) $childId)
+                    ->all();
+
+                $childIds = array_values(array_diff(array_unique($childIds), $commentIds));
+                $commentIds = array_merge($commentIds, $childIds);
+                $parentIds = $childIds;
+            }
+
+            return $this->db->table('zp_comment')
+                ->whereIn('id', $commentIds)
+                ->delete() > 0;
+        });
     }
 
     public function editComment(string $text, int $id): bool

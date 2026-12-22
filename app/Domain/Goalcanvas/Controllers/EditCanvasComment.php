@@ -260,7 +260,14 @@ class EditCanvasComment extends Controller
                 'commentParent' => ($params['father']),
             ];
 
-            $message = $this->commentsRepo->addComment($values, static::CANVAS_NAME.'canvasitem');
+            // false = the parent vanished underneath this reply: nothing was stored, so don't
+            // claim success or notify the project.
+            if ($this->commentsRepo->addComment($values, static::CANVAS_NAME.'canvasitem') === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'/editCanvasComment/'.(int) $_GET['id']);
+            }
+
             $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success', strtoupper(static::CANVAS_NAME).'canvasitemcomment_created');
 
             $notification = app()->make(NotificationModel::class);
