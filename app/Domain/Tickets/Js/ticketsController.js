@@ -924,13 +924,58 @@ leantime.ticketsController = (function () {
             var parsed = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), dateObject);
 
             var id = jQuery(this).attr("data-id");
+            var input = this;
 
             leantime.ticketsRepository.updateDueDates(id, parsed, function () {
+                syncDueDateCell(input, dateObject, parsed);
                 jQuery.growl({message: leantime.i18n.__("short_notifications.duedate_updated"), style: "success"});
             });
 
         });
 
+    };
+
+    // The stored form of a due date picked for a day: the end of that day in the person's
+    // timezone, in UTC (what the server saves), so a cell sorts among the rows rendered with
+    // the stored value.
+    var dueDateSortKey = function (dateObject) {
+        var zone = leantime.i18n.__("usersettings.timezone");
+        if (typeof luxon !== 'undefined' && zone) {
+            var endOfDay = luxon.DateTime.fromObject({
+                year: dateObject.getFullYear(),
+                month: dateObject.getMonth() + 1,
+                day: dateObject.getDate(),
+                hour: 23,
+                minute: 59,
+                second: 59
+            }, { zone: zone });
+
+            if (endOfDay.isValid) {
+                return endOfDay.toUTC().toFormat('yyyy-LL-dd HH:mm:ss');
+            }
+        }
+
+        var pad = function (number) { return (number < 10 ? '0' : '') + number; };
+
+        return dateObject.getFullYear() + '-' + pad(dateObject.getMonth() + 1) + '-' + pad(dateObject.getDate()) + ' 23:59:59';
+    };
+
+    // The To-Do table sorts and exports a due date from its cell (data-order: the stored
+    // value, data-export: the date as shown), not from the field. Keep both in step after a
+    // date is picked, and let the table read the cell again.
+    var syncDueDateCell = function (input, dateObject, shownDate) {
+        var cell = input && input.closest ? input.closest('td') : null;
+        if (!cell || !cell.hasAttribute('data-order')) {
+            return;
+        }
+
+        cell.setAttribute('data-order', dueDateSortKey(dateObject));
+        cell.setAttribute('data-export', shownDate);
+
+        var table = jQuery(cell).closest('table');
+        if (jQuery.fn.dataTable && jQuery.fn.dataTable.isDataTable(table)) {
+            table.DataTable().cell(cell).invalidate('dom').draw(false);
+        }
     };
 
     var initTimeSheetChart = function (labels, d2, d3, canvasId) {
