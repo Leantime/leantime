@@ -65,6 +65,26 @@ class TypeFilterOptionsTest extends TestCase
         $this->assertContains('milestone', $types);
     }
 
+    /** @dataProvider milestonePageTypes */
+    public function test_milestone_pages_always_offer_milestone(string $pickedType): void
+    {
+        $service = $this->service();
+        $criteria = $service->prepareTicketSearchArray(['type' => $pickedType]);
+
+        $types = $service->getTypeFilterOptions($criteria, milestoneView: true);
+
+        $this->assertSame(['task', 'subtask', 'story', 'bug', 'milestone'], $types);
+    }
+
+    public static function milestonePageTypes(): array
+    {
+        return [
+            'type cleared (Calendar)' => [''],
+            'another type picked' => ['task'],
+            'milestone picked' => ['milestone'],
+        ];
+    }
+
     private function service(): Tickets
     {
         return new Tickets(
