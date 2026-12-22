@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Setting\Services;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
@@ -530,5 +531,36 @@ class SettingServiceTest extends TestCase
 
         $service->forgetDefaultClient(7);
         $this->assertSame(0, $service->getDefaultClientId());
+    }
+
+    public function test_the_idle_timeout_is_saved_cleared_and_checked(): void
+    {
+        $written = [];
+        $service = $this->makeService(settingsRepo: $this->make(SettingRepository::class, [
+            'saveSetting' => function ($key, $value) use (&$written) {
+                $written[$key] = $value;
+
+                return true;
+            },
+        ]));
+
+        $this->assertTrue($service->saveCompanySettings(['idleTimeoutMinutes' => '20']));
+        $this->assertSame([IdleTimeout::SETTING => '20'], $written);
+
+        $written = [];
+        foreach (['3', '-20', 'soon', true, ['20']] as $wrong) {
+            try {
+                $service->saveCompanySettings(['idleTimeoutMinutes' => $wrong, 'emojiSuggestions' => '0']);
+                $this->fail('accepted '.var_export($wrong, true));
+            } catch (ValidationException) {
+                $this->assertSame([], $written, 'nothing is saved');
+            }
+        }
+
+        $service->saveCompanySettings(['emojiSuggestions' => '1']);
+        $this->assertArrayNotHasKey(IdleTimeout::SETTING, $written, 'a save without the setting leaves it alone');
+
+        $service->saveCompanySettings(['idleTimeoutMinutes' => '0']);
+        $this->assertSame('0', $written[IdleTimeout::SETTING]);
     }
 }

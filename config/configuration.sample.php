@@ -29,9 +29,10 @@ class Config
 
     public $defaultTheme = 'default';                     // Default theme
 
-    public $primarycolor = '#006d9f';                     // Primary Theme color
+    // Not set: Leantime's own colors. Set both to use your company's colors.
+    // public $primarycolor = '#004666';                  // Primary Theme color
 
-    public $secondarycolor = '#00a886';                   // Secondary Theme Color
+    // public $secondarycolor = '#00a887';                // Secondary Theme Color
 
     public $defaultTimezone = 'America/Los_Angeles';      // Set default timezone
 

@@ -21,7 +21,12 @@
 
     Slots:
       tabs      x-global::navigation.section-tabs.tab items (and the hooks plugins print into).
+      actions   Optional buttons for the whole thing you edit (project settings: Copy, Delete). They sit at the
+                right end of the tab row, and on their own row above it below 992px, so they never cover a tab.
       default   The panels: one `<div id="…">` per tab, direct children of the box.
+
+    When the tabs don't fit (1200px and below) the row scrolls sideways, and the edge with more tabs past it
+    fades out.
 --}}
 @props([
     'label',
@@ -38,6 +43,9 @@
 <div {{ $attributes->merge(['class' => 'tabbedwidget lt-section-tabs']) }}
      data-lt-section-tabs
      @if ($remember) data-tabs-remember="{{ $remember }}" @endif>
+    @isset ($actions)
+        <div {{ $actions->attributes->merge(['class' => 'lt-section-tabs-actions']) }}>{{ $actions }}</div>
+    @endisset
     <ul class="lt-section-tabs-nav" aria-label="{{ $label }}">
         {{ $tabs }}
     </ul>

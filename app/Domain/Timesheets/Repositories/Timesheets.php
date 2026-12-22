@@ -19,6 +19,9 @@ use PDO;
 
 class Timesheets extends Repository
 {
+    /** The ticket id of general work: time that belongs to no to-do, and so to no project. */
+    public const GENERAL_WORK_TICKET_ID = -1;
+
     private ConnectionInterface $db;
 
     private DatabaseHelper $dbHelper;
@@ -904,14 +907,17 @@ class Timesheets extends Repository
     {
         $descriptionPrefix = $values['date']."\n".($values['description'] ?? '')."\n--\n\n";
 
+        // The names are quoted and the prefix is cast because PostgreSQL lower-cases unquoted names
+        // and can't tell the type of a value passed to CONCAT. An entry from the timer or the weekly
+        // timesheet has no description: on MySQL, CONCAT with NULL would lose the new one.
         $this->db->update(
             'UPDATE zp_timesheets
                 SET hours = hours + ?,
-                    description = CONCAT(?, description),
+                    description = CONCAT('.$this->dbHelper->castAs('?', 'text').', COALESCE(description, \'\')),
                     modified = ?
-              WHERE userId = ?
-                AND ticketId = ?
-                AND workDate = ?
+              WHERE '.$this->dbHelper->wrapColumn('userId').' = ?
+                AND '.$this->dbHelper->wrapColumn('ticketId').' = ?
+                AND '.$this->dbHelper->wrapColumn('workDate').' = ?
                 AND kind = ?',
             [
                 (float) $values['hours'],
@@ -967,6 +973,7 @@ class Timesheets extends Repository
 
     /**
      * Serialize with ticket deletion and reject a write if deletion won the race.
+     * General work has no ticket to lock or delete.
      *
      * @template T of bool|int
      *
@@ -975,7 +982,9 @@ class Timesheets extends Repository
      */
     private function writeTimeOnTicket(int $ticketId, Closure $write): bool|int
     {
-        $result = $this->tickets->withLockedTickets([$ticketId], $write);
+        $result = $ticketId === self::GENERAL_WORK_TICKET_ID
+            ? $this->db->transaction($write)
+            : $this->tickets->withLockedTickets([$ticketId], $write);
         if ($result === null) {
             throw new AuthorizationException;
         }

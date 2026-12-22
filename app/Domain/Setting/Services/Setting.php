@@ -4,6 +4,7 @@ namespace Leantime\Domain\Setting\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\NotFoundException;
@@ -34,9 +35,9 @@ class Setting extends BaseService
     public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
 
     /**
-     * Temporary switch while the settings pages move to the new layout: admins turn it on in Company
-     * settings to try it, and off to go back at once. Off unless stored as '1'. Read it through
-     * usesNewSettingsLayout(); it goes away once every settings page has moved.
+     * Temporary switch while the settings pages move to the new layout. Off unless stored as '1'. Company
+     * settings shows it once the first page uses it. Read it through usesNewSettingsLayout(); it goes
+     * away once every settings page has moved.
      */
     public const SETTING_NEW_SETTINGS_LAYOUT = 'companysettings.ui.newSettingsLayout';
 
@@ -375,6 +376,7 @@ class Setting extends BaseService
             'emojiSuggestions' => $this->settingsRepo->getSetting(self::SETTING_EMOJI_SUGGESTIONS) !== '0',
             'defaultClientId' => $this->getDefaultClientId(),
             'newSettingsLayout' => $this->usesNewSettingsLayout(),
+            'idleTimeoutMinutes' => (int) $this->settingsRepo->getSetting(IdleTimeout::SETTING),
         ];
 
         $mainColor = $this->settingsRepo->getSetting('companysettings.mainColor');
@@ -439,7 +441,7 @@ class Setting extends BaseService
      * Whether settings pages show the new layout (a menu card beside the open section, settings in
      * cards). The one check every settings page uses while the layout is being tried, e.g.
      * `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`.
-     * Off unless an admin turned it on in Company settings.
+     * Off unless switched on.
      */
     public function usesNewSettingsLayout(): bool
     {
@@ -495,6 +497,28 @@ class Setting extends BaseService
     }
 
     /**
+     * An idle timeout as sent by the form or a caller: 0 (or empty) for off, else one of the
+     * offered minutes.
+     *
+     * @throws ValidationException When it is anything else.
+     */
+    private function idleTimeoutFromInput(mixed $value): int
+    {
+        if ($value === null || $value === '' || $value === 0 || $value === '0') {
+            return 0;
+        }
+
+        $minutes = is_bool($value) ? false : filter_var($value, FILTER_VALIDATE_INT);
+        if (! in_array($minutes, IdleTimeout::OPTIONS, true)) {
+            $message = 'idleTimeoutMinutes must be 0 (off) or one of: '.implode(', ', IdleTimeout::OPTIONS).'.';
+
+            throw new ValidationException(['idleTimeoutMinutes' => [$message]], $message);
+        }
+
+        return $minutes;
+    }
+
+    /**
      * Persist company settings from a submitted form.
      *
      * Owns the post-time persistence: look & feel (color save + legacy mainColor
@@ -506,8 +530,10 @@ class Setting extends BaseService
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions or newSettingsLayout is sent but is not a boolean, or
-     *                             defaultClientId is sent but isn't 0 or the id of a client. Nothing is saved then.
+     * @throws ValidationException When emojiSuggestions or newSettingsLayout is sent but is not a boolean,
+     *                             defaultClientId is sent but isn't 0 or the id of a client, or
+     *                             idleTimeoutMinutes is sent but isn't 0 or an offered choice. Nothing is
+     *                             saved then.
      * @throws \Exception When telemetry opt-out fails.
      *
      * @api
@@ -536,6 +562,10 @@ class Setting extends BaseService
             }
         }
 
+        // Minutes without activity until people are signed out. Written only when sent, so a caller
+        // that doesn't know the setting can't switch it off.
+        $idleTimeout = array_key_exists('idleTimeoutMinutes', $params) ? $this->idleTimeoutFromInput($params['idleTimeoutMinutes']) : null;
+
         // Emoji suggestions in the text editor. The switch is on by default, so it is written only
         // when sent: a caller without it (API, other forms) must not switch it off. The form posts
         // a hidden '0' before the checkbox, so an unchecked box arrives as '0'. A value that is not
@@ -555,8 +585,8 @@ class Setting extends BaseService
             $saved = true;
         }
 
-        // Try the new settings layout (temporary). Written only when sent: the form posts a hidden '0'
-        // before the toggle. The value was checked above, before anything was saved.
+        // Try the new settings layout (temporary). Written only when sent. The value was checked above,
+        // before anything was saved.
         if ($newSettingsLayout !== null) {
             $this->settingsRepo->saveSetting(self::SETTING_NEW_SETTINGS_LAYOUT, $newSettingsLayout ? '1' : '0');
             $saved = true;
@@ -568,6 +598,11 @@ class Setting extends BaseService
             } else {
                 $this->settingsRepo->saveSetting(self::SETTING_DEFAULT_CLIENT, (string) $defaultClientId);
             }
+            $saved = true;
+        }
+
+        if ($idleTimeout !== null) {
+            $this->settingsRepo->saveSetting(IdleTimeout::SETTING, (string) $idleTimeout);
             $saved = true;
         }
 

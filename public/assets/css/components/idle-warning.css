@@ -1,0 +1,31 @@
+/* "You'll be signed out" notice of the idle timeout (idleTimeout.js) */
+.lt-idle-warning {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999; /* above dialogs, whose backdrop would otherwise cover the button */
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.875rem 1rem;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    background: var(--secondary-background);
+    color: var(--primary-font-color);
+    border: 1px solid var(--main-border-color);
+    border-radius: var(--box-radius);
+    box-shadow: var(--large-shadow);
+}
+
+.lt-idle-warning[hidden] {
+    display: none;
+}
+
+.lt-idle-warning p {
+    margin: 0;
+}
+
+.lt-idle-warning .btn {
+    flex-shrink: 0;
+}

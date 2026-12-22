@@ -121,7 +121,7 @@ class WeeklySummaryBuilder extends SummaryBuilder
 
         usort($entries, static fn (array $a, array $b) => [$a['item']['daysUntil'], $a['rank'], $a['priority'], $a['item']['title'], $a['item']['id']]
             <=> [$b['item']['daysUntil'], $b['rank'], $b['priority'], $b['item']['title'], $b['item']['id']]);
-        $items = array_map(fn (array $entry) => $entry['item'], $entries);
+        $items = array_map(SummaryBuilder::withPriority(...), $entries);
 
         [$planned, $plannedCount] = $this->planned($userId, $start, $endOfWeek, $timezone);
 

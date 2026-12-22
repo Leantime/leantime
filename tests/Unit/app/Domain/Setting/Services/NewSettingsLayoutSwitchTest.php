@@ -13,9 +13,9 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Unit\TestCase;
 
 /**
- * The temporary "Try the new settings layout" switch in Company settings: off by default, saved only when
- * the form sends it, read through Setting::usesNewSettingsLayout(). While the settings pages move over,
- * each page reads that one helper; for now nothing but Company settings does.
+ * The temporary switch for the new settings layout: off by default, saved only when sent, read through
+ * Setting::usesNewSettingsLayout(). While the settings pages move over, each page reads that one helper;
+ * no page does yet, so Company settings doesn't show the switch either.
  */
 class NewSettingsLayoutSwitchTest extends TestCase
 {
@@ -71,8 +71,7 @@ class NewSettingsLayoutSwitchTest extends TestCase
     }
 
     /**
-     * The form posts '0' (hidden input) or '1' (checked toggle). The switch saves on its own, without the
-     * main company details.
+     * The switch saves on its own, without the main company details.
      *
      * @dataProvider sentProvider
      */
@@ -140,20 +139,11 @@ class NewSettingsLayoutSwitchTest extends TestCase
         $this->assertArrayNotHasKey(SettingService::SETTING_NEW_SETTINGS_LAYOUT, $written);
     }
 
-    public function test_company_settings_shows_the_switch_to_admins(): void
-    {
-        $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Setting/Templates/editCompanySettings.blade.php');
-
-        $this->assertStringContainsString('<input type="hidden" name="newSettingsLayout" value="0" />', $template);
-        $this->assertMatchesRegularExpression('/<x-global::forms\.checkbox variant="toggle" name="newSettingsLayout" value="1"[^>]*:checked="\(bool\) \$companySettings\[\'newSettingsLayout\'\]"/s', $template);
-        $this->assertStringContainsString("__('label.new_settings_layout')", $template);
-    }
-
     /**
-     * Nothing reads the switch yet. Each page that moves to the new layout reads usesNewSettingsLayout()
-     * and adds itself here.
+     * Nothing reads the switch yet, so no page shows it. Each page that moves to the new layout reads
+     * usesNewSettingsLayout() and adds itself here; the first one adds the toggle to Company settings.
      */
-    public function test_only_company_settings_reads_the_switch_for_now(): void
+    public function test_no_page_reads_or_shows_the_switch_yet(): void
     {
         $readers = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APP_ROOT.'/app', \FilesystemIterator::SKIP_DOTS));
@@ -170,7 +160,6 @@ class NewSettingsLayoutSwitchTest extends TestCase
 
         $this->assertSame([
             'app/Domain/Setting/Services/Setting.php',
-            'app/Domain/Setting/Templates/editCompanySettings.blade.php',
         ], $readers);
     }
 }

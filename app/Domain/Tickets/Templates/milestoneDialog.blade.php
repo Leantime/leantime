@@ -40,7 +40,7 @@
                 <option value="{{ $project['id'] }}"
                     @if (!empty($currentMilestone->projectId) && $currentMilestone->projectId == $project['id'])
                         selected
-                    @elseif (session('currentProject') == $project['id'])
+                    @elseif (empty($currentMilestone->projectId) && session('currentProject') == $project['id'])
                         selected
                     @endif
                 >{{ $project['name'] }}</option>

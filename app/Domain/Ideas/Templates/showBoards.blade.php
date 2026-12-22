@@ -113,7 +113,7 @@
                                 <div class="pull-right" style="margin-right:10px;">
 
                                     <a href="#/ideas/ideaDialog/{{ $row['id'] }}"
-                                       class="" data="item_{{ $row['id'] }}"
+                                       class="" data="item_{{ $row['id'] }}" aria-label="{{ __('text.comments') }}"
                                         {!! $row['commentCount'] == 0 ? 'style="color: grey;"' : '' !!}>
                                         <span class="fas fa-comments"></span></a> <small>{{ $row['commentCount'] }}</small>
 

@@ -82,6 +82,16 @@
                                         </x-global::forms.field>
                                     @endif
                                     <br />
+                                    <x-global::elements.section-header icon="fa fa-lock">{{ __('subtitles.security') }}</x-global::elements.section-header>
+                                    <x-global::forms.field layout="inline" for="idleTimeoutMinutes" :label="__('label.idle_timeout')" :help="__('text.idle_timeout_helper')">
+                                        <x-global::forms.select name="idleTimeoutMinutes" id="idleTimeoutMinutes" aria-describedby="idleTimeoutMinutes-help">
+                                            <option value="0">{{ __('label.idle_timeout_off') }}</option>
+                                            @foreach ($idleTimeoutOptions as $minutes)
+                                                <option value="{{ $minutes }}" @selected($companySettings['idleTimeoutMinutes'] === $minutes)>{{ $minutes < 60 ? sprintf(__('label.idle_timeout_minutes'), $minutes) : ($minutes === 60 ? __('label.1h') : sprintf(__('label.idle_timeout_hours'), $minutes / 60)) }}</option>
+                                            @endforeach
+                                        </x-global::forms.select>
+                                    </x-global::forms.field>
+                                    <br />
                                     <x-global::elements.section-header icon="fa fa-bell">{!! __('label.default_notification_types') !!}</x-global::elements.section-header>
                                     <p>{!! __('label.default_notification_types_description') !!}</p>
                                     <div class="row">
@@ -165,19 +175,6 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <br />
-                                    {{-- Temporary, while the settings pages move to the new layout. --}}
-                                    <x-global::elements.section-header icon="fa fa-table-columns">{{ __('label.settings_layout') }}</x-global::elements.section-header>
-                                    <div class="row">
-                                        <div class="col-md-8">
-                                            <div class="form-group">
-                                                <input type="hidden" name="newSettingsLayout" value="0" />
-                                                <x-global::forms.checkbox variant="toggle" name="newSettingsLayout" value="1" id="newSettingsLayout"
-                                                    :checked="(bool) $companySettings['newSettingsLayout']"
-                                                    :description="__('label.new_settings_layout_description')">{{ __('label.new_settings_layout') }}</x-global::forms.checkbox>
-                                            </div>
-                                        </div>
-                                    </div>
                                     <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" id="saveBtn" />
                                 </form>
 
@@ -220,7 +217,7 @@
                                                             <input type='file' name='file' onchange="leantime.settingController.readURL(this)" />
                                                         </span>
 
-                                                        <a href='#' style="margin-left:5px;" class='btn btn-default fileupload-exists' data-dismiss='fileupload' onclick="leantime.usersController.clearCroppie()">{!! __('buttons.remove') !!}</a>
+                                                        <a href='#' class='btn btn-default fileupload-exists' data-dismiss='fileupload' onclick="leantime.usersController.clearCroppie()">{!! __('buttons.remove') !!}</a>
                                                     </div>
                                                     <p class='stdformbutton'>
                                                         <span id="save-logo" class="btn btn-primary fileupload-exists ld-ext-right">
