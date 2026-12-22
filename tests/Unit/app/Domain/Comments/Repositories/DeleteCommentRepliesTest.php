@@ -30,10 +30,12 @@ class DeleteCommentRepliesTest extends TestCase
         )');
 
         // To-do 5: comment 1 with replies 2 and 3 (3 is an older, deeper reply to 2), comment 4
-        // on its own. To-do 6: comment 7 with reply 8.
-        foreach ([[1, 5, 0], [2, 5, 1], [3, 5, 2], [4, 5, 0], [7, 6, 0], [8, 6, 7]] as [$id, $moduleId, $parent]) {
+        // on its own. To-do 6: comment 7 with reply 8, and old row 9 on to-do 6 that points at
+        // comment 1. Idea 5: old row 10 that points at comment 1.
+        foreach ([[1, 5, 0], [2, 5, 1], [3, 5, 2], [4, 5, 0], [7, 6, 0], [8, 6, 7], [9, 6, 1], [10, 5, 1, 'idea']] as $row) {
+            [$id, $moduleId, $parent] = $row;
             $this->connection->table('zp_comment')->insert([
-                'id' => $id, 'module' => 'ticket', 'text' => "comment $id", 'date' => '2026-12-01 10:00:00',
+                'id' => $id, 'module' => $row[3] ?? 'ticket', 'text' => "comment $id", 'date' => '2026-12-01 10:00:00',
                 'moduleId' => $moduleId, 'userId' => 1, 'commentParent' => $parent, 'status' => '',
             ]);
         }
@@ -54,7 +56,7 @@ class DeleteCommentRepliesTest extends TestCase
     {
         $this->assertTrue($this->comments->deleteComment(1));
 
-        $this->assertSame([4, 7, 8], $this->remainingIds());
+        $this->assertSame([4, 7, 8, 9, 10], $this->remainingIds());
         $this->assertSame(1, $this->comments->countComments('ticket', 5));
     }
 
@@ -62,14 +64,14 @@ class DeleteCommentRepliesTest extends TestCase
     {
         $this->assertTrue($this->comments->deleteComment(2));
 
-        $this->assertSame([1, 4, 7, 8], $this->remainingIds());
+        $this->assertSame([1, 4, 7, 8, 9, 10], $this->remainingIds());
     }
 
     public function test_deleting_a_comment_without_replies_deletes_only_it(): void
     {
         $this->assertTrue($this->comments->deleteComment(4));
 
-        $this->assertSame([1, 2, 3, 7, 8], $this->remainingIds());
+        $this->assertSame([1, 2, 3, 7, 8, 9, 10], $this->remainingIds());
     }
 
     public function test_an_unknown_comment_deletes_nothing(): void
@@ -77,6 +79,15 @@ class DeleteCommentRepliesTest extends TestCase
         $this->assertFalse($this->comments->deleteComment(99));
         $this->assertFalse($this->comments->deleteComment(0));
 
-        $this->assertSame([1, 2, 3, 4, 7, 8], $this->remainingIds());
+        $this->assertSame([1, 2, 3, 4, 7, 8, 9, 10], $this->remainingIds());
+    }
+
+    public function test_replies_on_another_entity_are_not_deleted(): void
+    {
+        $this->comments->deleteComment(1);
+
+        // Rows 9 (to-do 6) and 10 (an idea) point at comment 1 but belong to other entities.
+        $this->assertContains(9, $this->remainingIds());
+        $this->assertContains(10, $this->remainingIds());
     }
 }

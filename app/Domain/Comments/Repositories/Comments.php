@@ -213,11 +213,20 @@ class Comments
         }
 
         return $this->db->transaction(function () use ($id): bool {
-            // Replies attach to a top-level comment, but older rows can be nested deeper.
+            $comment = $this->db->table('zp_comment')->where('id', $id)->first(['module', 'moduleId']);
+            if ($comment === null) {
+                return false;
+            }
+
+            // Replies attach to a top-level comment, but older rows can be nested deeper. Only
+            // replies on the same entity go: an old reply can point at another entity's comment,
+            // and deleting this comment must not reach into that entity.
             $replyIds = [];
             $parents = [$id];
             while ($parents !== []) {
                 $children = $this->db->table('zp_comment')
+                    ->where('module', $comment->module)
+                    ->where('moduleId', $comment->moduleId)
                     ->whereIn('commentParent', $parents)
                     ->pluck('id')
                     ->map(fn ($childId) => (int) $childId)
