@@ -3305,6 +3305,8 @@ class Tickets extends BaseService
 
         $values = $this->prepareTicketDates($values);
 
+        $values = $this->keepStoredSecondsForUnchangedTimes($values, $submittedValues, $currentTicket);
+
         $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues, $currentTicket);
 
         // Update Ticket
@@ -4292,6 +4294,38 @@ class Tickets extends BaseService
             projectName: $projectName,
             message: sprintf($this->language->__($key), $userName, $projectName),
         );
+    }
+
+    /**
+     * Time fields take hours and minutes, so a save turns a stored 22:59:59 into 22:59:00 even
+     * when the person didn't touch the date or time. That counted as a due date change (history
+     * row, "changed the due date" notification). When a date sent without seconds is the stored
+     * one to the minute, the stored value is kept. A value sent with seconds (an API caller)
+     * is saved as sent.
+     *
+     * @param  array<string, mixed>  $values  The prepared row (dates in DB format, UTC).
+     * @param  array<string, mixed>  $submittedValues  The raw values the caller sent.
+     * @param  TicketModel  $currentTicket  The ticket as currently stored.
+     * @return array<string, mixed>
+     */
+    private function keepStoredSecondsForUnchangedTimes(array $values, array $submittedValues, TicketModel $currentTicket): array
+    {
+        foreach (['dateToFinish', 'editFrom', 'editTo'] as $field) {
+            $sent = $submittedValues[$field] ?? null;
+            if (! is_string($sent) || preg_match('/\d:\d{2}:\d{2}/', $sent) === 1) {
+                continue;
+            }
+
+            $new = $this->parseDbDateTimeOrNull($values[$field] ?? null);
+            $stored = $this->parseDbDateTimeOrNull($currentTicket->$field ?? null);
+
+            // Seconds in the saved value can only come from the caller: keep them, in any format.
+            if ($new !== null && $stored !== null && $new->format('s') === '00' && $new->format('Y-m-d H:i') === $stored->format('Y-m-d H:i')) {
+                $values[$field] = $currentTicket->$field;
+            }
+        }
+
+        return $values;
     }
 
     /**
