@@ -770,11 +770,24 @@ class Tickets extends BaseService
     }
 
     /**
+     * Counts the filters shown on the Filter button.
+     *
+     * @param  array  $searchCriteria  Result of prepareTicketSearchArray().
+     * @param  array  $defaults  The view's own defaults (e.g. the milestone views' type=milestone).
+     *                           A filter that still has its default value was not set by the
+     *                           person, so it is not counted.
+     *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::VIEW)]
-    public function countSetFilters(array $searchCriteria): int
+    public function countSetFilters(array $searchCriteria, array $defaults = []): int
     {
+        $searchCriteria = array_filter(
+            $searchCriteria,
+            fn ($value, $key) => ! array_key_exists($key, $defaults) || (string) $defaults[$key] !== (string) $value,
+            ARRAY_FILTER_USE_BOTH
+        );
+
         $count = 0;
         $setFilters = [];
         foreach ($searchCriteria as $key => $value) {
@@ -6976,8 +6989,10 @@ class Tickets extends BaseService
      * @param  array  $params  Incoming request/search parameters.
      * @param  string  $kanbanSort  Card order (a KanbanViewSettings::SORT_OPTIONS key); defaults to
      *                              the manual kanban order. Unknown values fall back to manual.
+     * @param  array  $filterDefaults  The view's own filter defaults, left out of the Filter count
+     *                                 (see countSetFilters()).
      */
-    public function getTicketTemplateAssignments($params, string $kanbanSort = KanbanViewSettings::DEFAULT_SORT): array
+    public function getTicketTemplateAssignments($params, string $kanbanSort = KanbanViewSettings::DEFAULT_SORT, array $filterDefaults = []): array
     {
 
         $currentSprint = $this->sprintService->getCurrentSprintId((int) session('currentProject'));
@@ -6994,7 +7009,7 @@ class Tickets extends BaseService
 
         $ticketTypeIcons = $this->getTypeIcons();
 
-        $numOfFilters = $this->countSetFilters($searchCriteria);
+        $numOfFilters = $this->countSetFilters($searchCriteria, $filterDefaults);
 
         $onTheClock = $this->timesheetService->isClocked(session('userdata.id'));
 
@@ -7013,8 +7028,10 @@ class Tickets extends BaseService
         $newField = $this->getNewFieldOptions();
         $sortOptions = $this->getSortByFieldOptions();
 
+        // The tab links carry every active filter, the view's defaults included: the Calendar tab
+        // next to Milestones needs type=milestone even though it isn't counted on the button.
         $searchUrlString = '';
-        if ($numOfFilters > 0 || $searchCriteria['groupBy'] != '') {
+        if ($this->countSetFilters($searchCriteria) > 0 || $searchCriteria['groupBy'] != '') {
             $searchUrlString = '?'.http_build_query($this->getSetFilters($searchCriteria, true));
         }
 
