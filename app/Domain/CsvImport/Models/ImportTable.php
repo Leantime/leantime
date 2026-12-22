@@ -105,12 +105,12 @@ class ImportTable
     {
         return new self(
             format: (string) ($data['format'] ?? 'csv'),
-            headers: array_values(array_map('strval', (array) ($data['headers'] ?? []))),
+            headers: array_values(array_map(strval(...), (array) ($data['headers'] ?? []))),
             rows: array_values((array) ($data['rows'] ?? [])),
             headerRow: (int) ($data['headerRow'] ?? 1),
             delimiter: isset($data['delimiter']) ? (string) $data['delimiter'] : null,
             encoding: isset($data['encoding']) ? (string) $data['encoding'] : null,
-            sheetNames: array_map('strval', (array) ($data['sheetNames'] ?? [])),
+            sheetNames: array_map(strval(...), (array) ($data['sheetNames'] ?? [])),
             sheetIndex: (int) ($data['sheetIndex'] ?? 0),
             rowsAbove: (int) ($data['rowsAbove'] ?? 0),
             fileName: isset($data['fileName']) ? (string) $data['fileName'] : null,

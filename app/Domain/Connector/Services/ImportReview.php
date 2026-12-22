@@ -686,6 +686,6 @@ class ImportReview extends BaseService
             }
         }
 
-        return array_values(array_diff(array_map('strval', array_keys($headings)), [Connector::ROW_KEY, ...Connector::REVIEW_KEYS]));
+        return array_values(array_diff(array_map(strval(...), array_keys($headings)), [Connector::ROW_KEY, ...Connector::REVIEW_KEYS]));
     }
 }

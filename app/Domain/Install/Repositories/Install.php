@@ -2728,7 +2728,7 @@ class Install
         // Re-label a delegated failure so upgrade logs/output point at the step
         // that actually ran (30525), not the 30524 delegate.
         if (is_array($result)) {
-            return ['Migration 30525 failed (delegated to 30524): '.implode('; ', array_map('strval', $result))];
+            return ['Migration 30525 failed (delegated to 30524): '.implode('; ', array_map(strval(...), $result))];
         }
 
         return $result;
@@ -2801,7 +2801,7 @@ class Install
                 ->pluck('er.id')
                 ->all();
 
-            $ids = array_values(array_unique(array_map('intval', array_merge($crossProject, $orphaned))));
+            $ids = array_values(array_unique(array_map(intval(...), array_merge($crossProject, $orphaned))));
             foreach (array_chunk($ids, 500) as $chunk) {
                 $this->connection->table('zp_entity_relationship')->whereIn('id', $chunk)->delete();
             }

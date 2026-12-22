@@ -125,7 +125,7 @@ class PluginArchiveTest extends TestCase
         try {
             (new PluginArchive)->restore($this->workDir.'/previous/Missing', $pluginDir);
             $this->fail('restore() should refuse a missing kept version');
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException) {
             $this->assertSame('installed-version', file_get_contents($pluginDir.'/Notes.phar'));
         }
     }

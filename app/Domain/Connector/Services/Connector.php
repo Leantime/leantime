@@ -230,7 +230,7 @@ class Connector
      */
     public function withChoices(array $choices): void
     {
-        $this->choices = array_map('strval', $choices);
+        $this->choices = array_map(strval(...), $choices);
     }
 
     /**
@@ -273,7 +273,7 @@ class Connector
      */
     public function importedParents(string $source, array $keys): array
     {
-        $keys = array_values(array_unique(array_filter(array_map('trim', $keys), fn (string $key) => $key !== '')));
+        $keys = array_values(array_unique(array_filter(array_map(trim(...), $keys), fn (string $key) => $key !== '')));
         if ($keys === []) {
             return [];
         }
@@ -318,9 +318,9 @@ class Connector
      */
     public function importedBefore(string $source, array $refsByKey, array $milestoneKeys = []): array
     {
-        $milestoneKeys = array_fill_keys(array_map('strval', $milestoneKeys), true);
+        $milestoneKeys = array_fill_keys(array_map(strval(...), $milestoneKeys), true);
         $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
-        $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map('strval', array_keys($refsByKey)));
+        $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map(strval(...), array_keys($refsByKey)));
 
         // What each earlier item is now, read for all of them at once: the review runs on every
         // check-step request, and a re-import of 1,000 rows would otherwise read them one by one.
@@ -827,7 +827,7 @@ class Connector
             // Cast keys to strings: PHP coerces numeric-string array keys (e.g. '1')
             // to ints, which would break the strict comparison below against the
             // string CSV value.
-            $validStorypoints = array_map('strval', array_keys($this->ticketService->getEffortLabels()));
+            $validStorypoints = array_map(strval(...), array_keys($this->ticketService->getEffortLabels()));
             foreach ($values as $index => $effortRow) {
                 $storypoints = trim((string) ($effortRow[$matchingStorypointsField] ?? ''));
                 // Number fields come as "3.0" from Jira: read them as the effort they are.
@@ -1844,9 +1844,7 @@ class Connector
                     $saved = $this->userService->createUserInvite($values);
                 } else {
                     $values['status'] = 'a';
-                    if (! isset($values['password'])) {
-                        $values['password'] = Uuid::uuid4()->toString();
-                    }
+                    $values['password'] ??= Uuid::uuid4()->toString();
                     $saved = $this->userService->addUser($values);
                 }
             } catch (\Exception $e) {
@@ -1918,9 +1916,7 @@ class Connector
         foreach ($finalValues as $index => $row) {
             $values = $this->mapRow($finalMappings, $row);
             $values['box'] = 'goal';
-            if (! isset($values['author'])) {
-                $values['author'] = session('userdata.id');
-            }
+            $values['author'] ??= session('userdata.id');
 
             try {
                 if ($this->hasId($values['itemId'] ?? null)) {
@@ -2110,7 +2106,7 @@ class Connector
         $list = [];
         foreach (preg_split('/[,;]/', $tags) ?: [] as $tag) {
             $tag = trim($tag);
-            if ($tag !== '' && ! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+            if ($tag !== '' && ! in_array(mb_strtolower($tag), array_map(mb_strtolower(...), $list), true)) {
                 $list[] = $tag;
             }
         }
@@ -2372,10 +2368,10 @@ class Connector
             $tags = '';
         }
 
-        $list = array_values(array_filter(array_map('trim', explode(',', $tags)), fn (string $tag) => $tag !== ''));
+        $list = array_values(array_filter(array_map(trim(...), explode(',', $tags)), fn (string $tag) => $tag !== ''));
         foreach ($fields as $field) {
             $tag = $this->language->__(self::SKIPPED_TAGS[$field]);
-            if (! in_array(mb_strtolower($tag), array_map('mb_strtolower', $list), true)) {
+            if (! in_array(mb_strtolower($tag), array_map(mb_strtolower(...), $list), true)) {
                 $list[] = $tag;
             }
         }
@@ -2548,7 +2544,7 @@ class Connector
                 }
                 try {
                     $this->parseImportDate($value);
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Another tool's format (Jira's 01/Dec/26 9:00 AM) becomes a standard date and time.
                     $exported = self::exportDate($value);
                     if ($exported === null) {
@@ -2590,7 +2586,7 @@ class Connector
         foreach (self::EXPORT_DATE_FORMATS as $format) {
             try {
                 $date = CarbonImmutable::createFromFormat('!'.$format, $value, $timezone);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 continue;
             }
             $errors = CarbonImmutable::getLastErrors();
@@ -2806,7 +2802,7 @@ class Connector
 
         try {
             $date = $this->parseImportDate($value);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
 
@@ -3036,7 +3032,7 @@ class Connector
      */
     public function projectsOfItems(array $itemIds): array
     {
-        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)));
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)));
         if ($itemIds === []) {
             return [];
         }

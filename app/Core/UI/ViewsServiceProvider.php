@@ -346,7 +346,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                         }
 
                         return $composers;
-                    } catch (\Exception $e) {
+                    } catch (\Exception) {
                         return [];
                     }
                 }

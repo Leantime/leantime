@@ -244,7 +244,7 @@ final class OutboundUrlGuard
 
         try {
             $configured = (string) config('outboundAllowedHosts', '');
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return $allowList;
         }
 

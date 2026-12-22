@@ -190,7 +190,7 @@ class WeeklyTestSummary implements ScheduledSummary
 
     public function settingsFor(array $userIds): array
     {
-        return array_fill_keys(array_map('intval', $userIds), ['weekly' => true]);
+        return array_fill_keys(array_map(intval(...), $userIds), ['weekly' => true]);
     }
 
     public function periodStartIfDue(array $mine, CarbonImmutable $nowUtc): ?string

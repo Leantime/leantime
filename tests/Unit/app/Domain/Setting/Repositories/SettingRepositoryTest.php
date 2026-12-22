@@ -105,7 +105,7 @@ class SettingRepositoryTest extends TestCase
 
             public function whereIn(string $column, array $values): static
             {
-                $this->keys = array_map('strval', $values);
+                $this->keys = array_map(strval(...), $values);
 
                 return $this;
             }

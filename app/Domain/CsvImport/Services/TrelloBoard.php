@@ -157,7 +157,7 @@ class TrelloBoard
             $cardChecklists = $checklists[$cardId] ?? [];
             usort($cardChecklists, fn (array $a, array $b) => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
             foreach ($cardChecklists as $checklist) {
-                $items = array_filter((array) ($checklist['checkItems'] ?? []), 'is_array');
+                $items = array_filter((array) ($checklist['checkItems'] ?? []), is_array(...));
                 usort($items, fn (array $a, array $b) => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
                 foreach ($items as $item) {
                     $rows[] = [
@@ -176,7 +176,7 @@ class TrelloBoard
         }
 
         // Each column: a heading and where its cells come from (the row, a custom field or a label).
-        $reserved = array_map('mb_strtolower', array_merge(self::HEADINGS, self::LAST_HEADINGS, ['Labels']));
+        $reserved = array_map(mb_strtolower(...), array_merge(self::HEADINGS, self::LAST_HEADINGS, ['Labels']));
         $columns = array_map(fn (string $heading) => [$heading, 'row', $heading], self::HEADINGS);
         foreach ($fieldHeadings as $fieldId => $name) {
             // Compared the way the import reads and finds columns (invisible characters cleaned,
@@ -234,7 +234,7 @@ class TrelloBoard
      */
     private function records(array $board, string $part): array
     {
-        return array_values(array_filter((array) ($board[$part] ?? []), 'is_array'));
+        return array_values(array_filter((array) ($board[$part] ?? []), is_array(...)));
     }
 
     /**

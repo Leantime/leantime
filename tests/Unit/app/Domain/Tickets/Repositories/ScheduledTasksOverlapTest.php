@@ -62,7 +62,7 @@ class ScheduledTasksOverlapTest extends TestCase
             self::USER_ID
         );
 
-        $ids = array_map('intval', array_column($scheduledTasks, 'id'));
+        $ids = array_map(intval(...), array_column($scheduledTasks, 'id'));
         sort($ids);
 
         $this->assertSame([1, 2, 5, 7, 8], $ids);
@@ -86,7 +86,7 @@ class ScheduledTasksOverlapTest extends TestCase
             self::USER_ID
         );
 
-        $ids = array_map('intval', array_column($scheduledTasks, 'id'));
+        $ids = array_map(intval(...), array_column($scheduledTasks, 'id'));
         sort($ids);
 
         $this->assertSame([11, 12, 15], $ids);

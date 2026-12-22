@@ -289,7 +289,7 @@ class ReviewTable
                 }
                 try {
                     $created = (new ImportDates)->parse($read);
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     return $cell;
                 }
                 // Shown as it is saved (see Tickets::createdOn()): an update keeps its own creation
@@ -318,7 +318,7 @@ class ReviewTable
                 }
                 try {
                     $date = (new ImportDates)->parse($read);
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     return $cell;
                 }
                 // Due and created dates are days; work start and end keep a time when the file has one.

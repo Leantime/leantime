@@ -136,13 +136,11 @@ class Reactions
         $grouped = [];
         foreach ($results as $row) {
             $reaction = $row->reaction;
-            if (! isset($grouped[$reaction])) {
-                $grouped[$reaction] = [
-                    'reaction' => $reaction,
-                    'reactionCount' => 0,
-                    'users' => [],
-                ];
-            }
+            $grouped[$reaction] ??= [
+                'reaction' => $reaction,
+                'reactionCount' => 0,
+                'users' => [],
+            ];
             $grouped[$reaction]['reactionCount']++;
             $grouped[$reaction]['users'][] = [
                 'userId' => $row->userId,

@@ -61,9 +61,7 @@ class Wiki extends BaseService
     #[RequiresPermission(WikiPermissions::VIEW, projectIdParam: 'projectId')]
     public function getArticle(?int $id, ?int $projectId = null): Article|false
     {
-        if ($projectId === null) {
-            $projectId = session('currentProject');
-        }
+        $projectId ??= session('currentProject');
 
         if ($id !== null) {
             $article = $this->wikiRepository->getArticle($id, $projectId);

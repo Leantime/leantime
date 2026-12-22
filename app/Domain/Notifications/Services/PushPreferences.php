@@ -44,7 +44,7 @@ class PushPreferences
     public static function filter(array $userIds, array $preloadedSettings): array
     {
         return array_values(array_filter(
-            array_map('intval', $userIds),
+            array_map(intval(...), $userIds),
             fn (int $userId) => self::isEnabled($userId, $preloadedSettings)
         ));
     }

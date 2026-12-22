@@ -323,9 +323,7 @@ class SummaryBuilder
     /** Whether a status counts as done in its project (status type DONE, which includes archived). */
     protected function isDone(int $projectId, mixed $status): bool
     {
-        if (! isset($this->labels[$projectId])) {
-            $this->labels[$projectId] = $this->tickets->getStateLabels($projectId);
-        }
+        $this->labels[$projectId] ??= $this->tickets->getStateLabels($projectId);
 
         return ($this->labels[$projectId][(int) $status]['statusType'] ?? '') === 'DONE';
     }

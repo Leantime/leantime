@@ -139,7 +139,7 @@ class DateTimeHelper extends CarbonImmutable
 
             return $this->datetime;
 
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // Try standard formats first (non timezone formats are assumed user timezone)
             $standardFormat = $this->tryParseStandardFormats($userDate, $this->userTimezone);
             if ($standardFormat !== false) {
@@ -182,7 +182,7 @@ class DateTimeHelper extends CarbonImmutable
 
             return $this->datetime;
 
-        } catch (\Exception $e) {
+        } catch (\Exception) {
 
             // Try standard formats first (non timezone formats are assumed user timezone)
             $standardFormat = $this->tryParseStandardFormats($dbDate, $this->dbTimezone);
@@ -235,7 +235,7 @@ class DateTimeHelper extends CarbonImmutable
                 } else {
                     return CarbonImmutable::createFromFormat($format, $userDate, $timezone);
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Continue to next format
             }
         }
