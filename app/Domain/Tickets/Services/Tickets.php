@@ -4281,7 +4281,8 @@ class Tickets extends BaseService
             $new = $this->parseDbDateTimeOrNull($values[$field] ?? null);
             $stored = $this->parseDbDateTimeOrNull($currentTicket->$field ?? null);
 
-            if ($new !== null && $stored !== null && $new->format('Y-m-d H:i') === $stored->format('Y-m-d H:i')) {
+            // Seconds in the saved value can only come from the caller: keep them, in any format.
+            if ($new !== null && $stored !== null && $new->format('s') === '00' && $new->format('Y-m-d H:i') === $stored->format('Y-m-d H:i')) {
                 $values[$field] = $currentTicket->$field;
             }
         }

@@ -178,4 +178,11 @@ class UpdateTicketKeepsDueTimeTest extends TestCase
         $this->assertSame('2026-12-22 22:59:30', $this->written['dateToFinish']);
         $this->assertSame('2026-12-22 17:30:10', $this->written['editTo']);
     }
+
+    public function test_a_compact_timestamp_with_seconds_is_saved_as_sent(): void
+    {
+        $this->service()->updateTicket($this->windowPost(['dateToFinish' => '20261222T225930Z', 'timeToFinish' => '']));
+
+        $this->assertSame('2026-12-22 22:59:30', $this->written['dateToFinish']);
+    }
 }
