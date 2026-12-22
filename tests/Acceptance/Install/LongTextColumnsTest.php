@@ -59,6 +59,8 @@ class LongTextColumnsTest extends TestCase
     {
         $config = config('database.connections.mysql');
         $config['options'][\PDO::ATTR_PERSISTENT] = false;
+        // Leantime's own user may only use its database. The suite's Db module uses root as well.
+        $config['username'] = 'root';
         $this->database = 'leantime_schema_test_'.bin2hex(random_bytes(4));
 
         config(['database.connections.schema_server' => ['database' => null] + $config]);
