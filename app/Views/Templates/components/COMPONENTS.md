@@ -786,3 +786,44 @@ Build order: tokens → `elements.card` (tones) → `elements.badge` → `elemen
 (real `<table>`, DataTables optional, `allTicketsTable.*` hooks keep firing) / `elements.details-list` /
 `elements.list-item` → accordion (`<details>`) → convert PgmPro (Resources first), then StrategyPro → move
 `resource-allocation.css`, `report-deck.css`, `reverse-wizard.css` out of core into the plugins.
+
+### Settings layout building blocks (2026-12-21)
+The parts settings pages will move to: a menu card beside the open section, each group of settings in a card, one
+row per setting (label and one line of help on the left, the control on the right). **All opt-in.** Without the new
+props every component renders byte for byte as before; `SettingsLayoutInertTest` pins that against snapshots taken on
+master for every section-tabs set (project switcher, To-Do window and page, New To-Do, Company settings, My Profile,
+Client, New project, Project settings), for ListItem and for ButtonGroup. The styles live in
+`settings-layout.css`, and every selector there names one of the new classes (the same test checks it). Review
+fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-layout-preview.blade.php`.
+- **`navigation.section-tabs layout="menu"`** → class `lt-section-tabs--menu` on the same box. The `ul > li >
+  a[href=#id]` list and the panels stay direct children (nothing wraps them), so tab switching, `remember`, deep links
+  and plugin tabs keep working. From 992px the box is a grid: the list is a card in the left column (one row per tab:
+  the tab's first icon becomes a 32px tile, a row without an icon gets a neutral tile, a chevron at the end, the open
+  tab tinted as "you are here"), the open panel on the right, the `actions` slot (when there is one) under the menu.
+  Below 992px nothing applies: today's scrolling tab row. `core/sectionTabs.js` gives such a list
+  `aria-orientation` (vertical from 992px) and Up/Down keys; boxes without the class are untouched. Plugin pages on raw
+  `.tabbedwidget` markup opt in with the class, which does nothing on older cores. Never on the project switcher, the
+  To-Do window or New To-Do.
+- **`elements.list-item`**: `lead="tile"` (the icon in a 32px `--box-radius-small` square tinted with its tone at 12%,
+  the soft badge mix; no icon → an empty neutral tile), `current` (accent1 at 6% behind the row, title in the accent
+  colour, `aria-current="page"` on a title link), `edge="status"` + `statusClass` (a 3px left edge in the status colour;
+  the colour comes from the board columns' `title-border-label-*` map, the edge drops that rule's bottom border).
+- **`forms.button-group` with `name`** → `role="radiogroup"`, segmented look, options from
+  **`forms.button-group.option`** (`value`, `checked`, `disabled`): a visually hidden radio in a `label.btn`, so the
+  choice posts with the form and the browser handles the arrow keys. The picked option has the active-segment look.
+  `core/snippets.js` leaves these groups alone (no `.active` / `aria-pressed`). Without `name` nothing changes.
+- **`settings.section`**: `elements.card` + `elements.section-header` (`title`, `icon`, `description`, `count` as a
+  count badge, `as` = h3) + `ul.lt-list` of rows (`list=false` for other content) + a `footer` slot for the section's
+  Save. These pages save with a button, so the Save always sits in the footer; nothing saves on change.
+- **`settings.row`**: `elements.list-item` plus what a form row needs: `for` makes the title the control's `<label>`,
+  `help` is the meta line with id `{for}-help` (or `helpId`) for the control's `aria-describedby`; `icon` + `tone` →
+  tile; `statusClass` → status edge; `stack` puts a wide control (editor, several fields) under the label; the default
+  slot is the control. On phones a trailing toggle keeps its size.
+- **Switch**: Company settings → "Try the new settings layout" (workspace setting
+  `companysettings.ui.newSettingsLayout`, off by default). Pages read it only through
+  `Setting::usesNewSettingsLayout()`, one check per page, e.g.
+  `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`. Turning it
+  off restores today's look at once. Temporary: it goes once every settings page has moved. No page reads it yet
+  (`NewSettingsLayoutSwitchTest`).
+- Not built yet: a row drag handle (Statuses keeps the mouse sortable and the Order field); the board column headers
+  still own the `title-border-label-*` map.

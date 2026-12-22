@@ -245,4 +245,48 @@ class SettingsLayoutInertTest extends TestCase
             $this->assertStringNotContainsString('radiogroup', $html, $name);
         }
     }
+
+    /** Splits a selector list on its top-level commas (not the ones inside :is(…) / :not(…)). */
+    private static function selectors(string $selectorList): array
+    {
+        $parts = [];
+        $depth = 0;
+        $current = '';
+        foreach (str_split($selectorList) as $char) {
+            $depth += $char === '(' ? 1 : ($char === ')' ? -1 : 0);
+            if ($char === ',' && $depth === 0) {
+                $parts[] = trim($current);
+                $current = '';
+
+                continue;
+            }
+            $current .= $char;
+        }
+        $parts[] = trim($current);
+
+        return array_filter($parts, fn ($part) => $part !== '');
+    }
+
+    public function test_every_rule_in_the_settings_layout_stylesheet_is_scoped_to_a_new_class(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/settings-layout.css');
+        $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
+
+        // Selector lists: the text before each "{", skipping at-rules (@media).
+        preg_match_all('/([^{};]+)\{/', $css, $matches);
+        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-btn-group--radio|lt-settings-section|lt-settings-row/';
+
+        $checked = 0;
+        foreach ($matches[1] as $selectorList) {
+            $selectorList = trim($selectorList);
+            if ($selectorList === '' || str_starts_with($selectorList, '@')) {
+                continue;
+            }
+            foreach (self::selectors($selectorList) as $selector) {
+                $this->assertMatchesRegularExpression($scopes, $selector, 'Selector "'.$selector.'" is not scoped to a new class.');
+                $checked++;
+            }
+        }
+        $this->assertGreaterThan(20, $checked);
+    }
 }

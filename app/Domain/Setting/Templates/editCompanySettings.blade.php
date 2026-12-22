@@ -165,6 +165,19 @@
                                             </div>
                                         </div>
                                     </div>
+                                    <br />
+                                    {{-- Temporary, while the settings pages move to the new layout. --}}
+                                    <x-global::elements.section-header icon="fa fa-table-columns">{{ __('label.settings_layout') }}</x-global::elements.section-header>
+                                    <div class="row">
+                                        <div class="col-md-8">
+                                            <div class="form-group">
+                                                <input type="hidden" name="newSettingsLayout" value="0" />
+                                                <x-global::forms.checkbox variant="toggle" name="newSettingsLayout" value="1" id="newSettingsLayout"
+                                                    :checked="(bool) $companySettings['newSettingsLayout']"
+                                                    :description="__('label.new_settings_layout_description')">{{ __('label.new_settings_layout') }}</x-global::forms.checkbox>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" id="saveBtn" />
                                 </form>
 

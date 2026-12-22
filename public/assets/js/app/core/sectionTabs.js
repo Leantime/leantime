@@ -22,6 +22,9 @@
  * dialog save refreshes the page content.
  * `leantime.sectionTabs.init(elementOrSelector)` sets up a box without the attribute (plugin pages that still call
  * leantime.projectsController.initProjectTabs()).
+ *
+ * Menu layout (`lt-section-tabs--menu`, opt-in): the tabs stand in a column beside the open section from 992px up,
+ * so the list says it is vertical there and Up/Down move between tabs too. Boxes without the class are untouched.
  */
 leantime.sectionTabs = (function () {
 
@@ -126,6 +129,22 @@ leantime.sectionTabs = (function () {
         }));
     };
 
+    // Menu layout (opt-in): a column of tabs from 992px up, the usual row below that.
+    var MENU_COLUMN = '(min-width: 992px)';
+
+    var isMenu = function (box) {
+        return box.classList.contains('lt-section-tabs--menu');
+    };
+
+    var setMenuOrientation = function (list) {
+        var media = window.matchMedia(MENU_COLUMN);
+        var update = function () {
+            list.setAttribute('aria-orientation', media.matches ? 'vertical' : 'horizontal');
+        };
+        update();
+        media.addEventListener('change', update);
+    };
+
     // A dialog can sit on a page with its own set of the same panels (subtask To-Do over the To-Do page).
     var uniqueId = function (candidate) {
         var id = candidate;
@@ -184,6 +203,10 @@ leantime.sectionTabs = (function () {
 
         markTabsAndPanels(box);
 
+        if (isMenu(box)) {
+            setMenuOrientation(list);
+        }
+
         // Delegated on the list, so a tab added later (a plugin script) works too. Bound through jQuery because
         // callers open tabs with jQuery's .click() (comment menu → Time Tracking), which on a link only runs
         // jQuery handlers, never native listeners.
@@ -200,9 +223,9 @@ leantime.sectionTabs = (function () {
             }
 
             var next = null;
-            if (event.key === 'ArrowRight') {
+            if (event.key === 'ArrowRight' || (event.key === 'ArrowDown' && isMenu(box))) {
                 next = (current + 1) % currentTabs.length;
-            } else if (event.key === 'ArrowLeft') {
+            } else if (event.key === 'ArrowLeft' || (event.key === 'ArrowUp' && isMenu(box))) {
                 next = (current - 1 + currentTabs.length) % currentTabs.length;
             } else if (event.key === 'Home') {
                 next = 0;

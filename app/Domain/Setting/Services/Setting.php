@@ -33,6 +33,13 @@ class Setting extends BaseService
     /** The client a new project goes under when none is chosen (Company settings). Not set: no client. */
     public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
 
+    /**
+     * Temporary switch while the settings pages move to the new layout: admins turn it on in Company
+     * settings to try it, and off to go back at once. Off unless stored as '1'. Read it through
+     * usesNewSettingsLayout(); it goes away once every settings page has moved.
+     */
+    public const SETTING_NEW_SETTINGS_LAYOUT = 'companysettings.ui.newSettingsLayout';
+
     private FileManagerInterface $fileManager;
 
     private TicketRepository $ticketsRepo;
@@ -367,6 +374,7 @@ class Setting extends BaseService
             'messageFrequency' => '',
             'emojiSuggestions' => $this->settingsRepo->getSetting(self::SETTING_EMOJI_SUGGESTIONS) !== '0',
             'defaultClientId' => $this->getDefaultClientId(),
+            'newSettingsLayout' => $this->usesNewSettingsLayout(),
         ];
 
         $mainColor = $this->settingsRepo->getSetting('companysettings.mainColor');
@@ -425,6 +433,17 @@ class Setting extends BaseService
             'pushRelayEnabled' => $this->settingsRepo->getSetting(PushRelay::SETTING_ENABLED) === '1',
             'pushRelayContent' => self::pushContentLevel($this->settingsRepo->getSetting(PushRelay::SETTING_CONTENT)),
         ];
+    }
+
+    /**
+     * Whether settings pages show the new layout (a menu card beside the open section, settings in
+     * cards). The one check every settings page uses while the layout is being tried, e.g.
+     * `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`.
+     * Off unless an admin turned it on in Company settings.
+     */
+    public function usesNewSettingsLayout(): bool
+    {
+        return $this->settingsRepo->getSetting(self::SETTING_NEW_SETTINGS_LAYOUT) === '1';
     }
 
     /**
@@ -518,6 +537,14 @@ class Setting extends BaseService
             }
 
             $this->settingsRepo->saveSetting(self::SETTING_EMOJI_SUGGESTIONS, $emojiSuggestions ? '1' : '0');
+            $saved = true;
+        }
+
+        // Try the new settings layout (temporary). Off by default, so it is written only when sent: the
+        // form posts a hidden '0' before the toggle. Anything but a true value turns it off.
+        if (array_key_exists('newSettingsLayout', $params)) {
+            $newSettingsLayout = filter_var($params['newSettingsLayout'], FILTER_VALIDATE_BOOLEAN);
+            $this->settingsRepo->saveSetting(self::SETTING_NEW_SETTINGS_LAYOUT, $newSettingsLayout ? '1' : '0');
             $saved = true;
         }
 

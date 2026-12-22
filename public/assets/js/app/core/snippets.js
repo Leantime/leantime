@@ -98,12 +98,13 @@ leantime.snippets = (function () {
     });
     document.addEventListener('lt:ui:content.loaded', function (event) { initInfoTips(event.detail.root); });
 
-    // forms.button-group segmented: expose the starting choice to assistive tech on render.
+    // forms.button-group segmented: expose the starting choice to assistive tech on render. A group with a
+    // `name` (.lt-btn-group--radio) is a set of radios: the browser keeps its state, so it is left alone here.
     var initSegmentedGroups = function (root) {
         if (!root || !root.querySelectorAll) {
             return;
         }
-        root.querySelectorAll('.lt-btn-group--segmented > .btn:not([aria-pressed])').forEach(function (button) {
+        root.querySelectorAll('.lt-btn-group--segmented:not(.lt-btn-group--radio) > .btn:not([aria-pressed])').forEach(function (button) {
             button.setAttribute('aria-pressed', button.classList.contains('active') ? 'true' : 'false');
         });
     };
@@ -114,7 +115,7 @@ leantime.snippets = (function () {
     // forms.button-group segmented: one picked option. Moves .active / aria-pressed to the clicked
     // button; the page's own click handler reacts to the choice.
     document.addEventListener('click', function (event) {
-        var button = event.target.closest ? event.target.closest('.lt-btn-group--segmented > .btn') : null;
+        var button = event.target.closest ? event.target.closest('.lt-btn-group--segmented:not(.lt-btn-group--radio) > .btn') : null;
         if (!button) {
             return;
         }
