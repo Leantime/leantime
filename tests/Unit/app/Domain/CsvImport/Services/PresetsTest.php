@@ -434,6 +434,18 @@ class PresetsTest extends TestCase
         $this->assertSame(['1.5', ''], array_column($hours, 'Time Estimated'));
     }
 
+    public function test_a_monday_board_without_item_ids_says_how_to_get_them(): void
+    {
+        $presets = new Presets;
+        $headings = ['Name', 'Subitems', 'Person', 'Status', 'Date', 'Group', 'Board', 'Parent item'];
+        $monday = $presets->recognise($headings, 'tickets');
+
+        $this->assertSame('text.import_monday_no_item_id', $presets->missingKeyHint($monday, $headings));
+        $this->assertNull($presets->missingKeyHint($monday, [...$headings, 'Item ID']), 'with the column, a re-import updates');
+        $this->assertNull($presets->missingKeyHint($presets->all()['jira'], ['Summary']), 'a tool without the hint');
+        $this->assertNull($presets->missingKeyHint(null, $headings));
+    }
+
     public function test_a_monday_board_is_recognised_and_its_usual_columns_matched(): void
     {
         $presets = new Presets;

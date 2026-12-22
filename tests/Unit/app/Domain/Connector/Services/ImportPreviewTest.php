@@ -182,6 +182,28 @@ class ImportPreviewTest extends TestCase
         $this->assertSame('Sam Rivera', $preview['milestones'][0]['todos'][1]['person']);
     }
 
+    public function test_a_subitem_linked_by_its_sheet_row_names_its_parent(): void
+    {
+        // A monday.com board without an Item ID column: rows are linked by sheet row.
+        $values = [
+            ['Name' => 'Order seeds', Connector::ROW_KEY => 6],
+            ['Name' => 'Beans', Connector::ROW_KEY => 8, Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => Connector::ROW_LINK.'6'],
+        ];
+        $reviewed = array_map(fn (array $row) => $row + ['projectId' => 9, 'status' => 3], $values);
+        $review = [
+            'values' => $values,
+            'reviewedValues' => $reviewed,
+            'parseFields' => [],
+            'table' => ['columns' => [['source' => 'Name', 'field' => 'headline']], 'rows' => []],
+            'structure' => [],
+        ];
+
+        $todos = $this->preview()->build($review)['todos'];
+        $beans = array_values(array_filter($todos, fn (array $todo) => $todo['title'] === 'Beans'))[0];
+
+        $this->assertSame([true, 'Order seeds'], [$beans['subtask'], $beans['parent']]);
+    }
+
     public function test_a_value_skipped_on_an_update_shows_as_kept(): void
     {
         $review = $this->review();
