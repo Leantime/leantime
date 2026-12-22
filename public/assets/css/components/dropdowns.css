@@ -840,9 +840,12 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
         bottom: -4px;
     }
 
-    /* Chips on a card can wrap onto two lines with no gap, so a chip doesn't reach up over the one
-       above it. (Reaching down is safe: the chip below is drawn on top and keeps its taps.) */
+    /* Chips on a card sit right next to each other and to the title, and can wrap onto two lines with
+       no gap, so a chip doesn't reach sideways or up over the one above it. (Reaching down is safe:
+       the chip below is drawn on top and keeps its taps.) */
     .ticketBox .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        left: 0;
+        right: 0;
         top: 0;
         bottom: clamp(-4px, calc(50% - var(--tap-target-size) / 2), 0px);
     }
