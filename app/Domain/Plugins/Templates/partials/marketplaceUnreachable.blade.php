@@ -8,6 +8,7 @@
 <div class="tw-w-full" data-marketplace-unreachable>
     <x-global::elements.empty-state icon="fa fa-store-slash" role="status">
         {{ __('notification.marketplace_unreachable') }}
+        @dispatchFilter('problemHelp', '', ['problem' => 'marketplace-unreachable'])
         @if (! empty($retryUrl))
             <x-slot:actions>
                 <x-global::forms.button contentRole="secondary" scale="s" hx-get="{{ $retryUrl }}" hx-target="closest [data-marketplace-unreachable]"

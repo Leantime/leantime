@@ -41,7 +41,7 @@ class Details extends HtmxController
         } catch (RequestException $e) {
             report($e);
 
-            $this->tpl->assign('formError', $this->pluginService->parseMarketplaceError($e));
+            $this->tpl->assign('formError', $this->withHelp($this->pluginService->parseMarketplaceError($e)));
 
             return 'plugin-installation';
         } catch (\Exception $e) {
@@ -49,7 +49,7 @@ class Details extends HtmxController
             // meant for the admin; without this they ended in an error response and no message.
             report($e);
 
-            $this->tpl->assign('formError', $e->getMessage());
+            $this->tpl->assign('formError', $this->withHelp($e->getMessage()));
 
             return 'plugin-installation';
         }
@@ -63,5 +63,16 @@ class Details extends HtmxController
         $this->tpl->assign('formNotification', sprintf(__('marketplace.installed'), '/plugins/myapps'));
 
         return 'plugin-installation';
+    }
+
+    /**
+     * The install error with a link to its help page when the marketplace can't be reached. Its own
+     * refusals say what to do themselves.
+     */
+    private function withHelp(string $message): string
+    {
+        return $message === __('notification.marketplace_unreachable')
+            ? $message.self::dispatch_filter('problemHelp', '', ['problem' => 'marketplace-unreachable'])
+            : $message;
     }
 }

@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Core\Plugins\Plugins as CorePlugins;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
+use Leantime\Domain\Plugins\Hxcontrollers\Details;
 use Leantime\Domain\Plugins\Hxcontrollers\Marketplaceplugins;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
@@ -212,7 +214,10 @@ class MarketplaceUnreachableTest extends TestCase
             'displayPartial' => function (string $view) use (&$assigned) {
                 return new Response(view($view, $assigned)->render());
             },
+            // What the help link listener answers for this problem.
+            'dispatchTplFilter' => fn (string $hook, mixed $payload, array $params = []) => $hook === 'problemHelp' ? '<a href="#help">'.$params['problem'].'</a>' : $payload,
         ]);
+        view()->share('tpl', $controller->tpl);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/marketplaceplugins/getlist'));
         $controller->init($this->make(Plugins::class, [
             'getMarketplacePlugins' => fn () => throw new MarketplaceUnreachableException,
@@ -225,6 +230,42 @@ class MarketplaceUnreachableTest extends TestCase
             $this->assertSame(200, $response->getStatusCode());
             $this->assertStringContainsString(e(__('notification.marketplace_unreachable')), $response->getContent());
             $this->assertStringContainsString('hx-get="'.BASE_URL.'/hx/plugins/marketplaceplugins/'.$action.'"', $response->getContent());
+            $this->assertSame(1, substr_count($response->getContent(), '<a href="#help">marketplace-unreachable</a>'));
+        }
+    }
+
+    public function test_an_install_error_gets_the_help_link_only_when_the_marketplace_is_unreachable(): void
+    {
+        EventDispatcher::add_filter_listener(
+            'leantime.domain.plugins.hxcontrollers.details.withHelp.problemHelp',
+            fn (string $help, array $params) => $help.'[help: '.$params['problem'].']'
+        );
+
+        foreach ([
+            [new MarketplaceUnreachableException, true],
+            [new \RuntimeException('This plugin is already being installed.'), false],
+        ] as [$exception, $getsHelp]) {
+            $assigned = [];
+            $controller = (new \ReflectionClass(Details::class))->newInstanceWithoutConstructor();
+            $controller->tpl = $this->make(Template::class, ['assign' => function (string $name, mixed $value) use (&$assigned): void {
+                $assigned[$name] = $value;
+            }]);
+            (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/details/install', 'POST', [
+                'plugin' => ['identifier' => 'acme_notes', 'version' => '1.0.0', 'license' => 'typed-key'],
+            ]));
+            // The repository and address are for what other changes to this dialog read.
+            $controller->init($this->service([
+                'installMarketplacePlugin' => fn () => throw $exception,
+                'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => []]),
+            ]));
+
+            $controller->install();
+
+            // Other listeners can add to it as well.
+            $this->assertStringStartsWith($exception->getMessage(), $assigned['formError']);
+            $getsHelp
+                ? $this->assertStringContainsString('[help: marketplace-unreachable]', $assigned['formError'])
+                : $this->assertSame($exception->getMessage(), $assigned['formError']);
         }
     }
 }
