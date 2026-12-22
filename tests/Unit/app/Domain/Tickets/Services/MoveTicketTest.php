@@ -112,6 +112,8 @@ class MoveTicketTest extends TestCase
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
+                // Only once Projects::canHoldTodos() exists (#4273).
+                ...(method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : []),
             ]),
             timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
             sprintService: $this->make(SprintService::class, [
