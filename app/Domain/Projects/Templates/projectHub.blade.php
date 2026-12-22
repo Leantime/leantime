@@ -7,6 +7,10 @@
         'allProjects' => []
     ])
 
+    {{-- The hub's big greeting below is its visible title; this header names the page for screen
+         readers and the browser tab. --}}
+    <x-global::layout.page-header visuallyHidden>{{ __('label.project_hub') }}</x-global::layout.page-header>
+
     <div class="maincontent" style="margin-top:0px">
         <div style="padding:10px 0px">
             <div class="center">

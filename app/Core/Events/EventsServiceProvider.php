@@ -19,7 +19,7 @@ class EventsServiceProvider extends ServiceProvider
             return new Core\Events\EventDispatcher;
         });
 
-        $this->booting(function () {
+        $this->booting(function (): void {
 
             // Core\Events\EventDispatcher::discover_listeners();
 

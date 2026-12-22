@@ -80,7 +80,7 @@ class AccessTokenRepository
     {
         $query = $this->db->table('zp_access_tokens')
             ->where('tokenable_id', $userId)
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereNull('expires_at')
                     ->orWhere('expires_at', '>', now());
             });

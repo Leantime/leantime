@@ -142,7 +142,7 @@ namespace Unit\app\Domain\Notifications\Services {
 
             $rowsWritten = 0;
             $this->queueRepo = $this->make(QueueRepository::class, [
-                'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0) use (&$rowsWritten) {
+                'addMessageToQueue' => function (Workers $channel, string $subject, string $message, int $userId, int $projectId = 0) use (&$rowsWritten): void {
                     $rowsWritten++;
                     $msghash = md5($rowsWritten.$subject.$message);
                     $this->queueTable[$msghash] = [
@@ -238,7 +238,7 @@ namespace Unit\app\Domain\Notifications\Services {
             ]);
 
             $transport ??= $this->make(WebhookTransport::class, [
-                'post' => function (string $url, array $payload) {
+                'post' => function (string $url, array $payload): void {
                     $this->posts[] = ['url' => $url, 'payload' => $payload];
                     if (isset($this->failingEndpoints[$url])) {
                         throw $this->failingEndpoints[$url];
@@ -567,13 +567,13 @@ namespace Unit\app\Domain\Notifications\Services {
                 'webhook switched off' => [fn (object $world) => $world->settings['usersettings.7.webhook'] = json_encode(['url' => 'https://1.1.1.1/hooks/seven', 'enabled' => false])],
                 'webhook url cleared' => [fn (object $world) => $world->settings['usersettings.7.webhook'] = json_encode(['url' => '', 'enabled' => true])],
                 'user deactivated' => [fn (object $world) => $world->users[7]['status'] = 'i'],
-                'user deleted' => [function (object $world) {
+                'user deleted' => [function (object $world): void {
                     unset($world->users[7]);
                 }],
-                'removed from the restricted project' => [function (object $world) {
+                'removed from the restricted project' => [function (object $world): void {
                     unset($world->teams['7:5']);
                 }],
-                'project deleted' => [function (object $world) {
+                'project deleted' => [function (object $world): void {
                     unset($world->projects[5]);
                 }],
             ];
@@ -677,7 +677,7 @@ namespace Unit\app\Domain\Notifications\Services {
             // Built before Log is mocked: building the repository mocks can emit PHP deprecations, which go through Log.
             $service = $this->makeService();
             $logged = [];
-            Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []) use (&$logged) {
+            Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []) use (&$logged): void {
                 $logged[] = $message.' '.json_encode($context);
             });
 
@@ -754,7 +754,7 @@ namespace Unit\app\Domain\Notifications\Services {
             $service = $this->makeService(new WebhookTransport($curlHandlerAnsweringWithoutConnecting));
             $logged = [];
             foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-                Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged) {
+                Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged): void {
                     $logged[] = ['message' => $message, 'context' => $context];
                 });
             }

@@ -24,7 +24,7 @@ class UiStateTest extends TestCase
         parent::setUp();
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $this->db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $this->db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });

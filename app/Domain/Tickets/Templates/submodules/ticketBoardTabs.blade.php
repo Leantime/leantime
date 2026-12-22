@@ -17,6 +17,8 @@
             'url' => $boardTabs[$key]['url'] . $searchParams,
             'label' => __($langKey),
             'active' => str_contains($currentRoute, $boardTabs[$key]['active']),
+            // Too many columns for a phone: phones use the List (showAll sends them there too).
+            'hideOnPhone' => $key === 'table',
         ];
     }
 @endphp
@@ -24,7 +26,8 @@
 {{-- Board actions (New / Filter / Group By / Cards) sit on the right of the view bar, so the board
      needs no separate toolbar row. Guarded on $searchCriteria so the partial stays safe if the nav is
      ever reused without the board context. --}}
-<x-global::navigation.view-tabs :tabs="$tabs">
+{{-- Named "To-Dos", not from the tab labels: the Table tab is hidden on phones. --}}
+<x-global::navigation.view-tabs :tabs="$tabs" :label="__('headlines.todos')">
     @isset($searchCriteria)
         <x-slot:actions>
             @dispatchEvent('filters.afterLefthandSectionOpen')

@@ -146,7 +146,7 @@ class WebhookRevocationTest extends TestCase
     private function recordingTransport(): WebhookTransport
     {
         return $this->make(WebhookTransport::class, [
-            'post' => function (string $url, array $payload) {
+            'post' => function (string $url, array $payload): void {
                 $this->posts[] = ['url' => $url, 'subject' => $payload['subject']];
 
                 if (count($this->posts) === 1 && $this->afterFirstPost !== null) {

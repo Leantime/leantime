@@ -200,7 +200,7 @@ class ReportEngine
         // Decisions and summaries on a project aren't status updates: leave them out before the
         // MAX(date) and in the outer query, so the latest real update wins.
         $latest = $this->connection->table('zp_comment')
-            ->selectRaw('moduleId, MAX(date) as maxDate')
+            ->selectRaw($this->dbHelper->wrapColumn('moduleId').', MAX('.$this->dbHelper->wrapColumn('date').') as '.$this->dbHelper->wrapColumn('maxDate'))
             ->where('module', '=', 'project')
             ->whereIn('moduleId', $projectIds)
             ->where(fn (Builder $q) => CommentKind::excludeFrom($q, 'status'))
@@ -215,7 +215,7 @@ class ReportEngine
                 'zp_user.firstname as authorFirstname',
                 'zp_user.lastname as authorLastname',
             ])
-            ->joinSub($latest, 'latest', function ($join) {
+            ->joinSub($latest, 'latest', function ($join): void {
                 $join->on('zp_comment.moduleId', '=', 'latest.moduleId')
                     ->on('zp_comment.date', '=', 'latest.maxDate');
             })
@@ -290,7 +290,7 @@ class ReportEngine
         }
 
         return $this->connection->table('zp_timesheets')
-            ->selectRaw('zp_tickets.projectId AS '.$this->dbHelper->wrapColumn('projectId'))
+            ->selectRaw($this->dbHelper->wrapColumn('zp_tickets.projectId').' AS '.$this->dbHelper->wrapColumn('projectId'))
             ->selectRaw('COALESCE(zp_tickets.milestoneid, 0) AS '.$this->dbHelper->wrapColumn('milestoneId'))
             ->selectRaw('SUM(zp_timesheets.hours) AS '.$this->dbHelper->wrapColumn('loggedHours'))
             ->join('zp_tickets', 'zp_timesheets.ticketId', '=', 'zp_tickets.id')
@@ -347,18 +347,18 @@ class ReportEngine
      */
     private function applyAccessPredicate(Builder $query, int $userId, int $clientId): void
     {
-        $query->leftJoin('zp_user as requestor', function ($join) use ($userId) {
+        $query->leftJoin('zp_user as requestor', function ($join) use ($userId): void {
             $join->on('requestor.id', '=', $this->connection->raw((string) $userId));
         });
 
-        $query->where(function ($q) use ($userId, $clientId) {
-            $q->whereIn('zp_projects.id', function ($subquery) use ($userId) {
+        $query->where(function ($q) use ($userId, $clientId): void {
+            $q->whereIn('zp_projects.id', function ($subquery) use ($userId): void {
                 $subquery->select('projectId')
                     ->from('zp_relationuserproject')
                     ->where('zp_relationuserproject.userId', $userId);
             })
                 ->orWhere('zp_projects.psettings', 'all')
-                ->orWhere(function ($q2) use ($clientId) {
+                ->orWhere(function ($q2) use ($clientId): void {
                     $q2->where('zp_projects.psettings', 'clients')
                         ->where('zp_projects.clientId', $clientId);
                 })

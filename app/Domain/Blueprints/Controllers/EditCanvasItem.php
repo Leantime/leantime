@@ -6,6 +6,7 @@ namespace Leantime\Domain\Blueprints\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
@@ -233,6 +234,7 @@ class EditCanvasItem
                         'id' => $data['itemId'],
                     ];
 
+                    $milestoneError = null;
                     if (isset($data['newMilestone']) && $data['newMilestone'] != '') {
                         $data['headline'] = $data['newMilestone'];
                         $data['tags'] = '#ccc';
@@ -240,7 +242,13 @@ class EditCanvasItem
                         $data['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
                         $data['dependentMilestone'] = '';
                         $data['projectId'] = (int) $existingItem['projectId'];
-                        $id = $this->ticketService->quickAddMilestone($data);
+                        // Refused in a strategy or program (#4015): the item still saves, and the error is shown.
+                        try {
+                            $id = $this->ticketService->quickAddMilestone($data);
+                        } catch (ValidationException $e) {
+                            $id = false;
+                            $milestoneError = $e->getMessage();
+                        }
 
                         if ($id !== false) {
                             $canvasItem['milestoneId'] = $id;
@@ -261,7 +269,7 @@ class EditCanvasItem
                     ));
                     $this->tpl->assign('comments', $comments);
 
-                    $this->tpl->setNotification($this->language->__('notifications.canvas_item_updates'), 'success');
+                    $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
                     $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) $data['itemId'];
@@ -386,6 +394,13 @@ class EditCanvasItem
             ];
 
             $commentId = $this->commentsRepo->addComment($values, $commentModule);
+            // false = the parent vanished underneath this reply: nothing was stored.
+            if ($commentId === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasItem/'.$itemId);
+            }
+
             $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             $values['id'] = $commentId;
 

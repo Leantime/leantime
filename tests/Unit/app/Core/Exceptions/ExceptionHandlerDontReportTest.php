@@ -18,7 +18,7 @@ class ExceptionHandlerDontReportTest extends TestCase
     public function test_permission_denials_are_logged_for_audit_not_as_errors(): void
     {
         $infoMessages = [];
-        Log::shouldReceive('info')->andReturnUsing(function ($message) use (&$infoMessages) {
+        Log::shouldReceive('info')->andReturnUsing(function ($message) use (&$infoMessages): void {
             $infoMessages[] = $message;
         });
         Log::shouldReceive('error')->never();

@@ -230,7 +230,7 @@ class GoalcanvasServiceTest extends TestCase
 
                 return 9;
             },
-            'editCanvasItem' => function () use (&$wrote) {
+            'editCanvasItem' => function () use (&$wrote): void {
                 $wrote++;
             },
         ]);
@@ -246,7 +246,7 @@ class GoalcanvasServiceTest extends TestCase
         $writtenIds = [];
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasItemProjectId' => fn () => 9,
-            'editCanvasItem' => function ($values) use (&$writtenIds) {
+            'editCanvasItem' => function ($values) use (&$writtenIds): void {
                 $writtenIds[] = [$values['itemId'], $values['id']];
             },
         ]);
@@ -287,7 +287,7 @@ class GoalcanvasServiceTest extends TestCase
         $deleted = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasItemProjectId' => fn () => null,
-            'delCanvasItem' => function () use (&$deleted) {
+            'delCanvasItem' => function () use (&$deleted): void {
                 $deleted++;
             },
         ]);
@@ -345,7 +345,7 @@ class GoalcanvasServiceTest extends TestCase
         $deleted = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasProjectId' => fn () => null,
-            'deleteCanvas' => function () use (&$deleted) {
+            'deleteCanvas' => function () use (&$deleted): void {
                 $deleted++;
             },
         ]);
@@ -534,7 +534,7 @@ class GoalcanvasServiceTest extends TestCase
         $cleared = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasItemProjectId' => fn () => 9,
-            'delCanvasItem' => function () use (&$deleted) {
+            'delCanvasItem' => function () use (&$deleted): void {
                 $deleted++;
             },
             'removeAllGoalMilestoneLinks' => function ($goalId) use (&$cleared) {

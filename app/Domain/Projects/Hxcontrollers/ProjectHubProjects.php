@@ -34,7 +34,7 @@ class ProjectHubProjects extends HtmxController
      */
     public function get(): void
     {
-        $clientId = (isset($_GET['client']) === true && $_GET['client'] != '') ? (int) $_GET['client'] : null;
+        $clientId = (isset($_GET['client']) && $_GET['client'] != '') ? (int) $_GET['client'] : null;
 
         $hubData = $this->projectsService->getProjectHubData(session('userdata.id'), $clientId);
 

@@ -90,7 +90,7 @@ class DashboardServiceTest extends TestCase
     {
         $authorizedProject = null;
         $commentRepository = $this->make(CommentRepository::class, [
-            'countComments' => function () {
+            'countComments' => function (): void {
                 throw new \RuntimeException('must not count comments of a project the caller cannot view');
             },
         ]);

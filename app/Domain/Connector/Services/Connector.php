@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
@@ -519,6 +520,7 @@ class Connector
         'notification.import_row_person_ambiguous',
         'notification.import_row_assignee_not_on_team',
         'notification.import_row_unknown_project',
+        'notification.import_row_project_is_container',
         'notification.import_row_project_empty',
         'notification.import_row_invalid_priority',
         'notification.import_row_invalid_type',
@@ -1331,6 +1333,20 @@ class Connector
             }
         }
         $projectOfId = $linkedIds === [] ? [] : $this->ticketRepository->getProjectIdsOfTickets($linkedIds);
+        // The stored type of each update the file says is a to-do without a parent (Asana's).
+        $idColumn = null;
+        for ($i = 0; $i < count($finalMappings); $i += 2) {
+            if ($finalMappings[$i + 1] === 'id') {
+                $idColumn = $finalMappings[$i];
+            }
+        }
+        $todoIds = [];
+        foreach ($idColumn !== null ? $finalValues : [] as $row) {
+            if (($row[self::ROW_KIND] ?? '') === 'todo' && (int) ($row[$idColumn] ?? 0) > 0) {
+                $todoIds[] = (int) $row[$idColumn];
+            }
+        }
+        $storedTodos = $todoIds === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject($todoIds);
         $leftOut = 0;
 
         foreach (array_merge(...array_values($order ?: [[]])) as $index) {
@@ -1453,6 +1469,14 @@ class Connector
                     $ticket['type'] = 'task';
                 }
             }
+            // A to-do without a parent in the file: an update leaves its old parent, and one that
+            // was a subtask becomes a task. Other types (a story) stay.
+            if ($kind === 'todo' && $this->hasId($ticket['id'] ?? null)) {
+                $ticket['dependingTicketId'] = 0;
+                if (($storedTodos[(int) $ticket['id']]['type'] ?? '') === 'subtask') {
+                    $ticket['type'] = 'task';
+                }
+            }
 
             try {
                 if ($this->hasId($ticket['id'] ?? null)) {
@@ -1470,6 +1494,11 @@ class Connector
                     $ticket['origin'] = 'import';
                     $saved = $this->ticketService->addTicket($ticket);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, e.g. a move into a strategy or program (#4015).
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));
@@ -1989,6 +2018,11 @@ class Connector
                     $ticket['origin'] = 'import';
                     $saved = $this->ticketService->addTicket($ticket);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, e.g. a move into a strategy or program (#4015).
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));
@@ -3244,6 +3278,9 @@ class Connector
     {
         $column = $this->columnFor($fields, 'projectName');
         $allProjects = $column !== '' ? $this->projectService->getAllProjects() : [];
+        // Strategies and programs don't hold to-dos or milestones (#4015). New rows naming one are
+        // flagged; an update row keeps its project and the save decides.
+        $todoProjectIds = array_map('intval', array_column($this->projectService->todoProjects($allProjects), 'id'));
         $flags = [];
         $needsProject = false;
 
@@ -3272,7 +3309,9 @@ class Connector
             if (str_starts_with($name, self::NEW_PROJECT)) {
                 $newName = trim(substr($name, strlen(self::NEW_PROJECT)));
                 $existing = $newName !== '' ? $this->projectService->getProjectIdByName($allProjects, $newName) : false;
-                if ($existing) {
+                if ($existing && ! in_array((int) $existing, $todoProjectIds, true) && ! $this->isUpdateRow($row, $idColumn)) {
+                    $flags[] = $this->cellFlag($column, 'notification.import_row_project_is_container', $this->rowNumber($index), $newName);
+                } elseif ($existing) {
                     $row['projectId'] = (int) $existing;
                     $this->projectNames[(int) $existing] = $newName;
                 } elseif ($newName !== '' && $this->canCreateProjects()) {
@@ -3299,6 +3338,12 @@ class Connector
             $projectId = $this->projectService->getProjectIdByName($allProjects, $name);
             if (! $projectId) {
                 $flags[] = $this->cellFlag($column, 'notification.import_row_unknown_project', $this->rowNumber($index), $name);
+
+                continue;
+            }
+
+            if (! in_array((int) $projectId, $todoProjectIds, true) && ! $this->isUpdateRow($row, $idColumn)) {
+                $flags[] = $this->cellFlag($column, 'notification.import_row_project_is_container', $this->rowNumber($index), $name);
 
                 continue;
             }

@@ -212,4 +212,14 @@ class ImportToolsTest extends TestCase
         $this->assertSame([['sourceField' => 'Summary', 'leantimeField' => 'headline']], $fields);
         $this->assertSame([], $fixes);
     }
+
+    public function test_the_assistant_sees_completed_rows_and_can_keep_their_status(): void
+    {
+        [$preview] = $this->tools(review: ['structure' => ['completed' => 2, 'completedChoice' => 'keep', 'epics' => 0, 'newSprints' => [], 'subtasks' => 0, 'withoutParent' => 0]]);
+
+        $result = $preview->handle(new Request(['rows' => [['Name' => 'One']], 'completed' => 'keep']));
+
+        $this->assertSame(['epics' => '', 'newSprints' => '', 'completed' => 'keep'], $this->reviews[0][6], 'passed to the review');
+        $this->assertSame(['count' => 2, 'choice' => 'keep'], json_decode((string) $result->content(), true)['structure']['completed']);
+    }
 }

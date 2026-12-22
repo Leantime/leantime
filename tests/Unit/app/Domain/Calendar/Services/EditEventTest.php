@@ -97,7 +97,7 @@ class EditEventTest extends TestCase
         $service = new Calendar(
             calendarRepo: $this->make(CalendarRepository::class, [
                 'getEvent' => fn () => $stored,
-                'editEvent' => function (array $values) {
+                'editEvent' => function (array $values): void {
                     $this->saved[] = $values;
                 },
             ]),

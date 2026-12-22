@@ -48,7 +48,7 @@ class Registration
             $languages = $this->findLanguageFiles();
         }
 
-        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents', function () use ($languages) {
+        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents', function () use ($languages): void {
 
             $language = app()->make(Language::class);
             $config = app()->make(Environment::class);
@@ -265,7 +265,7 @@ class Registration
     public function addHeaderJs(array $jsFiles)
     {
 
-        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($jsFiles) {
+        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($jsFiles): void {
 
             $mix = app()->make(\Leantime\Core\Support\Mix::class);
             $basePath = $this->getPluginBasePath();
@@ -311,7 +311,7 @@ class Registration
     public function addFooterJs(array $paths)
     {
 
-        EventDispatcher::add_event_listener('leantime.*.beforeBodyClose', function () use ($paths) {
+        EventDispatcher::add_event_listener('leantime.*.beforeBodyClose', function () use ($paths): void {
 
             $mix = app()->make(\Leantime\Core\Support\Mix::class);
             $basePath = $this->getPluginBasePath();
@@ -332,7 +332,7 @@ class Registration
     public function addCss(array $paths)
     {
 
-        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($paths) {
+        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($paths): void {
 
             $mix = app()->make(\Leantime\Core\Support\Mix::class);
             $basePath = $this->getPluginBasePath();

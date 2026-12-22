@@ -110,7 +110,7 @@ class CommentRecordsTest extends TestCase
     public function test_a_summary_is_a_marked_comment_and_a_project_record_is_not_a_status_update(): void
     {
         $posted = [];
-        \Illuminate\Support\Facades\Event::listen(ProjectStatusUpdatePosted::class, function ($event) use (&$posted) {
+        \Illuminate\Support\Facades\Event::listen(ProjectStatusUpdatePosted::class, function ($event) use (&$posted): void {
             $posted[] = $event;
         });
 
@@ -214,7 +214,7 @@ class CommentRecordsTest extends TestCase
         ]);
         $engine = new \Leantime\Domain\Reports\Repositories\ReportEngine(
             $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
-            $this->make(\Leantime\Core\Db\DatabaseHelper::class),
+            new \Leantime\Core\Db\DatabaseHelper($connection),
         );
 
         $latest = $engine->getLatestStatusUpdateForProjects([9]);

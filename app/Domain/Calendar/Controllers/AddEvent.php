@@ -50,7 +50,7 @@ class AddEvent extends Controller
         $params['timeTo'] = format(value: $params['timeTo'], fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
         $result = $this->calendarService->addEvent($params);
 
-        if (is_numeric($result) === true) {
+        if (is_numeric($result)) {
             $this->tpl->setNotification('notification.event_created_successfully', 'success');
 
             return Frontcontroller::redirect(BASE_URL.'/calendar/editEvent/'.$result);

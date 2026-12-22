@@ -191,10 +191,10 @@ class OAuthTokenStore
             ->leftJoin('zp_oauth_refresh_tokens as refresh', 'refresh.access_token_id', '=', 'tokens.id')
             ->where('tokens.user_id', $userId)
             ->where('clients.revoked', false)
-            ->where(function ($query) use ($now) {
-                $query->where(function ($accessTokenUsable) use ($now) {
+            ->where(function ($query) use ($now): void {
+                $query->where(function ($accessTokenUsable) use ($now): void {
                     $accessTokenUsable->where('tokens.revoked', false)->where('tokens.expires_at', '>', $now);
-                })->orWhere(function ($refreshTokenUsable) use ($now) {
+                })->orWhere(function ($refreshTokenUsable) use ($now): void {
                     $refreshTokenUsable->where('refresh.revoked', false)->where('refresh.expires_at', '>', $now);
                 });
             })
@@ -312,7 +312,7 @@ class OAuthTokenStore
         $deadAccessTokens = $this->connection()->table('zp_oauth_access_tokens as tokens')
             ->where(fn ($query) => $query->where('tokens.revoked', true)->orWhere('tokens.expires_at', '<', $purgeBefore))
             ->where('tokens.created_at', '<', $purgeBefore)
-            ->whereNotExists(function ($query) {
+            ->whereNotExists(function ($query): void {
                 $query->selectRaw('1')
                     ->from('zp_oauth_refresh_tokens as refresh')
                     ->whereColumn('refresh.access_token_id', 'tokens.id');

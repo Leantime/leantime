@@ -7,11 +7,11 @@
             ? session("companysettings.logoPath")
             : null;
     @endphp
-    <x-global::actions.dropdown variant="panel" menu-as="ul">
+    <x-global::actions.dropdown variant="panel" menu-as="ul" :ariaLabel="__('headlines.my_profile')">
         <x-slot:trigger class="profileHandler {{ $companyLogo ? 'includeLogo' : '' }}" href="{{ BASE_URL }}/users/editOwn/" preload="mouseover">
-            <img src="{{ BASE_URL }}/api/users?profileImage={{ $user['id'] ?? -1 }}&v={{ format($user['modified'] ?? -1)->timestamp() }}" class="profilePicture"/>
+            <img src="{{ BASE_URL }}/api/users?profileImage={{ $user['id'] ?? -1 }}&v={{ format($user['modified'] ?? -1)->timestamp() }}" class="profilePicture" alt=""/>
             @if ($companyLogo)
-                <img src="{{ $companyLogo }}" class="logo tw-pl-1" />
+                <img src="{{ $companyLogo }}" class="logo tw-pl-1" alt="" />
             @endif
         </x-slot:trigger>
         @dispatchEvent('afterUserinfoDropdownMenuOpen')
