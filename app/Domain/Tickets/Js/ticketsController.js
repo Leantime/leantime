@@ -1593,6 +1593,9 @@ leantime.ticketsController = (function () {
         'sprint-col', 'priority-col', 'milestone-col', 'user-col', 'id-col'
     ];
 
+    // Columns that stay off until the person switches them on in the Columns menu.
+    var TABLE_OFF_BY_DEFAULT = ['planned-hours-col', 'remaining-hours-col'];
+
     /**
      * Keeps the to-do table inside its box by hiding columns from TABLE_FIT_ORDER until it
      * fits, and showing them again when there is room (on load, and when the table's box
@@ -1605,11 +1608,6 @@ leantime.ticketsController = (function () {
     var fitTicketTableColumns = function (allTickets) {
 
         var first = allTickets.table(0);
-        var loaded = (first.state.loaded() || {}).ltFit || {};
-        var memory = {
-            auto: Array.isArray(loaded.auto) ? loaded.auto : [],
-            user: Array.isArray(loaded.user) ? loaded.user : []
-        };
         var without = function (list, item) {
             return list.filter(function (entry) {
                 return entry !== item;
@@ -1623,6 +1621,14 @@ leantime.ticketsController = (function () {
         var isVisible = function (cls) {
             var cols = columnsOf(cls);
             return cols.count() > 0 && first.column('.' + cls).visible();
+        };
+
+        // State saved before ltFit existed: a column that is on although off by default is the
+        // person's pick. One they switched off needs no entry, fit() only brings back auto columns.
+        var loaded = (first.state.loaded() || {}).ltFit || {};
+        var memory = {
+            auto: Array.isArray(loaded.auto) ? loaded.auto : [],
+            user: Array.isArray(loaded.user) ? loaded.user : TABLE_OFF_BY_DEFAULT.filter(isVisible)
         };
 
         // A closed group has no width to measure; it is fitted when it opens.
@@ -1934,8 +1940,7 @@ leantime.ticketsController = (function () {
                 "displayLength":100,
                 "order": defaultOrder,
                 "columnDefs": [
-                        { "visible": false, "targets": 10 },
-                        { "visible": false, "targets": 11 },
+                        { "visible": false, "targets": TABLE_OFF_BY_DEFAULT },
                         { "target": "no-sort", "orderable": false},
                         // Plain-text description: never shown in the table, only exported to CSV (#786).
                         { "visible": false, "orderable": false, "targets": "description-col" },
