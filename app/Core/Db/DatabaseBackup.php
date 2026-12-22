@@ -36,8 +36,9 @@ class DatabaseBackup
             throw new \RuntimeException('This command only backs up MySQL and MariaDB. Back up PostgreSQL with pg_dump.');
         }
 
-        $target = $this->targetFile((string) $connection['database']);
-        $unfinished = $target.'.part';
+        $folder = $this->folder();
+        // Its own name, so two backups at the same time don't write into one file.
+        $unfinished = $folder.'/unfinished_'.uniqid('', true).'.part';
         $optionFile = null;
 
         try {
@@ -54,6 +55,8 @@ class DatabaseBackup
             if (! self::isComplete($unfinished)) {
                 throw new \RuntimeException('The backup file is empty or cut off. '.self::reason($process->getErrorOutput()));
             }
+
+            $target = self::freeName($folder, (string) $connection['database']);
 
             if (! rename($unfinished, $target)) {
                 throw new \RuntimeException('The finished backup couldn\'t be saved as '.$target.'.');
@@ -179,8 +182,8 @@ class DatabaseBackup
 
         $lines = ['[client]'];
         foreach ($options as $option => $value) {
-            // The tool reads backslashes and quotes inside a quoted value as special.
-            $lines[] = $option.'="'.addcslashes((string) $value, '\\"').'"';
+            // The tool reads these as special inside a quoted value.
+            $lines[] = $option.'="'.addcslashes((string) $value, "\\\"\n\r\t").'"';
         }
 
         $checksCertificate = defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')
@@ -205,10 +208,9 @@ class DatabaseBackup
     }
 
     /**
-     * Where the backup goes: one file a day, and with the time added when there is one already, so
-     * a second try never replaces the backup from before.
+     * The backup folder, made when it isn't there yet.
      */
-    private function targetFile(string $database): string
+    private function folder(): string
     {
         $folder = APP_ROOT.'/'.trim($this->config->dbBackupPath, '/');
 
@@ -220,6 +222,15 @@ class DatabaseBackup
             throw new \RuntimeException('Leantime can\'t write to the backup folder '.$folder.'.');
         }
 
+        return $folder;
+    }
+
+    /**
+     * The name for a finished backup: one a day, and with the time added when there is one already,
+     * so a second try never replaces the backup from before.
+     */
+    private static function freeName(string $folder, string $database): string
+    {
         $name = $folder.'/'.str_replace('/', '_', $database).'_'.date('Y-m-d');
 
         return is_file($name.'.sql') ? $name.'_'.date('His').'.sql' : $name.'.sql';
@@ -238,7 +249,13 @@ class DatabaseBackup
 
         $end = file_get_contents($file, false, null, max(0, $size - 1024));
 
-        return is_string($end) && str_contains($end, self::LAST_LINE);
+        if ($end === false) {
+            return false;
+        }
+
+        $lines = explode("\n", rtrim($end));
+
+        return str_starts_with((string) end($lines), self::LAST_LINE);
     }
 
     /**

@@ -118,6 +118,22 @@ class DatabaseBackupTest extends TestCase
         $this->assertSame([], $this->files());
     }
 
+    public function test_the_closing_line_only_counts_at_the_end(): void
+    {
+        $message = $this->failureOf($this->backup('printf "INSERT INTO t VALUES (\'x\n-- Dump completed\n more" > "$FILE"'));
+
+        $this->assertStringContainsString('empty or cut off', $message);
+    }
+
+    public function test_two_backups_at_the_same_time_use_their_own_file(): void
+    {
+        $names = APP_ROOT.'/'.$this->folder.'/names';
+        $this->backup('echo "$FILE" >> '.$names.'; printf "a\n-- Dump completed\n" > "$FILE"')->create();
+        $this->backup('echo "$FILE" >> '.$names.'; printf "b\n-- Dump completed\n" > "$FILE"')->create();
+
+        $this->assertCount(2, array_unique(file($names, FILE_IGNORE_NEW_LINES)));
+    }
+
     public function test_a_second_backup_keeps_the_first(): void
     {
         $first = $this->backup('printf "one\n-- Dump completed\n" > "$FILE"')->create();
