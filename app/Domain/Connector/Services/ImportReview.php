@@ -80,7 +80,7 @@ class ImportReview extends BaseService
      * @param  int|null  $projectId  The project for rows that name none.
      * @param  array<string, array{column: string, from: string, to: string}>  $fixes  The person's choices.
      * @param  string  $beforeChoice  For rows imported before: "update", "new", or "" (not chosen yet).
-     * @param  array<string, string>  $choices  The file's structure: "epics" => "milestones" or "todos", "newSprints" => "create" or "leave" ("" or missing: not chosen yet).
+     * @param  array<string, string>  $choices  The file's structure: "epics" => "milestones" or "todos", "newSprints" => "create" or "leave" ("" or missing: not chosen yet), "completed" => "done" (the default) or "keep".
      * @param  bool  $keepForImport  Store rows that pass for the import page's import step. An assistant's tool imports from "reviewedValues" in the same request instead, so it keeps nothing.
      * @return array{
      *     entity: string,
@@ -99,13 +99,15 @@ class ImportReview extends BaseService
      *     beforeChoice: string,
      *     undecided: bool,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, clearsParents: bool}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
     {
         $epicChoice = in_array($choices['epics'] ?? '', ['milestones', 'todos'], true) ? (string) $choices['epics'] : '';
         $sprintChoice = in_array($choices['newSprints'] ?? '', ['create', 'leave'], true) ? (string) $choices['newSprints'] : '';
+        // Rows completed in the tool (Asana's Completed At) are done unless the person keeps their status.
+        $completedChoice = ($choices['completed'] ?? '') === 'keep' ? 'keep' : 'done';
         $headings = $this->headings($values);
         $recognised = $this->presets->recognise($headings, $entity);
         $beforeChoice = in_array($beforeChoice, ['update', 'new'], true) ? $beforeChoice : '';
@@ -168,8 +170,9 @@ class ImportReview extends BaseService
         // Time columns of a known export (Jira's estimates, in seconds) matched to an hours field
         // are read as hours, and Trello's label colours are left out of the tags. The check table
         // still shows the file's value under each one.
-        $prepared = $this->presets->withoutLabelColours($recognised, $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields), $fields);
-        $flags = $this->connector->parseValues($parseFields, $prepared, $entity, $projectId, $keepForImport);
+        $inHours = $this->presets->withoutLabelColours($recognised, $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields), $fields);
+        $completed = $this->completedRows($recognised, $fields, $values, $inHours, $completedChoice === 'done');
+        $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);
 
@@ -188,6 +191,9 @@ class ImportReview extends BaseService
         $structure['newSprints'] = $this->connector->newSprints();
         $structure['newProjects'] = $this->connector->newProjects();
         $structure['sprintChoice'] = $sprintChoice;
+        $structure['completed'] = $completed;
+        $structure['completedChoice'] = $completedChoice;
+        $structure['clearsParents'] = $this->clearsParents($fields, $values);
 
         $leantimeFields = $this->integrations->getEntityFields($entity);
         $reviewedValues = $this->connector->reviewedValues();
@@ -216,6 +222,82 @@ class ImportReview extends BaseService
     }
 
     /**
+     * Whether a row updates a to-do and gives it no parent: the import then clears the one it has
+     * in Leantime (see Connector::importValues()), which Ready says beforehand.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches, with the to-do a row updates as id.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows with their kind.
+     */
+    private function clearsParents(array $fields, array $values): bool
+    {
+        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
+        foreach ($values as $row) {
+            if (($row[Connector::ROW_KIND] ?? '') !== 'todo') {
+                continue;
+            }
+            foreach ($idColumns as $idColumn) {
+                if (trim((string) ($row[$idColumn] ?? '')) !== '') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The rows the tool marks as completed (Asana's "Completed At" has a date), and when they
+     * come in as done, their status set to the project's done status, whatever their section,
+     * and a "Skip for now" on that section dropped for them.
+     * Only with a column matched to Status: without one, the rows' status isn't imported.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $file  The rows as in the file: whether a row is
+     *                                                         completed, not a date filled in on the check step.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows with the choices applied; their status is set when $asDone.
+     * @param  bool  $asDone  Whether completed rows come in as done.
+     * @return int How many rows are completed.
+     */
+    private function completedRows(?array $preset, array $fields, array $file, array &$values, bool $asDone): int
+    {
+        $doneColumn = $this->presets->doneColumn($preset, $this->headings($values));
+        $statusColumn = null;
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] === 'status') {
+                $statusColumn = $match['sourceField'];
+                break;
+            }
+        }
+        if ($doneColumn === null || $statusColumn === null) {
+            return 0;
+        }
+
+        $completed = 0;
+        foreach ($values as $index => &$row) {
+            if (trim((string) ($file[$index][$doneColumn] ?? '')) === '') {
+                continue;
+            }
+            $completed++;
+            if ($asDone) {
+                $row[$statusColumn] = 'kind:done';
+                // "Skip for now" on its section no longer applies: the status is set, also on an update.
+                $skipped = array_values(array_diff(Connector::skippedColumns($row), [$statusColumn]));
+                unset($row[Connector::SKIPPED], $row[Connector::SKIPPED_FROM][$statusColumn]);
+                if ($skipped !== []) {
+                    $row[Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, $skipped);
+                }
+                if (($row[Connector::SKIPPED_FROM] ?? null) === []) {
+                    unset($row[Connector::SKIPPED_FROM]);
+                }
+            }
+        }
+        unset($row);
+
+        return $completed;
+    }
+
+    /**
      * How a recognised tool's rows hang together (the preset's "structure"), marked on the rows
      * for the import (see Connector's ROW_KIND and the keys after it):
      * - epics (by the Type column) become milestones when the person chose so; the rows whose
@@ -234,12 +316,18 @@ class ImportReview extends BaseService
         $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => []];
         $config = (array) ($preset['structure'] ?? []);
         $typeColumn = null;
+        $titleColumn = null;
         foreach ($fields as $item) {
             if ($item['leantimeField'] === 'type') {
                 $typeColumn = $item['sourceField'];
             }
+            if ($item['leantimeField'] === 'headline') {
+                $titleColumn ??= $item['sourceField'];
+            }
         }
-        if ($entity !== 'tickets' || $config === [] || $keyColumn === null || $typeColumn === null) {
+        // Asana has no type: any task whose parent is found is a subtask.
+        $subtaskWhenParent = ! empty($config['subtaskWhenParent']);
+        if ($entity !== 'tickets' || $config === [] || $keyColumn === null || ($typeColumn === null && ! $subtaskWhenParent)) {
             return $info;
         }
 
@@ -257,16 +345,19 @@ class ImportReview extends BaseService
         };
         $parentColumn = $find((array) ($config['parent'] ?? []));
         $parentIdColumn = $find((array) ($config['parentId'] ?? []));
+        // Asana's Parent task holds the parent's name: found by the title of a row in the file.
+        $parentNameColumn = $titleColumn !== null ? $find((array) ($config['parentName'] ?? [])) : null;
         $lower = fn (array $list) => array_map(fn ($value) => mb_strtolower(trim((string) $value)), $list);
         $epicTypes = $lower((array) ($config['epics'] ?? []));
         $subtaskTypes = $lower((array) ($config['subtasks'] ?? []));
         // The types the structure handles, so the check step doesn't also list them as type translations.
         $info['epicTypes'] = $epicTypes;
         $info['subtaskTypes'] = $subtaskTypes;
-        $typeOf = fn (array $row) => mb_strtolower(trim((string) ($row[$typeColumn] ?? '')));
+        $typeOf = fn (array $row) => $typeColumn !== null ? mb_strtolower(trim((string) ($row[$typeColumn] ?? ''))) : '';
 
         $inFile = [];
         $keyOfRef = [];
+        $keysOfTitle = [];
         foreach ($values as $row) {
             $key = trim((string) ($row[$keyColumn] ?? ''));
             if ($key === '') {
@@ -276,24 +367,61 @@ class ImportReview extends BaseService
             if ($refColumn !== null && trim((string) ($row[$refColumn] ?? '')) !== '') {
                 $keyOfRef[trim((string) $row[$refColumn])] = $key;
             }
+            $title = mb_strtolower(trim((string) ($row[$titleColumn] ?? '')));
+            if ($parentNameColumn !== null && $title !== '') {
+                $keysOfTitle[$title][] = $key;
+            }
         }
-        // The parent's key, or (Jira Cloud's Parent column holds its Issue id) the key of that id.
-        $parentOf = function (array $row) use ($parentColumn, $parentIdColumn, $keyOfRef): string {
+        // The parent's key; or (Jira Cloud's Parent column holds its Issue id) the key of that id;
+        // or (Asana's holds its name) the key of the one row with that title. Two rows with the
+        // same title can't tell which is meant, so neither is.
+        $parentOf = function (array $row) use ($parentColumn, $parentIdColumn, $keyOfRef, $parentNameColumn, $keysOfTitle): string {
             $key = $parentColumn !== null ? trim((string) ($row[$parentColumn] ?? '')) : '';
             if ($key === '' && $parentIdColumn !== null) {
                 $key = $keyOfRef[trim((string) ($row[$parentIdColumn] ?? ''))] ?? '';
+            }
+            $parentName = $parentNameColumn !== null ? mb_strtolower(trim((string) ($row[$parentNameColumn] ?? ''))) : '';
+            if ($key === '' && $parentName !== '') {
+                $keys = $keysOfTitle[$parentName] ?? [];
+                $key = count($keys) === 1 ? $keys[0] : '';
             }
 
             return $key;
         };
 
         $outside = [];
+        // Without types, a task whose parent has a parent too would be a subtask's subtask. It goes
+        // under the top task instead, so it doesn't depend on the parent being saved first.
+        $parentInFile = [];
+        // And a task whose parent isn't in the file: an earlier import may have made it.
+        $parentOutside = [];
         foreach ($values as $row) {
             $parentKey = $parentOf($row);
             if ($parentKey !== '' && ! isset($inFile[$parentKey])) {
                 $outside[] = $parentKey;
             }
+            $key = trim((string) ($row[$keyColumn] ?? ''));
+            if ($subtaskWhenParent && $key !== '' && $parentKey !== '' && $parentKey !== $key) {
+                if (isset($inFile[$parentKey])) {
+                    $parentInFile[$key] = $parentKey;
+                } else {
+                    $parentOutside[$key] = $parentKey;
+                }
+            }
         }
+        // The top task above a parent; '' when the parents go round in a circle.
+        $topOf = function (string $parentKey) use ($parentInFile): string {
+            $seen = [];
+            while (isset($parentInFile[$parentKey])) {
+                if (isset($seen[$parentKey])) {
+                    return '';
+                }
+                $seen[$parentKey] = true;
+                $parentKey = $parentInFile[$parentKey];
+            }
+
+            return $parentKey;
+        };
         $imported = $outside !== [] ? $this->connector->importedParents(Presets::source($preset), $outside) : [];
 
         $asMilestones = $epicChoice === 'milestones';
@@ -309,8 +437,22 @@ class ImportReview extends BaseService
                 continue;
             }
 
-            $isSubtask = in_array($type, $subtaskTypes, true);
             $parentKey = $parentOf($row);
+            // Whether the file gives it a parent, found or not: one that isn't found is said on Ready.
+            $hadParent = $parentKey !== '';
+            // A task named after its own parent isn't its own subtask.
+            if ($parentKey !== '' && $parentKey === trim((string) ($row[$keyColumn] ?? ''))) {
+                $parentKey = '';
+            }
+            if ($subtaskWhenParent && isset($inFile[$parentKey])) {
+                $parentKey = $topOf($parentKey);
+                // The top task in the file is itself under a to-do an earlier import made: that is the top.
+                if ($parentKey !== '' && isset($parentOutside[$parentKey], $imported[$parentOutside[$parentKey]])) {
+                    $parentKey = $parentOutside[$parentKey];
+                }
+            }
+            $isSubtask = in_array($type, $subtaskTypes, true)
+                || ($subtaskWhenParent && ($hadParent || ($parentNameColumn !== null && trim((string) ($row[$parentNameColumn] ?? '')) !== '')));
             $parentIsEpic = $parentKey !== '' && (isset($inFile[$parentKey]) ? $inFile[$parentKey] : ($imported[$parentKey]['milestone'] ?? false));
             if ($parentIsEpic && $asMilestones && isset($inFile[$parentKey])) {
                 $row[Connector::MILESTONE_KEY] = $parentKey;
@@ -321,7 +463,9 @@ class ImportReview extends BaseService
                 $info['inMilestones']++;
             } elseif ($isSubtask && $parentKey !== '' && ! $parentIsEpic && (isset($inFile[$parentKey]) || isset($imported[$parentKey]))) {
                 $row[Connector::ROW_KIND] = 'subtask';
-                $row[$typeColumn] = 'subtask';
+                if ($typeColumn !== null) {
+                    $row[$typeColumn] = 'subtask';
+                }
                 if (isset($inFile[$parentKey])) {
                     $row[Connector::PARENT_KEY] = $parentKey;
                 } else {
@@ -334,6 +478,11 @@ class ImportReview extends BaseService
 
             if ($isSubtask) {
                 $info['withoutParent']++;
+            }
+            // Without types, the file says what's a to-do: one that was a subtask on an earlier
+            // import leaves its old parent, as Ready says.
+            if ($subtaskWhenParent && $typeColumn === null) {
+                $row[Connector::ROW_KIND] = 'todo';
             }
         }
         unset($row);
@@ -366,6 +515,7 @@ class ImportReview extends BaseService
      * @param  string  $importedBefore  For rows a former import of the same file made: "update" or "new".
      * @param  string  $epics  What Jira epics become: "milestones" or "todos".
      * @param  string  $newSprints  For sprint names the projects don't have: "create" or "leave".
+     * @param  string  $completed  For rows the tool marks completed (Asana's Completed At): "done" (the default) or "keep" their status from the file.
      * @return array<string, mixed> The review (see review()), plus the matches, headings and the
      *                              entity's fields.
      *
@@ -373,7 +523,7 @@ class ImportReview extends BaseService
      *                             field is unknown.
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function reviewRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    public function reviewRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = '', string $completed = ''): array
     {
         // Checked here too: the MCP tools call this in-process, past the JSON-RPC check.
         $this->authorize(ConnectorPermissions::MANAGE, forceGlobal: true);
@@ -422,7 +572,7 @@ class ImportReview extends BaseService
             }
         }
 
-        return $this->review($values, $fields, $entity, $projectId, $fixes, $importedBefore, ['epics' => $epics, 'newSprints' => $newSprints])
+        return $this->review($values, $fields, $entity, $projectId, $fixes, $importedBefore, ['epics' => $epics, 'newSprints' => $newSprints, 'completed' => $completed])
             + ['matches' => $suggested, 'headings' => $headings, 'entityFields' => $entityFields];
     }
 
@@ -442,9 +592,9 @@ class ImportReview extends BaseService
      * @throws ValidationException See reviewRows().
      */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function importRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = ''): array
+    public function importRows(array $rows, string $entity = 'tickets', array $matches = [], array $choices = [], ?int $projectId = null, string $importedBefore = '', string $epics = '', string $newSprints = '', string $completed = ''): array
     {
-        $review = $this->reviewRows($rows, $entity, $matches, $choices, $projectId, $importedBefore, $epics, $newSprints);
+        $review = $this->reviewRows($rows, $entity, $matches, $choices, $projectId, $importedBefore, $epics, $newSprints, $completed);
         $result = $this->import($review);
 
         return ['result' => $result === false ? null : $result, 'review' => $review];

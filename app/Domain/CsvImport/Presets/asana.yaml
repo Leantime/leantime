@@ -1,0 +1,63 @@
+# Asana's CSV export (project menu → Export/Print → CSV). One row per task and per subtask; a
+# subtask's "Parent task" holds its parent's name. Custom fields follow as columns of their own.
+id: asana
+name: Asana
+
+# A file is an Asana export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Task ID, Created At, Completed At, Name, Section/Column, Assignee, Assignee Email, Notes, Parent task]
+  minimum: 0.75
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities). These win over the usual headings,
+# so the assignee is found by email address, not by the name Asana shows.
+columns:
+  Name: headline
+  Notes: description
+  # A task's section is where it is in the work on a board: To do, Doing, Done.
+  Section/Column: status
+  Assignee Email: editorId
+  Start Date: editFrom
+  Due Date: dateToFinish
+  Tags: tags
+  # When the task was made: a new to-do keeps it.
+  Created At: date
+
+# The column that names each task in Asana. Leantime remembers it with the to-do, so importing the
+# same project again can update the to-dos instead of adding them twice.
+key: Task ID
+
+# A task with a date here was completed in Asana: it comes in as done, whatever its section (the
+# person can keep the section's status instead on the check step).
+done: Completed At
+
+# Cell value => Leantime value, per field (case-insensitive). The usual section names go to a kind
+# of status (new, inprogress, done): the import uses the project's own status of that kind. Each
+# translation shows on the check step as a choice the person can undo.
+values:
+  status:
+    (no section): new
+    Untitled section: new
+    To do: new
+    To-do: new
+    Backlog: new
+    Ready: new
+    Next: new
+    Doing: inprogress
+    In Progress: inprogress
+    In Review: inprogress
+    Review: inprogress
+    Done: done
+    Complete: done
+    Completed: done
+
+# Columns Asana exports that the import doesn't use yet, so the matching step can say why.
+leftovers: [Last Modified, Blocked By (Dependencies), Blocking (Dependencies)]
+
+# How tasks hang together: a task whose "Parent task" names another task in the file becomes its
+# subtask. Asana has no type column, so any task with a parent is a subtask.
+structure:
+  parentName: [Parent task]
+  subtaskWhenParent: true
