@@ -2,7 +2,6 @@
 
 namespace Unit\app\Core\Configuration;
 
-use Illuminate\Support\Env;
 use Unit\TestCase;
 
 /**
@@ -23,36 +22,46 @@ class PostgresPreparesOptionTest extends TestCase
         }
     }
 
-    protected function tearDown(): void
-    {
-        Env::getRepository()->clear('LEAN_DB_DISABLE_PREPARES');
-
-        parent::tearDown();
-    }
-
     /**
+     * The PostgreSQL options for one value of the setting. A value from outside, such as one exported
+     * in the shell, is put aside while the config loads.
+     *
      * @return array<int, mixed>
      */
     private function pgsqlOptions(?string $setting): array
     {
-        if ($setting !== null) {
-            Env::getRepository()->set('LEAN_DB_DISABLE_PREPARES', $setting);
-        }
+        $name = 'LEAN_DB_DISABLE_PREPARES';
+        $before = [getenv($name), $_ENV[$name] ?? null, $_SERVER[$name] ?? null];
+        $set = function (string|false $process, ?string $env, ?string $server) use ($name): void {
+            putenv($process === false ? $name : "$name=$process");
+            unset($_ENV[$name], $_SERVER[$name]);
+            $_ENV += array_filter([$name => $env], 'is_string');
+            $_SERVER += array_filter([$name => $server], 'is_string');
+        };
 
-        return (require APP_ROOT.'/app/Core/Configuration/laravelConfig.php')['database']['connections']['pgsql']['options'];
+        try {
+            $set($setting ?? false, $setting, $setting);
+
+            return (require APP_ROOT.'/app/Core/Configuration/laravelConfig.php')['database']['connections']['pgsql']['options'];
+        } finally {
+            $set(...$before);
+        }
     }
 
     public function test_prepared_statements_stay_on_by_default(): void
     {
-        $this->assertArrayNotHasKey(self::DISABLE_PREPARES, $this->pgsqlOptions(null));
-        $this->assertArrayNotHasKey(self::DISABLE_PREPARES, $this->pgsqlOptions('false'));
+        foreach ([null, '', 'false', 'off', 'no', '0'] as $setting) {
+            $this->assertArrayNotHasKey(self::DISABLE_PREPARES, $this->pgsqlOptions($setting), var_export($setting, true));
+        }
     }
 
     public function test_the_setting_turns_them_off_and_keeps_the_other_options(): void
     {
-        $options = $this->pgsqlOptions('true');
+        foreach (['true', 'on', '1'] as $setting) {
+            $options = $this->pgsqlOptions($setting);
 
-        $this->assertTrue($options[self::DISABLE_PREPARES]);
-        $this->assertArrayHasKey(\PDO::ATTR_TIMEOUT, $options);
+            $this->assertTrue($options[self::DISABLE_PREPARES], $setting);
+            $this->assertArrayHasKey(\PDO::ATTR_TIMEOUT, $options);
+        }
     }
 }
