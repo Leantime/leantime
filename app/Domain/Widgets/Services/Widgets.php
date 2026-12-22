@@ -57,7 +57,7 @@ class Widgets
             'widgetUrl' => BASE_URL.'/widgets/welcome/get',
             'gridHeight' => 7,
             'gridWidth' => 12,
-            'gridMinHeight' => 5,
+            'gridMinHeight' => 6,
             'gridMinWidth' => 6,
             'gridX' => 0,
             'gridY' => 0,

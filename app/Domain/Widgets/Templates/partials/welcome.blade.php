@@ -9,10 +9,14 @@
     'totalTodayCount' => 0,
 ])
 
-<div class="welcome-widget">
+{{-- The box fits its content (Widgetcontroller.js) on a grid of 30px rows, so the gap above the
+     widgets below comes in steps. The greeting's top padding places the tiles so the gap is 32px
+     (6 rows in English); the bottom padding keeps at least 23px (with the grid's 15px margin)
+     whatever the labels do, and leaves 9px before the box needs another row. --}}
+<div class="welcome-widget" style="padding-bottom:8px">
 
     <div style="padding:0px 0px">
-        <div style="font-size:18px; color:var(--main-titles-color); padding-bottom:15px; padding-top:5px">
+        <div style="font-size:18px; color:var(--main-titles-color); padding-bottom:15px; padding-top:19px">
             👋 {{ __('text.hi') }} {{ session()->get("userdata.name") }}
 
             <div class="tw-float-right">
