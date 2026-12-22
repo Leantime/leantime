@@ -553,13 +553,14 @@ class ImportSteps
     }
 
     /**
-     * The projects the importer can choose for rows that name none, by name.
+     * The projects the importer can choose for rows that name none, by name. Strategies and
+     * programs are left out: they don't hold to-dos or milestones (#4015).
      *
      * @return array<int, array<string, mixed>>
      */
     private function projectsByName(): array
     {
-        $projects = $this->projectService->getAllProjects();
+        $projects = $this->projectService->todoProjects($this->projectService->getAllProjects());
         usort($projects, fn (array $a, array $b) => strnatcasecmp((string) $a['name'], (string) $b['name']));
 
         return $projects;

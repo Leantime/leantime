@@ -2839,6 +2839,9 @@ class Tickets extends BaseService
      * @return array|bool|int Returns the ticket ID on success or false on failure.
      *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
+     * @throws AuthorizationException When the caller may not create to-dos in the project.
+     * @throws ValidationException When the project is a strategy or program (#4015).
+     *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
@@ -2848,6 +2851,8 @@ class Tickets extends BaseService
         $projectId = $params['projectId'] ?? session('currentProject');
 
         $this->authorize(TicketsPermissions::CREATE, $projectId !== null ? (int) $projectId : null);
+
+        $this->assertProjectCanHoldTodos((int) $projectId);
 
         $this->assertParentTicketIsVisible($params['dependingTicketId'] ?? null, (int) $projectId);
 
@@ -2995,6 +3000,9 @@ class Tickets extends BaseService
      *                         - 'editTo': string|null, End time of editing (optional).
      * @return array|bool|int Returns the ticket creation result. If an error occurs, an array with 'status' and 'message' keys is returned.
      *
+     * @throws AuthorizationException When the caller may not create to-dos in the project.
+     * @throws ValidationException When the project is a strategy or program (#4015).
+     *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
@@ -3005,6 +3013,8 @@ class Tickets extends BaseService
         $projectId = $projectId !== null ? (int) $projectId : null;
 
         $this->authorize(TicketsPermissions::CREATE, $projectId);
+
+        $this->assertProjectCanHoldTodos((int) $projectId);
 
         $values = [
             'headline' => $params['headline'],
@@ -3085,6 +3095,9 @@ class Tickets extends BaseService
      *                        If the user does not have access to the project, returns an error message and type array.
      *                        If the headline is missing, returns an error message and type array.
      *
+     * @throws AuthorizationException When the caller may not create to-dos in the project.
+     * @throws ValidationException When the project is a strategy or program (#4015).
+     *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::CREATE, entityScoped: true)]
@@ -3125,6 +3138,8 @@ class Tickets extends BaseService
         // project membership). Replaces the previous access-only check, which let any
         // assigned role create via RPC.
         $this->authorize(TicketsPermissions::CREATE, (int) $values['projectId']);
+
+        $this->assertProjectCanHoldTodos((int) $values['projectId']);
 
         $this->assertParentTicketIsVisible($values['dependingTicketId'], (int) $values['projectId']);
 
@@ -3205,6 +3220,8 @@ class Tickets extends BaseService
      *                         send a field with an empty value to clear it.
      * @return array|bool Returns true if the ticket is successfully updated.
      *                    If an error occurs, an array with keys 'msg' and 'type' is returned. Returns false if the update operation fails.
+     *
+     * @throws ValidationException When the project is a strategy or program (#4015).
      *
      * @api
      */
@@ -3291,6 +3308,11 @@ class Tickets extends BaseService
         if ((int) $values['projectId'] !== (int) $currentTicket->projectId
             && ! $this->can(TicketsPermissions::EDIT, (int) $values['projectId'])) {
             return ['msg' => 'notifications.ticket_save_error_no_access', 'type' => 'error'];
+        }
+
+        // An item already in a strategy or program (#4015) keeps saving; it just can't move into one.
+        if ((int) $values['projectId'] !== (int) $currentTicket->projectId) {
+            $this->assertProjectCanHoldTodos((int) $values['projectId']);
         }
 
         // A newly set parent must be a ticket the caller can see, like on create (#3702).
@@ -4197,6 +4219,28 @@ class Tickets extends BaseService
 
             throw new ValidationException(['dependingTicketId' => [$message]], $message);
         }
+    }
+
+    /**
+     * Refuses a to-do, subtask or milestone in a strategy or program (#4015).
+     *
+     * Strategies and programs group projects and can show their projects' to-dos, but never own
+     * any. Callers check this on create and when an item moves to another project, so items that
+     * are already in one keep working until someone moves them.
+     *
+     * @param  int  $projectId  The project the item would be in.
+     *
+     * @throws ValidationException When the project is a strategy or program.
+     */
+    private function assertProjectCanHoldTodos(int $projectId): void
+    {
+        if ($this->projectService->canHoldTodos($projectId)) {
+            return;
+        }
+
+        $message = $this->language->__('notifications.todos_only_in_projects');
+
+        throw new ValidationException(['projectId' => [$message]], $message);
     }
 
     /**
@@ -5172,7 +5216,7 @@ class Tickets extends BaseService
      * @return bool True on success, false when the ticket is not visible or the write fails.
      *
      * @throws AuthorizationException When the caller may not edit the ticket (or the target project).
-     * @throws ValidationException When the status is unknown or the new parent is missing, hidden or in another project.
+     * @throws ValidationException When the status is unknown, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
      */
     public function patch($id, $params): bool
     {
@@ -5217,6 +5261,7 @@ class Tickets extends BaseService
         // could move/inject a ticket into a project they have no access to.
         if (isset($params['projectId']) && (int) $params['projectId'] !== (int) $ticket->projectId) {
             $this->authorize(TicketsPermissions::EDIT, (int) $params['projectId']);
+            $this->assertProjectCanHoldTodos((int) $params['projectId']);
         }
 
         // A newly set parent must be a ticket the caller can see, like on create (#3702).
@@ -5351,6 +5396,8 @@ class Tickets extends BaseService
      * moveTicket - Moves a ticket from one project to another. A milestone takes its children along, and they stay linked to it.
      *
      * @throws BindingResolutionException
+     * @throws AuthorizationException When the caller may not edit the ticket or the target project.
+     * @throws ValidationException When the target project is a strategy or program (#4015).
      *
      * @api
      */
@@ -6069,7 +6116,7 @@ class Tickets extends BaseService
      *
      * @throws AuthorizationException When the caller may not create in the parent's project.
      * @throws AssigneeCannotSeeProjectException When editorId isn't on the project team.
-     * @throws ValidationException When the headline is missing or editorId isn't a user id.
+     * @throws ValidationException When the headline is missing, editorId isn't a user id, or the parent is in a strategy or program (#4015).
      *
      * @api
      */
@@ -6083,6 +6130,7 @@ class Tickets extends BaseService
 
         $parentProjectId = (int) $parentTicket->projectId;
         $this->authorize(TicketsPermissions::CREATE, $parentProjectId);
+        $this->assertProjectCanHoldTodos($parentProjectId);
 
         if (! is_string($values['headline'] ?? null) || trim($values['headline']) === '') {
             $message = 'A subtask needs a headline.';
@@ -7362,15 +7410,8 @@ class Tickets extends BaseService
     public function getToDoWidgetAssignments($params)
     {
 
-        $projectFilter = '';
-        if (session()->exists('userHomeProjectFilter')) {
-            $projectFilter = session('userHomeProjectFilter');
-        }
-
-        if (isset($params['projectFilter'])) {
-            $projectFilter = $params['projectFilter'] !== 'all' ? $params['projectFilter'] : '';
-            session(['userHomeProjectFilter' => $projectFilter]);
-        }
+        $todoProjects = $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'));
+        $projectFilter = $this->toDoWidgetProjectFilter($params, $todoProjects);
 
         $groupBy = '';
         if (session()->exists('userHomeGroupBy')) {
@@ -7426,10 +7467,40 @@ class Tickets extends BaseService
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
             'milestones' => $milestoneArray,
-            'allAssignedprojects' => $this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'),
+            'allAssignedprojects' => $todoProjects,
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
         ];
+    }
+
+    /**
+     * The My ToDos project filter: from the request, else the one saved in the session.
+     *
+     * A saved filter for a project the widget no longer lists (a strategy or program, #4015, or a
+     * project the person left) falls back to all projects. Otherwise it would keep hiding their
+     * other to-dos with no filter tab to switch it off.
+     *
+     * @param  array  $params  Widget request parameters; projectFilter is a project id or 'all'.
+     * @param  array  $projects  The projects the widget lists.
+     * @return string The project id to filter by, or '' for all projects.
+     */
+    private function toDoWidgetProjectFilter(array $params, array $projects): string
+    {
+        $projectFilter = (string) session('userHomeProjectFilter', '');
+
+        if (isset($params['projectFilter'])) {
+            $projectFilter = $params['projectFilter'] !== 'all' ? (string) $params['projectFilter'] : '';
+        }
+
+        if ($projectFilter !== '' && ! in_array($projectFilter, array_map('strval', array_column($projects, 'id')), true)) {
+            $projectFilter = '';
+        }
+
+        if (isset($params['projectFilter']) || session('userHomeProjectFilter', '') !== $projectFilter) {
+            session(['userHomeProjectFilter' => $projectFilter]);
+        }
+
+        return $projectFilter;
     }
 
     /**
@@ -7444,15 +7515,8 @@ class Tickets extends BaseService
      */
     public function getToDoWidgetHierarchicalAssignments($params)
     {
-        $projectFilter = '';
-        if (session()->exists('userHomeProjectFilter')) {
-            $projectFilter = session('userHomeProjectFilter');
-        }
-
-        if (isset($params['projectFilter'])) {
-            $projectFilter = $params['projectFilter'] !== 'all' ? $params['projectFilter'] : '';
-            session(['userHomeProjectFilter' => $projectFilter]);
-        }
+        $todoProjects = $this->projectService->todoProjects($this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open'));
+        $projectFilter = $this->toDoWidgetProjectFilter($params, $todoProjects);
 
         $groupBy = '';
         if (session()->exists('userHomeGroupBy')) {
@@ -7538,10 +7602,7 @@ class Tickets extends BaseService
             'priorities' => $priorityLabels,
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
-            'allAssignedprojects' => $this->projectService->getProjectsAssignedToUser(
-                session('userdata.id'),
-                'open'
-            ),
+            'allAssignedprojects' => $todoProjects,
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
             'hasMoreTickets' => $hasMoreTickets,

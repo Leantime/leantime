@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Hxcontrollers;
 
 use Leantime\Core\Controller\HxComponent;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Events\SubtasksUpdated;
 use Leantime\Domain\Tickets\Services\Tickets;
 
@@ -56,10 +57,15 @@ class Subtasks extends HxComponent
 
         $ticket = $this->ticketService->getTicket($getParams['ticketId']);
 
-        if ($this->ticketService->upsertSubtask($params, $ticket)) {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_saved'), 'success');
-        } else {
-            $this->tpl->setNotification($this->language->__('notifications.subtask_save_error'), 'error');
+        try {
+            if ($this->ticketService->upsertSubtask($params, $ticket)) {
+                $this->tpl->setNotification($this->language->__('notifications.subtask_saved'), 'success');
+            } else {
+                $this->tpl->setNotification($this->language->__('notifications.subtask_save_error'), 'error');
+            }
+        } catch (ValidationException $e) {
+            // E.g. the to-do is still in a strategy or program (#4015).
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
         }
 
         $ticketSubtasks = $this->ticketService->getAllSubtasks($ticket->id);

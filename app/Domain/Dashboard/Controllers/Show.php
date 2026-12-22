@@ -7,6 +7,7 @@ use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Dashboard\Services\Dashboard as DashboardService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting;
@@ -134,7 +135,12 @@ class Show extends Controller
 
         if ($this->permissionService->currentUserCan(TicketsPermissions::CREATE)) {
             if (isset($params['quickadd'])) {
-                $result = $this->ticketService->quickAddTicket($params);
+                try {
+                    $result = $this->ticketService->quickAddTicket($params);
+                } catch (ValidationException $e) {
+                    // E.g. the open project is a strategy or program (#4015).
+                    $result = ['status' => 'error', 'message' => $e->getClientMessage()];
+                }
 
                 if (isset($result['status'])) {
                     $this->tpl->setNotification($result['message'], $result['status']);

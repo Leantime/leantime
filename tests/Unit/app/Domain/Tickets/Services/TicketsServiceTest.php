@@ -72,7 +72,7 @@ class TicketsServiceTest extends TestCase
         $ticketRepository = $this->make(TicketRepository::class);
         $timesheetsRepo = $this->make(TimesheetRepository::class);
         $settingsRepo = $this->make(SettingRepository::class);
-        $projectService = $this->make(ProjectService::class);
+        $projectService = $this->make(ProjectService::class, ['canHoldTodos' => true]);
         $timesheetService = $this->make(TimesheetService::class);
         $sprintService = $this->make(SprintService::class);
         $ticketHistoryRepo = $this->make(TicketHistory::class);
@@ -404,7 +404,7 @@ class TicketsServiceTest extends TestCase
             ticketRepository: $this->make(TicketRepository::class),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['canHoldTodos' => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -427,7 +427,7 @@ class TicketsServiceTest extends TestCase
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['canHoldTodos' => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -479,7 +479,7 @@ class TicketsServiceTest extends TestCase
                 $this->make(TicketRepository::class),
                 $this->make(TimesheetRepository::class),
                 $this->make(SettingRepository::class),
-                $this->make(ProjectService::class),
+                $this->make(ProjectService::class, ['canHoldTodos' => true]),
                 $this->make(TimesheetService::class),
                 $this->make(SprintService::class),
                 $this->make(TicketHistory::class),
@@ -518,6 +518,7 @@ class TicketsServiceTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
             ]),
@@ -1608,6 +1609,7 @@ class TicketsServiceTest extends TestCase
             ],
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5], ['id' => 7]],
         ]);
 
@@ -1633,6 +1635,7 @@ class TicketsServiceTest extends TestCase
             'getTicketsByIdsWithinProjects' => fn (...$args) => [['id' => 10, 'editorId' => '99']],
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => false,
         ]);
 
@@ -1654,6 +1657,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1679,6 +1683,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1705,6 +1710,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1731,6 +1737,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
