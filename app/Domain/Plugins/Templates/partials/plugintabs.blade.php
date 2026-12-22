@@ -6,12 +6,12 @@
         <ul>
             <li class="{{ $currentUrl == 'marketplace' ? "active" : ""  }}">
                 <a href="<?=BASE_URL ?>/plugins/marketplace">
-                    <i class="fa-solid fa-store"></i> {{ __('links.add_plugins') }}
+                    <i class="fa-solid fa-store"></i> {{ __('links.plugin_store') }}
                 </a>
             </li>
             <li class="{{ $currentUrl == 'installed' ? "active" : ""  }}">
                 <a href="<?=BASE_URL ?>/plugins/myapps">
-                    <i class="fa-solid fa-puzzle-piece"></i> {{ __('links.installed_plugins') }}
+                    <i class="fa-solid fa-puzzle-piece"></i> {{ __('links.my_plugins') }}
                 </a>
             </li>
         </ul>

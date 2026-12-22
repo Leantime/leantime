@@ -27,15 +27,15 @@ class PluginsPageNameTest extends TestCase
             // A language without the title falls back to the English "Plugins".
             $title = $strings['headlines.plugins'] ?? 'Plugins';
 
-            $this->assertNotEmpty($strings['links.add_plugins'] ?? '', $language);
-            $this->assertNotEmpty($strings['links.installed_plugins'] ?? '', $language);
+            $this->assertNotEmpty($strings['links.plugin_store'] ?? '', $language);
+            $this->assertNotEmpty($strings['links.my_plugins'] ?? '', $language);
             if (isset($strings['menu.leantime_apps'])) {
                 $this->assertSame($title, trim(strip_tags($strings['menu.leantime_apps'])), $language);
                 $this->assertSame($title, $strings['menu.leantime_apps_tooltip'], $language);
             }
 
-            // The message links to the Installed tab by its name.
-            $this->assertStringContainsString("<a href='%s'>".$strings['links.installed_plugins'].'</a>', $strings['marketplace.installed'], $language);
+            // The message links to the "My plugins" tab by its name.
+            $this->assertStringContainsString("<a href='%s'>".$strings['links.my_plugins'].'</a>', $strings['marketplace.installed'], $language);
         }
     }
 
