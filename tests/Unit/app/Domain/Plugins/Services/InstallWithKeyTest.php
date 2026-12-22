@@ -226,6 +226,9 @@ class InstallWithKeyTest extends TestCase
             $this->service()->changeLicenseKey(3, self::KEY);
             $this->fail('The database refused the query');
         } catch (\RuntimeException $e) {
+            $row = $this->database->table('zp_plugins')->where('id', 3)->first();
+            $this->assertSame(['OLD-MADE-UP-KEY', 'install-0'], [$row->license, $row->activatedInstallId], 'the old key stays, and stays activated');
+            $this->assertSame(self::KEY, Http::recorded()->last()[0]->header('X-License-Key')[0], 'the use of the new key is given back');
             $this->assertStringContainsString('disk is full', $e->getMessage());
             for ($error = $e; $error !== null; $error = $error->getPrevious()) {
                 $this->assertStringNotContainsString(self::KEY, (string) $error);

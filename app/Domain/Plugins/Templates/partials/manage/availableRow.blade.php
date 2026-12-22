@@ -32,7 +32,7 @@
             <x-global::elements.badge tone="muted">{{ __('label.plugin_incompatible') }}</x-global::elements.badge>
         @elseif ($isByHand)
             <div class="plugin-key" data-plugin-key>
-                <form class="plugin-key-form" hx-post="{{ BASE_URL }}/hx/plugins/manage/install" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all"
+                <form method="post" class="plugin-key-form" hx-post="{{ BASE_URL }}/hx/plugins/manage/install" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all"
                     data-plugin-key-form data-failed="{{ __('text.plugin_no_answer') }}">
                     <input type="hidden" name="folder" value="{{ $plugin->foldername }}" />
                     <x-global::forms.button contentRole="default" inputType="submit" id="pluginInstall-{{ $key }}" :ariaLabel="$button.': '.$plugin->name">{{ $button }}</x-global::forms.button>

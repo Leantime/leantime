@@ -315,7 +315,12 @@ class Menu
 
             foreach ($structure as $element) {
                 if (($element['type'] ?? '') === 'submenu') {
-                    foreach ($element['submenu'] ?? [] as $item) {
+                    foreach ($this->mayShow($element) ? $element['submenu'] ?? [] : [] as $item) {
+                        // As in the menu: an item without its own permission or role needs its group's.
+                        if (isset($element['itemRole']) && ! isset($item['permission']) && ! isset($item['role'])) {
+                            $item['role'] = $element['itemRole'];
+                        }
+
                         $add($menu, $element, $item);
                     }
 

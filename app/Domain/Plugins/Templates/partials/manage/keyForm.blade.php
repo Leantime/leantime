@@ -12,7 +12,8 @@
     $errorId  Id of the element that holds the error.
 --}}
 <div class="plugin-key" data-plugin-key>
-    <form class="plugin-key-form" hx-post="{{ $action }}" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all" novalidate
+    {{-- method: without htmx the form still posts, so a key never ends up in an address. --}}
+    <form method="post" class="plugin-key-form" hx-post="{{ $action }}" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all" novalidate
         data-plugin-key-form data-empty="{{ __('text.plugin_install_key_missing') }}" data-failed="{{ __('text.plugin_no_answer') }}">
         @foreach ($fields as $name => $value)
             <input type="hidden" name="{{ $name }}" value="{{ $value }}" />

@@ -206,7 +206,7 @@ class ManageRowsRenderTest extends TestCase
         $row = $this->row('availableRow', ['plugin' => $listing]);
         $form = $row->query('//form')->item(0);
         $this->assertSame(BASE_URL.'/hx/plugins/manage/install', $form->getAttribute('hx-post'));
-        $this->assertFalse($form->hasAttribute('action'), 'a key never goes out in an address');
+        $this->assertSame('post', $form->getAttribute('method'), 'without htmx the key does not go in an address either');
         $this->assertSame('License key for <i>Week</i>', $row->query('//input[@name="license"]')->item(0)->getAttribute('aria-label'));
         $this->assertStringContainsString('Free. Get your key in the store.', $this->text($row));
         $this->assertSame(0, $row->query('//script|//i[text()="Week"]')->length);

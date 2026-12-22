@@ -5,6 +5,7 @@ namespace Leantime\Domain\Plugins\Services;
 use Exception;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -111,6 +112,9 @@ class Plugins
 
     /** Whether the last {@see removePlugin()} could not run the plugin's own clean-up, so its data may still be there. */
     private bool $dataLeftBehind = false;
+
+    /** Whether the last {@see removePlugin()} could not release the license: the marketplace didn't answer. */
+    private bool $licenseStillInUse = false;
 
     /** Set while someone turns a plugin on that is off: they see the reason, so nobody is notified. */
     private bool $enablingByHand = false;
@@ -734,8 +738,8 @@ class Plugins
     {
         $this->clearCache();
         $this->dataLeftBehind = false;
+        $this->licenseStillInUse = false;
 
-        /** @var InstalledPlugin|false $plugin */
         $plugin = $this->pluginRepository->getPlugin($id);
 
         // A plugin set in the config file is turned on there, so it can't be deleted from here.
@@ -743,6 +747,47 @@ class Plugins
             return false;
         }
 
+        return $this->whileNotUpdating($plugin, fn (InstalledPlugin $plugin) => $this->removeInstalledPlugin($id, $plugin)) ?? false;
+    }
+
+    /**
+     * Runs $work on an installed plugin while no install or update of it runs, with the plugin as it is
+     * then: an update that just finished may have changed it.
+     *
+     * @template T
+     *
+     * @param  \Closure(InstalledPlugin): T  $work
+     * @return T|null Null when the plugin is gone by then.
+     *
+     * @throws \RuntimeException When it is being installed or updated.
+     */
+    private function whileNotUpdating(InstalledPlugin $plugin, \Closure $work): mixed
+    {
+        $lock = $this->installLock($plugin->getIdentifier());
+        if (! $lock->get()) {
+            throw new \RuntimeException(__('notification.plugin_update_busy'));
+        }
+
+        try {
+            $current = $this->pluginRepository->getPlugin((int) $plugin->id);
+
+            return $current === false ? null : $work($current);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** One install, update, key change or removal of a plugin at a time. */
+    private function installLock(string $identifier): Lock
+    {
+        return Cache::lock('plugins.install.'.strtolower($identifier), 900);
+    }
+
+    /**
+     * {@see removePlugin()} for a plugin that is there and isn't being updated.
+     */
+    private function removeInstalledPlugin(int $id, InstalledPlugin $plugin): bool
+    {
         $folder = (string) $plugin->foldername;
         $directory = preg_match('/^[A-Za-z0-9_-]+$/', $folder) === 1 ? $this->pluginDirectory.$folder : null;
         $hasFiles = $directory !== null && is_dir($directory);
@@ -756,10 +801,12 @@ class Plugins
         if ($plugin->format === $this->pluginFormat['phar'] && $this->pluginFilesExist($plugin)
             && ($plugin->enabled || $this->pluginRepository->getActivatedInstallId($id) !== null)) {
             try {
-                $this->deactivate($plugin);
+                $installId = $this->activatedInstallId($id);
+                $this->licenseStillInUse = $installId === null || $this->releaseLicense($plugin, $installId) === null;
             } catch (\Throwable $e) {
-                // An archive that can't be read. Its license can be released in the marketplace account.
+                // An archive that can't be read.
                 Log::warning('Could not release the license of deleted plugin '.$folder.': '.$e->getMessage());
+                $this->licenseStillInUse = true;
             }
         }
 
@@ -773,11 +820,11 @@ class Plugins
         Cache::forget('is'.$folder.'Installed');
         $this->forgetAvailableUpdate($folder);
 
-        $filesDeleted = ! $hasFiles || $this->deletePluginFiles($directory);
+        $filesLeft = $hasFiles ? $this->deletePluginFiles($directory) : null;
         $this->clearCache();
 
-        if (! $filesDeleted) {
-            throw new \RuntimeException(sprintf(__('notification.plugin_files_left'), $folder));
+        if ($filesLeft !== null) {
+            throw new \RuntimeException(sprintf(__('notification.plugin_files_left'), $folder, $filesLeft));
         }
 
         return $removed;
@@ -836,27 +883,29 @@ class Plugins
      * Deletes a plugin's folder, and the previous version an update kept. A link (a plugin in
      * development) is only unlinked.
      *
-     * @return bool False when the folder is still there.
+     * @return string|null The folder that is still there, or null when it is gone.
      */
-    private function deletePluginFiles(string $directory): bool
+    private function deletePluginFiles(string $directory): ?string
     {
-        File::deleteDirectory($this->previousVersionPath(basename($directory)));
+        $previousVersion = $this->previousVersionPath(basename($directory));
+        File::deleteDirectory($previousVersion);
+        if (is_dir($previousVersion)) {
+            Log::warning('The previous version of a deleted plugin is still in '.$previousVersion);
+        }
 
         if (is_link($directory)) {
-            return @unlink($directory);
+            return @unlink($directory) ? null : $directory;
         }
 
         // Renamed first: a folder that is only partly deleted would show up as a plugin again.
         $renamed = dirname($directory).DIRECTORY_SEPARATOR.'.'.basename($directory).'.deleted-'.bin2hex(random_bytes(8));
         if (! @rename($directory, $renamed)) {
-            return false;
+            return $directory;
         }
 
-        if (! File::deleteDirectory($renamed)) {
-            Log::warning('Some files of a deleted plugin are still in '.$renamed);
-        }
+        File::deleteDirectory($renamed);
 
-        return true;
+        return is_dir($renamed) ? $renamed : null;
     }
 
     /**
@@ -1282,7 +1331,7 @@ class Plugins
         // Before the lock: if this lookup fails, no lock is left behind.
         $wasInstalled = $expectedFolder !== null || $this->findInstalledMarketplacePlugin((string) $plugin->identifier) !== null;
 
-        $lock = Cache::lock('plugins.install.'.strtolower((string) $plugin->identifier), 900);
+        $lock = $this->installLock((string) $plugin->identifier);
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
@@ -1550,6 +1599,15 @@ class Plugins
             throw new \RuntimeException(__('notification.plugin_cant_download'));
         }
 
+        return $this->whileNotUpdating($installed, fn (InstalledPlugin $installed) => $this->replaceLicenseKey($installed, $licenseKey));
+    }
+
+    /**
+     * {@see changeLicenseKey()} for a key without spaces and a plugin whose files are there.
+     */
+    private function replaceLicenseKey(InstalledPlugin $installed, #[\SensitiveParameter] string $licenseKey): ?PluginProblem
+    {
+        $id = (int) $installed->id;
         $installId = $this->requireInstallId();
         $userCount = (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false);
 
@@ -1574,13 +1632,26 @@ class Plugins
             return PluginProblem::fromTypedKey($answer, $userCount);
         }
 
-        if ((string) $installed->license !== '' && $installed->license !== $licenseKey) {
-            $this->deactivate($installed);
-            $this->pluginRepository->clearActivatedInstallId($id);
+        $replaced = clone $installed;
+        $replacedInstallId = $this->activatedInstallId($id);
+
+        try {
+            $this->pluginRepository->saveLicense($id, $licenseKey, $installId);
+        } catch (\RuntimeException $e) {
+            // The old key stays, so the use of the new one that was just taken is given back.
+            $unsaved = clone $installed;
+            $unsaved->license = $licenseKey;
+            $this->releaseLicense($unsaved, $installId);
+
+            throw $e;
         }
 
-        $this->pluginRepository->saveLicense($id, $licenseKey);
-        $this->recordActivation($id, $installId);
+        // Only now that the new key is saved: the old one can be used somewhere else.
+        if ((string) $replaced->license !== '' && $replaced->license !== $licenseKey && $replacedInstallId !== null
+            && $this->releaseLicense($replaced, $replacedInstallId) === null) {
+            Log::warning('The marketplace did not confirm that the old license key of plugin '.$installed->foldername.' is released.');
+        }
+
         $this->clearCache();
 
         return null;
@@ -2820,6 +2891,29 @@ class Plugins
             return true;
         }
 
+        $released = $this->releaseLicense($plugin, $instanceId);
+
+        // Released: enabling the plugin again activates it with the install ID of that moment.
+        // Without a clear answer the ID stays, so the next attempt releases the same activation.
+        if ($released === true) {
+            try {
+                $this->pluginRepository->clearActivatedInstallId((int) $plugin->id);
+            } catch (\Exception $e) {
+                Log::error('Could not clear the install ID plugin '.$plugin->id.' was activated with: '.$e->getMessage());
+            }
+        }
+
+        return $released !== false;
+    }
+
+    /**
+     * Asks the marketplace to release a plugin's license from an install ID.
+     *
+     * @return bool|null True when it is released, false when the marketplace refused, null without a
+     *                   clear answer (it could not be reached).
+     */
+    private function releaseLicense(InstalledPlugin $plugin, string $instanceId): ?bool
+    {
         $numberOfUsers = $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false);
 
         $signature = $this->pharSignature($plugin);
@@ -2839,9 +2933,8 @@ class Plugins
             Log::error($e);
         }
 
-        // Could not reach the marketplace (transient error); treat as a no-op success.
         if ($response === null) {
-            return true;
+            return null;
         }
 
         $jsonResult = [];
@@ -2854,22 +2947,12 @@ class Plugins
         }
 
         if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
-            Log::warning($jsonResult['error']);
+            Log::warning($jsonResult['error'] ?? 'The marketplace did not release the license of plugin '.$plugin->foldername);
 
             return false;
         }
 
-        // Released: enabling the plugin again activates it with the install ID of that moment.
-        // Without a clear answer the ID stays, so the next attempt releases the same activation.
-        if ($response->ok() && ($jsonResult['valid'] ?? null) === true) {
-            try {
-                $this->pluginRepository->clearActivatedInstallId((int) $plugin->id);
-            } catch (\Exception $e) {
-                Log::error('Could not clear the install ID plugin '.$plugin->id.' was activated with: '.$e->getMessage());
-            }
-        }
-
-        return true;
+        return $response->ok() && ($jsonResult['valid'] ?? null) === true ? true : null;
     }
 
     /**
@@ -2909,6 +2992,10 @@ class Plugins
 
         if ($succeeded && $action === 'remove' && $this->dataLeftBehind) {
             return ['notification.plugin_remove_data_left', 'success'];
+        }
+
+        if ($succeeded && $action === 'remove' && $this->licenseStillInUse) {
+            return ['notification.plugin_remove_license_in_use', 'success'];
         }
 
         return $succeeded

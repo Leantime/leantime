@@ -3,7 +3,9 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Codeception\Test\Feature\Stub;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Db\Db as DbCore;
@@ -11,6 +13,7 @@ use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
+use Leantime\Domain\Users\Services\Users as UsersService;
 use Unit\app\Domain\Install\SqliteStandInForInstalledDatabase;
 use Unit\TestCase;
 
@@ -77,14 +80,12 @@ class DeletePluginTest extends TestCase
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
             'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
-            'settingsService' => $this->make(SettingsService::class, ['getSetting' => '[]', 'saveSetting' => true]),
+            'settingsService' => $this->make(SettingsService::class, ['getSetting' => '[]', 'saveSetting' => true, 'getCompanyId' => 'install-now']),
             'getPluginClassName' => DeleteMePluginStub::class,
             'clearCache' => null,
-            'deactivate' => function (): bool {
-                $this->calls[] = 'release license';
-
-                return true;
-            },
+            'marketplaceUrl' => 'https://marketplace.test',
+            'usersService' => $this->make(UsersService::class, ['getNumberOfUsers' => 4]),
+            'pharSignature' => ['hash' => 'x', 'hash_type' => 'SHA-256'],
         ]);
     }
 
@@ -150,19 +151,82 @@ class DeletePluginTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->pluginFolder.'DeleteMe');
     }
 
+    private function storePlugin(array $values = []): void
+    {
+        $this->row(9, $values + ['foldername' => 'Store', 'format' => 'phar', 'license' => 'MADE-UP-KEY-1234']);
+        mkdir($this->pluginFolder.'Store');
+        touch($this->pluginFolder.'Store/Store.phar');
+    }
+
+    private function licenseStillInUse(Plugins $service): bool
+    {
+        return (new \ReflectionProperty(Plugins::class, 'licenseStillInUse'))->getValue($service);
+    }
+
     public function test_a_marketplace_license_is_released_when_it_is_in_use(): void
     {
-        foreach ([[1, null, true], [0, 'install-1', true], [0, null, false]] as [$enabled, $activatedInstallId, $released]) {
-            $this->calls = [];
-            $this->row(9, ['foldername' => 'Store', 'format' => 'phar', 'enabled' => $enabled, 'activatedInstallId' => $activatedInstallId]);
-            mkdir($this->pluginFolder.'Store');
-            touch($this->pluginFolder.'Store/Store.phar');
+        foreach ([[1, null, ['install-now']], [0, 'install-1', ['install-1']], [0, null, []]] as [$enabled, $activatedInstallId, $released]) {
+            Http::swap(new Factory);
+            Http::fake(['https://marketplace.test/ltmp-api/deactivate/*' => Http::response(['valid' => true])]);
+            $this->storePlugin(['enabled' => $enabled, 'activatedInstallId' => $activatedInstallId]);
 
-            $this->service()->removePlugin(9);
+            $service = $this->service();
+            $this->assertTrue($service->removePlugin(9));
+            $this->assertFalse($this->licenseStillInUse($service));
 
-            $this->assertSame($released, in_array('release license', $this->calls, true));
+            $this->assertSame($released, Http::recorded()->map(fn (array $pair) => $pair[0]->header('X-Instance-Id')[0])->all());
             $this->assertDirectoryDoesNotExist($this->pluginFolder.'Store');
         }
+    }
+
+    public function test_it_says_when_the_license_may_still_count_as_used(): void
+    {
+        Http::fake(['*' => Http::response('<h1>Down</h1>', 503)]);
+        $this->storePlugin();
+
+        $service = $this->service();
+        $this->assertTrue($service->removePlugin(9));
+        $this->assertTrue($this->licenseStillInUse($service));
+        $this->assertDirectoryDoesNotExist($this->pluginFolder.'Store');
+    }
+
+    public function test_a_plugin_that_is_being_updated_is_not_deleted(): void
+    {
+        $update = Cache::lock('plugins.install.acme_delete-me', 60);
+        $this->assertTrue($update->get());
+
+        try {
+            $this->service()->removePlugin(3);
+            $this->fail('It was deleted during an update');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_busy'), $e->getMessage());
+        } finally {
+            $update->release();
+        }
+
+        $this->assertSame([], $this->calls);
+        $this->assertTrue($this->service()->removePlugin(3), 'and the lock is free again');
+    }
+
+    public function test_files_that_stay_are_named(): void
+    {
+        mkdir($this->pluginFolder.'DeleteMe/locked');
+        touch($this->pluginFolder.'DeleteMe/locked/file');
+        chmod($this->pluginFolder.'DeleteMe/locked', 0555);
+        if (is_writable($this->pluginFolder.'DeleteMe/locked')) {
+            $this->markTestSkipped('This user may write everywhere');
+        }
+
+        try {
+            $this->service()->removePlugin(3);
+            $this->fail('The files are still there');
+        } catch (\RuntimeException $e) {
+            $left = glob($this->pluginFolder.'.DeleteMe.deleted-*')[0];
+            chmod($left.'/locked', 0777);
+            $this->assertStringContainsString($left, $e->getMessage());
+        }
+
+        $this->assertSame(0, $this->rows());
     }
 
     public function test_a_linked_plugin_folder_loses_only_the_link(): void

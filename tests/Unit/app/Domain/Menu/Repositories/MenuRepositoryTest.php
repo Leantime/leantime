@@ -328,4 +328,16 @@ class MenuRepositoryTest extends TestCase
             $this->assertDoesNotMatchRegularExpression('/^\W|<|\s$/u', $item['title']);
         }
     }
+
+    public function test_list_items_leaves_out_a_group_the_person_may_not_see_into(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 5]);
+        // A plugin's item in Administration, without a permission or role of its own.
+        $this->menu->menuStructures['company'][15]['submenu'][97] = ['type' => 'item', 'module' => 'roles', 'title' => 'Roles', 'href' => '/roles/show', 'tooltip' => '', 'icon' => ''];
+
+        $this->assertNotContains('/roles/show', array_column($this->menu->listItems(), 'href'));
+
+        session(['userdata' => ['id' => 1, 'role' => 'owner']]);
+        $this->assertContains('/roles/show', array_column($this->menu->listItems(), 'href'));
+    }
 }

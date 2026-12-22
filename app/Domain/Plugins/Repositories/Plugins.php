@@ -235,11 +235,13 @@ class Plugins
     }
 
     /**
-     * Saves another license key for a plugin.
+     * Saves another license key for a plugin, with the install ID it was activated with.
+     *
+     * @throws \RuntimeException When the database refuses it: then both stay as they were.
      */
-    public function saveLicense(int $id, #[\SensitiveParameter] string $license): void
+    public function saveLicense(int $id, #[\SensitiveParameter] string $license, string $activatedInstallId): void
     {
-        $this->saving(fn () => $this->db->table('zp_plugins')->where('id', $id)->update(['license' => $license]));
+        $this->saving(fn () => $this->db->table('zp_plugins')->where('id', $id)->update(['license' => $license, 'activatedInstallId' => $activatedInstallId]));
     }
 
     /**
