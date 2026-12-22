@@ -52,6 +52,14 @@ class MarketplacePlugin implements PluginDisplayStrategy
 
     public array $tags = [];
 
+    /** Whether the marketplace lists it for free. Without a price it isn't known, so it isn't said. */
+    public function isFree(): bool
+    {
+        $price = ltrim((string) $this->startingPrice, '$');
+
+        return is_numeric($price) && (float) $price === 0.0;
+    }
+
     public function getCardDesc(): string
     {
         return $this->excerpt;
@@ -98,11 +106,6 @@ class MarketplacePlugin implements PluginDisplayStrategy
         }
 
         return '';
-    }
-
-    public function getControlsView(): string
-    {
-        return 'plugins::partials.marketplace.plugincontrols';
     }
 
     public function getPluginImageData(): string

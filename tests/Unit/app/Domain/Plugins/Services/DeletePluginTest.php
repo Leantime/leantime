@@ -1,0 +1,195 @@
+<?php
+
+namespace Unit\app\Domain\Plugins\Services;
+
+use Codeception\Test\Feature\Stub;
+use Illuminate\Support\Facades\Cache;
+use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Plugins\PluginCompatibility;
+use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
+use Leantime\Domain\Plugins\Services\Plugins;
+use Leantime\Domain\Setting\Services\Setting as SettingsService;
+use Unit\app\Domain\Install\SqliteStandInForInstalledDatabase;
+use Unit\TestCase;
+
+/**
+ * Deleting a plugin runs its own clean-up, releases its license and removes its files. When the
+ * clean-up fails, nothing is deleted.
+ */
+class DeletePluginTest extends TestCase
+{
+    use Stub;
+
+    /** What the test plugin's clean-up does. */
+    public static ?\Closure $cleanUp = null;
+
+    /** @var array<int, string> */
+    private array $calls = [];
+
+    private string $pluginFolder;
+
+    private SqliteStandInForInstalledDatabase $database;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->calls = [];
+        self::$cleanUp = function (): bool {
+            $this->calls[] = 'clean up';
+
+            return true;
+        };
+        $this->pluginFolder = sys_get_temp_dir().'/leantime-plugins-'.bin2hex(random_bytes(6)).'/';
+        mkdir($this->pluginFolder.'DeleteMe/Services', 0777, true);
+        file_put_contents($this->pluginFolder.'DeleteMe/composer.json', json_encode(['name' => 'acme/delete-me', 'version' => '1.0.0']));
+
+        $this->database = new SqliteStandInForInstalledDatabase;
+        $this->database->statement('CREATE TABLE zp_plugins (id INTEGER PRIMARY KEY, name TEXT, enabled INTEGER, description TEXT, version TEXT, installdate TEXT, foldername TEXT, homepage TEXT, authors TEXT, license TEXT, format TEXT, "activatedInstallId" TEXT)');
+        $this->row(3);
+    }
+
+    protected function tearDown(): void
+    {
+        chmod($this->pluginFolder, 0777);
+        exec('rm -rf '.escapeshellarg($this->pluginFolder));
+        self::$cleanUp = null;
+        parent::tearDown();
+    }
+
+    private function row(int $id, array $values = []): void
+    {
+        $this->database->table('zp_plugins')->insert($values + [
+            'id' => $id, 'name' => 'acme/delete-me', 'enabled' => 1, 'description' => '', 'version' => '1.0.0', 'installdate' => '2026-12-01 00:00:00',
+            'foldername' => 'DeleteMe', 'homepage' => '', 'authors' => '[]', 'license' => '', 'format' => 'folder', 'activatedInstallId' => null,
+        ]);
+    }
+
+    private function service(string $configPlugins = ''): Plugins
+    {
+        $settings = new AppSettings;
+        $settings->appVersion = '3.18.0';
+
+        return $this->make(Plugins::class, [
+            'pluginDirectory' => $this->pluginFolder,
+            'config' => $this->make(Environment::class, ['plugins' => $configPlugins]),
+            'appSettings' => $settings,
+            'compatibility' => new PluginCompatibility($settings),
+            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
+            'settingsService' => $this->make(SettingsService::class, ['getSetting' => '[]', 'saveSetting' => true]),
+            'getPluginClassName' => DeleteMePluginStub::class,
+            'clearCache' => null,
+            'deactivate' => function (): bool {
+                $this->calls[] = 'release license';
+
+                return true;
+            },
+        ]);
+    }
+
+    private function rows(): int
+    {
+        return $this->database->table('zp_plugins')->count();
+    }
+
+    public function test_the_data_the_files_and_every_row_go(): void
+    {
+        $this->row(4, ['enabled' => 0]);
+        Cache::put('isDeleteMeInstalled', true, 60);
+
+        $this->assertSame(['notification.plugin_remove_success', 'success'], $this->service()->performPluginAction('remove', 3));
+
+        $this->assertSame(['clean up'], $this->calls);
+        $this->assertSame(0, $this->rows());
+        $this->assertSame(['.', '..'], scandir($this->pluginFolder));
+        $this->assertFalse(Cache::has('isDeleteMeInstalled'), 'added again, it has to make its tables again');
+    }
+
+    public function test_a_failed_clean_up_deletes_nothing(): void
+    {
+        foreach ([fn () => false, fn () => throw new \Exception('table is locked'), fn () => throw new \TypeError('x')] as $cleanUp) {
+            self::$cleanUp = $cleanUp;
+
+            try {
+                $this->service()->removePlugin(3);
+                $this->fail('It was deleted anyway');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('was not deleted', $e->getMessage());
+            }
+
+            $this->assertSame(1, $this->rows());
+            $this->assertDirectoryExists($this->pluginFolder.'DeleteMe');
+        }
+    }
+
+    public function test_it_checks_that_it_may_delete_the_files_before_it_touches_the_data(): void
+    {
+        chmod($this->pluginFolder, 0555);
+        if (is_writable($this->pluginFolder)) {
+            $this->markTestSkipped('This user may write everywhere');
+        }
+
+        try {
+            $this->service()->removePlugin(3);
+            $this->fail('It was deleted anyway');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Nothing was changed', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->calls);
+        $this->assertSame(1, $this->rows());
+    }
+
+    public function test_a_plugin_that_does_not_fit_is_not_loaded_and_the_message_says_its_data_may_be_left(): void
+    {
+        file_put_contents($this->pluginFolder.'DeleteMe/composer.json', json_encode(['extra' => ['leantime' => ['requires' => '<3.0']]]));
+
+        $this->assertSame(['notification.plugin_remove_data_left', 'success'], $this->service()->performPluginAction('remove', 3));
+        $this->assertSame([], $this->calls);
+        $this->assertDirectoryDoesNotExist($this->pluginFolder.'DeleteMe');
+    }
+
+    public function test_a_marketplace_license_is_released_when_it_is_in_use(): void
+    {
+        foreach ([[1, null, true], [0, 'install-1', true], [0, null, false]] as [$enabled, $activatedInstallId, $released]) {
+            $this->calls = [];
+            $this->row(9, ['foldername' => 'Store', 'format' => 'phar', 'enabled' => $enabled, 'activatedInstallId' => $activatedInstallId]);
+            mkdir($this->pluginFolder.'Store');
+            touch($this->pluginFolder.'Store/Store.phar');
+
+            $this->service()->removePlugin(9);
+
+            $this->assertSame($released, in_array('release license', $this->calls, true));
+            $this->assertDirectoryDoesNotExist($this->pluginFolder.'Store');
+        }
+    }
+
+    public function test_a_linked_plugin_folder_loses_only_the_link(): void
+    {
+        $work = sys_get_temp_dir().'/leantime-plugin-work-'.bin2hex(random_bytes(6));
+        rename($this->pluginFolder.'DeleteMe', $work);
+        symlink($work, $this->pluginFolder.'DeleteMe');
+
+        $this->assertTrue($this->service()->removePlugin(3));
+
+        $this->assertFalse(is_link($this->pluginFolder.'DeleteMe'));
+        $this->assertFileExists($work.'/composer.json');
+        exec('rm -rf '.escapeshellarg($work));
+    }
+
+    public function test_a_plugin_from_the_config_file_stays(): void
+    {
+        $this->assertFalse($this->service('Other,DeleteMe')->removePlugin(3));
+        $this->assertSame(1, $this->rows());
+        $this->assertDirectoryExists($this->pluginFolder.'DeleteMe');
+    }
+}
+
+class DeleteMePluginStub
+{
+    public function uninstall(): mixed
+    {
+        return (DeletePluginTest::$cleanUp)();
+    }
+}

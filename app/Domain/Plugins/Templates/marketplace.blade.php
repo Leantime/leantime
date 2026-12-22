@@ -2,9 +2,7 @@
 
 @section('content')
 
-    <x-global::layout.page-header icon="fa fa-puzzle-piece">
-        {{ __('headlines.plugins') }}
-    </x-global::layout.page-header>
+    @include('plugins::partials.pluginheader')
 
     @displayNotification()
 

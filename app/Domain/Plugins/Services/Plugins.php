@@ -106,6 +106,12 @@ class Plugins
     /** Why the last {@see enablePlugin()} didn't turn the plugin on, when that is known. */
     private ?PluginProblem $enableProblem = null;
 
+    /** The id of the plugin the last {@see installMarketplacePlugin()} installed. */
+    private ?int $installedPluginId = null;
+
+    /** Whether the last {@see removePlugin()} could not run the plugin's own clean-up, so its data may still be there. */
+    private bool $dataLeftBehind = false;
+
     /** Set while someone turns a plugin on that is off: they see the reason, so nobody is notified. */
     private bool $enablingByHand = false;
 
@@ -294,6 +300,7 @@ class Plugins
                 continue;
             }
 
+            $plugin->identifier = (string) $listing->identifier;
             $plugin->name = (string) $listing->name;
             $plugin->imageUrl = (string) $listing->imageUrl;
             $plugin->description = (string) $listing->excerpt;
@@ -303,6 +310,19 @@ class Plugins
         }
 
         return $plugins;
+    }
+
+    /**
+     * A plugin as the marketplace last listed it, without asking it again. Null when it isn't listed.
+     *
+     * Not @api: only the plugin page needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function knownListing(string $identifier): ?MarketplacePlugin
+    {
+        $listing = (Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])[Str::lower($identifier)] ?? null;
+
+        return $listing instanceof MarketplacePlugin ? clone $listing : null;
     }
 
     /**
@@ -496,6 +516,7 @@ class Plugins
 
         $plugin->requires = $this->compatibility->rangeFor($pluginFile);
         $plugin->compatible = $this->compatibility->isCompatible($plugin->requires);
+        $plugin->needsLeantime = $plugin->compatible ? null : $this->compatibility->newerLeantimeNeeded($plugin->requires, $this->appSettings->appVersion);
 
         return $plugin;
     }
@@ -557,17 +578,20 @@ class Plugins
      *
      * Not @api: only the plugin page shows it.
      *
-     * @return array{plugin: string, message: string, help: string, helpUrl: string|null}|null
+     * @return array{id: int, plugin: string, problem: string, message: string, help: string, helpUrl: string|null, accountUrl: string}|null
      */
     public function lastEnableProblem(int $id): ?array
     {
         $plugin = $this->enableProblem !== null ? $this->pluginRepository->getPlugin($id) : false;
 
         return $plugin === false ? null : [
+            'id' => $id,
             'plugin' => $this->nameForMessage($plugin),
+            'problem' => $this->enableProblem->problem,
             'message' => $this->enableProblem->message,
             'help' => $this->enableProblem->help,
             'helpUrl' => $this->enableProblem->helpUrl,
+            'accountUrl' => $this->marketplaceUrl.'/my-account/',
         ];
     }
 
@@ -697,7 +721,11 @@ class Plugins
     }
 
     /**
-     * @throws BindingResolutionException
+     * Deletes a plugin: runs its own clean-up (`uninstall()`, which deletes its data), releases its
+     * license, and removes its files. Everything that can be checked is checked first, and a clean-up
+     * that fails stops it, so a plugin is never half deleted.
+     *
+     * @throws \RuntimeException When nothing was deleted, or only the files are left. The message says which.
      *
      * @api
      */
@@ -705,34 +733,130 @@ class Plugins
     public function removePlugin(int $id): bool
     {
         $this->clearCache();
+        $this->dataLeftBehind = false;
 
         /** @var InstalledPlugin|false $plugin */
         $plugin = $this->pluginRepository->getPlugin($id);
 
-        if (! $plugin) {
+        // A plugin set in the config file is turned on there, so it can't be deleted from here.
+        if (! $plugin || in_array($plugin->foldername, explode(',', (string) ($this->config->plugins ?? '')), true)) {
             return false;
         }
 
-        try {
-            // Any installation calls should happen right here.
-            $pluginClassName = $this->getPluginClassName($plugin);
-            $newPluginSvc = app()->make($pluginClassName);
+        $folder = (string) $plugin->foldername;
+        $directory = preg_match('/^[A-Za-z0-9_-]+$/', $folder) === 1 ? $this->pluginDirectory.$folder : null;
+        $hasFiles = $directory !== null && is_dir($directory);
 
-            if (method_exists($newPluginSvc, 'uninstall')) {
-                try {
-                    $newPluginSvc->uninstall();
-                } catch (\Exception $e) {
-                    report($e);
-
-                    return false;
-                }
-            }
-        } catch (\Exception $e) {
-            // Silence is golden
+        if ($hasFiles && ! (is_writable($this->pluginDirectory) && (is_link($directory) || is_writable($directory)))) {
+            throw new \RuntimeException(sprintf(__('notification.plugin_delete_not_allowed'), $folder));
         }
 
-        return $this->pluginRepository->removePlugin($id);
+        $this->runPluginCleanUp($plugin);
 
+        if ($plugin->format === $this->pluginFormat['phar'] && $this->pluginFilesExist($plugin)
+            && ($plugin->enabled || $this->pluginRepository->getActivatedInstallId($id) !== null)) {
+            try {
+                $this->deactivate($plugin);
+            } catch (\Throwable $e) {
+                // An archive that can't be read. Its license can be released in the marketplace account.
+                Log::warning('Could not release the license of deleted plugin '.$folder.': '.$e->getMessage());
+            }
+        }
+
+        // Updates used to add a row each time: with the files gone, no other row may stay.
+        $removed = $this->pluginRepository->removePlugin($id);
+        foreach ($this->pluginRepository->getPluginIdsByFolder($folder) as $duplicateId) {
+            $this->pluginRepository->removePlugin($duplicateId);
+        }
+
+        // Plugins remember here that their tables are ready; added again, they have to make them again.
+        Cache::forget('is'.$folder.'Installed');
+        $this->forgetAvailableUpdate($folder);
+
+        $filesDeleted = ! $hasFiles || $this->deletePluginFiles($directory);
+        $this->clearCache();
+
+        if (! $filesDeleted) {
+            throw new \RuntimeException(sprintf(__('notification.plugin_files_left'), $folder));
+        }
+
+        return $removed;
+    }
+
+    /**
+     * Runs a plugin's own clean-up, if it has one. A plugin that is off isn't loaded, so its archive
+     * is loaded here first. One that doesn't support this Leantime version is not loaded: that could
+     * stop the whole request, and then it could never be deleted.
+     *
+     * @throws \RuntimeException When the clean-up fails.
+     */
+    private function runPluginCleanUp(InstalledPlugin $plugin): void
+    {
+        if (! $this->pluginFilesExist($plugin)) {
+            $this->dataLeftBehind = true;
+
+            return;
+        }
+
+        try {
+            if ($this->applyCompatibility($plugin)->compatible === false) {
+                throw new \RuntimeException('it supports Leantime '.$plugin->requires.', not '.$this->appSettings->appVersion);
+            }
+
+            if ($plugin->format === $this->pluginFormat['phar']) {
+                include_once "phar://{$this->pluginDirectory}{$plugin->foldername}/{$plugin->foldername}.phar";
+            }
+
+            $pluginClassName = $this->getPluginClassName($plugin);
+            $service = class_exists($pluginClassName) ? app()->make($pluginClassName) : null;
+        } catch (\Throwable $e) {
+            Log::warning('Deleting plugin '.$plugin->foldername.' without its own clean-up: '.$e->getMessage());
+            $this->dataLeftBehind = true;
+
+            return;
+        }
+
+        if ($service === null || ! method_exists($service, 'uninstall')) {
+            return;
+        }
+
+        try {
+            $cleanedUp = $service->uninstall() !== false;
+        } catch (\Throwable $e) {
+            report($e);
+            $cleanedUp = false;
+        }
+
+        if (! $cleanedUp) {
+            throw new \RuntimeException(sprintf(__('notification.plugin_clean_up_failed'), $this->nameForMessage($plugin)));
+        }
+    }
+
+    /**
+     * Deletes a plugin's folder, and the previous version an update kept. A link (a plugin in
+     * development) is only unlinked.
+     *
+     * @return bool False when the folder is still there.
+     */
+    private function deletePluginFiles(string $directory): bool
+    {
+        File::deleteDirectory($this->previousVersionPath(basename($directory)));
+
+        if (is_link($directory)) {
+            return @unlink($directory);
+        }
+
+        // Renamed first: a folder that is only partly deleted would show up as a plugin again.
+        $renamed = dirname($directory).DIRECTORY_SEPARATOR.'.'.basename($directory).'.deleted-'.bin2hex(random_bytes(8));
+        if (! @rename($directory, $renamed)) {
+            return false;
+        }
+
+        if (! File::deleteDirectory($renamed)) {
+            Log::warning('Some files of a deleted plugin are still in '.$renamed);
+        }
+
+        return true;
     }
 
     /**
@@ -1041,7 +1165,8 @@ class Plugins
      */
     public function isBundle(MarketplacePlugin $plugin): bool
     {
-        return collect($plugin->categories)->where('slug', '=', 'bundles')->count() > 0;
+        // The details carry a category's name and slug, the plugin list only its slug.
+        return collect($plugin->categories)->contains(fn (mixed $category) => (is_array($category) ? $category['slug'] ?? '' : $category) === 'bundles');
     }
 
     /**
@@ -1321,7 +1446,166 @@ class Plugins
 
         $this->recordActivation($pluginId, $installId);
         $this->forgetAvailableUpdate($foldername);
+        $this->installedPluginId = $pluginId;
         $this->clearCache();
+    }
+
+    /**
+     * Installs a marketplace plugin with a license key: the newest release this key gets that runs on
+     * this Leantime version. A new plugin stays off.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  string  $identifier  The marketplace identifier, e.g. "acme_notes".
+     * @param  string  $licenseKey  As it was typed or pasted.
+     * @return int The id of the installed plugin.
+     *
+     * @throws RequestException When the marketplace refuses the download: {@see installRefusal()}.
+     * @throws \RuntimeException With a message for the administrator.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installWithKey(string $identifier, #[\SensitiveParameter] string $licenseKey): int
+    {
+        if (preg_match('/^[A-Za-z0-9_-]+$/', $identifier) !== 1) {
+            throw new \RuntimeException(__('text.plugin_not_installable'));
+        }
+
+        $licenseKey = self::cleanLicenseKey($licenseKey);
+
+        if (! $this->marketplaceIsHttps()) {
+            throw new \RuntimeException(__('notification.plugin_cant_download'));
+        }
+
+        // Asked for as if an older version was installed, so every release this key gets counts.
+        $wanted = new InstalledPlugin;
+        $wanted->name = Str::replaceFirst('_', '/', $identifier);
+        $wanted->identifier = $identifier;
+        $wanted->foldername = '';
+        $wanted->version = '0';
+        $wanted->license = $licenseKey;
+
+        ['releases' => $releases, 'withheld' => $withheld] = $this->marketplaceReleases(
+            $wanted,
+            $this->fetchLatestReleases([$identifier], [$identifier => $licenseKey], self::BROWSE_TIMEOUT)
+        );
+        $version = $this->findUpdate($wanted, $releases);
+
+        if ($version === null) {
+            throw new \RuntimeException($withheld !== null
+                ? __('text.plugin_install_updates_ended')
+                : sprintf(__('text.plugin_install_no_version'), $this->appSettings->appVersion));
+        }
+
+        $this->installedPluginId = null;
+        $this->installMarketplacePlugin(
+            build(new MarketplacePlugin)->set('identifier', $identifier)->set('license', $licenseKey)->get(),
+            $version
+        );
+
+        return $this->installedPluginId ?? throw new \RuntimeException(__('notification.plugin_install_error'));
+    }
+
+    /**
+     * Why the marketplace refused to install a plugin, in words for an administrator.
+     *
+     * Not @api: only the plugin page needs it.
+     */
+    public function installRefusal(RequestException $exception): PluginProblem
+    {
+        $answer = $exception->response->json();
+
+        return is_array($answer) && is_string($answer['error'] ?? null)
+            ? PluginProblem::fromTypedKey($answer, (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false))
+            : PluginProblem::unreachable();
+    }
+
+    /**
+     * Saves another license key for an installed marketplace plugin, once the marketplace has said
+     * that the key is good for it here. The old key is released, so it can be used somewhere else.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @return PluginProblem|null Why the key was not saved; null when it was.
+     *
+     * @throws \RuntimeException With a message for the administrator.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function changeLicenseKey(int $id, #[\SensitiveParameter] string $licenseKey): ?PluginProblem
+    {
+        $installed = $this->pluginRepository->getPlugin($id);
+        if ($installed === false || $installed->format !== $this->pluginFormat['phar']) {
+            throw new \RuntimeException(__('text.plugin_not_installable'));
+        }
+
+        $licenseKey = self::cleanLicenseKey($licenseKey);
+
+        // Without its files there is nothing to check the key for: installing puts them back.
+        if (! $this->pluginFilesExist($installed)) {
+            $this->installWithKey($installed->getIdentifier(), $licenseKey);
+
+            return null;
+        }
+
+        if (! $this->marketplaceIsHttps()) {
+            throw new \RuntimeException(__('notification.plugin_cant_download'));
+        }
+
+        $installId = $this->requireInstallId();
+        $userCount = (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false);
+
+        try {
+            $response = $this->verifiedHttpClient()->timeout(self::BROWSE_TIMEOUT)->withHeaders([
+                'X-License-Key' => $licenseKey,
+                'X-Instance-Id' => $installId,
+                'X-User-Count' => $userCount,
+                'X-Phar-Hash' => $this->pharSignature($installed),
+                'X-Leantime-Version' => $this->appSettings->appVersion,
+            ])->get("{$this->marketplaceUrl}/ltmp-api/verify/{$installed->getIdentifier()}");
+        } catch (ConnectionException $e) {
+            throw new MarketplaceUnreachableException($e);
+        }
+
+        $answer = $response->ok() ? $response->json() : null;
+        if (! is_array($answer) || ! is_bool($answer['valid'] ?? null)) {
+            throw new MarketplaceUnreachableException;
+        }
+
+        if (! $answer['valid']) {
+            return PluginProblem::fromTypedKey($answer, $userCount);
+        }
+
+        if ((string) $installed->license !== '' && $installed->license !== $licenseKey) {
+            $this->deactivate($installed);
+            $this->pluginRepository->clearActivatedInstallId($id);
+        }
+
+        $this->pluginRepository->saveLicense($id, $licenseKey);
+        $this->recordActivation($id, $installId);
+        $this->clearCache();
+
+        return null;
+    }
+
+    /**
+     * A pasted license key without the spaces and line breaks an email puts in and around it.
+     *
+     * It is sent in a request header, so one with characters that can't be in a header is refused here.
+     *
+     * @throws \RuntimeException When it is empty or can't be a key.
+     */
+    private static function cleanLicenseKey(#[\SensitiveParameter] string $licenseKey): string
+    {
+        $licenseKey = (string) preg_replace('/[\s\x{00A0}\x{200B}-\x{200D}\x{2060}\x{FEFF}]+/u', '', mb_scrub($licenseKey));
+
+        if ($licenseKey === '') {
+            throw new \RuntimeException(__('text.plugin_install_key_missing'));
+        }
+
+        if (preg_match('/^[\x21-\x7E]{1,255}$/', $licenseKey) !== 1) {
+            throw new \RuntimeException(__('text.plugin_install_key_unknown'));
+        }
+
+        return $licenseKey;
     }
 
     /**
@@ -1617,9 +1901,10 @@ class Plugins
      *
      * @param  array<int, string>  $identifiers  Marketplace identifiers of the installed plugins.
      * @param  array<string, string>  $licenses  Marketplace identifier => license key.
+     * @param  int|null  $timeout  Seconds to wait, when someone is watching.
      * @return array{plugins: array<string, array<int, array<string, mixed>>>, withheld: array<string, mixed>}|null
      */
-    private function fetchLatestReleases(array $identifiers, array $licenses = []): ?array
+    private function fetchLatestReleases(array $identifiers, #[\SensitiveParameter] array $licenses = [], ?int $timeout = null): ?array
     {
         $request = [
             'identifiers' => implode(',', $identifiers),
@@ -1627,7 +1912,7 @@ class Plugins
         ];
 
         try {
-            $client = $this->verifiedHttpClient()->withHeaders($this->updateCheckHeaders());
+            $client = $this->verifiedHttpClient()->timeout($timeout ?? $this->timeout)->withHeaders($this->updateCheckHeaders());
             $response = $licenses === []
                 ? $client->get("{$this->marketplaceUrl}/ltmp-api/latest", $request)
                 : $client->post("{$this->marketplaceUrl}/ltmp-api/latest", $request + ['licenses' => $licenses]);
@@ -1769,6 +2054,29 @@ class Plugins
     public function isAutoUpdateEnabled(): bool
     {
         return (string) $this->settingsService->getSetting('plugins.autoUpdate', '0') === '1';
+    }
+
+    /**
+     * Whether pictures from the marketplace are shown (on unless an administrator turned them off).
+     * They load from the marketplace's server, straight into the browser.
+     *
+     * @api
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function showsStorePictures(): bool
+    {
+        return (string) $this->settingsService->getSetting('plugins.showStorePictures', '1') !== '0';
+    }
+
+    /**
+     * Shows or hides the pictures from the marketplace.
+     *
+     * @api
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function setShowStorePictures(bool $shown): void
+    {
+        $this->settingsService->saveSetting('plugins.showStorePictures', $shown ? '1' : '0');
     }
 
     /**
@@ -2329,7 +2637,7 @@ class Plugins
         $this->notifyAdmins(
             $plugin->id,
             'plugin_failing',
-            sprintf(self::translatedOr('notification.plugin_disabled_after_errors', "The plugin '%s' was disabled because it kept causing errors: %s"), $plugin->name, Str::limit($lastError, 200))
+            sprintf(self::translatedOr('notification.plugin_disabled_after_errors', "The plugin '%s' was turned off because it kept causing errors: %s"), $plugin->name, Str::limit($lastError, 200))
         );
 
         return true;
@@ -2597,6 +2905,10 @@ class Plugins
             if ($plugin !== false && $this->applyCompatibility($plugin)->compatible === false) {
                 return ['notification.plugin_incompatible', 'error'];
             }
+        }
+
+        if ($succeeded && $action === 'remove' && $this->dataLeftBehind) {
+            return ['notification.plugin_remove_data_left', 'success'];
         }
 
         return $succeeded

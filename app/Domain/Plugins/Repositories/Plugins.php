@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Plugins\Repositories;
 
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\QueryException;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 
@@ -117,7 +118,7 @@ class Plugins
 
     public function addPlugin(InstalledPlugin $plugin): false|string
     {
-        $id = $this->db->table('zp_plugins')->insertGetId([
+        $id = $this->saving(fn () => $this->db->table('zp_plugins')->insertGetId([
             'name' => $plugin->name,
             'enabled' => $plugin->enabled,
             'description' => $plugin->description,
@@ -128,7 +129,7 @@ class Plugins
             'authors' => $plugin->authors,
             'license' => $plugin->license ?? '',
             'format' => $plugin->format ?? 'folder',
-        ]);
+        ]));
 
         return (string) $id;
     }
@@ -152,7 +153,7 @@ class Plugins
             $values['license'] = $plugin->license;
         }
 
-        $this->db->table('zp_plugins')->where('id', $id)->update($values);
+        $this->saving(fn () => $this->db->table('zp_plugins')->where('id', $id)->update($values));
 
         return true;
     }
@@ -231,6 +232,34 @@ class Plugins
     public function clearActivatedInstallId(int $id): void
     {
         $this->db->table('zp_plugins')->where('id', $id)->update(['activatedInstallId' => null]);
+    }
+
+    /**
+     * Saves another license key for a plugin.
+     */
+    public function saveLicense(int $id, #[\SensitiveParameter] string $license): void
+    {
+        $this->saving(fn () => $this->db->table('zp_plugins')->where('id', $id)->update(['license' => $license]));
+    }
+
+    /**
+     * Runs a query that writes a license key. When it fails, the error gives the database's reason
+     * without the values.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $write
+     * @return T
+     *
+     * @throws \RuntimeException When the database refuses the query.
+     */
+    private function saving(\Closure $write): mixed
+    {
+        try {
+            return $write();
+        } catch (QueryException $e) {
+            throw new \RuntimeException('Could not save the plugin: '.$e->getPrevious()?->getMessage());
+        }
     }
 
     public function enablePlugin(int $id): bool

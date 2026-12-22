@@ -308,4 +308,24 @@ class MenuRepositoryTest extends TestCase
         $this->assertSame('personal', $this->menu->getSectionMenuType('menuTestOther.show', 'project'));
         $this->assertSame('project', $this->menu->getSectionMenuType('menuTestOther.edit', 'project'));
     }
+
+    public function test_list_items_names_the_menu_and_group_of_every_item_the_person_may_see(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'owner'], 'currentProject' => 5]);
+        // Switched off in the current project: it is still where it is.
+        $this->moduleOverrides = [5 => ['wiki' => false]];
+        $this->grantedPermissions = ['plugins.manage'];
+
+        $items = array_column($this->menu->listItems(), null, 'href');
+
+        $this->assertSame(['company', 'plugins'], [$items['/plugins/marketplace']['menu'], $items['/plugins/marketplace']['module']]);
+        $this->assertSame('default', $items['/wiki/show']['menu']);
+        $this->assertNotNull($items['/wiki/show']['group']);
+        $this->assertSame(['personal', null], [$items['/calendar/showMyCalendar']['menu'], $items['/calendar/showMyCalendar']['group']]);
+        $this->assertArrayNotHasKey('/clients/showAll', $items, 'needs a permission the person does not have');
+
+        foreach ($items as $item) {
+            $this->assertDoesNotMatchRegularExpression('/^\W|<|\s$/u', $item['title']);
+        }
+    }
 }

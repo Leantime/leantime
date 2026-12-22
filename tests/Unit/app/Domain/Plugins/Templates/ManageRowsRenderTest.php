@@ -1,0 +1,247 @@
+<?php
+
+namespace Unit\app\Domain\Plugins\Templates;
+
+use Codeception\Test\Feature\Stub;
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Plugins\Plugins as CorePlugins;
+use Leantime\Core\UI\Template;
+use Leantime\Domain\Plugins\Hxcontrollers\Manage;
+use Leantime\Domain\Plugins\Models\InstalledPlugin;
+use Leantime\Domain\Plugins\Models\MarketplacePlugin;
+use Leantime\Domain\Plugins\Models\PluginProblem;
+use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
+use Unit\TestCase;
+
+/**
+ * The rows on Plugins > Manage: what each one says, which one button it has, and what never shows:
+ * a whole license key, or marketplace text as HTML.
+ */
+class ManageRowsRenderTest extends TestCase
+{
+    use Stub;
+
+    private const KEY = 'MADE-UP-KEY-7K2F';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! defined('BASE_URL')) {
+            define('BASE_URL', 'http://localhost');
+        }
+
+        // The view factory discovers plugin composer paths and can() checks the permission
+        // engine; both hit the database, which unit tests do not have.
+        $plugins = $this->createMock(CorePlugins::class);
+        $plugins->method('getEnabledPluginPaths')->willReturn([]);
+        app()->instance(CorePlugins::class, $plugins);
+
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturn(true);
+        app()->instance(PermissionService::class, $permissions);
+
+        $settings = new AppSettings;
+        $settings->appVersion = '3.18.0';
+        app()->instance(AppSettings::class, $settings);
+
+        $this->helpPages(true);
+    }
+
+    private function helpPages(bool $known): void
+    {
+        view()->share('tpl', $this->make(Template::class, [
+            'dispatchTplEvent' => null,
+            'dispatchTplFilter' => fn (string $hook, mixed $payload, array $params = []) => $hook === 'problemHelp' && $known && ($params['problem'] ?? '') !== ''
+                ? '<a href="#'.$params['problem'].'">Help</a>'
+                : $payload,
+        ]));
+    }
+
+    private function installed(array $values = []): InstalledPlugin
+    {
+        $plugin = new InstalledPlugin;
+        foreach ($values + [
+            'id' => 7, 'name' => 'Notes', 'description' => 'Keep notes.', 'version' => '1.5.2', 'foldername' => 'Notes',
+            'enabled' => true, 'type' => 'marketplace', 'format' => 'phar', 'license' => self::KEY, 'compatible' => true,
+        ] as $property => $value) {
+            $plugin->{$property} = $value;
+        }
+
+        return $plugin;
+    }
+
+    private function row(string $view, array $data): \DOMXPath
+    {
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.view('plugins::partials.manage.'.$view, $data)->render());
+
+        return new \DOMXPath($dom);
+    }
+
+    private function text(\DOMXPath $row, string $query = '//li'): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', (string) $row->query($query)->item(0)?->textContent));
+    }
+
+    /** @return array<int, string> */
+    private function buttons(\DOMXPath $row): array
+    {
+        return array_map(fn (\DOMNode $button) => trim($button->textContent), iterator_to_array($row->query('//*[contains(@class, "plugin-action")]/*')));
+    }
+
+    private function problem(array $values = []): array
+    {
+        return $values + ['id' => 7, 'plugin' => 'Notes', 'problem' => 'license_not_confirmed', 'message' => 'Reason <b>here</b>', 'help' => 'plugin-wont-enable', 'helpUrl' => null, 'accountUrl' => 'https://store.example/my-account/'];
+    }
+
+    public function test_an_installed_row_shows_the_end_of_the_key_and_never_the_key(): void
+    {
+        $plugin = $this->installed(['place' => ['path' => ['My Work', 'Notes'], 'url' => BASE_URL.'/notes/show']]);
+        $row = $this->row('installedRow', ['plugin' => $plugin]);
+
+        $this->assertStringContainsString('Ending in 7K2F', $this->text($row));
+        $this->assertStringNotContainsString(self::KEY, $row->document->saveHTML());
+        $this->assertSame('My Work > Notes', $this->text($row, '//dd/a'));
+        $this->assertSame(BASE_URL.'/notes/show', $row->query('//dd/a')->item(0)->getAttribute('href'));
+
+        // Too short to show a part of it.
+        $this->assertStringNotContainsString('abc-12', $this->row('installedRow', ['plugin' => $this->installed(['license' => 'abc-12'])])->document->saveHTML());
+    }
+
+    public function test_each_state_has_its_own_word_and_at_most_one_button(): void
+    {
+        foreach ([
+            ['On', [], []],
+            ['Turned off', ['Turn on'], ['enabled' => false]],
+            ['On', ['Update to 1.6.0'], ['availableUpdate' => '1.6.0']],
+            ['Not compatible', [], ['compatible' => false, 'needsLeantime' => '3.19', 'enabled' => false]],
+            ['Not compatible', ['Update to 1.6.0'], ['compatible' => false, 'availableUpdate' => '1.6.0']],
+        ] as [$state, $buttons, $values]) {
+            $row = $this->row('installedRow', ['plugin' => $this->installed($values)]);
+
+            $this->assertStringContainsString($state, $this->text($row, '//*[contains(@class, "lt-accordion-actions")]'));
+            $this->assertSame($buttons, $this->buttons($row));
+        }
+
+        $this->assertStringContainsString('Needs Leantime 3.19 or newer. You have 3.18.0.', $this->text($this->row('installedRow', ['plugin' => $this->installed(['compatible' => false, 'needsLeantime' => '3.19'])])));
+    }
+
+    public function test_deleting_asks_first_and_a_name_cannot_break_out_of_the_question(): void
+    {
+        foreach (['marketplace' => 'license key', 'custom' => 'its files'] as $type => $words) {
+            $row = $this->row('installedRow', ['plugin' => $this->installed(['type' => $type, 'name' => '"onclick="alert(1)" 100% <b>More</b>'])]);
+            $link = $row->query('//a[@data-post-field="remove"]')->item(0);
+            $question = $link->getAttribute('data-post-confirm');
+
+            $this->assertFalse($link->hasAttribute('onclick'));
+            $this->assertStringContainsString('Delete "onclick="alert(1)" 100% <b>More</b>?', $question);
+            $this->assertStringContainsString($words, $question);
+            $this->assertStringContainsString('To keep the data, turn it off instead.', $question);
+            $this->assertSame(0, $row->query('//b')->length);
+        }
+    }
+
+    public function test_a_plugin_from_the_config_file_has_no_buttons(): void
+    {
+        $row = $this->row('installedRow', ['plugin' => $this->installed(['type' => 'system', 'id' => null])]);
+
+        $this->assertSame(0, $row->query('//*[@data-post-field]')->length);
+        $this->assertStringContainsString(__('text.system_plugin_locked'), $this->text($row));
+    }
+
+    public function test_why_it_was_not_turned_on_is_text_with_one_help_link(): void
+    {
+        $off = $this->installed(['enabled' => false]);
+        $links = fn (\DOMXPath $row) => array_map(fn (\DOMElement $link) => $link->getAttribute('href'), iterator_to_array($row->query('//dd//a')));
+
+        $row = $this->row('installedRow', ['plugin' => $off, 'problem' => $this->problem()]);
+        $this->assertStringContainsString('Reason <b>here</b>', $this->text($row));
+        $this->assertSame(['Try again'], $this->buttons($row));
+        $this->assertSame(['#plugin-wont-enable'], $links($row));
+        $this->assertFalse($row->query('//details')->item(0)->hasAttribute('open'));
+
+        $row = $this->row('installedRow', ['plugin' => $off, 'problem' => $this->problem(['helpUrl' => 'https://docs.leantime.io/x'])]);
+        $this->assertSame(['https://docs.leantime.io/x'], $links($row), "the marketplace's own page takes the place of ours");
+
+        $this->helpPages(false);
+        $this->assertSame([], $links($this->row('installedRow', ['plugin' => $off, 'problem' => $this->problem()])));
+
+        $row = $this->row('installedRow', ['plugin' => $off, 'problem' => $this->problem(['problem' => 'too_many_users'])]);
+        $this->assertSame(['Upgrade license'], $this->buttons($row));
+    }
+
+    public function test_a_key_problem_opens_the_row_at_the_key_box(): void
+    {
+        $row = $this->row('installedRow', ['plugin' => $this->installed(['enabled' => false]), 'problem' => $this->problem(['problem' => 'license_key_unknown'])]);
+
+        $this->assertTrue($row->query('//details')->item(0)->hasAttribute('open'));
+        $this->assertFalse($row->query('//*[contains(@class, "plugin-key-box")]')->item(0)->hasAttribute('hidden'));
+
+        $row = $this->row('installedRow', ['plugin' => $this->installed()]);
+        $this->assertFalse($row->query('//details')->item(0)->hasAttribute('open'));
+        $this->assertTrue($row->query('//*[contains(@class, "plugin-key-box")]')->item(0)->hasAttribute('hidden'));
+    }
+
+    public function test_the_bundle_offer_shows_only_when_asked_for_and_not_with_a_problem(): void
+    {
+        $offers = fn (array $data) => $this->row('installedRow', $data + ['plugin' => $this->installed()])->query('//*[@data-plugin-use-key]')->length;
+
+        $this->assertSame(0, $offers([]));
+        $this->assertSame(1, $offers(['offerKey' => true]));
+        $this->assertSame(0, $offers(['offerKey' => true, 'problem' => $this->problem()]));
+    }
+
+    public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
+    {
+        $listing = new MarketplacePlugin;
+        $listing->identifier = 'acme_week';
+        $listing->name = '<i>Week</i>';
+        $listing->excerpt = 'A <script>alert(1)</script> plan.';
+        $listing->startingPrice = '$0.00';
+        $listing->imageUrl = 'https://store.example/week.png';
+
+        $row = $this->row('availableRow', ['plugin' => $listing]);
+        $form = $row->query('//form')->item(0);
+        $this->assertSame(BASE_URL.'/hx/plugins/manage/install', $form->getAttribute('hx-post'));
+        $this->assertFalse($form->hasAttribute('action'), 'a key never goes out in an address');
+        $this->assertSame('License key for <i>Week</i>', $row->query('//input[@name="license"]')->item(0)->getAttribute('aria-label'));
+        $this->assertStringContainsString('Free. Get your key in the store.', $this->text($row));
+        $this->assertSame(0, $row->query('//script|//i[text()="Week"]')->length);
+        $this->assertSame(1, $row->query('//img[@src="https://store.example/week.png"]')->length);
+
+        $row = $this->row('availableRow', ['plugin' => $listing, 'showPictures' => false, 'problem' => PluginProblem::fromTypedKey(['error' => 'x', 'reason' => 'license_key_not_found'], 4)]);
+        $this->assertSame(0, $row->query('//img')->length);
+        $this->assertStringContainsString(__('text.plugin_install_key_unknown'), $this->text($row, '//*[@role="alert"]'));
+        $this->assertStringContainsString('Try again', $this->text($row, '//form'));
+    }
+
+    public function test_a_copied_plugin_needs_no_key_and_one_that_does_not_fit_has_no_button(): void
+    {
+        $copied = $this->installed(['type' => 'custom', 'format' => 'folder', 'enabled' => false]);
+        $row = $this->row('availableRow', ['plugin' => $copied]);
+        $this->assertSame(0, $row->query('//input[@name="license"]')->length);
+        $this->assertSame('Notes', $row->query('//input[@name="folder"]')->item(0)->getAttribute('value'));
+
+        $row = $this->row('availableRow', ['plugin' => $this->installed(['compatible' => false, 'needsLeantime' => '3.19'])]);
+        $this->assertSame(0, $row->query('//button')->length);
+        $this->assertStringContainsString('Needs Leantime 3.19 or newer. You have 3.18.0.', $this->text($row));
+    }
+
+    public function test_every_action_needs_the_permission_to_manage_plugins(): void
+    {
+        $actions = array_filter(
+            (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
+            fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
+        );
+        $this->assertCount(5, $actions);
+
+        foreach ($actions as $action) {
+            $permission = ($action->getAttributes(RequiresPermission::class)[0] ?? null)?->newInstance();
+            $this->assertSame(PluginsPermissions::MANAGE, $permission?->permission, $action->getName());
+            $this->assertTrue($permission->global);
+        }
+    }
+}

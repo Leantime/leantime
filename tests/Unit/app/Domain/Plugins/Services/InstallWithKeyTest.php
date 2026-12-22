@@ -1,0 +1,235 @@
+<?php
+
+namespace Unit\app\Domain\Plugins\Services;
+
+use Codeception\Test\Feature\Stub;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Plugins\PluginCompatibility;
+use Leantime\Domain\Plugins\Models\MarketplacePlugin;
+use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
+use Leantime\Domain\Plugins\Services\Plugins;
+use Leantime\Domain\Setting\Services\Setting as SettingsService;
+use Leantime\Domain\Users\Services\Users as UsersService;
+use Unit\app\Domain\Install\SqliteStandInForInstalledDatabase;
+use Unit\TestCase;
+
+/**
+ * Installing with a license key takes the newest version that key gets, and the key only ever goes to
+ * the marketplace: over https, in a request body or header, never in an address or an error.
+ */
+class InstallWithKeyTest extends TestCase
+{
+    use Stub;
+
+    private const KEY = 'MADE-UP-KEY-1234';
+
+    /** @var array<int, array{0: string, 1: string, 2: string}> [identifier, version, license] of each install. */
+    private array $installs = [];
+
+    private SqliteStandInForInstalledDatabase $database;
+
+    private string $pluginFolder;
+
+    protected function tearDown(): void
+    {
+        exec('rm -rf '.escapeshellarg($this->pluginFolder));
+        parent::tearDown();
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->pluginFolder = sys_get_temp_dir().'/leantime-plugins-'.bin2hex(random_bytes(6)).'/';
+        mkdir($this->pluginFolder.'Notes', 0777, true);
+        touch($this->pluginFolder.'Notes/Notes.phar');
+        $this->installs = [];
+        $this->database = new SqliteStandInForInstalledDatabase;
+        $this->database->statement('CREATE TABLE zp_plugins (id INTEGER PRIMARY KEY, name TEXT, enabled INTEGER, description TEXT, version TEXT, installdate TEXT, foldername TEXT, homepage TEXT, authors TEXT, license TEXT, format TEXT, "activatedInstallId" TEXT)');
+    }
+
+    private function service(string $marketplace = 'https://marketplace.test'): Plugins
+    {
+        $settings = new AppSettings;
+        $settings->appVersion = '3.18.0';
+
+        $service = $this->make(Plugins::class, [
+            'marketplaceUrl' => $marketplace,
+            'appSettings' => $settings,
+            'compatibility' => new PluginCompatibility($settings),
+            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
+            'settingsService' => $this->make(SettingsService::class, ['getCompanyId' => 'install-1', 'getSetting' => false]),
+            'usersService' => $this->make(UsersService::class, ['getNumberOfUsers' => 4]),
+            'pluginDirectory' => $this->pluginFolder,
+            'pharSignature' => ['hash' => 'x', 'hash_type' => 'SHA-256'],
+            'clearCache' => null,
+            'installMarketplacePlugin' => function (MarketplacePlugin $plugin, string $version) use (&$service): void {
+                $this->installs[] = [$plugin->identifier, $version, $plugin->license];
+                (new \ReflectionProperty(Plugins::class, 'installedPluginId'))->setValue($service, 7);
+            },
+        ]);
+
+        return $service;
+    }
+
+    /** @param array<int, string> $versions The versions the marketplace offers this key. */
+    private function offer(array $versions, ?array $withheld = null): void
+    {
+        Http::fake(['https://marketplace.test/ltmp-api/latest' => Http::response([
+            'plugins' => ['acme_notes' => array_map(fn (string $version) => ['version_number' => $version, 'supported_version_from' => 'v3.0.0', 'supported_version_to' => $version === '9.0.0' ? '3.1.0' : 'latest'], $versions)],
+            'withheld' => $withheld === null ? [] : ['acme_notes' => $withheld],
+        ])]);
+    }
+
+    private function messageOf(callable $work): string
+    {
+        try {
+            $work();
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        $this->fail('Nothing was refused');
+    }
+
+    public function test_it_installs_the_newest_version_this_key_gets(): void
+    {
+        // 1.6.0 exists, but this key's updates ended before it: the marketplace leaves it out.
+        $this->offer(['1.4.0', '1.5.2', '9.0.0'], ['version' => '1.6.0', 'updates_ended' => '2026-01-01']);
+
+        $this->assertSame(7, $this->service()->installWithKey('acme_notes', self::KEY));
+        $this->assertSame([['acme_notes', '1.5.2', self::KEY]], $this->installs);
+    }
+
+    public function test_the_key_goes_in_the_body_and_never_in_the_address(): void
+    {
+        $this->offer(['1.0.0']);
+        $this->service()->installWithKey('acme_notes', self::KEY);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && $request['licenses'] === ['acme_notes' => self::KEY]
+            && $request['lt-v'] === '3.18.0'
+            && ! str_contains($request->url(), self::KEY));
+    }
+
+    public function test_spaces_and_line_breaks_from_an_email_are_dropped(): void
+    {
+        $this->offer(['1.0.0']);
+        $this->service()->installWithKey('acme_notes', " MADE-UP-\r\nKEY-1234\u{00A0}\u{200B}\n");
+
+        $this->assertSame(self::KEY, $this->installs[0][2]);
+    }
+
+    public function test_an_empty_box_or_a_key_with_other_characters_is_refused_without_asking_the_marketplace(): void
+    {
+        Http::fake();
+
+        $this->assertSame(__('text.plugin_install_key_missing'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', "  \n")));
+
+        foreach (["schlüssel-1234\x00", 'ключ-1234', str_repeat('a', 300)] as $key) {
+            $message = $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', $key));
+            $this->assertSame(__('text.plugin_install_key_unknown'), $message);
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame([], $this->installs);
+    }
+
+    public function test_without_a_version_that_fits_it_says_why(): void
+    {
+        $this->offer(['9.0.0']);
+        $this->assertSame(sprintf(__('text.plugin_install_no_version'), '3.18.0'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', self::KEY)));
+    }
+
+    public function test_a_key_whose_updates_ended_before_any_version_that_fits_says_to_renew(): void
+    {
+        $this->offer([], ['version' => '1.6.0', 'updates_ended' => '2024-01-01']);
+
+        $this->assertSame(__('text.plugin_install_updates_ended'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', self::KEY)));
+        $this->assertSame([], $this->installs);
+    }
+
+    public function test_no_key_is_sent_to_a_marketplace_without_https(): void
+    {
+        Http::fake();
+        $this->messageOf(fn () => $this->service('http://marketplace.test')->installWithKey('acme_notes', self::KEY));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_only_a_plain_identifier_is_asked_for(): void
+    {
+        Http::fake();
+        $this->messageOf(fn () => $this->service()->installWithKey('../verify/acme_notes', self::KEY));
+
+        Http::assertNothingSent();
+    }
+
+    private function installedNotes(): void
+    {
+        $this->database->table('zp_plugins')->insert([
+            'id' => 3, 'name' => 'acme/notes', 'enabled' => 0, 'description' => '', 'version' => '1.0.0', 'installdate' => '2026-12-01 00:00:00',
+            'foldername' => 'Notes', 'homepage' => '', 'authors' => '[]', 'license' => 'OLD-MADE-UP-KEY', 'format' => 'phar', 'activatedInstallId' => 'install-0',
+        ]);
+    }
+
+    public function test_another_key_is_saved_once_the_marketplace_accepts_it_and_the_old_one_is_released(): void
+    {
+        $this->installedNotes();
+        Http::fake(['*' => Http::response(['valid' => true])]);
+
+        $this->assertNull($this->service()->changeLicenseKey(3, self::KEY.' '));
+
+        $row = $this->database->table('zp_plugins')->where('id', 3)->first();
+        $this->assertSame(self::KEY, $row->license);
+        $this->assertSame('install-1', $row->activatedInstallId);
+        $this->assertSame(0, (int) $row->enabled, 'a new key turns nothing on');
+
+        $sent = Http::recorded()->map(fn (array $pair) => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
+        $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-0']], $sent);
+    }
+
+    public function test_a_key_the_marketplace_refuses_is_not_saved(): void
+    {
+        $this->installedNotes();
+        Http::fake(['*' => Http::response(['valid' => false, 'error' => 'invalid_license'])]);
+
+        $problem = $this->service()->changeLicenseKey(3, self::KEY);
+
+        $this->assertSame(__('text.plugin_install_key_unknown'), $problem->message);
+        $this->assertSame('OLD-MADE-UP-KEY', $this->database->table('zp_plugins')->where('id', 3)->value('license'));
+    }
+
+    public function test_without_an_answer_the_saved_key_stays(): void
+    {
+        $this->installedNotes();
+
+        foreach ([Http::response('<h1>Down</h1>', 503, ['Content-Type' => 'text/html']), Http::response('<h1>Blocked</h1>', 200, ['Content-Type' => 'text/html']), fn () => throw new \Illuminate\Http\Client\ConnectionException('no')] as $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(['*' => $answer]);
+
+            $this->assertSame(__('notification.marketplace_unreachable'), $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY)));
+            $this->assertSame('OLD-MADE-UP-KEY', $this->database->table('zp_plugins')->where('id', 3)->value('license'));
+        }
+    }
+
+    public function test_a_database_error_does_not_hold_the_key(): void
+    {
+        $this->installedNotes();
+        Http::fake(['*' => Http::response(['valid' => true])]);
+        $this->database->statement('CREATE TRIGGER full_disk BEFORE UPDATE OF license ON zp_plugins BEGIN SELECT RAISE(ABORT, \'disk is full\'); END');
+
+        try {
+            $this->service()->changeLicenseKey(3, self::KEY);
+            $this->fail('The database refused the query');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('disk is full', $e->getMessage());
+            for ($error = $e; $error !== null; $error = $error->getPrevious()) {
+                $this->assertStringNotContainsString(self::KEY, (string) $error);
+            }
+        }
+    }
+}

@@ -1,0 +1,235 @@
+/* Plugins (Store and Manage). The lists are elements.list-item and elements.accordion rows in an
+   lt-list; this only places what goes in their slots. */
+
+.plugin-picture {
+    display: block;
+    flex: none;
+    border-radius: var(--box-radius-small);
+    object-fit: cover;
+}
+
+.plugin-picture--none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--plugin-picture-size);
+    height: var(--plugin-picture-size);
+    background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
+    color: var(--color-text-muted);
+    font-size: calc(var(--plugin-picture-size) * .45);
+}
+
+.plugin-list {
+    margin: 0 0 8px;
+}
+
+.plugin-available {
+    margin-top: 40px;
+}
+
+.plugin-available:first-child {
+    margin-top: 0;
+}
+
+.plugin-key-where {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.plugin-key-how {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin-bottom: 8px;
+}
+
+/* Installed rows */
+.plugin-installed {
+    /* The 32px picture and its gap: on phones the button lines up with the name. */
+    --lt-accordion-lead: 42px;
+}
+
+.plugin-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.plugin-title-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 20px;
+}
+
+.plugin-title-text .lt-accordion-subtitle {
+    max-width: 90ch;
+    color: var(--color-text-muted);
+    line-height: 16px;
+}
+
+.plugin-state {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+}
+
+.plugin-state--on {
+    color: var(--color-text-green);
+}
+
+.plugin-state i {
+    margin-right: 2px;
+}
+
+.plugin-details {
+    max-width: 640px;
+    padding-left: var(--lt-accordion-lead);
+}
+
+.plugin-key-text {
+    margin-right: 8px;
+}
+
+.plugin-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent1-text, var(--accent1));
+    font: inherit;
+    cursor: pointer;
+}
+
+.plugin-link-button:hover {
+    background: none;
+    color: var(--accent1-text, var(--accent1));
+    text-decoration: underline;
+}
+
+.plugin-key-box {
+    margin-top: 8px;
+}
+
+.plugin-key-box[hidden] {
+    display: none;
+}
+
+/* On small screens every button in the content box is full width; these sit in a row. */
+.maincontentinner .plugin-row .btn {
+    flex: none;
+    width: auto;
+    margin-bottom: 0;
+}
+
+/* Rows that can be installed */
+.lt-list-item-tile:has(> .plugin-picture) {
+    background: none;
+}
+
+.plugin-row.lt-list-item {
+    align-items: center;
+}
+
+.plugin-key-form {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+}
+
+.plugin-key-form input[name="license"] {
+    width: 240px;
+    min-width: 0;
+    margin: 0;
+}
+
+.plugin-key-form input[aria-invalid="true"] {
+    border-color: var(--color-text-danger);
+}
+
+.plugin-key[data-state] .plugin-key-form,
+.plugin-key:not([data-state]) .plugin-busy {
+    display: none;
+}
+
+.plugin-busy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    color: var(--color-text-muted);
+}
+
+.plugin-key[data-state="waiting"] .plugin-busy-loader {
+    display: none;
+}
+
+.plugin-error {
+    margin-top: 2px;
+    color: var(--color-text-danger);
+}
+
+.plugin-error:empty {
+    display: none;
+}
+
+.plugin-note {
+    margin-top: 2px;
+}
+
+.plugin-question,
+.plugin-question-answers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.plugin-question-answers {
+    gap: 4px;
+}
+
+.plugin-question-text {
+    border-radius: 4px;
+    font-weight: var(--font-weight-semibold);
+}
+
+/* From tablets up, "On" and the buttons line up as columns. */
+@media (min-width: 576px) {
+    .plugin-installed .lt-accordion-actions {
+        max-width: 75%;
+        flex-wrap: nowrap;
+    }
+
+    .plugin-installed .plugin-state {
+        min-width: 76px;
+    }
+
+    .plugin-installed .plugin-action {
+        display: flex;
+        justify-content: flex-end;
+        min-width: 126px;
+    }
+}
+
+@media (max-width: 575px) {
+    .plugin-installed .plugin-action:empty {
+        display: none;
+    }
+
+    .plugin-row.lt-list-item:has(> .lt-list-item-lead):has(> .lt-list-item-trail :is(input, button)) > .lt-list-item-trail {
+        padding-left: 42px;
+    }
+
+    .plugin-key,
+    .plugin-key-form {
+        width: 100%;
+    }
+
+    .plugin-key-form input[name="license"] {
+        flex: 1 1 0;
+        width: 0;
+    }
+}
