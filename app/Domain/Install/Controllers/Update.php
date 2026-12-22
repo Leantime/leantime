@@ -55,7 +55,7 @@ class Update extends Controller
         if (isset($_POST['updateDB'])) {
             $success = $this->installService->runUpdate();
 
-            if (is_array($success) === true) {
+            if (is_array($success)) {
                 // Anyone can open this page, so the reasons in $success only go to the log.
                 $failedStep = $this->installService->failedUpdateStep();
                 $message = $failedStep === null

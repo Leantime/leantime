@@ -83,7 +83,7 @@ class ShowTicket extends Controller
         $ticketProjectId = (int) $ticket->projectId;
 
         // Delete Subtask
-        if (isset($params['delSubtask']) === true) {
+        if (isset($params['delSubtask'])) {
 
         }
 
@@ -162,7 +162,7 @@ class ShowTicket extends Controller
         }
 
         // Delete file
-        if (isset($_POST['delFile']) === true) {
+        if (isset($_POST['delFile'])) {
             if ($this->fileService->deleteFile($_POST['delFile'])) {
                 $this->tpl->setNotification($this->language->__('notifications.file_deleted'), 'success');
             } else {
@@ -173,7 +173,7 @@ class ShowTicket extends Controller
         }
 
         // Delete comment
-        if (isset($_POST['delComment']) === true) {
+        if (isset($_POST['delComment'])) {
             if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success');
             } else {
@@ -195,14 +195,14 @@ class ShowTicket extends Controller
         }
 
         // Add or edit a comment
-        if (isset($params['comment']) === true && isset($params['text']) && $params['text'] != '' && isset($params['edit-comment-helper']) && $params['edit-comment-helper'] !== '') {
+        if (isset($params['comment']) && isset($params['text']) && $params['text'] != '' && isset($params['edit-comment-helper']) && $params['edit-comment-helper'] !== '') {
             if ($this->commentService->editComment($_POST, (int) $params['edit-comment-helper'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_edited_success'), 'success');
             } else {
                 $this->tpl->setNotification($this->language->__('notifications.comment_edit_error'), 'error');
             }
             $tab = '#comment';
-        } elseif (isset($params['comment']) === true && isset($params['text']) && $params['text'] != '') {
+        } elseif (isset($params['comment']) && isset($params['text']) && $params['text'] != '') {
             if ($this->commentService->addComment($_POST, 'ticket', $id, $ticket)) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             } else {
@@ -213,7 +213,7 @@ class ShowTicket extends Controller
         }
 
         // Log time
-        if (isset($params['saveTimes']) === true) {
+        if (isset($params['saveTimes'])) {
 
             try {
                 $result = $this->timesheetService->logTime($id, $params);
@@ -225,7 +225,7 @@ class ShowTicket extends Controller
         }
 
         // Save Ticket
-        if (isset($params['saveTicket']) === true || isset($params['saveAndCloseTicket']) === true) {
+        if (isset($params['saveTicket']) || isset($params['saveAndCloseTicket'])) {
             //            $params['projectId'] = $ticket->projectId;
             $params['id'] = $id;
 
@@ -242,7 +242,7 @@ class ShowTicket extends Controller
                 $this->tpl->setNotification($this->language->__($result['msg']), 'error');
             }
 
-            if (isset($params['saveAndCloseTicket']) === true && $params['saveAndCloseTicket'] == 1) {
+            if (isset($params['saveAndCloseTicket']) && $params['saveAndCloseTicket'] == 1) {
                 return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id.'?closeModal=1');
             }
         }

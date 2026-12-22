@@ -108,7 +108,7 @@ class NewTicket extends Controller
             if (is_array($result) === false) {
                 $this->tpl->setNotification($this->language->__('notifications.ticket_saved'), 'success');
 
-                if (isset($params['saveAndCloseTicket']) === true && $params['saveAndCloseTicket'] == 1) {
+                if (isset($params['saveAndCloseTicket']) && $params['saveAndCloseTicket'] == 1) {
                     return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$result.'?closeModal=1');
                 } else {
                     return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$result);

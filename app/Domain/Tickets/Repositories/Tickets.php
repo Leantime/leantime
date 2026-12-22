@@ -2578,8 +2578,8 @@ class Tickets
         // Compare tracked fields
         foreach ($fields as $enum => $dbTable) {
             if (
-                isset($values[$dbTable]) === true &&
-                isset($oldValues[$dbTable]) === true &&
+                isset($values[$dbTable]) &&
+                isset($oldValues[$dbTable]) &&
                 ($oldValues[$dbTable] != $values[$dbTable]) &&
                 // Skip genuine "cleared to empty" writes, but STRICTLY — a loose
                 // `!= ''` also drops valid falsy values, most importantly

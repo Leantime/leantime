@@ -249,7 +249,7 @@ class EditCanvasComment extends Controller
             }
         }
 
-        if (isset($params['comment']) === true) {
+        if (isset($params['comment'])) {
             $itemId = (int) ($_GET['id'] ?? 0);
 
             // Only allow commenting on an item the user can view; it carries its own project.
