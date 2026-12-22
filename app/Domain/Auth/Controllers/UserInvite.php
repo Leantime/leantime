@@ -285,7 +285,7 @@ class UserInvite extends Controller
         }
 
         $this->tpl->setNotification(
-            $this->language->__('notifications.you_are_active'),
+            $this->language->__('notifications.account_ready'),
             'success',
             'user_activated'
         );

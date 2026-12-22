@@ -557,21 +557,3 @@
     overflow-y: auto;
 }
 
-/* A to-do's project, on its own small line above the event title (calendarController.js
-   projectLine). One line; a long name is cut with an ellipsis. */
-.lt-calendar-event-project {
-    display: block;
-    font-size: var(--font-size-xs);
-    font-weight: normal;
-    opacity: 0.85;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-}
-
-/* On the time line of a timed event in the day/week grid. */
-.lt-calendar-event-project--inline {
-    display: inline;
-    font-size: inherit;
-}
