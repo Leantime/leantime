@@ -612,7 +612,7 @@ class Plugins
                         $months = 12;
                         $lowestUserTier = 10;
                         $perUserMonth = round(($price / $months / $lowestUserTier), 2);
-                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually"><i class="fa fa-circle-info"></i></a>';
+                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually" aria-label="10 user minimum, billed annually"><i class="fa fa-circle-info" aria-hidden="true"></i></a>';
                     }
 
                     $plugins[$category['slug']]['plugins'][Str::lower($plugin['identifier'])] = self::buildMarketplacePluginFromListData($plugin, $priceString);
@@ -658,7 +658,7 @@ class Plugins
                         $months = 12;
                         $lowestUserTier = 10;
                         $perUserMonth = round(($price / $months / $lowestUserTier), 2);
-                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually"><i class="fa fa-circle-info"></i></a>';
+                        $priceString = '$'.$perUserMonth.' per user/month (billed annually) <a href="javascript:void(0)" data-tippy-content="10 user minimum, billed annually" aria-label="10 user minimum, billed annually"><i class="fa fa-circle-info" aria-hidden="true"></i></a>';
                     }
 
                     $plugins[$category['slug']]['plugins'][Str::lower($plugin['identifier'])] = self::buildMarketplacePluginFromListData($plugin, $priceString);

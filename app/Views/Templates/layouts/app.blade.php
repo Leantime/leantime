@@ -16,13 +16,14 @@
             <div class="headerinner">
                 <a class="btnmenu" href="javascript:void(0);"></a>
 
-                <a class="barmenu" href="javascript:void(0);">
-                    <span class="fa fa-bars"></span>
+                <a class="barmenu" href="javascript:void(0);" aria-label="{{ __('label.toggle_menu') }}">
+                    <span class="fa fa-bars" aria-hidden="true"></span>
                 </a>
 
                 <div class="logo">
                     <a
                         href="{{ BASE_URL }}"
+                        aria-label="{{ __('label.leantime_home') }}"
                         style="background-image: url('{{ BASE_URL }}/dist/images/logo.svg')"
                     >&nbsp;</a>
                 </div>
