@@ -16,6 +16,9 @@ use Unit\TestCase;
  */
 class SearchColumnQuotingTest extends TestCase
 {
+    /** Columns whose real names are all lower case, so PostgreSQL finds them without quotes. */
+    private const LOWER_CASE_NAMES = ['ticket.headline', 'item.title', 'item.description', 'comment.module'];
+
     /**
      * @return array<string, array{callable(Search): mixed}>
      */
@@ -49,10 +52,16 @@ class SearchColumnQuotingTest extends TestCase
 
         $this->assertNotEmpty($queries);
         foreach ($queries as $query) {
-            $unquoted = preg_replace(["/'[^']*'/", '/"[^"]*"/'], ' ', $query['query']);
+            $names = preg_replace("/'[^']*'/", ' ', $query['query']);
+            preg_match_all('/"([^"]*)"/', $names, $quoted);
+            $this->assertSame([], preg_grep('/\./', $quoted[1]), 'table and column quoted as one name');
 
+            // Without quotes a name is lower-cased, so only these all-lower-case ones may go without.
+            $unquoted = preg_replace('/"[^"]*"/', ' ', $names);
+            preg_match_all('/\b\w+\.\w+/', $unquoted, $references);
+            $this->assertSame([], array_values(array_diff($references[0], self::LOWER_CASE_NAMES)), 'unquoted column');
             $this->assertDoesNotMatchRegularExpression('/\b[a-z]+[A-Z]\w*/', $unquoted, 'unquoted camelCase name');
-            $this->assertDoesNotMatchRegularExpression('/\buser\b/', $unquoted, 'unquoted reserved word');
+            $this->assertDoesNotMatchRegularExpression('/\buser\b/i', $unquoted, 'unquoted reserved word');
         }
     }
 }
