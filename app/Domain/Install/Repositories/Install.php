@@ -115,6 +115,7 @@ class Install
         30538,
         30539,
         30540,
+        30541,
         30542,
     ];
 
@@ -3423,6 +3424,65 @@ class Install
             Log::error('Migration 30540: '.$e->getMessage());
 
             return ['Migration 30540 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30541 — remove comment replies whose parent no longer exists.
+     *
+     * Deleting a comment used to remove only that row. Its replies stayed behind with
+     * `commentParent` pointing at the missing id: invisible in discussions, but still counted
+     * on tickets and canvas cards. Deletion now cascades; this cleans up rows orphaned before
+     * the fix. A reply whose parent exists on a different entity still shows, so it stays. Rows one level
+     * down are removed first, so a legacy nested reply whose own parent is removed here becomes
+     * orphaned and is removed on a later pass.
+     *
+     * Idempotent and portable: a clean comment table yields zero deletions.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30541(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+
+            if (! $connection->getSchemaBuilder()->hasTable('zp_comment')) {
+                Log::info('Migration 30541 skipped: zp_comment missing (partial install?)');
+
+                return true;
+            }
+
+            $deletedCount = 0;
+
+            while (true) {
+                // Match the parent by id only: getReplies() does too, so a reply whose parent sits on
+                // another entity still shows in that thread and has to stay.
+                $orphanIds = $connection->table('zp_comment as child')
+                    ->leftJoin('zp_comment as parent_comment', 'child.commentParent', '=', 'parent_comment.id')
+                    ->where('child.commentParent', '>', 0)
+                    ->whereNull('parent_comment.id')
+                    ->limit(500)
+                    ->pluck('child.id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+
+                if ($orphanIds === []) {
+                    break;
+                }
+
+                $deletedCount += $connection->table('zp_comment')->whereIn('id', $orphanIds)->delete();
+            }
+
+            if ($deletedCount > 0) {
+                Log::info('Migration 30541: removed '.$deletedCount.' orphaned comment replies');
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30541: '.$e->getMessage());
+
+            return ['Migration 30541 failed: '.$e->getMessage()];
         }
 
         return true;
