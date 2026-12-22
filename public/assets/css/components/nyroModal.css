@@ -211,6 +211,14 @@
     margin-right: 6px;
 }
 
+/* When a dialog opens, modals.js moves focus to its title (or to the dialog itself) so screen
+   readers announce it, and makes that spot focusable by script only (tabindex="-1"). It is not a
+   control, so it shows no focus ring there. Tab moves on to the first control, which does. */
+.nyroModalCont[tabindex="-1"]:focus,
+.nyroModalCont :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus {
+    outline: none;
+}
+
 /* Parent breadcrumb in front of the title (subtask → its to-do). */
 .lt-modal-header .lt-modal-title .lt-modal-parent {
     font-size: var(--font-size-s);
