@@ -33,7 +33,7 @@
             <a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="disable" data-post-value="{{ $plugin->id }}" class="delete"><i class="fa-solid fa-plug-circle-xmark"></i> {{ __('buttons.disable')  }}</a>
         @endif
 
-        @if ($plugin->enabled && $plugin->compatible !== false && file_exists(APP_ROOT . '/app/Plugins/' . $plugin->foldername . '/Controllers/Settings.php'))
+        @if ($plugin->enabled && $plugin->compatible !== false && $plugin->hasSettingsPage())
             <a href="{{ BASE_URL }}/{{ $plugin->foldername }}/settings"><i class="fa fa-cog"></i> {{ __('label.settings') }}</a>
         @endif
     </div>

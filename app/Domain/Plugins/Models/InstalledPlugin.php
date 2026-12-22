@@ -148,6 +148,24 @@ class InstalledPlugin implements PluginDisplayStrategy
         return 'data: '.mime_content_type($image).';base64,'.$imageData;
     }
 
+    /**
+     * Whether the plugin has a settings page of its own ("/{plugin}/settings"). A marketplace plugin
+     * keeps its files inside its .phar archive, a plugin added by hand in its folder.
+     *
+     * @param  string  $pluginDirectory  Where the plugins are.
+     */
+    public function hasSettingsPage(string $pluginDirectory = APP_ROOT.'/app/Plugins'): bool
+    {
+        if (preg_match('/^[A-Za-z0-9_-]+$/', $this->foldername) !== 1) {
+            return false;
+        }
+
+        $path = "{$pluginDirectory}/{$this->foldername}";
+
+        return is_file("{$path}/Controllers/Settings.php")
+            || (is_file("{$path}/{$this->foldername}.phar") && @file_exists("phar://{$path}/{$this->foldername}.phar/Controllers/Settings.php"));
+    }
+
     public function getPrice(): string
     {
         if (! empty($this->startingPrice)) {
