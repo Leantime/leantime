@@ -26,6 +26,7 @@ use Leantime\Domain\Plugins\Events\PluginEnabled;
 use Leantime\Domain\Plugins\Events\PluginInstalled;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
+use Leantime\Domain\Plugins\Models\PluginProblem;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
@@ -92,6 +93,19 @@ class Plugins
     public string $marketplaceUrl;
 
     private int $timeout = 60;
+
+    /**
+     * Why the marketplace refused a plugin's license in this request: plugin id => problem.
+     *
+     * @var array<int, PluginProblem>
+     */
+    private array $licenseProblems = [];
+
+    /** Why the last {@see enablePlugin()} didn't turn the plugin on, when that is known. */
+    private ?PluginProblem $enableProblem = null;
+
+    /** Set while someone turns a plugin on that is off: they see the reason, so nobody is notified. */
+    private bool $enablingByHand = false;
 
     /** Where the running marketplace install is (prepare, download, unpack, load, record), for its result report. */
     private string $installStage = 'prepare';
@@ -451,6 +465,49 @@ class Plugins
     }
 
     /**
+     * Why the last {@see enablePlugin()} in this request didn't turn the plugin on; null when it did,
+     * or when the reason isn't known.
+     *
+     * Not @api: only the plugin page shows it.
+     *
+     * @return array{plugin: string, message: string, helpUrl: string|null}|null
+     */
+    public function lastEnableProblem(int $id): ?array
+    {
+        $plugin = $this->enableProblem !== null ? $this->pluginRepository->getPlugin($id) : false;
+
+        return $plugin === false ? null : [
+            'plugin' => $this->nameForMessage($plugin),
+            'message' => $this->enableProblem->message,
+            'helpUrl' => $this->enableProblem->helpUrl,
+        ];
+    }
+
+    /**
+     * A plugin's name for a message: its marketplace name when that is known, otherwise its package
+     * name made readable ("acme/note-taker" is "Note Taker").
+     */
+    private function nameForMessage(InstalledPlugin $plugin): string
+    {
+        $name = (string) ($this->buildPluginList([clone $plugin], false)[$plugin->foldername]->name ?? $plugin->name);
+
+        return str_contains($name, '/') ? Str::headline(Str::after($name, '/')) : html_entity_decode($name);
+    }
+
+    /**
+     * Whether an installed plugin's files are on this server. They can be gone while the database
+     * still lists the plugin: a container without a volume for app/Plugins loses them on an update.
+     */
+    private function pluginFilesExist(InstalledPlugin $plugin): bool
+    {
+        $path = $this->pluginDirectory.$plugin->foldername;
+
+        return $plugin->format === 'phar'
+            ? is_file("{$path}/{$plugin->foldername}.phar")
+            : is_dir($path);
+    }
+
+    /**
      * Enables a plugin after a core update, checking it against the version just installed.
      *
      * The updater still runs the previous release's code, so the running version is the old one;
@@ -473,16 +530,43 @@ class Plugins
     {
         $this->clearCache();
 
+        $this->enableProblem = null;
         $pluginModel = $this->pluginRepository->getPlugin($id);
+
+        if ($pluginModel->format !== 'phar' && ! $this->pluginFilesExist($pluginModel)) {
+            $this->enableProblem = PluginProblem::of('files_missing');
+
+            return false;
+        }
 
         $this->applyCompatibility($pluginModel, $leantimeVersion);
         if ($pluginModel->compatible === false) {
+            $this->enableProblem = $pluginModel->needsLeantime !== null
+                ? PluginProblem::of('needs_newer_leantime', $pluginModel->needsLeantime, $leantimeVersion ?? $this->appSettings->appVersion)
+                : PluginProblem::of('needs_newer_plugin', $leantimeVersion ?? $this->appSettings->appVersion);
             Log::warning('Not enabling plugin '.$pluginModel->foldername.': it supports Leantime '.$pluginModel->requires.', not '.($leantimeVersion ?? $this->appSettings->appVersion));
 
             return false;
         }
 
-        if ($pluginModel->format === 'phar' && ! $this->validLicense($pluginModel)) {
+        try {
+            $this->enablingByHand = $leantimeVersion === null && ! $pluginModel->enabled;
+            $licensed = $pluginModel->format !== 'phar' || $this->validLicense($pluginModel);
+        } catch (\UnexpectedValueException $e) {
+            // The license check reads the plugin's archive, which PHP can't open.
+            if ($this->pluginFilesExist($pluginModel)) {
+                throw $e;
+            }
+            $this->enableProblem = PluginProblem::of('files_missing');
+
+            return false;
+        } finally {
+            $this->enablingByHand = false;
+        }
+
+        if (! $licensed) {
+            $this->enableProblem = $this->licenseProblems[$id] ?? null;
+
             return false;
         }
 
@@ -1815,10 +1899,13 @@ class Plugins
             Log::error($e);
         }
 
-        if ($response->ok() && $jsonResult['valid'] === false) {
+        if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
 
             // Notify owners of system
-            $this->disablePluginNotifyOwner($plugin->id);
+            $this->licenseProblems[(int) $plugin->id] = PluginProblem::fromMarketplace($jsonResult, (int) $numberOfUsers);
+            if (! $this->enablingByHand) {
+                $this->disablePluginNotifyOwner($plugin->id);
+            }
 
             return false;
         }
@@ -1842,7 +1929,11 @@ class Plugins
         $this->notifyAdmins(
             $pluginId,
             'plugin_license',
-            sprintf(__('notification.plugin_disabled_license'), $plugin->name)
+            sprintf(
+                __('notification.plugin_switched_off'),
+                $this->nameForMessage($plugin),
+                ($this->licenseProblems[(int) $pluginId] ?? PluginProblem::of('license_not_confirmed'))->message
+            )
         );
     }
 
@@ -1900,6 +1991,7 @@ class Plugins
 
         $plugin->requires = $this->compatibility->rangeFor($composer);
         $plugin->compatible = $this->compatibility->isCompatible($plugin->requires, $leantimeVersion);
+        $plugin->needsLeantime = $plugin->compatible ? null : $this->compatibility->newerLeantimeNeeded($plugin->requires, $leantimeVersion ?? $this->appSettings->appVersion);
 
         return $plugin;
     }

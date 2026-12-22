@@ -46,6 +46,15 @@ class EnablePluginCommand extends AbstractPluginCommand
             return Command::SUCCESS;
         }
 
-        return $this->plugins->enablePlugin($plugin->id) ? Command::SUCCESS : Command::FAILURE;
+        if ($this->plugins->enablePlugin($plugin->id)) {
+            return Command::SUCCESS;
+        }
+
+        $problem = $this->plugins->lastEnableProblem($plugin->id);
+        if ($problem !== null) {
+            $this->io->error($problem['message']);
+        }
+
+        return Command::FAILURE;
     }
 }

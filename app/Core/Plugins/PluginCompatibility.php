@@ -3,6 +3,7 @@
 namespace Leantime\Core\Plugins;
 
 use Composer\Semver\Semver;
+use Composer\Semver\VersionParser;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Configuration\AppSettings;
 
@@ -111,6 +112,29 @@ class PluginCompatibility
         } catch (\UnexpectedValueException $e) {
             return null;
         }
+    }
+
+    /**
+     * The oldest Leantime version in a plugin's range, e.g. "3.17", when $leantimeVersion is older
+     * than that: Leantime has to be updated. Null when the plugin is what doesn't fit (it is too old,
+     * or its range can't be read).
+     *
+     * @param  string  $range  A Composer version constraint, e.g. ">=3.12 <4.0" or "^3.12".
+     */
+    public function newerLeantimeNeeded(string $range, string $leantimeVersion): ?string
+    {
+        try {
+            $lowest = (string) preg_replace('/-dev$/', '', (new VersionParser)->parseConstraints($range)->getLowerBound()->getVersion());
+        } catch (\UnexpectedValueException $e) {
+            return null;
+        }
+
+        if (version_compare(ltrim($leantimeVersion, 'v'), $lowest, '>=')) {
+            return null;
+        }
+
+        // "3.17.0.0" reads as 3.17, "3.13.3.0" as 3.13.3.
+        return (string) preg_replace('/^(\d+\.\d+)((?:\.\d+)*?)(?:\.0)*$/', '$1$2', $lowest);
     }
 
     /**

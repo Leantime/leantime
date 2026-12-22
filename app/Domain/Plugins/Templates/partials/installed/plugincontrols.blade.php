@@ -21,7 +21,9 @@
         @if ($plugin->compatible === false)
             {{-- Core doesn't load it on this Leantime version (enabled or not), so it can't be enabled. --}}
             <x-global::elements.badge tone="danger" icon="fa fa-triangle-exclamation">{{ __('label.plugin_incompatible') }}</x-global::elements.badge>
-            <div class="tw-text-sm tw-mt-xs tw-mb-xs">{{ sprintf(__('text.plugin_incompatible_hint'), $plugin->requires) }}</div>
+            <div class="tw-text-sm tw-mt-xs tw-mb-xs">{{ $plugin->needsLeantime !== null
+                ? sprintf(__('text.plugin_problem_needs_newer_leantime'), $plugin->needsLeantime, app(\Leantime\Core\Configuration\AppSettings::class)->appVersion)
+                : sprintf(__('text.plugin_incompatible_hint'), $plugin->requires) }}</div>
         @endif
 
         @if (!$plugin->enabled)
