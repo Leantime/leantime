@@ -20,7 +20,8 @@
         }
         $isInstalled = $installedFolder !== null;
         // Without an answer from the marketplace, nothing is known about versions.
-        $fits = ! $storeReachable || $plugin->compatibility !== [];
+        // A bundle has no versions of its own.
+        $fits = ! $storeReachable || $isBundle || $plugin->compatibility !== [];
         $current = $prices->isFree ? null : $prices->fitting();
         $showRenewing = ! $isInstalled && ! $prices->isFree && $prices->renewsYearly;
         $hasMore = $description !== '' || $changes !== '' || $showRenewing;
@@ -84,7 +85,7 @@
         @if ($hasMore)
             <div class="plugin-window-more" id="pluginWindowMore" hidden>
                 @if ($description !== '')
-                    <div class="plugin-window-description mce-content-body">{!! $tpl->escapeMinimal($description) !!}</div>
+                    <div class="plugin-window-description mce-content-body">{!! \Leantime\Domain\Plugins\Models\MarketplacePlugin::onlyWebAddresses($tpl->escapeMinimal($description)) !!}</div>
                 @endif
                 @if ($changes !== '' || $showRenewing)
                     <div>
@@ -103,7 +104,7 @@
 
         <div class="plugin-window-buy">
             @if ($isInstalled)
-                <p>{{ __('text.plugin_you_have_it') }} <a href="{{ $manageUrl }}#plugin-{{ $installedFolder }}" class="plugin-window-link">{{ __('links.plugin_see_in_manage') }}</a></p>
+                <p>{{ __('text.plugin_you_have_it') }} <a href="{{ $manageUrl }}{{ $installsInManage ? '#plugin-'.$installedFolder : '' }}" class="plugin-window-link">{{ __('links.plugin_see_in_manage') }}</a></p>
             @elseif ($storeReachable)
                 @if ($prices->isFree)
                     <div class="plugin-window-price">{{ __('text.plugin_price_free') }}</div>

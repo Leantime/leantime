@@ -80,6 +80,17 @@ class PluginPricesTest extends TestCase
         }
     }
 
+    public function test_it_only_renews_yearly_when_every_size_does(): void
+    {
+        $this->assertTrue($this->prices([3 => 39, 10 => 79], 4)->renewsYearly);
+        $this->assertFalse($this->prices([10 => 79], 4, renews: ['interval' => 2, 'period' => 'year'])->renewsYearly);
+        $this->assertFalse($this->prices([10 => 79], 4, renews: null)->renewsYearly);
+
+        $mixed = [['price' => '9', 'tier' => 'tier3', 'renews' => ['interval' => 1, 'period' => 'month']], ['price' => '79', 'tier' => 'tier10', 'renews' => self::YEARLY]];
+        $this->assertFalse(PluginPrices::fromTiers($mixed, 4, self::STORE)->renewsYearly);
+        $this->assertFalse(PluginPrices::fromTiers([], 4, self::STORE)->renewsYearly);
+    }
+
     public function test_values_it_cannot_read_are_left_out(): void
     {
         $prices = PluginPrices::fromTiers(['x', ['price' => 'x', 'tier' => 'tier3'], ['price' => 5, 'tier' => 'tier10"onclick'], ['price' => 5], ['price' => 5, 'tier' => ['tier3']], ['price' => 9, 'tier' => 'tier25']], 4, '');

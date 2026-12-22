@@ -57,7 +57,7 @@ final class PluginPrices
         return new self(
             $sizes,
             $offered !== [] && collect($offered)->every(fn (array $tier) => (float) $tier['price'] === 0.0),
-            collect($offered)->contains(fn (array $tier) => ($tier['renews']['period'] ?? null) === 'year'),
+            $offered !== [] && collect($offered)->every(fn (array $tier) => ($tier['renews']['period'] ?? null) === 'year' && (int) ($tier['renews']['interval'] ?? 0) === 1),
         );
     }
 

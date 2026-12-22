@@ -2104,10 +2104,11 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function installedFolder(string $identifier): ?string
     {
-        $installed = collect($this->withDisplayNames($this->getAllPlugins() ?: []))
-            ->first(fn (InstalledPlugin $plugin) => strcasecmp($plugin->getIdentifier(), $identifier) === 0);
+        $isIt = fn (InstalledPlugin $plugin): bool => strcasecmp($plugin->getIdentifier(), $identifier) === 0;
+        $installed = collect($this->getAllPlugins() ?: []);
 
-        return $installed?->foldername;
+        // By its own name first: a display name replaces that. The marketplace may spell it differently.
+        return ($installed->first($isIt) ?? collect($this->withDisplayNames($installed->all()))->first($isIt))?->foldername;
     }
 
     /**

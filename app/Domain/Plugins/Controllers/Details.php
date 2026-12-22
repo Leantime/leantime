@@ -58,6 +58,11 @@ class Details extends Controller
             return $this->tpl->display('errors.error404', 'blank');
         }
 
+        // Nothing is loaded without https.
+        if (preg_match('#^https://#i', (string) $plugin->imageUrl) !== 1) {
+            $plugin->imageUrl = '';
+        }
+
         $people = (int) $this->userService->getNumberOfUsers(activeOnly: true, includeApi: false);
         // Only a web address can be a link here, whatever the marketplace sends.
         $storeUrl = preg_match('#^https?://#i', (string) $plugin->marketplaceUrl) === 1 ? (string) $plugin->marketplaceUrl : '';

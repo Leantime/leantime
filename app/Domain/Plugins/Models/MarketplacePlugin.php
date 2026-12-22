@@ -91,6 +91,23 @@ class MarketplacePlugin implements PluginDisplayStrategy
             ->all();
     }
 
+    /**
+     * Sanitized HTML from the marketplace with only web and mail links, and only https pictures.
+     */
+    public static function onlyWebAddresses(string $sanitizedHtml): string
+    {
+        return (string) preg_replace_callback('/\s(href|src|srcset|poster|background|cite|longdesc|data-src)\s*=\s*"([^"]*)"/i', function (array $attribute): string {
+            $allowed = match (strtolower($attribute[1])) {
+                'href' => '#^(https?://|mailto:)#i',
+                // The picture itself is enough.
+                'srcset' => null,
+                default => '#^https://#i',
+            };
+
+            return $allowed !== null && preg_match($allowed, trim(html_entity_decode($attribute[2], ENT_QUOTES | ENT_HTML5))) === 1 ? $attribute[0] : '';
+        }, $sanitizedHtml);
+    }
+
     public function getMetadataLinks(): array
     {
         $links = [];

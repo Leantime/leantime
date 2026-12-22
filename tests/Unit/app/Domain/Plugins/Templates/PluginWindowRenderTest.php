@@ -182,7 +182,7 @@ class PluginWindowRenderTest extends TestCase
 
         $this->assertStringContainsString('You have this. See it in Manage', $this->text($window));
         $this->assertSame(0, $window->query('//*[@data-plugin-price or @data-plugin-store]')->length);
-        $this->assertSame(1, $window->query('//a[@href="'.BASE_URL.'/plugins/myapps#plugin-Notes"]')->length);
+        $this->assertSame(1, $window->query('//a[starts-with(@href, "'.BASE_URL.'/plugins/myapps")]')->length);
     }
 
     public function test_a_plugin_that_does_not_fit_says_so_in_place_of_the_button(): void
@@ -192,6 +192,27 @@ class PluginWindowRenderTest extends TestCase
         $this->assertStringContainsString('No version of this plugin works with Leantime 3.18.0 yet.', $this->text($window));
         $this->assertSame(0, $window->query('//a[@data-plugin-store]')->length);
         $this->assertStringNotContainsString('Already bought it?', $this->text($window));
+    }
+
+    public function test_a_bundle_has_no_versions_and_can_still_be_bought(): void
+    {
+        $window = $this->window($this->plugin(['compatibility' => [], 'categories' => [['slug' => 'bundles']]]));
+
+        $this->assertStringNotContainsString('No version of this plugin', $this->text($window));
+        $this->assertSame(1, $window->query('//a[@data-plugin-store]')->length);
+        $this->assertSame(1, $window->query('//a[@href="'.BASE_URL.'/plugins/myapps"]')->length);
+    }
+
+    public function test_the_description_only_has_web_links_and_https_pictures(): void
+    {
+        $window = $this->window($this->plugin(['imageUrl' => 'http://store.example/icon.png', 'description' => '<p><a href="file:///etc/x">a</a> <a href="ftp://x.example">b</a> <a href="https://good.example/?a=1&amp;b=2">c</a> <a href="mailto:me@good.example">d</a>'
+            .'<img src="http://x.example/a.png" srcset="http://x.example/b.png 2x"><img src="https://good.example/a.png" srcset="http://x.example/b.png 2x"></p>']));
+        $values = fn (string $query): array => array_map(fn (\DOMNode $address) => $address->nodeValue, iterator_to_array($window->query($query)));
+
+        $this->assertSame(['https://good.example/?a=1&b=2', 'mailto:me@good.example'], $values('//*[contains(@class, "plugin-window-description")]//@href'));
+        $this->assertSame(['https://good.example/a.png'], $values('//*[contains(@class, "plugin-window-description")]//@src'));
+        $this->assertSame([], $values('//*[contains(@class, "plugin-window-description")]//@srcset'));
+        $this->assertSame([], $values('//img[starts-with(@src, "http://")]/@src'));
     }
 
     public function test_when_the_store_is_away_it_shows_what_was_known(): void
