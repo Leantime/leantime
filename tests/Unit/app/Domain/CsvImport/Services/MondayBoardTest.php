@@ -79,6 +79,22 @@ class MondayBoardTest extends TestCase
         $this->assertSame([0 => 'Proof', 6 => 'Priya Nair', 7 => 'New designs', 8 => 'Labels', 9 => 'CL3860'], $table[6], '"Designer" isn\'t a usual person name: Owner is a column of its own');
     }
 
+    public function test_a_subitem_column_named_like_the_renamed_item_column_keeps_the_subitem_name(): void
+    {
+        $grid = [
+            1 => [0 => 'Labels'], 2 => [0 => 'New designs'],
+            3 => [0 => 'Label SKU', 1 => 'Subitems'],
+            4 => [0 => 'CL3860', 1 => 'Proof'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Label SKU'],
+            6 => [1 => 'Proof', 2 => 'CL3860-proof'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame('Proof', $table[6][0], 'the subitem\'s name stays in the item column');
+        $this->assertSame('CL3860-proof', $table[6][array_search('Label SKU', array_slice($table[3], 1, null, true), true)], 'its own Label SKU gets a column of its own');
+    }
+
     public function test_a_row_without_a_name_is_kept_unless_it_ends_a_group(): void
     {
         $grid = [

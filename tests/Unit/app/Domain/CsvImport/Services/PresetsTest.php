@@ -395,6 +395,8 @@ class PresetsTest extends TestCase
 
         $this->assertSame('text.import_monday_no_item_id', $presets->missingKeyHint($monday, $headings));
         $this->assertNull($presets->missingKeyHint($monday, [...$headings, 'Item ID']), 'with the column, a re-import updates');
+        $this->assertSame('Item ID (auto generated)', $presets->keyColumn($monday, [...$headings, 'Item ID (auto generated)']), 'the column\'s other name');
+        $this->assertSame('Issue key', $presets->keyColumn($presets->all()['jira'], ['Summary', 'Issue key']), 'a preset that names one heading');
         $this->assertNull($presets->missingKeyHint($presets->all()['jira'], ['Summary']), 'a tool without the hint');
         $this->assertNull($presets->missingKeyHint(null, $headings));
     }

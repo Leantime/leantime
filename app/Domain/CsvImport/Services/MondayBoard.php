@@ -120,10 +120,12 @@ class MondayBoard
             $occurrences = self::occurrences($subitemHeading);
             // First the columns the board has by name; then one of the same kind goes into the
             // board's column of that kind only when no other subitem column fills it already
-            // (Person and Owner both present: Owner keeps a column of its own).
+            // (Person and Owner both present: Owner keeps a column of its own). A subitem column
+            // named like the board's item column keeps its own column too: that one holds the
+            // subitem's name.
             $targets = [1 => 0];
             foreach ($occurrences as $column => [$name, $occurrence]) {
-                if ($column > 1 && isset($columnOf[$name."\0".$occurrence])) {
+                if ($column > 1 && ($columnOf[$name."\0".$occurrence] ?? 0) !== 0) {
                     $targets[$column] = $columnOf[$name."\0".$occurrence];
                 }
             }
