@@ -53,6 +53,9 @@ class InstalledPlugin implements PluginDisplayStrategy
     /** Whether the running Leantime version is in {@see $requires}; null until it has been checked. */
     public ?bool $compatible = null;
 
+    /** The Leantime version this plugin needs at least, when this one is older; null otherwise. */
+    public ?string $needsLeantime = null;
+
     /** A newer marketplace version that supports this Leantime version, from the last update check. */
     public ?string $availableUpdate = null;
 

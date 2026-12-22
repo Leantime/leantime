@@ -14,6 +14,17 @@
 
         <x-global::layout.content-box>
 
+            @if (! empty($pluginProblem))
+                <x-global::feedback.alert tone="warning" dismissible class="tw-mb-m" :title="sprintf(__('headlines.plugin_not_turned_on'), $pluginProblem['plugin'])">
+                    {{ $pluginProblem['message'] }}
+                    @if (! empty($pluginProblem['helpUrl']))
+                        <a href="{{ $pluginProblem['helpUrl'] }}" target="_blank" rel="noopener noreferrer">{{ __('links.plugin_problem_help') }}</a>
+                    @else
+                        @dispatchFilter('problemHelp', '', ['problem' => $pluginProblem['help'] ?? ''])
+                    @endif
+                </x-global::feedback.alert>
+            @endif
+
             <div class="row">
                 <div class="col-lg-12">
                     <x-global::elements.section-header as="h5" style="margin-bottom:15px;">

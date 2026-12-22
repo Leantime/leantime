@@ -34,6 +34,7 @@ class Myapps extends Controller
         $this->tpl->assign('installedPlugins', $this->pluginService->withDisplayNames($installedPlugins));
         $this->tpl->assign('unreadablePlugins', $this->pluginService->unreadablePluginFolders([...array_values($installedPlugins), ...array_values($newPlugins)]));
         $this->tpl->assign('autoUpdate', $this->pluginService->isAutoUpdateEnabled());
+        $this->tpl->assign('pluginProblem', session()->pull('pluginProblem'));
 
         return $this->tpl->display('plugins.myapps');
     }
@@ -82,7 +83,15 @@ class Myapps extends Controller
             }
 
             try {
-                $this->tpl->setNotification(...$this->pluginService->performPluginAction($action, $id));
+                $result = $this->pluginService->performPluginAction($action, $id);
+
+                // The reason stays on the page: it can be long, and says what to do.
+                if ($action === 'enable' && ($problem = $this->pluginService->lastEnableProblem((int) $id)) !== null) {
+                    session(['pluginProblem' => $problem]);
+                    $result = ['notification.plugin_enable_error', 'error'];
+                }
+
+                $this->tpl->setNotification(...$result);
             } catch (\Exception $e) {
                 $this->tpl->setNotification($e->getMessage(), 'error');
             }
