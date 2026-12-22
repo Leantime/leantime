@@ -2045,7 +2045,8 @@ class Plugins
         // with this PHP's own version, on servers that have several.
         $commands = [
             PHP_BINDIR.DIRECTORY_SEPARATOR.'php'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION,
-            (new PhpExecutableFinder)->find(false),
+            // open_basedir can make looking for it an error. The others are still tried.
+            rescue(fn () => (new PhpExecutableFinder)->find(false), false, false),
             PHP_BINDIR.DIRECTORY_SEPARATOR.'php',
         ];
 

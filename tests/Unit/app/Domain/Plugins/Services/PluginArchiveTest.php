@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Leantime\Domain\Plugins\Services\PluginArchive;
 use Unit\TestCase;
 
@@ -105,6 +106,8 @@ class PluginArchiveTest extends TestCase
         $kept = $this->workDir.'/kept/Notes';
 
         // A full disk: PHP's warning reaches Leantime as an exception, with part of the files written.
+        // The log is on the same disk.
+        Log::shouldReceive('error')->once()->andThrow(new \UnexpectedValueException('The log could not be written'));
         File::partialMock()->shouldReceive('copyDirectory')->andReturnUsing(function (string $from, string $to): bool {
             mkdir($to, 0700, true);
             file_put_contents($to.'/part', 'part');

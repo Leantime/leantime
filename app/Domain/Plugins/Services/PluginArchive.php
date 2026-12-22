@@ -188,7 +188,7 @@ class PluginArchive
 
             self::removeDirectory($target);
         } catch (\Throwable $e) {
-            Log::warning('Could not keep the previous plugin version at '.$target.': '.$e->getMessage());
+            rescue(fn () => Log::warning('Could not keep the previous plugin version at '.$target.': '.$e->getMessage()), report: false);
         }
 
         return false;
@@ -203,7 +203,8 @@ class PluginArchive
         try {
             return File::copyDirectory($from, $to);
         } catch (\Throwable $e) {
-            Log::error('Could not copy '.$from.' to '.$to.': '.$e->getMessage());
+            // On a full disk the log may not be writable either. The caller still has to clean up.
+            rescue(fn () => Log::error('Could not copy '.$from.' to '.$to.': '.$e->getMessage()), report: false);
 
             return false;
         }
