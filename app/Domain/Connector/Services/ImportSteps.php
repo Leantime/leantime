@@ -46,9 +46,10 @@ class ImportSteps
     /**
      * What the matching step shows: the file's columns with an example value each, the
      * Leantime fields they can go into, the tool the file comes from when Leantime knows it,
-     * and the projects for rows that name none.
+     * and the projects for rows that name none. Back from the check step, it shows the matching,
+     * project and tool the person had there.
      *
-     * @param  array<string, mixed>  $params  The posted form (the entity picked on the step before).
+     * @param  array<string, mixed>  $params  The posted form: the entity picked on the step before, or the check step's matching.
      * @param  object  $provider  The provider the file came from.
      * @param  IntegrationModel  $integration  The integration being set up.
      * @param  bool  $suggest  Whether the person asked to fill in the matching of a known tool.
@@ -80,16 +81,43 @@ class ImportSteps
             (array) ($preset['structure']['parentId'] ?? []),
         );
 
+        // Back from the check step, the page shows the matching, project and tool the person had
+        // there instead of starting over. Only when that page was for this upload, entity and
+        // table: after another tab changed them, its matching is for other rows or columns. And
+        // only columns this file has and fields this entity has.
+        $context = $this->importContext($provider, $entity, $providerFields);
+        $samePage = true;
+        foreach ($context as $name => $value) {
+            $samePage = $samePage && isset($params[$name]) && (string) $params[$name] === $value;
+        }
+        // Null is a fresh matching; an empty one keeps "Don't import" on every column. "Don't import"
+        // posts nothing, so the Back form says it comes from the check step.
+        $restored = null;
+        if (! $suggest && $samePage && ! empty($params['backToMatching'])) {
+            $restored = [];
+            foreach ($this->connectorService->getFieldMappings($params) as $match) {
+                if (in_array($match['sourceField'], $headings, true) && (isset($leantimeFields[$match['leantimeField']]) || $match['leantimeField'] === Connector::KEEP_IN_DESCRIPTION)) {
+                    $restored[$match['sourceField']] = $match['leantimeField'];
+                }
+            }
+        }
+        $presetUsed = $preset !== null && ($suggest || ($samePage && (string) ($params['presetId'] ?? '') === (string) $preset['id']));
+
         return [
             'providerFields' => $providerFields,
             'examples' => $this->firstValues($provider, $providerFields),
             'entity' => $entity,
             // Sent back with the matching and every check-step choice: see pageIsCurrent().
-            'importContext' => $this->importContext($provider, $entity, $providerFields),
+            'importContext' => $context,
             'entityName' => $this->entityName($entity),
             'guide' => $this->connectorService->getEntityGuide($entity),
             'preset' => $preset,
             'suggested' => $suggest ? $this->presets->suggest($headings, $leantimeFields, $preset, $entity) : null,
+            // The matching the person had on the check step, when they came back from it.
+            'restored' => $restored,
+            // The tool's value translations start the check step when the person matched with it.
+            'presetId' => $presetUsed ? (string) $preset['id'] : null,
+            'chosenProjectId' => $samePage && is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null,
             'leftovers' => array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])),
             'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
             // Jira's Issue key: remembered with each to-do, so the same file can update them later.
@@ -144,9 +172,13 @@ class ImportSteps
 
         $values = $table !== null ? $table->rows : $provider->geValues();
 
-        // Matched for the person from a preset: its value translations start as choices they can undo.
-        if (! empty($params['presetId']) && ! isset($params['fixes'])) {
-            $params['fixes'] = $this->importReview->presetChoices($this->presets->all()[(string) $params['presetId']] ?? null, $fields, $values);
+        // Coming from the matching page, the check starts with the choices Leantime makes, each one
+        // the person can undo: a preset's value translations when they matched with it, and the
+        // first person Leantime knows in a cell that names several. Only the matching page sends
+        // this, so a choice undone on the check step isn't made again.
+        if (! empty($params['fromMatching'])) {
+            $preset = ! empty($params['presetId']) ? ($this->presets->all()[(string) $params['presetId']] ?? null) : null;
+            $params['fixes'] = $this->importReview->startingChoices($preset, $fields, $values, $entity);
         }
 
         // Leantime decides the clear cases and says so on "Ready", where the person can change
@@ -257,6 +289,8 @@ class ImportSteps
             'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
             'flags' => $review['flags'],
             'generalProblems' => $review['problems']['general'],
+            // No project for the rows yet: the person goes back to matching to choose one first.
+            'projectMissing' => $review['projectMissing'],
             // A cell no question answers (a due date that isn't a date): the file is fixed first.
             'cellsNeedFix' => $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']),
             'review' => $review['table'],
@@ -264,7 +298,7 @@ class ImportSteps
             // The matching is sent again with the choices, so the check runs on the same columns.
             'matchParams' => array_filter(
                 $params,
-                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'completedTasks'], true)),
+                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId', 'completedTasks'], true)),
                 ARRAY_FILTER_USE_BOTH
             ),
             'importedBefore' => array_keys($review['importedBefore']),

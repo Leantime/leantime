@@ -15,7 +15,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 
 /**
  * Archives a to-do: it leaves the boards and lists but is kept, with its time and comments.
- * Wraps Tickets::patchTicket() with the Archived status.
+ * Wraps Tickets::archiveTicket().
  */
 #[IsReadOnly(false)]
 #[IsDestructive(true)]
@@ -23,9 +23,6 @@ use Leantime\Domain\Tickets\Services\Tickets;
 #[IsOpenWorld(true)]
 class ArchiveTaskTool extends Tool
 {
-    /** The Archived status every project has (it can't be removed). */
-    private const ARCHIVED = -1;
-
     public function __construct(
         private Tickets $ticketsService,
     ) {}
@@ -54,8 +51,8 @@ class ArchiveTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Archives a to-do: it disappears from boards and lists but is kept, with its time entries and comments. '
-            .'Prefer this to deleteTask for a to-do that is no longer needed. To bring it back, set another status with editTask.';
+        return 'Archives a to-do: it gets the Archived status, which takes it off boards and to-do lists, and keeps its time entries and comments. '
+            .'An archived to-do can be restored with the status it had before.';
     }
 
     /**
@@ -63,14 +60,19 @@ class ArchiveTaskTool extends Tool
      */
     public function handle(Request $request): Response
     {
+        $id = filter_var($request->get('id'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        if (is_bool($request->get('id')) || $id === null || $id <= 0) {
+            return Response::error('Give id: the to-do\'s ID.');
+        }
+
         try {
-            $archived = $this->ticketsService->patchTicket((int) $request->get('id'), ['status' => self::ARCHIVED]);
+            $headline = $this->ticketsService->archiveTicket($id);
         } catch (LeantimeExceptionInterface $e) {
             return Response::error(ToolErrorMessage::for($e));
         }
 
-        return $archived
-            ? Response::text('To-do archived.')
-            : Response::error('The to-do could not be archived.');
+        return $headline === false
+            ? Response::error('The to-do could not be archived.')
+            : Response::text(TaskArchiveText::archived($id, $headline));
     }
 }

@@ -216,6 +216,54 @@ class ImportPreviewTest extends TestCase
         $this->assertSame(['text.import_value_keeps', 'text.import_value_keeps', null], [$todo['status'], $todo['person'], $todo['statusClass']], 'an update keeps its own status and person');
     }
 
+    public function test_an_update_with_an_empty_title_shows_it_keeps_its_own(): void
+    {
+        $review = $this->review();
+        // Payment form updates to-do 12 (an earlier import made it), with its title cell empty.
+        $review['values'][1]['Summary'] = '';
+        $review['reviewedValues'][1]['Summary'] = '';
+        $review['reviewedValues'][1] += [Connector::IMPORTED_ID => '12'];
+
+        $todo = $this->preview()->build($review)['milestones'][0]['todos'][0];
+
+        $this->assertSame('text.import_value_keeps', $todo['title']);
+    }
+
+    public function test_an_updated_epic_or_parent_with_an_empty_title_shows_it_keeps_its_own(): void
+    {
+        $review = $this->review();
+        // Epic WEB-1 and story WEB-2 (sub-task WEB-3's parent) update what an earlier import made.
+        foreach ([0, 1] as $index) {
+            $review['values'][$index]['Summary'] = '';
+            $review['reviewedValues'][$index]['Summary'] = '';
+            $review['reviewedValues'][$index] += [Connector::IMPORTED_ID => (string) (12 + $index)];
+        }
+
+        $preview = $this->preview()->build($review);
+
+        $this->assertSame('text.import_value_keeps', $preview['milestones'][0]['title'], 'the milestone');
+        $subtask = array_values(array_filter($preview['todos'], fn (array $todo) => $todo['subtask']))[0] ?? $preview['milestones'][0]['todos'][1] ?? null;
+        $this->assertSame('text.import_value_keeps', $subtask['parent'] ?? null, 'the sub-task\'s parent');
+    }
+
+    public function test_a_new_status_shows_by_its_name_on_new_and_updated_to_dos(): void
+    {
+        $review = $this->review();
+        $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
+        $waiting = Connector::NEW_STATUS.'inprogress:Waiting on council';
+        $review['reviewedValues'][1] += ['Status' => $waiting, Connector::IMPORTED_ID => '12', Connector::NEW_STATUS_CHOSEN => $waiting];
+        $review['reviewedValues'][1]['status'] = null;
+        $review['reviewedValues'][3]['Status'] = $waiting;
+        $review['reviewedValues'][3][Connector::NEW_STATUS_CHOSEN] = $waiting;
+        $review['reviewedValues'][3]['status'] = null;
+
+        $preview = $this->preview()->build($review);
+        $todos = $preview['milestones'][0]['todos'];
+
+        $this->assertSame('Waiting on council', $todos[0]['status'], 'an update gets the new status too, not "Stays as it is"');
+        $this->assertContains('Waiting on council', array_column($preview['todos'] ?? [], 'status'));
+    }
+
     public function test_sprints_with_the_same_name_in_two_projects_stay_apart(): void
     {
         $review = $this->review();

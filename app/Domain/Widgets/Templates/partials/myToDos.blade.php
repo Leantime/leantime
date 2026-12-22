@@ -25,8 +25,9 @@
     }
 @endphp
 
+{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more". --}}
 <div id="yourToDoContainer"
-     hx-get="{{BASE_URL}}/widgets/myToDos/get"
+     hx-get="{{BASE_URL}}/widgets/myToDos/get?limit={{ (int) ($limit ?? 0) }}"
      hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body"
      class="clear"
      hx-swap="outerHTML"
@@ -225,7 +226,7 @@
                 @endphp
 
                 {{-- data-lt-add-scope: pointing at the group shows its "+" (as on the kanban columns). --}}
-                <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
+                <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="$ticketGroup['total'] ?? count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
                     <x-slot:title>{!! __($ticketGroup["labelName"]) !!}</x-slot:title>
                     <x-slot:actions>
                         <x-global::actions.add-toggle :for="'quickAddForm-'.$groupKey" variant="icon" reveal="hover" />

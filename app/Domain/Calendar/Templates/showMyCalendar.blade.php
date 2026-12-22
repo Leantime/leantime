@@ -117,6 +117,7 @@
             backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
             borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
             enitityType: "ticket",
+            projectName: {!! json_encode($calendarEvent['projectName'] ?? '') !!},
             dateContext: '{{ $calendarEvent['dateContext'] ?? 'edit' }}',
             @endif
         },
@@ -150,6 +151,7 @@
                 stickyHeaderDates: true,
                 initialView: '{{ $myCalendarView }}',
                 eventSources:eventSources,
+                eventDidMount: leantime.calendarController.setEventHoverTitle,
                 editable: true,
                 headerToolbar: false,
                 dayHeaderFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon"),

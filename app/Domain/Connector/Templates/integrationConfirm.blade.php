@@ -26,10 +26,12 @@
         [$kind, $imported, $updated, $milestones] = ['milestones', $milestones, $importResult->milestonesUpdated, 0];
     }
     $newProjects = count($importResult?->projects ?? []);
+    $newStatuses = $importResult?->statuses ?? 0;
     $also = array_filter([
         $newProjects > 0 ? sprintf(__($newProjects === 1 ? 'text.import_done_also_projects_one' : 'text.import_done_also_projects'), $newProjects) : null,
         $milestones > 0 ? sprintf(__($milestones === 1 ? 'text.import_done_also_milestones_one' : 'text.import_done_also_milestones'), $milestones) : null,
         $sprints > 0 ? sprintf(__($sprints === 1 ? 'text.import_done_also_sprints_one' : 'text.import_done_also_sprints'), $sprints) : null,
+        $newStatuses > 0 ? sprintf(__($newStatuses === 1 ? 'text.import_done_also_statuses_one' : 'text.import_done_also_statuses'), $newStatuses) : null,
     ]);
     // "2 to-dos updated in Website Redesign" when every row changed an existing one.
     $verb = $imported > 0 && $updated === $imported ? '_updated' : '';

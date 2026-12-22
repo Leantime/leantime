@@ -1,0 +1,63 @@
+# Trello's CSV export (board menu → Print, export and share → Export as CSV, on paid plans).
+# One row per card. Members are Trello usernames and Labels hold each label's colour:
+# "Spring (green), Urgent (red)".
+id: trello-csv
+name: Trello
+# Cards are remembered as Trello's, like the board JSON import's, so importing a board again from
+# either export updates the to-dos the other one made.
+source: trello
+
+# A file is a Trello CSV export when it has at least this share of these headings (case-insensitive).
+recognise:
+  headings: [Card ID, Card Name, Card URL, Card Description, List Name, Board Name, Members, Labels]
+  minimum: 0.75
+
+# What each row can be imported as.
+entities: [tickets]
+
+# File heading => Leantime field (keys as in LeantimeEntities).
+columns:
+  Card Name: headline
+  Card Description: description
+  # A card's list is where it is in the work: To Do, Doing, Done.
+  List Name: status
+  Members: editorId
+  Labels: tags
+  Due Date: dateToFinish
+  Start Date: editFrom
+  # A board is one project: a board Leantime doesn't have yet can be created on the check step.
+  Board Name: projectName
+
+# The column that names each card in Trello. Leantime remembers it with the to-do, so importing the
+# same board again can update the to-dos instead of adding them twice.
+key: Card ID
+
+# Columns whose values end in a Trello label colour, which is left out: "CICD (purple)" is the
+# tag "CICD".
+labelColours: [Labels]
+
+# Cell value => Leantime value, per field (case-insensitive). The usual names of Trello's lists go
+# to a kind of status (new, inprogress, done): the import uses the project's own status of that
+# kind. Each translation shows on the check step as a choice the person can undo.
+values:
+  status:
+    To Do: new
+    To-Do: new
+    Todo: new
+    Backlog: new
+    Ideas: new
+    Next: new
+    Up Next: new
+    Incomplete: new
+    Doing: inprogress
+    In Progress: inprogress
+    Review: inprogress
+    In Review: inprogress
+    Testing: inprogress
+    Blocked: inprogress
+    Done: done
+    Complete: done
+    Completed: done
+
+# Columns Trello exports that the import doesn't use, so the matching step can say why.
+leftovers: [Attachment Count, Attachment Links, Checklist Item Total Count, Checklist Item Completed Count, Vote Count, Comment Count, Last Activity Date, List ID, Board ID, Archived, Due Complete, Due Reminder]

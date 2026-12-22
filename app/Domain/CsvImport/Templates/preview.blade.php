@@ -14,18 +14,29 @@
     $leantimeEntities = $leantimeEntities ?? [];
     $chosenEntity = $chosenEntity ?? '';
 
-    // One line about the file: format, sheet, size and heading row.
+    // One line about the file: format, sheet, size and heading row. A Trello board has no sheets
+    // or heading row to change: its rows are made from the board.
+    $isTrello = $table->format === 'trello';
     $summary = [
-        $table->format === 'xlsx'
-            ? __('label.import_format_excel')
-            : sprintf(__('label.import_format_csv'), $delimiterNames[$table->delimiter] ?? $table->delimiter),
+        match ($table->format) {
+            'xlsx' => __('label.import_format_excel'),
+            'trello' => __('label.import_format_trello'),
+            default => sprintf(__('label.import_format_csv'), $delimiterNames[$table->delimiter] ?? $table->delimiter),
+        },
     ];
     if ($table->sheetName() !== null && count($table->sheetNames) > 1) {
         $summary[] = sprintf(__('text.import_summary_sheet'), $table->sheetName());
     }
     $summary[] = sprintf(__($table->rowCount() === 1 ? 'text.import_summary_row' : 'text.import_summary_rows'), number_format($table->rowCount()));
     $summary[] = sprintf(__(count($columns) === 1 ? 'text.import_summary_column' : 'text.import_summary_columns'), number_format(count($columns)));
-    $summary[] = sprintf(__('text.import_summary_heading_row'), $table->headerRow);
+    if (! $isTrello) {
+        $summary[] = sprintf(__('text.import_summary_heading_row'), $table->headerRow);
+    }
+    $fileIcon = match ($table->format) {
+        'xlsx' => 'fa fa-file-excel',
+        'trello' => 'fa-brands fa-trello',
+        default => 'fa fa-file-csv',
+    };
 @endphp
 
 <x-global::layout.page-header icon="fa-solid fa-circle-nodes">
@@ -38,13 +49,16 @@
 
         {!! $tpl->displayNotification() !!}
 
-        <x-global::elements.section-header as="h4" :icon="$table->format === 'xlsx' ? 'fa fa-file-excel' : 'fa fa-file-csv'">
+        <x-global::elements.section-header as="h4" :icon="$fileIcon">
             {{ $table->fileName ?? __('headlines.import_file_found') }}
             <x-slot:actions>
                 <a href="{{ $provider->stepUrl('connect') }}">{{ __('links.import_different_file') }}</a>
             </x-slot:actions>
         </x-global::elements.section-header>
 
+        @if ($isTrello)
+            <p class="lt-cell-note">{{ implode(' · ', $summary) }}</p>
+        @else
         {{-- The sheet and heading row were found automatically; "Change" opens them. --}}
         <details class="lt-import-file" @if ($table->rowsAbove > 0) open @endif>
             <summary class="lt-cell-note">{{ implode(' · ', $summary) }} · <span class="lt-import-file-change">{{ __('links.import_change') }}</span></summary>
@@ -71,6 +85,15 @@
                 </x-global::forms.field>
             </form>
         </details>
+        @endif
+
+        @if ($table->archived > 0)
+            <x-global::feedback.alert tone="info">
+                {{ $table->archived === 1
+                    ? __('text.import_trello_archived')
+                    : sprintf(__('text.import_trello_archived_many'), number_format($table->archived)) }}
+            </x-global::feedback.alert>
+        @endif
 
         @if (($missingKeyHint ?? null) !== null)
             <x-global::feedback.alert tone="info">{{ __($missingKeyHint) }}</x-global::feedback.alert>

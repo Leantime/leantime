@@ -93,7 +93,7 @@ class ImportReviewTest extends TestCase
     }
 
     /**
-     * A review whose parse step records the rows it gets, with parents an earlier import made.
+     * A review whose parse step records the rows it gets, with nothing imported before.
      *
      * @param  array<int, array<string, mixed>>  $parsed  Filled with the rows the parse step gets.
      */
@@ -157,6 +157,27 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['milestone', 'milestone'], [$parsed[0][Connector::ROW_KIND], $parsed[0]['Issue Type']]);
         $this->assertSame('WEB-1', $parsed[1][Connector::MILESTONE_KEY], 'the story goes into its epic');
         $this->assertSame(2, $result['structure']['inMilestones']);
+    }
+
+    public function test_trello_checklist_items_become_subtasks_of_their_card(): void
+    {
+        $card = ['Description' => '', 'Status' => 'To Do', 'Assigned to' => '', 'Checklist' => ''];
+        $rows = [
+            ['Card ID' => 'c1', 'Type' => 'Card', 'Name' => 'Order seeds', 'Parent' => ''] + $card,
+            ['Card ID' => 'i1', 'Type' => 'Checklist item', 'Name' => 'Beans', 'Parent' => 'c1'] + $card,
+            // A card an earlier import of the board made.
+            ['Card ID' => 'i2', 'Type' => 'Checklist item', 'Name' => 'Rake', 'Parent' => 'OLD-9'] + $card,
+        ];
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Type', 'leantimeField' => 'type']];
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
+
+        $this->assertSame([], $result['flags'], 'a board has no epics to choose about');
+        $this->assertSame(2, $result['structure']['subtasks']);
+        $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'the card is a to-do');
+        $this->assertSame(['subtask', 'c1'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]]);
+        $this->assertSame(['subtask', '50'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_ID]]);
     }
 
     public function test_an_epic_brought_in_as_a_milestone_again_is_matched_to_its_milestone(): void
@@ -387,6 +408,99 @@ class ImportReviewTest extends TestCase
 
         $this->assertSame(['Doing', 'kind:done'], array_column($parsed, 'Section/Column'), 'only the task completed in the file');
         $this->assertSame(1, $result['structure']['completed']);
+    }
+
+    public function test_the_review_says_when_the_rows_have_no_project_yet(): void
+    {
+        $general = [];
+        $connector = $this->make(Connector::class, [
+            'parseValues' => fn () => [],
+            'reviewProblems' => function () use (&$general) {
+                return ['cells' => [], 'general' => $general, 'fixable' => []];
+            },
+            'reviewedValues' => fn () => [],
+            'importedParents' => fn () => [],
+            'newSprints' => fn () => [],
+            'newProjects' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => 'text of '.$key]),
+        );
+        $rows = [['Title' => 'Order seeds', 'Owner' => 'Sam Rivera']];
+        $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
+
+        $general = ['text of notification.import_choose_project'];
+        $this->assertTrue($review->review($rows, $fields, 'tickets', null, [], '')['projectMissing']);
+
+        $general = ['text of notification.import_required_missing'];
+        $this->assertFalse($review->review($rows, $fields, 'tickets', 3, [], '')['projectMissing'], 'other problems are fixed in the file');
+    }
+
+    public function test_a_trello_csv_row_is_read_without_label_colours_and_remembered_as_trellos(): void
+    {
+        $parsed = [];
+        $lookups = [];
+        $connector = $this->make(Connector::class, [
+            'importedBefore' => function (string $source) use (&$lookups) {
+                $lookups[] = $source;
+
+                return [];
+            },
+            'parseValues' => function ($fields, $values) use (&$parsed) {
+                $parsed = [$fields, $values];
+
+                return [];
+            },
+            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn () => [],
+            'importedParents' => fn () => [],
+            'newSprints' => fn () => [],
+            'newProjects' => fn () => [],
+        ]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn () => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        );
+        $row = ['Card ID' => '6650a1b2c3d4e5f600000001', 'Card Name' => 'Order seeds', 'Card URL' => '', 'Card Description' => '', 'Labels' => 'Spring (green), Urgent (red)', 'Members' => '', 'List Name' => 'Doing', 'Board Name' => 'Garden club'];
+
+        $review->review([$row], [['sourceField' => 'Card Name', 'leantimeField' => 'headline'], ['sourceField' => 'Labels', 'leantimeField' => 'tags']], 'tickets', 1, [], '');
+
+        [$fields, $values] = $parsed;
+        $this->assertSame('Spring, Urgent', $values[0]['Labels']);
+        $this->assertContains(['sourceField' => 'Card ID', 'leantimeField' => Connector::SOURCE_KEY.':trello'], $fields, 'the same source as the board JSON import');
+        $this->assertSame(['trello'], $lookups);
+    }
+
+    public function test_the_check_starts_with_the_tools_translations_and_the_first_known_person(): void
+    {
+        $pick = [ReviewFixes::fixKey('Assignee', 'Ann, Bo') => ['column' => 'Assignee', 'from' => 'Ann, Bo', 'to' => 'ann@example.com']];
+        $review = new ImportReview(
+            $this->make(Connector::class),
+            new Presets,
+            $this->make(ReviewFixes::class, ['firstKnownPeople' => fn (string $entity) => $entity === 'tickets' ? $pick : []]),
+            $this->make(ReviewTable::class),
+            $this->make(Integrations::class),
+            $this->make(Language::class),
+        );
+        $fields = [['sourceField' => 'Priority', 'leantimeField' => 'priority'], ['sourceField' => 'Assignee', 'leantimeField' => 'editorId']];
+        $rows = [['Priority' => 'Highest', 'Assignee' => 'Ann, Bo']];
+
+        $choices = $review->startingChoices((new Presets)->all()['jira'], $fields, $rows, 'tickets');
+
+        $this->assertSame([
+            ReviewFixes::fixKey('Assignee', 'Ann, Bo') => ['column' => 'Assignee', 'from' => 'Ann, Bo', 'to' => 'ann@example.com'],
+            ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1'],
+        ], $choices);
+        $this->assertSame($pick, $review->startingChoices(null, $fields, $rows, 'tickets'), 'without a tool, only the person');
     }
 
     public function test_monday_subitems_without_an_item_id_go_under_their_item_by_row(): void

@@ -121,17 +121,21 @@ class Clients extends BaseService
     }
 
     /**
-     * Creates a new client.
+     * Creates a new client, with createClient()'s checks: a name is required and no other client
+     * may have it.
      *
      * @param  array  $values  Client data to create
      * @return int|false Returns id of new element or false
+     *
+     * @throws MissingParameterException When the client name is empty
+     * @throws EntityExistsException When a client with the same name already exists
      *
      * @api
      */
     #[RequiresPermission(ClientsPermissions::CREATE, global: true)]
     public function create(array $values): int|false
     {
-        return $this->clientRepository->addClient($values);
+        return $this->createClient($values);
     }
 
     /**
@@ -266,27 +270,32 @@ class Clients extends BaseService
     /**
      * Creates a new client after validating it and checking for duplicates.
      *
-     * Encapsulates the name-required validation and the duplicate-name check
-     * that previously lived in the controller.
+     * The name is required, and no other client may have the same name, ignoring case and spaces
+     * around it: two clients with one name are almost always a mistake.
      *
      * @param  array  $values  Client data to create (requires a non-empty 'name')
      * @return int Id of the newly created client
      *
      * @throws MissingParameterException When the client name is empty
-     * @throws EntityExistsException When a client with the same name/street already exists
+     * @throws EntityExistsException When a client with the same name already exists
      *
      * @api
      */
     #[RequiresPermission(ClientsPermissions::CREATE, global: true)]
     public function createClient(array $values): int
     {
-        if (($values['name'] ?? '') === '') {
-            throw new MissingParameterException('Client name not specified');
+        $this->authorize(ClientsPermissions::CREATE);
+
+        $name = is_string($values['name'] ?? null) ? trim($values['name']) : '';
+        if ($name === '') {
+            throw new MissingParameterException('A client needs a name.');
         }
 
-        if ($this->isClient($values) === true) {
-            throw new EntityExistsException('Client exists already');
+        if ($this->clientRepository->clientNameExists($name)) {
+            throw new EntityExistsException('A client with this name already exists.');
         }
+
+        $values['name'] = $name;
 
         return (int) $this->clientRepository->addClient($values);
     }

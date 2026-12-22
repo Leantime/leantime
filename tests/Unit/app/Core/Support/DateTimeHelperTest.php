@@ -140,6 +140,21 @@ class DateTimeHelperTest extends TestCase
         $this->assertEquals('+00:00', $parsedDate->format('P'));
     }
 
+    public function test_parse_iso8601_with_fractional_seconds(): void
+    {
+        // JavaScript's toISOString() (2025-04-16T23:59:59.000Z) and an offset with microseconds.
+        $zulu = $this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59.000Z');
+        $offset = $this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59.123456-04:00');
+
+        $this->assertSame('2025-04-16 23:59:59 +00:00', $zulu->format('Y-m-d H:i:s P'));
+        $this->assertSame('2025-04-16 23:59:59 -04:00', $offset->format('Y-m-d H:i:s P'));
+
+        // No offset: the user's own time, like the other local ISO formats.
+        $local = $this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59.000');
+        $this->assertSame('2025-04-16 23:59:59', $local->format('Y-m-d H:i:s'));
+        $this->assertSame($this->dateTimeHelper->parseUserDateTime('2025-04-16T23:59:59')->getTimezone()->getName(), $local->getTimezone()->getName());
+    }
+
     public function test_parse_iso8601_without_timezone(): void
     {
         // Test ISO 8601 without timezone (2025-04-16T23:59:59)
@@ -210,6 +225,42 @@ class DateTimeHelperTest extends TestCase
         $this->assertEquals('23', $parsedDate->format('H'));
         $this->assertEquals('59', $parsedDate->format('i'));
         $this->assertEquals('59', $parsedDate->format('s'));
+    }
+
+    /**
+     * A bare YYYY-MM-DD from a user whose format is m/d/Y goes through the standard-format
+     * fallback; 'start' and 'end' still mean the start and end of that day, not noon. A value
+     * with a time keeps its time.
+     */
+    public function test_iso_date_with_start_or_end_of_day_for_another_user_format(): void
+    {
+        $start = $this->dateTimeHelper->parseUserDateTime('2026-12-10', 'start');
+        $this->assertSame('2026-12-10 00:00:00', $start->format('Y-m-d H:i:s'));
+
+        $end = $this->dateTimeHelper->parseUserDateTime('2026-12-10', 'end');
+        $this->assertSame('2026-12-10 23:59:59', $end->format('Y-m-d H:i:s'));
+
+        $withTime = $this->dateTimeHelper->parseUserDateTime('2026-12-10T15:30:00', 'start');
+        $this->assertSame('2026-12-10 15:30:00', $withTime->format('Y-m-d H:i:s'), 'a scheduled time is kept');
+
+        $withOffset = $this->dateTimeHelper->parseUserDateTime('2026-12-10T09:00:00Z', 'end');
+        $this->assertSame('2026-12-10 09:00:00', $withOffset->format('Y-m-d H:i:s'), 'a time with an offset is kept');
+
+        // Without 'start' or 'end', a plain date keeps its noon (unchanged).
+        $this->assertSame('12', $this->dateTimeHelper->parseUserDateTime('2026-12-10')->format('H'));
+    }
+
+    /**
+     * Days that don't exist are caught before the parser rolls them over to another day.
+     */
+    public function test_impossible_days(): void
+    {
+        foreach (['2026-02-30', '2026-02-30T09:00:00Z', '2026-13-01', '02/30/2026'] as $value) {
+            $this->assertTrue($this->dateTimeHelper->isImpossibleDay($value), $value);
+        }
+        foreach (['2026-02-28', '2028-02-29', '02/28/2026', 'next week', ''] as $value) {
+            $this->assertFalse($this->dateTimeHelper->isImpossibleDay($value), $value);
+        }
     }
 
     public function test_invalid_date_string(): void

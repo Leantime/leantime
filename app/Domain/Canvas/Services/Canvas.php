@@ -72,7 +72,7 @@ class Canvas
      *
      * @api
      */
-    #[RequiresPermission(BlueprintsPermissions::VIEW, projectIdParam: 'projectId')]
+    #[RequiresPermission(BlueprintsPermissions::VIEW, entityScoped: true)]
     public function getLastUpdatedCanvas(?int $projectId = null, array $boards = []): array
     {
         return app(BlueprintsService::class)->getLastUpdatedCanvas($projectId, $boards);

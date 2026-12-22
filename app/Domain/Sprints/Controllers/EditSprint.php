@@ -2,9 +2,11 @@
 
 namespace Leantime\Domain\Sprints\Controllers;
 
+use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Exceptions\MissingParameterException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Sprints\Permissions\SprintsPermissions;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
@@ -111,8 +113,21 @@ class EditSprint extends Controller
                     $this->tpl->setNotification($this->language->__('notification.sprint_save_problem'), 'error');
                 }
             }
-        } catch (MissingParameterException $e) {
+        } catch (MissingParameterException|ValidationException $e) {
             $this->tpl->setNotification($e->getMessage(), 'error');
+            // The dialog shows stored dates in the user's format: turn what was typed back into
+            // stored dates, so fixing another field doesn't clear them.
+            foreach (['startDate', 'endDate'] as $field) {
+                try {
+                    // An impossible day (Feb 30) stays as typed: parsing it would show March 2.
+                    $typed = (string) ($submittedValues[$field] ?? '');
+                    if (dtHelper()->isValidDateString($typed) && ! SprintService::isImpossibleDay($typed)) {
+                        $submittedValues[$field] = dtHelper()->parseUserDateTime((string) $submittedValues[$field])->formatDateTimeForDb();
+                    }
+                } catch (UnreadableDate) {
+                    // Left as typed.
+                }
+            }
             $this->assignProjectChoices($contextProjectId);
             $this->tpl->assign('sprint', (object) $submittedValues);
 
