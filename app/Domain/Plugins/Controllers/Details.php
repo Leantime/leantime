@@ -26,9 +26,6 @@ class Details extends Controller
             throw new \Exception('Plugin Identifier is required');
         }
 
-        /**
-         * @var \Leantime\Domain\Plugins\Models\MarketplacePlugin|false $plugin
-         */
         try {
             $plugin = $this->pluginService->getMarketplacePlugin(
                 $this->incomingRequest->query->get('id'),

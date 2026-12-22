@@ -616,7 +616,7 @@ class Plugins
      * A plugin list from the marketplace. An answer that is no list at all counts as no answer, so
      * it is never shown, or kept, as "there are no plugins".
      *
-     * @return array{categories: array<int, array<string, mixed>>}
+     * @return array<string, mixed> With the plugins under "categories".
      *
      * @throws MarketplaceUnreachableException When the marketplace doesn't answer with a list.
      */
