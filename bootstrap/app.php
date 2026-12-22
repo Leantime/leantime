@@ -3,6 +3,10 @@
 ! defined('ROOT') ? define('ROOT', __DIR__.'/../public') : '';
 ! defined('APP_ROOT') ? define('APP_ROOT', dirname(__DIR__, 1)) : '';
 
+// New PHP versions announce what a later one will remove. Until the error handler is there and sends
+// these to the log, PHP would print them above the page, and then no cookie can be set.
+error_reporting(error_reporting() & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+
 /*
 |--------------------------------------------------------------------------
 | Create The Application

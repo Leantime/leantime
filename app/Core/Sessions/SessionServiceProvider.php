@@ -3,6 +3,9 @@
 namespace Leantime\Core\Sessions;
 
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\CacheBasedSessionHandler;
+use Illuminate\Session\FileSessionHandler;
 use Illuminate\Session\SessionManager;
 use Illuminate\Session\SessionServiceProvider as LaravelSessionServiceProvider;
 use Leantime\Core\Middleware\StartSession;
@@ -61,7 +64,33 @@ class SessionServiceProvider extends LaravelSessionServiceProvider
 
             }
 
+            self::loadSessionHandler(match ($app['config']->get('session.driver')) {
+                'array' => ArraySessionHandler::class,
+                'redis' => CacheBasedSessionHandler::class,
+                default => FileSessionHandler::class,
+            });
+
             return new \Illuminate\Session\SessionManager($app);
         });
+    }
+
+    /**
+     * Loads Laravel's session handler before anything uses it, without PHP's warnings about the class.
+     *
+     * PHP 8.6 warns that a session handler without create_sid() stops working in PHP 9. It does so each
+     * time the class loads, and the error handler makes an exception of every warning. Laravel 13 has
+     * the method, Laravel 12 won't get it: with Laravel 13 this can go.
+     *
+     * @param  class-string  $handler
+     */
+    protected static function loadSessionHandler(string $handler): void
+    {
+        set_error_handler(static fn (): bool => true);
+
+        try {
+            class_exists($handler);
+        } finally {
+            restore_error_handler();
+        }
     }
 }
