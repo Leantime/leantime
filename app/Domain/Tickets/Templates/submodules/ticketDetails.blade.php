@@ -138,10 +138,9 @@
         <x-global::elements.section-header icon="fa-solid fa-comments">{!! __('subtitles.discussion') !!}</x-global::elements.section-header>
 
         <div class="row-fluid">
-        <form method="post" action="{{ BASE_URL }}/tickets/showTicket/{{ $ticket->id }}" class="formModal">
-            <input type="hidden" name="comment" value="1" />
-            @include('comments::submodules.generalComment', ['formUrl' => BASE_URL . '/tickets/showTicket/' . $ticket->id, 'commentProjectId' => $ticket->projectId])
-        </form>
+            {{-- These comments sit inside the to-do form; their own form is printed after it
+                 (showTicketModal), so posting a comment doesn't save the to-do. --}}
+            @include('comments::submodules.generalComment', ['formUrl' => BASE_URL . '/tickets/showTicket/' . $ticket->id, 'commentProjectId' => $ticket->projectId, 'insideItemForm' => true])
         </div>
         @endif
     </div>
