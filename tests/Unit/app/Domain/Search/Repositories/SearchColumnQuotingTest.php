@@ -19,6 +19,9 @@ class SearchColumnQuotingTest extends TestCase
     /** Columns whose real names are all lower case, so PostgreSQL finds them without quotes. */
     private const LOWER_CASE_NAMES = ['ticket.headline', 'item.title', 'item.description', 'comment.module'];
 
+    /** The camelCase columns and aliases these searches use, quoted or not, as they are really spelled. */
+    private const CAMEL_CASE_NAMES = ['projectId', 'moduleId', 'userId', 'editorId', 'canvasId', 'clientId', 'realName', 'encName', 'jobTitle', 'hostProject', 'hostTitle', 'projectName', 'clientName', 'authorFirstname', 'authorLastname'];
+
     /**
      * @return array<string, array{callable(Search): mixed}>
      */
@@ -55,6 +58,11 @@ class SearchColumnQuotingTest extends TestCase
             $names = preg_replace("/'[^']*'/", ' ', $query['query']);
             preg_match_all('/"([^"]*)"/', $names, $quoted);
             $this->assertSame([], preg_grep('/\./', $quoted[1]), 'table and column quoted as one name');
+
+            preg_match_all('/\w+/', $names, $words);
+            $spelling = array_combine(array_map('strtolower', self::CAMEL_CASE_NAMES), self::CAMEL_CASE_NAMES);
+            $misspelled = array_filter($words[0], fn (string $word): bool => ($spelling[strtolower($word)] ?? $word) !== $word);
+            $this->assertSame([], array_values($misspelled), 'name in the wrong case');
 
             // Without quotes a name is lower-cased, so only these all-lower-case ones may go without.
             $unquoted = preg_replace('/"[^"]*"/', ' ', $names);
