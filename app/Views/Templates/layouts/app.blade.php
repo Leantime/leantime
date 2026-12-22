@@ -14,7 +14,6 @@
         <div class="header">
 
             <div class="headerinner">
-                <a class="btnmenu" href="javascript:void(0);"></a>
 
                 <a class="barmenu" href="javascript:void(0);" aria-label="{{ __('label.toggle_menu') }}">
                     <span class="fa fa-bars" aria-hidden="true"></span>

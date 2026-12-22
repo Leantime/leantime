@@ -51,7 +51,7 @@
     @dispatchEvent('afterPageHeaderOpen')
 
     @if ($icon)
-        <div class="pageicon"><span class="{{ $icon }}"></span></div>
+        <div class="pageicon" aria-hidden="true"><span class="{{ $icon }}"></span></div>
     @endif
 
     <div class="pagetitle">
