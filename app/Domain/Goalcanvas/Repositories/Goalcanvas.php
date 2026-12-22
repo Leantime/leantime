@@ -1013,8 +1013,8 @@ class Goalcanvas extends Blueprints
         $updates = [];
         foreach (self::FULL_WRITE_COLUMNS as $column) {
             if (array_key_exists($column, $values)) {
-                // Same values Blueprints::editCanvasItem writes for a column it is given.
-                $updates[$column] = $column === 'description' ? $values[$column] : ($values[$column] ?? '');
+                // A blank form field arrives as null; store it as '' (as the full-row write did).
+                $updates[$column] = $values[$column] ?? '';
             }
         }
         $updates['modified'] = dtHelper()->dbNow()->formatDateTimeForDb();

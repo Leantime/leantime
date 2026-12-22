@@ -207,4 +207,15 @@ class GoalcanvasEditKeepsColumnsTest extends TestCase
         $this->assertArrayNotHasKey('currentValue', $this->updates[0]);
         $this->assertSame([], $this->history);
     }
+
+    public function test_a_blank_field_is_stored_as_an_empty_string(): void
+    {
+        $repo = $this->repo($this->storedGoal());
+
+        // A blank input reaches the repository as null.
+        $repo->editCanvasItem(['itemId' => 5, 'title' => 'Grow revenue', 'description' => null, 'status' => null]);
+
+        $this->assertSame('', $this->updates[0]['description']);
+        $this->assertSame('', $this->updates[0]['status']);
+    }
 }
