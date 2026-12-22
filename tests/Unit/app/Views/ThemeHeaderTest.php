@@ -43,6 +43,14 @@ class ThemeHeaderTest extends TestCase
         $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
     }
 
+    public function test_gradient_label_checks_the_blend_between_the_stops(): void
+    {
+        // Both stops read with dark text, but the green-to-magenta blend passes through a dark purple.
+        $header = $this->renderHeader(['#00cc00', '#ff00ff']);
+
+        $this->assertStringNotContainsString('--accent-gradient-label-color:', $header);
+    }
+
     /** Render the header with an isolated Blade factory so the theme test needs no database. */
     private function renderHeader(array $accents): string
     {

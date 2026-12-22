@@ -258,12 +258,25 @@ leantime.snippets = (function () {
             }
         }
 
-        // Dark label on the accent gradient when white is below AA on a stop and dark reaches AA on both.
+        // Dark label on the accent gradient when white is below AA on a stop and dark reaches AA along the
+        // whole gradient (the sRGB blend between two light colours can be darker than either stop).
         var secondaryLuminance = relativeLuminance(accent2);
         if (primaryLuminance !== null && secondaryLuminance !== null
-            && 1.05 / (Math.max(primaryLuminance, secondaryLuminance) + 0.05) < 4.5
-            && (Math.min(primaryLuminance, secondaryLuminance) + 0.05) / (0.0103 + 0.05) >= 4.5) {
-            css += " --accent-gradient-label-color: #1a1a1a;";
+            && 1.05 / (Math.max(primaryLuminance, secondaryLuminance) + 0.05) < 4.5) {
+            var stops = [accent1, accent2].map(function (color) {
+                var hex = color.replace('#', '');
+                return [0, 2, 4].map(function (offset) { return parseInt(hex.substr(offset, 2), 16); });
+            });
+            var darkest = 1;
+            for (var step = 0; step <= 10; step++) {
+                var mix = '#' + [0, 1, 2].map(function (i) {
+                    return ('0' + Math.round(stops[0][i] + (stops[1][i] - stops[0][i]) * step / 10).toString(16)).slice(-2);
+                }).join('');
+                darkest = Math.min(darkest, relativeLuminance(mix));
+            }
+            if ((darkest + 0.05) / (0.0103 + 0.05) >= 4.5) {
+                css += " --accent-gradient-label-color: #1a1a1a;";
+            }
         }
 
         jQuery("#colorSchemeSetter").html(css + " }");
