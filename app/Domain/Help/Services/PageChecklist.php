@@ -170,37 +170,21 @@ class PageChecklist
     }
 
     /**
-     * How many open to-dos are the person's own (what My To-Dos lists), counting to 2 at most.
-     * Null when it can't be read. Open or done goes by each project's own status list.
+     * How many open to-dos My To-Dos shows the signed-in person, counting to 2 at most: the same
+     * search as the widget, so the same rules for who, which projects and what counts as open.
+     * Null when it can't be read.
      */
     public function openTodoCount(int $userId): ?int
     {
         try {
-            $db = $this->db();
-            if ($db === null || $userId <= 0) {
-                return null;
-            }
+            $todos = app(TicketRepository::class)->getAllBySearchCriteria(
+                searchCriteria: ['currentProject' => '', 'users' => (string) $userId, 'status' => 'not_done', 'excludeType' => 'milestone', 'sprint' => ''],
+                sort: 'duedate',
+                limit: 2,
+                includeCounts: false
+            );
 
-            $groups = $db->table('zp_tickets')
-                ->where('editorId', (string) $userId)
-                ->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'))
-                ->groupBy('projectId', 'status')
-                ->select('projectId', 'status')
-                ->selectRaw('COUNT(*) AS todos')
-                ->get();
-
-            $open = 0;
-            foreach ($groups as $group) {
-                $label = $this->statusList((int) $group->projectId)[(int) $group->status] ?? null;
-                if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) !== 'DONE') {
-                    $open += (int) $group->todos;
-                }
-                if ($open >= 2) {
-                    return 2;
-                }
-            }
-
-            return $open;
+            return is_array($todos) ? count($todos) : null;
         } catch (\Throwable) {
             return null;
         }
@@ -234,7 +218,7 @@ class PageChecklist
             // creation and daily snapshots, so neither tells an entered 0 from an untouched goal. A
             // number column: PostgreSQL refuses to compare it with an empty string.
             'goals.tracked' => (bool) $goals()?->whereNotNull('item.currentValue')->where('item.currentValue', '<>', 0)->exists(),
-            'goals.linked' => (bool) $goals()?->where('item.milestoneId', '>', 0)->exists() || $this->goalTracksMilestone($projectId),
+            'goals.linked' => $this->goalNamesMilestone($goals(), $milestones()) || $this->goalTracksMilestone($projectId),
             default => false,
         };
     }
@@ -260,6 +244,20 @@ class PageChecklist
         }
 
         return $this->oldChecklistDone[$projectId];
+    }
+
+    /**
+     * A goal that names one of the project's milestones in its older milestoneId column. The column
+     * is text and can still hold a milestone that is gone, so the milestone has to be there.
+     */
+    private function goalNamesMilestone(?Builder $goals, ?Builder $milestones): bool
+    {
+        $ids = array_values(array_filter(array_map(intval(...), $goals?->whereNotNull('item.milestoneId')->distinct()->pluck('item.milestoneId')->all() ?? [])));
+
+        return $ids !== [] && $milestones !== null && $milestones
+            ->whereIn('id', $ids)
+            ->where(fn (Builder $q) => $q->whereNull('status')->orWhere('status', '<>', -1))
+            ->exists();
     }
 
     /**
@@ -299,7 +297,7 @@ class PageChecklist
     private function newStatuses(int $projectId): array
     {
         try {
-            $labels = $this->statusList($projectId);
+            $labels = app(TicketRepository::class)->getStateLabels($projectId);
         } catch (\Throwable $e) {
             Log::error('Help guide: could not read the status list: '.$e->getMessage());
 
@@ -315,16 +313,6 @@ class PageChecklist
         }
 
         return $ids;
-    }
-
-    /**
-     * A project's own statuses by id.
-     *
-     * @return array<int, mixed>
-     */
-    private function statusList(int $projectId): array
-    {
-        return app(TicketRepository::class)->getStateLabels($projectId);
     }
 
     private function workspaceCheck(string $check, int $userId): bool

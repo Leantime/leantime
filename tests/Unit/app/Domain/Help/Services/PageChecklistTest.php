@@ -38,7 +38,6 @@ class PageChecklistTest extends TestCase
         $schema->create('zp_tickets', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('projectId');
-            $t->string('editorId')->nullable();
             $t->string('type')->nullable();
             $t->integer('status')->nullable();
             $t->integer('milestoneid')->nullable();
@@ -55,7 +54,7 @@ class PageChecklistTest extends TestCase
             $t->integer('canvasId');
             $t->string('box');
             $t->decimal('currentValue', 10, 2)->nullable();
-            $t->integer('milestoneId')->nullable();
+            $t->string('milestoneId')->nullable();
         });
         $schema->create('zp_reactions', function (Blueprint $t) {
             $t->increments('id');
@@ -145,8 +144,15 @@ class PageChecklistTest extends TestCase
         $this->assertFalse($this->done('goals.tracked'));
         $this->assertFalse($this->done('goals.linked'));
 
-        $this->db->table('zp_canvas_items')->insert(['canvasId' => 1, 'box' => 'goal', 'currentValue' => '12', 'milestoneId' => 3]);
+        $this->db->table('zp_canvas_items')->insert(['canvasId' => 1, 'box' => 'goal', 'currentValue' => '12', 'milestoneId' => '3']);
         $this->assertTrue($this->done('goals.tracked'));
+        $this->assertFalse($this->done('goals.linked'), 'no such milestone');
+
+        $this->db->table('zp_tickets')->insert(['id' => 3, 'projectId' => 99, 'type' => 'milestone', 'status' => 3]);
+        $this->assertFalse($this->done('goals.linked'), 'in another project');
+        $this->db->table('zp_tickets')->where('id', 3)->update(['projectId' => self::PROJECT, 'status' => -1]);
+        $this->assertFalse($this->done('goals.linked'), 'archived');
+        $this->db->table('zp_tickets')->where('id', 3)->update(['status' => 3]);
         $this->assertTrue($this->done('goals.linked'));
     }
 
@@ -268,38 +274,33 @@ class PageChecklistTest extends TestCase
         $this->assertTrue($this->done('projects.second', null));
     }
 
-    /** @param  array<int, array<int, string>>  $types  project => status id => type (NEW, INPROGRESS, DONE) */
-    private function projectStatuses(array $types): void
+    public function test_open_to_dos_are_the_ones_my_to_dos_shows(): void
     {
+        $asked = null;
+        $rows = [];
         $tickets = $this->createMock(TicketRepository::class);
-        $tickets->method('getStateLabels')->willReturnCallback(fn ($project) => array_map(fn (string $type) => ['statusType' => $type], $types[$project] ?? []));
+        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function (array $criteria, string $sort, ?int $limit) use (&$asked, &$rows) {
+            $asked = $criteria + ['limit' => $limit];
+
+            return $rows;
+        });
         app()->instance(TicketRepository::class, $tickets);
-    }
 
-    public function test_open_to_dos_go_by_each_projects_own_statuses(): void
-    {
-        $this->projectStatuses([1 => [3 => 'NEW', 5 => 'DONE', 0 => 'DONE'], 2 => [5 => 'INPROGRESS']]);
-        $add = fn (int $project, int $status, string $type = 'task', int $who = self::USER) => $this->db->table('zp_tickets')
-            ->insert(['projectId' => $project, 'status' => $status, 'type' => $type, 'editorId' => (string) $who]);
+        $this->assertSame(0, $this->checklist()->openTodoCount(self::USER));
+        $this->assertSame([(string) self::USER, 'not_done', 'milestone', '', 2], [$asked['users'], $asked['status'], $asked['excludeType'], $asked['currentProject'], $asked['limit']]);
 
-        $add(1, 5);
-        $add(1, 5);
-        $add(1, 0);
-        $add(1, 3, 'milestone');
-        $add(1, 3, 'task', 99);
-        $this->assertSame(0, $this->checklist()->openTodoCount(self::USER), 'done here, a milestone, someone else\'s');
+        $rows = [['id' => 1], ['id' => 2]];
+        $this->assertSame(2, $this->checklist()->openTodoCount(self::USER));
 
-        $add(2, 5);
-        $this->assertSame(1, $this->checklist()->openTodoCount(self::USER), 'the same id is in progress in the other project');
-
-        $add(1, 3);
-        $add(1, 3);
-        $this->assertSame(2, $this->checklist()->openTodoCount(self::USER), 'counts to 2');
+        $rows = false;
+        $this->assertNull($this->checklist()->openTodoCount(self::USER), 'could not be read');
     }
 
     public function test_a_project_without_a_new_status_still_ticks_move_one_along(): void
     {
-        $this->projectStatuses([self::PROJECT => [3 => 'INPROGRESS', 0 => 'DONE']]);
+        $tickets = $this->createMock(TicketRepository::class);
+        $tickets->method('getStateLabels')->willReturn([3 => ['statusType' => 'INPROGRESS'], 0 => ['statusType' => 'DONE']]);
+        app()->instance(TicketRepository::class, $tickets);
         $this->db->table('zp_tickets')->insert(['projectId' => self::PROJECT, 'type' => 'task', 'status' => 3]);
 
         $this->assertTrue($this->done('todos.moved'));
