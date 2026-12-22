@@ -37,7 +37,6 @@ class HelpLinksTest extends TestCase
             $this->assertSame('https://docs.leantime.io/installation/plugin-installation/'.$section, HelpLinks::url($problem));
         }
     }
-    }
 
     /**
      * The names the installer, the updater, the plugin pages and the commands ask with.
