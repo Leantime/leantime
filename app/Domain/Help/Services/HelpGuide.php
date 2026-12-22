@@ -326,18 +326,17 @@ class HelpGuide
         $this->uiState->set(self::STATE_COACH, '1');
 
         $userId = (int) session('userdata.id');
-        if ($userId > 0) {
-            try {
-                app(\Leantime\Domain\Setting\Repositories\Setting::class)
-                    ->saveSetting('user.'.$userId.'.firstLoginCompleted', true);
-            } catch (\Throwable $e) {
-                Log::error('Help guide: could not save the first login: '.$e->getMessage());
-
-                return false;
-            }
+        if ($userId <= 0) {
+            return true;
         }
 
-        return true;
+        try {
+            return app(Helper::class)->markFirstLoginComplete($userId);
+        } catch (\Throwable $e) {
+            Log::error('Help guide: could not save the first login: '.$e->getMessage());
+
+            return false;
+        }
     }
 
     /**

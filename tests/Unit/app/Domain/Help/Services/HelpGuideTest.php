@@ -7,8 +7,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\UI\UiState;
+use Leantime\Domain\Help\Services\Helper;
 use Leantime\Domain\Help\Services\HelpGuide;
-use Leantime\Domain\Setting\Repositories\Setting;
 use PDO;
 use Unit\TestCase;
 
@@ -17,8 +17,6 @@ use Unit\TestCase;
  */
 class HelpGuideTest extends TestCase
 {
-    use \Codeception\Test\Feature\Stub;
-
     private const USER = 7;
 
     private Connection $db;
@@ -170,18 +168,18 @@ class HelpGuideTest extends TestCase
 
     public function test_closing_the_arrow_finishes_the_first_login(): void
     {
-        $saved = [];
-        app()->instance(Setting::class, $this->make(Setting::class, [
-            'saveSetting' => function (string $key, mixed $value) use (&$saved): bool {
-                $saved[$key] = $value;
-
-                return true;
-            },
-        ]));
+        $saves = true;
+        $helper = $this->createMock(Helper::class);
+        $helper->expects($this->exactly(2))->method('markFirstLoginComplete')->with(self::USER)->willReturnCallback(function () use (&$saves): bool {
+            return $saves;
+        });
+        app()->instance(Helper::class, $helper);
 
         $this->assertTrue($this->guide()->finishCoach());
         $this->assertSame('1', $this->state(HelpGuide::STATE_COACH), 'the arrow never shows again');
-        $this->assertSame(['user.'.self::USER.'.firstLoginCompleted' => true], $saved);
+
+        $saves = false;
+        $this->assertFalse($this->guide()->finishCoach(), 'not saved');
     }
 
     public function test_language_keys_are_translated_and_plain_text_is_kept(): void
