@@ -161,24 +161,20 @@ leantime.helpGuide = (function () {
             announce(title && data().announceOpened ? data().announceOpened.replace('%s', title) : '');
             return;
         }
-        var card = el.querySelector('.lt-help-guide__card');
-        if (card) {
-            card.focus({ preventScroll: true });
-        }
+        el.querySelector('.lt-help-guide__card').focus({ preventScroll: true });
     };
 
-    var close = function (focusLauncher) {
+    var close = function (focusButton) {
         var el = root();
         if (!el) {
             return;
         }
         el.classList.remove('is-open');
-        var launch = el.querySelector('[data-lt-guide-open]');
-        launch.setAttribute('aria-expanded', 'false');
+        el.querySelector('[data-lt-guide-open]').setAttribute('aria-expanded', 'false');
         announceView();
         save();
-        if (focusLauncher !== false) {
-            launch.focus({ preventScroll: true });
+        if (focusButton !== false) {
+            focusLauncher();
         }
     };
 
@@ -337,18 +333,23 @@ leantime.helpGuide = (function () {
     // A "Show me" arrow gives focus back to the Guide button when it ends.
     var coachFocusBack = false;
 
+    var focusLauncher = function () {
+        var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
+        if (launch) {
+            launch.focus({ preventScroll: true });
+        }
+    };
+
     var endCoach = function () {
         if (!coach) {
             return;
         }
+        closeMenu();
         var hadFocus = coach.contains(document.activeElement) || document.activeElement === document.body;
         coach.remove();
         coach = null;
         if (coachFocusBack && hadFocus) {
-            var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
-            if (launch) {
-                launch.focus({ preventScroll: true });
-            }
+            focusLauncher();
         }
         coachFocusBack = false;
         removeSpotlight();
@@ -424,16 +425,25 @@ leantime.helpGuide = (function () {
 
     /**
      * On phones and tablets the left menu is a drawer that starts closed, so a menu link is off the
-     * side of the screen. Opens the drawer when "Show me" points at one. (The menu doesn't save the
-     * drawer's state on these screens.) Returns whether it had to open.
+     * side of the screen. Opens the drawer when "Show me" points at one, and closes it again when
+     * the arrow ends. (The menu doesn't save the drawer's state on these screens.)
      */
+    var menuOpened = false;
+
     var openMenuFor = function (target) {
         var toggle = document.querySelector('.barmenu');
-        if (!toggle || !target.closest('.leftmenu') || target.getBoundingClientRect().right > 0) {
-            return false;
+        menuOpened = !!toggle && !!target.closest('.leftmenu') && target.getBoundingClientRect().right <= 0;
+        if (menuOpened) {
+            toggle.click();
         }
-        toggle.click();
-        return true;
+        return menuOpened;
+    };
+
+    var closeMenu = function () {
+        if (menuOpened && document.querySelector('.mainwrapper.menuopen')) {
+            document.querySelector('.barmenu').click();
+        }
+        menuOpened = false;
     };
 
     var reducedMotion = function () {
@@ -451,6 +461,8 @@ leantime.helpGuide = (function () {
     // Using what the arrow points at ends a "Show me" arrow.
     document.addEventListener('pointerdown', function (event) {
         if (coach && coachInfo && !coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
+            // The menu stays while its link is being pressed.
+            menuOpened = false;
             window.setTimeout(endCoach, 0);
         }
     }, true);
@@ -578,10 +590,7 @@ leantime.helpGuide = (function () {
         });
         drag = null;
         if (hadFocus) {
-            var launch = document.querySelector('#lt-help-guide [data-lt-guide-open]');
-            if (launch) {
-                launch.focus({ preventScroll: true });
-            }
+            focusLauncher();
         }
     };
 
@@ -919,8 +928,7 @@ leantime.helpGuide = (function () {
     var openedAfterTodo = false;
     var onTodoCreated = function () {
         document.querySelectorAll('#lt-help-guide [data-lt-guide-live="todo-created"]').forEach(tickRow);
-        var firstArrow = coach && coachInfo && coachInfo.first;
-        if (firstArrow) {
+        if (coach && coachInfo && coachInfo.first) {
             endCoach();
         }
         if (data().openAfterTodo && !openedAfterTodo && !isOpen()) {
@@ -979,9 +987,7 @@ leantime.helpGuide = (function () {
         }
     });
 
-    jQuery(function () {
-        init();
-    });
+    jQuery(init);
 
     return {
         init: init,
