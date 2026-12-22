@@ -534,7 +534,7 @@ body .chzn-container-active .chzn-single-with-drop {
     border-bottom: 7px solid var(--secondary-background);
 }
 
-.maincontentinner .table th, .maincontentinner .table.table-bordered th, .maincontentinner .table tr.dtrg-group td {
+.maincontentinner .table th, .maincontentinner .table.table-bordered th {
     border-color:var(--neutral);
 }
 
@@ -610,32 +610,11 @@ body .gantt .bar-label.big {
     fill: var(--primary-font-color);
 }
 
-body .fc-widget-header,
-body .fc-widget-content {
-    border-color:var(--neutral);
-}
-
-body .fc-content {
-    background:var(--col-content-bg);
-}
-
-body .fc-state-highlight {
-    background:var(--col-hover-bg);
-}
-
-body .fc-state-down,
-body .fc-state-active,
-body .fc-state-default,
-body  .fc-header .fc-button-prev,
-body .fc-header .fc-button-next,
-body .fc-header .fc-button-today
-{
+/* The calendar view menus (dashboard calendar widget, calendar view select)
+   still carry this old FullCalendar class, so this rule still colours them. */
+body .fc-state-default {
     background:var(--accent2);
     color:var(--accent2-color);
-}
-
-body .fc-state-active {
-    background:var(--accent2-hover);
 }
 
 body .modal {
