@@ -21,7 +21,8 @@
            hx-swap="outerHTML"
            onclick="this.classList.add('starting');"
            hx-vals='{"ticketId": "{{ $parentTicketId }}", "action":"start"}'
-            data-tippy-content="{{ __("links.start_work") }}">
+            data-tippy-content="{{ __("links.start_work") }}"
+            aria-label="{{ __("links.start_work") }}">
 
                     <span class="fa-regular fa-circle-play" style="font-size:18px; padding-top:3px;"></span>
 
@@ -42,6 +43,7 @@
            hx-swap="outerHTML"
            onclick="this.classList.add('stopped');"
            data-tippy-content="@if (is_array($onTheClock) == true) {!! strip_tags(sprintf(__("links.stop_work_started_at"), dtHelper()::createFromTimestamp($onTheClock["since"], 'UTC')->setToUserTimezone()->format(__("language.timeformat")))) !!} @else {!! strip_tags(sprintf(__("links.stop_work_started_at"), dtHelper()::now()->setToUserTimezone()->format(__("language.timeformat")))) !!} @endif"
+           aria-label="{{ strip_tags(sprintf(__("links.stop_work_started_at"), (is_array($onTheClock) ? dtHelper()::createFromTimestamp($onTheClock["since"], 'UTC') : dtHelper()::now())->setToUserTimezone()->format(__("language.timeformat")))) }}"
         >
 
 

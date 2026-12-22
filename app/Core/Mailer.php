@@ -309,6 +309,19 @@ class Mailer
     }
 
     /**
+     * The email's HTML in a wrapper that says which language it is in, so screen readers read it
+     * with the right voice and mail apps offer translation only when it's needed. A wrapper and not
+     * <html lang>: most mail apps drop the html tag. A code that isn't one (a language file
+     * without it) leaves the HTML as it is.
+     */
+    public static function withLanguage(string $html, string $code): string
+    {
+        return preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i', $code) === 1
+            ? '<div lang="'.$code.'">'.$html.'</div>'
+            : $html;
+    }
+
+    /**
      * setHTML - set Mail html (no function yet)
      */
     public function setHtml($html, bool $hideWrapper = false): void
@@ -503,7 +516,7 @@ class Mailer
             ]
         );
 
-        $this->mailAgent->Body = $mailBody;
+        $this->mailAgent->Body = self::withLanguage($mailBody, (string) $this->language->__('language.code'));
 
         // A plain-text part next to the HTML one. Strict mail filters score HTML-only mail as
         // spam, so when the caller set no text, it is built from the HTML actually sent (with or

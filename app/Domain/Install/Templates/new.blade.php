@@ -3,15 +3,16 @@
 @section('content')
 
 <x-global::layout.page-header>
-    {!! __('headlines.installation') !!}
+    {!! __('headlines.set_up_leantime') !!}
 </x-global::layout.page-header>
 <div class="regcontent" id="login">
-    <p>{!! __('text.this_script_will_set_up_leantime') !!}</p><br />
+    <p>{!! __('text.installer_adds_tables_and_account') !!}</p><br />
 
     {!! $tpl->displayInlineNotification() !!}
 
     <form action="{{ BASE_URL }}/install" method="post" class="registrationForm">
-        <h3 class="subtitle">{!! __('subtitles.login_info') !!}</h3>
+        <h3 class="subtitle">{!! __('subtitles.your_admin_account') !!}</h3>
+        <p>{!! __('text.choose_password_next_step') !!}</p>
         <x-global::forms.text-input type="email" name="email" placeholder="{{ __('label.email') }}" value="" /><br />
         <br /><br />
         <h3 class="subtitle">{!! __('subtitles.user_info') !!}</h3>

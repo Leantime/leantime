@@ -180,7 +180,7 @@
                                 <option value="{{ $project['id'] }}"
                                     @if ($ticket->projectId == $project['id'])
                                         selected
-                                    @elseif (session('currentProject') == $project['id'])
+                                    @elseif (empty($ticket->projectId) && session('currentProject') == $project['id'])
                                         selected
                                     @endif
                                 >{{ $tpl->escape($project['name']) }}</option>
@@ -258,9 +258,7 @@
                         <x-slot:label>{!! __('label.planned_hours') !!} / {!! __('label.estimated_hours_remaining') !!}</x-slot:label>
                         <x-global::forms.text-input value="{{ $ticket->planHours }}" name="planHours" id="ticket-plan-hours" style="width:45px;" />&nbsp;/&nbsp;
                         <x-global::forms.text-input value="{{ $ticket->hourRemaining }}" name="hourRemaining" style="width:45px;" aria-label="{{ strip_tags(__('label.estimated_hours_remaining')) }}" />
-                        <a href="javascript:void(0)" class="infoToolTip" data-placement="left" data-toggle="tooltip" data-tippy-content="{{ __('tooltip.how_many_hours_remaining') }}">
-                            &nbsp;<i class="fa fa-question-circle"></i>&nbsp;
-                        </a>
+                        <x-global::elements.info-tip :text="__('tooltip.how_many_hours_remaining')" />
                     </x-global::forms.field>
 
                 </x-global::elements.accordion>

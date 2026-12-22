@@ -269,6 +269,26 @@ class WorkStructureRepository
             ->exists();
     }
 
+    /**
+     * Type keys of the source structure's elements that already map to the target structure.
+     *
+     * @param  int  $sourceStructureId  Source structure ID
+     * @param  int  $targetStructureId  Target structure ID
+     * @return string[]
+     */
+    public function getMappedSourceTypeKeys(int $sourceStructureId, int $targetStructureId): array
+    {
+        return $this->db->table('zp_work_structure_mappings as mapping')
+            ->join('zp_work_structure_elements as element', function ($join) {
+                $join->on('element.id', '=', 'mapping.source_element_id')
+                    ->on('element.structure_id', '=', 'mapping.source_structure_id');
+            })
+            ->where('mapping.source_structure_id', $sourceStructureId)
+            ->where('mapping.target_structure_id', $targetStructureId)
+            ->pluck('element.type_key')
+            ->all();
+    }
+
     // ─── Hydrators ───────────────────────────────────────────────────
 
     /**

@@ -29,6 +29,15 @@ class EditCanvasItem extends Controller
 {
     protected const CANVAS_NAME = 'goal';
 
+    /**
+     * Goal fields an update copies from the post, each only when the form sent it.
+     * Dates are handled separately (they are converted to UTC).
+     */
+    private const SAVED_FIELDS = [
+        'description', 'status', 'relates', 'startValue', 'currentValue', 'endValue',
+        'parent', 'kpi', 'setting', 'metricType', 'assignedTo',
+    ];
+
     private GoalcanvaRepository $canvasRepo;
 
     private CommentRepository $commentsRepo;
@@ -249,26 +258,31 @@ class EditCanvasItem extends Controller
                         'box' => $params['box'],
                         'author' => session('userdata.id'),
                         'title' => $params['title'],
-                        'description' => $params['description'] ?? '',
-                        'status' => $params['status'] ?? '',
-                        'relates' => '',
-                        'startValue' => $params['startValue'] ?? '',
-                        'currentValue' => $params['currentValue'] ?? '',
-                        'endValue' => $params['endValue'] ?? '',
                         'itemId' => $params['itemId'],
                         'canvasId' => $params['canvasId'],
-                        'parent' => $params['parent'] ?? null,
                         'id' => $params['itemId'],
-                        'kpi' => $params['kpi'] ?? '',
-                        'startDate' => format(value: $params['startDate'] ?? '', fromFormat: FromFormat::UserDateStartOfDay)->isoDateTimeUTC(),
-                        'endDate' => format(value: $params['endDate'] ?? '', fromFormat: FromFormat::UserDateEndOfDay)->isoDateTimeUTC(),
-                        'setting' => $params['setting'] ?? '',
-                        'metricType' => $params['metricType'] ?? '',
-                        'assignedTo' => $params['assignedTo'] ?? '',
                         // milestoneId intentionally omitted — milestone links are
                         // now edges, managed by add/removeMilestoneToGoal, so a
                         // goal save must not reconcile them down to one value.
                     ];
+
+                    // Only the fields the form sent. A field the window doesn't show
+                    // (setting, parent and assignedTo are set elsewhere; kpi only shows
+                    // when a plugin adds it) is left out, so the repository keeps its
+                    // stored value instead of blanking it.
+                    foreach (self::SAVED_FIELDS as $field) {
+                        if (array_key_exists($field, $params)) {
+                            $canvasItem[$field] = $params[$field];
+                        }
+                    }
+
+                    if (array_key_exists('startDate', $params)) {
+                        $canvasItem['startDate'] = format(value: $params['startDate'] ?? '', fromFormat: FromFormat::UserDateStartOfDay)->isoDateTimeUTC();
+                    }
+
+                    if (array_key_exists('endDate', $params)) {
+                        $canvasItem['endDate'] = format(value: $params['endDate'] ?? '', fromFormat: FromFormat::UserDateEndOfDay)->isoDateTimeUTC();
+                    }
 
                     // Resolves the item's real project from itemId and authorizes EDIT there.
                     $this->goalService->updateGoalItem($canvasItem);
@@ -320,7 +334,7 @@ class EditCanvasItem extends Controller
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_update_message'),
                         session('userdata.name'),
-                        strip_tags($canvasItem['description'])
+                        strip_tags($canvasItem['description'] ?? '')
                     );
 
                     $notification = app()->make(NotificationModel::class);

@@ -108,4 +108,13 @@ class MailerHtmlToTextTest extends \Unit\TestCase
         $this->assertTrue($mailer->sendMail(['to@example.test'], 'Leantime'));
         $this->assertSame('This is a test email.', $sent->AltBody, 'no greeting or unsubscribe line the HTML part does not have');
     }
+
+    public function test_an_email_says_which_language_it_is_in(): void
+    {
+        $this->assertSame('<div lang="de"><p>Hallo</p></div>', Mailer::withLanguage('<p>Hallo</p>', 'de'));
+        $this->assertSame('<div lang="fr-CH"><p>Salut</p></div>', Mailer::withLanguage('<p>Salut</p>', 'fr-CH'));
+        // No language.code in the file: the key comes back, which is not a language.
+        $this->assertSame('<p>Hi</p>', Mailer::withLanguage('<p>Hi</p>', 'language.code'));
+        $this->assertSame('Hallo', Mailer::htmlToText(Mailer::withLanguage('<p>Hallo</p>', 'de')));
+    }
 }
