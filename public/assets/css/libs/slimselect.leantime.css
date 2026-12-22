@@ -72,24 +72,25 @@
     flex: 0 0 12px;
 }
 
-/* Multi-select chips: the same pill as the tag input. */
+/* Multi-select chips: the same pill as the tag input. Text, divider and x use the accent's label
+   colour: white, or dark on a light accent (sections/header). */
 .ss-main .ss-values .ss-value {
     background-color: var(--accent1);
     border-radius: 12px;
 }
 
 .ss-main .ss-values .ss-value .ss-value-text {
-    color: var(--accent1-color);
+    color: var(--main-action-label-color, var(--accent1-color));
     font-size: var(--font-size-s);
     padding: 1px 4px 1px 10px;
 }
 
 .ss-main .ss-values .ss-value .ss-value-delete {
-    border-left-color: var(--accent1-color);
+    border-left-color: var(--main-action-label-color, var(--accent1-color));
 }
 
 .ss-main .ss-values .ss-value .ss-value-delete svg path {
-    stroke: var(--accent1-color);
+    stroke: var(--main-action-label-color, var(--accent1-color));
 }
 
 /* The open list is a separate panel (own shadow + rounded corners), not attached to the control, so the
