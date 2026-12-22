@@ -818,8 +818,10 @@ class Auth implements Authenticatable
     }
 
     /**
-     * shouldHideLoginForm - determines whether the default login form should be hidden,
+     * shouldHideLoginForm - whether this installation asks for the default login form to be hidden,
      * combining the admin setting with the configured disableLoginForm flag.
+     *
+     * The login page only does so while it shows another way to sign in ({@see offersSignIn()}).
      *
      * @return bool returns true if the default login form should be hidden
      *
@@ -834,6 +836,36 @@ class Auth implements Authenticatable
         }
 
         return (bool) $this->config->disableLoginForm;
+    }
+
+    /**
+     * offersSignIn - whether what plugins add to the login page has something to click to sign in: a
+     * link or a button. Read from the page itself, because only that says whether a plugin's buttons
+     * are really there: its settings stay saved while it is off.
+     *
+     * Not @api: only the login page needs it.
+     *
+     * @param  string  $html  What the listeners of the login page's events printed.
+     */
+    public static function offersSignIn(string $html): bool
+    {
+        if (trim($html) === '') {
+            return false;
+        }
+
+        $page = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $page->loadHTML('<?xml encoding="utf-8"?><body>'.$html.'</body>');
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        // Comments, hidden inputs, switched-off buttons and anything inside a hidden part offer nothing.
+        return (new \DOMXPath($page))->query(
+            '//*[self::a[normalize-space(@href) != "" or @onclick]'
+            .' or self::button[not(@disabled)]'
+            .' or self::input[@type="submit" or @type="button" or @type="image"][not(@disabled)]]'
+            .'[not(ancestor-or-self::*[@hidden or self::template])]'
+        )->length > 0;
     }
 
     /**
