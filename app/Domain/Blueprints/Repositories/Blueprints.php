@@ -743,18 +743,22 @@ class Blueprints extends Repository
      */
     public function mergeCanvas(int $canvasId, int $mergeId): bool
     {
-        $this->copyItems($mergeId, $canvasId);
+        // The merged items go after the ones already there, in the order they had.
+        $lastPosition = (int) $this->connection->table('zp_canvas_items')->where('canvasId', $canvasId)->max('sortindex');
+        $this->copyItems($mergeId, $canvasId, 'COALESCE(sortindex, 0) + '.($lastPosition + 1));
 
         return true;
     }
 
     /**
-     * Copy every item of a board to another board. The copies start without a milestone.
+     * Copy every item of a board to another board, in the same order. The copies start without a
+     * milestone.
      *
      * @param  int  $fromCanvasId  Source canvas ID
      * @param  int  $toCanvasId  Target canvas ID
+     * @param  string  $position  SQL for a copy's position on the board
      */
-    private function copyItems(int $fromCanvasId, int $toCanvasId): void
+    private function copyItems(int $fromCanvasId, int $toCanvasId, string $position = 'sortindex'): void
     {
         // addSelect() throughout: select() would replace the columns chosen before it.
         $items = $this->connection->table('zp_canvas_items')
@@ -768,6 +772,7 @@ class Blueprints extends Repository
                 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
                 'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
             ])
+            ->selectRaw($position.' as sortindex')
             ->where('canvasId', $fromCanvasId)
             ->orderBy('id');
 
@@ -775,7 +780,7 @@ class Blueprints extends Repository
             'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
             'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
             'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
+            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue', 'sortindex',
         ], $items);
     }
 

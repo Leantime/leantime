@@ -24,7 +24,7 @@ class CopyBoardItemsTest extends TestCase
         $pdo->sqliteCreateFunction('NOW', fn () => '2026-12-22 10:00:00', 0);
         $this->connection = new SQLiteConnection($pdo);
         $columns = ['title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author', 'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue'];
-        $this->connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, '.implode(', ', array_map(fn (string $column) => $column.' TEXT NULL', $columns)).')');
+        $this->connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL, '.implode(', ', array_map(fn (string $column) => $column.' TEXT NULL', $columns)).')');
         $this->connection->table('zp_canvas_items')->insert([
             ['title' => 'Strong team', 'box' => 'swot_strengths', 'canvasId' => 12, 'author' => 3, 'status' => 'valid', 'milestoneId' => '9', 'data1' => 'Notes', 'currentValue' => '4', 'endValue' => '10'],
             ['title' => 'New rules', 'box' => 'swot_risks', 'canvasId' => 12, 'author' => 4, 'status' => 'draft', 'milestoneId' => '', 'data1' => null, 'currentValue' => null, 'endValue' => null],
@@ -66,5 +66,21 @@ class CopyBoardItemsTest extends TestCase
 
         $this->assertSame(['Already there', 'Strong team', 'New rules'], array_column($this->items(20), 0));
         $this->assertCount(2, $this->items(12));
+    }
+
+    public function test_items_people_reordered_keep_their_order(): void
+    {
+        $repository = $this->repository();
+        $this->connection->table('zp_canvas_items')->where('title', 'Already there')->update(['sortindex' => 5]);
+        // Same box, and the item added last comes first.
+        $this->connection->table('zp_canvas_items')->where('title', 'Strong team')->update(['sortindex' => 2]);
+        $this->connection->table('zp_canvas_items')->where('title', 'New rules')->update(['sortindex' => 1]);
+        $titles = fn (int $canvasId) => $this->connection->table('zp_canvas_items')->where('canvasId', $canvasId)->orderBy('sortindex')->pluck('title')->all();
+
+        $repository->copyCanvas(2, 12, 3, 'Copy', 'swotcanvas');
+        $repository->mergeCanvas(20, 12);
+
+        $this->assertSame(['New rules', 'Strong team'], $titles(30));
+        $this->assertSame(['Already there', 'New rules', 'Strong team'], $titles(20), 'after the items already there');
     }
 }
