@@ -64,6 +64,19 @@ a.lt-badge--solid:focus-visible {
     padding: 0 6px;
 }
 
+/* Legacy Bootstrap counters (.badge, e.g. the "1" on a Filter button): Bootstrap paints them white
+   on #999 (2.85:1). They take the badge component's solid colours instead: dark grey, or the
+   accent for .badge-primary, each with its paired text colour. */
+.badge {
+    background-color: var(--dark-grey);
+    color: var(--dark-grey-text-color);
+}
+
+.badge.badge-primary {
+    background-color: var(--accent1);
+    color: var(--main-action-label-color, var(--accent1-color));
+}
+
 .lt-badge-dot,
 .lt-status-dot {
     display: inline-block;
