@@ -7,6 +7,7 @@ use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Wiki\Controllers\Show;
 use Leantime\Domain\Wiki\Models\Article;
@@ -64,6 +65,9 @@ class ShowCommentTest extends TestCase
             },
         ]));
         app()->instance(TicketService::class, $this->make(TicketService::class));
+        // The page may also ask for the project service (#4357's openForPageLoad); a plain stub
+        // keeps this test the same with or without it.
+        app()->instance(ProjectService::class, $this->make(ProjectService::class));
 
         $language = $this->createMock(Language::class);
         $language->method('__')->willReturnArgument(0);
