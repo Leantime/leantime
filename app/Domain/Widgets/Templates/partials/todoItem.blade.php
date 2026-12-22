@@ -148,6 +148,7 @@
                                    hx-post="{{ BASE_URL }}/widgets/myToDos/updateDueDate"
                                    hx-trigger="change"
                                    hx-vals='{"id": "{{ $ticket['id'] }}"}'
+                                   hx-swap="none"
                                    hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}"/>
                             <button class="reset-button"
                                     data-id="{{ $ticket['id'] }}"
@@ -155,6 +156,7 @@
                                     data-lt-refresh-container
                                     hx-post="{{ BASE_URL }}/widgets/myToDos/updateDueDate"
                                     hx-vals='{"id": "{{ $ticket['id'] }}", "date": ""}'
+                                    hx-swap="none"
                                     hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}">
                                 <span class="sr-only">{{ __("language.resetDate") }}</span>
                                 <i class="fa fa-close"></i>
