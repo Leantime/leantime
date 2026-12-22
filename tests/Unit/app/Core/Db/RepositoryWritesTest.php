@@ -27,7 +27,6 @@ class RepositoryWritesTest extends TestCase
 
     private function repository(): Integrations
     {
-        $statements = &$this->statements;
         $pdo = new class('sqlite::memory:') extends \PDO
         {
             /** @var array<int, string> */
@@ -40,7 +39,7 @@ class RepositoryWritesTest extends TestCase
                 return parent::prepare($query, $options);
             }
         };
-        $statements = &$pdo->prepared;
+        $this->statements = &$pdo->prepared;
         $this->connection = new SQLiteConnection($pdo);
         $this->connection->getPdo()->exec('CREATE TABLE zp_integration (id INTEGER PRIMARY KEY, "providerId" TEXT, method TEXT, entity TEXT, fields TEXT, schedule TEXT, notes TEXT, auth TEXT, meta TEXT, "createdOn" TEXT, "createdBy" INTEGER, "lastSync" TEXT)');
 
@@ -68,6 +67,7 @@ class RepositoryWritesTest extends TestCase
         $this->assertSame('Changed', $saved->notes);
         $this->assertSame('other', $this->connection->table('zp_integration')->where('id', $id + 1)->value('providerId'), 'only one record changes');
 
+        $this->assertCount(3, preg_grep('/^(INSERT|UPDATE|SELECT).*zp_integration/', $this->statements), 'insert, patch and get');
         $written = implode("\n", preg_grep('/providerId/', $this->statements));
         $this->assertDoesNotMatchRegularExpression('/`|LIMIT/', $written);
         $this->assertDoesNotMatchRegularExpression('/[ (,]providerId/', $written, 'the name is quoted');
