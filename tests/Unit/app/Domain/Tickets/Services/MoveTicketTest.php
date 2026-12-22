@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Tickets\Services;
 use Carbon\CarbonImmutable;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\DateTimeHelper;
@@ -32,6 +33,9 @@ class MoveTicketTest extends TestCase
 
     /** Stored ticket rows by id; the stubbed repository reads and writes them. */
     private array $tickets = [];
+
+    /** Projects the caller may not edit. */
+    private array $refusedProjects = [];
 
     protected function setUp(): void
     {
@@ -95,6 +99,7 @@ class MoveTicketTest extends TestCase
             'getStateLabels' => fn () => [
                 3 => ['name' => 'status.new', 'statusType' => 'NEW', 'sortKey' => 1],
                 0 => ['name' => 'status.done', 'statusType' => 'DONE', 'sortKey' => 5],
+                -1 => ['name' => 'status.archived', 'statusType' => 'DONE', 'sortKey' => 6],
             ],
             'hasStoredStateLabels' => fn () => false,
         ]);
@@ -122,7 +127,11 @@ class MoveTicketTest extends TestCase
 
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'authorize' => function (string $permission, ?int $projectId = null) {
+                if (in_array($projectId, $this->refusedProjects, true)) {
+                    throw new AuthorizationException;
+                }
+            },
         ]));
 
         return $service;
@@ -150,5 +159,31 @@ class MoveTicketTest extends TestCase
 
         $this->assertSame(1, (int) $this->tickets[17]['projectId']);
         $this->assertSame(1, (int) $this->tickets[20]['projectId']);
+    }
+
+    public function test_nothing_moves_when_a_subtask_may_not_be_edited(): void
+    {
+        $this->tickets[18]['projectId'] = 3;
+        $this->refusedProjects = [3];
+        $before = $this->tickets;
+
+        try {
+            $this->service()->moveTicket(14, 2);
+            $this->fail('Moving a subtask out of a project the caller cannot edit must be refused.');
+        } catch (AuthorizationException) {
+            $this->assertSame($before, $this->tickets);
+        }
+    }
+
+    public function test_an_archived_subtask_stays_archived(): void
+    {
+        $this->tickets[15]['status'] = -1;
+        $this->tickets[16]['status'] = 0;
+
+        $this->assertTrue($this->service()->moveTicket(14, 2));
+
+        $this->assertSame(2, (int) $this->tickets[15]['projectId']);
+        $this->assertSame(-1, (int) $this->tickets[15]['status']);
+        $this->assertSame(0, (int) $this->tickets[16]['status']);
     }
 }

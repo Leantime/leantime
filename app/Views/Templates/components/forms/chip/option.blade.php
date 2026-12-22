@@ -3,6 +3,7 @@
     'label' => null,     // text shown on the chip after the pick (defaults to the slot's text)
     'colorClass' => '',  // color class of this value: painted on the item and put on the chip when picked
     'color' => '',       // background color of this value (milestones)
+    'textColor' => '',   // text color on `color`; empty: picked per hex fill (dark text on light fills, white on dark)
 ])
 
 {{--
@@ -11,7 +12,8 @@
 --}}
 @php
     $chipLabel = $label ?? html_entity_decode(trim(strip_tags((string) $slot)), ENT_QUOTES | ENT_HTML5);
+    $textColor = $textColor !== '' ? $textColor : (\Leantime\Core\Support\ColorContrast::labelTextColor($color) ?? '');
 @endphp
 <li class="dropdown-item">
-    <a href="javascript:void(0);" {{ $attributes->class($colorClass !== '' ? [$colorClass] : []) }} data-value="{{ $value }}" data-label="{{ $chipLabel }}"@if ($colorClass !== '') data-class="{{ $colorClass }}"@endif @if ($color !== '') data-color="{{ $color }}" style="background-color:{{ $color }}"@endif>{{ $slot }}</a>
+    <a href="javascript:void(0);" {{ $attributes->class($colorClass !== '' ? [$colorClass] : []) }} data-value="{{ $value }}" data-label="{{ $chipLabel }}"@if ($colorClass !== '') data-class="{{ $colorClass }}"@endif @if ($color !== '') data-color="{{ $color }}"@if ($textColor !== '') data-text-color="{{ $textColor }}"@endif style="background-color:{{ $color }};@if ($textColor !== '') color:{{ $textColor }};@endif"@endif>{{ $slot }}</a>
 </li>

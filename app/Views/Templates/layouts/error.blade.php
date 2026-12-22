@@ -12,7 +12,7 @@
 
 <div class="header hidden-gt-sm tw-p-[10px]" style="background:var(--header-gradient)">
     <a href="{!! BASE_URL !!}" target="_blank">
-        <img src="{{ BASE_URL }}/dist/images/logo.svg" class="tw-h-full "/>
+        <img src="{{ BASE_URL }}/dist/images/logo.svg" alt="{{ __('label.leantime_home') }}" class="tw-h-full "/>
     </a>
 </div>
 
@@ -20,7 +20,7 @@
     <div class="col-md-4 hidden-phone regLeft">
 
         <div class="logo">
-            <a href="{!! BASE_URL !!}" target="_blank"><img src="{{ BASE_URL }}/dist/images/logo.svg" /></a>
+            <a href="{!! BASE_URL !!}" target="_blank"><img src="{{ BASE_URL }}/dist/images/logo.svg" alt="{{ __('label.leantime_home') }}" /></a>
         </div>
 
         <div class="welcomeContent">

@@ -183,7 +183,9 @@ leantime.kanbanController = (function () {
 
         // Persist per-user UI state via JSON-RPC
         leantime.rpc('Api.Api.setSubmenuState', {
-            submenu: 'swimlane_' + swimlaneId,
+            // Per grouping, so lanes of different groupings with the same id (user 2, sprint 2,
+            // milestone 2) keep their own fold state. Read in showKanban.blade.php.
+            submenu: 'swimlane_' + (leantime.kanbanGroupBy || '') + '_' + swimlaneId,
             state: newExpanded ? 'open' : 'closed'
         }).catch(function (error) {
             console.error('Could not persist swimlane state', error);
