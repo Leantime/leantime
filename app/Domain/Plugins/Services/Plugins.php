@@ -904,6 +904,12 @@ class Plugins
             $plugin->license = $this->findInstalledMarketplacePlugin((string) $plugin->identifier)?->license;
         }
 
+        // Every marketplace plugin needs a key, the free ones too: without one there is nothing to
+        // ask the marketplace. An update has no key box, so it says where to enter one.
+        if (trim((string) $plugin->license) === '') {
+            throw new \RuntimeException(__($expectedFolder === null ? 'notification.plugin_license_key_required' : 'notification.plugin_update_needs_license_key'));
+        }
+
         // The archive is code this server will run, so it is only ever fetched over verified
         // HTTPS (unlike the other marketplace calls made through httpClient()): the marketplace
         // URL must be https and redirects may not leave https (downloadMarketplaceArchive()).

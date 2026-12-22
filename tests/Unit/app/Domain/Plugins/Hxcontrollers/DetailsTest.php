@@ -15,8 +15,8 @@ use Leantime\Domain\Plugins\Services\Plugins;
 use Unit\TestCase;
 
 /**
- * Installing from the plugin details dialog: an empty license key is refused before the marketplace
- * is asked, unless the plugin is already installed with a key.
+ * The license key in the plugin details dialog: required unless one is stored, with a line about
+ * where to find it, kept in the browser after an error and never sent back by the server.
  */
 class DetailsTest extends TestCase
 {
@@ -25,14 +25,10 @@ class DetailsTest extends TestCase
     /** @var array<string, mixed> what the controller handed the template */
     private array $assigned = [];
 
-    /** @var array<int, string|null> the license key of each install that went ahead */
-    private array $installs = [];
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->assigned = [];
-        $this->installs = [];
 
         if (! defined('BASE_URL')) {
             define('BASE_URL', 'http://localhost');
@@ -49,7 +45,8 @@ class DetailsTest extends TestCase
         app()->instance(PermissionService::class, $permissions);
     }
 
-    private function service(?string $storedLicense): Plugins
+    /** Runs the install with a marketplace that refuses it; returns what the dialog then shows. */
+    private function refusedInstall(string $license, string $message, ?string $storedLicense = null): \DOMXPath
     {
         $installed = [];
         if ($storedLicense !== null) {
@@ -62,62 +59,46 @@ class DetailsTest extends TestCase
             $installed[] = $plugin;
         }
 
-        return $this->make(Plugins::class, [
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => $installed]),
-            'installMarketplacePlugin' => function (MarketplacePlugin $plugin) {
-                $this->installs[] = $plugin->license;
-            },
-            'isEnabled' => false,
-            'marketplaceUrl' => 'https://store.example',
-        ]);
-    }
-
-    private function install(string $license, ?string $storedLicense = null): void
-    {
         $controller = (new \ReflectionClass(Details::class))->newInstanceWithoutConstructor();
         $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) {
             $this->assigned[$name] = $value;
         }]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/details/install', 'POST', [
-            'plugin' => ['identifier' => 'leantime_notes', 'version' => '1.5.2', 'license' => $license],
+            'plugin' => ['identifier' => 'leantime_notes', 'marketplaceId' => '12', 'version' => '1.5.2', 'license' => $license],
         ]));
-        $controller->init($this->service($storedLicense));
+        $controller->init($this->make(Plugins::class, [
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => $installed]),
+            'installMarketplacePlugin' => fn () => throw new \RuntimeException($message),
+            'marketplaceUrl' => 'https://store.example',
+        ]));
 
         $this->assertSame('plugin-installation', $controller->install());
+
+        return $this->dialog($this->assigned);
     }
 
-    public function test_an_empty_key_is_refused_without_asking_the_marketplace(): void
+    public function test_after_an_error_the_message_shows_and_the_typed_key_is_not_sent_back(): void
     {
-        foreach (['', '   '] as $license) {
-            $this->install($license);
+        $dialog = $this->refusedInstall('typed-key', 'We could not find this license key.');
 
-            $this->assertSame([], $this->installs);
-            $this->assertSame(__('notification.plugin_license_key_required'), $this->assigned['formError']);
-        }
+        $this->assertSame('We could not find this license key.', $this->assigned['formError']);
+        $this->assertStringContainsString('We could not find this license key.', $dialog->document->textContent);
+        $this->assertStringNotContainsString('typed-key', $dialog->document->saveHTML());
+
+        // One box for the key, which htmx keeps as it is in the page.
+        $boxes = $dialog->query('//input[@name="plugin[license]"]');
+        $this->assertSame(1, $boxes->length);
+        $this->assertTrue($boxes->item(0)->hasAttribute('hx-preserve'));
+        $this->assertNotSame('', $boxes->item(0)->getAttribute('id'));
     }
 
-    public function test_an_installed_plugin_with_a_stored_key_can_be_updated_with_an_empty_box(): void
+    public function test_a_stored_key_makes_the_box_optional_after_an_error_too(): void
     {
-        $this->install('', storedLicense: 'stored-key');
+        $this->refusedInstall('', 'Busy', storedLicense: 'stored-key');
+        $this->assertTrue($this->assigned['licenseKeyStored']);
 
-        $this->assertCount(1, $this->installs);
-        $this->assertArrayNotHasKey('formError', $this->assigned);
-    }
-
-    public function test_an_installed_plugin_without_a_stored_key_still_needs_one(): void
-    {
-        $this->install('', storedLicense: '');
-
-        $this->assertSame([], $this->installs);
-        $this->assertArrayHasKey('formError', $this->assigned);
-    }
-
-    public function test_a_typed_key_goes_to_the_marketplace(): void
-    {
-        $this->install('typed-key');
-
-        $this->assertSame(['typed-key'], $this->installs);
-        $this->assertArrayNotHasKey('formError', $this->assigned);
+        $this->refusedInstall('', 'Busy', storedLicense: '');
+        $this->assertFalse($this->assigned['licenseKeyStored']);
     }
 
     public function test_the_key_box_is_required_only_when_no_key_is_stored(): void
@@ -129,30 +110,31 @@ class DetailsTest extends TestCase
 
     public function test_it_says_where_to_find_the_key_with_a_link_to_the_configured_marketplace(): void
     {
-        $this->install('');
+        $this->refusedInstall('', 'Enter the key');
         $url = $this->assigned['licenseKeysUrl'];
         $this->assertSame('https://store.example/my-account/my-license-keys/', $url);
 
-        $link = $this->dialog(licenseKeyStored: false)->query('//a[@href="'.$url.'"]')->item(0);
+        $link = $this->dialog(['licenseKeyStored' => false])->query('//a[@href="'.$url.'"]')->item(0);
         $this->assertNotNull($link);
         $this->assertSame('_blank', $link->getAttribute('target'));
 
-        $this->assertNull($this->dialog(licenseKeyStored: true)->query('//a[@href="'.$url.'"]')->item(0));
+        $this->assertNull($this->dialog(['licenseKeyStored' => true])->query('//a[@href="'.$url.'"]')->item(0));
     }
 
     private function keyBox(bool $licenseKeyStored): \DOMElement
     {
-        return $this->dialog($licenseKeyStored)->query('//input[@type="text" and @name="plugin[license]"]')->item(0);
+        return $this->dialog(['licenseKeyStored' => $licenseKeyStored])->query('//input[@name="plugin[license]"]')->item(0);
     }
 
-    private function dialog(bool $licenseKeyStored): \DOMXPath
+    /** @param  array<string, mixed>  $data  What the controller hands the template. */
+    private function dialog(array $data): \DOMXPath
     {
         $plugin = new MarketplacePlugin;
         $plugin->identifier = 'leantime_notes';
         $plugin->marketplaceId = '12';
 
-        $html = view('plugins::plugindetails', [
-            'layout' => 'global::layouts.blank', 'plugin' => $plugin, 'isBundle' => false, 'licenseKeyStored' => $licenseKeyStored,
+        $html = view('plugins::plugindetails', $data + [
+            'layout' => 'global::layouts.blank', 'plugin' => $plugin, 'isBundle' => false,
             'licenseKeysUrl' => 'https://store.example/my-account/my-license-keys/',
         ])->fragment('plugin-installation');
 
