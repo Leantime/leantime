@@ -56,6 +56,7 @@ class PluginsPageNameTest extends TestCase
         $controller->init($this->make(Plugins::class, [
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => []]),
             'installMarketplacePlugin' => null,
+            'marketplaceUrl' => 'https://store.example',
             'isEnabled' => false,
         ]));
 
