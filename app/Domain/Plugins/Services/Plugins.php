@@ -294,6 +294,7 @@ class Plugins
                 continue;
             }
 
+            $plugin->identifier = (string) $listing->identifier;
             $plugin->name = (string) $listing->name;
             $plugin->imageUrl = (string) $listing->imageUrl;
             $plugin->description = (string) $listing->excerpt;
@@ -303,6 +304,19 @@ class Plugins
         }
 
         return $plugins;
+    }
+
+    /**
+     * A plugin as the marketplace last listed it, without asking it again. Null when it isn't listed.
+     *
+     * Not @api: only the plugin page needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function knownListing(string $identifier): ?MarketplacePlugin
+    {
+        $listing = (Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])[Str::lower($identifier)] ?? null;
+
+        return $listing instanceof MarketplacePlugin ? clone $listing : null;
     }
 
     /**
@@ -1118,6 +1132,7 @@ class Plugins
             ->set('categories', is_array($data['categories'] ?? null) ? $data['categories'] : [])
             ->set('tags', self::tagList($data['tags'] ?? null))
             ->set('compatibility', is_array($data['compatibility'] ?? null) ? $data['compatibility'] : [])
+            ->set('gallery', is_array($data['gallery'] ?? null) ? $data['gallery'] : [])
             ->get();
     }
 
@@ -1772,6 +1787,29 @@ class Plugins
     }
 
     /**
+     * Whether pictures from the marketplace are shown (on unless an administrator turned them off).
+     * They load from the marketplace's server, straight into the browser.
+     *
+     * @api
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function showsStorePictures(): bool
+    {
+        return (string) $this->settingsService->getSetting('plugins.showStorePictures', '1') !== '0';
+    }
+
+    /**
+     * Shows or hides the pictures from the marketplace.
+     *
+     * @api
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function setShowStorePictures(bool $shown): void
+    {
+        $this->settingsService->saveSetting('plugins.showStorePictures', $shown ? '1' : '0');
+    }
+
+    /**
      * The daily plugin update job: checks for updates and, when automatic updates are on, installs
      * the minor and patch ones. Each automatic update (or its rollback) is reported to the admins.
      *
@@ -2056,6 +2094,20 @@ class Plugins
     public function hasStoredLicenseKey(string $identifier): bool
     {
         return trim((string) $this->findInstalledMarketplacePlugin($identifier)?->license) !== '';
+    }
+
+    /**
+     * The folder of an installed plugin, by its marketplace identifier; null when it isn't installed.
+     *
+     * Not @api: only the plugin window needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installedFolder(string $identifier): ?string
+    {
+        $installed = collect($this->withDisplayNames($this->getAllPlugins() ?: []))
+            ->first(fn (InstalledPlugin $plugin) => strcasecmp($plugin->getIdentifier(), $identifier) === 0);
+
+        return $installed?->foldername;
     }
 
     /**

@@ -13,8 +13,8 @@ use Leantime\Domain\Plugins\Services\Plugins;
 use Unit\TestCase;
 
 /**
- * The details window opens whatever form the marketplace sends the tags in, and the vendor and tag
- * links start with the base URL, so they work when Leantime runs in a subfolder.
+ * The marketplace sends tags in two forms, and the vendor link on a card starts with the base URL, so
+ * it works when Leantime runs in a subfolder.
  */
 class PluginLinksRenderTest extends TestCase
 {
@@ -39,7 +39,7 @@ class PluginLinksRenderTest extends TestCase
         app()->instance(PermissionService::class, $permissions);
     }
 
-    public function test_the_details_window_opens_with_either_form_of_tags(): void
+    public function test_either_form_of_tags_is_understood(): void
     {
         Http::fake(['*' => Http::response([
             'name' => 'Notes',
@@ -49,12 +49,6 @@ class PluginLinksRenderTest extends TestCase
         $plugin = $this->make(Plugins::class, ['marketplaceUrl' => 'https://marketplace.test', 'appSettings' => new AppSettings])->getMarketplacePlugin('acme_notes');
 
         $this->assertSame([['name' => 'New', 'slug' => 'new'], ['name' => 'Office', 'slug' => 'office']], $plugin->tags);
-
-        $html = view('plugins::plugindetails', ['layout' => 'global::layouts.blank', 'plugin' => $plugin, 'isBundle' => false])->render();
-
-        foreach (['vendor_id=1', 'tag=new', 'tag=office'] as $query) {
-            $this->assertStringContainsString('href="'.BASE_URL.'/plugins/marketplace?'.$query.'"', $html);
-        }
     }
 
     public function test_the_vendor_link_on_a_card_starts_with_the_base_url(): void

@@ -1,185 +1,162 @@
 @extends($layout)
 
+{{--
+    The window about one plugin of the marketplace: a picture, one sentence, the price for this team
+    and one button. The rest waits behind "Read more".
+
+    Everything here comes from the marketplace, so all of it is escaped; the long text keeps its
+    paragraphs and lists through escapeMinimal().
+--}}
 @section('content')
-    <div class="tw-max-h-[90vh] tw-w-[40vw] tw-flex tw-flex-col tw-gap-base">
-        <div class="tw-flex tw-gap-base tw-items-center">
-            <img src="{{ $plugin->icon }}" width="175" height="175" class="tw-rounded">
-            <div class="tw-flex tw-flex-col tw-gap-base">
-                <h2 class="tw-text-2xl tw-flex tw-flex-col tw-gap-base">
-                    <span>{!! $plugin->name !!}</span>
-                    @if (!empty($plugin->vendorDisplayName) && !empty($plugin->vendorId))
-                        <small>{{ __('text.by') }} <a href="{{ BASE_URL }}/plugins/marketplace?vendor_id={{ $plugin->vendorId }}">{{ $plugin->vendorDisplayName }}</a></small>
-                    @endif
-                </h2>
-                <p>
-                    @if ((int) $plugin->reviewCount > 0)
-                        <strong>{{ __('label.reviews_colon') }}</strong> {{ $plugin->reviewCount }}<br>
-                    @endif
-
-                    @if ((int) $plugin->rating > 0)
-                        <strong>{{ __('label.rating_colon') }}</strong> {{ $plugin->rating }}<br>
-                    @endif
-
-                    @if (! empty($plugin->categories))
-                        <strong>{{ __('label.categories_colon') }}</strong> @foreach ($plugin->categories as $category)
-                            <x-global::elements.badge>{{ $category['name'] }}</x-global::elements.badge>
-                        @endforeach<br>
-                    @endif
-
-                    @if (! empty($plugin->tags))
-                        <strong>{{ __('label.tags_colon') }}</strong> @foreach ($plugin->tags as $tag)
-                            <x-global::elements.badge tone="accent" :href="BASE_URL.'/plugins/marketplace?tag=' . $tag['slug']">{{ $tag['name'] }}</x-global::elements.badge>
-                        @endforeach<br>
-                    @endif
-                </p>
-            </div>
+    @php
+        $name = trim(html_entity_decode(strip_tags((string) $plugin->name), ENT_QUOTES | ENT_HTML5));
+        $pictures = $showPictures && $storeReachable ? $plugin->pictures() : [];
+        $firstPicture = (int) (collect($pictures)->search(fn (array $picture) => $picture['first']) ?: 0);
+        $release = is_array($plugin->compatibility[0] ?? null) ? $plugin->compatibility[0] : null;
+        $changes = $release !== null && is_string($release['changelog'] ?? null) ? trim(html_entity_decode(strip_tags($release['changelog']), ENT_QUOTES | ENT_HTML5)) : '';
+        $description = trim((string) $plugin->description);
+        if (! $showPictures) {
+            $description = (string) preg_replace('#<(img|picture|source|video)\b[^>]*>#i', '', $description);
+        }
+        $isInstalled = $installedFolder !== null;
+        // Without an answer from the marketplace, nothing is known about versions.
+        $fits = ! $storeReachable || $plugin->compatibility !== [];
+        $current = $prices->isFree ? null : $prices->fitting();
+        $showRenewing = ! $isInstalled && ! $prices->isFree && $prices->renewsYearly;
+        $hasMore = $description !== '' || $changes !== '' || $showRenewing;
+        $manageUrl = BASE_URL.'/plugins/myapps';
+    @endphp
+    <div class="plugin-window @if ($pictures === []) plugin-window--no-pictures @endif" data-plugin-window>
+        <div class="plugin-window-head">
+            @include('plugins::partials.picture', ['size' => 40])
+            <h1>{{ $name }}</h1>
         </div>
 
-        @php
-            // First visible tab is the initially-selected one (each section is conditional).
-            $pluginTabOrder = array_values(array_filter([
-                ! empty($plugin->description) ? 'overview' : null,
-                $plugin->reviewCount > 0 ? 'reviews' : null,
-                ! empty($plugin->compatibility) ? 'compatibility' : null,
-            ]));
-            $pluginFirstTab = $pluginTabOrder[0] ?? null;
-        @endphp
-        @if ($pluginFirstTab !== null)
-        <x-global::navigation.tabs group="plugindetails" variant="underline" :label="__('label.plugin_details_sections')">
-            @if (! empty($plugin->description))
-                <x-global::navigation.tabs.tab name="overview" :selected="$pluginFirstTab === 'overview'">{{ __('label.overview') }}</x-global::navigation.tabs.tab>
-            @endif
+        @if ($pictures !== [])
+            <div class="plugin-window-pictures" data-plugin-pictures>
+                <div class="plugin-window-frame">
+                    @foreach ($pictures as $index => $picture)
+                        {{-- Lazy and hidden: only the picture that shows is loaded. --}}
+                        <img src="{{ $picture['src'] }}" srcset="{{ $picture['srcset'] }}" sizes="(max-width: 767px) 92vw, 416px" alt="{{ $picture['alt'] }}" data-caption="{{ $picture['caption'] }}"
+                            loading="lazy" width="416" height="260" @if ($index !== $firstPicture) hidden @endif data-plugin-picture />
+                    @endforeach
+                    <x-global::forms.button icon="fa fa-up-right-and-down-left-from-center" contentRole="default" :ariaLabel="__('buttons.plugin_enlarge_picture')" class="plugin-window-enlarge" data-plugin-enlarge />
+                </div>
+                @if (count($pictures) > 1)
+                    <div class="plugin-window-dots" role="group" aria-label="{{ __('label.plugin_pictures') }}">
+                        @foreach ($pictures as $index => $picture)
+                            <button type="button" aria-label="{{ sprintf(__('label.plugin_picture_number'), $index + 1, count($pictures)) }}" @if ($index === $firstPicture) aria-current="true" @endif data-plugin-dot></button>
+                        @endforeach
+                    </div>
+                @endif
 
-            @if ($plugin->reviewCount > 0)
-                <x-global::navigation.tabs.tab name="reviews" :count="$plugin->reviewCount" :selected="$pluginFirstTab === 'reviews'">{{ __('label.reviews') }}</x-global::navigation.tabs.tab>
-            @endif
-
-            @if (! empty($plugin->compatibility))
-                <x-global::navigation.tabs.tab name="compatibility" :selected="$pluginFirstTab === 'compatibility'">{{ __('label.compatibility') }}</x-global::navigation.tabs.tab>
-            @endif
-        </x-global::navigation.tabs>
+                <dialog class="plugin-lightbox" aria-label="{{ $name }}" data-plugin-lightbox>
+                    <button type="button" class="plugin-lightbox-close" aria-label="{{ __('buttons.close') }}" data-plugin-lightbox-close><i class="fa fa-xmark" aria-hidden="true"></i></button>
+                    <img src="data:," alt="" data-plugin-lightbox-picture />
+                    <div class="plugin-lightbox-bar">
+                        @if (count($pictures) > 1)
+                            <button type="button" aria-label="{{ __('buttons.plugin_previous_picture') }}" data-plugin-lightbox-step="-1"><i class="fa fa-chevron-left" aria-hidden="true"></i></button>
+                        @endif
+                        <span class="plugin-lightbox-text" aria-live="polite">
+                            <span data-plugin-lightbox-caption></span>
+                            @if (count($pictures) > 1)
+                                <span class="plugin-lightbox-position" data-plugin-lightbox-position data-text="{{ __('label.plugin_picture_position') }}"></span>
+                            @endif
+                        </span>
+                        @if (count($pictures) > 1)
+                            <button type="button" aria-label="{{ __('buttons.plugin_next_picture') }}" data-plugin-lightbox-step="1"><i class="fa fa-chevron-right" aria-hidden="true"></i></button>
+                        @endif
+                    </div>
+                </dialog>
+            </div>
         @endif
 
-        <div class="tw-overflow-y-scroll tw-max-h-[600px]">
-                @if (! empty($plugin->description))
-                    <x-global::navigation.tabs.panel name="overview" group="plugindetails">
-                        <div class="tw-pr-xs mce-content-body">{!! $plugin->description !!}</div>
-                    </x-global::navigation.tabs.panel>
-                @endif
-
-                @if ($plugin->reviewCount > 0)
-                    <x-global::navigation.tabs.panel name="reviews" group="plugindetails">
-                        <div class="tw-flex tw-flex-col tw-gap-base">
-                            @foreach($plugin->reviews as $review)
-                                @if (is_array($review) || is_object($review))
-                                    <div class="tw-border-b tw-border-gray-200 tw-pb-sm tw-mb-sm">
-                                        @if (! empty($review['author'] ?? null))
-                                            <strong>{{ $review['author'] }}</strong>
-                                        @endif
-                                        @if (! empty($review['rating'] ?? null))
-                                            <span class="tw-text-sm tw-text-gray-500">({{ $review['rating'] }}/5)</span>
-                                        @endif
-                                        <p>{{ $review['content'] ?? $review['review'] ?? $review['text'] ?? '' }}</p>
-                                    </div>
-                                @else
-                                    <p>{{ $review }}</p>
-                                @endif
-                            @endforeach
-                        </div>
-                    </x-global::navigation.tabs.panel>
-                @endif
-
-                @if (! empty($plugin->compatibility))
-                    <x-global::navigation.tabs.panel name="compatibility" group="plugindetails">
-                        <table class="tw-w-full tw-text-left tw-pt-base">
-                            <thead>
-                                <tr>
-                                    <th>{{ __('label.plugin_version_colon') }}</th>
-                                    <th>{{ __('label.compatible_versions_colon') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($plugin->compatibility as $compatibility)
-                                    <tr>
-                                        <td>{{ $compatibility['version_number'] }}</td>
-                                        <td>{{ $compatibility['supported_version_from'] }} - {{ $compatibility['supported_version_to'] }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </x-global::navigation.tabs.panel>
-                @endif
+        <div class="plugin-window-text">
+            <p>{{ $sentence }}</p>
+            @if (! $storeReachable)
+                <p class="plugin-window-muted" role="status">{{ __('text.plugin_store_away') }}</p>
+            @endif
+            @if ($hasMore)
+                <button type="button" class="plugin-window-link" aria-expanded="false" aria-controls="pluginWindowMore" data-plugin-more data-other-text="{{ __('buttons.read_less') }}">{{ __('buttons.read_more') }}</button>
+            @endif
         </div>
 
-        {{-- The install form's wrapper is "contents", so its messages can take a line of their own in this row. --}}
-        <div class="tw-flex tw-flex-wrap tw-justify-between tw-items-center tw-gap-base">
-            @if (! empty($plugin->marketplaceUrl))
-                <x-global::button
-                    :link="$plugin->marketplaceUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                >{{ __('links.get_a_license') }}</x-global::button>
-            @else
-                <span>{{ __('text.plugin_not_for_sale') }}</span>
-            @endif
-
-            @fragment('plugin-installation')
-                @if (! empty($plugin->marketplaceId))
-                    @if (isset($formNotification) && ! empty($formNotification))
-                        <div class="tw-text-green-500">{!! $formNotification !!}</div>
-                    @else
-                        <div id="installForm{{ $plugin->marketplaceId }}" class="tw-contents">
-                            @if (! empty($formError))
-                                <div class="tw-text-red-500 tw-w-full tw-order-first">{!! $formError !!}</div>
-                            @endif
-
-                            @if($isBundle === false)
-                                <form
-                                class="tw-flex tw-flex-1 tw-min-w-[300px] tw-justify-end tw-gap-2 tw-items-center"
-                                hx-post="{{ BASE_URL }}/hx/plugins/details/install"
-                                hx-swap="outerHTML"
-                                hx-indicator=".htmx-indicator-small, .htmx-loaded-content"
-                                hx-target="#installForm{{ $plugin->marketplaceId }}"
-                            >
-                                @php
-                                    if (isset($plugin->version)) {
-                                        unset($plugin->version);
-                                    }
-                                @endphp
-                                {{-- The license key has its own box below. --}}
-                                @foreach (\Illuminate\Support\Arr::except((array) $plugin, ['license']) as $prop => $value)
-                                    <input type="hidden" name="plugin[{{ $prop }}]" value="{{ is_array($value) || is_object($value) ? json_encode($value) : $value }}" />
-                                @endforeach
-                                <x-global::forms.select width="auto" class="!tw-mb-none !tw-py-[4px]" name="plugin[version]">
-                                    @foreach ($plugin->compatibility as $compatibility)
-                                        <option value="{{ $compatibility['version_number'] }}">{{ $compatibility['version_number'] }}</option>
-                                    @endforeach
-                                </x-global::forms.select>
-                                {{-- Required unless the plugin is installed with a key: the browser then says so right away, without a request.
-                                     hx-preserve keeps what was typed when the answer is an error; the server never sends the key back. --}}
-                                <x-global::forms.text-input class="!tw-mb-none !tw-py-[4px] tw-min-w-0" id="licenseKey{{ $plugin->marketplaceId }}" hx-preserve="true" autocomplete="off" name="plugin[license]" :placeholder="__('label.license_key')"
-                                    :required="empty($licenseKeyStored)" :data-required-text="__('notification.plugin_license_key_required')"
-                                    oninvalid="this.setCustomValidity(this.dataset.requiredText)" oninput="this.setCustomValidity('')" />
-                                <x-global::button
-                                    :tag="'button'"
-                                    :type="'secondary'"
-                                >{{ __('buttons.install') }}</x-global::button>
-                                <div class="htmx-indicator-small">
-                                    <x-global::loader id="loadingthis" size="25px" />
-                                </div>
-                            </form>
-                            @if (empty($licenseKeyStored))
-                                <div class="tw-text-sm tw-w-full">{!! sprintf(__('text.plugin_license_key_where'), e($licenseKeysUrl)) !!}</div>
-                            @endif
-                            @endif
-
-
-                        </div>
-                    @endif
-                @else
-                    <span>{{ __('text.plugin_not_installable') }}</span>
+        @if ($hasMore)
+            <div class="plugin-window-more" id="pluginWindowMore" hidden>
+                @if ($description !== '')
+                    <div class="plugin-window-description mce-content-body">{!! $tpl->escapeMinimal($description) !!}</div>
                 @endif
-            @endfragment
+                @if ($changes !== '' || $showRenewing)
+                    <div>
+                        @if ($changes !== '')
+                            <x-global::elements.section-header as="h2">{{ sprintf(__('headlines.plugin_whats_new'), ltrim((string) ($release['version_number'] ?? ''), 'v')) }}</x-global::elements.section-header>
+                            <p>{!! nl2br(e($changes)) !!}</p>
+                        @endif
+                        @if ($showRenewing)
+                            <x-global::elements.section-header as="h2">{{ __('headlines.plugin_renewing') }}</x-global::elements.section-header>
+                            <p>{{ __('text.plugin_renewing') }}</p>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        <div class="plugin-window-buy">
+            @if ($isInstalled)
+                <p>{{ __('text.plugin_you_have_it') }} <a href="{{ $manageUrl }}#plugin-{{ $installedFolder }}" class="plugin-window-link">{{ __('links.plugin_see_in_manage') }}</a></p>
+            @elseif ($storeReachable)
+                @if ($prices->isFree)
+                    <div class="plugin-window-price">{{ __('text.plugin_price_free') }}</div>
+                @elseif ($prices->sizes !== [])
+                    <div data-plugin-prices>
+                        <div class="plugin-window-price" data-plugin-price aria-live="polite">{{ $current['price'] ?? '' }}</div>
+                        <div class="plugin-window-muted">
+                            <span data-plugin-for data-text="{{ __('text.plugin_price_for_people') }}">{{ $current !== null ? sprintf(__('text.plugin_price_for_people'), $current['people']) : __('text.plugin_price_in_store') }}</span>
+                            @if (count($prices->sizes) > 1 || $current === null)
+                                <x-global::actions.dropdown variant="panel" as="span" class="plugin-window-sizes" floating keyboard :label="e(__('buttons.plugin_other_sizes'))">
+                                    <div class="plugin-window-people">{{ $people === 1 ? __('text.plugin_your_one_person') : sprintf(__('text.plugin_your_people'), $people) }}</div>
+                                    @foreach ($prices->sizes as $size)
+                                        <button type="button" class="plugin-window-size" @if ($size['tooSmall']) disabled @endif @if ($size['fits']) aria-current="true" @endif
+                                            data-plugin-size="{{ $size['people'] }}" data-price="{{ $size['price'] }}" data-url="{{ $size['url'] }}">
+                                            <span>{{ sprintf(__('label.plugin_size'), $size['people']) }}
+                                                @if ($size['tooSmall'])
+                                                    <small>{{ sprintf(__('label.plugin_size_too_small'), $people) }}</small>
+                                                @elseif ($size['fits'])
+                                                    <small>{{ __('label.plugin_size_fits') }}</small>
+                                                @endif
+                                            </span>
+                                            <span class="plugin-window-size-price">{{ $size['price'] }}</span>
+                                        </button>
+                                    @endforeach
+                                </x-global::actions.dropdown>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
+                @if (! $fits)
+                    <p>{{ sprintf(__('text.plugin_none_fits'), $appVersion) }}</p>
+                @elseif ($storeUrl === '')
+                    <p>{{ __('text.plugin_not_for_sale') }}</p>
+                @else
+                    <x-global::forms.button tag="a" contentRole="primary" :link="$current['url'] ?? $storeUrl" target="_blank" rel="noopener noreferrer" data-plugin-store>{{ __('buttons.get_plugin_in_store') }}</x-global::forms.button>
+                @endif
+
+                @if ($fits)
+                    <div class="plugin-window-have">
+                        {{ __('text.plugin_already_bought') }}
+                        @if ($installsInManage || $isBundle)
+                            {{-- A bundle has nothing to install: its key goes next to each plugin. --}}
+                            <a href="{{ $manageUrl }}{{ $isBundle ? '' : '#plugin-'.$plugin->identifier }}" class="plugin-window-link">{{ __('links.plugin_install_it') }}</a>
+                        @else
+                            <button type="button" class="plugin-window-link" aria-expanded="false" aria-controls="pluginWindowInstall" data-plugin-install>{{ __('links.plugin_install_it') }}</button>
+                            <div id="pluginWindowInstall" class="plugin-window-install" hidden>
+                                @include('plugins::partials.installForm')
+                            </div>
+                        @endif
+                    </div>
+                @endif
+            @endif
         </div>
     </div>
 @endsection

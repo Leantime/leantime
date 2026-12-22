@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Plugins\Models;
 
+use Illuminate\Support\Str;
 use Leantime\Domain\Plugins\Contracts\PluginDisplayStrategy;
 
 class MarketplacePlugin implements PluginDisplayStrategy
@@ -40,6 +41,9 @@ class MarketplacePlugin implements PluginDisplayStrategy
 
     public array $reviews = [];
 
+    /** @var array<int, mixed> The marketplace's screenshots as it sent them: {@see pictures()}. */
+    public array $gallery = [];
+
     public ?string $marketplaceId = '';
 
     public array $compatibility = [];
@@ -55,6 +59,36 @@ class MarketplacePlugin implements PluginDisplayStrategy
     public function getCardDesc(): string
     {
         return $this->excerpt;
+    }
+
+    /**
+     * The marketplace's screenshots that can be shown, in its order. Texts are plain text.
+     *
+     * @return array<int, array{caption: string, alt: string, first: bool, src: string, srcset: string}>
+     */
+    public function pictures(): array
+    {
+        $text = fn (mixed $value): string => is_string($value) ? trim(html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5)) : '';
+
+        return collect($this->gallery)
+            ->map(function (mixed $picture) use ($text): ?array {
+                // A comma or space would end the address in a srcset.
+                $sizes = collect(is_array($picture) && is_array($picture['sizes'] ?? null) ? $picture['sizes'] : [])
+                    ->filter(fn (mixed $size) => is_array($size) && is_string($size['url'] ?? null) && preg_match('#^https://[^\s,"\'<>]+$#i', $size['url']) === 1 && (int) ($size['width'] ?? 0) > 0)
+                    ->sortBy(fn (array $size) => (int) $size['width'])
+                    ->values();
+
+                return $sizes->isEmpty() ? null : [
+                    'caption' => $text($picture['caption'] ?? ''),
+                    'alt' => $text($picture['alt'] ?? '') ?: $text($picture['caption'] ?? ''),
+                    'first' => ($picture['first'] ?? false) === true,
+                    'src' => (string) $sizes->last()['url'],
+                    'srcset' => $sizes->map(fn (array $size) => $size['url'].' '.(int) $size['width'].'w')->implode(', '),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     public function getMetadataLinks(): array
@@ -119,5 +153,20 @@ class MarketplacePlugin implements PluginDisplayStrategy
     {
         return $this->type = 'marketplace';
 
+    }
+
+    /**
+     * The first sentence of a marketplace text, as plain text.
+     */
+    public static function firstSentence(string $html): string
+    {
+        // A space for every tag, so "<p>One.</p><p>Two.</p>" keeps its words apart.
+        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5);
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        // A full stop inside a name or number ("SAML 2.0 and more") doesn't end a sentence.
+        return preg_match('/^.+?[.!?](?=\s+\p{Lu})/u', $text, $sentence) === 1
+            ? $sentence[0]
+            : Str::limit($text, 200, '…', preserveWords: true);
     }
 }
