@@ -175,7 +175,7 @@ abstract class Repository
                 if (isset($this->stmn)) {
                     try {
                         $this->stmn->closeCursor();
-                    } catch (\Exception $e) {
+                    } catch (\Exception) {
                         // Silently handle any cleanup errors
                     }
                 }

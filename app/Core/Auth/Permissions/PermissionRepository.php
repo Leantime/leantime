@@ -158,10 +158,8 @@ class PermissionRepository
 
     private function hasRoleKeyColumns(): bool
     {
-        if ($this->roleKeyColumnsExist === null) {
-            $this->roleKeyColumnsExist = $this->db instanceof Connection
-                && $this->db->getSchemaBuilder()->hasColumn('zp_roles', 'roleKey');
-        }
+        $this->roleKeyColumnsExist ??= $this->db instanceof Connection
+            && $this->db->getSchemaBuilder()->hasColumn('zp_roles', 'roleKey');
 
         return $this->roleKeyColumnsExist;
     }

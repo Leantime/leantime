@@ -529,7 +529,7 @@ class Reports extends BaseService
 
         try {
             $enabledPlugins = $pluginRepository->getAllPlugins(true);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             $enabledPlugins = [];
         }
 
@@ -541,7 +541,7 @@ class Reports extends BaseService
             }
         }
 
-        $systemPlugins = array_filter(array_map('trim', explode(',', (string) ($this->config->plugins ?? ''))));
+        $systemPlugins = array_filter(array_map(trim(...), explode(',', (string) ($this->config->plugins ?? ''))));
         foreach ($systemPlugins as $systemPlugin) {
             $folderPlugins[] = strtolower($systemPlugin);
         }
@@ -617,7 +617,7 @@ class Reports extends BaseService
             if (is_file('/.dockerenv')) {
                 return true;
             }
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // Silently fail if file access is restricted
         }
 
@@ -629,7 +629,7 @@ class Reports extends BaseService
         // Method 3: Check cgroup info (works on Linux hosts)
         try {
             return strpos(file_get_contents('/proc/1/cgroup'), 'docker') !== false;
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return false; // Return false if all detection methods fail
         }
     }

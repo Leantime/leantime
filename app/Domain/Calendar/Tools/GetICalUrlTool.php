@@ -45,7 +45,7 @@ class GetICalUrlTool extends Tool
             $url = $this->calendarService->getICalUrl();
 
             return Response::text($url);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return Response::error('No iCal URL available. Generate one first using generateIcalHash.');
         }
     }

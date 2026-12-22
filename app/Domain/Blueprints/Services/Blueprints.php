@@ -249,7 +249,7 @@ class Blueprints extends BaseService
     {
         $transportKeys = ['id', 'itemId', 'canvasId', 'changeItem', 'action', 'module'];
 
-        return array_values(array_diff(array_map('strval', array_keys($payload)), $transportKeys));
+        return array_values(array_diff(array_map(strval(...), array_keys($payload)), $transportKeys));
     }
 
     /**
@@ -837,9 +837,7 @@ class Blueprints extends BaseService
         foreach ($values as $row) {
             $canvasType = $row['canvasType'];
 
-            if (! isset($results[$canvasType])) {
-                $results[$canvasType] = [];
-            }
+            $results[$canvasType] ??= [];
 
             if (! isset($results[$canvasType][$row['canvasId']])) {
                 $template = $this->templateRegistry->getByDatabaseType($canvasType);
@@ -863,9 +861,7 @@ class Blueprints extends BaseService
             $template = $this->templateRegistry->getByDatabaseType($key);
             $numOfBoxes = $template !== null ? count($template->boxes) : 1;
 
-            if (! isset($progressResults[$key])) {
-                $progressResults[$key] = '';
-            }
+            $progressResults[$key] ??= '';
 
             $maxProgress = 0;
             foreach ($canvas as $canvasId => $singleCanvas) {
@@ -1276,7 +1272,7 @@ class Blueprints extends BaseService
         $choices = ['box' => $type['boxes'], 'status' => $type['statuses'], 'relates' => $type['relates']];
         $allowed = ['description', ...array_keys($choices), ...array_keys($type['fields'])];
 
-        $unknown = array_diff(array_map('strval', array_keys($values)), $allowed);
+        $unknown = array_diff(array_map(strval(...), array_keys($values)), $allowed);
         if ($unknown !== []) {
             throw $this->invalid($new ? 'items' : 'changes', "{$label} has fields this type doesn't have: ".implode(', ', $unknown).'. Fields: '.implode(', ', $allowed).'.');
         }

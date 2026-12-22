@@ -25,7 +25,7 @@ class Installation
 
         try {
             return app()->make(SettingRepository::class)->checkIfInstalled();
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // No usable database configuration yet (e.g. before install): treat as not installed.
             return false;
         }
@@ -43,7 +43,7 @@ class Installation
     {
         try {
             $dbVersion = app()->make(SettingRepository::class)->getSetting('db-version');
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return true;
         }
 

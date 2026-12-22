@@ -83,7 +83,7 @@ class Comments extends BaseService
 
                 return $projectId !== null ? ['id' => $entityId, 'projectId' => $projectId] : null;
             }
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return null;
         }
 
@@ -109,7 +109,7 @@ class Comments extends BaseService
             $ids[] = $collaborator;
         }
 
-        $ids = array_map('intval', array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
+        $ids = array_map(intval(...), array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
 
         return array_values(array_unique(array_filter($ids, fn ($id) => $id > 0)));
     }
@@ -555,9 +555,7 @@ class Comments extends BaseService
 
         // Fall back to resolving the host entity's project by (module, id) so canvas-family and
         // other targets (whose $entity may be an array or unloaded) are also project-fenced.
-        if ($projectId === null) {
-            $projectId = $this->commentRepository->resolveModuleProjectId((string) $module, (int) $entityId);
-        }
+        $projectId ??= $this->commentRepository->resolveModuleProjectId((string) $module, (int) $entityId);
 
         $this->authorize(CommentsPermissions::CREATE, $projectId);
 
@@ -565,9 +563,7 @@ class Comments extends BaseService
         // original code REQUIRED it via isset(), which forced every caller
         // to send a value even when there was no parent. 0 is the sentinel
         // for "top-level comment, no parent."
-        if (! isset($values['father'])) {
-            $values['father'] = $values['parentId'] ?? 0;
-        }
+        $values['father'] ??= $values['parentId'] ?? 0;
 
         $values['father'] = $this->replyParent($values['father'], $module, $entityId);
 

@@ -89,7 +89,7 @@ class BulkScheduleTasksTool extends Tool
                 $userTimezone = dtHelper()->userNow()->getTimezone();
                 $editFrom = new \DateTime($schedule['editFrom'], $userTimezone);
                 $editTo = new \DateTime($schedule['editTo'], $userTimezone);
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $validationErrors[] = "Schedule #{$index} has invalid date format. Use ISO8601 (e.g. 2024-04-30T15:00:00-04:00)";
 
                 continue;

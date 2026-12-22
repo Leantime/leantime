@@ -112,7 +112,7 @@ class ImportPreviewTest extends TestCase
             $this->make(Connector::class, [
                 'milestoneDueDate' => fn () => '',
                 // #60, an epic's milestone an earlier import made, in project 10: one batch lookup.
-                'projectsOfItems' => fn (array $ids) => array_intersect_key([60 => 10], array_flip(array_map('intval', $ids))),
+                'projectsOfItems' => fn (array $ids) => array_intersect_key([60 => 10], array_flip(array_map(intval(...), $ids))),
             ]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );

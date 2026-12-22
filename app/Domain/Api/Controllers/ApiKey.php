@@ -86,7 +86,7 @@ class ApiKey extends Controller
                     $this->apiService->updateApiKey($id, $_POST, $_POST['projects'] ?? null);
 
                     $this->tpl->setNotification($this->language->__('notifications.key_updated'), 'success', 'apikey_updated');
-                } catch (AuthorizationException $e) {
+                } catch (AuthorizationException) {
                     $this->tpl->setNotification($this->language->__('notification.apikey_update_not_allowed'), 'error');
                 }
             } else {

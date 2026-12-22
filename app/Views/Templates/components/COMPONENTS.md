@@ -131,7 +131,7 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | info-tip | `elements.info-tip` | elements | 🟡 | (?) button that explains the thing next to it: `text` (escaped), `label` (aria, default "More information"). Own tippy on hover, focus AND tap (works on touch, where `data-tippy-content` tooltips are off), text also in an sr-only span via `aria-describedby`. Done: the 6 `fa-question-circle-o helperTooltip` icons (linked-milestone headers, project checklist) |
 | date-info | `elements.date-info` | elements | ⬜ | relative-time |
 | statistic / code | `elements.statistic` / `elements.code` | elements | ⬜ | |
-| steps | `navigation.steps` | navigation | 🟡 | Where you are in a multi-step flow: `steps` (labels, or `label`/`href`/`description`), `current` (1-based; past the end = all done), `orientation` horizontal/vertical, `label` (aria). Numbered dots joined by a line, done = check (finished steps with `href` link back), current = accent ring + `aria-current="step"`. Labels 12 / 600. Done: invite onboarding (`x-auth::onboardingProgress` composes it). Left: project checklist (`.progressWrapper`, has its own sub-task popovers) |
+| steps | `navigation.steps` | navigation | 🟡 | Where you are in a multi-step flow: `steps` (labels, or `label`/`href`/`description`), `current` (1-based; past the end = all done), `orientation` horizontal/vertical, `variant` `on-color` (opt-in: white text and dots, bigger labels, for a coloured or gradient background; the sign-up's left panel), `label` (aria). Numbered dots joined by a line, done = check (finished steps with `href` link back), current = accent ring + `aria-current="step"`. Labels 12 / 600. Done: invite onboarding (`x-auth::onboardingProgress` composes it). Left: project checklist (`.progressWrapper`, has its own sub-task popovers) |
 | breadcrumbs / pagination | `navigation.*` | navigation | ⬜ | |
 | progress | `feedback.progress` | feedback | 🟡 | Progress bar on the existing `.progress` look with the ARIA progressbar contract: `value` (0–100, clamped), `tone` default (theme gradient)/info/warning/danger, `color` (custom bar colour, milestones), `size` default/sm (6px), `label` (accessible text, default "N% complete"), `showLabel` (12px muted line under it). Done: project cards, milestone cards, Blueprint boards, goal board + goal dashboard. Left: step bars (`.progressWrapper`: checklist, onboarding, import) and the milestone overview table |
 | alert | `feedback.alert` | feedback | 🟡 | Message inside the page (not a toast, not a card): `tone` info/success/warning/danger (warning + danger use `role="alert"`, the others `status`), `title`, `icon` (tone default, '' for none), `dismissible`, `actions` slot. Done: project integrations mute notice |
@@ -140,6 +140,7 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | page-header | `layout.page-header` | layout | 🟡 | Header card at the top of a page: `icon` (omit for none), `eyebrow` (prop, escaped, or slot), default slot = the `<h1>` title, `switcher` slot (a `subjectSwitcher` instead of the h1; define it inside an `@if` to fall back to the title), `status` slot, `actions` slot (right cluster: meta, buttons, `header-menu` ⋮). Fires the four `before/afterPageHeaderOpen/Close` hooks on every page (they take the page's name). **Browser tab title** (2026-12): the first page header on a page names the tab, "<page name> · <project> · <site name>" (`Leantime\Core\UI\PageTitle`, built in the `Header` composer; the project only on project pages, the company's site name when set). The page name is the heading's text, or the switcher's parent crumb ("To-Dos"), or the `title` prop when the tab should say something else. `visuallyHidden`: the header is there for screen readers and the tab title only (My Work, Project Hub: pages whose look has no header card); the h1 stays the page's one h1. Done: all 59 core page headers. The old flat `x-global::pageheader` is DEPRECATED (no core callers; plugin releases still use it): remove in the release after 3.12 |
 | content-box | `layout.content-box` | layout | 🟡 | The page's content box (`.maincontentinner`), optionally split into `left` sidebar / main (default slot) / `right` sidebar. No sidebars → the plain `.maincontentinner` (same markup, so its ~120 CSS rules keep applying). Sidebars: grey `--content-sidebar-bg` (theme token), padding `--box-padding`, a divider that resizes them (drag, arrow keys ±16px, Home/End, double-click = default; `core/contentBox.js`, delegated, fires `resize` so calendars/DataTables re-measure). Props `id` (the box's HTML id; also remembers widths per user in the UI state store: `content-box_{id}_left|right`, dot-free, clamped 160–800px), `leftWidth` (260), `rightWidth` (300), `resizable`, `collapsible` (a button on each divider hides its sidebar, remembered as `content-box_{id}_left|right_collapsed` = `closed`; below the stack breakpoint collapsible sidebars don't stack, they start hidden and open over the main content, not remembered; Escape / a click outside closes), `stack` (`lg` stacks below 1200px), `mainClass`. Below 992px sidebars stack. Sidebars: To-Do list view (list | detail), My Calendar (calendars | calendar), Docs (contents | document | details, collapsible). Every core content box uses it (70 boxes; the legacy `Canvas/showCanvasTop` is unused), and so do the plugins (plugins#130) |
 | period picker | `periodpicker` | navigation | 🟡 | Choosing a period. `variant`: **`dropdown`** (default, the reports: one pill with the preset and its range, a menu of quarter presets + custom range; needs `period`, `url`, optional `hxUrl`/`target`/`hints`), **`stepper`** (`‹ Dec 7 – 13 ›`: one period back or forward; `from`, `to`, `prevUrl`, `nextUrl`; a missing URL is a limit and disables that arrow; `unit` week/month/quarter names the arrows; with `calendarUrl` the dates open the calendar), **`calendar`** (a pill with the range opening an inline calendar; picking a day goes to `calendarUrl` with `{date}` → Y-m-d; `min`/`max` grey out days outside the window). Range text: `Dec 7 – 13`, `Nov 30 – Dec 6`, `Dec 28, 2026 – Jan 3, 2027`. Where it goes: the page header's `actions` slot (right = what about it), before settings ⚙ and ⋮. Done: reports (dropdown). Next: Weekly Planner (stepper, this week and next), My Timesheets (stepper + calendar, any week) |
+| selectable | `selectable` | forms | 🟡 | Pick one (or several, `type="checkbox"`) from big tiles: `name`, `id`, `value`, `label` (names the choice for screen readers), `selected` (`'true'`), default slot = what the tile shows. The radio is visually hidden, not `display:none`: Tab reaches it, arrow keys move the choice, and the tile shows the focus ring. Wrap a set in `role="radiogroup"` with an `aria-label`. Opt-in `class="selectable--row"`: a full-width row with a check on the right; in the slot an icon or swatch, then `.selectable-title` and an optional `.selectable-desc`. Done: sign-up set-up screens (row), own account (theme, light or dark, font, colours) |
 | color-picker / select-panel / context-menu | various | ⬜ | |
 
 ### Domain-specific
@@ -294,7 +295,7 @@ Covers every `<select>`, every colored value-picker "chip", and every Bootstrap 
 | `<select>` | 171 (123 core / 48 plugins; 147 Blade, 20 `.tpl.php`, 3 echoed from `register.php`) | 19 `.chosen(` inits (blanket sweeps `.ticketTabs select`, `#projectdetails select`, global `.project-select` in `menuController.js:35` that also hits ticketFilter's SlimSelect); 15 live `new SlimSelect` (vendored **v1** — ticketFilter's v2 `settings.placeholderText` is silently ignored today); 13 inline `onchange`; 8 option lists built by PHP `echo`/`sprintf` |
 | Chips (status · priority · milestone · user/avatar · sprint · effort · relates) | ~54 in 21 files (4 `.tpl.php`) | 25 build their `<li>`s by PHP string concat; **5 incompatible `data-value` grammars**; 5 copies of `initUserDropdown`, 4 of `initStatusDropdown` (tickets/canvas/blueprints/goalcanvas/ideas controllers); canvas binders `body.on` **stack** on re-init; `initStatusDropdown` does `removeClass()` wholesale; HTMX-rendered `partials/ticketCard` is never re-bound; to-do widget status is **written twice** (`hx-post` + RPC) |
 | Bootstrap menus/nav | 180 `dropdown-toggle` in 74 files (8 `.tpl.php`) | 6 DOM shapes (see variants); 8 files still hand-roll `header-title-dropdown`; 3 menus built as JS strings (Files uppy ×2, `Widgetcontroller.js` duplicating `moveableWidget.blade.php`); no Escape / close-on-swap anywhere |
-| Existing components | — | `dropdownPill` = the chip, **0 call-sites**, duplicate-`class` bug → delete. `inlineSelect` = 3 plugin sites (Implementationintentions), inline non-`htmx.onLoad` script → replace. `subjectSwitcher` (10) = keep. `periodpicker` = the HTMX-correct model. `selectable` = radio tile, out of scope |
+| Existing components | — | `dropdownPill` = the chip, **0 call-sites**, duplicate-`class` bug → delete. `inlineSelect` = 3 plugin sites (Implementationintentions), inline non-`htmx.onLoad` script → replace. `subjectSwitcher` (10) = keep. `periodpicker` = the HTMX-correct model. `selectable` = radio tile, see P1 |
 | Dead code | — | `Tickets/submodules/additionalFields.blade.php` (0 refs), 8× `new SlimSelect({select:'#searchCanvas'})` (no such element), `#themeSelect` chosen init, `goalCanvasController` chip binders (never called), `Billing/subscriptions_old.tpl.php` (0 refs) |
 
 ### Which component do I use? (the line, drawn once)
@@ -795,3 +796,45 @@ Build order: tokens → `elements.card` (tones) → `elements.badge` → `elemen
 (real `<table>`, DataTables optional, `allTicketsTable.*` hooks keep firing) / `elements.details-list` /
 `elements.list-item` → accordion (`<details>`) → convert PgmPro (Resources first), then StrategyPro → move
 `resource-allocation.css`, `report-deck.css`, `reverse-wizard.css` out of core into the plugins.
+
+### Settings layout building blocks (2026-12-21)
+The parts settings pages will move to: a menu card beside the open section, each group of settings in a card, one
+row per setting (label and one line of help on the left, the control on the right). **All opt-in.** Without the new
+props every component renders byte for byte as before; `SettingsLayoutInertTest` pins that against snapshots taken on
+master for every section-tabs set (project switcher, To-Do window and page, New To-Do, Company settings, My Profile,
+Client, New project, Project settings), for ListItem and for ButtonGroup. The styles live in
+`settings-layout.css`, and every selector there names one of the new classes (the same test checks it). Review
+fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-layout-preview.blade.php`.
+- **`navigation.section-tabs layout="menu"`** → class `lt-section-tabs--menu` on the same box. The `ul > li >
+  a[href=#id]` list and the panels stay direct children (nothing wraps them), so tab switching, `remember`, deep links
+  and plugin tabs keep working. From 992px the box is a grid: the list is a card in the left column (one row per tab:
+  the tab's first icon becomes a 32px tile, a row without an icon gets a neutral tile, a chevron at the end, the open
+  tab tinted as "you are here"), the open panel on the right, and a direct child `div.lt-section-tabs-actions` (Copy,
+  Delete; rendered by the component's actions slot where it has one) under the menu.
+  Below 992px nothing applies: today's scrolling tab row. `core/sectionTabs.js` gives such a list
+  `aria-orientation` (vertical from 992px) and Up/Down keys; boxes without the class are untouched. Plugin pages on raw
+  `.tabbedwidget` markup opt in with the class, which does nothing on older cores. Never on the project switcher, the
+  To-Do window or New To-Do.
+- **`elements.list-item`**: `lead="tile"` (the icon in a 32px `--box-radius-small` square tinted with its tone at 12%,
+  the soft badge mix; no icon → an empty neutral tile), `current` (accent1 at 6% behind the row, title in the accent
+  colour, `aria-current="page"` on a title link, `aria-current="true"` on the row without one), `edge="status"` + `statusClass` (a 3px left edge in the status colour;
+  the colour comes from the board columns' `title-border-label-*` map, the edge drops that rule's bottom border).
+- **`forms.button-group` with `name`** → `role="radiogroup"`, segmented look, options from
+  **`forms.button-group.option`** (`value`, `checked`, `disabled`): a visually hidden radio in a `label.btn`, so the
+  choice posts with the form and the browser handles the arrow keys. The picked option has the active-segment look.
+  `core/snippets.js` leaves these groups alone (no `.active` / `aria-pressed`). Without `name` nothing changes.
+- **`settings.section`**: `elements.card` + `elements.section-header` (`title`, `icon`, `description`, `count` as a
+  count badge, `as` = h3) + `ul.lt-list` of rows (`list=false` for other content) + a `footer` slot for the section's
+  Save. These pages save with a button, so the Save always sits in the footer; nothing saves on change.
+- **`settings.row`**: `elements.list-item` plus what a form row needs: `for` makes the title the control's `<label>`,
+  `help` is the meta line with id `{for}-help` (or `helpId`) for the control's `aria-describedby`; `icon` + `tone` →
+  tile; `statusClass` → status edge; `stack` puts a wide control (editor, several fields) under the label; the default
+  slot is the control. On phones a trailing toggle keeps its size.
+- **Switch**: workspace setting `companysettings.ui.newSettingsLayout`, off by default. Company settings gets a
+  toggle for it together with the first page that uses the layout. Pages read it only through
+  `Setting::usesNewSettingsLayout()`, one check per page, e.g.
+  `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`. Turning it
+  off restores today's look at once. Temporary: it goes once every settings page has moved. No page reads it yet
+  (`NewSettingsLayoutSwitchTest`).
+- Not built yet: a row drag handle (Statuses keeps the mouse sortable and the Order field); the board column headers
+  still own the `title-border-label-*` map.

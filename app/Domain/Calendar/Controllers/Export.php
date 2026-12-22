@@ -54,7 +54,7 @@ class Export extends Controller
             try {
                 $this->calendarService->generateIcalHash();
                 $this->tpl->setNotification('notifications.ical_success', 'success');
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $this->tpl->setNotification($this->language->__('notification.ical_hash_problem'), 'error');
             }
         }
@@ -72,7 +72,7 @@ class Export extends Controller
         $icalUrl = '';
         try {
             $icalUrl = $this->calendarService->getICalUrl();
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             $this->tpl->setNotification($this->language->__('notification.ical_url_not_found'), 'error');
         }
 

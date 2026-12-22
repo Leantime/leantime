@@ -76,7 +76,7 @@ class Background extends HtmxController
             } else {
                 $this->tpl->setNotification(__('notifications.background_not_saved'), 'error');
             }
-        } catch (ValidationException $exception) {
+        } catch (ValidationException) {
             $this->tpl->setNotification(__('notifications.background_not_saved'), 'error');
         }
 

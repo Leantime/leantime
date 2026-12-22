@@ -214,6 +214,20 @@
                                         @endforeach
                                     </x-global::forms.select>
                                 </x-global::forms.field>
+                                <x-global::forms.field for="workStart" :label="__('label.work_day_start')">
+                                    <x-global::forms.select name="workStart" id="workStart" width="sm">
+                                        @foreach (range(0, 23) as $hour)
+                                            <option value="{{ $hour }}" @selected($workStart === $hour)>{{ format($hour.':00', null, \Leantime\Core\Support\FromFormat::User24hTime)->time() }}</option>
+                                        @endforeach
+                                    </x-global::forms.select>
+                                </x-global::forms.field>
+                                <x-global::forms.field for="workEnd" :label="__('label.work_day_end')" :help="__('text.work_hours_help')">
+                                    <x-global::forms.select name="workEnd" id="workEnd" width="sm" aria-describedby="workEnd-help">
+                                        @foreach (range(0, 23) as $hour)
+                                            <option value="{{ $hour }}" @selected($workEnd === $hour)>{{ format($hour.':00', null, \Leantime\Core\Support\FromFormat::User24hTime)->time() }}</option>
+                                        @endforeach
+                                    </x-global::forms.select>
+                                </x-global::forms.field>
                             </div>
                             <input type="hidden" name="saveSettings" value="1" />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="save" id="saveSettings" />

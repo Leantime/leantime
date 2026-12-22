@@ -389,7 +389,7 @@ class Widgets
         $storedGrid = $this->settingRepo->getSetting(sprintf(self::ACTIVE_WIDGETS_KEY, $userId));
 
         if (! $storedGrid) {
-            return array_map('strval', array_keys($this->defaultWidgets));
+            return array_map(strval(...), array_keys($this->defaultWidgets));
         }
 
         return $this->gridWidgetIds(safe_unserialize($storedGrid, []));
