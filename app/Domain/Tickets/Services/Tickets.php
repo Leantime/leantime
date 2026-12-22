@@ -47,6 +47,7 @@ use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\TicketHistory;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+use Leantime\Domain\Tickets\Support\DueDate;
 use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -1784,15 +1785,9 @@ class Tickets extends BaseService
      */
     private function getDueDateBucket(?string $dateToFinish, CarbonImmutable $today): string
     {
-        // Handle null/empty/invalid due dates
-        if (empty($dateToFinish) || str_starts_with($dateToFinish, '0000-00-00')) {
-            return 'no-due-date';
-        }
-
-        try {
-            // Stored in UTC (a user's end-of-day); compare on the user's calendar day.
-            $dueDate = CarbonImmutable::parse($dateToFinish, 'UTC')->setTimezone($today->getTimezone())->startOfDay();
-        } catch (\Exception $e) {
+        // Stored in UTC (a user's end-of-day); compare on the user's calendar day (DueDate).
+        $dueDate = DueDate::day($dateToFinish, $today->getTimezone());
+        if ($dueDate === null) {
             return 'no-due-date';
         }
 
@@ -1852,6 +1847,7 @@ class Tickets extends BaseService
             $hasDueSoon = false;
             $allStale = true;
             $now = CarbonImmutable::now('UTC');
+            $userNow = dtHelper()->userNow();
 
             foreach ($group['items'] as $ticket) {
                 // $statusField is 'statusType' on the program (cross-project) kanban, where
@@ -1863,11 +1859,19 @@ class Tickets extends BaseService
                 }
 
                 // Time alert logic
-                // Check for overdue (highest priority)
+                // Check for overdue (highest priority): the person's own day, and a done to-do
+                // never counts (DueDate). Done to-dos aren't "due soon" either.
                 // The legacy no-date values ('0000-00-00 ...', '1969-12-31 00:00:00') mean "no deadline", not a past date.
+                // Program boards annotate rows with a lowercase type; a status hidden from the
+                // board has no column, so read its type from the ticket's own project.
+                $statusType = $ticket['statusType'] ?? (is_array($statusColumns[$status] ?? null) ? ($statusColumns[$status]['statusType'] ?? null) : null);
+                if (($statusType === null || $statusType === '') && isset($ticket['projectId'])) {
+                    $statusType = $this->statusTypeOf($ticket['status'] ?? null, (int) $ticket['projectId']);
+                }
+                $isDone = strtoupper((string) $statusType) === 'DONE';
                 $dueDate = $this->parseDbDateTimeOrNull($ticket['dateToFinish'] ?? null);
-                if ($dueDate !== null) {
-                    if ($dueDate->isPast()) {
+                if ($dueDate !== null && ! $isDone) {
+                    if (DueDate::isOverdue($ticket['dateToFinish'], $userNow)) {
                         $hasOverdue = true;
                     } elseif ($now->diffInDays($dueDate) <= 3) {
                         $hasDueSoon = true;
@@ -7676,22 +7680,16 @@ class Tickets extends BaseService
     {
         switch ($groupBy) {
             case 'time':
-                if ($ticket['dateToFinish'] == '0000-00-00 00:00:00' ||
-                    $ticket['dateToFinish'] == '1969-12-31 00:00:00' ||
-                    $ticket['dateToFinish'] == null) {
+                // The person's own day, not the UTC day (DueDate).
+                $now = dtHelper()->userNow();
+                $dueDay = DueDate::day($ticket['dateToFinish'] ?? null, $now->getTimezone());
+                if ($dueDay === null) {
                     return 'later';
                 }
 
-                $today = dtHelper()->userNow()->setToDbTimezone();
-                try {
-                    $dbDueDate = dtHelper()->parseDbDateTime($ticket['dateToFinish']);
-                } catch (\Exception $e) {
-                    return 'later';
-                }
-
-                if ($dbDueDate->lt($today->startOfDay())) {
+                if (DueDate::isOverdue($ticket['dateToFinish'], $now)) {
                     return 'overdue';
-                } elseif ($dbDueDate->lte($today->endOfWeek())) {
+                } elseif ($dueDay->lte($now->endOfWeek())) {
                     return 'thisWeek';
                 } else {
                     return 'later';
