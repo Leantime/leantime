@@ -61,6 +61,20 @@
     min-height: 100px;
     min-width: 250px;
 }
+
+/* Below 1200px a window is capped to the screen (mobile.css), so its content must not be wider
+   than the window either. Some window templates give their outer box (or the row right inside
+   their form) a fixed width or min-width, e.g. style="width:800px", to set how wide the window
+   opens on a big screen. Here that box shrinks to the window instead, so its right side and the
+   header's close × stay in view. From 1200px up the window still sizes itself to that width. */
+@media (max-width: 1199px) {
+    .nyroModalCont :is(.nyroModalLink, .nyroModalDom, .nyroModalForm, .nyroModalFormFile) > *,
+    .nyroModalCont :is(.nyroModalLink, .nyroModalDom, .nyroModalForm, .nyroModalFormFile) > form > * {
+        max-width: 100%;
+        min-width: 0 !important;
+    }
+}
+
 .nyroModalImage, .nyroModalSwf, .nyroModalIframe, .nyroModalIframeForm {
     position: relative;
     overflow: hidden;
