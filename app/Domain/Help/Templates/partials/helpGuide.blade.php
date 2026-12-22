@@ -18,6 +18,7 @@
         $stepsCount = $gs === null ? '' : sprintf(__('help.guide.count'), $gs['done'], $gs['total']);
         $guideData = [
             'page' => $page['key'] ?? null,
+            'pageIsNew' => $guide['pageIsNew'],
             'route' => $guide['route'],
             'autoOpen' => $guide['autoOpen'],
             'dot' => $guide['dot'],

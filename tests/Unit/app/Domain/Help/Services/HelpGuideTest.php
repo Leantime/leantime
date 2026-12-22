@@ -212,6 +212,24 @@ class HelpGuideTest extends TestCase
         $this->assertTrue($view['dot'] === false && $this->guide()->forPage(self::USER, 'tickets.roadmap', false, false)['dot']);
     }
 
+    public function test_a_plugin_page_with_capitals_in_its_key_is_seen_once(): void
+    {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+            $pages['WeeklyPlanner'] = ['key' => 'WeeklyPlanner', 'routes' => ['myWeek.show'], 'title' => 'Weekly Planner', 'items' => []];
+
+            return $pages;
+        });
+
+        $before = $this->guide()->forPage(self::USER, 'myWeek.show', false, false);
+        $this->assertTrue($before['pageIsNew']);
+
+        // What the page sends back is the key it was given.
+        $this->assertTrue($this->guide()->markSeen($before['page']['key']));
+        $after = $this->guide()->forPage(self::USER, 'myWeek.show', false, false);
+        $this->assertFalse($after['pageIsNew']);
+        $this->assertFalse($after['dot']);
+    }
+
     public function test_accounts_from_before_the_guide_get_the_quiet_guide(): void
     {
         $this->assertSame('full', HelpGuide::modeFor(null, true), 'a new account or teammate');
@@ -325,6 +343,14 @@ class HelpGuideTest extends TestCase
         $table = $this->guide()->forPage(self::USER, 'tickets.showAll', false, false)['page'];
         $this->assertTrue($table['items'][2]['done']);
         $this->assertSame(['todos.views'], $table['autoTick']);
+
+        // Saved: the next visits have nothing to send.
+        $this->assertTrue($this->guide()->tickItem('todos.views'));
+        foreach (['tickets.showAll', 'tickets.showList'] as $otherView) {
+            $again = $this->guide()->forPage(self::USER, $otherView, false, false)['page'];
+            $this->assertTrue($again['items'][2]['done']);
+            $this->assertSame([], $again['autoTick'], $otherView);
+        }
 
         // Another project starts open again.
         session(['currentProject' => 5]);

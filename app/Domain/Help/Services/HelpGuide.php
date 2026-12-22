@@ -327,7 +327,8 @@ class HelpGuide
         $seen = $this->seen();
         $projectId = is_numeric(session('currentProject')) ? (int) session('currentProject') : null;
 
-        $pageIsNew = $page !== null && ! in_array($page['key'], $seen, true);
+        $pageKey = $page === null ? null : self::seenKey((string) $page['key']);
+        $pageIsNew = $pageKey !== null && ! in_array($pageKey, $seen, true);
         $presentedPage = $page === null ? null : $this->presentPage(
             $page,
             $userId,
@@ -359,7 +360,7 @@ class HelpGuide
             'openAfterTodo' => $coach && $this->uiState->get(self::STATE_AUTO_OPENED) !== '1',
             'view' => $view,
             'mode' => $mode,
-            'dot' => ! $quiet && self::showDot($page['key'] ?? null, $seen, $open),
+            'dot' => ! $quiet && self::showDot($pageKey, $seen, $open),
             'pageIsNew' => $pageIsNew,
             // How it fits shows in full the first time the guide opens on a page, then as a link.
             'fitsOpen' => $pageIsNew,
@@ -393,7 +394,7 @@ class HelpGuide
      */
     public function markSeen(string $page): bool
     {
-        $page = strtolower(trim($page));
+        $page = self::seenKey($page);
         if ($page === '' || strlen($page) > 64 || preg_match('/^[a-z0-9._-]+$/', $page) !== 1) {
             return false;
         }
@@ -504,6 +505,14 @@ class HelpGuide
     }
 
     /**
+     * A page's key as markSeen() saves it, so a plugin page with capitals in its key is found again.
+     */
+    private static function seenKey(string $page): string
+    {
+        return strtolower(trim($page));
+    }
+
+    /**
      * @return list<string>
      */
     public function seen(): array
@@ -586,8 +595,9 @@ class HelpGuide
             $check = is_string($item['check'] ?? null) ? $item['check'] : '';
             $clickTicked = $done === false && $check !== '' && PageChecklist::isClickTicked($check);
 
-            // A visit that ticks an item (another To-Dos view) is saved from the page.
-            if ($done === true && $check === 'todos.views' && in_array(strtolower($route), PageChecklist::OTHER_TODO_VIEWS, true)) {
+            // A visit that ticks an item (another To-Dos view) is saved from the page, once.
+            if ($done === true && $check === 'todos.views' && in_array(strtolower($route), PageChecklist::OTHER_TODO_VIEWS, true)
+                && ! $checklist->isSaved($check)) {
                 $autoTick[] = $check;
             }
 

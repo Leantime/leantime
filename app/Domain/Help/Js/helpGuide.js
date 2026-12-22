@@ -112,6 +112,7 @@ leantime.helpGuide = (function () {
 
     /**
      * Opening the guide on a page counts as seeing that page's guide: the dot goes away for good.
+     * Saved once: a page that was already seen when it loaded (pageIsNew is false) isn't sent again.
      */
     var clearDot = function () {
         var el = root();
@@ -119,10 +120,10 @@ leantime.helpGuide = (function () {
         if (dot) {
             dot.remove();
         }
-        var page = data().page;
-        if (page && !seenSaved) {
+        var info = data();
+        if (info.page && info.pageIsNew && !seenSaved) {
             seenSaved = true;
-            rpc('markSeen', { page: page });
+            rpc('markSeen', { page: info.page });
         }
     };
 
@@ -704,7 +705,8 @@ leantime.helpGuide = (function () {
             clearDot();
         }
 
-        // A visit that ticks a checklist item (a To-Dos view other than Kanban): save it.
+        // A visit that ticks a checklist item (a To-Dos view other than Kanban): save it. The page
+        // only lists items that aren't saved yet.
         (info.autoTick || []).forEach(function (check) {
             rpc('tickItem', { check: check, route: data().route || '' });
         });

@@ -115,7 +115,7 @@ class PageChecklist
             return $this->progress()->stepDone(self::MY_WORK[$check], $userId);
         }
 
-        if ($this->ui()->get(self::STATE_DONE.$check) === '1') {
+        if ($this->isSaved($check)) {
             return true;
         }
 
@@ -146,6 +146,14 @@ class PageChecklist
         }
 
         return false;
+    }
+
+    /**
+     * Whether the item's tick is already saved for the person.
+     */
+    public function isSaved(string $check): bool
+    {
+        return $this->ui()->get(self::STATE_DONE.$check) === '1';
     }
 
     /**
