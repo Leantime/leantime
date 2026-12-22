@@ -94,7 +94,7 @@ class UpdateTicketWithoutSessionUserTest extends TestCase
 
         $this->assertSame(
             ['deadline' => 9, 'status' => 9],
-            array_map('intval', $this->connection->table('zp_tickethistory')->orderBy('changeType')->pluck('userId', 'changeType')->all()),
+            array_map(intval(...), $this->connection->table('zp_tickethistory')->orderBy('changeType')->pluck('userId', 'changeType')->all()),
             'The status and due-date history rows are attributed to the same acting user'
         );
     }

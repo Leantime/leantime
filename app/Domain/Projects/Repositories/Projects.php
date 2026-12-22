@@ -73,7 +73,7 @@ class Projects implements StoresProjectModules
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id');
 
         if ($showClosedProjects === false) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->whereNull('project.state')
                     ->orWhere('project.state', '<>', -1);
             });
@@ -114,9 +114,7 @@ class Projects implements StoresProjectModules
 
             // Group by moduleId and take only the first (latest) per project
             foreach ($comments as $comment) {
-                if (! isset($latestComments[$comment->moduleId])) {
-                    $latestComments[$comment->moduleId] = $comment->status;
-                }
+                $latestComments[$comment->moduleId] ??= $comment->status;
             }
         }
 
@@ -188,9 +186,7 @@ class Projects implements StoresProjectModules
                 ->get();
 
             foreach ($comments as $comment) {
-                if (! isset($latestComments[$comment->moduleId])) {
-                    $latestComments[$comment->moduleId] = $comment->status;
-                }
+                $latestComments[$comment->moduleId] ??= $comment->status;
             }
         }
 
@@ -226,7 +222,7 @@ class Projects implements StoresProjectModules
     public function getTicketsPeopleIds(array $ticketIds): array
     {
         $people = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             $rows = $this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'userId', 'editorId']);
@@ -247,7 +243,7 @@ class Projects implements StoresProjectModules
     public function getTicketsAssignees(array $ticketIds): array
     {
         $assignees = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map('intval', $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
@@ -316,7 +312,7 @@ class Projects implements StoresProjectModules
             ->whereNotNull('zp_user.id');
 
         if ($includeApiUsers === false) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->whereNull('zp_user.source')
                     ->orWhere('zp_user.source', '<>', 'api');
             });
@@ -371,17 +367,17 @@ class Projects implements StoresProjectModules
                 'zp_relationuserproject.projectRole',
             ])
             ->distinct()
-            ->leftJoin('zp_relationuserproject', function ($join) use ($id) {
+            ->leftJoin('zp_relationuserproject', function ($join) use ($id): void {
                 $join->on('zp_user.id', '=', 'zp_relationuserproject.userId')
                     ->where('zp_relationuserproject.projectId', '=', $id);
             })
-            ->where(function ($q) use ($project) {
+            ->where(function ($q) use ($project): void {
                 $q->whereNotNull('zp_relationuserproject.userId');
 
                 if (($project['psettings'] ?? '') == 'all') {
                     $q->orWhereIn('zp_user.status', AccountStatus::ACTIVE_VALUES);
                 } elseif (($project['psettings'] ?? '') == 'clients') {
-                    $q->orWhere(function ($q2) use ($project) {
+                    $q->orWhere(function ($q2) use ($project): void {
                         $q2->whereIn('zp_user.status', AccountStatus::ACTIVE_VALUES)
                             ->where('zp_user.clientId', $project['clientId']);
                     });
@@ -389,7 +385,7 @@ class Projects implements StoresProjectModules
             });
 
         if ($includeApiUsers === false) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->whereNull('zp_user.source')
                     ->orWhere('zp_user.source', '<>', 'api');
             });
@@ -453,26 +449,26 @@ class Projects implements StoresProjectModules
     public function getAccessibleProjectIds(int $userId, string $projectStatus = 'open'): array
     {
         $query = $this->connection->table('zp_projects as project')
-            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId) {
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'relation.projectId')
                     ->where('relation.userId', $userId);
             })
-            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId) {
+            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId): void {
                 $join->on('requestingUser.id', '=', $this->connection->raw((int) $userId));
             })
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->where('project.active', '>', -1)
                     ->orWhereNull('project.active');
             })
-            ->where(function ($q) use ($userId) {
-                $this->accessibleProjectPredicate($q, $userId, function ($q2) {
+            ->where(function ($q) use ($userId): void {
+                $this->accessibleProjectPredicate($q, $userId, function ($q2): void {
                     $q2->where('project.psettings', 'clients')
                         ->whereColumn('project.clientId', 'requestingUser.clientId');
                 });
             });
 
         if ($projectStatus === 'open') {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('project.state', '<>', -1)
                     ->orWhereNull('project.state');
             });
@@ -480,7 +476,7 @@ class Projects implements StoresProjectModules
             $query->where('project.state', -1);
         }
 
-        return array_map('intval', $query->distinct()->pluck('project.id')->all());
+        return array_map(intval(...), $query->distinct()->pluck('project.id')->all());
     }
 
     public function getUserProjects(int $userId, string $projectStatus = 'all', ?int $clientId = null, string $accessStatus = 'assigned', string $projectTypes = 'all'): false|array
@@ -509,33 +505,33 @@ class Projects implements StoresProjectModules
             ->leftJoin('zp_projects as parent', 'parent.id', '=', 'project.parent')
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
             ->leftJoin('zp_user as user', 'relation.userId', '=', 'user.id')
-            ->leftJoin('zp_reactions as favorite', function ($join) use ($userId) {
+            ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
                     ->where('favorite.module', 'project')
                     ->where('favorite.reaction', 'favorite')
                     ->where('favorite.userId', $userId);
             })
-            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId) {
+            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId): void {
                 $join->on('requestingUser.id', '=', $this->connection->raw((int) $userId));
             })
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->where('project.active', '>', -1)
                     ->orWhereNull('project.active');
             });
 
         // All Projects this user has access to
         if ($accessStatus == 'all') {
-            $query->where(function ($q) use ($userId) {
+            $query->where(function ($q) use ($userId): void {
                 // Client-shared case here matches the requesting user's own client.
-                $this->accessibleProjectPredicate($q, $userId, function ($q2) {
+                $this->accessibleProjectPredicate($q, $userId, function ($q2): void {
                     $q2->where('project.psettings', 'clients')
                         ->whereColumn('project.clientId', 'requestingUser.clientId');
                 });
             });
         } elseif ($accessStatus == 'clients') {
-            $query->where(function ($q) use ($userId) {
+            $query->where(function ($q) use ($userId): void {
                 $q->where('relation.userId', $userId)
-                    ->orWhere(function ($q2) {
+                    ->orWhere(function ($q2): void {
                         $q2->where('project.psettings', 'clients')
                             ->whereColumn('project.clientId', 'requestingUser.clientId');
                     });
@@ -545,7 +541,7 @@ class Projects implements StoresProjectModules
         }
 
         if ($projectStatus == 'open') {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('project.state', '<>', -1)
                     ->orWhereNull('project.state');
             });
@@ -563,7 +559,7 @@ class Projects implements StoresProjectModules
         }
 
         if ($projectTypes == 'project') {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('project.type', 'project')
                     ->orWhereNull('project.type');
             });
@@ -616,7 +612,7 @@ class Projects implements StoresProjectModules
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
             ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
-            ->leftJoin('zp_reactions as favorite', function ($join) use ($userId) {
+            ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
                     ->where('favorite.module', 'project')
                     ->where('favorite.reaction', 'favorite')
@@ -624,23 +620,23 @@ class Projects implements StoresProjectModules
             })
             // Join the requesting user so their role can grant blanket access
             // (admins/owners see every project), mirroring getUserProjects().
-            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId) {
+            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId): void {
                 $join->on('requestingUser.id', '=', $this->connection->raw((int) $userId));
             })
-            ->where(function ($q) use ($userId, $clientId) {
+            ->where(function ($q) use ($userId, $clientId): void {
                 // Client-shared case here matches a passed client id.
-                $this->accessibleProjectPredicate($q, $userId, function ($q2) use ($clientId) {
+                $this->accessibleProjectPredicate($q, $userId, function ($q2) use ($clientId): void {
                     $q2->where('project.psettings', 'clients')
                         ->where('project.clientId', $clientId);
                 });
             })
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->where('project.active', '>', -1)
                     ->orWhereNull('project.active');
             });
 
         if ($status == 'open') {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('project.state', '<>', -1)
                     ->orWhereNull('project.state');
             });
@@ -727,7 +723,7 @@ class Projects implements StoresProjectModules
                 'client.id as clientId',
             ])
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->where('project.active', '>', -1)
                     ->orWhereNull('project.active');
             })
@@ -762,7 +758,7 @@ class Projects implements StoresProjectModules
                 'zp_user.firstname',
                 'zp_user.lastname',
             ])
-            ->leftJoin('zp_user', function ($join) {
+            ->leftJoin('zp_user', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('zp_user.id'), 'text')));
             })
             ->where('projectId', $projectId)
@@ -800,13 +796,13 @@ class Projects implements StoresProjectModules
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
-            ->leftJoin('zp_reactions as favorite', function ($join) use ($userId) {
+            ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('zp_projects.id', '=', 'favorite.moduleId')
                     ->where('favorite.module', 'project')
                     ->where('favorite.reaction', 'favorite')
                     ->where('favorite.userId', $userId);
             })
-            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId) {
+            ->leftJoin('zp_user as requestingUser', function ($join) use ($userId): void {
                 $join->on('requestingUser.id', '=', $this->connection->raw((int) $userId));
             })
             ->where('zp_projects.id', $id)
@@ -965,7 +961,7 @@ class Projects implements StoresProjectModules
         }
 
         // Add users to relation
-        if (is_array($values['assignedUsers']) === true && count($values['assignedUsers']) > 0) {
+        if (is_array($values['assignedUsers']) && count($values['assignedUsers']) > 0) {
             foreach ($values['assignedUsers'] as $user) {
                 if (is_array($user) && isset($user['id']) && isset($user['projectRole'])) {
                     $this->addProjectRelation($user['id'], $projectId, $user['projectRole']);
@@ -1028,7 +1024,7 @@ class Projects implements StoresProjectModules
         $this->deleteAllUserRelations($projectId);
 
         // Add users to relation
-        if (is_array($values['assignedUsers']) === true && count($values['assignedUsers']) > 0) {
+        if (is_array($values['assignedUsers']) && count($values['assignedUsers']) > 0) {
             // Roles that may be assigned as a per-project role: every role ranked below admin
             // (admin/owner are global-only and never scoped to a single project).
             $assignableRoles = Roles::getProjectAssignableRoles();
@@ -1213,7 +1209,7 @@ class Projects implements StoresProjectModules
         // Delete relations that were removed in select
         if (count($values)) {
             foreach ($values as $value) {
-                if (in_array($value['projectId'], $projects) !== true) {
+                if (! in_array($value['projectId'], $projects)) {
                     $this->deleteProjectRelation($id, $value['projectId']);
                 }
             }

@@ -18,9 +18,21 @@
     $commentsWritable = ! isset($commentsWritable) || (bool) $commentsWritable;
     $canComment = $commentsWritable && can('comments.create', $commentProjectId);
     $canModerate = $commentsWritable && can('comments.moderate', $commentProjectId);
+
+    // A host that renders the comments inside its own item <form> passes 'insideItemForm' => true
+    // and prints comments::submodules.commentForm after its </form>. A <form> can't sit inside
+    // another (the browser drops the inner one, so the comment fields would post with the item),
+    // so the fields join the comment form through their form attribute instead.
+    $insideItemForm = ! empty($insideItemForm);
+    $commentFormId = 'commentForm-'.$formHash;
+    $fieldForm = $insideItemForm ? $commentFormId : null;
 @endphp
 
-<form method="post" accept-charset="utf-8" action="{{ $formUrl }}" id="commentForm-{{ $formHash }}" class="formModal">
+{{-- Posting a comment replaces only this section (commentsController.js), so unsaved edits to the item stay. --}}
+<div data-comments-section="{{ $commentFormId }}">
+@unless ($insideItemForm)
+<form method="post" accept-charset="utf-8" action="{{ $formUrl }}" id="{{ $commentFormId }}" class="formModal">
+@endunless
 
     @if ($canComment)
         <div class="mainToggler-{{ $formHash }}" id="">
@@ -39,12 +51,12 @@
                 <img src="{{ BASE_URL }}/api/users?profileImage={{ session('userdata.id') }}&v={{ format(session('userdata.modified'))->timestamp() }}" />
             </div>
             <div class="commentReply">
-                <textarea rows="5" cols="50" class="tiptapSimple" name="text"></textarea>
-                <input type="submit" value="{{ __('buttons.save') }}" name="comment" class="btn btn-primary btn-success" style="margin-left: 0px;"/>
+                <textarea rows="5" cols="50" class="tiptapSimple" name="text" @if ($fieldForm) form="{{ $fieldForm }}" @endif></textarea>
+                <input type="submit" value="{{ __('buttons.save') }}" name="comment" class="btn btn-primary btn-success" style="margin-left: 0px;" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
             </div>
-            <input type="hidden" name="comment" class="commenterField" value="1"/>
-            <input type="hidden" name="father" class="commenterField" id="father-{{ $formHash }}" value="0"/>
-            <input type="hidden" name="edit-comment-helper" class="commenterField" id="edit-comment-helper-{{ $formHash }}" />
+            <input type="hidden" name="comment" class="commenterField" value="1" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
+            <input type="hidden" name="father" class="commenterField" id="father-{{ $formHash }}" value="0" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
+            <input type="hidden" name="edit-comment-helper" class="commenterField" id="edit-comment-helper-{{ $formHash }}" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
             <br/>
         </div>
     @endif
@@ -71,7 +83,7 @@
                                     @if ($canModifyComment || $canAddToTimesheet)
                                         <x-global::actions.dropdown style="float:right; margin-left:10px;">
                                             @if ($canModifyComment)
-                                                <li><a href="javascript:void(0);" class="deleteComment" data-post-field="delComment" data-post-value="{{ $row['id'] }}">
+                                                <li><a href="javascript:void(0);" class="deleteComment" data-post-field="delComment" data-post-value="{{ $row['id'] }}" @if ($fieldForm) data-post-form="{{ $fieldForm }}" @endif>
                                                     <span class="fa fa-trash"></span> {!! __('links.delete') !!}
                                                 </a></li>
                                                 <li>
@@ -121,7 +133,7 @@
                                 <img src="{{ BASE_URL }}/api/users?profileImage={{ session('userdata.id') }}&v={{ format(session('userdata.modified'))->timestamp() }}"/>
                             </div>
                             <div class="commentReply">
-                                <x-global::forms.button tag="input" inputType="submit" :labelText="__('links.reply')" name="comment" id="submit-reply-button" contentRole="primary" />
+                                <x-global::forms.button tag="input" inputType="submit" :labelText="__('links.reply')" name="comment" id="submit-reply-button" contentRole="primary" :form="$fieldForm" />
                                 <x-global::forms.button tag="input" inputType="button" onclick="cancel({{ $row['id'] }}, '{{ $formHash }}')" :labelText="__('links.cancel')" contentRole="tertiary" />
                             </div>
                             <div class="clearall"></div>
@@ -151,7 +163,7 @@
                                                     </a>
                                                     @if ($comment['userId'] == session('userdata.id'))
                                                         <a href="javascript:void(0);"
-                                                           class="deleteComment" data-post-field="delComment" data-post-value="{{ $comment['id'] }}">
+                                                           class="deleteComment" data-post-field="delComment" data-post-value="{{ $comment['id'] }}" @if ($fieldForm) data-post-form="{{ $fieldForm }}" @endif>
                                                             <span class="fa fa-trash"></span> {!! __('links.delete') !!}
                                                         </a>
                                                         <a href="javascript:void(0);" onclick="toggleCommentBoxes({{ $row['id'] }}, {{ $comment['id'] }}, '{{ $formHash }}', true, true)">
@@ -178,7 +190,10 @@
     </div>
 
     <div class="clearall"></div>
+@unless ($insideItemForm)
 </form>
+@endunless
+</div>
 
 <script type='text/javascript'>
 
@@ -196,11 +211,17 @@
             } else {
                 jQuery(`.mainToggler-${formHash}`).show();
             }
+
+            // One box at a time: the form posts a single text, for the box opened last.
+            jQuery(`#comments-${formHash} .commentBox:has(textarea)`).each(function() {
+                cancel(this.id.split('-').pop(), formHash);
+            });
+            jQuery(`#edit-comment-helper-${formHash}`).val(editComment ? (commentId || id) : '');
+
             if (editComment) {
                 jQuery(`#comment-to-hide-on-edit-${formHash}-${id}`).hide();
                 jQuery(`#comment-link-to-hide-on-edit-${formHash}-${id}`).hide();
                 jQuery(`#comment-image-to-hide-on-edit-${formHash}-${id}`).hide();
-                jQuery(`#edit-comment-helper-${formHash}`).val(commentId || id);
                 jQuery('#submit-reply-button').val('{{ __('buttons.save') }}');
             }
 
@@ -216,9 +237,12 @@
             jQuery(`.commentBox-${formHash} .tiptap-wrapper`).remove();
             jQuery(`.commentBox-${formHash}`).hide();
 
-            // Create textarea with tiptapSimple class
+            // Create textarea with tiptapSimple class. When the comments sit inside an item's form, their
+            // own form is printed outside it and the textarea joins it through the form attribute.
             var initialContent = editComment ? jQuery(`#comment-text-to-hide-${isReply ? 'reply-' : ''}${formHash}-${commentId || id}`).html() : '';
-            jQuery(`#comment-${formHash}-${id} .commentReply`).prepend(`<textarea rows="5" cols="75" name="text" id="editor_${formHash}-${id}" class="tiptapSimple">${initialContent}</textarea>`);
+            var commentForm = document.getElementById(`commentForm-${formHash}`);
+            var formAttribute = commentForm && !commentForm.contains(document.getElementById(`comment-${formHash}-${id}`)) ? ` form="commentForm-${formHash}"` : '';
+            jQuery(`#comment-${formHash}-${id} .commentReply`).prepend(`<textarea rows="5" cols="75" name="text" id="editor_${formHash}-${id}" class="tiptapSimple"${formAttribute}>${initialContent}</textarea>`);
 
             // Initialize Tiptap editor
             if (window.leantime && window.leantime.tiptapController) {
@@ -246,7 +270,11 @@
             jQuery(`.commentBox-${formHash} textarea`).remove();
             jQuery(`#comment-link-to-hide-on-edit-${formHash}-${id}`).show();
             jQuery(`#comment-image-to-hide-on-edit-${formHash}-${id}`).show();
-            jQuery(`#comment-${formHash}-${id}`).hide();
+            var box = document.getElementById(`comment-${formHash}-${id}`);
+            if (window.leantime && window.leantime.tiptapController) {
+                leantime.tiptapController.registry.destroyWithin(box);
+            }
+            jQuery(box).hide().find('textarea, .tiptap-wrapper').remove();
         @endif
     }
 

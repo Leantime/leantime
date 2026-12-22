@@ -387,7 +387,7 @@ class StandupTest extends TestCase
 
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn (string $permission) => $test->allows($permission),
-            'authorize' => function (string $permission) use ($test) {
+            'authorize' => function (string $permission) use ($test): void {
                 if (! $test->allows($permission)) {
                     throw new AuthorizationException;
                 }

@@ -82,7 +82,7 @@ class DelAPIKey extends Controller
                     }
 
                     return Frontcontroller::redirect(BASE_URL.'/dashboard/home');
-                } catch (AuthorizationException $e) {
+                } catch (AuthorizationException) {
                     $this->tpl->setNotification($this->language->__('notification.apikey_update_not_allowed'), 'error');
                 }
             } else {

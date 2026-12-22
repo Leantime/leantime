@@ -1043,8 +1043,6 @@ class Auth implements Authenticatable
 
     /**
      * Not implemented yet: the Auth service is never used as the authenticated user object.
-     *
-     * @return null
      */
     public function getAuthIdentifier()
     {

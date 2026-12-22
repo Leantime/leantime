@@ -186,24 +186,88 @@ class Comments
 
     public function addComment(array $values, string $module): false|string
     {
-        $id = $this->db->table('zp_comment')->insertGetId([
-            'text' => $values['text'],
-            'userId' => $values['userId'],
-            'date' => $values['date'],
-            'moduleId' => $values['moduleId'],
-            'module' => $module,
-            'commentParent' => $values['commentParent'],
-            'status' => $values['status'] ?? '',
-        ]);
+        $parentId = (int) ($values['commentParent'] ?? 0);
 
-        return $id ? (string) $id : false;
+        return $this->db->transaction(function () use ($values, $module, $parentId): false|string {
+            // A reply locks its parent row before inserting. deleteComment() locks the same row
+            // first, so whichever transaction wins, no reply can commit under a parent that is
+            // being deleted. The service validates the parent up front; this re-check closes
+            // the race between that validation and the insert.
+            if ($parentId > 0) {
+                $parent = $this->db->table('zp_comment')
+                    ->where('id', $parentId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($parent === null) {
+                    return false;
+                }
+            }
+
+            $id = $this->db->table('zp_comment')->insertGetId([
+                'text' => $values['text'],
+                'userId' => $values['userId'],
+                'date' => $values['date'],
+                'moduleId' => $values['moduleId'],
+                'module' => $module,
+                'commentParent' => $values['commentParent'],
+                'status' => $values['status'] ?? '',
+            ]);
+
+            return $id ? (string) $id : false;
+        });
     }
 
+    /**
+     * Delete a comment and every reply beneath it.
+     *
+     * Threads are one level deep, but older rows can nest further. Walk descendants iteratively
+     * and delete the collected thread in one transaction, so no reply is left hidden under a
+     * missing parent while still counted on its entity. The walk is limited to the comment's own
+     * entity: rows pointing at it from another entity are legacy corruption migration 30541
+     * removes, and deleting them here would reach into a project the user may have no rights in.
+     */
     public function deleteComment(int $id): bool
     {
-        return $this->db->table('zp_comment')
-            ->where('id', $id)
-            ->delete() > 0;
+        return $this->db->transaction(function () use ($id): bool {
+            // Lock the comment before walking its thread. addComment() locks the same row before
+            // inserting a reply, so a concurrent reply either lands before the walk (and is
+            // deleted with the thread) or fails its parent check once the row is gone.
+            $comment = $this->db->table('zp_comment')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($comment === null) {
+                return false;
+            }
+
+            $commentIds = [$id];
+            $parentIds = [$id];
+
+            while ($parentIds !== []) {
+                // Locking read: canvas replies are not always flattened, so an insert can target
+                // a non-root reply. Locking every discovered descendant serializes those inserts
+                // with this deletion — and a locking read also sees rows committed after the
+                // transaction's snapshot, so nothing in the thread can slip past the walk.
+                $childIds = $this->db->table('zp_comment')
+                    ->where('module', $comment->module)
+                    ->where('moduleId', $comment->moduleId)
+                    ->whereIn('commentParent', $parentIds)
+                    ->lockForUpdate()
+                    ->pluck('id')
+                    ->map(fn ($childId) => (int) $childId)
+                    ->all();
+
+                $childIds = array_values(array_diff(array_unique($childIds), $commentIds));
+                $commentIds = array_merge($commentIds, $childIds);
+                $parentIds = $childIds;
+            }
+
+            return $this->db->table('zp_comment')
+                ->whereIn('id', $commentIds)
+                ->delete() > 0;
+        });
     }
 
     public function editComment(string $text, int $id): bool
@@ -244,38 +308,38 @@ class Comments
             // moduleId means a different table per module, so each join only applies to its own
             // module. Joining on the id alone tied a to-do comment to whatever canvas item shared
             // its id, and through it to that item's project.
-            ->leftJoin('zp_tickets', function ($join) {
+            ->leftJoin('zp_tickets', function ($join): void {
                 $join->on('comment.moduleId', '=', 'zp_tickets.id')
                     ->where('comment.module', '=', 'ticket');
             })
-            ->leftJoin('zp_canvas_items', function ($join) {
+            ->leftJoin('zp_canvas_items', function ($join): void {
                 $join->on('comment.moduleId', '=', 'zp_canvas_items.id')
-                    ->where(function ($canvasModule) {
+                    ->where(function ($canvasModule): void {
                         $canvasModule->whereIn('comment.module', ['article', 'idea'])
                             ->orWhere('comment.module', 'like', '%canvasitem');
                     });
             })
             ->leftJoin('zp_canvas', 'zp_canvas.id', '=', 'zp_canvas_items.canvasId')
-            ->leftJoin('zp_projects', function ($join) {
+            ->leftJoin('zp_projects', function ($join): void {
                 $join->on('zp_canvas.projectId', '=', 'zp_projects.id')
                     ->orOn('zp_tickets.projectId', '=', 'zp_projects.id')
-                    ->orWhere(function ($projectComment) {
+                    ->orWhere(function ($projectComment): void {
                         $projectComment->whereColumn('comment.moduleId', 'zp_projects.id')
                             ->where('comment.module', '=', 'project');
                     });
             })
-            ->where(function ($q) use ($userId, $clientId, $requesterRole) {
-                $q->whereIn('zp_projects.id', function ($subquery) use ($userId) {
+            ->where(function ($q) use ($userId, $clientId, $requesterRole): void {
+                $q->whereIn('zp_projects.id', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     })
-                    ->orWhere(function ($q3) use ($requesterRole) {
+                    ->orWhere(function ($q3) use ($requesterRole): void {
                         if (in_array($requesterRole, ['admin', 'manager'])) {
                             $q3->whereRaw('1=1');
                         }
@@ -285,7 +349,7 @@ class Comments
         // A comment on a Docs article is as private as the article: another user's draft hides
         // its comments. Anything but the literal 'draft' status (published, or none for
         // template-created articles) is visible, matching Wiki::isVisibleToCurrentUser().
-        $query->where(function ($visible) use ($userId) {
+        $query->where(function ($visible) use ($userId): void {
             $visible->where('comment.module', '<>', 'article')
                 ->orWhereNull('zp_canvas_items.status')
                 ->orWhere('zp_canvas_items.status', '<>', 'draft')
@@ -333,7 +397,7 @@ class Comments
     {
         $results = $this->db->table('zp_comment as comment')
             ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
-            ->leftJoin('zp_tickets as ticket', function ($join) {
+            ->leftJoin('zp_tickets as ticket', function ($join): void {
                 $join->on('comment.moduleId', '=', 'ticket.id')
                     ->where('comment.module', '=', 'ticket');
             })
@@ -352,7 +416,7 @@ class Comments
             )
             ->whereIn('comment.status', $kinds)
             ->where('comment.commentParent', 0)
-            ->where(function (Builder $query) use ($projectId) {
+            ->where(function (Builder $query) use ($projectId): void {
                 $query->where(fn (Builder $q) => $q->where('comment.module', 'ticket')->where('ticket.projectId', $projectId))
                     ->orWhere(fn (Builder $q) => $q->where('comment.module', 'project')->where('comment.moduleId', $projectId));
             })
@@ -421,7 +485,7 @@ class Comments
      */
     public function getLatestComments(string $module, array $moduleIds): array
     {
-        $moduleIds = array_values(array_unique(array_filter(array_map('intval', $moduleIds))));
+        $moduleIds = array_values(array_unique(array_filter(array_map(intval(...), $moduleIds))));
 
         if ($moduleIds === []) {
             return [];

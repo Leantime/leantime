@@ -112,10 +112,10 @@ class BlueprintReadToolsTest extends TestCase
     public function test_an_id_that_is_not_a_number_is_never_looked_up(): void
     {
         $blueprints = $this->make(Blueprints::class, [
-            'getBlueprint' => function () {
+            'getBlueprint' => function (): void {
                 throw new \RuntimeException('must not be called');
             },
-            'getBlueprints' => function () {
+            'getBlueprints' => function (): void {
                 throw new \RuntimeException('must not be called');
             },
         ]);
@@ -140,7 +140,7 @@ class BlueprintReadToolsTest extends TestCase
 
     public function test_an_unknown_type_is_an_error_that_lists_the_types(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprints' => function () {
+        $blueprints = $this->make(Blueprints::class, ['getBlueprints' => function (): void {
             throw new ValidationException(['type' => ['x']], "There is no Blueprints type 'pestle'. Types: swot, lean.");
         }]);
 

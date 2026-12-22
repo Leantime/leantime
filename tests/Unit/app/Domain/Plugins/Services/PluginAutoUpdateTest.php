@@ -46,10 +46,11 @@ class PluginAutoUpdateTest extends TestCase
                 'getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2'), $this->plugin(2, 'PgmPro', '1.3.1')],
             ]),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.autoUpdate' ? ($autoUpdate ? '1' : '0') : $default,
             ]),
             'checkForUpdates' => fn () => ['updates' => $available, 'failed' => []],
-            'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version) {
+            'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version): void {
                 $this->updatedIds[] = [$plugin->id, $version];
             },
         ]);
@@ -295,7 +296,7 @@ class PluginAutoUpdateTest extends TestCase
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$keyless]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => $default]),
             'clearCache' => null,
         ]);
 
@@ -319,7 +320,7 @@ class PluginAutoUpdateTest extends TestCase
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
             'clearCache' => null,
         ]);
 
@@ -348,7 +349,7 @@ class PluginAutoUpdateTest extends TestCase
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
             'clearCache' => null,
         ]);
 
@@ -372,7 +373,7 @@ class PluginAutoUpdateTest extends TestCase
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
             'clearCache' => null,
         ]);
 

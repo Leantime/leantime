@@ -70,8 +70,12 @@ class EditCanvasCommentNotificationTest extends TestCase
      *
      * @param  array<string, mixed>  $requestParams
      */
-    private function blueprintsController(array $requestParams, BlueprintsService $blueprintsService): EditCanvasComment
-    {
+    private function blueprintsController(
+        array $requestParams,
+        BlueprintsService $blueprintsService,
+        ?CommentRepository $commentRepository = null,
+        ?Template $tpl = null,
+    ): EditCanvasComment {
         // IncomingRequest has its own method(), so stubs go through expects().
         $request = $this->createMock(IncomingRequest::class);
         $request->expects($this->any())->method('route')->willReturn('swot');
@@ -87,13 +91,39 @@ class EditCanvasCommentNotificationTest extends TestCase
 
         return new EditCanvasComment(
             $request,
-            $this->createMock(Template::class),
+            $tpl ?? $this->createMock(Template::class),
             $this->language(),
-            $this->createMock(CommentRepository::class),
+            $commentRepository ?? $this->commentRepository('9'),
             $this->projectService(),
             $blueprintsService,
             $registry,
         );
+    }
+
+    /**
+     * A comment repository whose addComment returns the given result.
+     */
+    private function commentRepository(false|string $addResult): CommentRepository
+    {
+        $repository = $this->createMock(CommentRepository::class);
+        $repository->method('addComment')->willReturn($addResult);
+
+        return $repository;
+    }
+
+    /**
+     * A template recording setNotification calls as [message, type] pairs.
+     *
+     * @param  array<int, array{0: string, 1: string}>  $notifications
+     */
+    private function recordingTemplate(array &$notifications): Template
+    {
+        $tpl = $this->createMock(Template::class);
+        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type) use (&$notifications): void {
+            $notifications[] = [$message, $type];
+        });
+
+        return $tpl;
     }
 
     /**
@@ -158,7 +188,7 @@ class EditCanvasCommentNotificationTest extends TestCase
         $goalService->method('getGoalItem')->willReturn(['id' => 5, 'projectId' => self::ITEM_PROJECT]);
         app()->instance(GoalcanvasService::class, $goalService);
         app()->instance(ProjectService::class, $this->projectService());
-        app()->instance(CommentRepository::class, $this->createMock(CommentRepository::class));
+        app()->instance(CommentRepository::class, $this->commentRepository('9'));
         // The controller resolves its board repository by this name in init().
         app()->instance('Leantime\\Domain\\goalcanvas\\Repositories\\goalcanvas', $this->createMock(GoalcanvasRepository::class));
 
@@ -172,5 +202,57 @@ class EditCanvasCommentNotificationTest extends TestCase
 
         $this->assertCount(1, $this->sentNotifications);
         $this->assertSame(self::ITEM_PROJECT, $this->sentNotifications[0]->projectId);
+    }
+
+    public function test_a_comment_that_could_not_be_stored_notifies_nobody_and_shows_the_error(): void
+    {
+        // addComment() returns false when the parent was deleted underneath this reply.
+        $notifications = [];
+
+        $this->blueprintsController(
+            ['comment' => '1', 'text' => 'Ask @someone', 'father' => '0'],
+            $this->blueprintsService(),
+            $this->commentRepository(false),
+            $this->recordingTemplate($notifications),
+        )->post('swot', '5');
+
+        $this->assertSame([], $this->sentNotifications);
+        $this->assertSame([['notifications.comment_create_error', 'error']], $notifications);
+    }
+
+    public function test_a_stored_comment_keeps_the_success_notification(): void
+    {
+        $notifications = [];
+
+        $this->blueprintsController(
+            ['comment' => '1', 'text' => 'Ask @someone', 'father' => '0'],
+            $this->blueprintsService(),
+            $this->commentRepository('9'),
+            $this->recordingTemplate($notifications),
+        )->post('swot', '5');
+
+        $this->assertCount(1, $this->sentNotifications);
+        $this->assertSame('success', $notifications[0][1]);
+    }
+
+    public function test_a_goal_comment_that_could_not_be_stored_notifies_nobody(): void
+    {
+        $goalService = $this->createMock(GoalcanvasService::class);
+        $goalService->method('getGoalItem')->willReturn(['id' => 5, 'projectId' => self::ITEM_PROJECT]);
+        app()->instance(GoalcanvasService::class, $goalService);
+        app()->instance(ProjectService::class, $this->projectService());
+        app()->instance(CommentRepository::class, $this->commentRepository(false));
+        // The controller resolves its board repository by this name in init().
+        app()->instance('Leantime\\Domain\\goalcanvas\\Repositories\\goalcanvas', $this->createMock(GoalcanvasRepository::class));
+
+        $_GET['id'] = '5';
+        $controller = new GoalEditCanvasComment(
+            $this->createMock(IncomingRequest::class),
+            $this->createMock(Template::class),
+            $this->language(),
+        );
+        $controller->post(['comment' => '1', 'text' => 'Ask @someone', 'father' => '0']);
+
+        $this->assertSame([], $this->sentNotifications);
     }
 }

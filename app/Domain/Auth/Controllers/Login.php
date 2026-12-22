@@ -75,7 +75,7 @@ class Login extends Controller
      */
     public function post(array $params): Response
     {
-        if (isset($_POST['username']) === true && isset($_POST['password']) === true) {
+        if (isset($_POST['username']) && isset($_POST['password'])) {
 
             // Same array guard as the GET path above — redirectUrl[]=x must not 500 the login POST.
             $rawRedirect = $_POST['redirectUrl'] ?? null;

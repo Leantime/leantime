@@ -25,8 +25,6 @@ class ReportableHandler
 
     /**
      * Create a new reportable handler instance.
-     *
-     * @return void
      */
     public function __construct(callable $callback)
     {

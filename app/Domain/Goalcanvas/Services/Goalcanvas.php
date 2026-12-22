@@ -294,19 +294,17 @@ class Goalcanvas extends BaseService
             }
 
             // Added Child already? Look for child of child
-            if (! isset($goals[$child['id']])) {
-                $goals[$child['id']] = [
-                    'id' => $child['id'],
-                    'title' => $child['title'],
-                    'startValue' => $child['startValue'],
-                    'endValue' => $child['endValue'],
-                    'currentValue' => $child['currentValue'],
-                    'metricType' => $child['metricType'],
-                    'boardTitle' => $child['boardTitle'],
-                    'canvasId' => $child['canvasId'],
-                    'projectName' => $child['projectName'],
-                ];
-            }
+            $goals[$child['id']] ??= [
+                'id' => $child['id'],
+                'title' => $child['title'],
+                'startValue' => $child['startValue'],
+                'endValue' => $child['endValue'],
+                'currentValue' => $child['currentValue'],
+                'metricType' => $child['metricType'],
+                'boardTitle' => $child['boardTitle'],
+                'canvasId' => $child['canvasId'],
+                'projectName' => $child['projectName'],
+            ];
 
             if ($child['childId'] != '' && $this->goalsEnabledIn((int) ($child['childProjectId'] ?? 0))) {
                 if (isset($goals[$child['childId']]) === false) {

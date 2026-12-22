@@ -980,7 +980,7 @@ class FilesServiceTest extends TestCase
     {
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => function () {
+            'upload' => function (): void {
                 throw new AuthorizationException;
             },
         ]);

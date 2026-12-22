@@ -31,7 +31,7 @@ class ClientEventsTest extends TestCase
         $this->emitted = [];
 
         $template = $this->make(Template::class, [
-            'emit' => function (...$events) {
+            'emit' => function (...$events): void {
                 array_push($this->emitted, ...$events);
             },
         ]);

@@ -706,14 +706,14 @@ class Goalcanvas extends Blueprints
             ->leftJoin('zp_canvas', 'zp_canvas_items.canvasId', '=', 'zp_canvas.id')
             ->leftJoin('zp_projects', 'zp_canvas.projectId', '=', 'zp_projects.id')
             ->where('zp_canvas_items.box', 'goal')
-            ->where(function ($q) use ($userId, $clientId, $requesterRole) {
-                $q->whereIn('zp_canvas.projectId', function ($subquery) use ($userId) {
+            ->where(function ($q) use ($userId, $clientId, $requesterRole): void {
+                $q->whereIn('zp_canvas.projectId', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     });
@@ -898,12 +898,12 @@ class Goalcanvas extends Blueprints
             ->leftJoin('zp_canvas as board', 'board.id', '=', 'zp_canvas_items.canvasId')
             ->leftJoin('zp_canvas_items as parentKPI', 'zp_canvas_items.kpi', '=', 'parentKPI.id')
             ->leftJoin('zp_canvas_items as parentGoal', 'zp_canvas_items.parent', '=', 'parentGoal.id')
-            ->leftJoin('zp_tickets as milestone', function ($join) {
+            ->leftJoin('zp_tickets as milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
             ->leftJoin('zp_user as t1', 'zp_canvas_items.author', '=', 't1.id')
             ->where('board.projectId', $projectId)
-            ->groupBy(['id', 'board.id', 'board.title', 'parentKPI.description', 'parentGoal.description', 't1.firstname', 't1.lastname', 'milestone.headline', 'milestone.editTo'])
+            ->groupBy(['zp_canvas_items.id', 'board.id', 'board.title', 'parentKPI.description', 'parentGoal.description', 't1.firstname', 't1.lastname', 'milestone.headline', 'milestone.editTo'])
             ->orderBy('board.id')
             ->get();
 
@@ -957,7 +957,7 @@ class Goalcanvas extends Blueprints
             ->leftJoin('zp_canvas', 'zp_canvas.id', '=', 'zp_canvas_items.canvasId')
             ->leftJoin('zp_projects as project', 'zp_canvas.projectId', '=', 'project.id')
             ->whereIn('zp_canvas.projectId', $parentProjectIds)
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('zp_canvas_items.setting', 'linkAndReport')
                     ->orWhere('zp_canvas_items.setting', 'linkonly');
             })
@@ -1080,7 +1080,7 @@ class Goalcanvas extends Blueprints
             ->groupBy('itemId');
         $latestRows = $this->dbConnection->table('zp_goal_history')
             ->select(['zp_goal_history.itemId', 'zp_goal_history.value'])
-            ->joinSub($latestDates, 'latest', function ($join) {
+            ->joinSub($latestDates, 'latest', function ($join): void {
                 $join->on('zp_goal_history.itemId', '=', 'latest.itemId')
                     ->on('zp_goal_history.dateRecorded', '=', 'latest.maxDate');
             })
@@ -1170,7 +1170,7 @@ class Goalcanvas extends Blueprints
      */
     public function getGoalValuesAtSeries(array $itemIds, array $dates): array
     {
-        $itemIds = array_values(array_unique(array_map('intval', $itemIds)));
+        $itemIds = array_values(array_unique(array_map(intval(...), $itemIds)));
         $itemIds = array_values(array_filter($itemIds, static fn (int $id): bool => $id > 0));
         if ($itemIds === [] || $dates === []) {
             return [];
@@ -1275,7 +1275,7 @@ class Goalcanvas extends Blueprints
      */
     public function filterGoalItemIds(array $itemIds): array
     {
-        $itemIds = array_values(array_unique(array_map('intval', $itemIds)));
+        $itemIds = array_values(array_unique(array_map(intval(...), $itemIds)));
         $itemIds = array_values(array_filter($itemIds, static fn (int $id): bool => $id > 0));
         if ($itemIds === []) {
             return [];
@@ -1378,7 +1378,7 @@ class Goalcanvas extends Blueprints
      */
     public function getCanvasItemProjectIds(array $itemIds, string $canvasType): array
     {
-        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds))));
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds))));
         if ($itemIds === []) {
             return [];
         }
@@ -1405,7 +1405,7 @@ class Goalcanvas extends Blueprints
      */
     public function getMilestonesForGoals(array $goalIds): array
     {
-        $goalIds = array_values(array_unique(array_filter(array_map('intval', $goalIds))));
+        $goalIds = array_values(array_unique(array_filter(array_map(intval(...), $goalIds))));
         if ($goalIds === []) {
             return [];
         }
@@ -1550,7 +1550,7 @@ class Goalcanvas extends Blueprints
      */
     public function getMilestoneProgressForIds(array $milestoneIds): array
     {
-        $milestoneIds = array_values(array_unique(array_filter(array_map('intval', $milestoneIds))));
+        $milestoneIds = array_values(array_unique(array_filter(array_map(intval(...), $milestoneIds))));
         if ($milestoneIds === []) {
             return [];
         }

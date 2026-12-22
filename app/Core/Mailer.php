@@ -83,8 +83,6 @@ class Mailer
 
     /**
      * __construct - get configurations
-     *
-     * @return void
      */
     public function __construct(Environment $config, Language $language)
     {
@@ -106,7 +104,7 @@ class Mailer
         if (filter_var($config->useSMTP, FILTER_VALIDATE_BOOLEAN) === true) {
             if ($config->debug) {
                 $this->mailAgent->SMTPDebug = 4;                // ensure all aspects (connection, TLS, SMTP, etc) are covered
-                $this->mailAgent->Debugoutput = function ($str, $level) {
+                $this->mailAgent->Debugoutput = function ($str, $level): void {
 
                     Log::debug($level.' '.$str);
                 };
@@ -268,7 +266,7 @@ class Mailer
         if ($parts === false) {
             $parts = preg_split('/\r\n|\n|\r/', $text) ?: [$text];
         }
-        $lines = array_map('trim', $parts);
+        $lines = array_map(trim(...), $parts);
         $text = preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '';
 
         return trim($text);

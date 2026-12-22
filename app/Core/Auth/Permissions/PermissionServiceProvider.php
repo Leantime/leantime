@@ -108,7 +108,7 @@ class PermissionServiceProvider extends ServiceProvider
      */
     protected function injectBaseServiceDependencies(): void
     {
-        $this->app->afterResolving(BaseService::class, function (BaseService $service, $app) {
+        $this->app->afterResolving(BaseService::class, function (BaseService $service, $app): void {
             $service->setPermissionServiceResolver(fn () => $app->make(PermissionService::class));
         });
     }

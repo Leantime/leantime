@@ -241,7 +241,7 @@ class TableBuilder
             unset($candidates[array_key_last($candidates)]);
         }
         $opening = array_slice($candidates, 0, self::HEADER_SCAN_ROWS, true);
-        $widest = max(array_map('count', $opening));
+        $widest = max(array_map(count(...), $opening));
         $needed = max(1, (int) ceil($widest * 0.6));
 
         foreach ($opening as $rowNumber => $cells) {

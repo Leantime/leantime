@@ -96,9 +96,7 @@ class FindTasksTool extends Tool
         $limit = (int) ($arguments['limit'] ?? 20);
 
         $effectiveUserId = $userId;
-        if ($effectiveUserId === null) {
-            $effectiveUserId = '';
-        }
+        $effectiveUserId ??= '';
         if ($effectiveUserId === 0) {
             $effectiveUserId = session('userdata.id') ?? '';
         }

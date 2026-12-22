@@ -235,7 +235,7 @@ return [
                 // disable_functions): the default stack otherwise fatals on every log write,
                 // including during installation (#3203).
                 'channels' => array_values(array_filter(
-                    array_map('trim', explode(',', env('LEAN_LOG_CHANNELS', 'single,syslog,sentry'))),
+                    array_map(trim(...), explode(',', env('LEAN_LOG_CHANNELS', 'single,syslog,sentry'))),
                     fn (string $channel) => $channel !== 'syslog' || (function_exists('syslog') && function_exists('openlog'))
                 )),
                 'ignore_exceptions' => false,
@@ -649,6 +649,10 @@ return [
                 'options' => extension_loaded('pdo_pgsql') ? array_filter([
                     PDO::ATTR_PERSISTENT => env('LEAN_DB_PERSISTENT_CONNECTIONS', true),
                     PDO::ATTR_TIMEOUT => env('LEAN_DB_CONNECTION_TIMEOUT', 30),
+                    // A connection pooler can hand each query to another server connection, where a
+                    // statement prepared earlier doesn't exist. Values are still sent separately.
+                    // PHP 8.4 moved the constant to its own class.
+                    constant(defined('Pdo\Pgsql::ATTR_DISABLE_PREPARES') ? 'Pdo\Pgsql::ATTR_DISABLE_PREPARES' : 'PDO::PGSQL_ATTR_DISABLE_PREPARES') => filter_var(env('LEAN_DB_DISABLE_PREPARES', false), FILTER_VALIDATE_BOOLEAN),
                 ]) : [],
             ],
         ],

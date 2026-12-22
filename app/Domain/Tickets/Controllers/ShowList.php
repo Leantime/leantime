@@ -5,6 +5,7 @@ namespace Leantime\Domain\Tickets\Controllers;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -63,7 +64,12 @@ class ShowList extends Controller
                 'editorId' => session('userdata.id'),
             ];
 
-            $result = $this->ticketService->quickAddTicket($formParams);
+            try {
+                $result = $this->ticketService->quickAddTicket($formParams);
+            } catch (ValidationException $e) {
+                // E.g. the open project is a strategy or program (#4015).
+                $result = ['status' => 'error', 'message' => $e->getClientMessage()];
+            }
 
             if (is_array($result)) {
                 $this->tpl->setNotification($result['message'], $result['status']);

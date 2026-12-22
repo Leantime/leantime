@@ -122,7 +122,7 @@ class ImportedItems
                 'id' => (int) $row->entityA,
                 'source' => strstr((string) $row->entityBType, ':', true) ?: (string) $row->entityBType,
                 'key' => is_array($meta) ? (string) ($meta['key'] ?? '') : '',
-                'values' => is_array($meta) ? array_map('strval', (array) ($meta['values'] ?? [])) : [],
+                'values' => is_array($meta) ? array_map(strval(...), (array) ($meta['values'] ?? [])) : [],
             ];
         }
 

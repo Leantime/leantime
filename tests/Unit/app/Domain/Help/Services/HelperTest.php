@@ -122,18 +122,18 @@ class HelperTest extends TestCase
             },
         ]));
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'quickAddTicket' => function ($values) use (&$seeded) {
+            'quickAddTicket' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
-            'quickAddMilestone' => function ($values) use (&$seeded) {
+            'quickAddMilestone' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
         ]));
         app()->instance(Goalcanvas::class, $this->make(Goalcanvas::class, [
-            'addCanvas' => function ($values) use (&$seeded) {
+            'addCanvas' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
-            'createGoal' => function ($values) use (&$seeded) {
+            'createGoal' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
         ]));

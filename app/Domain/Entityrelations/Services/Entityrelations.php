@@ -10,7 +10,6 @@ class Entityrelations
      * Class constructor.
      *
      * @param  Setting  $settingsRepo  The settings repository.
-     * @return void
      */
     public function __construct(
         private Setting $settingsRepo

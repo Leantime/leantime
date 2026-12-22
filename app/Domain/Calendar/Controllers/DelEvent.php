@@ -48,7 +48,7 @@ class DelEvent extends Controller
         $id = (int) $_GET['id'];
         $result = $this->calendarService->delEvent($id);
 
-        if (is_numeric($result) === true) {
+        if (is_numeric($result)) {
             $this->tpl->setNotification('notification.event_removed_successfully', 'success');
 
             return Frontcontroller::redirect(BASE_URL.'/calendar/showMyCalendar/');

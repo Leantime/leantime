@@ -45,12 +45,12 @@ class CalendarGetAllTest extends TestCase
     {
         $events = $this->calendar->getAll(2, null, null);
 
-        $this->assertSame([5, 1, 6], array_map('intval', array_column($events, 'id')));
+        $this->assertSame([5, 1, 6], array_map(intval(...), array_column($events, 'id')));
     }
 
     public function test_never_returns_events_of_users_with_a_higher_id(): void
     {
-        $owners = array_unique(array_map('intval', array_column($this->calendar->getAll(1, null, null), 'userId')));
+        $owners = array_unique(array_map(intval(...), array_column($this->calendar->getAll(1, null, null), 'userId')));
 
         $this->assertSame([1], array_values($owners));
     }
@@ -66,6 +66,6 @@ class CalendarGetAllTest extends TestCase
         // 10 Nov: the overnight event that ends at 10:00 counts; the next day's doesn't.
         $events = $this->calendar->getAll(2, new \Carbon\CarbonImmutable('2026-11-10 00:00:00', 'UTC'), new \Carbon\CarbonImmutable('2026-11-10 23:59:59', 'UTC'));
 
-        $this->assertSame([5, 1], array_map('intval', array_column($events, 'id')));
+        $this->assertSame([5, 1], array_map(intval(...), array_column($events, 'id')));
     }
 }

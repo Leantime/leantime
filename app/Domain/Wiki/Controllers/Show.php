@@ -202,7 +202,7 @@ class Show extends Controller
         }
 
         // Delete comment (POST only: it changes data)
-        if (isset($_POST['delComment']) === true) {
+        if (isset($_POST['delComment'])) {
             if ($this->commentService->deleteComment((int) $_POST['delComment'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'wikicomment_deleted');
             }
@@ -211,7 +211,7 @@ class Show extends Controller
         }
 
         if ($currentArticle !== false) {
-            if (isset($_POST['comment']) === true) {
+            if (isset($_POST['comment'])) {
                 if ($this->commentService->addComment($_POST, 'article', $id, $currentArticle)) {
                     $this->tpl->setNotification(
                         $this->language->__('notifications.comment_create_success'),

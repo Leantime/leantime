@@ -10,6 +10,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
@@ -114,6 +115,8 @@ class EditCanvasItem extends Controller
         $goalProjectId = $canvasItem['projectId'] ?? session('currentProject');
         $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $goalProjectId]);
         $this->tpl->assign('milestones', $allProjectMilestones);
+        // Goals in a strategy or program keep their links but can't add milestones (#4015).
+        $this->tpl->assign('canAddMilestones', $this->projectService->canHoldTodos((int) $goalProjectId));
 
         // Linked-milestone chips + status summary for the goal editor (edge model).
         if (($canvasItem['id'] ?? '') !== '') {
@@ -170,6 +173,7 @@ class EditCanvasItem extends Controller
                 'sprint' => '', 'type' => 'milestone',
                 'currentProject' => $canvasItem['projectId'],
             ]));
+            $this->tpl->assign('canAddMilestones', $this->projectService->canHoldTodos((int) $canvasItem['projectId']));
 
             return $this->tpl->displayPartial('goalcanvas::partials.milestonesSection');
         }
@@ -216,6 +220,13 @@ class EditCanvasItem extends Controller
 
             if ($params['text'] != '') {
                 $commentId = $this->commentsRepo->addComment($values, 'goalcanvasitem');
+                // false = the parent vanished underneath this reply: nothing was stored.
+                if ($commentId === false) {
+                    $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                    return Frontcontroller::redirect(BASE_URL.'/goalcanvas/editCanvasItem/'.$itemId);
+                }
+
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
                 $values['id'] = $commentId;
 
@@ -286,6 +297,7 @@ class EditCanvasItem extends Controller
                     // Append a milestone link (new or existing) — leaves the
                     // goal's other linked milestones intact.
                     $milestoneToLink = 0;
+                    $milestoneError = null;
                     if (isset($params['newMilestone']) && $params['newMilestone'] != '') {
                         // Create the milestone in the GOAL's real project (goal↔milestone
                         // is same-project), not the session project — otherwise a
@@ -298,7 +310,13 @@ class EditCanvasItem extends Controller
                         $params['editFrom'] = dtHelper()->userNow()->formatDateForUser();
                         $params['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
                         $params['dependentMilestone'] = '';
-                        $newId = $this->ticketService->quickAddMilestone($params);
+                        // Refused in a strategy or program (#4015): the goal still saves, and the error is shown.
+                        try {
+                            $newId = $this->ticketService->quickAddMilestone($params);
+                        } catch (ValidationException $e) {
+                            $newId = false;
+                            $milestoneError = $e->getMessage();
+                        }
                         if ($newId !== false) {
                             $milestoneToLink = (int) $newId;
                         }
@@ -316,7 +334,7 @@ class EditCanvasItem extends Controller
                     ));
                     $this->tpl->assign('comments', $comments);
 
-                    $this->tpl->setNotification($this->language->__('notifications.canvas_item_updates'), 'success', 'goal_created');
+                    $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error', 'goal_created');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
                     $actual_link = BASE_URL.'#/goalcanvas/editCanvasItem/'.(int) $params['itemId'];

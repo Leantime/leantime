@@ -28,9 +28,7 @@ class Bootloader
     public static function getInstance(): self
     {
 
-        if (is_null(static::$instance)) {
-            static::$instance = new self;
-        }
+        static::$instance ??= new self;
 
         return static::$instance;
     }

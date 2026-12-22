@@ -74,7 +74,7 @@ class DelUser extends Controller
                     $this->tpl->setNotification($this->language->__('notifications.user_deleted'), 'success', 'user_deleted');
 
                     return Frontcontroller::redirect(BASE_URL.'/users/showAll');
-                } catch (AuthorizationException $e) {
+                } catch (AuthorizationException) {
                     $this->tpl->setNotification($this->language->__('notification.role_not_allowed'), 'error');
                 }
             } else {
