@@ -27,8 +27,12 @@ class Myapps extends Controller
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function get(): Response
     {
-        $this->tpl->assign('newPlugins', $this->pluginService->discoverNewPlugins());
-        $this->tpl->assign('installedPlugins', $this->pluginService->getAllPlugins());
+        $newPlugins = $this->pluginService->discoverNewPlugins();
+        $installedPlugins = $this->pluginService->getAllPlugins() ?: [];
+
+        $this->tpl->assign('newPlugins', $this->pluginService->withDisplayNames($newPlugins));
+        $this->tpl->assign('installedPlugins', $this->pluginService->withDisplayNames($installedPlugins));
+        $this->tpl->assign('unreadablePlugins', $this->pluginService->unreadablePluginFolders([...array_values($installedPlugins), ...array_values($newPlugins)]));
         $this->tpl->assign('autoUpdate', $this->pluginService->isAutoUpdateEnabled());
 
         return $this->tpl->display('plugins.myapps');
