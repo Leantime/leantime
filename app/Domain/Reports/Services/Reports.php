@@ -406,7 +406,7 @@ class Reports extends BaseService
         $telemetry['date'] = $today;
 
         try {
-            return $this->postTelemetry($telemetry)->then(function () use ($today) {
+            return $this->postTelemetry($telemetry)->then(function () use ($today): void {
                 $this->settings->saveSetting('companysettings.telemetry.lastUpdate', $today);
             });
         } catch (\Exception $e) {

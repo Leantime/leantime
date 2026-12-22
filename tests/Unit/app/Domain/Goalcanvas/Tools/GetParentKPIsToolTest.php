@@ -18,7 +18,7 @@ class GetParentKPIsToolTest extends TestCase
     public function test_refuses_a_project_the_caller_cannot_view(): void
     {
         $goalcanvas = $this->make(Goalcanvas::class, [
-            'getParentKPIs' => function () {
+            'getParentKPIs' => function (): void {
                 throw new \RuntimeException('must not read KPIs of a foreign project');
             },
         ]);

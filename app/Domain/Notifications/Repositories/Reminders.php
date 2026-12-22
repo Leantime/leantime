@@ -183,16 +183,16 @@ class Reminders
             ])
             ->where(fn ($q) => $q->whereNull('t.type')->orWhere('t.type', '<>', 'milestone'))
             ->where(fn ($q) => $this->openProject($q))
-            ->where(function ($q) use ($userId, $alsoIds) {
+            ->where(function ($q) use ($userId, $alsoIds): void {
                 $q->where(fn ($q) => $this->owned($q, $userId));
                 if ($alsoIds !== []) {
                     $q->orWhereIn('t.id', $alsoIds);
                 }
             })
             ->where('t.dateToFinish', '>=', self::NO_DATE_BEFORE)
-            ->where(function ($q) use ($todayStartUtc, $todayEndUtc, $windowEndUtc) {
+            ->where(function ($q) use ($todayStartUtc, $todayEndUtc, $windowEndUtc): void {
                 $q->where('t.dateToFinish', '<=', $windowEndUtc)
-                    ->orWhere(function ($q) use ($todayStartUtc, $todayEndUtc) {
+                    ->orWhere(function ($q) use ($todayStartUtc, $todayEndUtc): void {
                         $q->where('t.editFrom', '>=', self::NO_DATE_BEFORE)
                             ->where('t.editFrom', '<=', $todayEndUtc)
                             ->where('t.dateToFinish', '>=', $todayStartUtc);
@@ -382,7 +382,7 @@ class Reminders
     private function owned($query, int $userId): void
     {
         $query->where('t.editorId', (string) $userId)
-            ->orWhere(function ($q) use ($userId) {
+            ->orWhere(function ($q) use ($userId): void {
                 $q->where(fn ($q) => $q->whereNull('t.editorId')->orWhereIn('t.editorId', ['', '0']))
                     ->where('t.userId', $userId);
             });

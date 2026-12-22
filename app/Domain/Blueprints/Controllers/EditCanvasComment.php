@@ -311,7 +311,7 @@ class EditCanvasComment
             }
         }
 
-        if (isset($data['comment']) === true) {
+        if (isset($data['comment'])) {
             $itemId = (int) ($data['id'] ?? 0);
 
             // Only allow commenting on an item the user can view; it carries its own project.

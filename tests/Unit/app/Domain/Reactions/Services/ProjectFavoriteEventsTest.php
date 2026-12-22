@@ -44,10 +44,10 @@ class ProjectFavoriteEventsTest extends TestCase
         }
 
         $this->events = [];
-        EventDispatcher::add_event_listener(ProjectFavoriteAdded::class, function (ProjectFavoriteAdded $event) {
+        EventDispatcher::add_event_listener(ProjectFavoriteAdded::class, function (ProjectFavoriteAdded $event): void {
             $this->events[] = $event;
         });
-        EventDispatcher::add_event_listener(ProjectFavoriteRemoved::class, function (ProjectFavoriteRemoved $event) {
+        EventDispatcher::add_event_listener(ProjectFavoriteRemoved::class, function (ProjectFavoriteRemoved $event): void {
             $this->events[] = $event;
         });
     }

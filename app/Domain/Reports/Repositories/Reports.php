@@ -280,7 +280,7 @@ class Reports
                 $this->db->raw('SUM(daily_avg_hours_remaining_todo) AS daily_avg_hours_remaining_todo')
             )
             ->where('projectId', $project)
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('sprintId', '<', 1)
                     ->orWhereNull('sprintId');
             })

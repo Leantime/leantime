@@ -10,7 +10,7 @@
 @endphp
 
 <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}">
-    @include('connector::partials.checkState', ['except' => ['importedBefore', 'importEpics', 'newSprints']])
+    @include('connector::partials.checkState', ['except' => ['importedBefore', 'importEpics', 'newSprints', 'completedTasks']])
     <input type="hidden" name="checkView" value="ready" />
 
     <x-global::elements.section-header as="h3" :description="__('text.import_customize')">{{ __('headlines.import_customize') }}</x-global::elements.section-header>
@@ -63,6 +63,20 @@
                 </x-global::elements.list-item>
             @else
                 <input type="hidden" name="newSprints" value="{{ $matchParams['newSprints'] ?? '' }}" />
+            @endif
+
+            @if (($structure['completed'] ?? 0) > 0)
+                <x-global::elements.list-item icon="fa-solid fa-circle-check" :title="__('label.import_customize_completed')">
+                    {{ sprintf(__($structure['completed'] === 1 ? 'text.import_count_tickets_one' : 'text.import_count_tickets'), number_format($structure['completed'])) }}
+                    <x-slot:trailing>
+                        <x-global::forms.select name="completedTasks" aria-label="{{ __('label.import_customize_completed') }}">
+                            <option value="done" @selected(($matchParams['completedTasks'] ?? '') === 'done')>{{ __('label.import_customize_completed_done') }}</option>
+                            <option value="keep" @selected(($matchParams['completedTasks'] ?? '') === 'keep')>{{ __('label.import_customize_completed_keep') }}</option>
+                        </x-global::forms.select>
+                    </x-slot:trailing>
+                </x-global::elements.list-item>
+            @else
+                <input type="hidden" name="completedTasks" value="{{ $matchParams['completedTasks'] ?? '' }}" />
             @endif
 
             @foreach ($applied as $fix)

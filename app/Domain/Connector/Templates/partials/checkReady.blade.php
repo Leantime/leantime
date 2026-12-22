@@ -25,6 +25,11 @@
     </x-global::feedback.alert>
 @endif
 
+@if (! empty($structure['clearsParents']))
+    {{-- Also undoes nesting made by hand in Leantime: said before the import. --}}
+    <x-global::feedback.alert tone="warning">{{ __('text.import_ready_clears_parents') }}</x-global::feedback.alert>
+@endif
+
 <x-global::elements.card class="lt-import-ready">
     @if ($isReimport)
         <x-global::elements.accordion icon="fa-solid fa-clock-rotate-left" :title="sprintf(__(count($importedBefore) === 1 ? 'label.import_ready_before_one' : 'label.import_ready_before'), number_format(count($importedBefore)))">
@@ -103,6 +108,21 @@
                 <p class="lt-import-hint">{{ __('text.import_sprints_chosen_leave') }}</p>
             </x-global::elements.accordion>
         @endif
+    @endif
+
+    @if (($structure['withoutParent'] ?? 0) > 0)
+        {{-- Subtasks whose parent can't be found: said before the import, not only seen after it. --}}
+        <x-global::elements.accordion icon="fa-solid fa-sitemap" :title="sprintf(__($structure['withoutParent'] === 1 ? 'label.import_ready_without_parent_one' : 'label.import_ready_without_parent'), number_format($structure['withoutParent']))">
+            <p class="lt-import-hint">{{ __('text.import_ready_without_parent') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
+    @if (($structure['completed'] ?? 0) > 0)
+        {{-- Tasks completed in the tool (Asana's Completed At): done, unless kept under Customize. --}}
+        @php($keepCompleted = ($structure['completedChoice'] ?? '') === 'keep')
+        <x-global::elements.accordion icon="fa-solid fa-circle-check" :title="sprintf(__('label.import_ready_completed'.($keepCompleted ? '_keep' : '').($structure['completed'] === 1 ? '_one' : '')), number_format($structure['completed']))">
+            <p class="lt-import-hint">{{ __($keepCompleted ? 'text.import_ready_completed_keep' : 'text.import_ready_completed') }}</p>
+        </x-global::elements.accordion>
     @endif
 
     @if ($preview !== null && $preview['todoCount'] > 0)

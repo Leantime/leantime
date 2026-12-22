@@ -183,7 +183,7 @@ class AccordionTest extends TestCase
     {
         // "0.5" and "0" must stay different states (the id escapes the dot: "0~2e5").
         $db = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
-        $db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });

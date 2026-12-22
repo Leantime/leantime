@@ -137,7 +137,7 @@ class ClassEventDispatchTest extends TestCase
     public function test_fqcn_closure_listener_receives_typed_event_object(): void
     {
         $received = null;
-        EventDispatcher::add_event_listener(FixtureThingUpdated::class, function ($event) use (&$received) {
+        EventDispatcher::add_event_listener(FixtureThingUpdated::class, function ($event) use (&$received): void {
             $received = $event;
         });
 
@@ -187,7 +187,7 @@ class ClassEventDispatchTest extends TestCase
         $received = null;
         EventDispatcher::add_event_listener(
             'leantime.domain.things.services.things.updateThing.thing_updated',
-            function ($params) use (&$received) {
+            function ($params) use (&$received): void {
                 $received = $params;
             }
         );
@@ -212,7 +212,7 @@ class ClassEventDispatchTest extends TestCase
     public function test_wildcard_listener_fires_once_per_dispatch_for_legacy_hook(): void
     {
         $called = 0;
-        EventDispatcher::add_event_listener('leantime.domain.*.services.*', function () use (&$called) {
+        EventDispatcher::add_event_listener('leantime.domain.*.services.*', function () use (&$called): void {
             $called++;
         });
 
@@ -233,7 +233,7 @@ class ClassEventDispatchTest extends TestCase
         $called = 0;
         EventDispatcher::add_event_listener(
             'leantime.domain.things.services.things.patchThing.thing_updated',
-            function () use (&$called) {
+            function () use (&$called): void {
                 $called++;
             }
         );
@@ -252,7 +252,7 @@ class ClassEventDispatchTest extends TestCase
     public function test_wildcard_listener_does_not_match_fqcn(): void
     {
         $called = 0;
-        EventDispatcher::add_event_listener('leantime.*', function () use (&$called) {
+        EventDispatcher::add_event_listener('leantime.*', function () use (&$called): void {
             $called++;
         });
 
@@ -267,7 +267,7 @@ class ClassEventDispatchTest extends TestCase
     public function test_event_without_legacy_hooks_fires_fqcn_listener_only(): void
     {
         $received = null;
-        EventDispatcher::add_event_listener(FixtureThingCreated::class, function ($event) use (&$received) {
+        EventDispatcher::add_event_listener(FixtureThingCreated::class, function ($event) use (&$received): void {
             $received = $event;
         });
 
@@ -283,10 +283,10 @@ class ClassEventDispatchTest extends TestCase
     public function test_fqcn_listeners_run_in_priority_order(): void
     {
         $order = [];
-        EventDispatcher::add_event_listener(FixtureThingCreated::class, function () use (&$order) {
+        EventDispatcher::add_event_listener(FixtureThingCreated::class, function () use (&$order): void {
             $order[] = 30;
         }, 30);
-        EventDispatcher::add_event_listener(FixtureThingCreated::class, function () use (&$order) {
+        EventDispatcher::add_event_listener(FixtureThingCreated::class, function () use (&$order): void {
             $order[] = 10;
         }, 10);
 
@@ -325,7 +325,7 @@ class ClassEventDispatchTest extends TestCase
     public function test_collect_lets_each_listener_add_and_skips_failing_ones(): void
     {
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things) => [...$things, 'from-a'], 1);
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function () {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (): void {
             throw new \RuntimeException('broken plugin');
         }, 2);
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => 'not a list', 3);
@@ -340,7 +340,7 @@ class ClassEventDispatchTest extends TestCase
 
     public function test_collect_a_listener_taking_the_list_by_reference_cannot_damage_it(): void
     {
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array &$things) {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array &$things): void {
             $things = [];
 
             throw new \RuntimeException('broken plugin');
@@ -422,7 +422,7 @@ class ClassEventDispatchTest extends TestCase
     public function test_class_event_routes_through_laravel_event_helper(): void
     {
         $received = null;
-        EventDispatcher::add_event_listener(FixtureThingCreated::class, function ($event) use (&$received) {
+        EventDispatcher::add_event_listener(FixtureThingCreated::class, function ($event) use (&$received): void {
             $received = $event;
         });
 

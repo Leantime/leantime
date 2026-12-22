@@ -140,7 +140,7 @@ class PluginUpdatesTest extends TestCase
 
                 return '99';
             },
-            'replacePluginRows' => function (int $id, InstalledPlugin $plugin, array $duplicateIds) use (&$calls) {
+            'replacePluginRows' => function (int $id, InstalledPlugin $plugin, array $duplicateIds) use (&$calls): void {
                 $calls['replaced'][] = [$id, $plugin->version, $duplicateIds];
             },
         ]);

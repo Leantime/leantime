@@ -159,14 +159,14 @@ class ReportsServiceTest extends TestCase
 
     public function test_telemetry_is_enabled_by_default(): void
     {
-        $this->withAllowTelemetry(true, function () {
+        $this->withAllowTelemetry(true, function (): void {
             $this->assertTrue($this->makeServiceWithSettings([])->isTelemetryEnabled());
         });
     }
 
     public function test_admin_opt_out_disables_telemetry(): void
     {
-        $this->withAllowTelemetry(true, function () {
+        $this->withAllowTelemetry(true, function (): void {
             $service = $this->makeServiceWithSettings(['companysettings.telemetry.optOut' => 'true']);
             $this->assertFalse($service->isTelemetryEnabled());
         });
@@ -176,7 +176,7 @@ class ReportsServiceTest extends TestCase
     {
         // While the settings toggle was missing, every company-settings save wrote active=false
         // without an admin deciding anything — that value must not silence telemetry.
-        $this->withAllowTelemetry(true, function () {
+        $this->withAllowTelemetry(true, function (): void {
             $service = $this->makeServiceWithSettings(['companysettings.telemetry.active' => false]);
             $this->assertTrue($service->isTelemetryEnabled());
         });
@@ -184,7 +184,7 @@ class ReportsServiceTest extends TestCase
 
     public function test_config_flag_disables_telemetry(): void
     {
-        $this->withAllowTelemetry(false, function () {
+        $this->withAllowTelemetry(false, function (): void {
             $this->assertFalse($this->makeServiceWithSettings([])->isTelemetryEnabled());
         });
     }

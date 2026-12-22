@@ -308,38 +308,38 @@ class Comments
             // moduleId means a different table per module, so each join only applies to its own
             // module. Joining on the id alone tied a to-do comment to whatever canvas item shared
             // its id, and through it to that item's project.
-            ->leftJoin('zp_tickets', function ($join) {
+            ->leftJoin('zp_tickets', function ($join): void {
                 $join->on('comment.moduleId', '=', 'zp_tickets.id')
                     ->where('comment.module', '=', 'ticket');
             })
-            ->leftJoin('zp_canvas_items', function ($join) {
+            ->leftJoin('zp_canvas_items', function ($join): void {
                 $join->on('comment.moduleId', '=', 'zp_canvas_items.id')
-                    ->where(function ($canvasModule) {
+                    ->where(function ($canvasModule): void {
                         $canvasModule->whereIn('comment.module', ['article', 'idea'])
                             ->orWhere('comment.module', 'like', '%canvasitem');
                     });
             })
             ->leftJoin('zp_canvas', 'zp_canvas.id', '=', 'zp_canvas_items.canvasId')
-            ->leftJoin('zp_projects', function ($join) {
+            ->leftJoin('zp_projects', function ($join): void {
                 $join->on('zp_canvas.projectId', '=', 'zp_projects.id')
                     ->orOn('zp_tickets.projectId', '=', 'zp_projects.id')
-                    ->orWhere(function ($projectComment) {
+                    ->orWhere(function ($projectComment): void {
                         $projectComment->whereColumn('comment.moduleId', 'zp_projects.id')
                             ->where('comment.module', '=', 'project');
                     });
             })
-            ->where(function ($q) use ($userId, $clientId, $requesterRole) {
-                $q->whereIn('zp_projects.id', function ($subquery) use ($userId) {
+            ->where(function ($q) use ($userId, $clientId, $requesterRole): void {
+                $q->whereIn('zp_projects.id', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     })
-                    ->orWhere(function ($q3) use ($requesterRole) {
+                    ->orWhere(function ($q3) use ($requesterRole): void {
                         if (in_array($requesterRole, ['admin', 'manager'])) {
                             $q3->whereRaw('1=1');
                         }
@@ -349,7 +349,7 @@ class Comments
         // A comment on a Docs article is as private as the article: another user's draft hides
         // its comments. Anything but the literal 'draft' status (published, or none for
         // template-created articles) is visible, matching Wiki::isVisibleToCurrentUser().
-        $query->where(function ($visible) use ($userId) {
+        $query->where(function ($visible) use ($userId): void {
             $visible->where('comment.module', '<>', 'article')
                 ->orWhereNull('zp_canvas_items.status')
                 ->orWhere('zp_canvas_items.status', '<>', 'draft')
@@ -397,7 +397,7 @@ class Comments
     {
         $results = $this->db->table('zp_comment as comment')
             ->leftJoin('zp_user as user', 'comment.userId', '=', 'user.id')
-            ->leftJoin('zp_tickets as ticket', function ($join) {
+            ->leftJoin('zp_tickets as ticket', function ($join): void {
                 $join->on('comment.moduleId', '=', 'ticket.id')
                     ->where('comment.module', '=', 'ticket');
             })
@@ -416,7 +416,7 @@ class Comments
             )
             ->whereIn('comment.status', $kinds)
             ->where('comment.commentParent', 0)
-            ->where(function (Builder $query) use ($projectId) {
+            ->where(function (Builder $query) use ($projectId): void {
                 $query->where(fn (Builder $q) => $q->where('comment.module', 'ticket')->where('ticket.projectId', $projectId))
                     ->orWhere(fn (Builder $q) => $q->where('comment.module', 'project')->where('comment.moduleId', $projectId));
             })

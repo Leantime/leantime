@@ -73,6 +73,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Projects extends BaseService implements ChecksProjectAccess
 {
+    /** Project types that group projects and never hold to-dos or milestones themselves (#4015). */
+    private const CONTAINER_TYPES = ['program', 'strategy'];
+
     /**
      * The fields editProject() saves, so fields that aren't sent keep their stored value.
      */
@@ -1573,6 +1576,51 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * Whether a project can hold to-dos, subtasks and milestones.
+     *
+     * Strategies and programs group projects: they can show their projects' to-dos, but never
+     * own any (#4015). A project that can't be found answers true, so the caller's own
+     * not-found or access check decides.
+     *
+     * @param  int  $projectId  The project to check.
+     */
+    public function canHoldTodos(int $projectId): bool
+    {
+        $project = $this->projectRepository->getProject($projectId);
+
+        return ! is_array($project) || $this->holdsTodos($project);
+    }
+
+    /**
+     * Narrows a project list to the projects a to-do can be put in, for project pickers.
+     *
+     * Leaves out strategies and programs (#4015). $keepProjectId stays in the list even when
+     * it is one, so an item already there keeps its project when its form is saved.
+     *
+     * @param  array|false  $projects  Project rows with 'id' and 'type'.
+     * @param  int|null  $keepProjectId  The project the edited item is in now, if any.
+     * @return array The remaining rows, reindexed.
+     */
+    public function todoProjects(array|false $projects, ?int $keepProjectId = null): array
+    {
+        return array_values(array_filter(
+            $projects ?: [],
+            fn ($project) => is_array($project)
+                && ($this->holdsTodos($project) || ($keepProjectId !== null && (int) ($project['id'] ?? 0) === $keepProjectId))
+        ));
+    }
+
+    /**
+     * Whether a project row is a type that holds to-dos (not a strategy or program).
+     *
+     * @param  array  $project  A project row with 'type'.
+     */
+    private function holdsTodos(array $project): bool
+    {
+        return ! in_array($project['type'] ?? null, self::CONTAINER_TYPES, true);
+    }
+
+    /**
      * @api
      *
      * Returns the user's accessible projects ordered by the user's OWN
@@ -1616,7 +1664,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             ->select('projectId')
             ->selectRaw('MAX(modified) AS user_last_activity')
             ->whereIn('projectId', $projectIds)
-            ->where(function ($q) use ($userId) {
+            ->where(function ($q) use ($userId): void {
                 $q->where('editorId', (string) $userId)
                     ->orWhere('userId', $userId);
             })
@@ -1668,7 +1716,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     public function setCurrentProject(): void
     {
 
-        if (isset($_GET['projectId']) === true) {
+        if (isset($_GET['projectId'])) {
             $projectId = filter_var($_GET['projectId'], FILTER_SANITIZE_NUMBER_INT);
 
             if ($this->changeCurrentSessionProject($projectId) === true) {
@@ -2123,7 +2171,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $parent = null;
         if (! empty($values['parent'])) {
             $parentProject = $this->projectRepository->getProject((int) $values['parent']);
-            if (is_array($parentProject) && in_array($parentProject['type'] ?? '', ['program', 'strategy'], true)) {
+            if (is_array($parentProject) && in_array($parentProject['type'] ?? '', self::CONTAINER_TYPES, true)) {
                 $parent = (int) $values['parent'];
             }
         }

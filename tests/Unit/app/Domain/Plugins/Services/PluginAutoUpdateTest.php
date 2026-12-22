@@ -50,7 +50,7 @@ class PluginAutoUpdateTest extends TestCase
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.autoUpdate' ? ($autoUpdate ? '1' : '0') : $default,
             ]),
             'checkForUpdates' => fn () => ['updates' => $available, 'failed' => []],
-            'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version) {
+            'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version): void {
                 $this->updatedIds[] = [$plugin->id, $version];
             },
         ]);

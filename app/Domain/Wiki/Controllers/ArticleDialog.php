@@ -7,6 +7,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
@@ -91,7 +92,7 @@ class ArticleDialog extends Controller
     public function post($params): Response
     {
         // Delete milestone relationship (POST only: it changes data)
-        if (isset($_POST['removeMilestone']) === true && isset($_GET['id'])) {
+        if (isset($_POST['removeMilestone']) && isset($_GET['id'])) {
             $article = $this->findArticle((int) $_GET['id'], forEdit: true);
 
             if (is_object($article)) {
@@ -126,6 +127,7 @@ class ArticleDialog extends Controller
             $article->description = $params['description'];
             $article->milestoneId = $params['milestoneId'] ?? $article->milestoneId;
 
+            $milestoneError = null;
             if (isset($params['newMilestone']) && $params['newMilestone'] != '') {
                 $params['headline'] = $params['newMilestone'];
                 $params['tags'] = '#ccc';
@@ -133,7 +135,13 @@ class ArticleDialog extends Controller
                 $params['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
                 // The new milestone belongs to the article's project, not the session's.
                 $params['projectId'] = $article->projectId;
-                $milestoneId = $this->ticketService->quickAddMilestone($params);
+                // Refused in a strategy or program (#4015): the doc still saves, and the error is shown.
+                try {
+                    $milestoneId = $this->ticketService->quickAddMilestone($params);
+                } catch (ValidationException $e) {
+                    $milestoneId = false;
+                    $milestoneError = $e->getMessage();
+                }
                 if ($milestoneId !== false) {
                     $article->milestoneId = $milestoneId;
                 }
@@ -147,6 +155,10 @@ class ArticleDialog extends Controller
 
             if ($results) {
                 $this->tpl->setNotification('notification.article_updated_successfully', 'success', 'article_updated');
+            }
+
+            if ($milestoneError !== null) {
+                $this->tpl->setNotification($milestoneError, 'error');
             }
         } else {
             // New
@@ -189,7 +201,7 @@ class ArticleDialog extends Controller
                 $this->tpl->setNotification('notification.article_created_successfully', 'success', 'article_created');
             }
         }
-        if (isset($params['saveAndCloseArticle']) === true && $params['saveAndCloseArticle'] == 1) {
+        if (isset($params['saveAndCloseArticle']) && $params['saveAndCloseArticle'] == 1) {
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id.'?closeModal=1');
         } else {
             return Frontcontroller::redirect(BASE_URL.'/wiki/articleDialog/'.$id);

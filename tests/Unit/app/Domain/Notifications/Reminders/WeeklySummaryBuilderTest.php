@@ -325,7 +325,7 @@ class WeeklySummaryBuilderTest extends TestCase
     public function test_a_failing_plugin_is_left_out_and_the_week_still_builds(): void
     {
         $this->addTicket(1, ['editorId' => '7', 'dateToFinish' => '2026-11-25 09:00:00']);
-        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function () {
+        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (): void {
             throw new \RuntimeException('plugin broke');
         });
 

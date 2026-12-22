@@ -373,11 +373,40 @@ class IdeasServiceTest extends TestCase
         $this->assertSame(9, $quickAdded['projectId'] ?? null);
     }
 
+    public function test_an_idea_is_saved_before_a_refused_milestone_is_reported(): void
+    {
+        // A strategy or program refuses the new milestone (#4015); the person's edits still save.
+        $saved = null;
+        $tickets = $this->make(TicketService::class, [
+            'quickAddMilestone' => fn () => throw new ValidationException(['projectId' => ['refused']], 'refused'),
+        ]);
+        $service = new IdeaService(
+            $this->ideaRepoInProject9(['editCanvasItem' => function ($item) use (&$saved) {
+                $saved = $item;
+            }]),
+            $this->make(CommentRepository::class),
+            $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+            $tickets,
+            $this->make(LanguageCore::class),
+            $this->allModulesOn(),
+        );
+        $service->setPermissionService($this->allowingPermissions());
+
+        try {
+            $service->updateIdeaItem(['itemId' => 5, 'box' => 'idea', 'description' => 'Edited', 'status' => 'idea', 'data' => '', 'tags' => '', 'canvasId' => 3, 'milestoneId' => '', 'newMilestone' => 'Launch'], 9, self::SESSION_USER);
+            $this->fail('Expected the refused milestone to be reported.');
+        } catch (ValidationException $e) {
+            $this->assertSame('refused', $e->getClientMessage());
+        }
+
+        $this->assertSame('Edited', $saved['description'] ?? null);
+    }
+
     public function test_an_updated_idea_keeps_line_breaks_and_lists(): void
     {
         $edited = [];
         $service = $this->makeService(
-            ideasRepo: $this->ideaRepoInProject9(['editCanvasItem' => function (array $item) use (&$edited) {
+            ideasRepo: $this->ideaRepoInProject9(['editCanvasItem' => function (array $item) use (&$edited): void {
                 $edited[] = $item['data'];
             }]),
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
@@ -406,7 +435,7 @@ class IdeasServiceTest extends TestCase
             commentsRepo: $this->make(CommentRepository::class, ['addComment' => fn () => '41']),
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => '%s '.$key]),
             projects: $this->make(ProjectService::class, [
-                'notifyProjectUsers' => function ($notification) use (&$sent) {
+                'notifyProjectUsers' => function ($notification) use (&$sent): void {
                     $sent = $notification;
                 },
             ]),
@@ -628,7 +657,7 @@ class IdeasServiceTest extends TestCase
             },
         ]);
         $projects = $this->make(ProjectService::class, [
-            'notifyProjectUsers' => function ($notification) use (&$notifiedProject) {
+            'notifyProjectUsers' => function ($notification) use (&$notifiedProject): void {
                 $notifiedProject = $notification->projectId;
             },
         ]);

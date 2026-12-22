@@ -697,6 +697,9 @@ class Ideas extends BaseService
      * @param  int  $authorId  Author user id.
      * @return int The idea item id that was updated.
      *
+     * @throws ValidationException When the new milestone is refused (a strategy or program, #4015);
+     *                             the idea is saved first.
+     *
      * @api
      */
     #[RequiresPermission(IdeasPermissions::EDIT, entityScoped: true)]
@@ -748,6 +751,7 @@ class Ideas extends BaseService
             'id' => $itemId,
         ];
 
+        $milestoneError = null;
         if (isset($input['newMilestone']) && $input['newMilestone'] != '') {
             $milestone = [];
             $milestone['headline'] = $input['newMilestone'];
@@ -756,7 +760,13 @@ class Ideas extends BaseService
             $milestone['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
             // In the idea's (authorized) board project, not whichever project the session has open.
             $milestone['projectId'] = $projectId;
-            $milestoneId = $this->ticketService->quickAddMilestone($milestone);
+            // Refused in a strategy or program (#4015): the idea still saves, then the error is thrown.
+            try {
+                $milestoneId = $this->ticketService->quickAddMilestone($milestone);
+            } catch (ValidationException $e) {
+                $milestoneId = false;
+                $milestoneError = $e;
+            }
             if ($milestoneId !== false) {
                 $canvasItem['milestoneId'] = $milestoneId;
             }
@@ -790,6 +800,10 @@ class Ideas extends BaseService
         $notification->message = $message;
 
         $this->projectService->notifyProjectUsers($notification);
+
+        if ($milestoneError !== null) {
+            throw $milestoneError;
+        }
 
         return $itemId;
     }

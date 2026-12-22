@@ -304,7 +304,7 @@ class PushRelayTest extends TestCase
         $relay = $this->construct(
             PushRelay::class,
             $this->relayDependencies([PushRelay::SETTING_ENABLED => '1'], true, 'LIC', [new Response(200, [], json_encode($results))]),
-            ['invalidateRows' => function (array $rowIds) use (&$invalidated) {
+            ['invalidateRows' => function (array $rowIds) use (&$invalidated): void {
                 $invalidated = $rowIds;
             }]
         );

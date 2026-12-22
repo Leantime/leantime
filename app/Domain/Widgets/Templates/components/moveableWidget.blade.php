@@ -1,6 +1,8 @@
 <div class="grid-stack-item" {{ $attributes }}>
     <div class="grid-stack-item-content {{ ($background == "default") ? "maincontentinner" : $background  }} tw-p-none">
-        <div class="tw-flex tw-flex-col tw-h-full {{ ($background == "default") ? "tw-pb-l" : "" }}">
+        {{-- A fixed widget (the welcome box) is not full height: its natural height is what the
+             grid's resizeToContent measures to fit the box to its content (Widgetcontroller.js). --}}
+        <div class="tw-flex tw-flex-col {{ empty($fixed) ? 'tw-h-full' : '' }} {{ ($background == "default") ? "tw-pb-l" : "" }}">
             @if(empty($fixed))
             <div class="stickyHeader" style="padding:15px; height:50px;  width:100%;">
 
