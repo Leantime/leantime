@@ -760,3 +760,11 @@ a.lt-step-link:focus-visible .lt-step-label {
 .lt-steps--on-color.lt-steps--vertical .lt-step + .lt-step::before {
     height: 22px;
 }
+
+/* navigation.view-tabs: a view tab marked 'hideOnPhone' (the To-Do Table) is hidden on phones.
+   575.98px is mobile.css's phone width. */
+@media (max-width: 575.98px) {
+    .lt-tabs--links .lt-tabs-group li.lt-tabs-hide-phone {
+        display: none;
+    }
+}

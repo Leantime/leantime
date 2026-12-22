@@ -1,4 +1,4 @@
-<div id="#{{ $comment['id'] }}">
+<div id="comment-{{ $comment['id'] }}">
     <div class="commentImage">
         <x-users::profile-image :user="array('id'=> $comment['userId'], 'modified' => $comment['userModified'])" />
     </div>

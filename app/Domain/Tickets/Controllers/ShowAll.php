@@ -20,6 +20,8 @@ class ShowAll extends Controller
         session(['lastPage' => CURRENT_URL]);
         session(['lastTicketView' => 'table']);
         session(['lastFilterdTicketTableView' => CURRENT_URL]);
+        // Read once by the list page when a phone is sent there from this page (fromTable=1).
+        session(['ticketTableSentToList' => true]);
 
         if (! session()->exists('currentProjectName')) {
             Frontcontroller::redirect(BASE_URL.'/');

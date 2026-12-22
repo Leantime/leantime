@@ -695,6 +695,9 @@ The To-Do board structure is the standard: **page header** (title / subject swit
 - A page without views still gets the bar (actions only, right-aligned).
 - Fields moved out of their `<form>` keep submitting via `form="…"`; inline `submit()` → `this.form.submit()`.
 - Many filters → a Filter panel (`variant="filter" menu-as="div" menu-class="filterBar" keep-open`), not a row.
+- A view a phone can't show well gets `'hideOnPhone' => true` on its tab: the tab is hidden below 576px
+  (`.lt-tabs-hide-phone`, tab-group.css). Give that bar a `label` too, since the default name lists every tab.
+  Used by the To-Do Table, whose page also sends phones to the List.
 
 Applied: Ideas wall/kanban (Wall | Kanban tabs + Add Idea), Goals board, Blueprints + old Canvas boards, Logic
 Model, My Timesheets (Week | List tabs + week range / Filters), All Timesheets (Filter panel), portfolio timeline
