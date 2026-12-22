@@ -175,19 +175,12 @@ class Suggestions extends BaseService
 
     /**
      * The day a to-do is due, as YYYY-MM-DD in the person's timezone, or null when it has none.
-     *
-     * Due dates are stored two ways: a date picked with a time (or the web's end of day), stored
-     * in UTC and read in the person's timezone; and a plain calendar date from the mobile app,
-     * stored as that date at 00:00 with no timezone, read as that date.
+     * Due dates are stored in UTC.
      */
     private static function dueDay(?string $dateToFinish, string $timezone): ?string
     {
         if ($dateToFinish === null || ! dtHelper()->isValidDateString($dateToFinish)) {
             return null;
-        }
-
-        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T]00:00:00/', $dateToFinish, $match) === 1) {
-            return $match[1];
         }
 
         try {

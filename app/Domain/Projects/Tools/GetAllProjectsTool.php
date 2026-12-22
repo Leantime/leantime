@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects;
@@ -102,7 +103,7 @@ class GetAllProjectsTool extends Tool
                         $result['lastUpdate'] = [
                             'date' => $latestComment['date'],
                             'status' => $this->formatRagStatus($latestComment['status'] ?? ''),
-                            'message' => Str::sanitizeForLLM(strip_tags((string) ($latestComment['text'] ?? ''))),
+                            'message' => PeopleText::wrap(strip_tags((string) ($latestComment['text'] ?? ''))),
                             'author' => $latestComment['firstname'].' '.$latestComment['lastname'],
                         ];
                     } else {

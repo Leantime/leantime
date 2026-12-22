@@ -3,7 +3,6 @@
 namespace Leantime\Domain\Help\Services;
 
 use Leantime\Core\Events\DispatchesEvents;
-use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Setting\Repositories\Setting;
 
 class Helper
@@ -351,6 +350,11 @@ class Helper
 
     }
 
+    /**
+     * Create the user's starter project and make it their current project.
+     *
+     * @param  string  $role  Kept for callers; the starter project is the same for every role.
+     */
     public function createDefaultProject(int $userId, string $role = 'editor')
     {
 
@@ -381,108 +385,9 @@ class Helper
             );
         }
 
-        // Create Milestone
-        $ticketService = app()->make(\Leantime\Domain\Tickets\Services\Tickets::class);
-        $values = [
-            'headline' => '🚀 '.__('label.onboarding_milestone_getting_started'),
-            'projectId' => $projectId,
-            'editorId' => $userId,
-            'userId' => $userId,
-            'date' => dtHelper()->userNow()->formatDateTimeForDb(),
-            'editFrom' => dtHelper()->userNow()->formatDateTimeForDb(),
-            'editTo' => dtHelper()->userNow()->addDays(14)->formatDateTimeForDb(),
-            'tags' => '#124F7D',
-            'origin' => 'onboarding_seed',
-        ];
-        $milestoneId = $ticketService->quickAddMilestone($values);
-
-        // Create Tasks
-        $values = [
-            'headline' => '',
-            'description' => '',
-            'projectId' => $projectId,
-            'editorId' => $userId,
-            'userId' => $userId,
-            'dateToFinish' => dtHelper()->userNow()->addDays(3)->formatDateTimeForDb(),
-            'milestone' => $milestoneId,
-            // Generated for the user, not typed by them: analytics excludes it from "real work".
-            'origin' => 'onboarding_seed',
-        ];
-
-        $values['headline'] = '💬 '.__('label.onboarding_task_community_chat');
-        $values['description'] = __('text.onboarding_task_community_chat');
-        $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-        $ticketService->quickAddTicket($values);
-
-        if (Roles::isAtLeast($role, Roles::$manager)) {
-
-            $values['headline'] = '👥 '.__('label.onboarding_task_invite_team');
-            $values['description'] = sprintf(__('text.onboarding_task_invite_team'), BASE_URL.'/users/showAll');
-            $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-            $ticketService->quickAddTicket($values);
-        }
-
-        $values['headline'] = '🎯 '.__('label.onboarding_task_project_structure');
-        $values['description'] = __('text.onboarding_task_project_structure');
-        $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-        $ticketService->quickAddTicket($values);
-
-        $values['headline'] = '🎯 '.__('label.onboarding_task_create_goal');
-        $values['description'] = sprintf(__('text.onboarding_task_create_goal'), BASE_URL.'/goalcanvas/dashboard');
-        $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-        $ticketService->quickAddTicket($values);
-
-        $values['headline'] = '🚩 '.__('label.onboarding_task_create_milestone');
-        $values['description'] = sprintf(__('text.onboarding_task_create_milestone'), BASE_URL.'/tickets/roadmap/');
-        $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-        $ticketService->quickAddTicket($values);
-
-        $values['headline'] = '🗺️ '.__('label.onboarding_task_personal_project');
-        $values['description'] = sprintf(__('text.onboarding_task_personal_project'), BASE_URL.'/projects/changeCurrentProject/'.$projectId.'/');
-        $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-        $ticketService->quickAddTicket($values);
-
-        $values['headline'] = '🖼️ '.__('label.onboarding_task_complete_profile');
-        $values['description'] = sprintf(__('text.onboarding_task_complete_profile'), BASE_URL.'/users/editOwn/');
-        $values['dateToFinish'] = dtHelper()->userNow()->addDays(1)->formatDateForUser();
-        $ticketService->quickAddTicket($values);
-
-        $values['headline'] = '📌 '.__('label.onboarding_create_first_task');
-        $values['description'] = '';
-        $values['dateToFinish'] = dtHelper()->userNow();
-        $values['status'] = 0;
-        $ticketService->quickAddTicket($values);
-
-        // Create Goal. This is a SYSTEM-orchestrated onboarding write (running in the
-        // userSignUpSuccess listener while the user's project membership is still being set
-        // up), so it goes through the REPOSITORY directly — bypassing the CREATE-authorized
-        // Goalcanvas service methods, which would otherwise 403 the brand-new user. (Same
-        // landmine pattern as Wiki's default-notebook / Ideas' default-board bootstrap.)
-        $goalRepo = app()->make(\Leantime\Domain\Goalcanvas\Repositories\Goalcanvas::class);
-        $values = [
-            'title' => __('label.onboarding_goalboard_title'),
-            'author' => $userId,
-            'projectId' => $projectId,
-        ];
-        $currentCanvasId = $goalRepo->addCanvas($values);
-
-        $values = [
-            'description' => __('label.onboarding_goal_metric'), // Metric
-            'title' => __('label.onboarding_goal_objective'), // Objective
-            'box' => 'goal',
-            'author' => $userId,
-            'canvasId' => $currentCanvasId,
-            'milestoneId' => $milestoneId,
-            'startDate' => dtHelper()->userNow()->formatDateForUser(),
-            'endDate' => dtHelper()->userNow()->addMonths(2)->formatDateForUser(),
-            'metricType' => 'percent',
-            'assignedTo' => $userId,
-            'startValue' => '0',
-            'currentValue' => '0',
-            'endValue' => '80',
-        ];
-
-        $goalRepo->createGoal($values);
+        // The project starts empty. The first-login step adds the user's own first to-do here,
+        // and the onboarding emails point to it. Seeded to-dos, a milestone or a goal would put
+        // work in front of the user that isn't theirs.
 
         $projectService->changeCurrentSessionProject($projectId);
 

@@ -149,7 +149,7 @@
         {{-- Back asks the last question again, keeping the answers before it. --}}
         <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back">{{ __('buttons.back') }}</x-global::forms.button>
     @else
-        <x-global::forms.button tag="a" :link="$provider->stepUrl('fields', $integrationId)" contentRole="tertiary">{{ __('buttons.back') }}</x-global::forms.button>
+        <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back-to-matching">{{ __('buttons.back') }}</x-global::forms.button>
     @endif
     <span class="lt-import-actions-end">
         <x-global::forms.button inputType="submit" contentRole="secondary" form="import-customize">{{ __('buttons.import_customize') }}</x-global::forms.button>
