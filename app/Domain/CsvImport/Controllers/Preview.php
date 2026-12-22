@@ -83,7 +83,7 @@ class Preview extends Controller
         $preset = $this->presets->recognise(array_map(strval(...), $table->headers));
         $this->tpl->assign('preset', $preset);
         // A tool's export without the column that names each row: how to get it next time.
-        $this->tpl->assign('missingKeyHint', $this->presets->missingKeyHint($preset, array_map(strval(...), $table->headers)));
+        $this->tpl->assign('missingKeyHint', $this->presets->missingKeyHint($preset, array_map(strval(...), $table->headers), $table->rows));
 
         return $this->tpl->display('csvImport.preview');
     }

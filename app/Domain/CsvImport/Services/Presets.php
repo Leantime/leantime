@@ -358,17 +358,33 @@ class Presets
 
     /**
      * What to tell the person when the file comes from a tool whose export can name each row but
-     * this one doesn't (a monday.com board without its Item ID column): a re-import would add the
-     * rows again. The preset's "noKeyHint" language key, or null.
+     * this one doesn't, or not for every row (a monday.com board without its Item ID column, or with
+     * it on the items but not on the subitems): a re-import would add those rows again. The preset's
+     * "noKeyHint" language key, or null.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int, string>  $headings  The file's column headings.
+     * @param  array<int, array<string, string>>  $rows  The file's rows, heading => cell.
      */
-    public function missingKeyHint(?array $preset, array $headings): ?string
+    public function missingKeyHint(?array $preset, array $headings, array $rows = []): ?string
     {
         $hint = (string) ($preset['noKeyHint'] ?? '');
+        if ($hint === '') {
+            return null;
+        }
 
-        return $hint !== '' && $this->keyColumn($preset, $headings) === null ? $hint : null;
+        $keyColumn = $this->keyColumn($preset, $headings);
+        if ($keyColumn === null) {
+            return $hint;
+        }
+
+        foreach ($rows as $row) {
+            if (trim((string) ($row[$keyColumn] ?? '')) === '') {
+                return $hint;
+            }
+        }
+
+        return null;
     }
 
     /**
