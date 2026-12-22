@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Http\TrustedAppUrl;
+use Leantime\Domain\Install\Services\DatabaseCheck;
 use Leantime\Domain\Install\Services\Install as InstallService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -34,7 +35,7 @@ class Index extends Controller
             return $this->redirectInstalled();
         }
 
-        return $this->tpl->display('install.new', 'entry');
+        return $this->databaseProblemPage() ?? $this->tpl->display('install.new', 'entry');
     }
 
     /**
@@ -49,6 +50,10 @@ class Index extends Controller
         }
 
         if (isset($_POST['install'])) {
+            if (($problemPage = $this->databaseProblemPage()) !== null) {
+                return $problemPage;
+            }
+
             $values = [
                 'email' => ($params['email']),
                 'firstname' => ($params['firstname']),
@@ -84,6 +89,26 @@ class Index extends Controller
         }
 
         return FrontcontrollerCore::redirect(BASE_URL.'/install');
+    }
+
+    /**
+     * databaseProblemPage - what to show instead of the form when Leantime can't use its database.
+     *
+     * A running site whose database is down ends up here too, because it then looks like it isn't
+     * installed. So the page answers 503 and its text fits both.
+     *
+     * @return Response|null The page, or null when the database works.
+     */
+    private function databaseProblemPage(): ?Response
+    {
+        $problem = app()->make(DatabaseCheck::class)->problem();
+        if ($problem === null) {
+            return null;
+        }
+
+        $this->tpl->assign('problem', $problem);
+
+        return $this->tpl->display('install.databaseProblem', 'entry', Response::HTTP_SERVICE_UNAVAILABLE);
     }
 
     /**
