@@ -202,7 +202,7 @@ class Connector
     /**
      * Leantime fields that hold a date or date-time.
      */
-    private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
+    public const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
 
     /**
      * Keys the review fills in on a row (the assignee's id, the project's id, the status id),

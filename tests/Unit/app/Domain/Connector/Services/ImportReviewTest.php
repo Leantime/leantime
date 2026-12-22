@@ -560,6 +560,21 @@ class ImportReviewTest extends TestCase
         $this->assertSame(['kind:new', 'Section/Column'], [$parsed[1]['Section/Column'], $parsed[1][Connector::SKIPPED]], 'an open row keeps its skip');
     }
 
+    public function test_a_clickup_subtask_goes_under_the_task_its_parent_id_names(): void
+    {
+        $row = fn (string $id, string $name, string $parent) => ['Task ID' => $id, 'Task Name' => $name, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => $parent, 'Assignees' => '[]', 'List Name' => 'Garden', 'Space Name' => 'Club'];
+        $rows = [$row('a1', 'Fix the fence', 'null'), $row('a2', 'Buy posts', 'a1'), $row('a3', 'Water', 'gone9')];
+
+        $parsed = [];
+        $result = $this->plainReview($parsed)->review($rows, [['sourceField' => 'Task Name', 'leantimeField' => 'headline'], ['sourceField' => 'Date Created', 'leantimeField' => 'date']], 'tickets', 9, [], '');
+
+        $this->assertSame('todo', $parsed[0][Connector::ROW_KIND], '"null" is no parent');
+        $this->assertSame(['subtask', 'a1'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]]);
+        $this->assertSame('todo', $parsed[2][Connector::ROW_KIND], 'a parent outside the file');
+        $this->assertSame(['', '2024-12-02T12:40:52Z'], [$parsed[0]['Task Content'], $parsed[0]['Date Created']]);
+        $this->assertSame([1, 1], [$result['structure']['subtasks'], $result['structure']['withoutParent']]);
+    }
+
     public function test_without_types_a_subtask_goes_under_the_top_task_also_one_an_earlier_import_made(): void
     {
         $tool = ['id' => 'tool', 'name' => 'Tool', 'key' => 'ID', 'entities' => ['tickets'], 'structure' => ['parent' => ['Parent'], 'subtaskWhenParent' => true]];
