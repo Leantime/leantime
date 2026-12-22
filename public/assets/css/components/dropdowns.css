@@ -855,13 +855,14 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 
     /* Kanban cards: the title starts 2px below the ⋮, so the ⋮ reaches upwards only, into the card's
        padding. On phones mobile.css makes every row on the board scroll sideways, the rows inside a
-       card too, which would cut the area off; a card's content never needs that scroll. */
+       card too, which would cut the area off. The ⋮'s row never needs that scroll (the footer row
+       keeps it). */
     .kanbanBoard .ticketBox .inlineDropDownContainer > a.ticketDropDown::after {
         top: min(0px, calc(100% + 1px - var(--tap-target-size)));
         bottom: -1px;
     }
 
-    .kanbanBoard .ticketBox .row {
+    .kanbanBoard .ticketBox .row:has(> .col-md-12 > .inlineDropDownContainer) {
         overflow: visible;
     }
 
@@ -876,6 +877,21 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
     .stickyHeader .inlineDropDownContainer > a.ticketDropDown::after {
         top: 0;
         bottom: -11px;
+    }
+
+    /* Dialog headers: the Close button is 7px to the right of the ⋮, the title 12px to its left. */
+    .lt-modal-header .lt-modal-actions > a.ticketDropDown::after {
+        left: -6px;
+        right: -3px;
+    }
+
+    /* File tiles: the ⋮ floats over the tile's preview link, so it reaches only into the padding
+       above and to the right of it. */
+    .listfile .inlineDropDownContainer > a.ticketDropDown::after {
+        top: -8px;
+        right: -8px;
+        bottom: 0;
+        left: 0;
     }
 
     /* Board column headers: the "+" sits right against the ⋮, so the ⋮ doesn't reach left. */

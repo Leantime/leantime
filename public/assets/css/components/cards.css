@@ -762,6 +762,13 @@ body .btn.lt-add-toggle--icon[aria-expanded="true"] {
         right: 0;
     }
 
+    /* The column's name (it focuses the column) can end 8px from the "+": it stays on top of the
+       "+"'s area, so a tap on the name still focuses the column. */
+    .board-column-header .lt-column-focus {
+        position: relative;
+        z-index: var(--zlayer-1, 1);
+    }
+
     body .lt-accordion-actions .btn.lt-add-toggle--icon::after {
         left: -1px;
         right: -8px;
