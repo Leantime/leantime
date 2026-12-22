@@ -387,8 +387,11 @@
 }
 
 @media print {
-    .lt-help-guide {
-        display: none;
+    .lt-help-guide,
+    .lt-help-coach,
+    .lt-help-spotlight,
+    .lt-help-ring {
+        display: none !important;
     }
 }
 
@@ -409,7 +412,8 @@
     border-radius: 12px;
     /* The built-in accent colours, run left to right: on a short flag the 45deg version reads as one flat colour. */
     background: linear-gradient(90deg, var(--accent1) 20%, var(--accent2) 100%);
-    color: var(--accent1-color, #fff);
+    /* White, or dark when the accents are too light for white (sections/header). */
+    color: var(--accent-gradient-label-color, var(--accent1-color, #fff));
     font-family: var(--primary-font-family);
     font-size: 14px;
     font-weight: 600;
@@ -594,7 +598,7 @@
 .lt-help-guide__mark.is-done {
     border: 0;
     background: var(--lt-guide-gradient);
-    color: var(--lt-guide-on-brand);
+    color: var(--accent-gradient-label-color, var(--lt-guide-on-brand));
 }
 
 .lt-help-guide__foot {
@@ -707,7 +711,8 @@
     height: 22px;
     border-radius: 50%;
     background: linear-gradient(45deg, var(--accent1) 20%, var(--accent2) 100%);
-    color: var(--accent1-color, #fff);
+    /* White, or dark when the accents are too light for white (sections/header). */
+    color: var(--accent-gradient-label-color, var(--accent1-color, #fff));
     font-family: var(--primary-font-family);
     font-size: 12px;
     font-weight: 700;
@@ -726,6 +731,6 @@
 }
 
 .lt-help-coach:focus-visible {
-    outline: 2px solid var(--lt-guide-on-brand, #fff);
+    outline: 2px solid currentColor;
     outline-offset: 2px;
 }
