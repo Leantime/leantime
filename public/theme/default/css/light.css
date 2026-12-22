@@ -606,16 +606,15 @@ input[type="time"]:focus-visible {
 /* Big number tiles (My Work welcome box, Goals dashboard) sit on the accent gradient with white
    text. The old white glass tint left that text below AA on the lighter end of the gradient, so
    here the tiles are a darker glass in the first accent's hue: the accent with its lightness
-   capped, so light company colours get a dark backing too. Without relative colours: the accent
-   mixed with the nav's dark scrim. */
+   capped, so light (even white) company colours get a dark backing too. Opaque enough that
+   labels stay at 4.5:1 and the muted zero counts at 3:1 even over a white background. Without
+   relative colours: the accent darkened with black. */
 :root {
-    --big-number-box-bg:
-        linear-gradient(rgba(0, 0, 0, var(--nav-scrim, 0)), rgba(0, 0, 0, var(--nav-scrim, 0))),
-        linear-gradient(135deg, color-mix(in srgb, var(--accent1) 70%, transparent), color-mix(in srgb, var(--accent1) 50%, transparent));
+    --big-number-box-bg: linear-gradient(135deg, color-mix(in srgb, color-mix(in srgb, var(--accent1) 25%, black) 80%, transparent), color-mix(in srgb, color-mix(in srgb, var(--accent1) 25%, black) 75%, transparent));
 }
 
 @supports (color: oklch(from red l c h)) {
     :root {
-        --big-number-box-bg: linear-gradient(135deg, oklch(from var(--accent1) min(l, 0.35) c h / 0.75), oklch(from var(--accent1) min(l, 0.35) c h / 0.6));
+        --big-number-box-bg: linear-gradient(135deg, oklch(from var(--accent1) min(l, 0.3) c h / 0.8), oklch(from var(--accent1) min(l, 0.3) c h / 0.75));
     }
 }

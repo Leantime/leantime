@@ -103,16 +103,22 @@ leantime.widgetController = (function () {
         var fitWelcome = function () {
             var welcome = document.getElementById('widget_wrapper_welcome');
             var node = welcome && welcome.gridstackNode;
-            if (!node || window.innerWidth < 1200) return;
+            // Not on phones (the box is off the grid there) and not before its content has loaded.
+            if (!node || window.innerWidth < 1200 || !welcome.querySelector('.welcome-widget')) return;
+
+            // Only when the box has the top rows to itself (the default layout). With a widget
+            // beside it (an older layout with a narrower box) it keeps its saved height, so
+            // nothing is pushed down or moved up into another widget.
+            var others = grid.engine.nodes.filter(function (n) { return n !== node; });
+            if (others.some(function (n) { return n.y < node.y + node.h; })) return;
 
             grid.resizeToContent(welcome);
 
             var bottom = node.y + node.h;
-            var below = grid.engine.nodes.filter(function (n) { return n !== node && n.y >= bottom; });
-            if (below.length === 0) return;
-            var gap = Math.min.apply(null, below.map(function (n) { return n.y; })) - bottom;
+            if (others.length === 0) return;
+            var gap = Math.min.apply(null, others.map(function (n) { return n.y; })) - bottom;
             if (gap <= 0) return;
-            below.sort(function (a, b) { return a.y - b.y; }).forEach(function (n) {
+            others.sort(function (a, b) { return a.y - b.y; }).forEach(function (n) {
                 grid.update(n.el, { y: n.y - gap });
             });
         };
