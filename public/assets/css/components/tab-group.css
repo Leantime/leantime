@@ -20,8 +20,12 @@
  */
 
 /* ── Shared structure ─────────────────────────────────────────────── */
+/* When the row is too narrow (phones, tablets), the actions move to a second row under the tabs and
+   wrap there, still right-aligned, instead of running off the screen. A row that fits looks the same. */
 .lt-tabs {
     display: flex;
+    flex-wrap: wrap;
+    row-gap: var(--lt-spacing-2);
     align-items: center;
 }
 .lt-tabs-group {
@@ -32,15 +36,18 @@
 .lt-tabs-actions {
     margin-left: auto;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 6px;
+    max-width: 100%;
 }
 
 .lt-tab {
     font-family: inherit;
     font-size: var(--base-font-size);
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.9);
+    color: color-mix(in srgb, var(--lt-tabs-ink, #fff) 90%, transparent);
     cursor: pointer;
     border: none;
     background: transparent;
@@ -56,11 +63,11 @@
     opacity: .9;
 }
 .lt-tab:hover:not(.on) {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    color: var(--lt-tabs-ink, #fff);
+    background: var(--lt-tabs-hover-bg, color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent));
 }
 .lt-tab:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--lt-tabs-ink, #fff);
     outline-offset: -2px;
 }
 .lt-tab.on {
@@ -81,8 +88,8 @@
 .lt-tab .ct {
     font-size: var(--font-size-s);
     font-weight: 600;
-    background: rgba(255, 255, 255, 0.2);
-    color: #fff;
+    background: color-mix(in srgb, var(--lt-tabs-ink, #fff) 20%, transparent);
+    color: var(--lt-tabs-ink, #fff);
     border-radius: 100px;
     padding: 1px 8px;
     line-height: 1.5;
@@ -130,6 +137,15 @@
     align-items: center;
     margin: 0 0 8px;
     position: relative;
+    /* Text and tints on the page background: white on the More gradient and in dark themes, dark grey
+       on the plain light page of the Less light theme. Attached bands keep white (accent background). */
+    --lt-tabs-ink: var(--main-titles-color, #fff);
+    /* Track and hover fill: tints of the ink, unless the theme names its own surfaces for them
+       (--view-tabs-track-bg, --view-tabs-track-border, --view-tabs-hover-bg; set by Less light, where
+       a tint of the dark text would read as muddy grey). */
+    --lt-tabs-track-bg: var(--view-tabs-track-bg, color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent));
+    --lt-tabs-track-border: var(--view-tabs-track-border, color-mix(in srgb, var(--lt-tabs-ink) 20%, transparent));
+    --lt-tabs-hover-bg: var(--view-tabs-hover-bg, color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent));
 }
 /* The view bar sits between the page header and the content box: same 10px gap below it as above
    (.maincontent's padding-top), so every page has one rhythm between boxes. */
@@ -140,8 +156,8 @@
 .lt-tabs--floating .lt-tabs-group {
     gap: 2px;
     padding: 4px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: var(--lt-tabs-track-bg);
+    border: 1px solid var(--lt-tabs-track-border);
     border-radius: 100px;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -173,7 +189,7 @@
     font-family: inherit;
     font-size: var(--base-font-size);
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.9);
+    color: color-mix(in srgb, var(--lt-tabs-ink, #fff) 90%, transparent);
     text-decoration: none;
     display: inline-flex;
     align-items: center;
@@ -185,11 +201,11 @@
     border-radius: 100px;
 }
 .lt-tabs--links .lt-tabs-group li:not(.active) a:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    color: var(--lt-tabs-ink, #fff);
+    background: var(--lt-tabs-hover-bg, color-mix(in srgb, var(--lt-tabs-ink, #fff) 14%, transparent));
 }
 .lt-tabs--links .lt-tabs-group li a:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--lt-tabs-ink, #fff);
     outline-offset: -2px;
 }
 .lt-tabs--links .lt-tabs-group li.active a {
@@ -235,6 +251,29 @@
 }
 .lt-section-tabs-nav {
     list-style: none;
+}
+/* Section-tab actions (navigation.section-tabs `actions` slot): buttons for the whole thing you edit, at the
+   right end of the tab row. Below 992px they get their own row above the tabs, so they never cover a tab. */
+.lt-section-tabs-actions {
+    float: right;
+    position: relative;
+    margin-right: -5px;
+    padding-top: 2px;
+}
+.lt-section-tabs-actions .btn {
+    width: auto;
+    margin-bottom: 0;
+}
+@media (max-width: 991px) {
+    .lt-section-tabs-actions {
+        float: none;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--lt-spacing-2);
+        margin: 0 0 var(--lt-spacing-2);
+        padding-top: 0;
+    }
 }
 .lt-section-tabs-nav > li,
 .tab-primary.ui-tabs .ui-tabs-nav > li {
@@ -328,6 +367,39 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     }
 }
 
+/* A section-tab row that doesn't fit scrolls (above). Fade the edge that has more tabs past it, so you can tell
+   the row scrolls. A scroll timeline drives the fade: it shows only while the row overflows and goes away at
+   the end you've reached. Browsers without scroll timelines keep the plain row. */
+@property --lt-section-tabs-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+@property --lt-section-tabs-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+@keyframes lt-section-tabs-fade {
+    0% { --lt-section-tabs-fade-start: 0px; --lt-section-tabs-fade-end: var(--lt-spacing-8); }
+    8% { --lt-section-tabs-fade-start: var(--lt-spacing-8); }
+    92% { --lt-section-tabs-fade-end: var(--lt-spacing-8); }
+    100% { --lt-section-tabs-fade-start: var(--lt-spacing-8); --lt-section-tabs-fade-end: 0px; }
+}
+@media (max-width: 1200px) {
+    @supports (animation-timeline: scroll()) {
+        .lt-section-tabs-nav {
+            --lt-section-tabs-fade-direction: to right;
+            mask-image: linear-gradient(var(--lt-section-tabs-fade-direction), transparent, #000 var(--lt-section-tabs-fade-start), #000 calc(100% - var(--lt-section-tabs-fade-end)), transparent);
+            animation: lt-section-tabs-fade linear both;
+            animation-timeline: scroll(self inline);
+        }
+        [dir="rtl"] .lt-section-tabs-nav {
+            --lt-section-tabs-fade-direction: to left;
+        }
+    }
+}
+
 /* Section-tab panels (navigation.section-tabs). Until core/sectionTabs.js has run, only the first panel
    shows, so the box doesn't open with every section stacked. Panels can be any element (CustomFields
    prints a form). */
@@ -405,10 +477,10 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     color: var(--secondary-action-hover-color);
 }
 
-/* The count badge and icon inherit the pill's ink, so they have to flip with
-   it or they vanish against the dark fill. */
-.lt-tabs .lt-tabs-actions .btn-link:hover i,
-.lt-tabs .lt-tabs-actions .btn-link:hover .badge {
+/* The icon inherits the pill's ink, so it has to flip with it or it vanishes
+   against the dark fill. The count badge keeps its own fill and text colour
+   (badges.css). */
+.lt-tabs .lt-tabs-actions .btn-link:hover i {
     color: var(--secondary-action-hover-color);
 }
 .lt-tabs .lt-tabs-actions .btn-link:focus-visible {
@@ -416,7 +488,7 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     outline-offset: 2px;
 }
 .lt-tabs-actions .btn:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--lt-tabs-ink, #fff);
     outline-offset: 2px;
 }
 /* DIRECT children only. As a descendant selector this reached into any form
@@ -440,21 +512,24 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #fff;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--lt-tabs-ink, #fff);
     font-size: var(--base-font-size);
     font-weight: 500;
 }
 .lt-tabs-actions .lt-tabs-range a {
-    color: #fff;
+    color: var(--lt-tabs-ink, #fff);
     padding: 0 4px;
 }
 .lt-tabs-actions .lt-tabs-range input {
     margin: 0;
+    min-width: 0; /* on a phone the two date fields shrink so the range fits on one line */
 }
 
 /* A toggle's label in the actions ("Show Tasks") sits on the page background. */
 .lt-tabs-actions input.toggle + label {
-    color: #fff;
+    color: var(--lt-tabs-ink, #fff);
 }
 
 /* Right-edge actions: panels/menus open LEFTWARD or they fall off screen. */
@@ -469,11 +544,34 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     display: inline-flex;
     align-items: center;
 }
+/* A bar inside the content box (search results) must not take mobile.css's full-width buttons
+   (.maincontentinner .btn-group, 576-1200px), or each action would fill a row of its own. */
+.lt-tabs-actions > .btn,
+.lt-tabs-actions > .btn-group {
+    width: auto;
+}
+/* Phones and small tablets: the actions can wrap onto two rows, so a button may sit near the left
+   edge and a menu opening leftward from it would be cut off. Menus open under the actions block
+   instead, lined up with its right edge, so they stay on screen. */
+@media (max-width: 767px) {
+    .lt-tabs-actions {
+        position: relative;
+    }
+    .lt-tabs-actions .btn-group,
+    .lt-tabs-actions .filterWrapper {
+        position: static !important; /* the to-do filter's wrapper sets position:relative inline */
+    }
+}
 
 /* Floating on a dark header (server-stamped by the caller) */
 .lt-tabs--dark {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.16);
+    /* Text and tints for a header, in every theme (not the page surfaces a theme may set above). */
+    --lt-tabs-ink: var(--header-nav-link-color, #fff);
+    --lt-tabs-track-bg: color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent);
+    --lt-tabs-track-border: color-mix(in srgb, var(--lt-tabs-ink) 20%, transparent);
+    --lt-tabs-hover-bg: color-mix(in srgb, var(--lt-tabs-ink) 14%, transparent);
 }
 .lt-tabs--dark .lt-tab.on {
     color: #182831;

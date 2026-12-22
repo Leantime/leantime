@@ -343,7 +343,8 @@ body.loginpage .row .regRight {
     left:0px;
     margin-left:55px;
 
-    background:rgba(255,255,255, 0.3);
+    /* A dark tint of the panel behind the white quote: a light tint brought it down to about 3.2:1. */
+    background:rgba(0, 0, 0, 0.2);
     border-radius:10px;
     padding:20px;
 }
@@ -1199,7 +1200,7 @@ ul.list-inline li {
     margin-top: 20px;
 }
 
-.errortitle .errorbtns a {
+.errortitle .errorbtns .btn {
     margin-right: 7px;
     display: inline-block;
 }

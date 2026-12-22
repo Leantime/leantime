@@ -63,7 +63,7 @@ class Subtasks extends HxComponent
         }
 
         $ticketSubtasks = $this->ticketService->getAllSubtasks($ticket->id);
-        $statusLabels = $this->ticketService->getStatusLabels(session('currentProject'));
+        $statusLabels = $this->statusLabelsFor($ticket);
         $efforts = $this->ticketService->getEffortLabels();
 
         $this->tpl->assign('ticket', $ticket);
@@ -85,7 +85,7 @@ class Subtasks extends HxComponent
 
         $ticket = $this->ticketService->getTicket($id);
         $ticketSubtasks = $this->ticketService->getAllSubtasks((int) $id);
-        $statusLabels = $this->ticketService->getStatusLabels(session('currentProject'));
+        $statusLabels = $this->statusLabelsFor($ticket);
         $efforts = $this->ticketService->getEffortLabels();
 
         $this->tpl->assign('ticket', $ticket);
@@ -110,12 +110,27 @@ class Subtasks extends HxComponent
 
         $ticket = $this->ticketService->getTicket($parentId);
         $ticketSubtasks = $this->ticketService->getAllSubtasks($parentId);
-        $statusLabels = $this->ticketService->getStatusLabels(session('currentProject'));
+        $statusLabels = $this->statusLabelsFor($ticket);
         $efforts = $this->ticketService->getEffortLabels();
 
         $this->tpl->assign('ticket', $ticket);
         $this->tpl->assign('ticketSubtasks', $ticketSubtasks);
         $this->tpl->assign('statusLabels', $statusLabels);
         $this->tpl->assign('efforts', $efforts);
+    }
+
+    /**
+     * The status labels of the parent to-do's project (subtasks live in it), not the session's:
+     * the to-do can be open in a window on top of another project's page.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function statusLabelsFor(mixed $ticket): array
+    {
+        $projectId = is_object($ticket) && ! empty($ticket->projectId)
+            ? (int) $ticket->projectId
+            : session('currentProject');
+
+        return $this->ticketService->getStatusLabels($projectId);
     }
 }

@@ -459,6 +459,11 @@ body .btn.btn-outline {
     background-image: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6));
 }
 
+/* Minimal paints its own solid bar colour: no page texture inside it. */
+.mainwrapper .header::before {
+    content: none;
+}
+
 .rightpanel::before {
     opacity:0.9;
 }
@@ -661,7 +666,7 @@ body .ticketDropdown ul::after {
 }
 
 .ss-option:hover {
-    color: white;
+    color: var(--main-action-label-color, var(--main-action-color));
     background-color: var(--accent1) !important;
 }
 .popover-content,
