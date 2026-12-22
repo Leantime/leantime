@@ -174,25 +174,6 @@ class DashboardServiceTest extends TestCase
         $this->assertSame([], $service->mapGroupToFields('unknown', 'whatever'));
     }
 
-    public function test_has_more_tickets_preserves_full_page_semantics(): void
-    {
-        $service = $this->makeService();
-
-        // Two groups. countNested over the whole collection counts each group node
-        // plus its nested tickets: group1 = 1 + 2 = 3, group2 = 1 + 1 = 2, total = 5.
-        // The legacy loop re-counts the whole collection once per group, so the
-        // returned total is 5 * 2 = 10. This quirk is preserved deliberately.
-        $groups = [
-            ['tickets' => [['id' => 1], ['id' => 2]]],
-            ['tickets' => [['id' => 3]]],
-        ];
-
-        $this->assertTrue($service->hasMoreTickets($groups, 10));
-        $this->assertTrue($service->hasMoreTickets($groups, 9));
-        $this->assertFalse($service->hasMoreTickets($groups, 11));
-        $this->assertFalse($service->hasMoreTickets([], 1));
-    }
-
     public function test_add_todo_resolves_due_date_then_delegates(): void
     {
         $captured = null;
@@ -238,6 +219,7 @@ class DashboardServiceTest extends TestCase
     {
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
+            'getSetting' => false,
             'saveSetting' => function ($key, $value) use (&$savedValue) {
                 $savedValue = $value;
 
@@ -247,6 +229,7 @@ class DashboardServiceTest extends TestCase
         // No parents: dependencies are cleared via patch, which needs an editable ticket.
         $tickets = $this->ticketsResolvingEveryId([
             'patch' => fn () => true,
+            'getToDoWidgetRowOrder' => [],
         ]);
 
         $service = $this->makeService(['settings' => $settings, 'tickets' => $tickets]);
@@ -265,6 +248,106 @@ class DashboardServiceTest extends TestCase
         $persisted = json_decode($savedValue, true);
         $this->assertSame(10, $persisted[0]['order']);
         $this->assertSame(15, $persisted[1]['order']);
+    }
+
+    public function test_save_todo_sorting_keeps_the_saved_order_of_to_dos_not_on_the_page(): void
+    {
+        $savedValue = null;
+        $settings = $this->make(SettingService::class, [
+            // Saved before: 3, 4, 1, 2 (4 and 3 are not on the page the user sorted).
+            'getSetting' => json_encode([
+                ['id' => 1, 'order' => 30], ['id' => 2, 'order' => 40], ['id' => 4, 'order' => 20], ['id' => 3, 'order' => 10],
+            ]),
+            'saveSetting' => function ($key, $value) use (&$savedValue) {
+                $savedValue = $value;
+
+                return true;
+            },
+        ]);
+        $tickets = $this->ticketsResolvingEveryId(['patch' => fn () => true, 'getToDoWidgetRowOrder' => []]);
+        $service = $this->makeService(['settings' => $settings, 'tickets' => $tickets]);
+
+        $service->saveTodoSorting(99, [json_encode(['id' => 2, 'order' => 0]), json_encode(['id' => 1, 'order' => 1])], [], 'time');
+
+        $persisted = json_decode($savedValue, true);
+        $this->assertSame([2, 1, 3, 4], array_column($persisted, 'id'));
+        $this->assertSame([10, 11, 21, 31], array_column($persisted, 'order'));
+    }
+
+    public function test_save_todo_sorting_keeps_never_sorted_to_dos_below_the_sorted_ones(): void
+    {
+        // Saved before: 1, 2. To-do 3 is saved too but no longer open. 5, 6 and 8 were never
+        // sorted and are not on the page; the widget shows 8 (sortindex 0) above 1 and 2, and
+        // 6 and 5 (no sortindex, so 10) after 1, in the list order.
+        $savedValue = null;
+        $settings = $this->make(SettingService::class, [
+            'getSetting' => json_encode([['id' => 1, 'order' => 10], ['id' => 2, 'order' => 20], ['id' => 3, 'order' => 15]]),
+            'saveSetting' => function ($key, $value) use (&$savedValue) {
+                $savedValue = $value;
+
+                return true;
+            },
+        ]);
+        $groupByAsked = null;
+        $tickets = $this->ticketsResolvingEveryId([
+            'patch' => fn () => true,
+            'getToDoWidgetRowOrder' => function ($groupBy) use (&$groupByAsked) {
+                $groupByAsked = $groupBy;
+
+                return [
+                    ['id' => 1, 'sortindex' => null], ['id' => 6, 'sortindex' => null], ['id' => 2, 'sortindex' => 0],
+                    ['id' => 5, 'sortindex' => null], ['id' => 8, 'sortindex' => 0],
+                ];
+            },
+        ]);
+        $service = $this->makeService(['settings' => $settings, 'tickets' => $tickets]);
+
+        $service->saveTodoSorting(99, [json_encode(['id' => 2, 'order' => 0]), json_encode(['id' => 1, 'order' => 1])], [], 'priority');
+
+        $persisted = json_decode($savedValue, true);
+        $this->assertSame('priority', $groupByAsked);
+        $this->assertSame([2, 1, 8, 6, 5, 3], array_column($persisted, 'id'));
+        $this->assertSame([10, 11, 21, 31, 41, 51], array_column($persisted, 'order'));
+    }
+
+    public function test_first_todo_sorting_save_keeps_the_rest_in_list_order(): void
+    {
+        // No saved order yet: the widget shows the list order, whatever the sortindex.
+        $savedValue = null;
+        $settings = $this->make(SettingService::class, [
+            'getSetting' => false,
+            'saveSetting' => function ($key, $value) use (&$savedValue) {
+                $savedValue = $value;
+
+                return true;
+            },
+        ]);
+        $tickets = $this->ticketsResolvingEveryId([
+            'patch' => fn () => true,
+            'getToDoWidgetRowOrder' => [
+                ['id' => 1, 'sortindex' => 300], ['id' => 2, 'sortindex' => 0], ['id' => 7, 'sortindex' => 500],
+                ['id' => 4, 'sortindex' => null], ['id' => 9, 'sortindex' => 0],
+            ],
+        ]);
+        $service = $this->makeService(['settings' => $settings, 'tickets' => $tickets]);
+
+        $service->saveTodoSorting(99, [json_encode(['id' => 2, 'order' => 0]), json_encode(['id' => 1, 'order' => 1])], [], 'time');
+
+        $persisted = json_decode($savedValue, true);
+        $this->assertSame([2, 1, 7, 4, 9], array_column($persisted, 'id'));
+    }
+
+    public function test_widget_limit_continues_from_the_rows_shown(): void
+    {
+        // An item is shown whole: 120 rows for a limit of 50. Load more and refresh go on from 120.
+        $tickets = $this->make(TicketService::class, [
+            'getToDoWidgetHierarchicalAssignments' => fn () => ['tickets' => [], 'shownRows' => 120, 'hasMoreTickets' => true],
+        ]);
+        $settings = $this->make(SettingService::class, ['getSetting' => false]);
+        $service = $this->makeService(['tickets' => $tickets, 'settings' => $settings]);
+
+        $this->assertSame(120, $service->getToDoWidgetData(99, ['limit' => 50])['limit']);
+        $this->assertSame(120, $service->getToDoWidgetLoadMoreData(99, ['limit' => 50], 50)['limit']);
     }
 
     public function test_save_todo_sorting_returns_not_sorted_for_non_array_payload(): void

@@ -10,8 +10,7 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
 use Unit\TestCase;
 
 /**
- * getTask and findTasks return a due date the way it was set: a calendar date from the mobile app
- * stays that date, a due date with a time is shown in the person's timezone.
+ * getTask and findTasks return a due date, stored in UTC, in the person's timezone.
  */
 class TicketFormatterDueDateTest extends TestCase
 {
@@ -36,14 +35,16 @@ class TicketFormatterDueDateTest extends TestCase
         $ticket = new Tickets;
         $ticket->dateToFinish = $dateToFinish;
 
-        return (new \ReflectionMethod(TicketFormatter::class, 'formatDueDate'))
-            ->invoke(new TicketFormatter($ticket), $dateToFinish);
+        $data = (new \ReflectionMethod(TicketFormatter::class, 'prepareEntityData'))
+            ->invoke(new TicketFormatter($ticket));
+
+        return $data['dueDate'];
     }
 
-    public function test_a_calendar_date_from_the_mobile_app_keeps_its_day(): void
+    public function test_a_plain_day_is_the_end_of_that_day_in_the_persons_timezone(): void
     {
-        // Stored by prepareTicketDates() as the date at 00:00 with no timezone conversion.
-        $this->assertSame('2026-05-25', $this->dueDate('2026-05-25 00:00:00'));
+        // prepareTicketDates() stores "2026-05-25" for New York as the end of that day in UTC.
+        $this->assertSame('2026-05-25T23:59:59-04:00', $this->dueDate('2026-05-26 03:59:59'));
     }
 
     public function test_a_due_date_with_a_time_is_shown_in_the_persons_timezone(): void
