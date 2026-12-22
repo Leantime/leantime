@@ -391,30 +391,26 @@ class Tickets extends BaseService
         $rank = ['NEW' => 0, 'INPROGRESS' => 1, 'DONE' => 2];
         $rankOf = fn (array $label): int => $rank[strtoupper((string) ($label['statusType'] ?? ''))] ?? 1;
         $mine = $rank[$statusType];
-        $ordered = array_diff_key($labels, [-1 => true]);
-        // By sortKey; statuses with the same one keep their stored order.
-        $stored = array_flip(array_keys($ordered));
-        uksort($ordered, fn ($a, $b) => [(int) ($ordered[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($ordered[$b]['sortKey'] ?? 0), $stored[$b]]);
-        $ids = array_keys($ordered);
+        $ids = self::boardOrder($labels);
 
         // Where its group starts: its first status, else the last status of a group before it.
         $from = -1;
         foreach ($ids as $index => $id) {
-            if ($rankOf($ordered[$id]) === $mine) {
+            if ($rankOf($labels[$id]) === $mine) {
                 $from = $index;
                 break;
             }
         }
         if ($from === -1) {
             foreach ($ids as $index => $id) {
-                if ($rankOf($ordered[$id]) < $mine) {
+                if ($rankOf($labels[$id]) < $mine) {
                     $from = $index;
                 }
             }
         }
         $at = count($ids);
         foreach ($ids as $index => $id) {
-            if ($index > $from && $rankOf($ordered[$id]) > $mine) {
+            if ($index > $from && $rankOf($labels[$id]) > $mine) {
                 $at = $index;
                 break;
             }
