@@ -169,6 +169,32 @@ class GeneralCommentFormTest extends TestCase
         }
     }
 
+    /**
+     * commentsController.js replaces this section after a comment action and leaves the rest of the
+     * window alone, so it must hold every comment field and nothing of the item.
+     */
+    public function test_the_section_refreshed_after_a_comment_holds_the_comments_only(): void
+    {
+        $doc = $this->itemWindow(insideItemForm: true);
+
+        $sections = iterator_to_array($doc->querySelectorAll('[data-comments-section]'));
+        $this->assertCount(1, $sections);
+        $section = $sections[0];
+        $this->assertSame('commentForm-'.md5(CURRENT_URL), $section->getAttribute('data-comments-section'));
+
+        foreach (self::COMMENT_FIELDS as $name) {
+            foreach ($this->controlsNamed($doc, $name) as $control) {
+                $this->assertTrue($section->contains($control), "The $name field must be refreshed with the comments.");
+            }
+        }
+        $this->assertCount(1, iterator_to_array($section->querySelectorAll('.commentContent')));
+
+        foreach (['headline', 'saveTicket', 'milestoneid'] as $name) {
+            $this->assertFalse($section->contains($this->controlsNamed($doc, $name)[0]), "$name belongs to the item.");
+        }
+        $this->assertSame(0, $section->querySelectorAll('script')->length, 'The section is inserted without running scripts.');
+    }
+
     public function test_comments_on_their_own_keep_their_own_form(): void
     {
         $doc = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><body>'.view('comments::submodules.generalComment', [
@@ -185,5 +211,6 @@ class GeneralCommentFormTest extends TestCase
                 $this->assertSame($commentForm, $control->closest('form'));
             }
         }
+        $this->assertNotNull($commentForm->closest('[data-comments-section]'));
     }
 }

@@ -28,6 +28,8 @@
     $fieldForm = $insideItemForm ? $commentFormId : null;
 @endphp
 
+{{-- Posting a comment replaces only this section (commentsController.js), so unsaved edits to the item stay. --}}
+<div data-comments-section="{{ $commentFormId }}">
 @unless ($insideItemForm)
 <form method="post" accept-charset="utf-8" action="{{ $formUrl }}" id="{{ $commentFormId }}" class="formModal">
 @endunless
@@ -191,6 +193,7 @@
 @unless ($insideItemForm)
 </form>
 @endunless
+</div>
 
 <script type='text/javascript'>
 

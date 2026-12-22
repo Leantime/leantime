@@ -88,6 +88,117 @@ leantime.commentsController = (function () {
 
     };
 
+    // Comments share a window or page with an item people may be editing (a to-do, an idea, a goal …).
+    // Reloading it after a comment would drop those unsaved edits, so a comment form posts in the
+    // background and only its [data-comments-section] is replaced with the one from the response.
+    var commentsSectionOf = function (form) {
+        var section = form.closest('[data-comments-section]');
+        // Comments inside an item's form: their own form is printed outside it (commentForm.blade.php).
+        Array.prototype.forEach.call(form.elements, function (field) {
+            section = section || field.closest('[data-comments-section]');
+        });
+
+        return section;
+    };
+
+    var showCommentError = function (data) {
+        var value = function (name) {
+            var field = data.find(function (entry) { return entry.name === name; });
+            return field ? field.value : '';
+        };
+        var key = 'notifications.comment_create_error';
+        if (value('delComment')) {
+            key = 'notifications.comment_deleted_error';
+        } else if (value('edit-comment-helper')) {
+            key = 'notifications.comment_edit_error';
+        }
+        jQuery.growl({ message: leantime.i18n.__(key), style: 'error' });
+    };
+
+    var replaceCommentsSection = function (form, section, page, freshSection) {
+        var hadFocus = section.contains(document.activeElement);
+        var commentFormId = freshSection.getAttribute('data-comments-section');
+        var newSection = document.importNode(freshSection, true);
+
+        if (window.leantime.tiptapController) {
+            leantime.tiptapController.registry.destroyWithin(section);
+        }
+        if (!section.contains(form)) {
+            var freshForm = page.getElementById(commentFormId);
+            if (freshForm) {
+                jQuery(form).replaceWith(document.importNode(freshForm, true));
+            }
+        }
+        jQuery(section).replaceWith(newSection);
+
+        leantime.initLoadedContent(newSection);
+        if (window.leantime.tiptapController) {
+            leantime.tiptapController.initEditors(newSection);
+        }
+
+        var freshCount = page.querySelector('[data-comments-count]');
+        if (freshCount) {
+            jQuery('[data-comments-count]').text(freshCount.textContent);
+        }
+
+        // The button that had the focus is gone. Someone who moved on to another field keeps it.
+        if (hadFocus) {
+            newSection.setAttribute('tabindex', '-1');
+            newSection.focus({ preventScroll: true });
+        }
+    };
+
+    var postComment = function (form, section) {
+        if (section.getAttribute('aria-busy') === 'true') {
+            return;
+        }
+        section.setAttribute('aria-busy', 'true');
+
+        var data = jQuery(form).serializeArray();
+
+        // Nothing was stored, or we can't tell (signed out, server error): keep what was typed.
+        var failed = function () {
+            section.removeAttribute('aria-busy');
+            jQuery(form).find('input[name="delComment"]').remove();
+            showCommentError(data);
+        };
+
+        jQuery.ajax({ url: form.getAttribute('action'), type: 'post', data: data, dataType: 'html' })
+            .done(function (html) {
+                var page = new DOMParser().parseFromString(html, 'text/html');
+                var freshSection = page.querySelector('[data-comments-section]');
+                if (!freshSection) {
+                    failed();
+                    return;
+                }
+
+                // The section is gone when the window was closed in the meantime.
+                if (section.isConnected) {
+                    replaceCommentsSection(form, section, page, freshSection);
+                }
+                page.querySelectorAll('script[data-lt-notification]').forEach(function (script) {
+                    jQuery.globalEval(script.textContent);
+                });
+            })
+            .fail(failed);
+    };
+
+    // In the capture phase, so the window's own form handling (which replaces the whole window) and
+    // the to-do list's side pane never see it.
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (!(form instanceof HTMLFormElement) || (form.getAttribute('id') || '').indexOf('commentForm-') !== 0) {
+            return;
+        }
+        var section = commentsSectionOf(form);
+        if (!section) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        postComment(form, section);
+    }, true);
+
     // Make public what you want to have public, everything else is private
     return {
         enableCommenterForms:enableCommenterForms,
