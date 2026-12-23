@@ -2343,7 +2343,7 @@ class Tickets extends BaseService
         return [];
     }
 
-    private function buildTicketTree(array $elements, $parentId = 0)
+    private function buildTicketTree(array $elements, $parentId = 0): array
     {
 
         $branch = [];
