@@ -67,7 +67,9 @@ const LeantimeMention = Mention.extend({
  */
 function fetchUsers(query) {
     return new Promise(function(resolve, reject) {
-        leantime.rpc('Users.Users.searchProjectUsers', { query: query || '' })
+        // Only an @ so far: ask for everyone. The API reads an empty text as null and refuses it,
+        // so the query is left out.
+        leantime.rpc('Users.Users.searchProjectUsers', query ? { query: query } : {})
         .then(function(data) {
             // Transform API response to mention format
             var users = (data || []).map(function(user) {
@@ -204,6 +206,35 @@ function createMentionExtension() {
     var currentItems = [];
     var selectedIndex = 0;
     var commandRef = null;
+    var pluginKey = new PluginKey('mentionSuggestion');
+
+    // Every letter after the @ asks the server again. The answers can come back in any order, or
+    // after the mention is finished, and Tiptap hands each of them the props of the newest letter.
+    // So the list is drawn once per letter, when the newest letter's own answer is in.
+    var asked = 0;
+    var answered = 0;
+    var shown = 0;
+
+    function showItems(props) {
+        var state = props.editor.isDestroyed ? null : pluginKey.getState(props.editor.state);
+
+        if (!state || !state.active || answered !== asked || shown === asked) {
+            return;
+        }
+
+        shown = asked;
+
+        if (!popup) {
+            popup = createSuggestionPopup();
+        }
+
+        selectedIndex = 0;
+        currentItems = props.items || [];
+        commandRef = props.command;
+
+        renderSuggestionItems(currentItems, popup, selectedIndex, selectItem);
+        positionPopup(popup, props.clientRect ? props.clientRect() : null);
+    }
 
     function selectItem(item) {
         if (commandRef && item) {
@@ -217,13 +248,16 @@ function createMentionExtension() {
         },
         suggestion: {
             char: '@',
-            pluginKey: new PluginKey('mentionSuggestion'),
+            pluginKey: pluginKey,
             allowSpaces: false,
             startOfLine: false,
 
             items: function(props) {
                 var query = props.query || '';
+                var request = ++asked;
                 return fetchUsers(query).then(function(users) {
+                    answered = Math.max(answered, request);
+
                     // Filter by query client-side as well for faster results
                     if (query) {
                         var lowerQuery = query.toLowerCase();
@@ -238,30 +272,17 @@ function createMentionExtension() {
 
             render: function() {
                 return {
-                    onStart: function(props) {
-                        // Create popup if needed
-                        if (!popup) {
-                            popup = createSuggestionPopup();
-                        }
-
-                        selectedIndex = 0;
-                        currentItems = props.items || [];
-                        commandRef = props.command;
-
-                        renderSuggestionItems(currentItems, popup, selectedIndex, selectItem);
-                        positionPopup(popup, props.clientRect ? props.clientRect() : null);
-                    },
-
-                    onUpdate: function(props) {
-                        selectedIndex = 0;
-                        currentItems = props.items || [];
-                        commandRef = props.command;
-
-                        renderSuggestionItems(currentItems, popup, selectedIndex, selectItem);
-                        positionPopup(popup, props.clientRect ? props.clientRect() : null);
-                    },
+                    // A letter's answer can arrive before the one for the @ itself, so either call
+                    // can be the first to show the list.
+                    onStart: showItems,
+                    onUpdate: showItems,
 
                     onKeyDown: function(props) {
+                        // No list on screen (not loaded yet, or closed with Escape): the keys belong to the text.
+                        if (!popup || popup.style.display === 'none') {
+                            return false;
+                        }
+
                         var event = props.event;
 
                         if (event.key === 'ArrowDown') {
