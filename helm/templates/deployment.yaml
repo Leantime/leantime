@@ -41,17 +41,25 @@ spec:
             - -c
             - |
               set -e
-              for plugin in /var/www/html/app/Plugins/*; do
+              cd /var/www/html/app/Plugins
+              for plugin in *; do
                 [ -e "$plugin" ] || continue
-                kept="/plugins/$(basename "$plugin")"
+                kept="/volume/plugins/$plugin"
                 if diff -rq "$plugin" "$kept" >/dev/null 2>&1; then continue; fi
-                rm -rf "$kept"
-                cp -R "$plugin" "$kept"
+                # Copied next to it and then swapped: a running pod never has half a plugin.
+                new="/volume/new-$HOSTNAME"
+                old="/volume/old-$HOSTNAME"
+                rm -rf "$new" "$old"
+                mkdir -p /volume/plugins
+                cp -R "$plugin" "$new"
+                mv -T "$kept" "$old" 2>/dev/null || true
+                # Another pod that starts at the same time may have put it there already.
+                mv -T "$new" "$kept" 2>/dev/null || [ -e "$kept" ]
+                rm -rf "$new" "$old"
               done
           volumeMounts:
           - name: plugins
-            mountPath: /plugins
-            subPath: plugins
+            mountPath: /volume
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       {{- end }}
