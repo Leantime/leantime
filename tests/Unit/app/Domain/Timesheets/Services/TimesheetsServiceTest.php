@@ -55,7 +55,7 @@ final class TimesheetsServiceTest extends TestCase
         app()->instance(EnvironmentCore::class, $envMock);
 
         $langMock = $this->createMock(LanguageCore::class);
-        $langMock->method('__')->willReturnCallback(function ($index) {
+        $langMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'Y-m-d',
                 'language.timeformat' => 'H:i',

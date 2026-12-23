@@ -61,8 +61,8 @@ final class GeneralCommentFormTest extends TestCase
     private function template(): Template
     {
         $tpl = $this->createMock(Template::class);
-        $tpl->method('escape')->willReturnCallback(fn ($value): string => htmlspecialchars((string) $value));
-        $tpl->method('escapeMinimal')->willReturnCallback(fn ($value): string => (string) $value);
+        $tpl->method('escape')->willReturnCallback(fn (?string $value): string => htmlspecialchars((string) $value));
+        $tpl->method('escapeMinimal')->willReturnCallback(fn (?string $value): string => (string) $value);
 
         return $tpl;
     }

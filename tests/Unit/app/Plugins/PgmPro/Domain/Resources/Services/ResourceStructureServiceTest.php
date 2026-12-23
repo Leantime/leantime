@@ -373,7 +373,7 @@ final class ResourceStructureServiceTest extends TestCase
     {
         $projects = $this->createMock(ProjectService::class);
         $projects->method('getUsersAssignedToProject')->willReturnCallback(
-            fn (int $projectId) => $usersByProject[$projectId] ?? []
+            fn (int $projectId): array => $usersByProject[$projectId] ?? []
         );
 
         return $projects;

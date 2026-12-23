@@ -279,7 +279,7 @@ final class PageChecklistTest extends TestCase
         $asked = null;
         $rows = [];
         $tickets = $this->createMock(TicketRepository::class);
-        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function (array $criteria, string $sort, ?int $limit) use (&$asked, &$rows) {
+        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function (array $criteria, string $sort, ?int $limit) use (&$asked, &$rows): bool|array {
             $asked = $criteria + ['limit' => $limit];
 
             return $rows;
