@@ -12,6 +12,10 @@
 
         <x-global::layout.content-box>
 
+            @if ($pluginsReadOnly)
+                <x-global::feedback.alert class="tw-mb-m">{{ __('text.plugins_read_only') }}</x-global::feedback.alert>
+            @endif
+
             @if ($installedPlugins !== [])
                 <x-global::elements.section-header as="h2">{{ __('text.installed_plugins') }}</x-global::elements.section-header>
                 <ul class="lt-list plugin-list" data-plugin-queue>
@@ -25,21 +29,25 @@
             @endif
 
             {{-- Asks the marketplace, so it loads after the page. --}}
-            <div hx-get="{{ BASE_URL }}/hx/plugins/manage/available" hx-trigger="load" hx-swap="outerHTML" class="plugin-available">
-                <div data-plugin-loading>
-                    <div role="status" class="sr-only">{{ __('label.loading_plugins') }}</div>
-                    <div aria-hidden="true"><x-global::loadingText type="text" count="1" includeHeadline="false" /></div>
+            @if (! $pluginsReadOnly)
+                <div hx-get="{{ BASE_URL }}/hx/plugins/manage/available" hx-trigger="load" hx-swap="outerHTML" class="plugin-available">
+                    <div data-plugin-loading>
+                        <div role="status" class="sr-only">{{ __('label.loading_plugins') }}</div>
+                        <div aria-hidden="true"><x-global::loadingText type="text" count="1" includeHeadline="false" /></div>
+                    </div>
+                    {{-- Shown by pluginsController.js when the list doesn't come. --}}
+                    <div data-plugin-load-failed hidden>
+                        <x-global::elements.empty-state icon="fa fa-triangle-exclamation" role="alert" :description="__('text.plugin_list_failed')">
+                            <x-slot:actions>
+                                <x-global::forms.button contentRole="secondary" scale="s" inputType="button" hx-get="{{ BASE_URL }}/hx/plugins/manage/available" hx-target="closest .plugin-available"
+                                    hx-swap="outerHTML" hx-disabled-elt="this">{{ __('buttons.try_again') }}</x-global::forms.button>
+                            </x-slot:actions>
+                        </x-global::elements.empty-state>
+                    </div>
                 </div>
-                {{-- Shown by pluginsController.js when the list doesn't come. --}}
-                <div data-plugin-load-failed hidden>
-                    <x-global::elements.empty-state icon="fa fa-triangle-exclamation" role="alert" :description="__('text.plugin_list_failed')">
-                        <x-slot:actions>
-                            <x-global::forms.button contentRole="secondary" scale="s" inputType="button" hx-get="{{ BASE_URL }}/hx/plugins/manage/available" hx-target="closest .plugin-available"
-                                hx-swap="outerHTML" hx-disabled-elt="this">{{ __('buttons.try_again') }}</x-global::forms.button>
-                        </x-slot:actions>
-                    </x-global::elements.empty-state>
-                </div>
-            </div>
+            @elseif ($installedPlugins === [])
+                <x-global::elements.empty-state image="undraw_no_data_re_kwbl.svg" titleAs="h2" :title="__('headlines.no_plugins_listed')" />
+            @endif
 
         </x-global::layout.content-box>
     </div>

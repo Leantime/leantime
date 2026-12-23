@@ -275,11 +275,13 @@
                                         @csrf
                                         <input type="hidden" name="pluginSettingsShown" value="1" />
                                         <x-global::elements.section-header icon="fa fa-puzzle-piece">{{ __('headlines.plugins') }}</x-global::elements.section-header>
+                                        @if ($pluginSettings['autoUpdate'] !== null)
+                                            <div class="form-group tw-mt-m tw-mb-l">
+                                                <x-global::forms.checkbox variant="toggle" name="autoUpdate" id="pluginAutoUpdate" :checked="$pluginSettings['autoUpdate']"
+                                                    :description="__('text.plugin_auto_update_hint')">{{ __('label.plugin_auto_update') }}</x-global::forms.checkbox>
+                                            </div>
+                                        @endif
                                         <div class="form-group tw-mt-m tw-mb-l">
-                                            <x-global::forms.checkbox variant="toggle" name="autoUpdate" id="pluginAutoUpdate" :checked="$pluginSettings['autoUpdate']"
-                                                :description="__('text.plugin_auto_update_hint')">{{ __('label.plugin_auto_update') }}</x-global::forms.checkbox>
-                                        </div>
-                                        <div class="form-group tw-mb-l">
                                             <x-global::forms.checkbox variant="toggle" name="showStorePictures" id="pluginStorePictures" :checked="$pluginSettings['showStorePictures']"
                                                 :description="__('text.plugin_store_pictures_hint')">{{ __('label.plugin_store_pictures') }}</x-global::forms.checkbox>
                                         </div>

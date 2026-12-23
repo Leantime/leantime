@@ -96,7 +96,8 @@ class EditCompanySettings extends Controller
         $this->tpl->assign('pushRelayAvailable', $this->pushRelay->isAvailable());
         // The Plugins tab is only for people who may manage plugins. It saves to the plugin page, which checks that too.
         $this->tpl->assign('pluginSettings', can(PluginsPermissions::MANAGE) ? [
-            'autoUpdate' => $this->pluginService->isAutoUpdateEnabled(),
+            // Null where plugins can't be updated at all: there is nothing to switch.
+            'autoUpdate' => $this->pluginService->isPluginFolderReadOnly() ? null : $this->pluginService->isAutoUpdateEnabled(),
             'showStorePictures' => $this->pluginService->showsStorePictures(),
         ] : null);
         $this->tpl->assign('relevanceLevels', [

@@ -21,6 +21,7 @@ class Myapps extends Controller
     {
         $this->pluginService = $pluginService;
         $this->pluginList = $pluginList;
+        $this->tpl->assign('pluginsReadOnly', $pluginService->isPluginFolderReadOnly());
     }
 
     /**
@@ -51,7 +52,10 @@ class Myapps extends Controller
     {
         // The Plugins tab in Company Settings. A switch that is off posts nothing.
         if ($this->incomingRequest->request->has('pluginSettingsShown')) {
-            $this->pluginService->setAutoUpdate($this->incomingRequest->request->has('autoUpdate'));
+            // Not on the form where plugins can't be updated: what was chosen before stays.
+            if (! $this->pluginService->isPluginFolderReadOnly()) {
+                $this->pluginService->setAutoUpdate($this->incomingRequest->request->has('autoUpdate'));
+            }
             $this->pluginService->setShowStorePictures($this->incomingRequest->request->has('showStorePictures'));
             $this->tpl->setNotification(__('notification.plugin_settings_saved'), 'success');
 

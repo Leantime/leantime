@@ -5,6 +5,7 @@ namespace Leantime\Domain\Plugins\Hxcontrollers;
 use Illuminate\Http\Client\RequestException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\HtmxController;
+use Leantime\Domain\Plugins\Exceptions\PluginChangeRefusedException;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Models\PluginProblem;
@@ -30,6 +31,7 @@ class Manage extends HtmxController
     {
         $this->pluginService = $pluginService;
         $this->pluginList = $pluginList;
+        $this->tpl->assign('pluginsReadOnly', $pluginService->isPluginFolderReadOnly());
     }
 
     /**
@@ -202,8 +204,8 @@ class Manage extends HtmxController
     }
 
     /**
-     * What went wrong, in words for the row. A refusal is the marketplace's answer, not an error here,
-     * so only the rest is reported.
+     * What went wrong, in words for the row. A refusal (the marketplace's, or ours) is an answer, not an
+     * error, so only the rest is reported.
      */
     private function problem(\Throwable $exception): PluginProblem
     {
@@ -211,7 +213,9 @@ class Manage extends HtmxController
             return $this->pluginService->installRefusal($exception);
         }
 
-        report($exception);
+        if (! $exception instanceof PluginChangeRefusedException) {
+            report($exception);
+        }
 
         return PluginProblem::because($exception instanceof \Exception ? $exception->getMessage() : __('notification.plugin_install_error'));
     }

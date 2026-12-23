@@ -12,6 +12,10 @@
 
        <x-global::layout.content-box>
 
+           @if ($pluginsReadOnly)
+               <x-global::feedback.alert class="tw-mb-m">{{ __('text.plugins_read_only') }}</x-global::feedback.alert>
+           @endif
+
            <div class="tw-w-full"
                 hx-get="{{ BASE_URL }}/hx/plugins/marketplaceplugins/getlist"
                 hx-trigger="load"

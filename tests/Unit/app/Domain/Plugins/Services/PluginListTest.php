@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Codeception\Test\Feature\Stub;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Domain\Menu\Repositories\Menu;
 use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
@@ -58,10 +59,12 @@ class PluginListTest extends TestCase
      * @param  array<int, InstalledPlugin>  $inFolder
      * @param  array<int, MarketplacePlugin>|null  $listed  Null: the marketplace can't be reached.
      */
-    private function pluginList(array $installed = [], array $inFolder = [], ?array $listed = [], array $menuItems = [], array $widgets = []): PluginList
+    private function pluginList(array $installed = [], array $inFolder = [], ?array $listed = [], array $menuItems = [], array $widgets = [], bool $readOnly = false): PluginList
     {
         return new PluginList(
             $this->make(Plugins::class, [
+                'config' => $this->make(Environment::class, ['plugins' => '']),
+                'isPluginFolderReadOnly' => $readOnly,
                 'getAllPlugins' => $installed,
                 'discoverNewPlugins' => $inFolder,
                 'unreadablePluginFolders' => [],
@@ -101,6 +104,14 @@ class PluginListTest extends TestCase
         $this->assertSame(['boards', 'Week & day'], $this->names($available['store']));
         $this->assertSame('One.', $available['store'][0]->excerpt);
         $this->assertTrue($available['storeReachable']);
+    }
+
+    public function test_nothing_is_offered_where_plugins_are_read_only(): void
+    {
+        // Asked, this marketplace would say that it can't be reached.
+        $available = $this->pluginList(inFolder: [$this->installedPlugin('Week', 'Week', format: 'folder')], listed: null, readOnly: true)->available();
+
+        $this->assertSame(['byHand' => [], 'store' => [], 'unreadable' => [], 'storeReachable' => true], $available);
     }
 
     public function test_a_plugin_copied_in_by_hand_is_listed_once_and_needs_no_key(): void

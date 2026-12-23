@@ -27,6 +27,7 @@ use Leantime\Domain\Plugins\Events\PluginDisabled;
 use Leantime\Domain\Plugins\Events\PluginEnabled;
 use Leantime\Domain\Plugins\Events\PluginInstalled;
 use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
+use Leantime\Domain\Plugins\Exceptions\PluginChangeRefusedException;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Models\PluginProblem;
@@ -531,6 +532,32 @@ class Plugins
     }
 
     /**
+     * Whether plugins can only be turned on and off here (LEAN_PLUGINS_READ_ONLY), because the plugin
+     * folder is shared with other installs. {@see refuseWhenReadOnly()} is what enforces it.
+     *
+     * Not @api: only the plugin pages and the commands need it.
+     */
+    public function isPluginFolderReadOnly(): bool
+    {
+        return (bool) $this->config->get('pluginsReadOnly', false);
+    }
+
+    /**
+     * Comes first in everything that adds, replaces or deletes a plugin.
+     *
+     * @throws PluginChangeRefusedException When plugins can only be turned on and off here.
+     */
+    private function refuseWhenReadOnly(): void
+    {
+        if ($this->isPluginFolderReadOnly()) {
+            throw PluginChangeRefusedException::readOnly();
+        }
+    }
+
+    /**
+     * Installs a plugin from a folder in app/Plugins.
+     *
+     * @throws PluginChangeRefusedException When plugins can only be turned on and off here.
      * @throws BindingResolutionException
      *
      * @api
@@ -538,6 +565,8 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function installPlugin($pluginFolder): false|string
     {
+        $this->refuseWhenReadOnly();
+
         $this->clearCache();
 
         $pluginFolder = Str::studly($pluginFolder);
@@ -735,8 +764,10 @@ class Plugins
     /**
      * Deletes a plugin: runs its own clean-up (`uninstall()`, which deletes its data), releases its
      * license, and removes its files. Everything that can be checked is checked first, and a clean-up
-     * that fails stops it, so a plugin is never half deleted.
+     * that fails stops it, so a plugin is never half deleted. A plugin that is on is not deleted: it has
+     * to be turned off first, which keeps its data.
      *
+     * @throws PluginChangeRefusedException When it is still on, or plugins can only be turned on and off here.
      * @throws \RuntimeException When nothing was deleted, or only the files are left. The message says which.
      *
      * @api
@@ -744,6 +775,8 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function removePlugin(int $id): bool
     {
+        $this->refuseWhenReadOnly();
+
         $this->clearCache();
         $this->dataLeftBehind = false;
         $this->licenseStillInUse = false;
@@ -863,6 +896,11 @@ class Plugins
     private function removeInstalledPlugin(int $id, InstalledPlugin $plugin): bool
     {
         $folder = (string) $plugin->foldername;
+
+        if ($plugin->enabled) {
+            throw PluginChangeRefusedException::stillOn($this->nameForMessage($plugin));
+        }
+
         $directory = preg_match('/^[A-Za-z0-9_-]+$/', $folder) === 1 ? $this->pluginDirectory.$folder : null;
         $hasFiles = $directory !== null && is_dir($directory);
 
@@ -875,7 +913,7 @@ class Plugins
         // Also when no use of the license is recorded: there can still be one. A refusal is only worth
         // saying when a use was known.
         if ($plugin->format === $this->pluginFormat['phar'] && trim((string) $plugin->license) !== '') {
-            $knownUse = $plugin->enabled || $this->pluginRepository->getActivatedInstallId($id) !== null;
+            $knownUse = $this->pluginRepository->getActivatedInstallId($id) !== null;
             $installId = $this->activatedInstallId($id);
             $released = $installId === null ? null : $this->releaseLicense($plugin, $installId);
             $this->licenseStillInUse = $released === null || ($released === false && $knownUse);
@@ -1393,12 +1431,15 @@ class Plugins
      * @param  string|null  $expectedFolder  For an update: the installed plugin's folder. A download
      *                                       for any other folder is refused before files change.
      *
+     * @throws PluginChangeRefusedException When plugins can only be turned on and off here.
      * @throws RequestException If the HTTP request to download the plugin fails or returns an unexpected response type.
      * @throws \Exception If the plugin cannot be downloaded, removed, or added to the system.
      * @throws \RuntimeException If the plugin directory cannot be created.
      */
     public function installMarketplacePlugin(MarketplacePlugin $plugin, string $version, ?string $expectedFolder = null): void
     {
+        $this->refuseWhenReadOnly();
+
         // Two installs of the same plugin at once would share the kept previous version (and the
         // second could restore the first one's files): one at a time per plugin.
         // Before the lock: if this lookup fails, no lock is left behind.
@@ -1627,6 +1668,8 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function installWithKey(string $identifier, #[\SensitiveParameter] string $licenseKey): int
     {
+        $this->refuseWhenReadOnly();
+
         if (preg_match('/^[A-Za-z0-9_-]+$/', $identifier) !== 1) {
             throw new \RuntimeException(__('text.plugin_not_installable'));
         }
@@ -1662,6 +1705,9 @@ class Plugins
      */
     private function installNewestRelease(string $identifier, #[\SensitiveParameter] string $licenseKey): int
     {
+        // Before the key is sent anywhere.
+        $this->refuseWhenReadOnly();
+
         if (! $this->marketplaceIsHttps()) {
             throw new \RuntimeException(__('notification.plugin_cant_download'));
         }
@@ -1746,6 +1792,8 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function installAgain(int $id): void
     {
+        $this->refuseWhenReadOnly();
+
         $installed = $this->pluginRepository->getPlugin($id);
         if ($installed === false || $installed->format !== $this->pluginFormat['phar']) {
             throw new \RuntimeException(__('text.plugin_not_installable'));
@@ -2068,6 +2116,7 @@ class Plugins
      * @param  int  $id  The plugin id.
      * @return bool False when there is nothing to update to.
      *
+     * @throws PluginChangeRefusedException When plugins can only be turned on and off here.
      * @throws \Exception When the download, install or verification fails (rolled back where possible).
      *
      * @api
@@ -2075,6 +2124,8 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function updatePlugin(int $id): bool
     {
+        $this->refuseWhenReadOnly();
+
         $installed = $this->pluginRepository->getPlugin($id);
 
         if ($installed === false || $installed->format !== $this->pluginFormat['phar']) {
@@ -2404,6 +2455,11 @@ class Plugins
      */
     public function runScheduledUpdates(): array
     {
+        // Nobody here can install an update, so nobody is told about one.
+        if ($this->isPluginFolderReadOnly()) {
+            return ['available' => [], 'checkFailed' => [], 'updated' => [], 'failed' => [], 'waiting' => []];
+        }
+
         $check = $this->checkForUpdates();
         $result = ['available' => $check['updates'], 'checkFailed' => $check['failed'], 'updated' => [], 'failed' => [], 'waiting' => []];
 
@@ -2476,6 +2532,11 @@ class Plugins
      */
     private function getAvailableUpdates(): array
     {
+        // Found before the plugin folder became read-only: there is no button for it any more.
+        if ($this->isPluginFolderReadOnly()) {
+            return [];
+        }
+
         // Also read on the plugin list's database-error path: no update badges then, never an error.
         try {
             $stored = json_decode((string) $this->settingsService->getSetting('plugins.availableUpdates', '[]'), true);
@@ -2494,6 +2555,10 @@ class Plugins
      */
     private function getRenewalUpdates(): array
     {
+        if ($this->isPluginFolderReadOnly()) {
+            return [];
+        }
+
         // Read for the plugin list like getAvailableUpdates(): no hint on a database error, never an error.
         try {
             $stored = json_decode((string) $this->settingsService->getSetting('plugins.renewalUpdates', '[]'), true);
@@ -3286,6 +3351,7 @@ class Plugins
      * @return array{0: string, 1: string} A [messageKey, type] notification descriptor.
      *
      * @throws \InvalidArgumentException If the action is not a supported lifecycle action.
+     * @throws PluginChangeRefusedException When the plugin is still on, or plugins can only be turned on and off here.
      * @throws BindingResolutionException
      *
      * @api

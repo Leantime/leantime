@@ -5,12 +5,15 @@ namespace Unit\app\Domain\Plugins\Services;
 use Codeception\Test\Feature\Stub;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Http\Responses\JsonRpcErrorResponse;
 use Leantime\Core\Plugins\PluginCompatibility;
+use Leantime\Domain\Plugins\Exceptions\PluginChangeRefusedException;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
@@ -20,7 +23,7 @@ use Unit\TestCase;
 
 /**
  * Deleting a plugin runs its own clean-up, releases its license and removes its files. When the
- * clean-up fails, nothing is deleted.
+ * clean-up fails, nothing is deleted. A plugin that is on has to be turned off first.
  */
 class DeletePluginTest extends TestCase
 {
@@ -65,7 +68,7 @@ class DeletePluginTest extends TestCase
     private function row(int $id, array $values = []): void
     {
         $this->database->table('zp_plugins')->insert($values + [
-            'id' => $id, 'name' => 'acme/delete-me', 'enabled' => 1, 'description' => '', 'version' => '1.0.0', 'installdate' => '2026-12-01 00:00:00',
+            'id' => $id, 'name' => 'acme/delete-me', 'enabled' => 0, 'description' => '', 'version' => '1.0.0', 'installdate' => '2026-12-01 00:00:00',
             'foldername' => 'DeleteMe', 'homepage' => '', 'authors' => '[]', 'license' => '', 'format' => 'folder', 'activatedInstallId' => null,
         ]);
     }
@@ -107,6 +110,48 @@ class DeletePluginTest extends TestCase
         $this->assertSame(0, $this->rows());
         $this->assertSame(['.', '..'], scandir($this->pluginFolder));
         $this->assertFalse(Cache::has('isDeleteMeInstalled'), 'added again, it has to make its tables again');
+    }
+
+    public function test_a_plugin_that_is_on_is_not_deleted_whoever_asks(): void
+    {
+        $this->database->table('zp_plugins')->where('id', 3)->update(['enabled' => 1]);
+
+        foreach (['removePlugin' => [3], 'performPluginAction' => ['remove', 3]] as $action => $arguments) {
+            try {
+                $this->service()->{$action}(...$arguments);
+                $this->fail('It was deleted while it was on');
+            } catch (PluginChangeRefusedException $e) {
+                $this->assertSame('Delete Me is still on, so it was not deleted. Turn it off first, then delete it.', $e->getMessage());
+            }
+        }
+
+        $this->assertSame([], $this->calls, 'its data is still there');
+        $this->assertSame(1, $this->rows());
+        $this->assertDirectoryExists($this->pluginFolder.'DeleteMe');
+    }
+
+    public function test_the_api_says_why_a_plugin_was_not_deleted(): void
+    {
+        $answer = json_decode(JsonRpcErrorResponse::fromException(PluginChangeRefusedException::stillOn('Notes'), 1)->toResponse(new Request)->getContent(), true);
+
+        $this->assertSame(-32005, $answer['error']['code']);
+        $this->assertSame('Notes is still on, so it was not deleted. Turn it off first, then delete it.', $answer['error']['message']);
+    }
+
+    public function test_turning_a_plugin_off_keeps_its_data_and_then_it_can_be_deleted(): void
+    {
+        $this->database->table('zp_plugins')->where('id', 3)->update(['enabled' => 1]);
+        $service = $this->service();
+
+        $this->assertSame(['notification.plugin_disable_success', 'success'], $service->performPluginAction('disable', 3));
+
+        $this->assertSame([], $this->calls);
+        $this->assertSame(1, $this->rows());
+        $this->assertDirectoryExists($this->pluginFolder.'DeleteMe');
+
+        $this->assertTrue($service->removePlugin(3));
+        $this->assertSame(['clean up'], $this->calls);
+        $this->assertSame(0, $this->rows());
     }
 
     public function test_a_failed_clean_up_deletes_nothing(): void
@@ -191,10 +236,10 @@ class DeletePluginTest extends TestCase
 
     public function test_a_marketplace_license_is_released_when_it_is_in_use(): void
     {
-        foreach ([[1, null, ['install-now']], [0, 'install-1', ['install-1']], [0, null, ['install-now']]] as [$enabled, $activatedInstallId, $released]) {
+        foreach ([['install-1', ['install-1']], [null, ['install-now']]] as [$activatedInstallId, $released]) {
             Http::swap(new Factory);
             Http::fake(['https://marketplace.test/ltmp-api/deactivate/*' => Http::response(['valid' => true])]);
-            $this->storePlugin(['enabled' => $enabled, 'activatedInstallId' => $activatedInstallId]);
+            $this->storePlugin(['activatedInstallId' => $activatedInstallId]);
 
             $service = $this->service();
             $this->assertTrue($service->removePlugin(9));
@@ -208,14 +253,14 @@ class DeletePluginTest extends TestCase
     public function test_a_plugin_without_its_files_can_be_turned_off_and_deleted_and_releases_its_license(): void
     {
         Http::fake(['*' => Http::response(['valid' => true])]);
-        $this->row(9, ['foldername' => 'Store', 'format' => 'phar', 'license' => 'MADE-UP-KEY-1234', 'activatedInstallId' => 'install-1']);
+        $this->row(9, ['enabled' => 1, 'foldername' => 'Store', 'format' => 'phar', 'license' => 'MADE-UP-KEY-1234', 'activatedInstallId' => 'install-1']);
 
         // The real signature check throws without an archive, or makes an empty one.
         $service = $this->service(['pharSignature' => fn () => $this->fail('there is no archive to read')]);
         $this->assertTrue($service->disablePlugin(9));
         $this->assertNull($this->database->table('zp_plugins')->where('id', 9)->value('activatedInstallId'), 'released');
 
-        $this->database->table('zp_plugins')->where('id', 9)->update(['enabled' => 1, 'activatedInstallId' => 'install-1']);
+        $this->database->table('zp_plugins')->where('id', 9)->update(['activatedInstallId' => 'install-1']);
         $this->assertSame(['notification.plugin_remove_data_left', 'success'], $service->performPluginAction('remove', 9));
 
         $this->assertCount(2, Http::recorded());
@@ -242,7 +287,7 @@ class DeletePluginTest extends TestCase
         foreach ([Http::response('<h1>Down</h1>', 503), Http::response(['valid' => false, 'error' => 'Invalid license key']), fn () => throw new ConnectionException('no')] as $answer) {
             Http::swap(new Factory);
             Http::fake(['*' => $answer]);
-            $this->storePlugin();
+            $this->storePlugin(['activatedInstallId' => 'install-1']);
 
             $service = $this->service();
             $this->assertTrue($service->removePlugin(9));
@@ -257,7 +302,7 @@ class DeletePluginTest extends TestCase
         foreach ([[['valid' => false, 'error' => 'Invalid license key'], 200, false], ['<h1>Down</h1>', 503, true]] as [$answer, $status, $warns]) {
             Http::swap(new Factory);
             Http::fake(['*' => Http::response($answer, $status)]);
-            $this->storePlugin(['enabled' => 0, 'activatedInstallId' => null]);
+            $this->storePlugin(['activatedInstallId' => null]);
 
             $service = $this->service();
             $this->assertTrue($service->removePlugin(9));

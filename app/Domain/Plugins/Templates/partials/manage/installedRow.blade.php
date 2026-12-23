@@ -9,6 +9,7 @@
     $keySaved      Another key was saved just now.
     $offerKey      Offer the key it was installed with for the empty key boxes on this page.
     $loadAgain     Just turned on: ask for this row once more, now that the plugin is loaded.
+    $pluginsReadOnly  Plugins can only be turned on and off here (LEAN_PLUGINS_READ_ONLY).
 --}}
 @php
     $appVersion = app(\Leantime\Core\Configuration\AppSettings::class)->appVersion;
@@ -19,13 +20,15 @@
     $filesMissing = $plugin->filesMissing === true;
     $hasKey = $isMarketplace && trim((string) $plugin->license) !== '';
     // Its files can only come back with a key: the one it has ("Install again"), or a new one.
-    $needsKey = $isMarketplace && (! empty($keyProblem) || ($filesMissing && ! $hasKey) || ($problem !== null && \Leantime\Domain\Plugins\Models\PluginProblem::needsKey($problem['problem'])));
+    $canChangeKey = $isMarketplace && ! ($filesMissing && $pluginsReadOnly);
+    $needsKey = $canChangeKey && (! empty($keyProblem) || ($filesMissing && ! $hasKey) || ($problem !== null && \Leantime\Domain\Plugins\Models\PluginProblem::needsKey($problem['problem'])));
     $offerKey = ! empty($offerKey) && $problem === null;
     $key = 'installed-'.($plugin->id ?? $plugin->foldername);
 
     // The small line under the name: what needs an answer. The button next to it is the answer.
     // The end date is a calendar day: it is set on "now" in the user's timezone, so no timezone moves it.
     $line = match (true) {
+        $filesMissing && $pluginsReadOnly => __('text.plugin_files_missing_read_only'),
         $filesMissing && $hasKey => __('text.plugin_files_missing_install_again'),
         $filesMissing && $isMarketplace => __('text.plugin_files_missing_paste_key'),
         $filesMissing => __('text.plugin_files_missing_copy'),
@@ -64,7 +67,7 @@
                 <span class="plugin-state">{{ __('label.plugin_off') }}</span>
             @endif
 
-            @if ($filesMissing && $hasKey)
+            @if ($filesMissing && $hasKey && ! $pluginsReadOnly)
                 <span class="plugin-action plugin-key" data-plugin-key>
                     <form method="post" class="plugin-key-form" hx-post="{{ BASE_URL }}/hx/plugins/manage/installAgain" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all"
                         data-plugin-key-form data-failed="{{ __('text.plugin_no_answer') }}">
@@ -102,7 +105,7 @@
                 <span class="plugin-action"></span>
             @endif
 
-            @if (! $isSystem)
+            @if (! $isSystem && ($plugin->enabled || ! $pluginsReadOnly))
                 <x-global::actions.dropdown keyboard menuClass="pull-right" :ariaLabel="sprintf(__('label.plugin_actions'), $plugin->name)">
                     @if ($plugin->enabled)
                         <li><a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="disable" data-post-value="{{ $plugin->id }}"><i class="fa fa-fw fa-power-off" aria-hidden="true"></i> {{ __('buttons.disable') }}</a></li>
@@ -110,9 +113,16 @@
                     @if ($plugin->enabled && $fits && ! $filesMissing && $plugin->hasSettingsPage())
                         <li><a href="{{ BASE_URL }}/{{ $plugin->foldername }}/settings"><i class="fa fa-fw fa-cog" aria-hidden="true"></i> {{ __('label.settings') }}</a></li>
                     @endif
-                    {{-- The question says it can delete data: the plugin's own clean-up decides that. --}}
-                    <li><a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="remove" data-post-value="{{ $plugin->id }}"
-                        data-post-confirm="{{ sprintf(__($isMarketplace ? 'text.plugin_remove_confirm_marketplace' : 'text.plugin_remove_confirm'), $plugin->name) }}" class="delete"><i class="fa fa-fw fa-trash" aria-hidden="true"></i> {{ __('buttons.delete') }}</a></li>
+                    {{-- A plugin that is on can't be deleted, so Delete offers to turn it off first. The other question
+                         says it can delete data: the plugin's own clean-up decides that. --}}
+                    @if (! $pluginsReadOnly)
+                        <li><a href="javascript:void(0);" data-post-url="{{ BASE_URL }}/plugins/myapps" data-post-field="{{ $plugin->enabled ? 'disable' : 'remove' }}" data-post-value="{{ $plugin->id }}"
+                            data-post-confirm="{{ sprintf(__(match (true) {
+                                $plugin->enabled => 'text.plugin_remove_turn_off_first',
+                                $isMarketplace => 'text.plugin_remove_confirm_marketplace',
+                                default => 'text.plugin_remove_confirm',
+                            }), $plugin->name) }}" class="delete"><i class="fa fa-fw fa-trash" aria-hidden="true"></i> {{ __('buttons.delete') }}</a></li>
+                    @endif
                 </x-global::actions.dropdown>
             @endif
         </x-slot:actions>
@@ -136,20 +146,24 @@
                         trim((string) $plugin->license) !== '' => __('text.plugin_key_saved'),
                         default => __('text.plugin_key_none'),
                     } }}</span>
-                    <button type="button" class="plugin-link-button" data-plugin-key-toggle aria-expanded="{{ $needsKey ? 'true' : 'false' }}" aria-controls="pluginKeyBox-{{ $key }}">{{ __('buttons.change_plugin_key') }}</button>
+                    @if ($canChangeKey)
+                        <button type="button" class="plugin-link-button" data-plugin-key-toggle aria-expanded="{{ $needsKey ? 'true' : 'false' }}" aria-controls="pluginKeyBox-{{ $key }}">{{ __('buttons.change_plugin_key') }}</button>
+                    @endif
                     @if (! empty($keySaved))
                         <span role="status" class="plugin-state plugin-state--on" tabindex="-1" data-plugin-focus><i class="fa fa-circle-check" aria-hidden="true"></i> {{ __('text.plugin_key_changed') }}</span>
                     @endif
-                    <div id="pluginKeyBox-{{ $key }}" class="plugin-key-box" @if (! $needsKey) hidden @endif>
-                        @include('plugins::partials.manage.keyForm', [
-                            'action' => BASE_URL.'/hx/plugins/manage/changeKey',
-                            'fields' => ['id' => (int) $plugin->id],
-                            'button' => __('buttons.save'),
-                            'busy' => __('text.plugin_checking_key'),
-                            'errorId' => 'pluginError-'.$key,
-                        ])
-                        @include('plugins::partials.manage.error', ['errorId' => 'pluginError-'.$key, 'problem' => $keyProblem ?? null])
-                    </div>
+                    @if ($canChangeKey)
+                        <div id="pluginKeyBox-{{ $key }}" class="plugin-key-box" @if (! $needsKey) hidden @endif>
+                            @include('plugins::partials.manage.keyForm', [
+                                'action' => BASE_URL.'/hx/plugins/manage/changeKey',
+                                'fields' => ['id' => (int) $plugin->id],
+                                'button' => __('buttons.save'),
+                                'busy' => __('text.plugin_checking_key'),
+                                'errorId' => 'pluginError-'.$key,
+                            ])
+                            @include('plugins::partials.manage.error', ['errorId' => 'pluginError-'.$key, 'problem' => $keyProblem ?? null])
+                        </div>
+                    @endif
                 </x-global::elements.details-list.item>
             @endif
             @if ($problem !== null)

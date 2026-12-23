@@ -206,6 +206,11 @@
         justify-content: flex-end;
         min-width: 126px;
     }
+
+    /* A row without a three-dot menu keeps its place free: the menu and its gap. */
+    .plugin-installed .plugin-action:last-child {
+        margin-right: 27px;
+    }
 }
 
 @media (max-width: 575px) {

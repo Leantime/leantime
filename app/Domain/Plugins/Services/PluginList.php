@@ -64,13 +64,18 @@ class PluginList
 
     /**
      * What can be installed: plugins someone copied into the plugin folder, and the marketplace's
-     * plugins that aren't installed. Bundles are left out, there is nothing to install for them.
+     * plugins that aren't installed. Bundles are left out, there is nothing to install for them. Nothing
+     * where plugins can only be turned on and off.
      *
      * @return array{byHand: array<int, InstalledPlugin>, store: array<int, MarketplacePlugin>, unreadable: array<int, string>, storeReachable: bool}
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function available(): array
     {
+        if ($this->plugins->isPluginFolderReadOnly()) {
+            return ['byHand' => [], 'store' => [], 'unreadable' => [], 'storeReachable' => true];
+        }
+
         // First: it also refreshes the names the other plugins are shown with.
         try {
             $listings = collect($this->plugins->getMarketplacePlugins(1))

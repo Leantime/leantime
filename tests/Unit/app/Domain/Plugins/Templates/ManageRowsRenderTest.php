@@ -76,7 +76,7 @@ class ManageRowsRenderTest extends TestCase
     private function row(string $view, array $data): \DOMXPath
     {
         $dom = new \DOMDocument;
-        @$dom->loadHTML('<?xml encoding="utf-8"?>'.view('plugins::partials.manage.'.$view, $data)->render());
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.view('plugins::partials.manage.'.$view, $data + ['pluginsReadOnly' => false])->render());
 
         return new \DOMXPath($dom);
     }
@@ -132,15 +132,43 @@ class ManageRowsRenderTest extends TestCase
     public function test_deleting_asks_first_and_a_name_cannot_break_out_of_the_question(): void
     {
         foreach (['marketplace' => 'license key', 'custom' => 'its files'] as $type => $words) {
-            $row = $this->row('installedRow', ['plugin' => $this->installed(['type' => $type, 'name' => '"onclick="alert(1)" 100% <b>More</b>'])]);
+            $row = $this->row('installedRow', ['plugin' => $this->installed(['type' => $type, 'enabled' => false, 'name' => '"onclick="alert(1)" 100% <b>More</b>'])]);
             $link = $row->query('//a[@data-post-field="remove"]')->item(0);
             $question = $link->getAttribute('data-post-confirm');
 
             $this->assertFalse($link->hasAttribute('onclick'));
             $this->assertStringContainsString('Delete "onclick="alert(1)" 100% <b>More</b>?', $question);
             $this->assertStringContainsString($words, $question);
-            $this->assertStringContainsString('To keep the data, turn it off instead.', $question);
+            $this->assertStringContainsString('To keep the data, leave it turned off.', $question);
             $this->assertSame(0, $row->query('//b')->length);
+        }
+    }
+
+    public function test_deleting_a_plugin_that_is_on_offers_to_turn_it_off_first(): void
+    {
+        $row = $this->row('installedRow', ['plugin' => $this->installed()]);
+        $delete = $row->query('//a[contains(@class, "delete")]')->item(0);
+
+        $this->assertSame(0, $row->query('//*[@data-post-field="remove"]')->length);
+        $this->assertSame('disable', $delete->getAttribute('data-post-field'));
+        $this->assertSame("Notes is on, and a plugin that is on can't be deleted. Turn it off now? Its data is kept. After that, you can delete it.", $delete->getAttribute('data-post-confirm'));
+    }
+
+    public function test_where_plugins_are_read_only_a_row_only_turns_on_and_off(): void
+    {
+        $fields = fn (array $values) => array_map(
+            fn (\DOMElement $link) => $link->getAttribute('data-post-field'),
+            iterator_to_array($this->row('installedRow', ['pluginsReadOnly' => true, 'plugin' => $this->installed($values)])->query('//*[@data-post-field]'))
+        );
+
+        $this->assertSame(['disable'], $fields([]));
+        $this->assertSame(['enable'], $fields(['enabled' => false]));
+
+        // Nobody here can put its files back, so it says who can and asks for no key.
+        foreach ([self::KEY, ''] as $key) {
+            $row = $this->row('installedRow', ['pluginsReadOnly' => true, 'plugin' => $this->installed(['filesMissing' => true, 'license' => $key])]);
+            $this->assertStringContainsString(__('text.plugin_files_missing_read_only'), $this->text($row));
+            $this->assertSame(0, $row->query('//form | //*[@data-plugin-key-toggle]')->length);
         }
     }
 

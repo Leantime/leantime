@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
@@ -69,6 +70,7 @@ class PluginUpdateFlowTest extends TestCase
         $appSettings->appVersion = '3.12.0';
 
         $plugins = $this->make(Plugins::class, $overrides + [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
