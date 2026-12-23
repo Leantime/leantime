@@ -198,16 +198,21 @@
 
     jQuery(document).ready(function(){
 
+        @if (isset($_GET['closeModal']))
+            // Saved: the window closes, so there is nothing to set up.
+            jQuery.nmTop().close();
+            return;
+        @endif
+
         // Initialize Tiptap complex editor
         if (window.leantime && window.leantime.tiptapController) {
             leantime.tiptapController.initComplexEditor();
         }
 
-        @if (isset($_GET['closeModal']))
-            jQuery.nmTop().close();
-        @endif
+        // Only this window's icon: the doc page behind it has its own picker.
+        var iconPicker = jQuery('.nyroModalCont .iconpicker-container');
 
-        jQuery('.iconpicker-container').iconpicker({
+        iconPicker.iconpicker({
             component:'.btn > .iconPlaceholder',
             input:'.articleIcon',
             inputSearch: true,
@@ -284,7 +289,7 @@
             ]
 
         });
-        jQuery('.iconpicker-container').on('iconpickerSelected', function(event){
+        iconPicker.on('iconpickerSelected', function(event){
            jQuery(".articleIcon").val(event.iconpickerValue);
         });
 

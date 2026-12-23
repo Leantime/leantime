@@ -2465,11 +2465,9 @@ class Tickets
      * @param  int|string  $status  The new status key.
      * @param  int  $ticketSorting  Kanban sort index, or -1 to leave it unchanged.
      * @param  string|null  $handler  The kanban card handler (ticket_ID) that triggered the change.
-     * @param  string|null  $expectedStatus  When given, the row is only written while its stored status
-     *                                       still equals this value (compare-and-set). Pass false to skip the check.
-     * @return bool True when a row was written; false when nothing changed or the expected status no longer matched.
+     * @return bool True when a row was written; false when nothing changed.
      */
-    public function updateTicketStatus($ticketId, $status, int $ticketSorting = -1, $handler = null, string|null|false $expectedStatus = false): bool
+    public function updateTicketStatus($ticketId, $status, int $ticketSorting = -1, $handler = null): bool
     {
         $updates = [
             'status' => $status,
@@ -2480,20 +2478,16 @@ class Tickets
             $updates['kanbanSortIndex'] = $ticketSorting;
         }
 
-        // Check the expected status, record history and write in one transaction: history compares
-        // against the row's pre-update values, and the row lock makes the compare-and-set atomic
-        // against an overlapping kanban request that is moving the same card (#3099).
-        $written = $this->connection->transaction(function () use ($ticketId, $status, $updates, $expectedStatus): bool {
+        // Record history and write in one transaction: history compares against the row's
+        // pre-update values, and the row lock keeps an overlapping kanban request that is moving
+        // the same card out (#3099).
+        $written = $this->connection->transaction(function () use ($ticketId, $status, $updates): bool {
             $current = $this->connection->table('zp_tickets')
                 ->where('id', $ticketId)
                 ->lockForUpdate()
                 ->first(['status']);
 
             if ($current === null) {
-                return false;
-            }
-
-            if ($expectedStatus !== false && ! $this->statusMatches($current->status, $expectedStatus)) {
                 return false;
             }
 
@@ -2514,18 +2508,80 @@ class Tickets
     }
 
     /**
-     * Whether a stored status equals the status a caller expects (null means "no status").
+     * Finds the kanbanSortIndex that puts a dragged card between the cards it was dropped between.
      *
-     * @param  mixed  $storedStatus  The status column value as read from the database.
-     * @param  string|null  $expectedStatus  The status the caller read earlier.
+     * The page may show only part of the column, so the place is found in the whole stored column:
+     * right after the nearest card above the drop that is still in it, else right before the nearest
+     * one below. When there is no free number at that place, the column's other cards are numbered
+     * again with room between them, in the order they already have.
+     *
+     * @param  int  $ticketId  The dragged card.
+     * @param  int  $projectId  The project of the board.
+     * @param  int  $status  The column it was dropped into.
+     * @param  int[]  $cardsAbove  The cards above it on the page, top to bottom.
+     * @param  int[]  $cardsBelow  The cards below it on the page, top to bottom.
      */
-    private function statusMatches(mixed $storedStatus, ?string $expectedStatus): bool
+    public function makeRoomInKanbanColumn(int $ticketId, int $projectId, int $status, array $cardsAbove, array $cardsBelow): int
     {
-        if ($expectedStatus === null || $storedStatus === null) {
-            return $expectedStatus === null && $storedStatus === null;
+        // In the order the board shows them (applySearchSort).
+        $column = $this->connection->table('zp_tickets')
+            ->where('projectId', $projectId)
+            ->where('status', $status)
+            ->where('id', '<>', $ticketId)
+            ->orderBy('kanbanSortIndex', 'ASC')
+            ->orderByDesc('id')
+            ->pluck('kanbanSortIndex', 'id')
+            ->all();
+        $positions = array_flip(array_keys($column));
+        $indexes = array_values($column);
+
+        $position = 0;
+        foreach (array_reverse($cardsAbove) as $cardId) {
+            if (isset($positions[$cardId])) {
+                $position = $positions[$cardId] + 1;
+                break;
+            }
+        }
+        if ($position === 0) {
+            foreach ($cardsBelow as $cardId) {
+                if (isset($positions[$cardId])) {
+                    $position = $positions[$cardId];
+                    break;
+                }
+            }
         }
 
-        return (string) $storedStatus === $expectedStatus;
+        $numbered = ! in_array(null, $indexes, true);
+        $above = $position > 0 ? (int) $indexes[$position - 1] : -1;
+        if ($numbered && ! isset($indexes[$position])) {
+            return $position > 0 ? $above + 100 : 0;
+        }
+        if ($numbered && $indexes[$position] - $above > 1) {
+            return $above + intdiv($indexes[$position] - $above, 2);
+        }
+
+        $newIndexes = [];
+        foreach ($positions as $cardId => $cardPosition) {
+            $newIndex = ($cardPosition < $position ? $cardPosition + 1 : $cardPosition + 2) * 100;
+            if ($column[$cardId] !== $newIndex) {
+                $newIndexes[$cardId] = $newIndex;
+            }
+        }
+        foreach (array_chunk($newIndexes, 500, true) as $chunk) {
+            $cases = implode(' ', array_map(
+                fn (int $cardId, int $newIndex): string => 'WHEN '.$cardId.' THEN '.$newIndex,
+                array_keys($chunk),
+                $chunk
+            ));
+            // Not a card someone moved to another column in the meantime.
+            $this->connection->table('zp_tickets')
+                ->whereIn('id', array_keys($chunk))
+                ->where('projectId', $projectId)
+                ->where('status', $status)
+                ->update(['kanbanSortIndex' => $this->connection->raw('CASE id '.$cases.' END')]);
+        }
+
+        return ($position + 1) * 100;
     }
 
     /**

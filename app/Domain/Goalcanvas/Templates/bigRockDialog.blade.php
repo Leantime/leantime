@@ -25,22 +25,17 @@
     jQuery(document).ready(function() {
 
         @if (isset($_GET['closeModal']))
+            // Saved: the window closes and takes the title field with it, so there is nothing left to check.
             jQuery.nmTop().close();
+        @else
+            // Save works from two characters on, however they get in: typed, pasted or dictated.
+            var title = jQuery("#wikiTitle");
+            var updateSaveButton = function () {
+                jQuery("#saveBtn").prop("disabled", title.val().length < 2);
+            };
+
+            title.on("input", updateSaveButton);
+            updateSaveButton();
         @endif
-
-        if (jQuery("#wikiTitle").val().length >= 2) {
-            jQuery("#saveBtn").removeAttr("disabled");
-        } else {
-            jQuery("#saveBtn").attr("disabled", "disabled");
-        }
-
-        jQuery("#wikiTitle").keypress(function() {
-
-            if (jQuery("#wikiTitle").val().length >= 2) {
-                jQuery("#saveBtn").removeAttr("disabled");
-            } else {
-                jQuery("#saveBtn").attr("disabled", "disabled");
-            }
-        })
     });
 </script>

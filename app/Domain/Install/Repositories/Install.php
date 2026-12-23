@@ -118,6 +118,7 @@ class Install
         30541,
         30542,
         30543,
+        30544,
     ];
 
     /**
@@ -3614,6 +3615,58 @@ class Install
             Log::error('Migration 30543: '.$e->getMessage());
 
             return ['Migration 30543 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30544 — the push columns on zp_access_tokens, for installs that never got them.
+     *
+     * update_sql_30504 adds them to upgraded installs. An install created with 3.9.0 to 3.12.0
+     * got the table without them, and its recorded version was already past 30504, so no update
+     * ever added them. On such an install a phone can't register for notifications and the phone
+     * part of every notification fails. Installs that have the columns are left alone.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30544(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_access_tokens')) {
+                Log::info('Migration 30544 skipped: zp_access_tokens table missing (partial install?)');
+
+                return true;
+            }
+
+            $existingColumns = $schema->getColumnListing('zp_access_tokens');
+
+            $schema->table('zp_access_tokens', function (Blueprint $table) use ($existingColumns): void {
+                foreach (['push_token' => 255, 'push_platform' => 16, 'push_provider' => 8] as $column => $length) {
+                    if (! in_array($column, $existingColumns, true)) {
+                        $table->string($column, $length)->nullable();
+                    }
+                }
+                foreach (['push_token_updated_at', 'push_invalidated_at'] as $column) {
+                    if (! in_array($column, $existingColumns, true)) {
+                        $table->timestamp($column)->nullable();
+                    }
+                }
+            });
+
+            if (! $schema->hasIndex('zp_access_tokens', 'idx_access_tokens_tokenable_push')) {
+                $schema->table('zp_access_tokens', function (Blueprint $table): void {
+                    $table->index(['tokenable_id', 'push_invalidated_at'], 'idx_access_tokens_tokenable_push');
+                });
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30544: '.$e->getMessage());
+
+            return ['Migration 30544 failed: '.$e->getMessage()];
         }
 
         return true;

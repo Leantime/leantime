@@ -50,4 +50,10 @@
         {{ $tabs }}
     </ul>
     {{ $slot }}
+    {{-- Open the right section before the first paint. Left to the page's ready event (sectionTabs.js), it
+         would wait for the text editor's script, and the page would move when it arrives. In dialogs and
+         after a refresh in place the script has no box around it, and sectionTabs.js sets the tabs up. --}}
+    <script>
+        window.leantime?.sectionTabs?.init(document.currentScript?.closest('[data-lt-section-tabs]'));
+    </script>
 </div>

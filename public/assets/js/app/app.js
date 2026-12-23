@@ -214,9 +214,44 @@ document.addEventListener('htmx:beforeSend', function (event) {
 // new date group, so the widget reloads).
 var leantimeDataEventPattern = /^lt:[a-z]+:[a-z]+\.[a-z]+(#.+)?$/;
 
+// The response htmx is working on. Its HX-Trigger events fire before its content is swapped in,
+// so a component that this very content replaces would still ask for itself (starting a timer
+// on a to-do redraws the header timer, which also listens for the timer event). By the time that
+// second answer arrives the component is off the page and htmx fails with "Cannot read
+// properties of null (reading 'querySelector')".
+var leantimeCurrentResponse = null;
+
+document.addEventListener('htmx:beforeOnLoad', function (evt) {
+    var response = { elt: evt.target, target: evt.detail.target, xhr: evt.detail.xhr };
+    leantimeCurrentResponse = response;
+    response.xhr.addEventListener('loadend', function () {
+        if (leantimeCurrentResponse === response) {
+            leantimeCurrentResponse = null;
+        }
+    }, { once: true });
+});
+
+function leantimeIsAboutToBeReplaced(component, triggeringEvent) {
+    var response = leantimeCurrentResponse;
+    if (!response || triggeringEvent.target !== response.elt || !response.target.contains(component)) {
+        return false;
+    }
+
+    var swapSource = response.elt.closest('[hx-swap]');
+    var swap = response.xhr.getResponseHeader('HX-Reswap') || (swapSource ? swapSource.getAttribute('hx-swap') : '');
+    var hasContent = response.xhr.status >= 200 && response.xhr.status < 400 && response.xhr.status !== 204;
+
+    return hasContent && swap.trim().indexOf('outerHTML') === 0;
+}
+
 document.addEventListener('htmx:confirm', function (evt) {
     var triggeringEvent = evt.detail.triggeringEvent;
     if (!triggeringEvent || typeof triggeringEvent.type !== 'string') {
+        return;
+    }
+
+    if (leantimeIsAboutToBeReplaced(evt.detail.elt, triggeringEvent)) {
+        evt.preventDefault();
         return;
     }
 

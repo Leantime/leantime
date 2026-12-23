@@ -198,6 +198,8 @@
         <form class="form-group"
               hx-post="{{ BASE_URL }}/widgets/myToDos/addSubtask?ticketId={{$ticket['id']}}"
               hx-target="#yourToDoContainer"
+              hx-sync="#yourToDoContainer:replace"
+              hx-disabled-elt="find [type=submit]"
               hx-swap="outerHTML"
               hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}">
             <input type="hidden" value="new" name="subtaskId"/>
@@ -237,6 +239,8 @@
                       id="task-add-form-{{ $groupKey }}-{{$ticket['id']}}-form"
                       hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                       hx-target="#yourToDoContainer"
+                      hx-sync="#yourToDoContainer:replace"
+                      hx-disabled-elt="find [type=submit]"
                       hx-swap="outerHTML"
                       hx-indicator=".htmx-indicator-ticket-{{ $ticket['id'] }}"
                       onsubmit="jQuery(this).find('.main-title-input').attr('readonly', true);"
