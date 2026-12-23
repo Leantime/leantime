@@ -465,9 +465,12 @@ leantime.ticketsController = (function () {
                     "change",
                     function () {
                         to.datepicker("option", "minDate", getDate(this));
-                        var newEndDate = getDate(this).addDays(13);
-                        to.datepicker('setDate', newEndDate); //set date
 
+                        // Empty or not a date: the last day stays as it is.
+                        var newEndDate = getDate(this);
+                        if (newEndDate) {
+                            to.datepicker('setDate', newEndDate.addDays(13));
+                        }
                     }
                 ),
 
