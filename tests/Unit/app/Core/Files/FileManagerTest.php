@@ -409,7 +409,6 @@ class FileManagerTest extends TestCase
         // Use reflection to test private method
         $reflection = new \ReflectionClass(FileManager::class);
         $method = $reflection->getMethod('sanitizeFilename');
-        $method->setAccessible(true);
 
         // Test with a normal filename
         $result = $method->invoke($this->fileManager, 'test.txt');
@@ -436,7 +435,6 @@ class FileManagerTest extends TestCase
     public function test_sanitize_filename_keeps_multibyte_characters_intact(): void
     {
         $method = (new \ReflectionClass(FileManager::class))->getMethod('sanitizeFilename');
-        $method->setAccessible(true);
 
         $names = ['Πρόγραμμα_έργου.txt', 'محادثة_المشروع.txt', 'נספח_לפרויקט.txt', '中文报告.txt', 'café_à_í.txt', '🏠_план.txt', 'Отчёт_Работа.txt'];
 

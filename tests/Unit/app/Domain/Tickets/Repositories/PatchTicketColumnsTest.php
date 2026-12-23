@@ -53,7 +53,6 @@ class PatchTicketColumnsTest extends TestCase
 
         $repo = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Tickets::class, 'connection');
-        $prop->setAccessible(true);
         $prop->setValue($repo, $conn);
 
         $result = $repo->patchTicket(42, $params);

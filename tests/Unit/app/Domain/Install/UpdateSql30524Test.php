@@ -61,7 +61,6 @@ class UpdateSql30524Test extends TestCase
 
         $install = (new \ReflectionClass(Install::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Install::class, 'connection');
-        $prop->setAccessible(true);
         $prop->setValue($install, $conn);
 
         return ['result' => $install->update_sql_30524(), 'inserted' => $inserted];

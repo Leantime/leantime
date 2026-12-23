@@ -154,7 +154,6 @@ class GoalcanvasMilestoneLinkTest extends TestCase
 
         $repo = (new \ReflectionClass(Goalcanvas::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Goalcanvas::class, 'dbConnection');
-        $prop->setAccessible(true);
         $prop->setValue($repo, $conn);
 
         return $repo;

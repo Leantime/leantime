@@ -285,7 +285,6 @@ class DefaultRolePermissionsTest extends \Unit\TestCase
     public function test_keys_rule_still_honors_exclude(): void
     {
         $matches = new \ReflectionMethod(DefaultRolePermissions::class, 'matches');
-        $matches->setAccessible(true);
 
         $rule = [
             'scope' => 'global',

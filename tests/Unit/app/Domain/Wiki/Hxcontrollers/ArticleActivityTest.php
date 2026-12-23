@@ -42,7 +42,6 @@ class ArticleActivityTest extends TestCase
         $controller = (new \ReflectionClass(ArticleActivity::class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl] as $property => $value) {
             $reflection = new \ReflectionProperty(ArticleActivity::class, $property);
-            $reflection->setAccessible(true);
             $reflection->setValue($controller, $value);
         }
         $controller->init($wikiService);

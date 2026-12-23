@@ -294,7 +294,6 @@ class JsonrpcTest extends \Unit\TestCase
     public function test_union_typed_parameters_are_accepted(): void
     {
         $prepare = new \ReflectionMethod(Jsonrpc::class, 'prepareParameters');
-        $prepare->setAccessible(true);
         $methodParams = (new \ReflectionMethod(UnionTypeFixture::class, 'find'))->getParameters();
 
         $this->assertSame([5, ['a'], null], $prepare->invoke($this->controller, ['id' => 5, 'flags' => ['a'], 'limit' => null], $methodParams));
@@ -309,7 +308,6 @@ class JsonrpcTest extends \Unit\TestCase
     public function test_status_ids_reach_edit_status_label_as_sent(): void
     {
         $prepare = new \ReflectionMethod(Jsonrpc::class, 'prepareParameters');
-        $prepare->setAccessible(true);
         $methodParams = (new \ReflectionMethod(\Leantime\Domain\Tickets\Services\Tickets::class, 'editStatusLabel'))->getParameters();
 
         $this->assertSame([12, true, false, true, false], $prepare->invoke($this->controller, ['projectId' => 12, 'statusId' => true, 'showOnBoard' => false, 'afterStatusId' => true], $methodParams));
@@ -322,7 +320,6 @@ class JsonrpcTest extends \Unit\TestCase
     public function test_goalcanvas_board_methods_are_rpc_reachable(): void
     {
         $isApiMethod = new \ReflectionMethod(Jsonrpc::class, 'isApiMethod');
-        $isApiMethod->setAccessible(true);
 
         foreach (['getSingleCanvas', 'createGoalboard', 'updateGoalboard', 'getGoalsByMilestone'] as $method) {
             $this->assertTrue(
@@ -410,7 +407,6 @@ class JsonrpcTest extends \Unit\TestCase
     public function test_bulk_add_tickets_is_rpc_reachable_and_gated(): void
     {
         $isApiMethod = new \ReflectionMethod(Jsonrpc::class, 'isApiMethod');
-        $isApiMethod->setAccessible(true);
         $this->assertTrue($isApiMethod->invoke($this->controller, \Leantime\Domain\Tickets\Services\Tickets::class, 'bulkAddTickets'));
 
         $attributes = (new \ReflectionMethod(\Leantime\Domain\Tickets\Services\Tickets::class, 'bulkAddTickets'))
@@ -426,7 +422,6 @@ class JsonrpcTest extends \Unit\TestCase
     public function test_import_rows_is_rpc_reachable_and_gated(): void
     {
         $isApiMethod = new \ReflectionMethod(Jsonrpc::class, 'isApiMethod');
-        $isApiMethod->setAccessible(true);
 
         foreach (['reviewRows', 'importRows'] as $method) {
             $this->assertTrue($isApiMethod->invoke($this->controller, \Leantime\Domain\Connector\Services\ImportReview::class, $method), "$method is part of the API");
