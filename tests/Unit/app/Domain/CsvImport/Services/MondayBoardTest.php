@@ -2,7 +2,9 @@
 
 namespace Unit\app\Domain\CsvImport\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\CsvImport\Services\MondayBoard;
+use Leantime\Domain\CsvImport\Services\TableBuilder;
 use Unit\TestCase;
 
 /**
@@ -10,6 +12,8 @@ use Unit\TestCase;
  */
 class MondayBoardTest extends TestCase
 {
+    use \Codeception\Test\Feature\Stub;
+
     /** A board as monday.com writes it, cleaned (no empty cells or rows), by sheet row number. */
     private function board(): array
     {
@@ -140,6 +144,22 @@ class MondayBoardTest extends TestCase
         $this->assertNotFalse($noteColumn, 'under the board\'s Status heading: a column of its own');
         $this->assertNotSame(3, $noteColumn);
         $this->assertArrayNotHasKey($noteColumn, $table[3], 'a note has no heading, as an item\'s note');
+    }
+
+    public function test_an_item_wider_than_the_board_headings_is_not_taken_for_them(): void
+    {
+        $grid = [
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems'],
+            4 => [0 => 'Fix the fence', 2 => 'posts', 3 => 'paint', 4 => 'nails', 5 => 'gate', 6 => 'hinges', 7 => 'lock'],
+            5 => [0 => 'Order seeds'],
+        ];
+        $language = $this->make(Language::class, ['__' => fn (string $index) => $index]);
+
+        $table = (new TableBuilder($language))->build($grid, 'xlsx');
+
+        $this->assertSame('Name', $table->headers[0], 'the board\'s heading row, not its widest item');
+        $this->assertSame(['Fix the fence', 'Order seeds'], array_column($table->rows, 'Name'));
     }
 
     public function test_a_row_without_a_name_is_kept_unless_it_ends_a_group(): void
