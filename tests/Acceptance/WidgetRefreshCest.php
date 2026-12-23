@@ -45,15 +45,16 @@ class WidgetRefreshCest
         $I->wantTo('Start and stop the timer on a To-Do without a script error');
 
         $I->amOnPage('/tickets/showKanban');
-        $I->waitForElement('#timerContainer-'.$this->ticketId.' a', 60);
+        $timerButton = '#timer-button-container-'.$this->ticketId;
+        $I->waitForElement($timerButton.' a[hx-patch*="start-timer"]', 60);
         $this->collectScriptErrors($I);
 
-        $I->executeJS('document.querySelector("#timerContainer-'.$this->ticketId.' a").click();');
+        $I->executeJS('document.querySelector("'.$timerButton.' a[hx-patch*=start-timer]").click();');
         $I->waitForElement('#timerHeadMenu .punchOut', 30);
-        $I->waitForElement('#timerContainer-'.$this->ticketId.' a[hx-patch*="stop-timer"]', 30);
+        $I->waitForElement($timerButton.' a[hx-patch*="stop-timer"]', 30);
         $I->wait(2);
 
-        $I->executeJS('document.querySelector("#timerContainer-'.$this->ticketId.' a").click();');
+        $I->executeJS('document.querySelector("'.$timerButton.' a[hx-patch*=stop-timer]").click();');
         $I->waitForJS('return document.querySelector("#timerHeadMenu .punchOut") === null;', 30);
         $I->wait(2);
 
@@ -96,13 +97,16 @@ class WidgetRefreshCest
         $this->collectScriptErrors($I);
 
         $I->executeJS('
+            window.__checklistBefore = document.querySelector("#progressForm");
             document.querySelector("#progress_description").click();
             document.querySelector("#progress_defineTeam").click();
         ');
-        $I->wait(5);
+        // The answer redraws the form, so from here on the ticks are the ones the server knows.
+        $I->waitForJS('var form = document.querySelector("#progressForm"); return form !== null && form !== window.__checklistBefore;', 30);
+        $I->wait(2);
 
-        Assert::assertTrue($I->executeJS('return document.querySelector("#progress_description").checked;'));
-        Assert::assertTrue($I->executeJS('return document.querySelector("#progress_defineTeam").checked;'));
+        $I->seeCheckboxIsChecked('#progress_description');
+        $I->seeCheckboxIsChecked('#progress_defineTeam');
         $this->assertNoScriptErrors($I);
     }
 
