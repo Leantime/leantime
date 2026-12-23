@@ -980,7 +980,13 @@ leantime.ticketsController = (function () {
 
     var initTimeSheetChart = function (labels, d2, d3, canvasId) {
 
-        var ctx = document.getElementById(canvasId).getContext('2d');
+        // The dialog can be closed again (Escape) before its scripts run: then there is no chart to draw.
+        var canvas = document.getElementById(canvasId);
+        if (!canvas) {
+            return;
+        }
+
+        var ctx = canvas.getContext('2d');
         var stackedLine = new Chart(ctx, {
             type: 'line',
             data: {

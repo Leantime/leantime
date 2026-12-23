@@ -311,6 +311,10 @@ jQuery(function($, undefined) {
             // Will init the size and call the 'size' function.
             // Will call 'filledContent' callback filter
             _setCont: function(html, selector) {
+                // Leantime: closed before its content arrived, so there is nothing left to show it in.
+                if (!this._open)
+                    return;
+
                 if (selector && 1==2) {
                     var tmp = [],
                         i = 0;
