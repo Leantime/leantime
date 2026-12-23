@@ -177,6 +177,8 @@ class ImportPreview
             $children = array_column(array_filter($milestoneTodos[$milestone['key']] ?? [], fn (array $child) => $child['project'] !== 0 && $child['project'] === $milestone['project']), 'todo');
             $milestone['todos'] = array_slice($children, 0, self::SHOWN);
             $milestone['todoCount'] = count($children);
+            // How far along it starts, as its progress bar will show it: its done to-dos.
+            $milestone['percentDone'] = $children === [] ? 0 : (int) round(count(array_filter($children, fn (array $todo) => $todo['done'])) / count($children) * 100);
             unset($milestone['project']);
         }
         unset($milestone);
@@ -226,7 +228,7 @@ class ImportPreview
      * @param  array<string, array{source: string, position: int}>  $columnOf  The check table's column of each Leantime field.
      * @param  array<string, int>  $projectByKey  The project of each keyed row.
      * @param  array<int, array{title: string, projectId: int}>  $parentById  Parents an earlier import made.
-     * @return array{title: string, status: string, statusClass: ?string, person: string, effort: string, subtask: bool, parent: string}
+     * @return array{title: string, status: string, statusClass: ?string, done: bool, person: string, effort: string, subtask: bool, parent: string}
      */
     private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn, array $columnOf = [], array $projectByKey = [], array $parentById = []): array
     {
@@ -279,6 +281,8 @@ class ImportPreview
             'title' => $row['title'],
             'status' => $status,
             'statusClass' => is_array($label) ? (string) ($label['class'] ?? '') : null,
+            // Whether it comes in with a done status (a milestone's progress counts it).
+            'done' => is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) === 'DONE',
             'person' => $keeps('editorId') ? $this->language->__('text.import_value_keeps') : $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
             'effort' => $effort,
             'subtask' => $isSubtask,

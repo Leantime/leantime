@@ -1651,21 +1651,22 @@ class Connector
     }
 
     /**
-     * A milestone's start and end (an epic's): its own work start (or creation date) and due
-     * date (or work end); without an end, the latest due date of the to-dos in it, else its
-     * start; without a start, the earliest work start (or creation date) of the to-dos in it,
-     * else its end, else the import day.
+     * A milestone's start and end (an epic's, a board list's): its own work start (or creation
+     * date) and due date (or work end); without an end, the latest due date of the to-dos in it;
+     * without a start, the earliest work start (or creation date) of the to-dos in it, else its
+     * end. Without any due date it has no end, and then only a work start starts it: a date it
+     * was created on would make a milestone that is due before the import.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
      * @param  array<string, mixed>  $row  The milestone's row.
-     * @return array{0: string, 1: string} Dates in the user's format.
+     * @return array{0: string, 1: string} Dates in the user's format, "" for none.
      */
     private function milestoneDates(array $fields, array $rows, array $row): array
     {
         [$start, $end] = $this->milestoneDateRange($fields, $rows, $row);
 
-        return [$start->formatDateForUser(), $end->formatDateForUser()];
+        return [$start?->formatDateForUser() ?? '', $end?->formatDateForUser() ?? ''];
     }
 
     /**
@@ -1687,7 +1688,7 @@ class Connector
             return $stored ? (string) ($stored->editTo ?? $stored->dateToFinish ?? '') : '';
         }
 
-        return $this->milestoneDateRange($fields, array_values($rows), $row)[1]->formatDateTimeForDb();
+        return $this->milestoneDateRange($fields, array_values($rows), $row)[1]?->formatDateTimeForDb() ?? '';
     }
 
     /**
@@ -1722,7 +1723,7 @@ class Connector
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
      * @param  array<string, mixed>  $row  The milestone's row.
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     * @return array{0: ?CarbonImmutable, 1: ?CarbonImmutable} Null for a date it doesn't get.
      */
     private function milestoneDateRange(array $fields, array $rows, array $row): array
     {
@@ -1741,17 +1742,21 @@ class Connector
 
             return null;
         };
-        $startColumns = [$this->columnFor($fields, 'editFrom'), $this->columnFor($fields, 'date')];
+        $workStartColumns = [$this->columnFor($fields, 'editFrom')];
+        $startColumns = [...$workStartColumns, $this->columnFor($fields, 'date')];
         $endColumns = [$this->columnFor($fields, 'dateToFinish'), $this->columnFor($fields, 'editTo')];
 
         $start = $read($row, $startColumns);
+        $workStart = $read($row, $workStartColumns);
         $end = $read($row, $endColumns);
         // Missing dates come from the to-dos in it: the latest due date ends it, the earliest
         // work start (or creation date) starts it, so it spans their work instead of one day.
         if ($start === null || $end === null) {
             $key = $this->sourceKeyOf($fields, $row);
             $childStart = null;
+            $childWorkStart = null;
             $childEnd = null;
+            $earliest = fn (?CarbonImmutable $date, ?CarbonImmutable $than) => $date !== null && ($than === null || $date->lt($than)) ? $date : $than;
             foreach ($key !== '' ? $rows : [] as $child) {
                 if ((string) ($child[self::MILESTONE_KEY] ?? '') !== $key) {
                     continue;
@@ -1760,18 +1765,20 @@ class Connector
                 if ($thisEnd !== null && ($childEnd === null || $thisEnd->gt($childEnd))) {
                     $childEnd = $thisEnd;
                 }
-                $thisStart = $read($child, $startColumns);
-                if ($thisStart !== null && ($childStart === null || $thisStart->lt($childStart))) {
-                    $childStart = $thisStart;
-                }
+                $childStart = $earliest($read($child, $startColumns), $childStart);
+                $childWorkStart = $earliest($read($child, $workStartColumns), $childWorkStart);
             }
             $end ??= $childEnd;
             $start ??= $childStart;
+            $workStart ??= $childWorkStart;
         }
-        $start ??= $end ?? dtHelper()->userNow();
-        $end = $end !== null && $end->gte($start) ? $end : $start;
+        if ($end === null) {
+            // No due date anywhere: no end, and only a planned start (not a creation date).
+            return [$workStart, null];
+        }
+        $start ??= $end;
 
-        return [$start, $end];
+        return [$start, $end->gte($start) ? $end : $start];
     }
 
     /**

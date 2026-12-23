@@ -21,7 +21,7 @@ class ImportPreviewTest extends TestCase
     {
         return new ImportPreview(
             $this->make(Tickets::class, [
-                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info'], 0 => ['name' => 'Done', 'class' => 'label-success']],
+                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
                 'getEffortLabels' => fn () => ['1' => 'XS', '3' => 'M'],
                 'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'class' => 'label-info']],
             ]),
@@ -168,6 +168,19 @@ class ImportPreviewTest extends TestCase
 
         $this->assertCount(ImportPreview::SHOWN, $preview['todos']);
         $this->assertSame(23, $preview['todoCount']);
+    }
+
+    public function test_a_milestone_starts_with_the_progress_of_its_done_to_dos(): void
+    {
+        $review = $this->review();
+        $this->assertSame(0, $this->preview()->build($review)['milestones'][0]['percentDone'], 'its one to-do is new');
+
+        // A second to-do in it that comes in done: one of two.
+        $review['values'][] = ['Key' => 'WEB-8', 'Summary' => 'Receipt', 'Due' => '', 'Points' => '', Connector::ROW_KEY => 98, Connector::MILESTONE_KEY => 'WEB-1'];
+        $review['reviewedValues'][] = end($review['values']) + ['projectId' => 9, 'status' => 0];
+        $milestone = $this->preview()->build($review)['milestones'][0];
+
+        $this->assertSame([50, [false, true]], [$milestone['percentDone'], array_column($milestone['todos'], 'done')]);
     }
 
     public function test_people_come_from_every_reviewed_row_not_only_the_shown_ones(): void
