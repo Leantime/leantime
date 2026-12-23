@@ -126,10 +126,10 @@ class HelpGuideTest extends TestCase
         $one = $this->guide();
         $two = $this->guide();
         $this->assertTrue($one->markSeen('todos'));
-        $this->assertTrue($two->markSeen('Weekly-Planner'));
+        $this->assertTrue($two->markSeen('Goals'));
 
         $this->assertSame('1', $this->state(HelpGuide::STATE_SEEN.'todos'));
-        $this->assertSame('1', $this->state(HelpGuide::STATE_SEEN.'weekly-planner'), 'saved in small letters');
+        $this->assertSame('1', $this->state(HelpGuide::STATE_SEEN.'goals'), 'saved in small letters');
     }
 
     public function test_core_goal_steps_name_the_goals_module_and_to_dos_point_at_every_view(): void

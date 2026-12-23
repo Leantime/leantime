@@ -284,14 +284,22 @@ class HelpGuide
     }
 
     /**
-     * Remembers that the person opened the guide on this page, so its dot goes away.
+     * Remembers that the person opened the guide on this page, so its dot goes away. Only a page that
+     * has an entry (core's or a plugin's), so the saved keys stay a short, known list.
+     *
+     * @param  string  $route  The page's route, for a plugin that adds its entry only there.
      *
      * @api
      */
-    public function markSeen(string $page): bool
+    public function markSeen(string $page, string $route = ''): bool
     {
         $page = self::seenKey($page);
-        if ($page === '' || strlen($page) > 64 || preg_match('/^[a-z0-9._-]+$/', $page) !== 1) {
+        $route = preg_match('/^[a-z0-9._-]{1,80}$/i', $route) === 1 ? $route : '';
+        $declared = [];
+        foreach ($this->pages($route, (int) session('userdata.id')) as $key => $entry) {
+            $declared[] = self::seenKey((string) ($entry['key'] ?? $key));
+        }
+        if ($page === '' || ! in_array($page, $declared, true)) {
             return false;
         }
 
