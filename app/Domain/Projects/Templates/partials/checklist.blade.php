@@ -7,7 +7,8 @@
 
 @endif
 
-<form name="progressForm" id="progressForm">
+{{-- Every tick sends and redraws the whole form, so a second tick takes over from one still on its way. --}}
+<form name="progressForm" id="progressForm" hx-sync="this:replace">
     <div class="projectSteps">
         <div class="progressWrapper">
             <div class="progress">

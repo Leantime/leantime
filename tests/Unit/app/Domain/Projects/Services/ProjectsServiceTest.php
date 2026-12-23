@@ -2858,4 +2858,55 @@ class ProjectsServiceTest extends TestCase
             $this->assertNull($row[$null], "{$null} stays NULL");
         }
     }
+
+    /**
+     * Ticks one step of the project checklist and lists the writes this caused.
+     *
+     * @param  mixed  $stored  What the settings hold before the tick; false when there is no row.
+     * @param  bool  $inserted  Whether this tick gets to create the row.
+     * @return array<int, array{string, string, string}> [method, key, value] per write.
+     */
+    private function checklistWrites(mixed $stored, bool $inserted): array
+    {
+        $writes = [];
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => fn () => $stored,
+            'addSettingIfAbsent' => function ($key, $value) use (&$writes, $inserted) {
+                $writes[] = ['addSettingIfAbsent', $key, $value];
+
+                return $inserted;
+            },
+            'saveSetting' => function ($key, $value) use (&$writes) {
+                $writes[] = ['saveSetting', $key, $value];
+
+                return true;
+            },
+        ]);
+
+        $this->makeService(settingsRepo: $settingsRepo)->updateProjectProgress(['description' => 'on'], 5);
+
+        return $writes;
+    }
+
+    public function test_the_first_checklist_tick_creates_the_setting_without_a_second_write(): void
+    {
+        $this->assertSame([
+            ['addSettingIfAbsent', 'projectsettings.5.stepsComplete', serialize(['description' => 'on'])],
+        ], $this->checklistWrites(stored: false, inserted: true));
+    }
+
+    public function test_a_first_checklist_tick_that_lost_the_race_still_saves_its_steps(): void
+    {
+        $this->assertSame([
+            ['addSettingIfAbsent', 'projectsettings.5.stepsComplete', serialize(['description' => 'on'])],
+            ['saveSetting', 'projectsettings.5.stepsComplete', serialize(['description' => 'on'])],
+        ], $this->checklistWrites(stored: false, inserted: false));
+    }
+
+    public function test_later_checklist_ticks_only_update_the_setting(): void
+    {
+        $this->assertSame([
+            ['saveSetting', 'projectsettings.5.stepsComplete', serialize(['description' => 'on'])],
+        ], $this->checklistWrites(stored: serialize(['defineTeam' => 'on']), inserted: false));
+    }
 }
