@@ -6,6 +6,10 @@ leantime.widgetController = (function () {
     var desktopLayout = {};
     var oneColumn = false;
 
+    // The grid goes to one column a moment before oneColumn is set, and back a moment before it is
+    // cleared: in between, the positions on the screen are not the desktop layout either.
+    var isNarrow = function () { return oneColumn || window.innerWidth < 1200; };
+
     var gridItems = function () {
         return Array.from(grid.el.children).filter(function (el) { return el.id in desktopLayout; });
     };
@@ -208,7 +212,7 @@ leantime.widgetController = (function () {
         jQuery(grid.el).on("click", ".fitContent", function(){
             resizeWidget(jQuery(this).closest(".grid-stack-item")[0]);
             // The height that fits one column says nothing about the wide window.
-            if (!oneColumn) {
+            if (!isNarrow()) {
                 saveGrid();
             }
         });
@@ -220,7 +224,7 @@ leantime.widgetController = (function () {
     };
 
     var saveGrid = function() {
-        if (!oneColumn) {
+        if (!isNarrow()) {
             rememberDesktopLayout();
         }
 
@@ -313,7 +317,7 @@ leantime.widgetController = (function () {
                         return;
                     }
 
-                    if (oneColumn) {
+                    if (isNarrow()) {
                         desktopLayout[widgetNode.id] = desktopSpot(widget);
                     }
                     grid.el.appendChild(widgetNode);

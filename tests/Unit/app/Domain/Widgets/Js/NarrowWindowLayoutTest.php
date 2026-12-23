@@ -88,7 +88,7 @@ class NarrowWindowLayoutTest extends TestCase
             'myprojects', { checked: true, getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {} }, place
         );
 
-        global.innerWidth = scenario.startsWith('wide') ? 1440 : 390;
+        global.innerWidth = scenario.startsWith('phone') ? 390 : 1440;
         require(process.argv[1]);
         leantime.widgetController.initGrid();
 
@@ -99,6 +99,11 @@ class NarrowWindowLayoutTest extends TestCase
             'phone hide': () => clicks['.removeWidget'].call(byWidget('calendar')),
             'phone add': () => switchOn({ gridX: 0, gridY: 43, gridWidth: 8, gridHeight: 22 }),
             'phone add on a taken spot': () => switchOn({ gridX: 0, gridY: 20, gridWidth: 8, gridHeight: 22 }),
+            'add while the window gets narrow': () => {
+                global.innerWidth = 820;
+                stack();
+                return switchOn({ gridX: 0, gridY: 43, gridWidth: 8, gridHeight: 22 });
+            },
             'wide fit from a script': () => leantime.widgetController.resizeWidget(byWidget('todos')),
             'wide fit': () => clicks['.fitContent'].call(byWidget('todos')),
             'wide move': () => { byWidget('calendar').gridstackNode.y = 9; leantime.widgetController.saveGrid(); },
@@ -164,6 +169,14 @@ class NarrowWindowLayoutTest extends TestCase
 
         $this->assertSame([$others + ['myprojects' => '0,43,8,22']], $this->play('phone add')['saves']);
         $this->assertSame([$others + ['myprojects' => '0,37,8,22']], $this->play('phone add on a taken spot')['saves']);
+    }
+
+    public function test_a_widget_added_while_the_window_gets_narrow_keeps_the_desktop_layout(): void
+    {
+        $this->assertSame(
+            [self::WELCOME + self::TODOS + self::CALENDAR + ['myprojects' => '0,43,8,22']],
+            $this->play('add while the window gets narrow')['saves']
+        );
     }
 
     public function test_changes_on_a_wide_window_still_save(): void
