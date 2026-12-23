@@ -1514,8 +1514,6 @@ input[type="checkbox"].toggle {
     cursor: pointer;
 }
 
-/* Toggle focus states are now handled by theme files using :focus-visible */
-
 input[type="checkbox"].toggle {
     height: 20px;
     width: 40px;
@@ -1540,7 +1538,8 @@ input[type="checkbox"].toggle:after {
     border-radius: 50%;
     box-shadow: var(--regular-shadow);
     background:var(--primary-font-color);
-
+    /* Only the knob moves; the colours switch at once. accessibility.css turns this off for reduced motion. */
+    transition: transform 150ms ease-out;
 }
 
 input[type="checkbox"].toggle:checked {
@@ -1550,6 +1549,16 @@ input[type="checkbox"].toggle:checked {
 input[type="checkbox"].toggle:checked:after {
     transform: translatex(20px);
     background:#fff;
+}
+
+/* The app's own focus ring for the keyboard, none after a mouse click (Bootstrap draws a dark one for both). */
+input[type="checkbox"].toggle:focus {
+    outline: none;
+}
+
+input[type="checkbox"].toggle:focus-visible {
+    outline: 2px solid var(--accent1);
+    outline-offset: 2px;
 }
 
 body a.textInputSwitch {
