@@ -4,7 +4,6 @@
 
 @php
     $tickets = $tickets ?? [];
-    $todoTypeIcons = $ticketTypeIcons;
     $allTicketGroups = $allTickets;
     $reopenState = session()->get('quickadd_reopen', null);
     $currentGroupBy = $searchCriteria['groupBy'] ?? 'all';
@@ -12,10 +11,10 @@
     // by their computed statusType (resolved from each project) instead of the raw status key.
     $programBoard = $programBoard ?? false;
     $placementField = $programBoard ? 'statusType' : 'status';
-    // Which optional fields the cards show (#1859). Boards that don't pass a preference
-    // (e.g. the program board) render the default card.
-    $cardFields = ($kanbanView ?? \Leantime\Domain\Tickets\Services\KanbanViewSettings::defaults())['fields'];
-    $showCardDropdowns = $cardFields['milestone'] || $cardFields['effort'] || $cardFields['priority'] || $cardFields['assignee'];
+    // The cards of every column (per lane). Where the board can load more ($moreCardsUrl), a column
+    // starts with its first cards; after a dialog changed something, with as many as it had.
+    $cardCells = \Leantime\Domain\Tickets\Support\KanbanCells::fromLanes($allTicketGroups, array_keys($allKanbanColumns), $placementField);
+    $firstCards = empty($moreCardsUrl) ? PHP_INT_MAX : \Leantime\Domain\Tickets\Support\KanbanCells::firstCards($cardCells);
     // Card order inside a column (#1536). Anything but "manual" means dragging only changes status.
     $cardSort = \Leantime\Domain\Tickets\Services\KanbanViewSettings::normalizeSort($kanbanView['sort'] ?? null);
     $isManualSort = \Leantime\Domain\Tickets\Services\KanbanViewSettings::isManualSort($cardSort);
@@ -61,10 +60,6 @@
             </p>
         @endif
 
-        @if (isset($allTicketGroups['all']))
-            @php $allTickets = $allTicketGroups['all']['items']; @endphp
-        @endif
-
         @php
             $columnHeaderClass = $isGroupByActive ? 'groupby-active' : '';
         @endphp
@@ -107,8 +102,7 @@
         @endforeach
         </div>
 
-        @foreach ($allTicketGroups as $group)
-             @php $allTickets = $group['items']; @endphp
+        @foreach ($allTicketGroups as $laneKey => $group)
 
             @if ($group['label'] != 'all')
                 @php
@@ -151,29 +145,17 @@
 
                         <div class="row-fluid">
 
-                            @php
-                            $emptyColumns = [];
-                            foreach ($allKanbanColumns as $key => $statusRow) {
-                                $hasTickets = false;
-                                if (isset($allTickets)) {
-                                    foreach ($allTickets as $ticket) {
-                                        if (isset($ticket[$placementField]) && $ticket[$placementField] == $key) {
-                                            $hasTickets = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                                if (! $hasTickets) {
-                                    $emptyColumns[$key] = true;
-                                }
-                            }
-                            @endphp
-
                             @foreach ($allKanbanColumns as $key => $statusRow)
+                            @php
+                                $columnCards = $cardCells[$laneKey][$key];
+                                // The lane's value: two lanes can share an id (parent to-dos with the same name).
+                                $laneGroupValue = (string) ($group['value'] ?? $group['id']);
+                                $cardsShown = max($firstCards, (int) ($cardsShownBefore[$laneGroupValue][$key] ?? 0));
+                            @endphp
                             <div class="column" data-lt-add-scope="{{ $isGroupByActive ? '' : 'status-'.$key }}">
-                                <div class="contentInner status_{{ $key }} {{ isset($emptyColumns[$key]) ? 'empty-column' : '' }}" data-lt-column="{{ $key }}"
-                                     data-empty-text="{{ isset($emptyColumns[$key]) ? 'Empty' : '' }}"
-                                     aria-label="{{ isset($emptyColumns[$key]) ? __('label.empty_column') : sprintf(__('label.column_items'), $statusRow['name']) }}"
+                                <div class="contentInner status_{{ $key }} {{ $columnCards === [] ? 'empty-column' : '' }}" data-lt-column="{{ $key }}" data-lt-lane="{{ $laneGroupValue }}" @if (isset($cardsShownBefore[$laneGroupValue][$key])) data-lt-cards-added @endif
+                                     data-empty-text="{{ $columnCards === [] ? 'Empty' : '' }}"
+                                     aria-label="{{ $columnCards === [] ? __('label.empty_column') : sprintf(__('label.column_items'), $statusRow['name']) }}"
                                      role="list">
 
                                     @include('tickets::partials.quickadd-form', [
@@ -185,126 +167,12 @@
                                         'availableProjects' => $availableProjects ?? null,
                                     ])
 
-                                    @foreach ($allTickets as $row)
-                                        @if (($row[$placementField] ?? null) == $key)
-                                        <x-global::elements.card compact class="ticketBox moveable container priority-border-{{ $row['priority'] }}" id="ticket_{{ $row['id'] }}">
-
-                                            <div class="row" >
-                                                <div class="col-md-12">
-
-                                                    @include('tickets::partials.ticketsubmenu', ['ticket' => $row, 'onTheClock' => $onTheClock])
-
-                                                    @if ($row['dependingTicketId'] > 0)
-                                                        <small><a href="#/tickets/showTicket/{{ $row['dependingTicketId'] }}" class="form-modal">{{ $row['parentHeadline'] }}</a></small> //
-                                                    @endif
-                                                    <small><i class="fa {{ $todoTypeIcons[strtolower($row['type'])] }}"></i> {{ __('label.'.strtolower($row['type'])) }}</small>
-                                                    <small>#{{ $row['id'] }}</small>
-                                                    <div class="kanbanCardContent">
-                                                        <h4><a href="#/tickets/showTicket/{{ $row['id'] }}" data-hx-get="{{ BASE_URL }}/tickets/showTicket/{{ $row['id'] }}" hx-swap="none" preload="mouseover">{{ $row['headline'] }}</a></h4>
-
-                                                        {{-- Only render the description block when there IS one. The
-                                                             20px bottom margin was inline and unconditional, so every card
-                                                             without a description carried 20px of dead space above its
-                                                             meta row — which is why cards in the same column sat at
-                                                             visibly different densities. --}}
-                                                        @if ($cardFields['description'] && trim(strip_tags((string) $row['description'])) !== '')
-                                                        <div class="kanbanContent">
-                                                            {!! $tpl->escapeMinimal($row['description']) !!}
-                                                        </div>
-                                                        @endif
-
-                                                    </div>
-                                                    <div class="tw-flex">
-                                                    @if ($cardFields['dueDate'] && $row['dateToFinish'] != '0000-00-00 00:00:00' && $row['dateToFinish'] != '1969-12-31 00:00:00')
-                                                        <div>
-                                                            {!! __('label.due_icon') !!}
-                                                            <input type="text" title="{{ __('label.due') }}" value="{{ format($row['dateToFinish'])->date() }}" class="duedates secretInput" style="margin-left:0px;" data-id="{{ $row['id'] }}" name="date" />
-                                                        </div>
-                                                        <div>
-                                                            @dispatchEvent('afterDates', ['ticket' => $row])
-                                                        </div>
-                                                    @endif
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="clearfix" style="padding-bottom: 8px;"></div>
-
-                                            @if ($showCardDropdowns)
-                                            <div class="timerContainer " id="timerContainer-{{ $row['id'] }}" >
-
-                                                    @if ($cardFields['milestone'])
-                                                    <x-tickets::chip-milestone class="firstDropdown" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
-                                                    @endif
-
-
-                                                @if ($cardFields['effort'] && $row['storypoints'] != '' && $row['storypoints'] > 0)
-                                                    <x-tickets::chip-effort :ticket-id="$row['id']" :storypoints="$row['storypoints']" :efforts="$efforts" />
-                                                @endif
-
-
-                                                @if ($cardFields['priority'])
-                                                <x-tickets::chip-priority :ticket-id="$row['id']" :priority="$row['priority']" :priorities="$priorities" />
-                                                @endif
-
-
-                                                @if ($cardFields['assignee'])
-                                                <x-tickets::chip-user class="right lastDropdown dropRight" :float="true" :show-name="false" :compact="true" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
-                                                @endif
-
-                                            </div>
-                                            <div class="clearfix"></div>
-                                            @endif
-
-                                            @if ($programBoard)
-                                                {{-- Cross-project board: columns are semantic stages, so give each card a
-                                                     dropdown of its OWN project's real statuses (e.g. "Blocked") to set the
-                                                     detailed status directly. patchTicket writes a key valid in that project,
-                                                     so it stays orphan-safe. Also show which project the task belongs to. --}}
-                                                @php $rowProjectStatuses = $statusLabelsByProject[$row['projectId']] ?? []; @endphp
-                                                @php $rowProjectStatus = $rowProjectStatuses[$row['status']] ?? null; @endphp
-                                                <div style="margin-top:4px;">
-                                                    <x-tickets::chip-status style="display:inline-block;" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowProjectStatuses" />
-                                                    <small class="tw-text-[var(--secondary-font-color)]">{{ $tpl->escape($row['projectName'] ?? '') }}</small>
-                                                </div>
-                                            @endif
-
-                                            @php
-                                                $showComments = $cardFields['comments'] && $row['commentCount'] > 0;
-                                                $showSubtasks = $cardFields['subtasks'] && $row['subtaskCount'] > 0;
-                                                $showTags = $cardFields['tags'] && $row['tags'] != '';
-                                                $showSprint = $cardFields['sprint'] && ! empty($row['sprintName']);
-                                            @endphp
-                                            @if ($showComments || $showSubtasks || $showTags || $showSprint)
-                                            <div class="row">
-                                                <div class="col-md-12 border-top" style="white-space: nowrap;">
-                                                    @if ($showSprint)
-                                                        <span title="{{ __('label.sprint') }}"><i class="fa fa-bars-progress" aria-hidden="true"></i> {{ $row['sprintName'] }}</span>&nbsp;
-                                                    @endif
-
-                                                    @if ($showComments)
-                                                        <a href="#/tickets/showTicket/{{ $row['id'] }}" aria-label="{{ sprintf(__($row['commentCount'] == 1 ? 'label.comment_count_one' : 'label.comment_count'), $row['commentCount']) }}"><span class="fa-regular fa-comments" aria-hidden="true"></span> {{ $row['commentCount'] }}</a>&nbsp;
-                                                    @endif
-
-                                                    @if ($showSubtasks)
-                                                        <a id="subtaskLink_{{ $row['id'] }}" href="#/tickets/showTicket/{{ $row['id'] }}" class="subtaskLineLink" aria-label="{{ sprintf(__($row['subtaskCount'] == 1 ? 'label.subtask_count_one' : 'label.subtask_count'), $row['subtaskCount']) }}"> <span class="fa fa-diagram-successor" aria-hidden="true"></span> {{ $row['subtaskCount'] }}</a>&nbsp;
-                                                    @endif
-                                                    @if ($showTags)
-                                                        @php $tagsArray = explode(',', $row['tags']); @endphp
-                                                        <x-global::actions.dropdown variant="panel" as="span" class="dropdown" menu-as="ul" :aria-label="sprintf(__(count($tagsArray) === 1 ? 'label.tag_count_one' : 'label.tag_count'), count($tagsArray))">
-                                                            <x-slot:trigger><i class="fa fa-tags" aria-hidden="true"></i> {{ count($tagsArray) }}</x-slot:trigger>
-                                                            <li style="padding:10px"><x-global::elements.tag-list :tags="$tagsArray" /></li>
-                                                        </x-global::actions.dropdown>
-                                                    @endif
-
-                                                </div>
-
-                                            </div>
-                                            @endif
-
-                                        </x-global::elements.card>
-                                        @endif
-                                    @endforeach
+                                    @include('tickets::partials.kanbanCards', [
+                                        'cards' => array_slice($columnCards, 0, $cardsShown),
+                                        'moreCards' => max(0, count($columnCards) - $cardsShown),
+                                        'laneKey' => $laneGroupValue,
+                                        'columnKey' => (string) $key,
+                                    ])
                                 </div>
 
                             </div>

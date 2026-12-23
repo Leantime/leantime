@@ -112,6 +112,7 @@ class TicketUpdateNotificationsTest extends TestCase
             ], $storedFields)),
             'patchTicket' => fn () => true,
             'updateTicket' => fn () => true,
+            'makeRoomInKanbanColumn' => 0,
             'updateTicketStatus' => fn () => true,
             'getStateLabels' => fn () => [
                 // Saved custom labels get the protected Archived status back untranslated.

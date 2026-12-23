@@ -342,7 +342,11 @@ leantime.modals = (function () {
         var innerScroll = scrollSnapshot(content);
         content.classList.add('lt-soft-reloading');
 
-        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin' })
+        // A page that shows a list in parts adds how much of it was loaded.
+        var headers = {};
+        document.dispatchEvent(new CustomEvent('lt:ui:page.refreshing', { detail: { headers: headers } }));
+
+        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin', headers: headers })
             .then(function (response) {
                 if (!response.ok || response.redirected) {
                     throw new Error('HTTP ' + response.status + (response.redirected ? ' (redirected)' : ''));
