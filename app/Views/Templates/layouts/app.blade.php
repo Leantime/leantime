@@ -75,6 +75,7 @@
         @stack('scripts')
     </div>
     @include('help::helpermodal')
+    @include('help::partials.helpGuide')
 </body>
 
 </html>

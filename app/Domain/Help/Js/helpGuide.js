@@ -235,6 +235,21 @@ leantime.helpGuide = (function () {
         }
     };
 
+    // Whether a box would lie over, or right against, the words of what stands next to the target.
+    var coversWords = function (target, left, top, width, height) {
+        var beside = Array.prototype.slice.call(target.parentElement.children)
+            .concat(Array.prototype.slice.call(target.parentElement.parentElement.children));
+        return beside.some(function (el) {
+            if (el.contains(target) || !el.textContent.trim()) {
+                return false;
+            }
+            var words = document.createRange();
+            words.selectNodeContents(el);
+            var r = words.getBoundingClientRect();
+            return r.width > 0 && r.left < left + width + 8 && r.right > left - 8 && r.top < top + height + 8 && r.bottom > top - 8;
+        });
+    };
+
     var placeCoach = function () {
         if (!coach || !coachTarget || !document.body.contains(coachTarget)) {
             return;
@@ -270,12 +285,17 @@ leantime.helpGuide = (function () {
         }
 
         removeSpotlight();
-        // The + sits at the right edge of My To-Dos: the arrow goes on its left, or below it, or
-        // above it at the bottom of the screen.
-        if (rect.left - 14 - width >= 8) {
-            coach.classList.add('is-left');
-            coach.style.left = (rect.left - 14 - width) + 'px';
-            coach.style.top = (rect.top + rect.height / 2 - height / 2) + 'px';
+        // The + sits at the right edge of My To-Dos: the arrow goes on its left, else on its right, else
+        // below it, or above it at the bottom of the screen. Beside it only where it fits and leaves
+        // the words next to the target readable.
+        var middle = rect.top + rect.height / 2 - height / 2;
+        var beside = [rect.left - 14 - width, rect.right + 14].filter(function (x) {
+            return x >= 8 && x + width <= window.innerWidth - 8 && !coversWords(coachTarget, x, middle, width, height);
+        });
+        if (beside.length) {
+            coach.classList.toggle('is-left', beside[0] < rect.left);
+            coach.style.left = beside[0] + 'px';
+            coach.style.top = middle + 'px';
         } else {
             var below = rect.bottom + 12 + height <= window.innerHeight - 8;
             coach.classList.add(below ? 'is-below' : 'is-above');
@@ -473,6 +493,12 @@ leantime.helpGuide = (function () {
     };
     document.addEventListener('htmx:afterSettle', onSwap);
     document.addEventListener('lt:ui:page.refreshed', onSwap);
+    // The first-visit arrow steps aside once the + is pressed: the form opens right under it.
+    document.addEventListener('click', function (event) {
+        if (coach && coachInfo && coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
+            coach.hidden = true;
+        }
+    }, true);
     // Using what the arrow points at ends a "Show me" arrow.
     document.addEventListener('pointerdown', function (event) {
         if (coach && coachInfo && !coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
@@ -877,6 +903,8 @@ leantime.helpGuide = (function () {
             part.classList.toggle('is-on', index < done);
             part.classList.toggle('is-off', index >= done);
         });
+        // The links that waited for the first to-do.
+        el.querySelectorAll('[data-lt-guide-later]').forEach(function (link) { link.hidden = false; });
     };
 
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-show]', function (event) {
