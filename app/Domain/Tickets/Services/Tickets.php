@@ -7178,7 +7178,8 @@ class Tickets extends BaseService
         $this->authorize(TicketsPermissions::VIEW, $projectId);
 
         $sprint = $params['sprint'] ?? '';
-        unset($params['sprint']);
+        // `projects` would win over the project checked above.
+        unset($params['sprint'], $params['projects']);
         $searchCriteria = [
             'currentProject' => $projectId,
             'sprint' => $sprint,

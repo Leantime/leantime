@@ -148,10 +148,12 @@
                             @foreach ($allKanbanColumns as $key => $statusRow)
                             @php
                                 $columnCards = $cardCells[$laneKey][$key];
-                                $cardsShown = max($firstCards, (int) ($cardsShownBefore[$group['id']][$key] ?? 0));
+                                // The lane's value: two lanes can share an id (parent to-dos with the same name).
+                                $laneGroupValue = (string) ($group['value'] ?? $group['id']);
+                                $cardsShown = max($firstCards, (int) ($cardsShownBefore[$laneGroupValue][$key] ?? 0));
                             @endphp
                             <div class="column" data-lt-add-scope="{{ $isGroupByActive ? '' : 'status-'.$key }}">
-                                <div class="contentInner status_{{ $key }} {{ $columnCards === [] ? 'empty-column' : '' }}" data-lt-column="{{ $key }}" @if (isset($cardsShownBefore[$group['id']][$key])) data-lt-cards-added @endif
+                                <div class="contentInner status_{{ $key }} {{ $columnCards === [] ? 'empty-column' : '' }}" data-lt-column="{{ $key }}" data-lt-lane="{{ $laneGroupValue }}" @if (isset($cardsShownBefore[$laneGroupValue][$key])) data-lt-cards-added @endif
                                      data-empty-text="{{ $columnCards === [] ? 'Empty' : '' }}"
                                      aria-label="{{ $columnCards === [] ? __('label.empty_column') : sprintf(__('label.column_items'), $statusRow['name']) }}"
                                      role="list">
@@ -168,7 +170,7 @@
                                     @include('tickets::partials.kanbanCards', [
                                         'cards' => array_slice($columnCards, 0, $cardsShown),
                                         'moreCards' => max(0, count($columnCards) - $cardsShown),
-                                        'laneKey' => (string) ($group['value'] ?? $group['id']),
+                                        'laneKey' => $laneGroupValue,
                                         'columnKey' => (string) $key,
                                     ])
                                 </div>

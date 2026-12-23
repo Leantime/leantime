@@ -853,6 +853,29 @@ class TicketsServiceTest extends TestCase
         $this->assertSame([6 => ['status' => 4, 'sorting' => 150]], $writes, 'every other card keeps its status and order');
     }
 
+    public function test_the_next_board_cards_come_from_the_boards_project_and_sprint(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9, 'currentSprint' => 3]);
+
+        $service = $this->buildAuthzService([
+            'getAllBySearchCriteria' => function (array $criteria): array {
+                throw new \RuntimeException(json_encode([$criteria['currentProject'], $criteria['projects'], $criteria['sprint'], $criteria['term']]));
+            },
+        ], $this->permissionsForProjects([7]));
+
+        try {
+            // Another tab switched to project 9 and sprint 3; a forged projects filter must not win over project 7.
+            $service->getKanbanCardAssignments(['sprint' => '5', 'term' => 'ship', 'projects' => '8'], 7, 'manual');
+            $this->fail('the to-dos were not read');
+        } catch (\RuntimeException $read) {
+            $this->assertSame('[7,"","5","ship"]', $read->getMessage());
+        }
+        $this->assertSame(3, session('currentSprint'), 'the other tab keeps its sprint');
+
+        $this->expectException(AuthorizationException::class);
+        $service->getKanbanCardAssignments([], 8, 'manual');
+    }
+
     public function test_upsert_subtask_reloads_the_parent_and_ignores_a_forged_project(): void
     {
         session(['userdata' => ['id' => 1, 'role' => 'editor']]);

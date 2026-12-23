@@ -357,7 +357,7 @@ leantime.kanbanController = (function () {
         document.addEventListener('lt:ui:page.refreshing', function(e) {
             var shown = {};
             document.querySelectorAll('.kanbanBoard .contentInner[data-lt-cards-added]').forEach(function(column) {
-                var lane = column.closest('.kanbanBoard').id.replace('kanboard-', '');
+                var lane = column.dataset.ltLane;
                 shown[lane] = shown[lane] || {};
                 shown[lane][column.dataset.ltColumn] = column.querySelectorAll('.ticketBox').length;
             });

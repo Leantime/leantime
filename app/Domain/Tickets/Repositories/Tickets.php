@@ -2573,8 +2573,11 @@ class Tickets
                 array_keys($chunk),
                 $chunk
             ));
+            // Not a card someone moved to another column in the meantime.
             $this->connection->table('zp_tickets')
                 ->whereIn('id', array_keys($chunk))
+                ->where('projectId', $projectId)
+                ->where('status', $status)
                 ->update(['kanbanSortIndex' => $this->connection->raw('CASE id '.$cases.' END')]);
         }
 

@@ -107,7 +107,7 @@ class KanbanSwimlaneRenderTest extends TestCase
 
     public function test_a_refresh_shows_as_many_cards_as_the_column_had(): void
     {
-        $html = $this->renderBoard(cards: 60, variables: ['moreCardsUrl' => 'http://localhost/more', 'kanbanViewProjectId' => 7, 'cardsShownBefore' => ['launch' => [1 => 50]]]);
+        $html = $this->renderBoard(cards: 60, variables: ['moreCardsUrl' => 'http://localhost/more', 'kanbanViewProjectId' => 7, 'cardsShownBefore' => ['12' => [1 => 50]]]);
 
         $this->assertSame(50, substr_count($html, 'id="ticket_'));
         $this->assertStringContainsString('data-lt-more-cards="10"', $html);
