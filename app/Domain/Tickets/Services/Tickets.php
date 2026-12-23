@@ -2391,7 +2391,7 @@ class Tickets extends BaseService
         return $branch;
     }
 
-    private function flattenTree($items, &$r)
+    private function flattenTree($items, &$r): void
     {
         foreach ($items as $item) {
             $c = isset($item->children) ? $item->children : null;
@@ -8007,7 +8007,7 @@ class Tickets extends BaseService
      *
      * @param  array  &$tickets  Array of tickets to sort
      */
-    private function sortTicketsRecursively(&$tickets)
+    private function sortTicketsRecursively(&$tickets): void
     {
         // Sort the current level by sortIndex
         usort($tickets, function ($a, $b) {
