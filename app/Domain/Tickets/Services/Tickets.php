@@ -2343,7 +2343,7 @@ class Tickets extends BaseService
         return [];
     }
 
-    private function buildTicketTree(array $elements, $parentId = 0)
+    private function buildTicketTree(array $elements, $parentId = 0): array
     {
 
         $branch = [];
@@ -2391,7 +2391,7 @@ class Tickets extends BaseService
         return $branch;
     }
 
-    private function flattenTree($items, &$r)
+    private function flattenTree($items, &$r): void
     {
         foreach ($items as $item) {
             $c = isset($item->children) ? $item->children : null;
@@ -2411,19 +2411,15 @@ class Tickets extends BaseService
         $tree = $this->buildTicketTree($items);
 
         $flattened = [];
-        if (is_array($tree)) {
-            $this->flattenTree($tree, $flattened);
-            $final = $flattened;
-            $sortKey = 0;
-            foreach ($flattened as &$item) {
-                $sortKey++;
-                $item->sortIndex = $sortKey;
-            }
-
-            return $flattened;
+        $this->flattenTree($tree, $flattened);
+        $final = $flattened;
+        $sortKey = 0;
+        foreach ($flattened as &$item) {
+            $sortKey++;
+            $item->sortIndex = $sortKey;
         }
 
-        return [];
+        return $flattened;
     }
 
     private function sortTicketsWithinMilestone($tickets): array
@@ -8025,7 +8021,7 @@ class Tickets extends BaseService
      *
      * @param  array  &$tickets  Array of tickets to sort
      */
-    private function sortTicketsRecursively(&$tickets)
+    private function sortTicketsRecursively(&$tickets): void
     {
         // Sort the current level by sortIndex
         usort($tickets, function ($a, $b) {
@@ -8383,7 +8379,7 @@ class Tickets extends BaseService
         return $todos;
     }
 
-    private function prepareDatesForApiResponse($todo)
+    private function prepareDatesForApiResponse(array $todo)
     {
 
         if (dtHelper()->isValidDateString($todo['date'])) {
