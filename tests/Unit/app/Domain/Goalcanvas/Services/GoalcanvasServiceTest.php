@@ -54,7 +54,7 @@ final class GoalcanvasServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
             'currentUserCan' => fn () => false,

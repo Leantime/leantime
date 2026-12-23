@@ -367,7 +367,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => false,
-            'getAllSubtasks' => function (): void {
+            'getAllSubtasks' => function (): never {
                 throw new \RuntimeException('must not list children of an invisible parent');
             },
         ]);
@@ -383,7 +383,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('nothing should be written');
             },
         ]);
@@ -401,7 +401,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('strict mode must not write a partially unknown patch');
             },
         ]);
@@ -772,12 +772,12 @@ final class TicketsApiContractTest extends TestCase
     {
         $denying = $this->make(PermissionService::class, [
             'currentUserCan' => fn () => false,
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new \Leantime\Core\Exceptions\AuthorizationException;
             },
         ]);
         $service = $this->service([
-            'countTicketsByProjectAndStatus' => function (): void {
+            'countTicketsByProjectAndStatus' => function (): never {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $denying);
@@ -841,10 +841,10 @@ final class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not write a status the project does not define');
             },
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('must not write a status the project does not define');
             },
         ]);
@@ -871,7 +871,7 @@ final class TicketsApiContractTest extends TestCase
         ]);
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not move a ticket into a project without edit rights');
             },
         ], $editOnlyInProject9);
@@ -885,10 +885,10 @@ final class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn ($id) => (int) $id === 977 ? $this->storedSubtask() : false,
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not link under an invisible parent');
             },
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('must not link under an invisible parent');
             },
         ]);
@@ -977,10 +977,10 @@ final class TicketsApiContractTest extends TestCase
                 500 => $this->make(TicketModel::class, ['id' => 500, 'projectId' => 12, 'headline' => 'Foreign']),
                 default => false,
             },
-            'addTicket' => function (): void {
+            'addTicket' => function (): never {
                 throw new \RuntimeException('must not create a subtask under a foreign-project parent');
             },
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('must not re-parent under a foreign-project parent');
             },
         ]);
@@ -1107,7 +1107,7 @@ final class TicketsApiContractTest extends TestCase
                 55 => $this->make(TicketModel::class, ['id' => 55, 'projectId' => 9, 'type' => 'milestone']),
                 default => $this->storedSubtask(),
             },
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('must not move with links from another project');
             },
         ], null, [12 => [$this->make(\Leantime\Domain\Sprints\Models\Sprints::class, ['id' => 40])]]);

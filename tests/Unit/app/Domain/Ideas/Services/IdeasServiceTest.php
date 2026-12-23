@@ -86,7 +86,7 @@ final class IdeasServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
             'currentUserCan' => fn () => false,
@@ -591,7 +591,7 @@ final class IdeasServiceTest extends TestCase
     public function test_delete_canvas_is_denied_and_does_not_delete(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'deleteCanvas' => function (): void {
+            'deleteCanvas' => function (): never {
                 throw new \RuntimeException('delete must not run when denied');
             },
         ]);
@@ -605,7 +605,7 @@ final class IdeasServiceTest extends TestCase
     public function test_delete_canvas_item_is_denied_and_does_not_delete(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'delCanvasItem' => function (): void {
+            'delCanvasItem' => function (): never {
                 throw new \RuntimeException('delete must not run when denied');
             },
         ]);
@@ -822,7 +822,7 @@ final class IdeasServiceTest extends TestCase
         $repo = $this->make(IdeasRepository::class, [
             'getSingleCanvasItem' => fn () => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
             'getSingleCanvas' => fn ($id) => $id === 99 ? [['projectId' => 7]] : [['projectId' => 9]],
-            'editCanvasItem' => function (): void {
+            'editCanvasItem' => function (): never {
                 throw new \RuntimeException('relocation must be blocked before the write');
             },
         ]);

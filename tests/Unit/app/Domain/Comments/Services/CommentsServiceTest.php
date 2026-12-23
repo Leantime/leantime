@@ -83,7 +83,7 @@ final class CommentsServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
             'currentUserCan' => fn () => false,
@@ -683,7 +683,7 @@ See the plan.'], '99'));
     public function test_add_comment_rejects_an_unknown_module_with_a_validation_error(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'addComment' => function (): void {
+            'addComment' => function (): never {
                 throw new \RuntimeException('must not write a comment for an unknown module');
             },
         ]);
@@ -733,7 +733,7 @@ See the plan.'], '99'));
     {
         $repo = $this->make(CommentRepository::class, [
             'resolveModuleProjectId' => fn () => null,
-            'getComments' => function (): void {
+            'getComments' => function (): never {
                 throw new \RuntimeException('must not query comments of a missing entity');
             },
         ]);
@@ -763,7 +763,7 @@ See the plan.'], '99'));
     public function test_add_comment_ignores_a_caller_supplied_entity_for_an_unknown_module(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'addComment' => function (): void {
+            'addComment' => function (): never {
                 throw new \RuntimeException('a fake entity must not unlock writes to an arbitrary module');
             },
         ]);
@@ -796,7 +796,7 @@ See the plan.'], '99'));
     public function test_strict_get_comments_checks_that_the_project_exists(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'getComments' => function (): void {
+            'getComments' => function (): never {
                 throw new \RuntimeException('must not query comments of a missing project');
             },
         ]);

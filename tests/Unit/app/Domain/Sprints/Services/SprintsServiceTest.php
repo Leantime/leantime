@@ -129,7 +129,7 @@ final class SprintsServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -141,7 +141,7 @@ final class SprintsServiceTest extends TestCase
         // deleting — a denying engine must throw BEFORE the repository delete runs.
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 5, 'projectId' => 9]),
-            'delSprint' => function (): void {
+            'delSprint' => function (): never {
                 throw new \RuntimeException('delete must not be reached when denied');
             },
         ]));
@@ -157,7 +157,7 @@ final class SprintsServiceTest extends TestCase
         session(['currentProject' => 9]);
 
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'addSprint' => function (): void {
+            'addSprint' => function (): never {
                 throw new \RuntimeException('add must not be reached when denied');
             },
         ]));
@@ -239,7 +239,7 @@ final class SprintsServiceTest extends TestCase
     public function test_get_all_sprints_is_empty_for_a_project_the_caller_cannot_view(): void
     {
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getAllSprints' => function (): void {
+            'getAllSprints' => function (): never {
                 throw new \RuntimeException('must not list sprints of a project the caller cannot view');
             },
         ]));
@@ -257,13 +257,13 @@ final class SprintsServiceTest extends TestCase
                 'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 7, 'projectId' => 4]),
             ]),
             reportRepo: $this->make(ReportRepository::class, [
-                'getSprintReport' => function (): void {
+                'getSprintReport' => function (): never {
                     throw new \RuntimeException('report data must not load before authorization');
                 },
             ]),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): void {
+            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): never {
                 $authorizedProject = $projectId;
 
                 throw new AuthorizationException;

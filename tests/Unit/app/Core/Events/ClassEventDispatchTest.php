@@ -325,7 +325,7 @@ final class ClassEventDispatchTest extends TestCase
     public function test_collect_lets_each_listener_add_and_skips_failing_ones(): void
     {
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things) => [...$things, 'from-a'], 1);
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (): void {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (): never {
             throw new \RuntimeException('broken plugin');
         }, 2);
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => 'not a list', 3);
@@ -340,7 +340,7 @@ final class ClassEventDispatchTest extends TestCase
 
     public function test_collect_a_listener_taking_the_list_by_reference_cannot_damage_it(): void
     {
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array &$things): void {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array &$things): never {
             $things = [];
 
             throw new \RuntimeException('broken plugin');

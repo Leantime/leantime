@@ -40,10 +40,10 @@ final class ProjectTeamToolsTest extends TestCase
     public function test_both_tools_refuse_without_permission(): void
     {
         $projects = $this->make(Projects::class, [
-            'addUserToProject' => function (): void {
+            'addUserToProject' => function (): never {
                 throw new \RuntimeException('must not change the team');
             },
-            'removeUserFromProject' => function (): void {
+            'removeUserFromProject' => function (): never {
                 throw new \RuntimeException('must not change the team');
             },
         ]);
@@ -102,7 +102,7 @@ final class ProjectTeamToolsTest extends TestCase
     {
         $projects = $this->make(Projects::class, [
             'getProject' => fn () => ['id' => 9],
-            'addUserToProject' => function (): void {
+            'addUserToProject' => function (): never {
                 throw new \RuntimeException('must not change the team');
             },
         ]);

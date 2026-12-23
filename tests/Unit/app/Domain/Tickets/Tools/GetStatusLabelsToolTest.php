@@ -18,7 +18,7 @@ final class GetStatusLabelsToolTest extends TestCase
     public function test_refuses_a_project_the_caller_cannot_view(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'getStatusLabels' => function (): void {
+            'getStatusLabels' => function (): never {
                 throw new \RuntimeException('must not read labels of a foreign project');
             },
         ]);

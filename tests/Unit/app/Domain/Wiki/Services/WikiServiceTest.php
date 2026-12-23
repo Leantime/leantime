@@ -41,7 +41,7 @@ final class WikiServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -325,7 +325,7 @@ final class WikiServiceTest extends TestCase
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             // createArticle resolves the project from the target wiki (canvasId) to authorize.
             'getWiki' => fn () => $this->make(WikiModel::class, ['id' => 3, 'projectId' => 9]),
-            'createArticle' => function (): void {
+            'createArticle' => function (): never {
                 throw new \RuntimeException('create must not be reached when denied');
             },
         ]));
@@ -364,7 +364,7 @@ final class WikiServiceTest extends TestCase
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getArticleProjectId' => fn () => 9,
-            'updateArticle' => function (): void {
+            'updateArticle' => function (): never {
                 throw new \RuntimeException('update must not be reached when denied');
             },
         ]));
@@ -380,7 +380,7 @@ final class WikiServiceTest extends TestCase
     public function test_create_wiki_is_denied_without_create_permission(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'createWiki' => function (): void {
+            'createWiki' => function (): never {
                 throw new \RuntimeException('create must not be reached when denied');
             },
         ]));
@@ -449,7 +449,7 @@ final class WikiServiceTest extends TestCase
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getArticleProjectId' => fn () => 9,
-            'delArticle' => function (): void {
+            'delArticle' => function (): never {
                 throw new \RuntimeException('delete must not be reached when denied');
             },
         ]));
@@ -494,7 +494,7 @@ final class WikiServiceTest extends TestCase
         $authorizeCalls = 0;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getArticleProjectId' => fn () => null,
-            'delArticle' => function (): void {
+            'delArticle' => function (): never {
                 throw new \RuntimeException('delete must not run for a non-existent article');
             },
         ]));
@@ -512,7 +512,7 @@ final class WikiServiceTest extends TestCase
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getWiki' => fn () => $this->make(WikiModel::class, ['id' => 3, 'projectId' => 9]),
-            'delWiki' => function (): void {
+            'delWiki' => function (): never {
                 throw new \RuntimeException('delete must not be reached when denied');
             },
         ]));

@@ -209,7 +209,7 @@ final class JsonrpcTest extends \Unit\TestCase
 
         $checked = [];
         $enforcer = $this->createMock(PermissionEnforcer::class);
-        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params) use (&$checked): void {
+        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params) use (&$checked): never {
             $checked[] = [$class, $method, $params];
 
             throw new \Leantime\Core\Exceptions\AuthorizationException;

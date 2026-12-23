@@ -276,7 +276,7 @@ final class InstallServiceTest extends TestCase
         $patternCacheBefore = $reflection->getProperty('patternMatchCache')->getValue();
 
         try {
-            EventDispatcher::add_event_listener(UserCreated::class, function (): void {
+            EventDispatcher::add_event_listener(UserCreated::class, function (): never {
                 throw new \RuntimeException('analytics endpoint unreachable');
             });
 

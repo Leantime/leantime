@@ -302,7 +302,7 @@ final class WeeklySummaryDispatcherTest extends TestCase
     {
         $delivered = [];
         $notifier = $this->make(ReminderNotifier::class, [
-            'recordWeekly' => function (): void {
+            'recordWeekly' => function (): never {
                 throw new \RuntimeException('inbox write failed');
             },
             'deliverWeekly' => function (array $user, array $week) use (&$delivered): void {

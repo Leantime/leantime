@@ -148,7 +148,7 @@ final class MessengersServiceTest extends TestCase
     public function test_telegram_webhook_catches_guzzle_exception_and_returns_false(): void
     {
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function (): void {
+            'post' => function (): never {
                 throw new RequestException('API connection error', new Request('POST', 'test'));
             },
         ]);

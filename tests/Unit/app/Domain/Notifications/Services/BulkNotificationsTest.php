@@ -487,7 +487,7 @@ final class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
 
         try {
-            $bulk->hold(function () use ($bulk): void {
+            $bulk->hold(function () use ($bulk): never {
                 $bulk->hold(fn () => BulkNotifications::record($this->saved(1, 3)));
                 $this->assertSame([], $this->sent, 'the inner hold does not send');
 

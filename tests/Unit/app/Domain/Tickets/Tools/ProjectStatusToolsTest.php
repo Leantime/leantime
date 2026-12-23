@@ -39,7 +39,7 @@ final class ProjectStatusToolsTest extends TestCase
     public function test_add_status_defaults_and_refusals(): void
     {
         $called = null;
-        $tickets = $this->make(Tickets::class, ['addStatusLabel' => function (...$args) use (&$called): void {
+        $tickets = $this->make(Tickets::class, ['addStatusLabel' => function (...$args) use (&$called): never {
             $called = $args;
 
             throw new ValidationException(['name' => ['taken']], 'This project already has a status called "Done" (ID 0).');
@@ -173,7 +173,7 @@ final class ProjectStatusToolsTest extends TestCase
 
     public function test_edit_status_reports_a_refusal(): void
     {
-        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function (): void {
+        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function (): never {
             throw new ValidationException(['showOnBoard' => ['last']], 'The board needs at least one status. Show another status first, then hide this one.');
         }]);
 
@@ -185,7 +185,7 @@ final class ProjectStatusToolsTest extends TestCase
 
     public function test_rename_status_reports_a_refusal(): void
     {
-        $settings = $this->make(Setting::class, ['saveProjectLabel' => function (): void {
+        $settings = $this->make(Setting::class, ['saveProjectLabel' => function (): never {
             throw new ValidationException(['labelKey' => ['missing']], 'This project has no status with ID 99. getStatusLabels lists its statuses.');
         }]);
 

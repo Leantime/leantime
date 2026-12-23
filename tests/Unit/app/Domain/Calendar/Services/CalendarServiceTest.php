@@ -560,7 +560,7 @@ final class CalendarServiceTest extends TestCase
     public function test_load_ical_url_reports_a_refused_url(): void
     {
         $sentRequests = new \ArrayObject;
-        $calendar = $this->calendarWithOutboundClient($sentRequests, function (): void {
+        $calendar = $this->calendarWithOutboundClient($sentRequests, function (): never {
             throw new \InvalidArgumentException('refused');
         });
 

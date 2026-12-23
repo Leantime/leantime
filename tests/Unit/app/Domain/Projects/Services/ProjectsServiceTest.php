@@ -514,7 +514,7 @@ final class ProjectsServiceTest extends TestCase
     public function test_notify_project_users_still_delivers_every_other_channel_when_webhooks_fail(): void
     {
         $webhooks = $this->make(Webhooks::class, [
-            'queueToUsers' => function (): void {
+            'queueToUsers' => function (): never {
                 throw new \RuntimeException('webhook queue outage');
             },
         ]);
@@ -919,13 +919,13 @@ final class ProjectsServiceTest extends TestCase
     public function test_project_mutations_self_authorize(): void
     {
         $projectRepo = $this->make(ProjectRepository::class, [
-            'addProject' => function (): void {
+            'addProject' => function (): never {
                 throw new \RuntimeException('must not create without projects.create');
             },
-            'patch' => function (): void {
+            'patch' => function (): never {
                 throw new \RuntimeException('must not patch without projects.edit');
             },
-            'editProject' => function (): void {
+            'editProject' => function (): never {
                 throw new \RuntimeException('must not edit without projects.edit');
             },
         ]);
