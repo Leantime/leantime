@@ -103,7 +103,7 @@ class ImportReview extends BaseService
      *     undecided: bool,
      *     listsAsk: string|null,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, clearsParents: bool}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, archived: int, clearsParents: bool}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -203,6 +203,8 @@ class ImportReview extends BaseService
             }
         }
         $completed = $this->completedRows($recognised, $fields, $values, $inHours, $completedChoice === 'done');
+        // After the completed rows: an archived row is archived, also when it was completed.
+        $archived = $this->archivedRows($recognised, $fields, $values, $inHours);
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);
@@ -231,6 +233,7 @@ class ImportReview extends BaseService
         $structure['sprintChoice'] = $sprintChoice;
         $structure['completed'] = $completed;
         $structure['completedChoice'] = $completedChoice;
+        $structure['archived'] = $archived;
         $structure['clearsParents'] = $this->clearsParents($fields, $values);
 
         $leantimeFields = $this->integrations->getEntityFields($entity);
@@ -284,6 +287,55 @@ class ImportReview extends BaseService
         }
 
         return false;
+    }
+
+    /**
+     * The rows the tool archived (Trello's "Archived" is Yes or true): their status set to
+     * Leantime's Archived status (see Connector::ARCHIVED_STATUS), whatever their list, and a
+     * "Skip for now" on that list dropped for them. Whether an archived to-do counts as done is
+     * the project's own setting for that status. Only with a column matched to Status: without
+     * one, the rows' status isn't imported.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $file  The rows as in the file.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows with the choices applied; their status is set.
+     * @return int How many rows are archived.
+     */
+    private function archivedRows(?array $preset, array $fields, array $file, array &$values): int
+    {
+        $archivedColumn = $this->presets->archivedColumn($preset, $this->headings($values));
+        $statusColumn = null;
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] === 'status') {
+                $statusColumn = $match['sourceField'];
+                break;
+            }
+        }
+        if ($archivedColumn === null || $statusColumn === null) {
+            return 0;
+        }
+
+        $archived = 0;
+        foreach ($values as $index => &$row) {
+            if (! in_array(mb_strtolower(trim((string) ($file[$index][$archivedColumn] ?? ''))), ['yes', 'true', '1'], true)) {
+                continue;
+            }
+            $archived++;
+            $row[$statusColumn] = Connector::ARCHIVED_STATUS;
+            // "Skip for now" on its list no longer applies: the status is set, also on an update.
+            $skipped = array_values(array_diff(Connector::skippedColumns($row), [$statusColumn]));
+            unset($row[Connector::SKIPPED], $row[Connector::SKIPPED_FROM][$statusColumn]);
+            if ($skipped !== []) {
+                $row[Connector::SKIPPED] = implode(Connector::SKIPPED_SEPARATOR, $skipped);
+            }
+            if (($row[Connector::SKIPPED_FROM] ?? null) === []) {
+                unset($row[Connector::SKIPPED_FROM]);
+            }
+        }
+        unset($row);
+
+        return $archived;
     }
 
     /**

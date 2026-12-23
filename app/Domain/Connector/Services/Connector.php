@@ -130,6 +130,12 @@ class Connector
     public const NEW_STATUS_KINDS = ['new', 'inprogress', 'done'];
 
     /**
+     * The status of a row the tool archived (Trello's archived cards): Leantime's Archived status,
+     * which every project has. Whether it counts as done is the project's own setting.
+     */
+    public const ARCHIVED_STATUS = 'kind:archived';
+
+    /**
      * The columns whose value the person skipped on the check step for this row ("Skip for
      * now"), separated by SKIPPED_SEPARATOR: the to-do is imported without those values and
      * listed on the Done page to finish.
@@ -2643,7 +2649,8 @@ class Connector
 
     /**
      * The id of a status in a project: "kind:done" (from a preset or a check-step choice) is the
-     * project's first status of that kind; anything else is a status name, ignoring case.
+     * project's first status of that kind, ARCHIVED_STATUS its Archived status (else its done
+     * status); anything else is a status name, ignoring case.
      *
      * @param  string  $value  The cell value.
      * @param  int|null  $projectId  The row's project.
@@ -2663,6 +2670,11 @@ class Connector
 
         // A project the import creates (below 0) gets Leantime's default statuses.
         $labels = $this->statusLabels($projectId);
+
+        if ($value === self::ARCHIVED_STATUS) {
+            // Every project has Leantime's protected Archived status; the done status only when it's missing.
+            return isset($labels[Tickets::ARCHIVED_STATUS]) ? Tickets::ARCHIVED_STATUS : $this->statusIdFor('kind:done', $projectId);
+        }
 
         if (str_starts_with($value, 'kind:')) {
             // The usual status of that kind (New, In Progress, Done), else the first of that kind.

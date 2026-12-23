@@ -141,6 +141,13 @@
         </x-global::elements.accordion>
     @endif
 
+    @if (($structure['archived'] ?? 0) > 0)
+        {{-- Rows archived in the tool (Trello's archived cards): the project's Archived status. --}}
+        <x-global::elements.accordion icon="fa-solid fa-box-archive" :title="sprintf(__($structure['archived'] === 1 ? 'label.import_ready_archived_one' : 'label.import_ready_archived'), number_format($structure['archived']))">
+            <p class="lt-import-hint">{{ __('text.import_ready_archived') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
     @if ($preview !== null && $preview['todoCount'] > 0)
         <x-global::elements.accordion icon="fa-solid fa-list-check" :title="sprintf(__($preview['todoCount'] === 1 ? 'label.import_ready_todos_one' : 'label.import_ready_todos'), number_format($preview['todoCount']))">
             <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
