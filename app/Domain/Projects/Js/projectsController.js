@@ -222,7 +222,7 @@ leantime.projectsController = (function () {
     };
 
     var clearCroppie = function () {
-        jQuery('#profileImg').croppie('destroy');
+        jQuery('#projectAvatar').croppie('destroy');
         jQuery("#previousImage").show();
     };
 
