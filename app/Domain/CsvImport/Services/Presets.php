@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportDates;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -395,13 +396,16 @@ class Presets
      * A Notion date in a numeric format (Month/Day/Year and the like), which writtenDate() doesn't
      * read, made ready for the import's own date reading. Null when there's nothing to change.
      *
-     * - A time zone after a time ("(GMT+2)") is left out; a day with a time ("2024-08-12 10:30")
-     *   then becomes that time in that zone ("2024-08-12T10:30:00+02:00").
+     * - A day with a time, in 12 or 24 hours ("08/12/2024 10:30 AM", "2024-08-12 22:30"), becomes
+     *   "2024-08-12 10:30", read in the importing person's time zone. A time zone after the time
+     *   ("(GMT+2)") is used instead: "2024-08-12T10:30:00+02:00". A day in Month/Day/Year or
+     *   Day/Month/Year is read in the person's date format, as the import reads a day alone.
      * - A range ("08/12/2024 → 08/14/2024") gives its end or its start. An end that's only a time
      *   ("08/12/2024 10:30 AM → 11:15 AM") is the start's day, the next day when the range runs
-     *   past midnight on an ISO day. A Work End on an ISO day keeps the end's time
-     *   ("2024-08-12 11:15"); a due date stays a day. A time that isn't real ("25:00") is kept
-     *   as written, for the check step to flag.
+     *   past midnight. A Work End keeps the end's time ("2024-08-12 11:15"); a due date stays a
+     *   day ("2024-08-12").
+     * - A day or time that isn't real ("2024-02-30", "25:00") is kept as written, without its
+     *   zone, for the check step to flag.
      *
      * @param  string  $text  The cell.
      * @param  bool  $end  Whether the column is a due or end date (a range gives its end).
@@ -430,20 +434,51 @@ class Presets
                     : $day;
             }
         }
-
-        if ($zone !== null && preg_match('/^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}$/', $read)) {
-            try {
-                $date = CarbonImmutable::createFromFormat('!Y-m-d H:i', $read, $zone);
-            } catch (\Exception) {
-                $date = null;
-            }
-            // Only a real day and time: 2024-02-30 or 25:00 stay as written (the parser only warns).
-            if ($date !== null && empty((CarbonImmutable::getLastErrors() ?: [])['warnings'] ?? [])) {
-                $read = $date->format('Y-m-d\TH:i:sP');
-            }
-        }
+        $read = self::dayAndTime($read, $zone) ?? $read;
 
         return $read === trim($text) ? null : $read;
+    }
+
+    /**
+     * A day with a time ("08/12/2024 10:30 AM", "2024-08-12 22:30") as "2024-08-12 10:30", or in
+     * the given zone as "2024-08-12T10:30:00+02:00". Null when it isn't a real day with a real time.
+     */
+    private static function dayAndTime(string $text, ?string $zone): ?string
+    {
+        if (! preg_match('/^(\S+)\s+(\d{1,2}:\d{2}(?:\s*[AP]M)?)$/i', $text, $match)) {
+            return null;
+        }
+        $day = self::day($match[1]);
+        $time = self::clock($match[2]);
+        if ($day === null || $time === null) {
+            return null;
+        }
+
+        return $zone === null
+            ? $day.' '.$time
+            : CarbonImmutable::createFromFormat('!Y-m-d H:i', $day.' '.$time, $zone)->format('Y-m-d\TH:i:sP');
+    }
+
+    /**
+     * A day in a numeric format as "2024-08-12": Year-Month-Day and Year/Month/Day as written,
+     * Month/Day/Year and Day/Month/Year in the importing person's date format, as the import reads
+     * a day alone. Null when it isn't a real day ("2024-02-30") or can't be read.
+     */
+    private static function day(string $text): ?string
+    {
+        if (preg_match('/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/', $text, $match)) {
+            [, $year, $month, $day] = array_map('intval', $match);
+
+            return checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
+        }
+        if (! preg_match('/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}$/', $text)) {
+            return null;
+        }
+        try {
+            return (new ImportDates)->parse($text)->format('Y-m-d');
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /**
@@ -469,9 +504,10 @@ class Presets
     }
 
     /**
-     * The day a range's time-only end falls on ("08/12/2024 10:30 AM", "11:15 AM" → "08/12/2024";
-     * "2024-08-12 23:30", "00:15" → "2024-08-13"). Null when the end isn't only a time or the
-     * start has no time after its day, or either time isn't a real one ("25:00").
+     * The day a range's time-only end falls on, as "2024-08-12" ("08/12/2024 10:30 AM", "11:15 AM"
+     * → "2024-08-12"; "2024-08-12 23:30", "00:15" → "2024-08-13"). A day that can't be read
+     * ("2024-02-30") is kept as written, for the check step to flag. Null when the end isn't only
+     * a time or the start has no time after its day, or either time isn't a real one ("25:00").
      */
     private static function rangeEndDay(string $start, string $end): ?string
     {
@@ -485,14 +521,12 @@ class Presets
         if ($endsAt === null || $startsAt === null) {
             return null;
         }
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && $endsAt < $startsAt) {
-            // Only a real day moves on: "2024-02-30" stays, for the check step to flag.
-            $date = CarbonImmutable::createFromFormat('!Y-m-d', $day);
-
-            return $date !== null && $date->format('Y-m-d') === $day ? $date->addDay()->format('Y-m-d') : $day;
+        $read = self::day($day);
+        if ($read === null) {
+            return $day;
         }
 
-        return $day;
+        return $endsAt < $startsAt ? CarbonImmutable::createFromFormat('!Y-m-d', $read)->addDay()->format('Y-m-d') : $read;
     }
 
     /**
