@@ -1253,6 +1253,10 @@ class Tickets extends BaseService
 
         if (isset($searchCriteria['dueBefore']) && $searchCriteria['dueBefore'] !== '') {
             try {
+                // Parsing rolls an impossible day over (Feb 30 → Mar 2), which would widen the search.
+                if (dtHelper()->isImpossibleDay((string) $searchCriteria['dueBefore'])) {
+                    throw new \InvalidArgumentException('Impossible day');
+                }
                 $searchCriteria['dueBefore'] = dtHelper()->parseUserDateTime((string) $searchCriteria['dueBefore'])->formatDateTimeForDb();
             } catch (\Throwable) {
                 $message = 'dueBefore must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).';

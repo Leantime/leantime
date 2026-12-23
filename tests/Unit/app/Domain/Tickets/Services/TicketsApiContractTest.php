@@ -511,6 +511,7 @@ class TicketsApiContractTest extends TestCase
             ['overdue' => true, 'status' => 'all', 'statusType' => 'new,done'],
             ['overdue' => 'sometimes'],
             ['dueBefore' => 'next-ish'],
+            ['dueBefore' => '2026-02-30T00:00:00Z'],
         ] as $criteria) {
             try {
                 $service->getAll($criteria);
