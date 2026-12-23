@@ -392,6 +392,23 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Goals linked to any of the given milestones, each goal once, kept only in projects where
+     * the caller may view goals. Same goals as calling {@see getGoalsByMilestone()} for each
+     * milestone, with one read for all of them and one check per project.
+     *
+     * Not @api: for callers that already have many milestones, such as the My Work header.
+     *
+     * @param  array<int, int>  $milestoneIds
+     * @return array<int, array<string, mixed>> Goal rows, each with its `projectId`.
+     */
+    public function getGoalsByMilestones(array $milestoneIds): array
+    {
+        return $this->withViewableProjects(
+            $this->withoutSwitchedOffProjects($this->goalRepository->getGoalsByMilestones($milestoneIds))
+        );
+    }
+
+    /**
      * The milestone chips for a goal + a status summary, authorized for VIEW
      * against the goal's project. Chips arrive already sorted (in-progress →
      * not-started → done, then due date). The summary drives the one-line
