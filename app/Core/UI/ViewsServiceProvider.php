@@ -73,7 +73,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
             $factory = $this->createFactory($resolver, $finder, $app['events']);
 
             // Legacy template extensions — still needed for plugins with .tpl.php/.sub.php/.inc.php
-            array_map(fn ($ext) => $factory->addExtension($ext, 'php'), ['inc.php', 'sub.php', 'tpl.php']);
+            array_map(fn (string $ext) => $factory->addExtension($ext, 'php'), ['inc.php', 'sub.php', 'tpl.php']);
 
             // Use blade engine for all things blade (registered last to take priority)
             $factory->addExtension('blade.php', 'blade');
@@ -162,7 +162,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
             $namespaces = array_keys($this->viewPaths);
             array_map(
                 [$compiler, 'anonymousComponentNamespace'],
-                array_map(fn ($namespace): string => "$namespace::components", $namespaces),
+                array_map(fn (int|string $namespace): string => "$namespace::components", $namespaces),
                 $namespaces
             );
 

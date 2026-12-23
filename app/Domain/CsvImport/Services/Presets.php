@@ -189,9 +189,9 @@ class Presets
 
         // The preset's own columns take their field first, wherever they are in the file: Asana's
         // Assignee Email wins Assigned To over its Assignee, which only shows a name.
-        $presetHeadings = array_map(fn ($heading): string => mb_strtolower((string) $heading), array_keys((array) ($preset['columns'] ?? [])));
+        $presetHeadings = array_map(fn (int|string $heading): string => mb_strtolower((string) $heading), array_keys((array) ($preset['columns'] ?? [])));
         $isPresets = fn ($heading): bool => in_array(mb_strtolower(self::baseHeading((string) $heading)), $presetHeadings, true);
-        $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn ($heading): bool => ! $isPresets($heading)));
+        $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn (string $heading): bool => ! $isPresets($heading)));
 
         $suggested = [];
         $taken = [];

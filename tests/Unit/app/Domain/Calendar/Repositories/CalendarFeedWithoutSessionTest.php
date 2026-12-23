@@ -76,7 +76,7 @@ final class CalendarFeedWithoutSessionTest extends TestCase
     public function test_a_todo_in_the_feed_names_its_project_after_the_title(): void
     {
         $events = $this->calendar->getCalendar(self::OWNER_ID, 0);
-        $todoTitles = array_column(array_filter($events, fn ($event): bool => $event['eventType'] === 'ticket'), 'title');
+        $todoTitles = array_column(array_filter($events, fn (array $event): bool => $event['eventType'] === 'ticket'), 'title');
 
         // Calendar apps show only the title, so the project goes there.
         $this->assertNotEmpty($todoTitles);
@@ -86,7 +86,7 @@ final class CalendarFeedWithoutSessionTest extends TestCase
         }
 
         // Personal events have no project.
-        foreach (array_filter($events, fn ($event): bool => $event['eventType'] === 'calendar') as $event) {
+        foreach (array_filter($events, fn (array $event): bool => $event['eventType'] === 'calendar') as $event) {
             $this->assertStringNotContainsString(' · ', $event['title']);
         }
     }
@@ -150,7 +150,7 @@ final class CalendarFeedWithoutSessionTest extends TestCase
      */
     private function ticketIds(array $events): array
     {
-        $ticketEvents = array_filter($events, fn ($event): bool => $event['eventType'] === 'ticket');
+        $ticketEvents = array_filter($events, fn (array $event): bool => $event['eventType'] === 'ticket');
         $ids = array_values(array_unique(array_map(intval(...), array_column($ticketEvents, 'id'))));
         sort($ids);
 
@@ -163,7 +163,7 @@ final class CalendarFeedWithoutSessionTest extends TestCase
      */
     private function personalEventIds(array $events): array
     {
-        $personalEvents = array_filter($events, fn ($event): bool => $event['eventType'] === 'calendar');
+        $personalEvents = array_filter($events, fn (array $event): bool => $event['eventType'] === 'calendar');
 
         return array_values(array_map(intval(...), array_column($personalEvents, 'id')));
     }

@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Queue;
 
 use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel as KernelContract;
 use Leantime\Core\Console\ConsoleKernel;
@@ -30,7 +31,7 @@ final class QueueScheduleTest extends TestCase
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);
 
-        $events = array_values(array_filter($schedule->events(), fn ($event): bool => $event->description === 'queue:work'));
+        $events = array_values(array_filter($schedule->events(), fn (Event $event): bool => $event->description === 'queue:work'));
         $this->assertCount(1, $events);
         $this->assertInstanceOf(CallbackEvent::class, $events[0]);
 

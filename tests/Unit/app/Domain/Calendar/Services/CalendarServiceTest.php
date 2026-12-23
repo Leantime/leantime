@@ -384,7 +384,7 @@ final class CalendarServiceTest extends TestCase
 
         $editEvents = array_values(array_filter(
             $events,
-            fn ($event): bool => ($event['dateContext'] ?? null) === 'edit'
+            fn (array $event): bool => ($event['dateContext'] ?? null) === 'edit'
         ));
 
         $this->assertCount(1, $editEvents, 'the planned-edit event should still be produced (no exception)');
@@ -433,7 +433,7 @@ final class CalendarServiceTest extends TestCase
                 outboundHttpClient: $this->make(\Leantime\Core\Support\OutboundHttpClient::class)
             );
 
-            $events = array_values(array_filter($service->getCalendar(1), fn ($e): bool => ($e['dateContext'] ?? null) === 'edit'));
+            $events = array_values(array_filter($service->getCalendar(1), fn (array $e): bool => ($e['dateContext'] ?? null) === 'edit'));
 
             return array_combine(array_column($events, 'id'), $events);
         };

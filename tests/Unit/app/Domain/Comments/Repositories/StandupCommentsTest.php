@@ -64,7 +64,7 @@ final class StandupCommentsTest extends TestCase
         $latest = $this->comments->getLatestComments('ticket', [5, 6, 7]);
 
         // To-do 6 has no real 'ticket' comment at all.
-        $ids = array_map(fn ($row): int => (int) $row['id'], $latest);
+        $ids = array_map(fn (array $row): int => (int) $row['id'], $latest);
         ksort($ids);
         $this->assertSame([5 => 1, 7 => 5], $ids);
     }
@@ -77,7 +77,7 @@ final class StandupCommentsTest extends TestCase
 
         $latest = $this->comments->getLatestComments('ticket', [5, 6, 7]);
 
-        $this->assertSame([5 => 2, 6 => 3], array_map(fn ($row): int => (int) $row['id'], $latest));
+        $this->assertSame([5 => 2, 6 => 3], array_map(fn (array $row): int => (int) $row['id'], $latest));
         $this->assertSame('Ada', $latest[5]['firstname']);
     }
 
@@ -92,7 +92,7 @@ final class StandupCommentsTest extends TestCase
 
         $updates = $this->comments->getCommentsBetween('project', 4, '2026-11-24 00:00:00', '2026-11-25 23:59:59');
 
-        $this->assertSame([3, 2], array_map(fn ($row): int => (int) $row['id'], $updates));
+        $this->assertSame([3, 2], array_map(fn (array $row): int => (int) $row['id'], $updates));
         $this->assertSame('Lovelace', $updates[0]['lastname']);
     }
 }

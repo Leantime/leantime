@@ -251,8 +251,8 @@ class Standup extends BaseService
         }
 
         $names = $this->ticketHistory->getUserNames(array_values(array_unique(array_filter(array_merge(
-            array_map(fn ($c): int => (int) ($c['ticket']['editorId'] ?? 0), $closed),
-            array_map(fn ($c): int => (int) $c['event']['userId'], $closed),
+            array_map(fn (array $c): int => (int) ($c['ticket']['editorId'] ?? 0), $closed),
+            array_map(fn (array $c): int => (int) $c['event']['userId'], $closed),
         )))));
 
         $out = [];
@@ -282,7 +282,7 @@ class Standup extends BaseService
     {
         $inProgress = array_values(array_filter(
             $openTickets,
-            fn ($ticket): bool => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
+            fn (array $ticket): bool => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
         ));
 
         $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn ($t): int => (int) $t['id'], $inProgress)) : [];
@@ -388,7 +388,7 @@ class Standup extends BaseService
         $byMilestone = [];
         foreach ($this->ticketRepository->getAllBySearchCriteria([
             'currentProject' => $projectId,
-            'milestone' => implode(',', array_map(fn ($m): int => (int) $m['id'], $milestones)),
+            'milestone' => implode(',', array_map(fn (array $m): int => (int) $m['id'], $milestones)),
             'excludeType' => 'milestone',
             'sprint' => '',
         ], 'standard', null, false) ?: [] as $ticket) {

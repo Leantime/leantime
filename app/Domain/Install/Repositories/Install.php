@@ -2636,7 +2636,7 @@ class Install
                         return;
                     }
 
-                    $goalIds = array_values(array_unique(array_map(static fn ($p) => $p['goalId'], $pairs)));
+                    $goalIds = array_values(array_unique(array_map(static fn (array $p) => $p['goalId'], $pairs)));
 
                     // Drop edges to deleted milestones + dedup existing edges,
                     // both scoped to this chunk's ids — O(1) lookups, no N+1.

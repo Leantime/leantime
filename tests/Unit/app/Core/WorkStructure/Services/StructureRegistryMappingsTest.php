@@ -4,6 +4,7 @@ namespace Unit\app\Core\WorkStructure\Services;
 
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Schema;
+use Leantime\Core\WorkStructure\Models\StructureMapping;
 use Leantime\Core\WorkStructure\Repositories\WorkStructureRepository;
 use Leantime\Core\WorkStructure\Services\StructureRegistry;
 use Unit\TestCase;
@@ -134,7 +135,7 @@ final class StructureRegistryMappingsTest extends TestCase
     private function storedPairs(int $source, int $target): array
     {
         $pairs = array_map(
-            fn ($mapping): array => [$mapping->sourceElementId, $mapping->targetElementId],
+            fn (StructureMapping $mapping): array => [$mapping->sourceElementId, $mapping->targetElementId],
             $this->repo->getMappings($source, $target)
         );
         sort($pairs);
