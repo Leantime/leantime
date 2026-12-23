@@ -318,7 +318,7 @@ final class PluginUpdateFlowTest extends TestCase
         $recorded = [];
 
         $this->service([$this->composer('1.5.0'), null], [
-            'recordActivatedInstallId' => function (int $id, string $installId) use (&$recorded) {
+            'recordActivatedInstallId' => function (int $id, string $installId) use (&$recorded): void {
                 $recorded[] = [$id, $installId];
             },
         ])->installMarketplacePlugin($this->notes(), '1.5.0');

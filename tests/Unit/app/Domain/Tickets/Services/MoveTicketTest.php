@@ -129,7 +129,7 @@ final class MoveTicketTest extends TestCase
 
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn () => true,
-            'authorize' => function (string $permission, ?int $projectId = null) {
+            'authorize' => function (string $permission, ?int $projectId = null): void {
                 if (in_array($projectId, $this->refusedProjects, true)) {
                     throw new AuthorizationException;
                 }

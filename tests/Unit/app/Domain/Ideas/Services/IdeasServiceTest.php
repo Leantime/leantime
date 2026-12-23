@@ -480,7 +480,7 @@ final class IdeasServiceTest extends TestCase
             'quickAddMilestone' => fn () => throw new ValidationException(['projectId' => ['refused']], 'refused'),
         ]);
         $service = new IdeaService(
-            $this->ideaRepoInProject9(['editCanvasItem' => function ($item) use (&$saved) {
+            $this->ideaRepoInProject9(['editCanvasItem' => function ($item) use (&$saved): void {
                 $saved = $item;
             }]),
             $this->make(CommentRepository::class),

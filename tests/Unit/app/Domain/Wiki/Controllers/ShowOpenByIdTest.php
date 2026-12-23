@@ -318,7 +318,7 @@ final class ShowOpenByIdTest extends TestCase
 
             return (int) $id === self::SPACE_ID ? $space : false;
         });
-        $wiki->method('clearWikiCache')->willReturnCallback(function () {
+        $wiki->method('clearWikiCache')->willReturnCallback(function (): void {
             session()->forget('lastArticle');
             session()->forget('currentWiki');
         });
