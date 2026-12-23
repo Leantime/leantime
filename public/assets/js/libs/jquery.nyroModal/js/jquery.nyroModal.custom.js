@@ -259,6 +259,7 @@ jQuery(function($, undefined) {
             // Public function for closing a nyroModal
             close: function() {
 
+                this.getInternal()._removeSameWindow(this);
                 this._close();
                 this._callFilters('beforeClose');
                 var self = this;
@@ -736,6 +737,18 @@ jQuery(function($, undefined) {
                 this.stack = $.map(this.stack, function(elA) {
                     if (elA['nmOpener'] != obj.get(0))
                         return elA;
+                });
+            },
+            // Leantime: a form or link inside a modal opens in the same window, with an object of its
+            // own on the stack. When the window closes, the objects it was showing before close too,
+            // otherwise nmTop() keeps returning one whose elements are gone.
+            _removeSameWindow: function(nm) {
+                this.stack = $.map(this.stack, function(elA) {
+                    var other = elA['nmObj'];
+                    if (other === nm || other.elts !== nm.elts)
+                        return elA;
+                    other._opened = false;
+                    other._open = false;
                 });
             },
             _resize: function() {
