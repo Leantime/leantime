@@ -19,7 +19,8 @@ nameOverride: ""
 # -- Ovverrides the fullname of the kubernetes object names for this release
 fullnameOverride: ""
 
-# PVCs settings for user data and public user data
+# PVCs settings for user data, public user data and plugins. The container runs as user 1000. If your
+# storage gives it volumes that only root can write to, set podSecurityContext.fsGroup to 1000.
 persistence:
   # -- Enables or disables the persistence
   enabled: true
@@ -28,6 +29,11 @@ persistence:
   # -- Sets the storage class for Leantime's volumes
   # -- empty will use system default
   storageClass: ""
+  plugins:
+    # -- Keeps the plugins installed in Leantime (app/Plugins) on a volume. Without it they are gone when the pod is replaced
+    enabled: true
+    # -- Sets the size of the PV for the plugins
+    size: 1Gi
 
 # Application-specific environment variables
 app:

@@ -60,3 +60,13 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Whether app/Plugins gets a volume ("true" or empty). Values added since a release was installed are
+missing on `helm upgrade --reuse-values`, so no value counts as on.
+*/}}
+{{- define "leantime.pluginVolume" -}}
+{{- if and .Values.persistence.enabled (dig "enabled" true (.Values.persistence.plugins | default dict)) -}}
+true
+{{- end }}
+{{- end }}
