@@ -849,12 +849,14 @@ class Theme
             return false;
         }
 
-        if (file_exists($this->getDir().'/'.$assetType.'/'.$fileName.'.min.'.$assetType)) {
-            return $this->getUrl().'/'.$assetType.'/'.$fileName.'.min.'.$assetType.'?v='.$this->appSettings->appVersion;
+        $file = '/'.$assetType.'/'.$fileName.'.min.'.$assetType;
+        if (file_exists($this->getDir().$file)) {
+            return $this->getUrl().$file.'?v='.AssetVersion::of($this->getDir().$file, $this->appSettings->appVersion);
         }
 
-        if (file_exists($this->getDir().'/'.$assetType.'/'.$fileName.'.'.$assetType)) {
-            return $this->getUrl().'/'.$assetType.'/'.$fileName.'.'.$assetType.'?v='.$this->appSettings->appVersion;
+        $file = '/'.$assetType.'/'.$fileName.'.'.$assetType;
+        if (file_exists($this->getDir().$file)) {
+            return $this->getUrl().$file.'?v='.AssetVersion::of($this->getDir().$file, $this->appSettings->appVersion);
         }
 
         return false;

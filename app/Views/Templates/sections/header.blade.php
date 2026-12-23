@@ -23,59 +23,52 @@
 <link rel="shortcut icon" href="{!! BASE_URL !!}/dist/images/favicon.png"/>
 <link rel="apple-touch-icon" href="{!! BASE_URL !!}/dist/images/apple-touch-icon.png">
 
-@php
-    // Cache-buster: the filenames only change per app version, so rebuilds of
-    // the SAME version were served stale from browser cache (no query hash in
-    // the mix manifest — core mix does not version() the css). The bundle's
-    // mtime changes on every build, which busts exactly when needed.
-    $mainCssPath = APP_ROOT.'/public/dist/css/main.'.$version.'.min.css';
-    $cssBust = is_file($mainCssPath) ? filemtime($mainCssPath) : $version;
-@endphp
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/main.{!! $version !!}.min.css?v={!! $cssBust !!}"/>
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/app.{!! $version !!}.min.css?v={!! $cssBust !!}"/>
+{{-- distUrl() adds the build time ("?v="), so browsers never pair a new page with an old file. --}}
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/main.'.$version.'.min.css', $version) !!}"/>
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/app.'.$version.'.min.css', $version) !!}"/>
 @if($tpl->needsComponent('tiptap'))
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/tiptap-editor.{!! $version !!}.min.css?v={!! $cssBust !!}"/>
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/katex.min.css?v={!! $cssBust !!}"/>
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/tiptap-editor.'.$version.'.min.css', $version) !!}"/>
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/katex.min.css', $version) !!}"/>
 @endif
 
 @dispatchEvent('afterLinkTags')
 
 <script src="{!! BASE_URL !!}/api/i18n?v={!! $i18nVersion ?? $version !!}"></script>
 
-<script src="{!! BASE_URL !!}/dist/js/compiled-htmx.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-htmx-extensions.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-htmx.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-htmx-extensions.'.$version.'.min.js', $version) !!}"></script>
 
 <!-- libs -->
-<script src="{!! BASE_URL !!}/dist/js/compiled-frameworks.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-framework-plugins.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-global-component.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-mermaid.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-frameworks.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-framework-plugins.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-global-component.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-mermaid.'.$version.'.min.js', $version) !!}"></script>
 {{-- Feature-component libraries are leaf bundles used only inside controller
      functions that run on/after DOMContentLoaded (e.g. initCalendar()), never at
      module-load. Deferring them keeps these heavy bundles (the tiptap editor alone
      is ~6.8MB) from blocking first render; deferred scripts still execute before
      DOMContentLoaded, so the init handlers find them ready. --}}
 @if($tpl->needsComponent('calendar'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-calendar-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-calendar-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('table'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-table-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-table-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('tiptap'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-tiptap-toolbar.{!! $version !!}.min.js"></script>
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-tiptap-editor.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-tiptap-toolbar.'.$version.'.min.js', $version) !!}"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-tiptap-editor.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('gantt'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-gantt-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-gantt-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('chart'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-chart-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-chart-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 
 @dispatchEvent('afterScriptLibTags')
 
 <!-- app -->
-<script src="{!! BASE_URL !!}/dist/js/compiled-app.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-app.'.$version.'.min.js', $version) !!}"></script>
 @dispatchEvent('afterMainScriptTag')
 
 <!--
