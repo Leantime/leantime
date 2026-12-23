@@ -408,7 +408,7 @@ leantime.modals = (function () {
                 // Boards that size/scroll themselves after init get restored once more.
                 setTimeout(function () { restoreScroll(newContent, innerScroll); }, 300);
 
-                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed'));
+                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched } }));
             })
             .catch(function (error) {
                 console.warn('[Modal] In-place refresh failed, reloading the page', error);
