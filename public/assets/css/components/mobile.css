@@ -2922,15 +2922,13 @@ min-width: 1200px
         vertical-align: middle;
     }
 
-    /* A running timer in the top bar: only its time. With the to-do's name the bar was too full, so
-       the name (on phones) or the project picker (on tablets) ended up under it, over the page. */
-    .headmenu .timerHeadMenu > a {
-        justify-content: flex-start;
-        text-align: left;
-        max-width: 62px;
-        height: 50px;
+    /* A running timer in the top bar shows only its time: with the to-do's name it ran over the page.
+       Screen readers still get the whole label. */
+    .timerHeadMenu .lt-timer-label {
+        position: absolute;
+        width: 1px;
         overflow: hidden;
-        white-space: nowrap;
+        clip-path: inset(50%);
     }
 
     /* --- Dimmed backdrop behind the open drawer (real element, tap to close) --- */
@@ -2944,6 +2942,10 @@ min-width: 1200px
         background: rgba(0, 0, 0, 0.45);
         z-index: 1000;
     }
+}
+
+@media (min-width: 1200px) {
+    .lt-timer-time { display: none; }
 }
 
 /* Backdrop element is hidden everywhere except the open mobile drawer (above) */
@@ -2970,14 +2972,6 @@ min-width: 1200px
    or the extras next to it. Tablets (576px and up) show the due date.
    ============================================================================ */
 @media (max-width: 575.98px) {
-    /* No room for the stop icon next to the time; stopping is in the menu it opens. */
-    .headmenu .timerHeadMenu > a {
-        padding: 0;
-        clip-path: inset(0 4px 0 0);
-    }
-    .headmenu .timerHeadMenu > a .head-icon {
-        display: none;
-    }
     .ticketBox .due-date-container,
     .ticketBox .date-picker-form-control,
     .ticketBox .duedates,

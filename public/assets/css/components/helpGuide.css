@@ -73,7 +73,7 @@
 .lt-help-guide__dot {
     position: absolute;
     top: 2px;
-    left: 30px;
+    inset-inline-start: 30px;
     width: 12px;
     height: 12px;
     border-radius: 50%;

@@ -42,8 +42,7 @@ class HelpGuide extends Composer
             return ['guide' => null];
         }
 
-        // The guide is on every page: a problem in it (or in a plugin's part of it) leaves it out, and the
-        // page still loads.
+        // On every page, so a problem in it (or in a plugin's part of it) only leaves the guide out.
         try {
             $route = (string) FrontcontrollerCore::getCurrentRoute();
 
@@ -52,9 +51,13 @@ class HelpGuide extends Composer
             $firstLogin = $this->helper->isFirstLogin($userId)
                 && app(OnboardingProgress::class)->isNewUser($userId, CarbonImmutable::now('UTC'));
 
-            return [
-                'guide' => $this->guide->forPage($userId, $route, $firstLogin),
-            ];
+            $guide = $this->guide->forPage($userId, $route, $firstLogin);
+            // Plugin tabs are rendered here, so one that fails is caught too.
+            foreach ($guide['sections']['tabs'] as $i => $tab) {
+                $guide['sections']['tabs'][$i]['html'] = view()->exists($tab['view']) ? view($tab['view'])->render() : '';
+            }
+
+            return ['guide' => $guide];
         } catch (\Throwable $e) {
             Log::error('Help guide: left out of the page: '.$e->getMessage());
 

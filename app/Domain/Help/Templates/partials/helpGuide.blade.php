@@ -194,7 +194,7 @@
 
             @foreach ($pluginTabs as $tab)
                 <div class="lt-help-guide__view lt-help-guide__tab-panel" id="lt-help-guide-panel-tab-{{ $tab['key'] }}" role="tabpanel" aria-labelledby="lt-help-guide-tab-tab-{{ $tab['key'] }}" data-lt-guide-panel="tab-{{ $tab['key'] }}">
-                    @includeIf($tab['view'])
+                    {!! $tab['html'] !!}
                 </div>
             @endforeach
         </section>
