@@ -164,9 +164,19 @@ class EditCanvasItemNumbersTest extends TestCase
     {
         $this->create([]);
 
-        $this->assertSame('Every child reads', $this->item(6)['description']);
-        $this->assertNull($this->item(6)['why_this_matters']);
+        $item = $this->item(6);
+        $this->assertSame('Every child reads', $item['description']);
+        $this->assertSame([null, null, null], [$item['why_this_matters'], $item['currentValue'], $item['endValue']]);
         $this->assertSame('success', end($this->notifications)[1]);
+    }
+
+    /** @dataProvider blanks */
+    public function test_a_new_item_with_blank_numbers_has_none_not_zero(?string $blank): void
+    {
+        $this->create(['impact' => null, 'currentValue' => $blank, 'endValue' => $blank]);
+
+        $item = $this->item(6);
+        $this->assertSame([null, null, null], [$item['impact'], $item['currentValue'], $item['endValue']]);
     }
 
     /** @dataProvider numbersThatCannotBeStored */
@@ -175,7 +185,8 @@ class EditCanvasItemNumbersTest extends TestCase
         $this->create(['currentValue' => $sent, 'endValue' => '250', 'why_this_matters' => self::TEXT]);
 
         $item = $this->item(6);
-        $this->assertEquals(['', 250], [$item['currentValue'], $item['endValue']]);
+        $this->assertNull($item['currentValue']);
+        $this->assertEquals(250, $item['endValue']);
         $this->assertSame(self::TEXT, $item['why_this_matters']);
         $this->assertSame(['logicmodel.notification.number_not_saved', 'error'], end($this->notifications));
     }

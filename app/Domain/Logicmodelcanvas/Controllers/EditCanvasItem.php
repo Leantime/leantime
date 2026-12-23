@@ -70,7 +70,8 @@ class EditCanvasItem extends \Leantime\Domain\Canvas\Controllers\EditCanvasItem
      */
     protected function extraItemValues(array $params): array
     {
-        $values = [];
+        // A new item has no stored value to keep: a number that is missing or refused is empty, not 0.
+        $values = empty($params['itemId']) ? array_fill_keys(self::NUMBER_FIELDS, null) : [];
 
         if (array_key_exists('impact', $params)) {
             $values['impact'] = $params['impact'];
