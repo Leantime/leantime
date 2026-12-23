@@ -892,9 +892,15 @@ class Tickets extends BaseService
      *                                      - 'statusType': comma list of NEW, INPROGRESS, DONE, NOT_DONE,
      *                                      resolved against each ticket's own project status labels.
      *                                      - 'tags': comma-separated whole tags, matching any tag case-insensitively.
+     *                                      - 'dueBefore': ISO 8601 datetime; to-dos due before it. To-dos
+     *                                      without a due date never match.
+     *                                      - 'overdue': true for to-dos whose due day is over in the person's
+     *                                      timezone and that aren't done (the app's overdue rule). Without a
+     *                                      statusType it adds NOT_DONE.
      * @return array|false An array of tickets matching the search criteria, or false on failure.
      *
-     * @throws ValidationException When modifiedAfter/modifiedBefore is not a date or statusType is unknown.
+     * @throws ValidationException When modifiedAfter/modifiedBefore/dueBefore is not a date, overdue is not
+     *                             true or false, statusType is unknown, or overdue is asked with DONE.
      *
      * @api
      */
@@ -1235,6 +1241,35 @@ class Tickets extends BaseService
             }
         }
 
+        // Overdue as the app decides it (DueDate::isOverdue): the due day is over where the person
+        // is, and the to-do isn't done. So due before the start of their today, in UTC.
+        $overdue = filter_var($searchCriteria['overdue'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+        unset($searchCriteria['overdue']);
+        if ($overdue === null) {
+            $message = 'overdue must be true or false.';
+
+            throw new ValidationException(['overdue' => [$message]], $message);
+        }
+
+        if (isset($searchCriteria['dueBefore']) && $searchCriteria['dueBefore'] !== '') {
+            try {
+                $searchCriteria['dueBefore'] = dtHelper()->parseUserDateTime((string) $searchCriteria['dueBefore'])->formatDateTimeForDb();
+            } catch (\Throwable) {
+                $message = 'dueBefore must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).';
+
+                throw new ValidationException(['dueBefore' => [$message]], $message);
+            }
+        }
+
+        if ($overdue) {
+            $startOfToday = dtHelper()->userNow()->startOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
+            $dueBefore = (string) ($searchCriteria['dueBefore'] ?? '');
+            $searchCriteria['dueBefore'] = $dueBefore !== '' && $dueBefore < $startOfToday ? $dueBefore : $startOfToday;
+            if (($searchCriteria['statusType'] ?? '') === '') {
+                $searchCriteria['statusType'] = 'NOT_DONE';
+            }
+        }
+
         if (isset($searchCriteria['statusType']) && $searchCriteria['statusType'] !== '') {
             $allowedTypes = ['NEW' => 'NEW', 'INPROGRESS' => 'INPROGRESS', 'DONE' => 'DONE', 'NOTDONE' => 'NOT_DONE'];
             $statusTypes = [];
@@ -1251,6 +1286,12 @@ class Tickets extends BaseService
             }
 
             $searchCriteria['statusType'] = implode(',', array_unique($statusTypes));
+
+            if ($overdue && in_array('DONE', $statusTypes, true)) {
+                $message = 'A done to-do is never overdue: leave out DONE, or leave out overdue.';
+
+                throw new ValidationException(['overdue' => [$message]], $message);
+            }
         }
 
         return $searchCriteria;
