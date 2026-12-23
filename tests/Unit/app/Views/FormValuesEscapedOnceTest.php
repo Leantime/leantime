@@ -4,6 +4,7 @@ namespace Unit\app\Views;
 
 use Codeception\Test\Feature\Stub;
 use Illuminate\Contracts\Auth\Access\Gate;
+use Illuminate\Support\Facades\Blade;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Plugins\Plugins;
 use Leantime\Core\UI\Template;
@@ -183,33 +184,49 @@ class FormValuesEscapedOnceTest extends TestCase
         }
     }
 
-    public function test_the_wiki_forms_show_the_title_as_typed(): void
+    public function test_the_wiki_window_shows_the_name_as_typed(): void
     {
         $wiki = new Wiki;
         $wiki->id = 3;
         $wiki->title = self::TYPED;
 
-        $article = new Article;
-        $article->id = 7;
-        $article->title = self::TYPED;
-        $article->description = '';
-        $article->data = 'fa fa-book';
-        $article->canvasId = 3;
-        $article->created = '2026-01-02 10:00:00';
-        $article->modified = '2026-01-02 10:00:00';
-
         $this->assertField(self::TYPED, $this->page('wiki::wikiDialog', ['wiki' => $wiki]), '//input[@name="title"]');
+    }
 
-        $window = $this->page('wiki::articleDialog', ['article' => $article, 'wikiHeadlines' => [], 'milestones' => []]);
+    /**
+     * The article templates declare functions, so one test run can render each of them only once.
+     * Only their title field is rendered here.
+     */
+    public function test_the_article_title_fields_show_the_title_as_typed(): void
+    {
+        $article = new Article;
+        $article->title = self::TYPED;
+
+        $window = $this->titleField('articleDialog', $article);
         $this->assertField(self::TYPED, $window, '//input[@name="title"]');
 
         // The page only saves a title that differs from data-original.
-        $page = $this->page('wiki::show', [
-            'currentArticle' => $article, 'currentWiki' => $wiki, 'wikis' => [$wiki], 'wikiHeadlines' => [$article],
-            'comments' => [],
-        ]);
+        $page = $this->titleField('show', $article);
         $this->assertField(self::TYPED, $page, '//input[@id="wikiTitleEditable"]');
         $this->assertField(self::TYPED, $page, '//input[@id="wikiTitleEditable"]', 'data-original');
+    }
+
+    private function titleField(string $template, Article $article): \DOMXPath
+    {
+        $source = file_get_contents(APP_ROOT.'/app/Domain/Wiki/Templates/'.$template.'.blade.php');
+        $found = preg_match('/<x-global::forms\.text-input\s[^>]*?variant="headline".*?\/>/s', $source, $tag);
+        $this->assertSame(1, $found, 'No title field in '.$template.'.');
+
+        $html = Blade::render($tag[0], [
+            'tpl' => $this->make(Template::class),
+            'currentArticle' => $article,
+        ]);
+        $this->assertStringNotContainsString('<script>alert(1)', $html);
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+
+        return new \DOMXPath($dom);
     }
 
     public function test_the_project_integrations_show_the_values_as_typed(): void
