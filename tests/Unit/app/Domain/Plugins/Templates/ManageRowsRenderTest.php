@@ -89,7 +89,7 @@ final class ManageRowsRenderTest extends TestCase
     /** @return array<int, string> */
     private function buttons(\DOMXPath $row): array
     {
-        return array_map(fn (\DOMNode $button) => trim($button->textContent), iterator_to_array($row->query('//*[contains(@class, "plugin-action")]/*')));
+        return array_map(fn (\DOMNode $button): string => trim($button->textContent), iterator_to_array($row->query('//*[contains(@class, "plugin-action")]/*')));
     }
 
     private function problem(array $values = []): array
@@ -156,8 +156,8 @@ final class ManageRowsRenderTest extends TestCase
 
     public function test_where_plugins_are_read_only_a_row_only_turns_on_and_off(): void
     {
-        $fields = fn (array $values) => array_map(
-            fn (\DOMElement $link) => $link->getAttribute('data-post-field'),
+        $fields = fn (array $values): array => array_map(
+            fn (\DOMElement $link): string => $link->getAttribute('data-post-field'),
             iterator_to_array($this->row('installedRow', ['pluginsReadOnly' => true, 'plugin' => $this->installed($values)])->query('//*[@data-post-field]'))
         );
 
@@ -183,7 +183,7 @@ final class ManageRowsRenderTest extends TestCase
     public function test_why_it_was_not_turned_on_is_text_with_one_help_link(): void
     {
         $off = $this->installed(['enabled' => false]);
-        $links = fn (\DOMXPath $row) => array_map(fn (\DOMElement $link) => $link->getAttribute('href'), iterator_to_array($row->query('//dd//a')));
+        $links = fn (\DOMXPath $row): array => array_map(fn (\DOMElement $link): string => $link->getAttribute('href'), iterator_to_array($row->query('//dd//a')));
 
         $row = $this->row('installedRow', ['plugin' => $off, 'problem' => $this->problem()]);
         $this->assertStringContainsString('Reason <b>here</b>', $this->text($row));
@@ -299,7 +299,7 @@ final class ManageRowsRenderTest extends TestCase
     {
         $actions = array_filter(
             (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
-            fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
+            fn (\ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
         );
         $this->assertCount(6, $actions);
 

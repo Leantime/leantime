@@ -30,7 +30,7 @@ final class GoalParentLinkToolsTest extends TestCase
     /** Project 3's parent program offers goal 10 as a parent. */
     private function parentKPIs(): \Closure
     {
-        return fn ($projectId) => (int) $projectId === 3
+        return fn ($projectId): array => (int) $projectId === 3
             ? [10 => ['id' => 10, 'description' => 'Staff in the target tenant', 'project' => 'Technology', 'board' => 'Goals']]
             : [];
     }
@@ -39,7 +39,7 @@ final class GoalParentLinkToolsTest extends TestCase
     {
         $written = null;
         $goals = $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
+            'getSingleCanvas' => fn (): array => ['id' => 5, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
             'createGoal' => function ($values) use (&$written): string {
                 $written = $values;
@@ -58,7 +58,7 @@ final class GoalParentLinkToolsTest extends TestCase
     public function test_create_refuses_a_parent_the_project_does_not_offer(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
+            'getSingleCanvas' => fn (): array => ['id' => 5, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
             'createGoal' => function (): never {
                 throw new \RuntimeException('must not create a goal with a parent the project does not offer');
@@ -74,7 +74,7 @@ final class GoalParentLinkToolsTest extends TestCase
     public function test_create_on_an_unknown_board_reports_the_board_not_found(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => false,
+            'getSingleCanvas' => fn (): bool => false,
             'getParentKPIs' => function (): never {
                 throw new \RuntimeException('must not look up parent goals for an unknown board');
             },
@@ -111,7 +111,7 @@ final class GoalParentLinkToolsTest extends TestCase
     {
         $patched = null;
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => fn () => ['id' => 1, 'projectId' => 3],
+            'getGoalItem' => fn (): array => ['id' => 1, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
             'patchGoalItem' => function ($id, $params) use (&$patched): bool {
                 $patched = [$id, $params];
@@ -149,7 +149,7 @@ final class GoalParentLinkToolsTest extends TestCase
     public function test_edit_refuses_a_parent_the_project_does_not_offer(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => fn () => ['id' => 1, 'projectId' => 3],
+            'getGoalItem' => fn (): array => ['id' => 1, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
             'patchGoalItem' => function (): never {
                 throw new \RuntimeException('must not link to a parent the project does not offer');
@@ -165,7 +165,7 @@ final class GoalParentLinkToolsTest extends TestCase
     public function test_edit_refuses_a_goal_whose_project_has_no_parent_program(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => fn () => ['id' => 1, 'projectId' => 8],
+            'getGoalItem' => fn (): array => ['id' => 1, 'projectId' => 8],
             'getParentKPIs' => $this->parentKPIs(),
             'patchGoalItem' => function (): never {
                 throw new \RuntimeException('must not link a goal outside a program');
@@ -180,7 +180,7 @@ final class GoalParentLinkToolsTest extends TestCase
     public function test_edit_with_a_parent_on_an_unknown_goal_reports_the_goal_not_found(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => fn () => false,
+            'getGoalItem' => fn (): bool => false,
         ]);
 
         $result = (new EditGoalTool($goals))->handle(new Request(['id' => 7, 'parentGoalId' => 10]));
@@ -206,14 +206,14 @@ final class GoalParentLinkToolsTest extends TestCase
     public function test_get_goal_shows_the_parent_goal_and_child_linking(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => fn () => [
+            'getGoalItem' => fn (): array => [
                 'id' => 12, 'title' => 'Make the big decisions early', 'description' => 'Open decisions closed',
                 'boardTitle' => 'Goals', 'startValue' => 0, 'currentValue' => 0, 'endValue' => 2,
                 'metricType' => 'number', 'status' => 'status_ontrack', 'startDate' => '', 'endDate' => '',
                 'authorFirstname' => 'A', 'authorLastname' => 'B', 'created' => '',
                 'kpi' => 10, 'setting' => 'linkAndReport',
             ],
-            'getGoalMilestones' => fn () => ['milestones' => []],
+            'getGoalMilestones' => fn (): array => ['milestones' => []],
         ]);
 
         $content = (string) (new GetGoalTool($goals))->handle(new Request(['goalId' => 12]))->content();

@@ -81,9 +81,9 @@ final class WeeklySummaryDispatcherTest extends TestCase
         Carbon::setTestNow($now);
 
         $settings = $this->make(ReminderSettings::class, [
-            'forUsers' => fn (array $ids) => array_intersect_key($this->userSettings, array_flip($ids)),
-            'workspaceEnabled' => fn () => $this->workspaceEnabled,
-            'recordHeartbeat' => fn () => null,
+            'forUsers' => fn (array $ids): array => array_intersect_key($this->userSettings, array_flip($ids)),
+            'workspaceEnabled' => fn (): bool => $this->workspaceEnabled,
+            'recordHeartbeat' => fn (): null => null,
         ]);
         $morning = $this->make(SummaryBuilder::class, [
             'build' => function (int $userId) use ($now): array {
@@ -100,7 +100,7 @@ final class WeeklySummaryDispatcherTest extends TestCase
             },
         ]);
         $weekly = $this->make(WeeklySummaryBuilder::class, [
-            'buildWeek' => fn (int $userId, $now, array $mine, ?array $today = null) => [
+            'buildWeek' => fn (int $userId, $now, array $mine, ?array $today = null): array => [
                 'isEmpty' => isset($this->emptyWeek[$userId]),
                 'today' => $today !== null && ! $today['isEmpty'] ? $today : null,
                 'sections' => $today !== null && ! $today['isEmpty'] ? [['kind' => 'today'], ['kind' => 'ahead']] : [['kind' => 'ahead']],
@@ -129,7 +129,7 @@ final class WeeklySummaryDispatcherTest extends TestCase
 
     private function sentTo(int $userId): array
     {
-        return array_values(array_filter($this->sent, fn (array $sent) => $sent[1] === $userId));
+        return array_values(array_filter($this->sent, fn (array $sent): bool => $sent[1] === $userId));
     }
 
     public function test_with_the_defaults_monday_is_one_message_that_counts_as_both(): void
@@ -212,7 +212,7 @@ final class WeeklySummaryDispatcherTest extends TestCase
 
         $this->assertSame([['weekly', 7, false]], $this->sentTo(7), 'the week goes out without Today, and no second morning summary');
         $this->assertSame([['morning_summary', 0], ['weekly_summary', 0]],
-            $this->db->table('zp_notifications')->where('userId', 7)->orderBy('id')->get()->map(fn ($r) => [$r->type, (int) $r->moduleId])->all());
+            $this->db->table('zp_notifications')->where('userId', 7)->orderBy('id')->get()->map(fn ($r): array => [$r->type, (int) $r->moduleId])->all());
     }
 
     public function test_nothing_goes_out_late_when_the_window_closes_while_building(): void

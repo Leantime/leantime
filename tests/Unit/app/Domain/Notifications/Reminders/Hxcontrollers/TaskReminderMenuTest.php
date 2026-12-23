@@ -49,7 +49,7 @@ final class TaskReminderMenuTest extends TestCase
             ? IncomingRequest::create('/hx/notifications/taskReminderMenu/get', 'GET', $parameters)
             : IncomingRequest::create('/hx/notifications/taskReminderMenu/choose', $method, $parameters);
         $tpl = $this->make(Template::class, [
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
             'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
@@ -76,7 +76,7 @@ final class TaskReminderMenuTest extends TestCase
         ]);
 
         $controller = (new \ReflectionClass(TaskReminderMenu::class))->newInstanceWithoutConstructor();
-        foreach (['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key) => $key])] as $property => $value) {
+        foreach (['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key): string => $key])] as $property => $value) {
             (new \ReflectionProperty(TaskReminderMenu::class, $property))->setValue($controller, $value);
         }
         $controller->init($reminders);

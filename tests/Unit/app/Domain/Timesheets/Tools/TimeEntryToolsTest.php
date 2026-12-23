@@ -61,7 +61,7 @@ final class TimeEntryToolsTest extends TestCase
 
     public function test_everyones_entries_need_the_right_to_manage_timesheets(): void
     {
-        $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => fn () => throw new AuthorizationException('You don\'t have permission to do this.')]));
+        $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => fn (): never => throw new AuthorizationException('You don\'t have permission to do this.')]));
 
         $response = $tool->handle(new Request(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31', 'everyone' => true]));
         $this->assertTrue($response->isError());
@@ -157,7 +157,7 @@ final class TimeEntryToolsTest extends TestCase
 
     public function test_descriptions_state_facts_without_naming_tools(): void
     {
-        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable']]);
+        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'label.general_billable']]);
         foreach ([GetTimeEntriesTool::class, EditTimeEntryTool::class, DeleteTimeEntryTool::class, MarkTimeInvoicedTool::class] as $class) {
             $tool = new $class($service);
             $text = $tool->description().' '.json_encode($tool->toArray()['inputSchema']);

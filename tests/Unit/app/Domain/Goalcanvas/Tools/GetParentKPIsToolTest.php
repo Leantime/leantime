@@ -22,7 +22,7 @@ final class GetParentKPIsToolTest extends TestCase
                 throw new \RuntimeException('must not read KPIs of a foreign project');
             },
         ]);
-        $projects = $this->make(Projects::class, ['getProject' => fn () => false]);
+        $projects = $this->make(Projects::class, ['getProject' => fn (): bool => false]);
 
         $result = (new GetParentKPIsTool($goalcanvas, $projects))->handle(new Request(['projectId' => 77]));
 
@@ -32,9 +32,9 @@ final class GetParentKPIsToolTest extends TestCase
     public function test_returns_kpis_of_a_visible_project(): void
     {
         $goalcanvas = $this->make(Goalcanvas::class, [
-            'getParentKPIs' => fn () => [['id' => 3, 'description' => 'Revenue', 'project' => 'P', 'board' => 'B']],
+            'getParentKPIs' => fn (): array => [['id' => 3, 'description' => 'Revenue', 'project' => 'P', 'board' => 'B']],
         ]);
-        $projects = $this->make(Projects::class, ['getProject' => fn () => ['id' => 9]]);
+        $projects = $this->make(Projects::class, ['getProject' => fn (): array => ['id' => 9]]);
 
         $result = (new GetParentKPIsTool($goalcanvas, $projects))->handle(new Request(['projectId' => 9]));
 

@@ -91,7 +91,7 @@ final class PluginsServiceTest extends TestCase
             'plugins' => ['notes', 'fields', 'planner'],
             'favorites' => ['fields', 'notes'],
             'focus' => ['planner'],
-        ], array_map(fn (array $section) => array_keys($section['plugins']), $sections));
+        ], array_map(fn (array $section): array => array_keys($section['plugins']), $sections));
         $this->assertSame('Focus', $sections['focus']['name']);
     }
 
@@ -180,7 +180,7 @@ final class PluginsServiceTest extends TestCase
     {
         /** @var PluginService $service */
         $service = $this->make(PluginService::class, [
-            'enablePlugin' => fn () => true,
+            'enablePlugin' => fn (): bool => true,
         ]);
 
         $this->assertSame(
@@ -193,7 +193,7 @@ final class PluginsServiceTest extends TestCase
     {
         /** @var PluginService $service */
         $service = $this->make(PluginService::class, [
-            'disablePlugin' => fn () => false,
+            'disablePlugin' => fn (): false => false,
             'pluginRepository' => $this->makeEmpty(\Leantime\Domain\Plugins\Repositories\Plugins::class, ['getPlugin' => function (int $id): InstalledPlugin {
                 $plugin = new \Leantime\Domain\Plugins\Models\InstalledPlugin;
                 $plugin->id = $id;

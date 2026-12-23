@@ -73,13 +73,13 @@ class GetAllGoalsTool extends Tool
         // hydrated in ONE batched call — the legacy milestoneId column goes
         // stale after edits and misses every link beyond the first.
         $milestonesByGoal = $this->goalcanvasService->getMilestonesForGoals(
-            array_map(static fn ($g) => (int) $g['id'], $goals)
+            array_map(static fn ($g): int => (int) $g['id'], $goals)
         );
 
         $response = "## Goals\n";
         foreach ($goals as $goal) {
             $milestones = array_map(
-                static fn (array $m) => ($m['headline'] ?? '').' ('.((int) ($m['percentDone'] ?? 0)).'%)',
+                static fn (array $m): string => ($m['headline'] ?? '').' ('.((int) ($m['percentDone'] ?? 0)).'%)',
                 $milestonesByGoal[(int) $goal['id']] ?? []
             );
             $result = [

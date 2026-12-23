@@ -919,10 +919,10 @@ class Calendar extends BaseService
 
         // A zero, negative, fractional or non-numeric duration would move a slot or the cursor
         // backwards, or be cut short.
-        $invalid = array_keys(array_filter($pending, fn ($item) => ! is_array($item)
+        $invalid = array_keys(array_filter($pending, fn ($item): bool => ! is_array($item)
             || (array_key_exists('duration', $item) && (filter_var($item['duration'], FILTER_VALIDATE_INT) === false || (int) $item['duration'] <= 0))));
         if ($invalid !== []) {
-            $message = 'Each item needs a duration of at least 1 whole minute (item '.implode(', ', array_map(fn (int $i) => $i + 1, $invalid)).').';
+            $message = 'Each item needs a duration of at least 1 whole minute (item '.implode(', ', array_map(fn (int $i): int => $i + 1, $invalid)).').';
 
             throw new ValidationException(['duration' => [$message]], $message);
         }
@@ -931,13 +931,13 @@ class Calendar extends BaseService
         // than looking for a day it fits in; a sequence stops at it below.
         $tooLong = [];
         if (! $keepOrder) {
-            $tooLong = array_values(array_filter($pending, fn (array $item) => (int) ($item['duration'] ?? 30) > $workdayMinutes));
-            $pending = array_values(array_filter($pending, fn (array $item) => (int) ($item['duration'] ?? 30) <= $workdayMinutes));
+            $tooLong = array_values(array_filter($pending, fn (array $item): bool => (int) ($item['duration'] ?? 30) > $workdayMinutes));
+            $pending = array_values(array_filter($pending, fn (array $item): bool => (int) ($item['duration'] ?? 30) <= $workdayMinutes));
         }
 
         if (! $keepOrder) {
             // Stable sort: equal items keep their given order.
-            usort($pending, fn (array $a, array $b) => [(int) ($b['priority'] ?? 3), (int) ($b['duration'] ?? 30)] <=> [(int) ($a['priority'] ?? 3), (int) ($a['duration'] ?? 30)]);
+            usort($pending, fn (array $a, array $b): int => [(int) ($b['priority'] ?? 3), (int) ($b['duration'] ?? 30)] <=> [(int) ($a['priority'] ?? 3), (int) ($a['duration'] ?? 30)]);
         }
 
         $scheduled = [];
@@ -1081,11 +1081,11 @@ class Calendar extends BaseService
         }
 
         // Stored times are UTC: show the plan in the timezone it was asked in.
-        $busy = array_map(fn (array $period) => [
+        $busy = array_map(fn (array $period): array => [
             'start' => $period['start']->setTimezone($start->getTimezone()),
             'end' => $period['end']->setTimezone($start->getTimezone()),
         ], $busy);
-        usort($busy, fn (array $a, array $b) => $a['start'] <=> $b['start']);
+        usort($busy, fn (array $a, array $b): int => $a['start'] <=> $b['start']);
 
         $slots = [];
         $cursor = $start;

@@ -38,17 +38,17 @@ final class DoneStatusFilterTest extends TestCase
     {
         session(['userdata' => ['id' => 4, 'clientId' => 2]]);
 
-        $grammar = new MySqlGrammar(new MySqlConnection(fn () => null));
+        $grammar = new MySqlGrammar(new MySqlConnection(fn (): null => null));
         $connection = Mockery::mock(ConnectionInterface::class);
         $connection->shouldReceive('table')->andReturnUsing(fn ($table) => (new Builder($connection, $grammar, new Processor))->from($table));
-        $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
+        $connection->shouldReceive('raw')->andReturnUsing(fn ($value): Expression => new Expression($value));
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');
         $connection->shouldReceive('getTablePrefix')->andReturn('');
         $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use ($projectsWithTickets): array {
             $this->selects[] = ['sql' => $sql, 'bindings' => $bindings];
 
             return str_starts_with($sql, 'select distinct `zp_tickets`.`projectId`')
-                ? array_map(fn ($id) => (object) ['projectId' => $id], $projectsWithTickets)
+                ? array_map(fn ($id): object => (object) ['projectId' => $id], $projectsWithTickets)
                 : [];
         });
 
@@ -56,7 +56,7 @@ final class DoneStatusFilterTest extends TestCase
         $dbHelper->shouldReceive('wrapColumn')->andReturnUsing(fn ($column) => $grammar->wrap($column));
         $dbHelper->shouldReceive('castAs')->andReturnUsing(fn ($column, $type) => $column);
         $dbHelper->shouldReceive('formatDate')->andReturnUsing(fn ($column) => $column);
-        $dbHelper->shouldReceive('findInSet')->andReturnUsing(fn ($needle, $column) => 'FIND_IN_SET('.$needle.', '.$column.')');
+        $dbHelper->shouldReceive('findInSet')->andReturnUsing(fn ($needle, $column): string => 'FIND_IN_SET('.$needle.', '.$column.')');
         $dbHelper->shouldReceive('getDriverName')->andReturn('mysql');
 
         $repo = Mockery::mock(Tickets::class)->makePartial();

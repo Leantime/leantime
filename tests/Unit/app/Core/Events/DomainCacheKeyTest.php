@@ -41,10 +41,10 @@ final class DomainCacheKeyTest extends TestCase
         $store = Cache::store('array');
 
         $this->runningVersion('3.15.3');
-        $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn () => ['/app/Domain/Tickets']);
+        $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn (): array => ['/app/Domain/Tickets']);
 
         $this->runningVersion('3.16.0');
-        $modules = $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn () => ['/app/Domain/Tickets', '/app/Domain/Reminders']);
+        $modules = $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn (): array => ['/app/Domain/Tickets', '/app/Domain/Reminders']);
 
         $this->assertContains('/app/Domain/Reminders', $modules);
     }

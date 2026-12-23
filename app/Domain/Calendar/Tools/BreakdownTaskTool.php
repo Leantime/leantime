@@ -87,7 +87,7 @@ class BreakdownTaskTool extends Tool
         $steps = [];
         if (! empty($startDate) && $subtasks !== []) {
             // Durations as given: planInFreeTime() refuses a malformed one before anything is created.
-            $steps = array_map(fn (array $subtask, int $step) => ['step' => $step, 'duration' => $subtask['duration'] ?? 30], $subtasks, array_keys($subtasks));
+            $steps = array_map(fn (array $subtask, int $step): array => ['step' => $step, 'duration' => $subtask['duration'] ?? 30], $subtasks, array_keys($subtasks));
             $plan = $this->calendarService->planInFreeTime($steps, $startDate, $endDate, keepOrder: true);
         }
 
@@ -125,7 +125,7 @@ class BreakdownTaskTool extends Tool
 
         // A step that couldn't be created mustn't keep its time: plan the created ones again.
         if (count($subtaskIds) < count($subtasks)) {
-            $created = array_values(array_filter($steps, fn (array $step) => isset($subtaskIds[$step['step']])));
+            $created = array_values(array_filter($steps, fn (array $step): bool => isset($subtaskIds[$step['step']])));
             $plan = $this->calendarService->planInFreeTime($created, $startDate, $endDate, keepOrder: true);
         }
 

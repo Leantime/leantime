@@ -74,7 +74,7 @@ class WorkStructureRepository
         }
 
         return $query->get()
-            ->map(fn ($row) => $this->hydrateStructure($row))
+            ->map(fn ($row): WorkStructure => $this->hydrateStructure($row))
             ->all();
     }
 
@@ -125,7 +125,7 @@ class WorkStructureRepository
             ->where('structure_id', $structureId)
             ->orderBy('sort_order')
             ->get()
-            ->map(fn ($row) => $this->hydrateElement($row))
+            ->map(fn ($row): ElementDefinition => $this->hydrateElement($row))
             ->all();
     }
 
@@ -178,7 +178,7 @@ class WorkStructureRepository
         return $this->db->table('zp_work_structure_relationships')
             ->where('structure_id', $structureId)
             ->get()
-            ->map(fn ($row) => $this->hydrateRelationship($row))
+            ->map(fn ($row): RelationshipDefinition => $this->hydrateRelationship($row))
             ->all();
     }
 
@@ -215,7 +215,7 @@ class WorkStructureRepository
             ->where('source_structure_id', $sourceStructureId)
             ->where('target_structure_id', $targetStructureId)
             ->get()
-            ->map(fn ($row) => $this->hydrateMapping($row))
+            ->map(fn ($row): StructureMapping => $this->hydrateMapping($row))
             ->all();
     }
 
@@ -249,7 +249,7 @@ class WorkStructureRepository
             ->where('source_structure_id', $sourceStructureId)
             ->distinct()
             ->pluck('target_structure_id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 

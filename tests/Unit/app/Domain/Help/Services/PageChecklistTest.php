@@ -202,7 +202,7 @@ final class PageChecklistTest extends TestCase
         $this->db->enableQueryLog();
         $this->done('goals.tracked');
 
-        $queries = array_values(array_filter($this->db->getQueryLog(), fn ($q) => str_contains($q['query'], 'currentValue')));
+        $queries = array_values(array_filter($this->db->getQueryLog(), fn ($q): bool => str_contains($q['query'], 'currentValue')));
         $this->assertCount(1, $queries);
         $query = $queries[0];
         $this->assertNotContains('', $query['bindings']);

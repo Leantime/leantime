@@ -38,14 +38,14 @@ final class ImportToolsTest extends TestCase
     {
         $this->reviews = [];
         $this->imported = false;
-        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index]);
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = ''): string => $index]);
         $fields = ['headline' => ['name' => 'Title'], 'status' => ['name' => 'Status'], 'priority' => ['name' => 'Priority'], 'id' => ['name' => 'Id']];
 
         $integrations = $this->make(Integrations::class, [
-            'getAvailableEntities' => fn () => ['tickets' => ['name' => 'To-Dos']],
+            'getAvailableEntities' => fn (): array => ['tickets' => ['name' => 'To-Dos']],
             'getEntityFields' => fn () => $fields,
         ]);
-        $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]);
+        $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $canImport]);
 
         // The real reviewRows()/importRows() run; the review behind them is stubbed.
         $importReview = $this->make(ImportReview::class, [
@@ -53,7 +53,7 @@ final class ImportToolsTest extends TestCase
             'presets' => new Presets,
             'permissions' => $permissions,
             'recognise' => fn () => (new Presets)->all()['jira'] ?? null,
-            'startingChoices' => fn ($preset, $fields, $values, $entity) => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
+            'startingChoices' => fn ($preset, $fields, $values, $entity): array => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
             'review' => function (...$args) use ($review): array {
                 $this->reviews[] = $args;
 
@@ -177,7 +177,7 @@ final class ImportToolsTest extends TestCase
 
     public function test_a_value_leantime_does_not_know_waits_for_an_answer_and_filling_empty_cells_does_not(): void
     {
-        $open = fn (bool $optional) => ['open' => [['key' => 'k', 'kind' => $optional ? 'person' : 'status', 'column' => $optional ? 'Owner' : 'State', 'from' => $optional ? '' : 'Waiting', 'label' => 'x', 'rows' => 2, 'options' => [], 'optional' => $optional]], 'applied' => []];
+        $open = fn (bool $optional): array => ['open' => [['key' => 'k', 'kind' => $optional ? 'person' : 'status', 'column' => $optional ? 'Owner' : 'State', 'from' => $optional ? '' : 'Waiting', 'label' => 'x', 'rows' => 2, 'options' => [], 'optional' => $optional]], 'applied' => []];
 
         [, $import] = $this->tools(review: ['fixChoices' => $open(false)]);
         $result = json_decode((string) $import->handle(new Request(['csv' => "Title\nOne\n"]))->content(), true);

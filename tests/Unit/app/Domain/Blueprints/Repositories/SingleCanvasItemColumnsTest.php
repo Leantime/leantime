@@ -35,7 +35,7 @@ final class SingleCanvasItemColumnsTest extends TestCase
         $connection->table('zp_canvas_items')->insert($stored + ['id' => 5, 'canvasId' => 2]);
 
         $repository = new BlueprintsRepository(
-            $this->make(Db::class, ['getConnection' => fn () => $connection]),
+            $this->make(Db::class, ['getConnection' => fn (): SQLiteConnection => $connection]),
             $this->make(Tickets::class, ['getStatusListGroupedByType' => fn (): array => ['DONE' => 'IN (0)']]),
             $this->make(DatabaseHelper::class, [
                 'wrapColumn' => fn (string $column): string => $connection->getQueryGrammar()->wrap($column),

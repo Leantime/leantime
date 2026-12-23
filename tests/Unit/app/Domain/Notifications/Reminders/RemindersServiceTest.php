@@ -49,7 +49,7 @@ final class RemindersServiceTest extends TestCase
 
         return new Reminders(
             new ReminderSettings($this->settingRepository(), $config),
-            $this->make(SummaryBuilder::class, ['build' => fn (int $userId, $now, string $timezone, string $preset, int $limit = 5) => ['for' => $userId, 'preset' => $preset] + ($limit === 5 ? [] : ['limit' => $limit])]),
+            $this->make(SummaryBuilder::class, ['build' => fn (int $userId, $now, string $timezone, string $preset, int $limit = 5): array => ['for' => $userId, 'preset' => $preset] + ($limit === 5 ? [] : ['limit' => $limit])]),
             $this->make(TicketRepository::class, [
                 'getTicket' => function ($id) {
                     if (! in_array((int) $id, [1, 2, 3, 4, 5, 6], true)) {
@@ -82,11 +82,11 @@ final class RemindersServiceTest extends TestCase
                         throw new AuthorizationException;
                     }
                 },
-                'currentUserCan' => fn (string $permission, ?int $projectId = null, ?bool $forceGlobal = null) => $permission === 'company.settings.view' && $forceGlobal === true && $this->companyEditor,
+                'currentUserCan' => fn (string $permission, ?int $projectId = null, ?bool $forceGlobal = null): bool => $permission === 'company.settings.view' && $forceGlobal === true && $this->companyEditor,
             ]),
             $this->repository(),
             $this->make(WeeklySummaryBuilder::class, [
-                'buildWeek' => fn (int $userId, $now, array $mine, ?array $today = null, int $limit = 5) => ['week for' => $userId, 'lookBack' => $mine['weeklyLookBack'], 'today' => $today, 'limit' => $limit],
+                'buildWeek' => fn (int $userId, $now, array $mine, ?array $today = null, int $limit = 5): array => ['week for' => $userId, 'lookBack' => $mine['weeklyLookBack'], 'today' => $today, 'limit' => $limit],
             ]),
         );
     }

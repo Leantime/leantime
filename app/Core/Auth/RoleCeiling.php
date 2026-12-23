@@ -53,7 +53,7 @@ class RoleCeiling
     {
         return array_filter(
             Roles::getRoles(),
-            fn ($roleName, $roleLevel) => $this->canAssign($roleLevel),
+            fn ($roleName, $roleLevel): bool => $this->canAssign($roleLevel),
             ARRAY_FILTER_USE_BOTH
         );
     }

@@ -79,8 +79,8 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getTicket' => fn () => $this->storedTicket(),
-                'getStateLabels' => fn () => [3 => ['name' => 'In progress', 'statusType' => 'INPROGRESS']],
+                'getTicket' => fn (): TicketModel => $this->storedTicket(),
+                'getStateLabels' => fn (): array => [3 => ['name' => 'In progress', 'statusType' => 'INPROGRESS']],
                 'updateTicket' => function (array $values, $id): bool {
                     $this->written = $values;
 
@@ -90,7 +90,7 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
+                'isUserAssignedToProject' => fn (): bool => true,
                 'notifyProjectUsers' => function (NotificationModel $notification): void {
                     $this->notification = $notification;
                 },
@@ -105,8 +105,8 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

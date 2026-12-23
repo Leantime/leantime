@@ -48,7 +48,7 @@ class BoardNotifier
         $actorId = (int) session('userdata.id');
         $recipients = array_values(array_filter(
             array_map(intval(...), $this->projectService->getUsersToNotify($projectId)),
-            fn (int $id) => $id > 0 && $id !== $actorId
+            fn (int $id): bool => $id > 0 && $id !== $actorId
         ));
         if ($recipients === []) {
             return;

@@ -54,7 +54,7 @@ final class CommentThreadToolsTest extends TestCase
     public function test_replies_to_a_deleted_comment_also_run_oldest_first(): void
     {
         $comments = $this->make(Comments::class, [
-            'getComments' => fn () => [
+            'getComments' => fn (): array => [
                 $this->comment(22, 20, 'Later reply', '2026-12-09 12:00:00'),
                 $this->comment(21, 20, 'Earlier reply', '2026-12-09 11:00:00'),
                 $this->comment(9, 0, 'Kickoff notes', '2026-12-08 09:00:00'),

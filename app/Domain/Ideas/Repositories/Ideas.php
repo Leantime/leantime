@@ -59,7 +59,7 @@ class Ideas
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -169,7 +169,7 @@ class Ideas
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function deleteCanvas(int $id): void
@@ -312,7 +312,7 @@ class Ideas
             ->orderBy('zp_canvas_items.sortindex')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getSingleCanvasItem(int $id): mixed
@@ -491,6 +491,6 @@ class Ideas
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 }

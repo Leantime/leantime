@@ -9,6 +9,7 @@ use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reactions\Services\Reactions as ReactionsService;
+use Leantime\Domain\Tickets\Models\Tickets;
 use Leantime\Domain\Wiki\Services\Wiki as WikiService;
 use Unit\TestCase;
 
@@ -39,7 +40,7 @@ final class CommentsServiceTest extends TestCase
     private function articlesAreVisible(bool $visible): void
     {
         $this->app->instance(WikiService::class, $this->make(WikiService::class, [
-            'isArticleVisibleToCurrentUser' => fn () => $visible,
+            'isArticleVisibleToCurrentUser' => fn (): bool => $visible,
         ]));
     }
 
@@ -67,16 +68,16 @@ final class CommentsServiceTest extends TestCase
     private function defaultRepo(): CommentRepository
     {
         return $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
-            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (): array => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn (): int => 9,
         ]);
     }
 
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]);
     }
 
@@ -86,7 +87,7 @@ final class CommentsServiceTest extends TestCase
             'authorize' => function (): never {
                 throw new AuthorizationException;
             },
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
         ]);
     }
 
@@ -111,7 +112,7 @@ final class CommentsServiceTest extends TestCase
         foreach (['article', 'idea', 'leancanvasitem'] as $module) {
             $written = null;
             $repo = $this->make(CommentRepository::class, [
-                'resolveModuleProjectId' => fn () => 9,
+                'resolveModuleProjectId' => fn (): int => 9,
                 'addComment' => function ($mapper, $writtenModule) use (&$written): string {
                     $written = [$writtenModule, $mapper['moduleId']];
 
@@ -119,7 +120,7 @@ final class CommentsServiceTest extends TestCase
                 },
             ]);
 
-            $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
+            $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]);
 
             $result = $this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hello'], $module, 140);
 
@@ -138,14 +139,14 @@ final class CommentsServiceTest extends TestCase
 
         $written = [];
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
+            'resolveModuleProjectId' => fn (): int => 9,
             'addComment' => function ($mapper) use (&$written): string {
                 $written[] = $mapper['text'];
 
                 return '501';
             },
         ]);
-        $service = $this->makeService($this->noopReactions(), $repo, null, $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]));
+        $service = $this->makeService($this->noopReactions(), $repo, null, $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]));
 
         $service->addComment(['text' => "Blocked on:\n- the venue\n- the budget"], 'idea', 140);
         $service->addComment(['text' => '<p>From the <b>editor</b></p>'], 'idea', 140);
@@ -165,14 +166,14 @@ final class CommentsServiceTest extends TestCase
 
         $ticket = new \Leantime\Domain\Tickets\Models\Tickets(['id' => 1, 'projectId' => 9, 'type' => 'task', 'headline' => 'H']);
         $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'getTicket' => fn () => $ticket,
+            'getTicket' => fn (): Tickets => $ticket,
         ]));
 
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
-            'addComment' => fn () => '502',
+            'resolveModuleProjectId' => fn (): int => 9,
+            'addComment' => fn (): string => '502',
         ]);
-        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
+        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]);
         $service = $this->makeService($this->noopReactions(), $repo, null, $projects);
 
         $this->assertSame(502, $service->addComment(['text' => 'hi'], 'ticket', 1, ['id' => 1, 'type' => 'task']));
@@ -192,8 +193,8 @@ final class CommentsServiceTest extends TestCase
 
         $notified = null;
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
-            'addComment' => fn () => '504',
+            'resolveModuleProjectId' => fn (): int => 9,
+            'addComment' => fn (): string => '504',
         ]);
         $projects = $this->make(ProjectService::class, [
             'notifyProjectUsers' => function ($notification) use (&$notified): void {
@@ -203,7 +204,7 @@ final class CommentsServiceTest extends TestCase
         // addComment() loads the host itself (the caller-supplied entity is never trusted).
         $host = new \Leantime\Domain\Tickets\Models\Tickets(['id' => 31, 'projectId' => 9, 'type' => $ticketType, 'headline' => 'H']);
         $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'getTicket' => fn () => $host,
+            'getTicket' => fn (): Tickets => $host,
         ]));
 
         $this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hi'], 'ticket', 31);
@@ -222,8 +223,8 @@ final class CommentsServiceTest extends TestCase
 
         $notified = null;
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
-            'addComment' => fn () => '505',
+            'resolveModuleProjectId' => fn (): int => 9,
+            'addComment' => fn (): string => '505',
         ]);
         $projects = $this->make(ProjectService::class, [
             'notifyProjectUsers' => function ($notification) use (&$notified): void {
@@ -233,7 +234,7 @@ final class CommentsServiceTest extends TestCase
         $host = new \Leantime\Domain\Tickets\Models\Tickets(['id' => 31, 'projectId' => 9, 'type' => 'task', 'headline' => 'H', 'editorId' => '7', 'userId' => '8']);
         $host->collaborators = [7, 11, '12'];
         $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'getTicket' => fn () => $host,
+            'getTicket' => fn (): Tickets => $host,
         ]));
 
         $this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hi'], 'ticket', 31);
@@ -266,8 +267,8 @@ final class CommentsServiceTest extends TestCase
 
         $notified = null;
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
-            'addComment' => fn () => '503',
+            'resolveModuleProjectId' => fn (): int => 9,
+            'addComment' => fn (): string => '503',
         ]);
         $projects = $this->make(ProjectService::class, [
             'notifyProjectUsers' => function ($notification) use (&$notified): void {
@@ -284,7 +285,7 @@ final class CommentsServiceTest extends TestCase
     public function test_add_comment_on_a_missing_canvas_item_writes_nothing(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => null,
+            'resolveModuleProjectId' => fn (): null => null,
             'addComment' => function (): void {
                 $this->fail('nothing may be written for an item that does not exist');
             },
@@ -309,7 +310,7 @@ final class CommentsServiceTest extends TestCase
         $removed = false;
 
         $reactionsService = $this->make(ReactionsService::class, [
-            'getReactionType' => fn () => false,
+            'getReactionType' => fn (): bool => false,
             'addReaction' => function () use (&$added): bool {
                 $added = true;
 
@@ -335,8 +336,8 @@ final class CommentsServiceTest extends TestCase
         $added = false;
 
         $reactionsService = $this->make(ReactionsService::class, [
-            'getReactionType' => fn () => 'positive',
-            'getUserReactions' => fn () => [['reaction' => 'thumbsup']],
+            'getReactionType' => fn (): string => 'positive',
+            'getUserReactions' => fn (): array => [['reaction' => 'thumbsup']],
             'removeReaction' => function ($userId, $module, $moduleId, $reaction) use (&$removeCalls): bool {
                 $removeCalls[] = [$userId, $module, $moduleId, $reaction];
 
@@ -362,7 +363,7 @@ final class CommentsServiceTest extends TestCase
         $addCalls = [];
 
         $reactionsService = $this->make(ReactionsService::class, [
-            'getReactionType' => fn () => 'positive',
+            'getReactionType' => fn (): string => 'positive',
             'getUserReactions' => function ($userId, $module, $moduleId, $reaction = ''): array {
                 if ($reaction !== '') {
                     return [];
@@ -395,8 +396,8 @@ final class CommentsServiceTest extends TestCase
         $addCalls = [];
 
         $reactionsService = $this->make(ReactionsService::class, [
-            'getReactionType' => fn () => 'positive',
-            'getUserReactions' => fn () => false,
+            'getReactionType' => fn (): string => 'positive',
+            'getUserReactions' => fn (): bool => false,
             'removeReaction' => function (...$args) use (&$removeCalls): bool {
                 $removeCalls[] = $args;
 
@@ -419,8 +420,8 @@ final class CommentsServiceTest extends TestCase
     public function test_get_comment_reactions_flattens_user_reaction_codes(): void
     {
         $reactionsService = $this->make(ReactionsService::class, [
-            'getEntityReactionsWithUsers' => fn () => ['thumbsup' => ['count' => 2]],
-            'getUserReactions' => fn () => [
+            'getEntityReactionsWithUsers' => fn (): array => ['thumbsup' => ['count' => 2]],
+            'getUserReactions' => fn (): array => [
                 ['reaction' => 'thumbsup'],
                 ['reaction' => 'heart'],
             ],
@@ -435,8 +436,8 @@ final class CommentsServiceTest extends TestCase
     public function test_get_comment_reactions_handles_anonymous_user(): void
     {
         $reactionsService = $this->make(ReactionsService::class, [
-            'getEntityReactionsWithUsers' => fn () => [],
-            'getUserReactions' => fn () => [['reaction' => 'thumbsup']],
+            'getEntityReactionsWithUsers' => fn (): array => [],
+            'getUserReactions' => fn (): array => [['reaction' => 'thumbsup']],
         ]);
 
         $result = $this->makeService($reactionsService)->getCommentReactions(99, 0);
@@ -454,8 +455,8 @@ final class CommentsServiceTest extends TestCase
         // A caller passes someone else's id; the service must react as the SESSION user only.
         $addCalls = [];
         $reactionsService = $this->make(ReactionsService::class, [
-            'getReactionType' => fn () => 'positive',
-            'getUserReactions' => fn () => false,
+            'getReactionType' => fn (): string => 'positive',
+            'getUserReactions' => fn (): bool => false,
             'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls): bool {
                 $addCalls[] = [$userId, $module, $moduleId, $reaction];
 
@@ -472,7 +473,7 @@ final class CommentsServiceTest extends TestCase
     {
         // Valid reaction type so the method reaches the project fence (not the type guard). A denied
         // cross-project comment returns false — same as a missing comment, so no existence oracle.
-        $reactions = $this->make(ReactionsService::class, ['getReactionType' => fn () => 'positive']);
+        $reactions = $this->make(ReactionsService::class, ['getReactionType' => fn (): string => 'positive']);
         $service = $this->makeService($reactions, $this->defaultRepo(), $this->denyingPermissions());
 
         $this->assertFalse($service->toggleCommentReaction(self::SESSION_USER, 99, 'thumbsup'));
@@ -494,8 +495,8 @@ final class CommentsServiceTest extends TestCase
         // Comment belongs to another user; the session user may comment but is NOT a moderator in
         // the comment's project -> deleteComment must refuse and never reach the repo delete.
         $repo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 99, 'userId' => 7, 'module' => 'ticket', 'moduleId' => 1],
-            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (): array => ['id' => 99, 'userId' => 7, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn (): int => 9,
             'deleteComment' => function (): bool {
                 throw new \RuntimeException('delete must not run when moderation is denied');
             },
@@ -512,8 +513,8 @@ final class CommentsServiceTest extends TestCase
         $deleted = null;
         $repo = $this->make(CommentRepository::class, [
             // Authored by the session user -> author branch, no moderation check needed.
-            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
-            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (): array => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn (): int => 9,
             'deleteComment' => function ($id) use (&$deleted): bool {
                 $deleted = $id;
 
@@ -532,8 +533,8 @@ final class CommentsServiceTest extends TestCase
         // deleteComment/editComment declare comments.create; an author whose role lost it in the
         // comment's project can't change the comment any more.
         $repo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
-            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (): array => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn (): int => 9,
             'deleteComment' => function (): bool {
                 throw new \RuntimeException('delete must not run without comments.create');
             },
@@ -584,8 +585,8 @@ final class CommentsServiceTest extends TestCase
         // A missing comment yields the same empty payload a DENIED comment does (see above), so the
         // two are indistinguishable — no commentId existence oracle.
         $repo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => false,
-            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (): bool => false,
+            'resolveModuleProjectId' => fn (): int => 9,
         ]);
         $service = $this->makeService($this->noopReactions(), $repo, $this->denyingPermissions());
 
@@ -602,19 +603,19 @@ final class CommentsServiceTest extends TestCase
 
         $ticket = new \Leantime\Domain\Tickets\Models\Tickets(['id' => 1, 'projectId' => 9, 'type' => 'task', 'headline' => 'H']);
         $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'getTicket' => fn () => $ticket,
+            'getTicket' => fn (): Tickets => $ticket,
         ]));
 
         $writtenModule = null;
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
+            'resolveModuleProjectId' => fn (): int => 9,
             'addComment' => function ($mapper, $module) use (&$writtenModule): string {
                 $writtenModule = $module;
 
                 return '503';
             },
         ]);
-        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
+        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]);
 
         $this->assertSame(503, $this->makeService($this->noopReactions(), $repo, null, $projects)->addComment(['text' => 'hi'], 'tickets', 1));
         $this->assertSame('ticket', $writtenModule);
@@ -640,7 +641,7 @@ final class CommentsServiceTest extends TestCase
     public function test_add_comment_on_a_missing_ticket_is_not_found(): void
     {
         $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'getTicket' => fn () => false,
+            'getTicket' => fn (): bool => false,
         ]));
 
         $this->expectException(\Leantime\Core\Exceptions\NotFoundException::class);
@@ -672,7 +673,7 @@ final class CommentsServiceTest extends TestCase
     public function test_get_comments_reports_a_missing_entity_instead_of_an_empty_thread(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => null,
+            'resolveModuleProjectId' => fn (): null => null,
             'getComments' => function (): never {
                 throw new \RuntimeException('must not query comments of a missing entity');
             },
@@ -693,8 +694,8 @@ final class CommentsServiceTest extends TestCase
     public function test_get_comments_still_reads_client_and_plugin_modules_for_web_callers(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => null,
-            'getComments' => fn () => [['id' => 1]],
+            'resolveModuleProjectId' => fn (): null => null,
+            'getComments' => fn (): array => [['id' => 1]],
         ]);
 
         $this->assertSame([['id' => 1]], $this->makeService($this->noopReactions(), $repo)->getComments('client', 3));
@@ -719,14 +720,14 @@ final class CommentsServiceTest extends TestCase
 
         $written = null;
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => null,
+            'resolveModuleProjectId' => fn (): null => null,
             'addComment' => function ($mapper, $module) use (&$written): string {
                 $written = [$module, $mapper['moduleId']];
 
                 return '504';
             },
         ]);
-        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
+        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]);
 
         $this->assertSame(504, $this->makeService($this->noopReactions(), $repo, null, $projects)
             ->addCommentToLoadedEntity(['text' => 'hi'], 'client', 3, ['id' => 3, 'name' => 'ACME']));
@@ -740,7 +741,7 @@ final class CommentsServiceTest extends TestCase
                 throw new \RuntimeException('must not query comments of a missing project');
             },
         ]);
-        $projects = $this->make(ProjectService::class, ['getProject' => fn () => false]);
+        $projects = $this->make(ProjectService::class, ['getProject' => fn (): bool => false]);
 
         $this->expectException(\Leantime\Core\Exceptions\NotFoundException::class);
 
@@ -756,7 +757,7 @@ final class CommentsServiceTest extends TestCase
 
                 return 9;
             },
-            'getComments' => fn () => [],
+            'getComments' => fn (): array => [],
         ]);
 
         $this->makeService($this->noopReactions(), $repo)->getComments('goalcanvas', 1);
@@ -776,9 +777,9 @@ final class CommentsServiceTest extends TestCase
     private function articleCommentRepo(array $overrides = []): CommentRepository
     {
         return $this->make(CommentRepository::class, array_merge([
-            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'article', 'moduleId' => 140],
-            'resolveModuleProjectId' => fn () => 9,
-            'getComments' => fn () => [['id' => 99, 'text' => 'secret']],
+            'getComment' => fn (): array => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'article', 'moduleId' => 140],
+            'resolveModuleProjectId' => fn (): int => 9,
+            'getComments' => fn (): array => [['id' => 99, 'text' => 'secret']],
         ], $overrides));
     }
 
@@ -862,7 +863,7 @@ final class CommentsServiceTest extends TestCase
             'deleteComment' => fn () => $this->fail('delete must not run'),
         ]);
         $reactions = $this->make(ReactionsService::class, [
-            'getReactionType' => fn () => 'positive',
+            'getReactionType' => fn (): string => 'positive',
             'addReaction' => fn () => $this->fail('reaction must not be added'),
             'getEntityReactionsWithUsers' => fn () => $this->fail('reactions must not be read'),
         ]);
@@ -883,13 +884,13 @@ final class CommentsServiceTest extends TestCase
     {
         $ticket = new \Leantime\Domain\Tickets\Models\Tickets(['id' => 1, 'projectId' => 9, 'type' => 'task', 'headline' => 'H']);
         $this->app->instance(\Leantime\Domain\Tickets\Services\Tickets::class, $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'getTicket' => fn () => $ticket,
+            'getTicket' => fn (): Tickets => $ticket,
         ]));
 
         $parents = [];
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => fn () => 9,
-            'getComment' => fn (int $id) => match ($id) {
+            'resolveModuleProjectId' => fn (): int => 9,
+            'getComment' => fn (int $id): array|false => match ($id) {
                 40 => ['id' => 40, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 0],
                 41 => ['id' => 41, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 40],
                 50 => ['id' => 50, 'module' => 'ticket', 'moduleId' => 2, 'commentParent' => 0],
@@ -905,7 +906,7 @@ final class CommentsServiceTest extends TestCase
                 return '700';
             },
         ]);
-        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]);
+        $projects = $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]);
         $service = $this->makeService($this->noopReactions(), $repo, null, $projects);
 
         $this->assertSame(700, $service->addComment(['text' => 'answer', 'parentId' => 40], 'ticket', 1));

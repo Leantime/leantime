@@ -103,7 +103,7 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'fields') {
-            return $this->showStep('connector.integrationFields', $provider, fn () => $this->importSteps->matchingStep(
+            return $this->showStep('connector.integrationFields', $provider, fn (): array => $this->importSteps->matchingStep(
                 $this->incomingRequest->request->all(),
                 $provider,
                 $currentIntegration,
@@ -116,7 +116,7 @@ class Integration extends Controller
         }
 
         if ($params['step'] == 'parse') {
-            return $this->showStep('connector.integrationImport', $provider, fn () => $this->importSteps->checkStep($this->incomingRequest->request->all(), $provider, $currentIntegration));
+            return $this->showStep('connector.integrationImport', $provider, fn (): array => $this->importSteps->checkStep($this->incomingRequest->request->all(), $provider, $currentIntegration));
         }
 
         if ($params['step'] == 'import') {
@@ -125,7 +125,7 @@ class Integration extends Controller
                 return Frontcontroller::redirect($provider->stepUrl('connect'));
             }
 
-            return $this->showStep('connector.integrationConfirm', $provider, fn () => $this->importSteps->importStep((string) $this->incomingRequest->request->get('importToken', '')));
+            return $this->showStep('connector.integrationConfirm', $provider, fn (): array => $this->importSteps->importStep((string) $this->incomingRequest->request->get('importToken', '')));
         }
 
         return new Response;

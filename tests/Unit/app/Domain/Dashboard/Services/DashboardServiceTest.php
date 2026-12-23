@@ -30,8 +30,8 @@ final class DashboardServiceTest extends TestCase
             $reactionsService ?? $this->make(ReactionService::class),
         );
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]));
 
         return $service;
@@ -40,13 +40,13 @@ final class DashboardServiceTest extends TestCase
     public function test_get_project_comments_attaches_replies_per_comment(): void
     {
         $commentService = $this->make(CommentService::class, [
-            'getComments' => fn () => [
+            'getComments' => fn (): array => [
                 ['id' => 1, 'text' => 'first'],
                 ['id' => 2, 'text' => 'second'],
             ],
         ]);
         $commentRepository = $this->make(CommentRepository::class, [
-            'getReplies' => fn ($id) => [['id' => 100 + $id, 'commentParent' => $id]],
+            'getReplies' => fn ($id): array => [['id' => 100 + $id, 'commentParent' => $id]],
         ]);
 
         $result = $this->makeService($commentService, $commentRepository)
@@ -60,7 +60,7 @@ final class DashboardServiceTest extends TestCase
     public function test_get_project_comments_returns_empty_when_no_comments(): void
     {
         $commentService = $this->make(CommentService::class, [
-            'getComments' => fn () => false,
+            'getComments' => fn (): bool => false,
         ]);
 
         $result = $this->makeService($commentService)->getProjectCommentsWithReplies(7);
@@ -78,7 +78,7 @@ final class DashboardServiceTest extends TestCase
     public function test_count_project_comments_casts_to_int(): void
     {
         $commentRepository = $this->make(CommentRepository::class, [
-            'countComments' => fn () => '5',
+            'countComments' => fn (): string => '5',
         ]);
 
         $result = $this->makeService(null, $commentRepository)->countProjectComments(3);
@@ -120,7 +120,7 @@ final class DashboardServiceTest extends TestCase
     public function test_user_has_favorited_project_true_when_reactions_present(): void
     {
         $reactionsService = $this->make(ReactionService::class, [
-            'getUserReactions' => fn () => [['reaction' => 'favorite']],
+            'getUserReactions' => fn (): array => [['reaction' => 'favorite']],
         ]);
 
         $result = $this->makeService(null, null, $reactionsService)
@@ -132,7 +132,7 @@ final class DashboardServiceTest extends TestCase
     public function test_user_has_favorited_project_false_when_empty(): void
     {
         $reactionsService = $this->make(ReactionService::class, [
-            'getUserReactions' => fn () => [],
+            'getUserReactions' => fn (): array => [],
         ]);
 
         $result = $this->makeService(null, null, $reactionsService)
@@ -144,7 +144,7 @@ final class DashboardServiceTest extends TestCase
     public function test_user_has_favorited_project_false_when_repo_returns_false(): void
     {
         $reactionsService = $this->make(ReactionService::class, [
-            'getUserReactions' => fn () => false,
+            'getUserReactions' => fn (): bool => false,
         ]);
 
         $result = $this->makeService(null, null, $reactionsService)

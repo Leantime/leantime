@@ -369,6 +369,6 @@ class MondayBoard
      */
     private static function lower(array $cells): array
     {
-        return array_map(fn (string $cell) => mb_strtolower($cell), $cells);
+        return array_map(fn (string $cell): string => mb_strtolower($cell), $cells);
     }
 }

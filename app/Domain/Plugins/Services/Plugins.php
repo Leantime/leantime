@@ -255,7 +255,7 @@ class Plugins
         if (isset($this->config->plugins)) {
             $configplugins = explode(',', $this->config->plugins);
             collect($configplugins)
-                ->filter(fn ($plugin) => ! empty($plugin))
+                ->filter(fn ($plugin): bool => ! empty($plugin))
                 ->each(function ($plugin) use (&$installedPluginsById): void {
 
                     try {
@@ -368,8 +368,8 @@ class Plugins
 
         return collect(scandir($this->pluginDirectory) ?: [])
             // Dot folders (.git) and the folder macOS adds to a zip are never meant as plugins.
-            ->reject(fn (string $entry) => str_starts_with($entry, '.') || $entry === '__MACOSX')
-            ->filter(fn (string $entry) => is_dir($this->pluginDirectory.$entry)
+            ->reject(fn (string $entry): bool => str_starts_with($entry, '.') || $entry === '__MACOSX')
+            ->filter(fn (string $entry): bool => is_dir($this->pluginDirectory.$entry)
                 ? ! in_array(Str::lower($entry), $readable, true)
                 // A package left next to the folder it was unzipped to is fine.
                 : preg_match('/^(.+)\.(zip|phar)$/', Str::lower($entry), $package) === 1 && ! in_array($package[1], $readable, true))
@@ -471,7 +471,7 @@ class Plugins
         $scanned_directory = array_diff(scandir($this->pluginDirectory), ['..', '.']);
 
         $newPlugins = collect($scanned_directory)
-            ->filter(fn ($directory) => is_dir("{$this->pluginDirectory}/{$directory}") && ! array_search($directory, $installedPluginNames))
+            ->filter(fn ($directory): bool => is_dir("{$this->pluginDirectory}/{$directory}") && ! array_search($directory, $installedPluginNames))
             ->map(function ($directory): ?InstalledPlugin {
                 try {
                     return $this->createPluginFromComposer($directory);
@@ -625,7 +625,7 @@ class Plugins
         $plugin = $this->pluginRepository->getPlugin($id);
 
         // Its license is checked with the key it has once it is its turn.
-        return $plugin !== false && ($this->oneAtATime($plugin, fn () => $this->enable($id, null)) ?? false);
+        return $plugin !== false && ($this->oneAtATime($plugin, fn (): bool => $this->enable($id, null)) ?? false);
     }
 
     /**
@@ -810,7 +810,7 @@ class Plugins
 
         return $this->oneAtATime($plugin, fn (InstalledPlugin $plugin) => $this->whileNotUpdating(
             $plugin,
-            fn (InstalledPlugin $plugin) => $this->removeInstalledPlugin($id, $plugin)
+            fn (InstalledPlugin $plugin): bool => $this->removeInstalledPlugin($id, $plugin)
         )) ?? false;
     }
 
@@ -899,7 +899,7 @@ class Plugins
 
         $identifier = $plugin->getIdentifier();
         $listing = collect(Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])
-            ->first(fn (MarketplacePlugin $listing) => self::plainIdentifier((string) $listing->identifier) === self::plainIdentifier($identifier));
+            ->first(fn (MarketplacePlugin $listing): bool => self::plainIdentifier((string) $listing->identifier) === self::plainIdentifier($identifier));
 
         return $listing !== null ? (string) $listing->identifier : $identifier;
     }
@@ -1347,7 +1347,7 @@ class Plugins
     public function isBundle(MarketplacePlugin $plugin): bool
     {
         // The details carry a category's name and slug, the plugin list only its slug.
-        return collect($plugin->categories)->contains(fn (mixed $category) => (is_array($category) ? $category['slug'] ?? '' : $category) === 'bundles');
+        return collect($plugin->categories)->contains(fn (mixed $category): bool => (is_array($category) ? $category['slug'] ?? '' : $category) === 'bundles');
     }
 
     /**
@@ -1437,7 +1437,7 @@ class Plugins
     {
         return collect(is_array($tags) ? $tags : [])
             ->map(fn (mixed $tag) => is_string($tag) ? ['name' => Str::ucfirst($tag), 'slug' => $tag] : $tag)
-            ->filter(fn (mixed $tag) => is_array($tag) && is_string($tag['name'] ?? null) && is_string($tag['slug'] ?? null))
+            ->filter(fn (mixed $tag): bool => is_array($tag) && is_string($tag['name'] ?? null) && is_string($tag['slug'] ?? null))
             ->values()
             ->all();
     }
@@ -1863,7 +1863,7 @@ class Plugins
                 return $this->keyChangeProblem;
             }
 
-            return $this->whileNotUpdating($installed, fn (InstalledPlugin $installed) => $this->replaceLicenseKey($installed, $licenseKey));
+            return $this->whileNotUpdating($installed, fn (InstalledPlugin $installed): ?PluginProblem => $this->replaceLicenseKey($installed, $licenseKey));
         });
     }
 
@@ -2216,7 +2216,7 @@ class Plugins
         $previousRenewals = $this->getRenewalUpdates();
 
         $marketplacePlugins = collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->filter(fn (InstalledPlugin $plugin) => $plugin->format === $this->pluginFormat['phar']);
+            ->filter(fn (InstalledPlugin $plugin): bool => $plugin->format === $this->pluginFormat['phar']);
 
         // One request for all plugins when the marketplace offers it; otherwise one per plugin.
         // The license keys go along, so the marketplace only lists the releases each key gets:
@@ -2224,10 +2224,10 @@ class Plugins
         $batch = $marketplacePlugins->isEmpty()
             ? null
             : $this->fetchLatestReleases(
-                $marketplacePlugins->map(fn (InstalledPlugin $plugin) => $this->marketplaceIdentifier($plugin))->values()->all(),
+                $marketplacePlugins->map(fn (InstalledPlugin $plugin): string => $this->marketplaceIdentifier($plugin))->values()->all(),
                 $marketplacePlugins
-                    ->filter(fn (InstalledPlugin $plugin) => $this->marketplaceIsHttps() && ! empty($plugin->license))
-                    ->mapWithKeys(fn (InstalledPlugin $plugin) => [$this->marketplaceIdentifier($plugin) => (string) $plugin->license])
+                    ->filter(fn (InstalledPlugin $plugin): bool => $this->marketplaceIsHttps() && ! empty($plugin->license))
+                    ->mapWithKeys(fn (InstalledPlugin $plugin): array => [$this->marketplaceIdentifier($plugin) => (string) $plugin->license])
                     ->all()
             );
 
@@ -2311,11 +2311,11 @@ class Plugins
 
         return [
             'plugins' => collect($releases)
-                ->filter(fn ($pluginReleases) => is_array($pluginReleases))
-                ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
+                ->filter(fn ($pluginReleases): bool => is_array($pluginReleases))
+                ->mapWithKeys(fn ($pluginReleases, $identifier): array => [strtolower((string) $identifier) => array_values($pluginReleases)])
                 ->all(),
             'withheld' => collect((array) $response->json('withheld'))
-                ->mapWithKeys(fn ($withheld, $identifier) => [strtolower((string) $identifier) => $withheld])
+                ->mapWithKeys(fn ($withheld, $identifier): array => [strtolower((string) $identifier) => $withheld])
                 ->all(),
         ];
     }
@@ -2588,7 +2588,7 @@ class Plugins
             return [];
         }
 
-        return array_filter(array_map(fn ($renewal) => self::withheldUpdate($renewal), is_array($stored) ? $stored : []));
+        return array_filter(array_map(fn ($renewal): ?array => self::withheldUpdate($renewal), is_array($stored) ? $stored : []));
     }
 
     /**
@@ -2607,14 +2607,14 @@ class Plugins
         $releases ??= $this->marketplaceReleases($plugin, null)['releases'];
 
         $latest = collect($releases)
-            ->filter(fn ($release) => is_array($release) && ! empty($release['version_number']))
-            ->filter(fn ($release) => $this->compatibility->isCompatible($this->compatibility->capBrokenRelease(
+            ->filter(fn ($release): bool => is_array($release) && ! empty($release['version_number']))
+            ->filter(fn ($release): bool => $this->compatibility->isCompatible($this->compatibility->capBrokenRelease(
                 $this->releaseRange($release),
                 (string) $plugin->name,
                 (string) $release['version_number'],
             )))
-            ->map(fn ($release) => ltrim((string) $release['version_number'], 'v'))
-            ->sort(fn ($a, $b) => version_compare($b, $a))
+            ->map(fn ($release): string => ltrim((string) $release['version_number'], 'v'))
+            ->sort(fn ($a, $b): int => version_compare($b, $a))
             ->first();
 
         return $latest !== null && version_compare($latest, ltrim((string) $plugin->version, 'v'), '>') ? $latest : null;
@@ -2739,7 +2739,7 @@ class Plugins
         $commands = [
             PHP_BINDIR.DIRECTORY_SEPARATOR.'php'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION,
             // open_basedir can make looking for it an error. The others are still tried.
-            rescue(fn () => (new PhpExecutableFinder)->find(false), false, false),
+            rescue(fn (): string|false => (new PhpExecutableFinder)->find(false), false, false),
             PHP_BINDIR.DIRECTORY_SEPARATOR.'php',
         ];
 
@@ -2785,7 +2785,7 @@ class Plugins
     private function installedPluginFor(string $folder): ?InstalledPlugin
     {
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->first(fn (InstalledPlugin $plugin) => strcasecmp((string) $plugin->foldername, $folder) === 0);
+            ->first(fn (InstalledPlugin $plugin): bool => strcasecmp((string) $plugin->foldername, $folder) === 0);
     }
 
     /**
@@ -2798,7 +2798,7 @@ class Plugins
         }
 
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->first(fn (InstalledPlugin $installed) => $installed->format === $this->pluginFormat['phar']
+            ->first(fn (InstalledPlugin $installed): bool => $installed->format === $this->pluginFormat['phar']
                 && self::plainIdentifier($this->marketplaceIdentifier($installed)) === self::plainIdentifier($identifier));
     }
 
@@ -3121,7 +3121,7 @@ class Plugins
     public function disableAfterFailures(string $pluginFolder, string $lastError): bool
     {
         $plugin = collect($this->pluginRepository->getAllPlugins(true))
-            ->first(fn (InstalledPlugin $installed) => strcasecmp($installed->foldername, $pluginFolder) === 0);
+            ->first(fn (InstalledPlugin $installed): bool => strcasecmp($installed->foldername, $pluginFolder) === 0);
 
         if ($plugin === null) {
             Log::error('Plugin '.$pluginFolder.' keeps failing requests but is not a disableable plugin (system plugin or not installed): '.$lastError);
@@ -3274,9 +3274,9 @@ class Plugins
         $userService = app()->make(UsersService::class);
         $notificationService = app()->make(Notifications::class);
 
-        $admins = collect($userService->getAll())->filter(fn ($user) => in_array((string) $user['role'], Roles::keysAtLeast(Roles::$admin), true));
+        $admins = collect($userService->getAll())->filter(fn ($user): bool => in_array((string) $user['role'], Roles::keysAtLeast(Roles::$admin), true));
 
-        $notifications = $admins->map(fn ($admin) => [
+        $notifications = $admins->map(fn ($admin): array => [
             'userId' => $admin['id'],
             'read' => '0',
             'type' => $type,
@@ -3405,7 +3405,7 @@ class Plugins
         if ($action === 'disable') {
             // The key it has once it is its turn is the one that is released.
             $plugin = $this->pluginRepository->getPlugin((int) $id);
-            $succeeded = $plugin !== false && ($this->oneAtATime($plugin, fn () => $this->disablePlugin((int) $id)) ?? false);
+            $succeeded = $plugin !== false && ($this->oneAtATime($plugin, fn (): bool => $this->disablePlugin((int) $id)) ?? false);
         } else {
             $succeeded = $this->{"{$action}Plugin"}($id);
         }
@@ -3447,8 +3447,8 @@ class Plugins
         $cssFiles = self::dispatch_filter('pluginCss', []);
 
         $cssStrs = collect($cssFiles)
-            ->filter(fn ($file) => file_exists(APP_ROOT."/plugins/$file"))
-            ->map(fn ($file) => file_get_contents(APP_ROOT."/plugins/$file"))
+            ->filter(fn ($file): bool => file_exists(APP_ROOT."/plugins/$file"))
+            ->map(fn ($file): string|false => file_get_contents(APP_ROOT."/plugins/$file"))
             ->all();
 
         return implode('', $cssStrs);

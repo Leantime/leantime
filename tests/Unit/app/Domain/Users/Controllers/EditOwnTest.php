@@ -117,7 +117,7 @@ final class EditOwnTest extends TestCase
     public function test_accepted_webhook_shows_the_success_confirmation(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => fn () => null,
+            'saveOwnWebhookSettings' => fn (): null => null,
         ]));
 
         $this->assertSame([['notifications.changed_profile_settings_successfully', 'success']], $this->notifications);
@@ -128,7 +128,7 @@ final class EditOwnTest extends TestCase
         $webhookSaves = 0;
 
         $location = $this->submitTab($this->make(UserService::class, [
-            'saveOwnNotificationPreferences' => fn () => null,
+            'saveOwnNotificationPreferences' => fn (): null => null,
             'saveOwnWebhookSettings' => function () use (&$webhookSaves): void {
                 $webhookSaves++;
             },

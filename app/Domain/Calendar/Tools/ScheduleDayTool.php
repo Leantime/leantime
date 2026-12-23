@@ -143,7 +143,7 @@ class ScheduleDayTool extends Tool
             return '';
         }
 
-        $names = array_map(fn (array $item) => (string) ($item['title'] ?? $item['eventTitle'] ?? $item['id'] ?? 'Untitled'), $unscheduled);
+        $names = array_map(fn (array $item): string => (string) ($item['title'] ?? $item['eventTitle'] ?? $item['id'] ?? 'Untitled'), $unscheduled);
 
         return "\nNo free time left for: ".implode(', ', $names).'.';
     }

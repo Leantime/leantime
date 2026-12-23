@@ -116,7 +116,7 @@ class Goalcanvas extends BaseService
             // Attach each goal's tracked_by milestone chips (one batched read),
             // so the board/dashboard render the edge model, not the legacy column.
             $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(
-                array_map(static fn ($g) => (int) $g['id'], $goals)
+                array_map(static fn ($g): int => (int) $g['id'], $goals)
             );
             foreach ($goals as &$goal) {
                 $goal['milestones'] = $this->filterAccessibleMilestones($milestonesByGoal[(int) $goal['id']] ?? []);
@@ -498,7 +498,7 @@ class Goalcanvas extends BaseService
         return array_replace(
             array_fill_keys($authorized, []),
             array_map(
-                fn (array $milestones) => $this->filterAccessibleMilestones($milestones),
+                fn (array $milestones): array => $this->filterAccessibleMilestones($milestones),
                 $this->goalRepository->getMilestonesForGoals($authorized)
             )
         );
@@ -672,7 +672,7 @@ class Goalcanvas extends BaseService
 
         return array_values(array_filter(
             $milestones,
-            static fn ($m) => isset($accessible[(int) ($m['projectId'] ?? 0)])
+            static fn ($m): bool => isset($accessible[(int) ($m['projectId'] ?? 0)])
         ));
     }
 
@@ -696,8 +696,8 @@ class Goalcanvas extends BaseService
         }
 
         return $this->accessibleProjectIdsCache = array_values(array_filter(
-            array_map(static fn ($p) => (int) ($p['id'] ?? 0), $projects),
-            static fn ($id) => $id > 0
+            array_map(static fn ($p): int => (int) ($p['id'] ?? 0), $projects),
+            static fn ($id): bool => $id > 0
         ));
     }
 

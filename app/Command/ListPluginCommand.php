@@ -65,18 +65,18 @@ EOL);
         $installed = $this->input->getOption('installed');
         if ($installed !== null) {
             $installed = filter_var($installed, FILTER_VALIDATE_BOOLEAN);
-            $plugins = array_filter($plugins, fn (InstalledPlugin $p) => ! ($installed xor isset($p->id)));
+            $plugins = array_filter($plugins, fn (InstalledPlugin $p): bool => ! ($installed xor isset($p->id)));
         }
 
         // Filter by “enabled" if requested.
         $enabled = $this->input->getOption('enabled');
         if ($enabled !== null) {
             $enabled = filter_var($enabled, FILTER_VALIDATE_BOOLEAN);
-            $plugins = array_filter($plugins, fn (InstalledPlugin $p) => ! ($enabled xor $p->enabled));
+            $plugins = array_filter($plugins, fn (InstalledPlugin $p): bool => ! ($enabled xor $p->enabled));
         }
 
         $orderBy = $this->input->getOption('order-by');
-        usort($plugins, static fn (InstalledPlugin $p0, InstalledPlugin $p1) => ($p0->{$orderBy} ?? null) <=> ($p1->{$orderBy} ?? null));
+        usort($plugins, static fn (InstalledPlugin $p0, InstalledPlugin $p1): int => ($p0->{$orderBy} ?? null) <=> ($p1->{$orderBy} ?? null));
 
         foreach ($plugins as $plugin) {
             $this->io->definitionList(

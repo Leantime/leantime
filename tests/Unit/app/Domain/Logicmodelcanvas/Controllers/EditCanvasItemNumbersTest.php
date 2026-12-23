@@ -228,7 +228,7 @@ final class EditCanvasItemNumbersTest extends TestCase
             $this->createMock(ContentTemplateRegistry::class),
             $this->createMock(ProjectModules::class),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn (): bool => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): bool => true]));
 
         app()->instance(BlueprintsService::class, $service);
         foreach ([TicketService::class, ProjectService::class, CommentRepository::class] as $class) {

@@ -37,12 +37,12 @@ final class BlueprintsReadApiTest extends TestCase
         $service = new BlueprintsService(
             $this->make(BlueprintsRepository::class, $repoMethods),
             new TemplateRegistry,
-            $language ?? $this->make(LanguageCore::class, ['__' => fn (string $index, string $default = '') => 'T:'.$index]),
+            $language ?? $this->make(LanguageCore::class, ['__' => fn (string $index, string $default = ''): string => 'T:'.$index]),
             new ContentTemplateRegistry,
             new ProjectModules($registry, $store),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => null,
+            'authorize' => fn (): null => null,
             'currentUserCan' => fn (string $permission, ?int $projectId = null): bool => $projectId !== 7,
         ]));
 
@@ -151,7 +151,7 @@ final class BlueprintsReadApiTest extends TestCase
 
     public function test_boards_are_empty_where_blueprints_are_off_or_the_project_is_not_viewable(): void
     {
-        $service = $this->service(['getAllCanvasOfTypes' => fn () => [['id' => 1, 'type' => 'swotcanvas', 'title' => 'x']]]);
+        $service = $this->service(['getAllCanvasOfTypes' => fn (): array => [['id' => 1, 'type' => 'swotcanvas', 'title' => 'x']]]);
 
         $this->assertSame([], $service->getBlueprints(6));
         $this->assertSame([], $service->getBlueprints(7));
@@ -168,8 +168,8 @@ final class BlueprintsReadApiTest extends TestCase
         };
 
         return [
-            'getCanvasType' => fn () => $dbType,
-            'getCanvasProjectId' => fn (int $id, ?string $type = null) => $type === null || $type === $dbType ? $projectId : null,
+            'getCanvasType' => fn (): string => $dbType,
+            'getCanvasProjectId' => fn (int $id, ?string $type = null): ?int => $type === null || $type === $dbType ? $projectId : null,
             'getSingleCanvas' => fn () => $read([['id' => 12, 'title' => 'Q1', 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']]),
             'getCanvasItemsById' => fn () => $read([[
                 'id' => 40, 'box' => 'swot_strengths', 'description' => 'Loyal members', 'status' => '', 'relates' => 'relates_customers',
@@ -197,7 +197,7 @@ final class BlueprintsReadApiTest extends TestCase
         $this->assertFalse($this->service($this->boardIn(5, 'lbmcanvas', false))->getBlueprint(12), 'hidden type');
         $this->assertFalse($this->service($this->boardIn(6, 'swotcanvas', false))->getBlueprint(12), 'Blueprints off');
         $this->assertFalse($this->service($this->boardIn(7, 'swotcanvas', false))->getBlueprint(12), 'project not viewable');
-        $this->assertFalse($this->service(['getCanvasType' => fn () => null])->getBlueprint(12), 'no such board');
+        $this->assertFalse($this->service(['getCanvasType' => fn (): null => null])->getBlueprint(12), 'no such board');
         $this->assertFalse($this->service()->getBlueprint(0));
     }
 }

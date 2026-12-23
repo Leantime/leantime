@@ -31,7 +31,7 @@ final class SnapshotGoalValuesQueryTest extends TestCase
      */
     private function repositoryCapturingQueries(array &$queries): Goalcanvas
     {
-        $grammar = new PostgresGrammar(new PostgresConnection(fn () => null));
+        $grammar = new PostgresGrammar(new PostgresConnection(fn (): null => null));
         $connection = $this->createMock(ConnectionInterface::class);
         $connection->method('table')->willReturnCallback(
             fn (string $table): Builder => (new Builder($connection, $grammar, new Processor))->from($table)

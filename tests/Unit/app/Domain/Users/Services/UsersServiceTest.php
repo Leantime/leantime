@@ -103,7 +103,7 @@ final class UsersServiceTest extends TestCase
     {
         $repo = $this->make(UserRepository::class);
         $projectService = $this->make(ProjectService::class, [
-            'getUserProjectRelation' => fn () => [
+            'getUserProjectRelation' => fn (): array => [
                 ['projectId' => 5],
                 ['projectId' => 9],
                 ['projectId' => 12],
@@ -148,7 +148,7 @@ final class UsersServiceTest extends TestCase
     public function test_validate_user_update_rejects_taken_email_on_change(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'usernameExist' => fn () => true,
+            'usernameExist' => fn (): bool => true,
         ]);
         $service = $this->makeService($repo);
 
@@ -165,7 +165,7 @@ final class UsersServiceTest extends TestCase
     public function test_validate_user_update_passes_for_unchanged_valid_email(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'usernameExist' => fn () => true,
+            'usernameExist' => fn (): bool => true,
         ]);
         $service = $this->makeService($repo);
 
@@ -183,7 +183,7 @@ final class UsersServiceTest extends TestCase
     public function test_invite_new_user_rejects_invalid_email(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'usernameExist' => fn () => false,
+            'usernameExist' => fn (): bool => false,
         ]);
         $service = $this->makeService($repo);
 
@@ -199,7 +199,7 @@ final class UsersServiceTest extends TestCase
     public function test_invite_new_user_rejects_existing_user(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'usernameExist' => fn () => true,
+            'usernameExist' => fn (): bool => true,
         ]);
         $service = $this->makeService($repo);
 
@@ -215,7 +215,7 @@ final class UsersServiceTest extends TestCase
     public function test_change_own_password_rejects_wrong_current_password(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn () => [
+            'getUser' => fn (): array => [
                 'id' => 1,
                 'password' => password_hash('correct-horse', PASSWORD_DEFAULT),
                 'firstname' => 'A',
@@ -236,7 +236,7 @@ final class UsersServiceTest extends TestCase
     public function test_change_own_password_rejects_mismatched_confirmation(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn () => [
+            'getUser' => fn (): array => [
                 'id' => 1,
                 'password' => password_hash('correct-horse', PASSWORD_DEFAULT),
                 'firstname' => 'A',
@@ -258,7 +258,7 @@ final class UsersServiceTest extends TestCase
     {
         $savedValues = null;
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn () => [
+            'getUser' => fn (): array => [
                 'id' => 1,
                 'password' => password_hash('correct-horse', PASSWORD_DEFAULT),
                 'firstname' => 'A',
@@ -286,7 +286,7 @@ final class UsersServiceTest extends TestCase
     {
         $editCalls = 0;
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn () => [
+            'getUser' => fn (): array => [
                 'id' => 1,
                 'firstname' => 'A',
                 'lastname' => 'B',
@@ -295,7 +295,7 @@ final class UsersServiceTest extends TestCase
                 'notifications' => 1,
                 'twoFAEnabled' => 0,
             ],
-            'usernameExist' => fn () => true,
+            'usernameExist' => fn (): bool => true,
             'editOwn' => function () use (&$editCalls): bool {
                 $editCalls++;
 
@@ -319,9 +319,9 @@ final class UsersServiceTest extends TestCase
         session(['userdata' => ['id' => 1], 'currentProject' => 5]);
 
         $projectRepository = $this->make(ProjectRepository::class, [
-            'isUserAssignedToProject' => fn () => true,
-            'getProject' => fn () => ['psettings' => 'restricted', 'clientId' => 0],
-            'getUsersAssignedToProject' => fn () => [
+            'isUserAssignedToProject' => fn (): bool => true,
+            'getProject' => fn (): array => ['psettings' => 'restricted', 'clientId' => 0],
+            'getUsersAssignedToProject' => fn (): array => [
                 ['id' => 1, 'firstname' => 'Alice'],
                 ['id' => 2, 'firstname' => 'Bob'],
             ],
@@ -339,7 +339,7 @@ final class UsersServiceTest extends TestCase
         session(['userdata' => ['id' => 1], 'currentProject' => 5]);
 
         $projectRepository = $this->make(ProjectRepository::class, [
-            'isUserAssignedToProject' => fn () => false,
+            'isUserAssignedToProject' => fn (): bool => false,
         ]);
 
         $users = $this->makeService($this->make(UserRepository::class), ['projectRepository' => $projectRepository])
@@ -358,7 +358,7 @@ final class UsersServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
             'authorize' => function (): never {
                 throw new AuthorizationException;
             },
@@ -368,8 +368,8 @@ final class UsersServiceTest extends TestCase
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]);
     }
 
@@ -404,7 +404,7 @@ final class UsersServiceTest extends TestCase
     private function permissionsGranting(array $grantedKeys): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permissionKey) => in_array($permissionKey, $grantedKeys, true),
+            'currentUserCan' => fn (string $permissionKey): bool => in_array($permissionKey, $grantedKeys, true),
         ]);
     }
 
@@ -447,7 +447,7 @@ final class UsersServiceTest extends TestCase
         session(['userdata' => ['id' => 7]]);
 
         $service = $this->makeService($this->make(UserRepository::class, [
-            'patchUser' => fn () => true,
+            'patchUser' => fn (): bool => true,
         ]));
         $service->setPermissionService($this->denyingPermissions());
 
@@ -461,7 +461,7 @@ final class UsersServiceTest extends TestCase
 
         $patched = [];
         $service = $this->makeService($this->make(UserRepository::class, [
-            'getUser' => fn () => ['id' => 99, 'role' => 20],
+            'getUser' => fn (): array => ['id' => 99, 'role' => 20],
             'patchUser' => function ($id, $fields) use (&$patched): bool {
                 $patched = ['id' => $id, 'fields' => $fields];
 
@@ -517,7 +517,7 @@ final class UsersServiceTest extends TestCase
     private function profileRepo(int &$editOwnCalls = 0): UserRepository
     {
         return $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => [
+            'getUser' => fn ($id): array => [
                 'id' => $id, 'firstname' => 'A', 'lastname' => 'B', 'username' => 'a@b.com',
                 'phone' => '', 'notifications' => 1, 'twoFAEnabled' => 0,
                 'role' => '20', 'jobTitle' => '', 'jobLevel' => '', 'department' => '',
@@ -693,7 +693,7 @@ final class UsersServiceTest extends TestCase
     public function test_push_enabled_reads_on_unless_switched_off(array $stored, bool $expected): void
     {
         $projectService = $this->make(ProjectService::class, [
-            'getProjectHierarchyAvailableToUser' => fn () => ['allAvailableProjects' => []],
+            'getProjectHierarchyAvailableToUser' => fn (): array => ['allAvailableProjects' => []],
         ]);
 
         $prefs = $this->makeService($this->profileRepo(), [
@@ -728,7 +728,7 @@ final class UsersServiceTest extends TestCase
         $settings = $this->settingsStore(
             ['usersettings.1.webhook' => $this->webhookSetting('https://hooks.example.com/secret-token', true)],
             $saved,
-            fn () => false,
+            fn (): bool => false,
         );
 
         try {
@@ -776,7 +776,7 @@ final class UsersServiceTest extends TestCase
         $settings = $this->settingsStore(
             ['usersettings.1.webhook' => $this->webhookSetting('https://hooks.example.com/abc', true)],
             $saved,
-            fn () => false,
+            fn (): bool => false,
         );
 
         $this->makeService($this->profileRepo(), ['settingsService' => $settings])
@@ -827,7 +827,7 @@ final class UsersServiceTest extends TestCase
             'usersettings.99.webhook' => $this->webhookSetting('https://hooks.example.com/someone-else', true),
         ]);
         $projectService = $this->make(ProjectService::class, [
-            'getProjectHierarchyAvailableToUser' => fn () => ['allAvailableProjects' => []],
+            'getProjectHierarchyAvailableToUser' => fn (): array => ['allAvailableProjects' => []],
         ]);
 
         $preferences = $this->makeService($this->profileRepo(), ['settingsService' => $settings, 'projectService' => $projectService])
@@ -840,7 +840,7 @@ final class UsersServiceTest extends TestCase
     public function test_get_notification_preferences_defaults_the_webhook_to_off(): void
     {
         $projectService = $this->make(ProjectService::class, [
-            'getProjectHierarchyAvailableToUser' => fn () => ['allAvailableProjects' => []],
+            'getProjectHierarchyAvailableToUser' => fn (): array => ['allAvailableProjects' => []],
         ]);
 
         $preferences = $this->makeService($this->profileRepo(), ['settingsService' => $this->settingsStore([]), 'projectService' => $projectService])

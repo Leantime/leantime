@@ -43,7 +43,7 @@ final class TimesheetReadToolsTest extends TestCase
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23 15:30:00', 'America/New_York'));
         $window = [];
-        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable'], 'getAll' => function ($dateFrom, $dateTo) use (&$window): array {
+        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'label.general_billable'], 'getAll' => function ($dateFrom, $dateTo) use (&$window): array {
             $window[] = [$dateFrom->format('Y-m-d H:i:s e'), $dateTo->format('Y-m-d H:i:s e')];
 
             return [['projectId' => 5, 'name' => 'Website', 'hours' => 2.5, 'workDate' => '2026-12-22 05:00:00', 'headline' => 'Call', 'description' => '', 'kind' => 'GENERAL_BILLABLE', 'firstname' => 'Ana', 'lastname' => 'Lopez', 'userId' => 1, 'ticketId' => 3]];

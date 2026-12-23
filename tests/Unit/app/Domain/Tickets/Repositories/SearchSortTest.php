@@ -21,7 +21,7 @@ final class SearchSortTest extends TestCase
     private function orderSqlFor(string $sort): string
     {
         $connection = $this->createMock(ConnectionInterface::class);
-        $grammar = new MySqlGrammar(new MySqlConnection(fn () => null));
+        $grammar = new MySqlGrammar(new MySqlConnection(fn (): null => null));
         $query = (new Builder($connection, $grammar, new Processor))->from('zp_tickets');
 
         $dbHelper = $this->createMock(DatabaseHelper::class);

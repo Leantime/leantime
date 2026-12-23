@@ -110,11 +110,11 @@ final class TicketUpdateNotificationsTest extends TestCase
                 'headline' => 'Fix login',
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => fn () => true,
-            'updateTicket' => fn () => true,
+            'patchTicket' => fn (): bool => true,
+            'updateTicket' => fn (): bool => true,
             'makeRoomInKanbanColumn' => 0,
-            'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => [
+            'updateTicketStatus' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 // Saved custom labels get the protected Archived status back untranslated.
                 -1 => ['name' => 'status.archived', 'statusType' => 'DONE'],
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
@@ -130,12 +130,12 @@ final class TicketUpdateNotificationsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
+                'isUserAssignedToProject' => fn (): bool => true,
                 'notifyProjectUsers' => function (Notification $notification): void {
                     $this->sent[] = $notification;
                 },
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -145,8 +145,8 @@ final class TicketUpdateNotificationsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -155,7 +155,7 @@ final class TicketUpdateNotificationsTest extends TestCase
     /** @return array<int, string> */
     private function sentMessages(): array
     {
-        return array_map(fn (Notification $n) => $n->message, $this->sent);
+        return array_map(fn (Notification $n): string => $n->message, $this->sent);
     }
 
     public function test_a_status_change_says_where_the_task_went(): void

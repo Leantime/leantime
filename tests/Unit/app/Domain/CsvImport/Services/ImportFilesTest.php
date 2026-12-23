@@ -70,7 +70,7 @@ final class ImportFilesTest extends TestCase
         $this->assertTrue(ImportFiles::isId($id));
         $this->assertSame("Title\nCafé\n", Storage::disk()->get('imports/'.$id.'.upload'), 'on the shared file storage, so another server finds it');
         $this->assertTrue($files->hasSource($id));
-        $this->assertSame("Title\nCafé\n", $files->withSource($id, fn (string $path) => file_get_contents($path)), 'the original is kept, to read it again');
+        $this->assertSame("Title\nCafé\n", $files->withSource($id, fn (string $path): string|false => file_get_contents($path)), 'the original is kept, to read it again');
         $this->assertSame($this->table()->toArray(), $files->table($id)?->toArray());
 
         $files->delete($id);
@@ -180,7 +180,7 @@ final class ImportFilesTest extends TestCase
         $this->assertFalse($files->hasSource('../../config/.env'));
 
         $this->expectException(\InvalidArgumentException::class);
-        $files->withSource('../../config/.env', fn (string $path) => $path);
+        $files->withSource('../../config/.env', fn (string $path): string => $path);
     }
 
     public function test_the_cleanup_skips_a_file_the_storage_cannot_date_and_removes_the_rest(): void

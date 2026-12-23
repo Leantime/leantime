@@ -106,9 +106,9 @@ final class ProjectFavoriteEventsTest extends TestCase
     private function service(bool $writeSucceeds): ReactionsService
     {
         $repository = $this->make(ReactionsRepository::class, [
-            'getUserReactions' => fn () => [],
-            'addReaction' => fn () => $writeSucceeds,
-            'removeUserReaction' => fn () => $writeSucceeds,
+            'getUserReactions' => fn (): array => [],
+            'addReaction' => fn (): bool => $writeSucceeds,
+            'removeUserReaction' => fn (): bool => $writeSucceeds,
         ]);
 
         return new ReactionsService($repository, $this->make(CommentRepository::class));

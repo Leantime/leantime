@@ -59,7 +59,7 @@ final class TimesheetToolsFollowPermissionsTest extends TestCase
 
                 return [];
             },
-            'getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'General, billable'],
+            'getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'General, billable'],
         ]);
     }
 

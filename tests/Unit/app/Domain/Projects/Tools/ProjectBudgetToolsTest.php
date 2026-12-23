@@ -25,7 +25,7 @@ final class ProjectBudgetToolsTest extends TestCase
 
     private function modules(): Modulemanager
     {
-        return $this->make(Modulemanager::class, ['isModuleAvailable' => fn () => true]);
+        return $this->make(Modulemanager::class, ['isModuleAvailable' => fn (): bool => true]);
     }
 
     public function test_edit_sends_only_the_fields_given(): void

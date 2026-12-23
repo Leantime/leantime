@@ -119,7 +119,7 @@ final class ArticleDialogTest extends TestCase
 
         $permissions = $this->createMock(PermissionService::class);
         $permissions->method('currentUserCan')->willReturnCallback(
-            fn (string $permission, ?int $projectId = null) => $projectId === self::SESSION_PROJECT && $this->mayViewSessionProject
+            fn (string $permission, ?int $projectId = null): bool => $projectId === self::SESSION_PROJECT && $this->mayViewSessionProject
         );
         app()->instance(PermissionService::class, $permissions);
 
@@ -147,7 +147,7 @@ final class ArticleDialogTest extends TestCase
 
     public function test_the_window_uses_the_articles_own_notebook_and_project(): void
     {
-        $response = $this->controller(fn (int $id) => $id === 42 ? $this->article() : false)->get(['id' => '42']);
+        $response = $this->controller(fn (int $id): Article|bool => $id === 42 ? $this->article() : false)->get(['id' => '42']);
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(self::ARTICLE_WIKI, $this->lookups['headlinesWiki']);
@@ -156,7 +156,7 @@ final class ArticleDialogTest extends TestCase
 
     public function test_the_window_for_a_new_article_still_uses_the_session(): void
     {
-        $this->controller(fn () => false)->get([]);
+        $this->controller(fn (): bool => false)->get([]);
 
         $this->assertSame(self::SESSION_WIKI, $this->lookups['headlinesWiki']);
         $this->assertSame(self::SESSION_PROJECT, $this->lookups['milestonesProject']);
@@ -165,7 +165,7 @@ final class ArticleDialogTest extends TestCase
     public function test_the_window_opens_and_saves_a_doc_when_docs_is_off_in_the_sessions_project(): void
     {
         $this->mayViewSessionProject = false;
-        $controller = $this->controller(fn (int $id) => $id === 42 ? $this->article() : false);
+        $controller = $this->controller(fn (int $id): Article|bool => $id === 42 ? $this->article() : false);
         $enforcer = new PermissionEnforcer(app(PermissionService::class));
 
         $enforcer->enforce($controller, 'get');
@@ -180,7 +180,7 @@ final class ArticleDialogTest extends TestCase
     public function test_a_new_article_needs_docs_rights_in_the_sessions_project(): void
     {
         $this->mayViewSessionProject = false;
-        $controller = $this->controller(fn () => false);
+        $controller = $this->controller(fn (): bool => false);
 
         foreach ([fn () => $controller->get([]), fn () => $controller->post($this->form())] as $request) {
             try {
@@ -194,7 +194,7 @@ final class ArticleDialogTest extends TestCase
 
     public function test_the_window_for_a_missing_article_goes_to_the_404_page(): void
     {
-        $response = $this->controller(fn () => false)->get(['id' => '999']);
+        $response = $this->controller(fn (): bool => false)->get(['id' => '999']);
 
         $this->assertStringEndsWith('/errors/error404', (string) $response->headers->get('Location'));
     }
@@ -202,7 +202,7 @@ final class ArticleDialogTest extends TestCase
     public function test_saving_updates_the_article_when_another_project_is_current(): void
     {
         $_GET['id'] = '42';
-        $response = $this->controller(fn (int $id) => $id === 42 ? $this->article() : false)->post($this->form());
+        $response = $this->controller(fn (int $id): Article|bool => $id === 42 ? $this->article() : false)->post($this->form());
 
         $this->assertCount(1, $this->saved);
         $this->assertSame(42, $this->saved[0]->id);
@@ -214,7 +214,7 @@ final class ArticleDialogTest extends TestCase
     public function test_a_new_milestone_from_the_window_goes_into_the_articles_project(): void
     {
         $_GET['id'] = '42';
-        $this->controller(fn () => $this->article())->post($this->form(['newMilestone' => 'Launch']));
+        $this->controller(fn (): Article => $this->article())->post($this->form(['newMilestone' => 'Launch']));
 
         $this->assertCount(1, $this->milestonesAdded);
         $this->assertSame(self::ARTICLE_PROJECT, $this->milestonesAdded[0]['projectId']);
@@ -224,7 +224,7 @@ final class ArticleDialogTest extends TestCase
     public function test_saving_a_missing_article_writes_nothing(): void
     {
         $_GET['id'] = '999';
-        $response = $this->controller(fn () => false)->post($this->form(['newMilestone' => 'Launch']));
+        $response = $this->controller(fn (): bool => false)->post($this->form(['newMilestone' => 'Launch']));
 
         $this->assertSame([], $this->saved);
         $this->assertSame([], $this->milestonesAdded);
@@ -247,7 +247,7 @@ final class ArticleDialogTest extends TestCase
     {
         $_GET['id'] = '999';
         $_POST['removeMilestone'] = '6';
-        $this->controller(fn () => false)->post([]);
+        $this->controller(fn (): bool => false)->post([]);
 
         $this->assertSame([], $this->saved);
     }
@@ -256,7 +256,7 @@ final class ArticleDialogTest extends TestCase
     {
         $_GET['id'] = '42';
         $_POST['removeMilestone'] = '6';
-        $this->controller(fn (int $id) => $id === 42 ? $this->article() : false)->post([]);
+        $this->controller(fn (int $id): Article|bool => $id === 42 ? $this->article() : false)->post([]);
 
         $this->assertCount(1, $this->saved);
         $this->assertSame(42, $this->saved[0]->id);

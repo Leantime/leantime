@@ -46,7 +46,7 @@ class KanbanCardsTest extends TestCase
                     return ['allTickets' => $lanes];
                 },
             ]),
-            $this->make(KanbanViewSettings::class, ['getForCurrentUser' => fn (int $projectId) => ['sort' => 'title', 'fields' => []]]),
+            $this->make(KanbanViewSettings::class, ['getForCurrentUser' => fn (int $projectId): array => ['sort' => 'title', 'fields' => []]]),
         );
         $controller->more();
 

@@ -47,7 +47,7 @@ final class ReminderSettingsControllersTest extends TestCase
     private function reminders(): Reminders
     {
         return $this->make(Reminders::class, [
-            'getSettings' => fn () => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'America/New_York',
+            'getSettings' => fn (): array => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'America/New_York',
                 'weekly' => true, 'weeklyDay' => 1, 'weeklyTime' => '08:00', 'weeklyLookBack' => true, 'workspaceEnabled' => true],
             'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null): array {
                 if ($summaryTime !== null && preg_match('/^\d\d:\d\d$/', $summaryTime) !== 1) {
@@ -67,8 +67,8 @@ final class ReminderSettingsControllersTest extends TestCase
 
                 return true;
             },
-            'canManageWorkspace' => fn () => $this->manager,
-            'schedulerLooksStopped' => fn () => $this->stopped,
+            'canManageWorkspace' => fn (): bool => $this->manager,
+            'schedulerLooksStopped' => fn (): bool => $this->stopped,
         ]);
     }
 
@@ -82,12 +82,12 @@ final class ReminderSettingsControllersTest extends TestCase
     {
         $request = IncomingRequest::create('/hx/notifications/x/save', $method, $parameters);
         $tpl = $this->make(Template::class, [
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
             'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
         ]);
-        $language = $this->make(Language::class, ['__' => fn (string $key) => $key === 'language.dayNames' ? 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday' : $key]);
+        $language = $this->make(Language::class, ['__' => fn (string $key): string => $key === 'language.dayNames' ? 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday' : $key]);
 
         $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $language] as $property => $value) {
@@ -95,7 +95,7 @@ final class ReminderSettingsControllersTest extends TestCase
             $reflection->setValue($controller, $value);
         }
         if ($class === SummarySettings::class) {
-            $controller->init($this->reminders(), $this->make(ReminderSettings::class, ['timeFormat' => fn (int $userId) => 'h:i A']));
+            $controller->init($this->reminders(), $this->make(ReminderSettings::class, ['timeFormat' => fn (int $userId): string => 'h:i A']));
         } else {
             $controller->init($this->reminders());
         }
@@ -273,7 +273,7 @@ final class ReminderSettingsControllersTest extends TestCase
     public function test_viewers_get_the_open_to_do_s_menu_for_their_reminders_and_nothing_more(): void
     {
         $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Tickets/Templates/showTicketModal.blade.php');
-        $guard = fn (string $check, string $then) => '~'.preg_quote($check, '~').'\s*'.preg_quote($then, '~').'~';
+        $guard = fn (string $check, string $then): string => '~'.preg_quote($check, '~').'\s*'.preg_quote($then, '~').'~';
 
         $this->assertStringContainsString("@canany(['tickets.view', 'tickets.edit', 'tickets.delete', 'timesheets.create'], \$ticket->projectId)", $template, 'tickets.view opens the menu');
         $this->assertMatchesRegularExpression($guard("@canany(['tickets.edit', 'tickets.delete'], \$ticket->projectId)", '<li class="nav-header">'), $template, 'the To-do heading needs edit or delete');

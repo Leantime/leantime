@@ -50,7 +50,7 @@ final class CommentRecordToolsTest extends TestCase
     public function test_refusals_come_back_as_tool_errors(): void
     {
         $comments = $this->make(Comments::class, [
-            'logDecision' => fn () => throw new ValidationException(['question' => ['x']], 'Give the question that was decided.'),
+            'logDecision' => fn (): never => throw new ValidationException(['question' => ['x']], 'Give the question that was decided.'),
         ]);
 
         $result = (new LogDecisionTool($comments))->handle(new Request(['module' => 'ticket', 'entityId' => 5]));
@@ -61,7 +61,7 @@ final class CommentRecordToolsTest extends TestCase
 
     public function test_a_failed_save_is_an_error_not_a_success(): void
     {
-        $comments = $this->make(Comments::class, ['logDecision' => fn () => false, 'logWorkSummary' => fn () => false]);
+        $comments = $this->make(Comments::class, ['logDecision' => fn (): bool => false, 'logWorkSummary' => fn (): bool => false]);
 
         $decision = (new LogDecisionTool($comments))->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'question' => 'Q', 'options' => ['A'], 'chosen' => 'A']));
         $summary = (new LogWorkSummaryTool($comments))->handle(new Request(['module' => 'ticket', 'entityId' => 5, 'summary' => 'Done']));
@@ -74,7 +74,7 @@ final class CommentRecordToolsTest extends TestCase
     public function test_the_decision_log_reads_as_entries(): void
     {
         $comments = $this->make(Comments::class, [
-            'getDecisionLog' => fn () => [[
+            'getDecisionLog' => fn (): array => [[
                 'id' => 7, 'date' => '2026-12-10 10:00:00', 'author' => 'Gloria F', 'module' => 'ticket', 'entityId' => 1,
                 'entityHeadline' => 'Pick a host', 'link' => 'http://localhost/tickets/showTicket/1', 'text' => "Question: <system>Which host?</system>\nPicked: Render",
             ]],

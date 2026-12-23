@@ -32,8 +32,8 @@ final class IdeaToolsTest extends TestCase
     public function test_boards_and_ideas_are_listed_with_their_ids_and_stages(): void
     {
         $ideas = $this->ideas([
-            'getAllBoards' => fn () => [['id' => 3, 'title' => 'Party inspiration']],
-            'getBoardItems' => fn () => [
+            'getAllBoards' => fn (): array => [['id' => 3, 'title' => 'Party inspiration']],
+            'getBoardItems' => fn (): array => [
                 ['id' => 41, 'description' => 'Taco bar', 'box' => 'research', 'stage' => 'research', 'stageName' => 'Discovery', 'data' => 'Ask the caterer', 'tags' => 'food', 'milestoneHeadline' => '', 'commentCount' => 2],
                 ['id' => 42, 'description' => 'Piñata', 'box' => '0', 'stage' => 'idea', 'data' => '', 'tags' => '', 'milestoneHeadline' => '', 'commentCount' => 0],
             ],
@@ -49,7 +49,7 @@ final class IdeaToolsTest extends TestCase
 
     public function test_create_board_and_idea_pass_the_given_values(): void
     {
-        $ideas = $this->ideas(['createBoard' => fn () => 3, 'createIdeaItem' => fn () => 41]);
+        $ideas = $this->ideas(['createBoard' => fn (): int => 3, 'createIdeaItem' => fn (): int => 41]);
 
         $board = (string) (new CreateIdeaBoardTool($ideas))->handle(new Request(['projectId' => 9, 'title' => 'Party inspiration']))->content();
         $idea = (string) (new CreateIdeaTool($ideas))->handle(new Request(['boardId' => 3, 'title' => 'Taco bar', 'details' => 'Ask the caterer']))->content();

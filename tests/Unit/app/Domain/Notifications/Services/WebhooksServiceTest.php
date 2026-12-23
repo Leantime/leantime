@@ -157,7 +157,7 @@ namespace Unit\app\Domain\Notifications\Services {
                 },
                 'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null): array {
                     $this->listedChannels[] = $channel->value;
-                    $rows = array_values(array_filter($this->queueTable, fn (array $row) => $row['channel'] === $channel->value));
+                    $rows = array_values(array_filter($this->queueTable, fn (array $row): bool => $row['channel'] === $channel->value));
 
                     // Rows are written with rising timestamps, so table order is the repository's oldest-first order.
                     return $limit === null ? $rows : array_slice($rows, 0, $limit);
@@ -197,7 +197,7 @@ namespace Unit\app\Domain\Notifications\Services {
 
             // Stands in for the zp_relationuserproject "is on the team" lookup at the end of isUserAssignedToProject().
             $connection = Mockery::mock(ConnectionInterface::class);
-            $connection->shouldReceive('table')->with('zp_relationuserproject')->andReturnUsing(fn () => new class($world)
+            $connection->shouldReceive('table')->with('zp_relationuserproject')->andReturnUsing(fn (): object => new class($world)
             {
                 private ?int $userId = null;
 
@@ -234,7 +234,7 @@ namespace Unit\app\Domain\Notifications\Services {
             ]);
 
             $settingsRepo = $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn (array $keys) => array_intersect_key($world->settings, array_flip($keys)),
+                'getSettingsForKeys' => fn (array $keys): array => array_intersect_key($world->settings, array_flip($keys)),
             ]);
 
             $transport ??= $this->make(WebhookTransport::class, [
@@ -564,9 +564,9 @@ namespace Unit\app\Domain\Notifications\Services {
         public static function changesAfterQueueingProvider(): array
         {
             return [
-                'webhook switched off' => [fn (object $world) => $world->settings['usersettings.7.webhook'] = json_encode(['url' => 'https://1.1.1.1/hooks/seven', 'enabled' => false])],
-                'webhook url cleared' => [fn (object $world) => $world->settings['usersettings.7.webhook'] = json_encode(['url' => '', 'enabled' => true])],
-                'user deactivated' => [fn (object $world) => $world->users[7]['status'] = 'i'],
+                'webhook switched off' => [fn (object $world): string|false => $world->settings['usersettings.7.webhook'] = json_encode(['url' => 'https://1.1.1.1/hooks/seven', 'enabled' => false])],
+                'webhook url cleared' => [fn (object $world): string|false => $world->settings['usersettings.7.webhook'] = json_encode(['url' => '', 'enabled' => true])],
+                'user deactivated' => [fn (object $world): string => $world->users[7]['status'] = 'i'],
                 'user deleted' => [function (object $world): void {
                     unset($world->users[7]);
                 }],
@@ -734,8 +734,8 @@ namespace Unit\app\Domain\Notifications\Services {
                 }
 
                 return match ($type) {
-                    DNS_A => array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $dnsAnswer['A'] ?? []),
-                    DNS_AAAA => array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $dnsAnswer['AAAA'] ?? []),
+                    DNS_A => array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $dnsAnswer['A'] ?? []),
+                    DNS_AAAA => array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $dnsAnswer['AAAA'] ?? []),
                     default => [],
                 };
             };
@@ -761,8 +761,8 @@ namespace Unit\app\Domain\Notifications\Services {
 
             $service->sendToUsers($this->makeNotification(), [7]);
 
-            $guardLines = array_filter($logged, fn (array $entry) => str_starts_with($entry['message'], 'SSRF guard:'));
-            $serviceLines = array_filter($logged, fn (array $entry) => str_starts_with($entry['message'], 'Personal webhook'));
+            $guardLines = array_filter($logged, fn (array $entry): bool => str_starts_with($entry['message'], 'SSRF guard:'));
+            $serviceLines = array_filter($logged, fn (array $entry): bool => str_starts_with($entry['message'], 'Personal webhook'));
             $this->assertCount($expectedGuardLines, $guardLines, 'The guard logs why it refused the endpoint');
             $this->assertSame([$expectedServiceContext], array_column($serviceLines, 'context'), 'The failure is logged once, by recipient, status and exception class only');
             $this->assertCount(count($guardLines) + count($serviceLines), $logged, 'Nothing else is logged');

@@ -264,7 +264,7 @@ class Menu
                     // A submenu without a visible item (switched-off modules, missing permissions) goes too
                     $visibleItems = array_filter(
                         $menuStructure[$key]['submenu'] ?? [],
-                        fn (array $submenuElement) => $submenuElement['type'] === 'item'
+                        fn (array $submenuElement): bool => $submenuElement['type'] === 'item'
                     );
                     if ($visibleItems === []) {
                         unset($menuStructure[$key]);

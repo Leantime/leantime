@@ -65,7 +65,7 @@ final class SuggestionsTest extends TestCase
 
     public function test_the_default_limit_is_three_and_total_counts_everything(): void
     {
-        $this->open = array_map(fn ($id) => $this->task($id, created: '2026-11-2'.($id % 10).' 10:00:00'), [1, 2, 3, 4, 5]);
+        $this->open = array_map(fn ($id): array => $this->task($id, created: '2026-11-2'.($id % 10).' 10:00:00'), [1, 2, 3, 4, 5]);
 
         $result = $this->service()->getTasksToConsider();
 
@@ -153,11 +153,11 @@ final class SuggestionsTest extends TestCase
     private function service(): Suggestions
     {
         $tickets = $this->createMock(TicketService::class);
-        $tickets->method('getAllOpenUserTickets')->willReturnCallback(fn () => $this->open);
+        $tickets->method('getAllOpenUserTickets')->willReturnCallback(fn (): array => $this->open);
 
         $permissions = $this->createMock(\Leantime\Core\Auth\Permissions\PermissionService::class);
         $permissions->method('currentUserCan')->willReturnCallback(
-            fn (string $permission, ?int $projectId = null) => in_array($projectId, $this->viewableProjects, true)
+            fn (string $permission, ?int $projectId = null): bool => in_array($projectId, $this->viewableProjects, true)
         );
 
         $suggestions = new Suggestions($tickets);

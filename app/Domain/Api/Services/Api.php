@@ -483,14 +483,14 @@ class Api
     {
         $manifest = mix('')->getManifest();
         $clone = array_change_key_case(collect(Arr::dot($manifest))
-            ->mapWithKeys(fn ($value, $key) => [Str::of($key)->replaceFirst('./', '/')->lower()->toString() => $value])
+            ->mapWithKeys(fn ($value, $key): array => [Str::of($key)->replaceFirst('./', '/')->lower()->toString() => $value])
             ->all());
 
         if (is_null($referenceValue = $clone[strtolower($filepath)] ?? null)) {
             return false;
         }
 
-        $correctManifest = array_filter($manifest, fn ($arr) => in_array($referenceValue, $arr));
+        $correctManifest = array_filter($manifest, fn ($arr): bool => in_array($referenceValue, $arr));
         $basePath = array_keys($correctManifest)[0];
         $correctManifest = array_values($correctManifest)[0];
 

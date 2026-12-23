@@ -90,7 +90,7 @@ final class AssigneeTeamCheckTest extends TestCase
         ]));
         app()->instance(LanguageCore::class, $this->language());
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => match ((int) $id) {
+            'getUser' => fn ($id): array|false => match ((int) $id) {
                 1 => ['id' => 1, 'firstname' => 'Gloria', 'lastname' => 'F'],
                 2 => ['id' => 2, 'firstname' => 'Ana', 'lastname' => 'B'],
                 64 => ['id' => 64, 'firstname' => 'Marcel', 'lastname' => 'H'],
@@ -315,7 +315,7 @@ final class AssigneeTeamCheckTest extends TestCase
      */
     public function test_delete_refuses_a_to_do_with_logged_time(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => true]));
 
         $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->delete(5));
         $this->assertSame([], $this->deleted);
@@ -326,7 +326,7 @@ final class AssigneeTeamCheckTest extends TestCase
 
     public function test_delete_milestone_on_a_to_do_keeps_the_logged_time_check(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => true]));
 
         $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->deleteMilestone(5));
         $this->assertSame([], $this->deleted);
@@ -338,7 +338,7 @@ final class AssigneeTeamCheckTest extends TestCase
      */
     public function test_the_delete_screen_uses_the_same_check_as_delete(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => true]));
 
         try {
             $withTime->canDelete(5);
@@ -515,7 +515,7 @@ final class AssigneeTeamCheckTest extends TestCase
 
                 return true;
             },
-            'removeCollaborators' => fn () => true,
+            'removeCollaborators' => fn (): bool => true,
             'withLockedTickets' => fn ($ids, $write) => $write(),
             'delticket' => function ($id): bool {
                 $this->deleted[] = (int) $id;
@@ -527,7 +527,7 @@ final class AssigneeTeamCheckTest extends TestCase
 
                 return true;
             },
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -536,16 +536,16 @@ final class AssigneeTeamCheckTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
-                'getProject' => fn ($id) => ['id' => (int) $id, 'name' => 'Customer Service'],
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn ($userId, $projectId): bool => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
+                'getProject' => fn ($id): array => ['id' => (int) $id, 'name' => 'Customer Service'],
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -555,8 +555,8 @@ final class AssigneeTeamCheckTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

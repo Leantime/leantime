@@ -61,7 +61,7 @@ final class SprintsServiceTest extends TestCase
 
         $service = $this->makeService(sprintRepo: $repo);
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => null,
+            'authorize' => fn (): null => null,
         ]));
 
         $service->deleteSprint(42);
@@ -84,7 +84,7 @@ final class SprintsServiceTest extends TestCase
         // Authorization now runs before date validation (authorize-first), so allow it and assert
         // the validation still rejects the missing dates before any write reaches the repository.
         $service = $this->makeService(sprintRepo: $repo);
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->expectException(MissingParameterException::class);
 
@@ -110,7 +110,7 @@ final class SprintsServiceTest extends TestCase
         ]);
 
         $service = $this->makeService(sprintRepo: $repo);
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->expectException(MissingParameterException::class);
 
@@ -188,7 +188,7 @@ final class SprintsServiceTest extends TestCase
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 7, 'projectId' => 9]),
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->assertSame(7, $service->getSprint(7)->id);
     }
@@ -199,7 +199,7 @@ final class SprintsServiceTest extends TestCase
         // oracle (allowed vs denied looks identical for a non-existent id) and no false lockout.
         $authorizeCalls = 0;
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getSprint' => fn () => false, // repo returns false (not null) for a missing row
+            'getSprint' => fn (): bool => false, // repo returns false (not null) for a missing row
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
             'authorize' => function () use (&$authorizeCalls): void {
@@ -221,7 +221,7 @@ final class SprintsServiceTest extends TestCase
                 return [];
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn (): bool => true]));
 
         // No session project: a null project must not become the unscoped "all projects" query.
         session(['currentProject' => null]);
@@ -243,7 +243,7 @@ final class SprintsServiceTest extends TestCase
                 throw new \RuntimeException('must not list sprints of a project the caller cannot view');
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => false]));
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn (): bool => false]));
 
         $this->assertSame([], $service->getAllSprints(7));
     }
@@ -329,7 +329,7 @@ final class SprintsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->assertTrue($service->patch(42, ['name' => '  Launch week ']));
         $this->assertSame([['name' => 'Launch week']], $saved);
@@ -376,7 +376,7 @@ final class SprintsServiceTest extends TestCase
                     return true;
                 },
             ]));
-            $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+            $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
             $service->patch(42, ['endDate' => '2026-12-27']);
             $this->assertSame(['endDate' => '2026-12-28 04:59:59'], $saved);
@@ -415,7 +415,7 @@ final class SprintsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->assertTrue($service->patch(42, ['endDate' => '2026-12-10']));
 
@@ -437,7 +437,7 @@ final class SprintsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         try {
             $service->patch(42, ['name' => 'Renamed']);
@@ -471,7 +471,7 @@ final class SprintsServiceTest extends TestCase
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'addSprint' => fn () => $this->fail('nothing may be saved'),
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         foreach ([
             [['name' => '', 'startDate' => '2026-12-21', 'endDate' => '2026-12-31'], 'name'],

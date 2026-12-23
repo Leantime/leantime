@@ -33,7 +33,7 @@ final class ReminderToolsTest extends TestCase
 
                 return ['date' => '2026-11-22', 'items' => [['kind' => 'task', 'id' => 5, 'title' => 'Send the invoice', 'daysUntil' => 0]], 'dueToday' => 1];
             },
-            'getSettings' => fn () => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
+            'getSettings' => fn (): array => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
             'getWeeklySummary' => function (bool $includeToday = false, int $limit = 5): array {
                 $this->calls[] = ['getWeeklySummary', $includeToday, $limit];
 
@@ -57,7 +57,7 @@ final class ReminderToolsTest extends TestCase
 
                 return true;
             },
-            'getTaskReminders' => fn (int $ticketId) => ['preset' => 'more', 'chosen' => true],
+            'getTaskReminders' => fn (int $ticketId): array => ['preset' => 'more', 'chosen' => true],
         ]);
     }
 

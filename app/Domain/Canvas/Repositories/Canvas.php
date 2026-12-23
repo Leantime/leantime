@@ -340,7 +340,7 @@ class Canvas extends BlueprintsRepository
             ->where('zp_canvas_items.kpi', $id)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -405,7 +405,7 @@ class Canvas extends BlueprintsRepository
             ->orderBy('board.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -458,6 +458,6 @@ class Canvas extends BlueprintsRepository
             ->orderBy('zp_canvas.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 }

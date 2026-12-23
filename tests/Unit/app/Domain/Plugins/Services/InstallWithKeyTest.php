@@ -12,6 +12,7 @@ use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
+use Leantime\Domain\Plugins\Models\PluginProblem;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
@@ -66,7 +67,7 @@ final class InstallWithKeyTest extends TestCase
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
-            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
+            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database])),
             'settingsService' => $this->make(SettingsService::class, [
                 'getCompanyId' => 'install-1',
                 'getSetting' => fn (string $key) => $this->settings[$key] ?? false,
@@ -93,7 +94,7 @@ final class InstallWithKeyTest extends TestCase
     private function offer(array $versions, ?array $withheld = null): void
     {
         Http::fake(['https://marketplace.test/ltmp-api/latest' => Http::response([
-            'plugins' => ['acme_notes' => array_map(fn (string $version) => ['version_number' => $version, 'supported_version_from' => 'v3.0.0', 'supported_version_to' => $version === '9.0.0' ? '3.1.0' : 'latest'], $versions)],
+            'plugins' => ['acme_notes' => array_map(fn (string $version): array => ['version_number' => $version, 'supported_version_from' => 'v3.0.0', 'supported_version_to' => $version === '9.0.0' ? '3.1.0' : 'latest'], $versions)],
             'withheld' => $withheld === null ? [] : ['acme_notes' => $withheld],
         ])]);
     }
@@ -124,7 +125,7 @@ final class InstallWithKeyTest extends TestCase
         $this->service()->installWithKey('acme_notes', self::KEY);
 
         Http::assertSentCount(1);
-        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request['licenses'] === ['acme_notes' => self::KEY]
             && $request['lt-v'] === '3.18.0'
             && ! str_contains($request->url(), self::KEY));
@@ -142,10 +143,10 @@ final class InstallWithKeyTest extends TestCase
     {
         Http::fake();
 
-        $this->assertSame(__('text.plugin_install_key_missing'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', "  \n")));
+        $this->assertSame(__('text.plugin_install_key_missing'), $this->messageOf(fn (): int => $this->service()->installWithKey('acme_notes', "  \n")));
 
         foreach (["schlüssel-1234\x00", 'ключ-1234', str_repeat('a', 300)] as $key) {
-            $message = $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', $key));
+            $message = $this->messageOf(fn (): int => $this->service()->installWithKey('acme_notes', $key));
             $this->assertSame(__('text.plugin_install_key_unknown'), $message);
         }
 
@@ -156,21 +157,21 @@ final class InstallWithKeyTest extends TestCase
     public function test_without_a_version_that_fits_it_says_why(): void
     {
         $this->offer(['9.0.0']);
-        $this->assertSame(sprintf(__('text.plugin_install_no_version'), '3.18.0'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', self::KEY)));
+        $this->assertSame(sprintf(__('text.plugin_install_no_version'), '3.18.0'), $this->messageOf(fn (): int => $this->service()->installWithKey('acme_notes', self::KEY)));
     }
 
     public function test_a_key_whose_updates_ended_before_any_version_that_fits_says_to_renew(): void
     {
         $this->offer([], ['version' => '1.6.0', 'updates_ended' => '2024-01-01']);
 
-        $this->assertSame(__('text.plugin_install_updates_ended'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', self::KEY)));
+        $this->assertSame(__('text.plugin_install_updates_ended'), $this->messageOf(fn (): int => $this->service()->installWithKey('acme_notes', self::KEY)));
         $this->assertSame([], $this->installs);
     }
 
     public function test_no_key_is_sent_to_a_marketplace_without_https(): void
     {
         Http::fake();
-        $this->messageOf(fn () => $this->service('http://marketplace.test')->installWithKey('acme_notes', self::KEY));
+        $this->messageOf(fn (): int => $this->service('http://marketplace.test')->installWithKey('acme_notes', self::KEY));
 
         Http::assertNothingSent();
     }
@@ -178,7 +179,7 @@ final class InstallWithKeyTest extends TestCase
     public function test_only_a_plain_identifier_is_asked_for(): void
     {
         Http::fake();
-        $this->messageOf(fn () => $this->service()->installWithKey('../verify/acme_notes', self::KEY));
+        $this->messageOf(fn (): int => $this->service()->installWithKey('../verify/acme_notes', self::KEY));
 
         Http::assertNothingSent();
     }
@@ -206,14 +207,14 @@ final class InstallWithKeyTest extends TestCase
         $this->assertSame('install-1', $row->activatedInstallId);
         $this->assertSame(0, (int) $row->enabled, 'a new key turns nothing on');
 
-        $sent = Http::recorded()->map(fn (array $pair) => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
+        $sent = Http::recorded()->map(fn (array $pair): array => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
         $this->assertSame([['verify', self::KEY, 'install-1'], ['deactivate', 'OLD-MADE-UP-KEY', 'install-0']], $sent);
     }
 
     /** @return array<int, array{0: string, 1: string, 2: string}> [call, license key, install ID] of each request. */
     private function calls(): array
     {
-        return Http::recorded()->map(fn (array $pair) => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
+        return Http::recorded()->map(fn (array $pair): array => [basename(dirname($pair[0]->url())), $pair[0]->header('X-License-Key')[0], $pair[0]->header('X-Instance-Id')[0]])->all();
     }
 
     private function failToSave(): void
@@ -231,7 +232,7 @@ final class InstallWithKeyTest extends TestCase
 
         // Also when it can't be saved: the plugin still has this key.
         $this->failToSave();
-        $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY));
+        $this->messageOf(fn (): ?PluginProblem => $this->service()->changeLicenseKey(3, self::KEY));
         $this->assertSame(['verify', 'verify'], array_column($this->calls(), 0));
     }
 
@@ -300,13 +301,13 @@ final class InstallWithKeyTest extends TestCase
         Http::fake(['*' => Http::response(['valid' => true])]);
 
         $this->assertNull($this->service()->changeLicenseKey(3, self::KEY));
-        $this->assertSame(['acme_noteTaker'], array_values(array_unique(Http::recorded()->map(fn (array $pair) => basename($pair[0]->url()))->all())));
+        $this->assertSame(['acme_noteTaker'], array_values(array_unique(Http::recorded()->map(fn (array $pair): string => basename($pair[0]->url()))->all())));
 
         // An install of it, which only knows the store's name, holds the same lock.
         $install = (new \ReflectionMethod(Plugins::class, 'installLock'))->invoke($this->service(), 'acme_noteTaker');
         $this->assertTrue($install->get());
         try {
-            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY)));
+            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn (): ?PluginProblem => $this->service()->changeLicenseKey(3, self::KEY)));
         } finally {
             $install->release();
         }
@@ -403,7 +404,7 @@ final class InstallWithKeyTest extends TestCase
         $this->assertTrue($update->get());
 
         try {
-            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY)));
+            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn (): ?PluginProblem => $this->service()->changeLicenseKey(3, self::KEY)));
         } finally {
             $update->release();
         }
@@ -431,7 +432,7 @@ final class InstallWithKeyTest extends TestCase
         $this->assertTrue($first->get());
 
         try {
-            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn () => $this->service()->installWithKey('acme_notes', self::KEY)));
+            $this->assertSame(__('notification.plugin_update_busy'), $this->messageOf(fn (): int => $this->service()->installWithKey('acme_notes', self::KEY)));
         } finally {
             $first->release();
         }
@@ -454,11 +455,11 @@ final class InstallWithKeyTest extends TestCase
     {
         $this->installedNotes();
 
-        foreach ([Http::response('<h1>Down</h1>', 503, ['Content-Type' => 'text/html']), Http::response('<h1>Blocked</h1>', 200, ['Content-Type' => 'text/html']), fn () => throw new \Illuminate\Http\Client\ConnectionException('no')] as $answer) {
+        foreach ([Http::response('<h1>Down</h1>', 503, ['Content-Type' => 'text/html']), Http::response('<h1>Blocked</h1>', 200, ['Content-Type' => 'text/html']), fn (): never => throw new \Illuminate\Http\Client\ConnectionException('no')] as $answer) {
             Http::swap(new \Illuminate\Http\Client\Factory);
             Http::fake(['*' => $answer]);
 
-            $this->assertSame(__('notification.marketplace_unreachable'), $this->messageOf(fn () => $this->service()->changeLicenseKey(3, self::KEY)));
+            $this->assertSame(__('notification.marketplace_unreachable'), $this->messageOf(fn (): ?PluginProblem => $this->service()->changeLicenseKey(3, self::KEY)));
             $this->assertSame('OLD-MADE-UP-KEY', $this->database->table('zp_plugins')->where('id', 3)->value('license'));
         }
     }

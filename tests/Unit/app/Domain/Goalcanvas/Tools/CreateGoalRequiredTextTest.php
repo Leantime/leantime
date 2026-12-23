@@ -28,7 +28,7 @@ final class CreateGoalRequiredTextTest extends TestCase
     private function goalsThatMustNotWrite(): Goalcanvas
     {
         return $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
+            'getSingleCanvas' => fn (): array => ['id' => 5, 'projectId' => 3],
             'createGoal' => function (): never {
                 throw new \RuntimeException('must not create a goal without its title and description');
             },
@@ -69,7 +69,7 @@ final class CreateGoalRequiredTextTest extends TestCase
     {
         $written = null;
         $goals = $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
+            'getSingleCanvas' => fn (): array => ['id' => 5, 'projectId' => 3],
             'createGoal' => function ($values) use (&$written): string {
                 $written = $values;
 

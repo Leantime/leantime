@@ -227,7 +227,7 @@ class Widgets
             // A widget of a plugin that is off now is left out, and comes back when the plugin does.
             $cachedWidgets = array_filter(
                 Cache::get($activeWidgetKey),
-                fn ($widget) => $widget instanceof Widget && isset($this->availableWidgets[$widget->id])
+                fn ($widget): bool => $widget instanceof Widget && isset($this->availableWidgets[$widget->id])
             );
 
             return $this->withAlwaysVisibleWidgets($this->withCurrentMinimumSizes($cachedWidgets));

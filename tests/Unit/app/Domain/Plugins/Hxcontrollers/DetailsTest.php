@@ -68,7 +68,7 @@ final class DetailsTest extends TestCase
         ]));
         $controller->init($this->make(Plugins::class, [
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => $installed]),
-            'installMarketplacePlugin' => fn () => throw new \RuntimeException($message),
+            'installMarketplacePlugin' => fn (): never => throw new \RuntimeException($message),
             'marketplaceUrl' => 'https://store.example',
         ]));
 

@@ -128,7 +128,7 @@ final class JsonrpcTest extends \Unit\TestCase
 
         $this->app->bind(
             \Leantime\Domain\Comments\Services\Comments::class,
-            fn () => new class($secret)
+            fn (): object => new class($secret)
             {
                 public function __construct(private readonly string $secret) {}
 
@@ -163,7 +163,7 @@ final class JsonrpcTest extends \Unit\TestCase
     {
         $this->app->bind(
             \Leantime\Domain\Comments\Services\Comments::class,
-            fn () => new class
+            fn (): object => new class
             {
                 public function pollComments(?int $projectId = null, ?int $moduleId = null): array
                 {
@@ -237,7 +237,7 @@ final class JsonrpcTest extends \Unit\TestCase
     {
         $this->app->bind(
             \Leantime\Domain\Comments\Services\Comments::class,
-            fn () => new class
+            fn (): object => new class
             {
                 public function pollComments(?int $projectId = null, ?int $moduleId = null): array
                 {
@@ -451,7 +451,7 @@ final class JsonrpcTest extends \Unit\TestCase
 
         $this->app->bind(
             \Leantime\Domain\Projects\Services\Projects::class,
-            fn () => new class($dispatchedNotifications)
+            fn (): object => new class($dispatchedNotifications)
             {
                 public function __construct(private readonly \ArrayObject $dispatchedNotifications) {}
 
@@ -503,7 +503,7 @@ final class JsonrpcTest extends \Unit\TestCase
 
         $this->app->bind(
             \Leantime\Domain\Notifications\Services\WebhookQueue::class,
-            fn () => new class($queueRuns)
+            fn (): object => new class($queueRuns)
             {
                 public function __construct(private readonly \ArrayObject $queueRuns) {}
 

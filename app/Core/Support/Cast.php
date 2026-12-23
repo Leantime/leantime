@@ -72,7 +72,7 @@ class Cast
             }
 
             try {
-                $type = collect($mappings)->firstOrFail(fn ($mapping, $key) => in_array($key, [$name, '*']));
+                $type = collect($mappings)->firstOrFail(fn ($mapping, $key): bool => in_array($key, [$name, '*']));
             } catch (\Illuminate\Support\ItemNotFoundException) {
                 $type = ($reflectionType = $property->getType()) instanceof \ReflectionNamedType ? $reflectionType->getName() : null;
             }
@@ -195,8 +195,8 @@ class Cast
     protected function getMatchingMappings(array $mappings, string $propName): array
     {
         return collect($mappings)
-            ->filter(fn ($mapping, $key) => Str::startsWith($key, "$propName.") || Str::startsWith($key, '*.'))
-            ->mapWithKeys(fn ($mapping, $key) => [Str::after($key, '.') => $mapping])
+            ->filter(fn ($mapping, $key): bool => Str::startsWith($key, "$propName.") || Str::startsWith($key, '*.'))
+            ->mapWithKeys(fn ($mapping, $key): array => [Str::after($key, '.') => $mapping])
             ->all();
     }
 }

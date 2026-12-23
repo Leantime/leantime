@@ -38,7 +38,7 @@ final class ReactionsServiceTest extends TestCase
 
         $service = new Reactions($repo, $commentRepo);
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key, ?int $projectId = null) => in_array($projectId, $viewable, true),
+            'currentUserCan' => fn (string $key, ?int $projectId = null): bool => in_array($projectId, $viewable, true),
         ]));
 
         return $service;
@@ -50,7 +50,7 @@ final class ReactionsServiceTest extends TestCase
 
         $capturedUserId = null;
         $repo = $this->make(ReactionsRepository::class, [
-            'getUserReactions' => fn (...$args) => [],
+            'getUserReactions' => fn (...$args): array => [],
             'addReaction' => function ($userId, ...$rest) use (&$capturedUserId): bool {
                 $capturedUserId = $userId;
 
@@ -88,7 +88,7 @@ final class ReactionsServiceTest extends TestCase
         session(['userdata' => ['id' => 42]]);
 
         $repo = $this->make(ReactionsRepository::class, [
-            'getUserReactions' => fn (...$args) => [],
+            'getUserReactions' => fn (...$args): array => [],
             'addReaction' => function (): never {
                 throw new \RuntimeException('must not write a reaction on a foreign project entity');
             },
@@ -124,7 +124,7 @@ final class ReactionsServiceTest extends TestCase
     public function test_comment_reactions_resolve_the_comments_host_project(): void
     {
         $repo = $this->make(ReactionsRepository::class, [
-            'getEntityReactionsWithUsers' => fn () => [['reaction' => 'like', 'users' => ['Ann']]],
+            'getEntityReactionsWithUsers' => fn (): array => [['reaction' => 'like', 'users' => ['Ann']]],
         ]);
 
         // Comment 11 sits on ticket 5 (project 9, viewable); comment 12 on ticket 6 (project 99, not).
@@ -147,12 +147,12 @@ final class ReactionsServiceTest extends TestCase
         session(['userdata' => ['id' => 42]]);
         $this->app->instance(\Leantime\Domain\Wiki\Services\Wiki::class, $this->make(\Leantime\Domain\Wiki\Services\Wiki::class, [
             // Article 7 is published; article 8 is someone else's draft.
-            'isArticleVisibleToCurrentUser' => fn (int $id) => $id === 7,
+            'isArticleVisibleToCurrentUser' => fn (int $id): bool => $id === 7,
         ]));
         $added = [];
         $repo = $this->make(ReactionsRepository::class, [
-            'getEntityReactionsWithUsers' => fn () => [['reaction' => 'like', 'users' => ['Ann']]],
-            'getUserReactions' => fn (...$args) => [],
+            'getEntityReactionsWithUsers' => fn (): array => [['reaction' => 'like', 'users' => ['Ann']]],
+            'getUserReactions' => fn (...$args): array => [],
             'addReaction' => function ($userId, $module, $moduleId) use (&$added): bool {
                 $added[] = $moduleId;
 
@@ -182,7 +182,7 @@ final class ReactionsServiceTest extends TestCase
 
         $added = [];
         $repo = $this->make(ReactionsRepository::class, [
-            'getUserReactions' => fn (...$args) => [],
+            'getUserReactions' => fn (...$args): array => [],
             'addReaction' => function ($userId, $module, $moduleId) use (&$added): bool {
                 $added[] = $moduleId;
 

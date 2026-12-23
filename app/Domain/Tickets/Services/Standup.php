@@ -193,7 +193,7 @@ class Standup extends BaseService
     {
         $labels = $this->ticketRepository->getStateLabels($projectId);
 
-        uasort($labels, fn ($a, $b) => ((int) ($a['sortKey'] ?? 0)) <=> ((int) ($b['sortKey'] ?? 0)));
+        uasort($labels, fn ($a, $b): int => ((int) ($a['sortKey'] ?? 0)) <=> ((int) ($b['sortKey'] ?? 0)));
 
         $out = [];
         foreach ($labels as $key => $label) {
@@ -251,8 +251,8 @@ class Standup extends BaseService
         }
 
         $names = $this->ticketHistory->getUserNames(array_values(array_unique(array_filter(array_merge(
-            array_map(fn ($c) => (int) ($c['ticket']['editorId'] ?? 0), $closed),
-            array_map(fn ($c) => (int) $c['event']['userId'], $closed),
+            array_map(fn ($c): int => (int) ($c['ticket']['editorId'] ?? 0), $closed),
+            array_map(fn ($c): int => (int) $c['event']['userId'], $closed),
         )))));
 
         $out = [];
@@ -282,10 +282,10 @@ class Standup extends BaseService
     {
         $inProgress = array_values(array_filter(
             $openTickets,
-            fn ($ticket) => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
+            fn ($ticket): bool => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
         ));
 
-        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn ($t) => (int) $t['id'], $inProgress)) : [];
+        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn ($t): int => (int) $t['id'], $inProgress)) : [];
         $timezone = dtHelper()->userNow()->getTimezone()->getName();
 
         $groups = [];
@@ -354,7 +354,7 @@ class Standup extends BaseService
             }
         }
 
-        $byDue = fn ($a, $b) => [$a['due'], $a['id']] <=> [$b['due'], $b['id']];
+        $byDue = fn ($a, $b): int => [$a['due'], $a['id']] <=> [$b['due'], $b['id']];
         usort($comingUp, $byDue);
         usort($overdue, $byDue);
 
@@ -377,7 +377,7 @@ class Standup extends BaseService
         $today = $untilAt->format('Y-m-d');
 
         $milestones = array_map(
-            fn ($milestone) => (array) $milestone,
+            fn ($milestone): array => (array) $milestone,
             $this->ticketRepository->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone', 'status' => 'not_done']) ?: []
         );
 
@@ -388,7 +388,7 @@ class Standup extends BaseService
         $byMilestone = [];
         foreach ($this->ticketRepository->getAllBySearchCriteria([
             'currentProject' => $projectId,
-            'milestone' => implode(',', array_map(fn ($m) => (int) $m['id'], $milestones)),
+            'milestone' => implode(',', array_map(fn ($m): int => (int) $m['id'], $milestones)),
             'excludeType' => 'milestone',
             'sprint' => '',
         ], 'standard', null, false) ?: [] as $ticket) {
@@ -410,7 +410,7 @@ class Standup extends BaseService
         }
 
         // Soonest end first; milestones without an end date last.
-        usort($out, fn ($a, $b) => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
+        usort($out, fn ($a, $b): int => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
 
         return $out;
     }
@@ -485,7 +485,7 @@ class Standup extends BaseService
         }
         unset($person);
 
-        usort($byPerson, fn ($a, $b) => [$b['hours'], $a['name']] <=> [$a['hours'], $b['name']]);
+        usort($byPerson, fn ($a, $b): int => [$b['hours'], $a['name']] <=> [$a['hours'], $b['name']]);
 
         $result['scope'] = $everyone ? 'everyone' : 'you';
         $result['byPerson'] = $byPerson;

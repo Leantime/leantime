@@ -57,7 +57,7 @@ final class RequestRateLimiterTest extends \Unit\TestCase
         ];
 
         $config = $this->make(Environment::class, [
-            'has' => fn ($key) => array_key_exists($key, $limits),
+            'has' => fn ($key): bool => array_key_exists($key, $limits),
             'get' => fn ($key, $default = null) => $limits[$key] ?? $default,
         ]);
 
@@ -68,7 +68,7 @@ final class RequestRateLimiterTest extends \Unit\TestCase
     {
         $request = IncomingRequest::create($uri, $method, $params, [], [], ['REMOTE_ADDR' => $ip]);
 
-        return $limiter->handle($request, fn () => new Response('ok'))->getStatusCode();
+        return $limiter->handle($request, fn (): Response => new Response('ok'))->getStatusCode();
     }
 
     public function test_login_path_variants_share_the_login_budget(): void
@@ -100,7 +100,7 @@ final class RequestRateLimiterTest extends \Unit\TestCase
     private function knownAccounts(array $accounts): void
     {
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUserByEmail' => fn (string $email) => isset($accounts[$email]) ? ['id' => $accounts[$email]] : false,
+            'getUserByEmail' => fn (string $email): array|bool => isset($accounts[$email]) ? ['id' => $accounts[$email]] : false,
         ]));
     }
 
@@ -194,9 +194,9 @@ final class RequestRateLimiterTest extends \Unit\TestCase
     {
         Request::setTrustedProxies(TrustProxies::resolveTrustedProxies(''), Request::HEADER_X_FORWARDED_FOR);
 
-        $middleware = new TrustProxies($this->make(Environment::class, ['get' => fn ($key, $default = null) => '']));
+        $middleware = new TrustProxies($this->make(Environment::class, ['get' => fn ($key, $default = null): string => '']));
         $request = IncomingRequest::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '8.8.8.8']);
 
-        $this->assertSame(200, $middleware->handle($request, fn () => new Response('ok'))->getStatusCode());
+        $this->assertSame(200, $middleware->handle($request, fn (): Response => new Response('ok'))->getStatusCode());
     }
 }

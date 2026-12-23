@@ -90,7 +90,7 @@ final class WidgetsServiceTest extends TestCase
     {
         $userId = 78;
         session(['userdata' => ['id' => $userId]]); // getActiveWidgets is pinned to the session user
-        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn (): bool => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
 
         $todosOnly = ['todos' => app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => 'todos', 'name' => 'widgets.title.my_todos', 'description' => '', 'widgetUrl' => '', 'gridX' => 0, 'gridY' => 2])];
         \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', $todosOnly, new \DateInterval('PT1H'));
@@ -111,7 +111,7 @@ final class WidgetsServiceTest extends TestCase
     {
         $userId = 79;
         session(['userdata' => ['id' => $userId]]);
-        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn (): bool => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
 
         $staleWelcome = app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => 'welcome', 'name' => 'widgets.title.welcome', 'description' => '', 'widgetUrl' => '', 'gridHeight' => 7, 'gridMinHeight' => 7, 'gridMinWidth' => 6]);
         \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', ['welcome' => $staleWelcome], new \DateInterval('PT1H'));
@@ -129,7 +129,7 @@ final class WidgetsServiceTest extends TestCase
     {
         $userId = 80;
         session(['userdata' => ['id' => $userId]]);
-        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn (): bool => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
 
         $widget = fn (string $id) => app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => $id, 'name' => $id, 'description' => '', 'widgetUrl' => '']);
         \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', ['todos' => $widget('todos'), 'pluginNotes' => $widget('pluginNotes')], new \DateInterval('PT1H'));
@@ -146,14 +146,14 @@ final class WidgetsServiceTest extends TestCase
     public function test_my_projects_widget_data_enriches_each_project(): void
     {
         $projectService = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => fn () => [
+            'getProjectsAssignedToUser' => fn (): array => [
                 ['id' => 1, 'clientId' => 10, 'clientName' => 'Acme'],
                 ['id' => 2, 'clientId' => 20, 'clientName' => 'Globex'],
             ],
-            'getProjectProgress' => fn ($id) => ['percent' => 42, 'projectId' => $id],
+            'getProjectProgress' => fn ($id): array => ['percent' => 42, 'projectId' => $id],
         ]);
         $reportService = $this->make(ReportService::class, [
-            'getRealtimeReport' => fn ($id, $sprint) => ['report' => true, 'projectId' => $id],
+            'getRealtimeReport' => fn ($id, $sprint): array => ['report' => true, 'projectId' => $id],
         ]);
 
         $result = $this->makeService($projectService, $reportService)->getMyProjectsWidgetData(5);
@@ -167,14 +167,14 @@ final class WidgetsServiceTest extends TestCase
     public function test_my_projects_widget_data_filters_by_client(): void
     {
         $projectService = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => fn () => [
+            'getProjectsAssignedToUser' => fn (): array => [
                 ['id' => 1, 'clientId' => 10, 'clientName' => 'Acme'],
                 ['id' => 2, 'clientId' => 20, 'clientName' => 'Globex'],
             ],
-            'getProjectProgress' => fn ($id) => ['percent' => 0],
+            'getProjectProgress' => fn ($id): array => ['percent' => 0],
         ]);
         $reportService = $this->make(ReportService::class, [
-            'getRealtimeReport' => fn ($id, $sprint) => [],
+            'getRealtimeReport' => fn ($id, $sprint): array => [],
         ]);
 
         $result = $this->makeService($projectService, $reportService)->getMyProjectsWidgetData(5, '20');
@@ -189,7 +189,7 @@ final class WidgetsServiceTest extends TestCase
     public function test_my_projects_widget_data_handles_no_projects(): void
     {
         $projectService = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => fn () => [],
+            'getProjectsAssignedToUser' => fn (): array => [],
         ]);
         $reportService = $this->make(ReportService::class);
 

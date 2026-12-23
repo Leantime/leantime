@@ -124,7 +124,7 @@ final class InstallServiceTest extends TestCase
         $appSettings->dbVersion = '3.5.1';
 
         $settingService = $this->make(SettingService::class, [
-            'getSetting' => fn () => '3.5.0',
+            'getSetting' => fn (): string => '3.5.0',
         ]);
 
         $needsUpdate = $this->makeService(
@@ -141,7 +141,7 @@ final class InstallServiceTest extends TestCase
         $appSettings->dbVersion = '3.5.1';
 
         $settingService = $this->make(SettingService::class, [
-            'getSetting' => fn () => '3.5.1',
+            'getSetting' => fn (): string => '3.5.1',
         ]);
 
         $needsUpdate = $this->makeService(

@@ -74,7 +74,7 @@ final class EnableProblemTest extends TestCase
             'pluginDirectory' => $this->pluginDir,
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getPlugin' => fn () => $plugin, 'enablePlugin' => true, 'disablePlugin' => true]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getPlugin' => fn (): InstalledPlugin => $plugin, 'enablePlugin' => true, 'disablePlugin' => true]),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => '[]']),
             'usersService' => $users,
             'clearCache' => null,

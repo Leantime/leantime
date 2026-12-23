@@ -63,15 +63,15 @@ final class TicketsApiContractTest extends TestCase
     {
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
-            ticketRepository: $this->make(TicketRepository::class, $ticketRepoStubs + ['getStateLabels' => fn () => $this->seedLabels(), 'hasStoredStateLabels' => fn () => false]),
+            ticketRepository: $this->make(TicketRepository::class, $ticketRepoStubs + ['getStateLabels' => fn (): array => $this->seedLabels(), 'hasStoredStateLabels' => fn (): bool => false]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class, [
                 'getAllSprints' => fn ($projectId = null) => $sprintsByProject[(int) $projectId] ?? [],
             ]),
@@ -84,8 +84,8 @@ final class TicketsApiContractTest extends TestCase
         );
 
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -146,7 +146,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $written = null;
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -176,7 +176,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $written = null;
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -198,7 +198,7 @@ final class TicketsApiContractTest extends TestCase
 
         $written = null;
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -219,7 +219,7 @@ final class TicketsApiContractTest extends TestCase
             'getTicket' => fn ($id) => (int) $id === 974
                 ? $this->make(TicketModel::class, ['id' => 974, 'projectId' => 9, 'milestoneid' => 12])
                 : $this->storedSubtask(),
-            'getStateLabels' => fn () => [3 => ['name' => 'status.new', 'statusType' => 'NEW'], 4 => ['name' => 'status.in_progress', 'statusType' => 'INPROGRESS']],
+            'getStateLabels' => fn (): array => [3 => ['name' => 'status.new', 'statusType' => 'NEW'], 4 => ['name' => 'status.in_progress', 'statusType' => 'INPROGRESS']],
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -259,7 +259,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $created = null;
         $service = $this->service([
-            'getStateLabels' => fn () => $this->seedLabels(),
+            'getStateLabels' => fn (): array => $this->seedLabels(),
             'getTicket' => fn ($id) => (int) $id === 974 ? $this->make(TicketModel::class, ['id' => 974, 'projectId' => 9]) : false,
             'addTicket' => function ($values) use (&$created): int {
                 $created = $values;
@@ -329,8 +329,8 @@ final class TicketsApiContractTest extends TestCase
     {
         $patched = [];
         $service = $this->service([
-            'getStateLabels' => fn () => $this->seedLabels(),
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getStateLabels' => fn (): array => $this->seedLabels(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'patchTicket' => function ($id, $params) use (&$patched): bool {
                 $patched[] = $params;
 
@@ -349,8 +349,8 @@ final class TicketsApiContractTest extends TestCase
     {
         $written = null;
         $service = $this->service([
-            'getStateLabels' => fn () => $this->seedLabels(),
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getStateLabels' => fn (): array => $this->seedLabels(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -366,7 +366,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_get_all_subtasks_is_empty_for_a_parent_the_caller_cannot_see(): void
     {
         $service = $this->service([
-            'getTicket' => fn () => false,
+            'getTicket' => fn (): bool => false,
             'getAllSubtasks' => function (): never {
                 throw new \RuntimeException('must not list children of an invisible parent');
             },
@@ -382,7 +382,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_patch_ticket_with_only_unknown_fields_is_a_validation_error(): void
     {
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'patchTicket' => function (): never {
                 throw new \RuntimeException('nothing should be written');
             },
@@ -400,7 +400,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_patch_ticket_strict_mode_rejects_any_unknown_field(): void
     {
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'patchTicket' => function (): never {
                 throw new \RuntimeException('strict mode must not write a partially unknown patch');
             },
@@ -415,7 +415,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $patched = null;
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'patchTicket' => function ($id, $params) use (&$patched): bool {
                 $patched = $params;
 
@@ -432,7 +432,7 @@ final class TicketsApiContractTest extends TestCase
 
     public function test_patch_ticket_on_a_missing_ticket_is_not_found(): void
     {
-        $service = $this->service(['getTicket' => fn () => false]);
+        $service = $this->service(['getTicket' => fn (): bool => false]);
 
         $this->expectException(\Leantime\Core\Exceptions\NotFoundException::class);
 
@@ -504,7 +504,7 @@ final class TicketsApiContractTest extends TestCase
 
     public function test_get_all_refuses_overdue_with_done_and_unreadable_values(): void
     {
-        $service = $this->service(['getAllBySearchCriteria' => fn () => []]);
+        $service = $this->service(['getAllBySearchCriteria' => fn (): array => []]);
 
         foreach ([
             ['overdue' => true, 'statusType' => 'DONE'],
@@ -525,7 +525,7 @@ final class TicketsApiContractTest extends TestCase
 
     public function test_get_all_rejects_an_unparseable_modified_after(): void
     {
-        $service = $this->service(['getAllBySearchCriteria' => fn () => []]);
+        $service = $this->service(['getAllBySearchCriteria' => fn (): array => []]);
 
         $this->expectException(ValidationException::class);
 
@@ -534,7 +534,7 @@ final class TicketsApiContractTest extends TestCase
 
     public function test_get_all_rejects_an_unknown_status_type(): void
     {
-        $service = $this->service(['getAllBySearchCriteria' => fn () => []]);
+        $service = $this->service(['getAllBySearchCriteria' => fn (): array => []]);
 
         $this->expectException(ValidationException::class);
 
@@ -549,7 +549,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $activeCall = null;
         $service = $this->service([
-            'countTicketsByProjectAndStatus' => fn () => [
+            'countTicketsByProjectAndStatus' => fn (): array => [
                 ['projectId' => 9, 'status' => 4, 'count' => 2],
                 ['projectId' => 9, 'status' => 0, 'count' => 1],
                 // In project 8 status 4 is a DONE status.
@@ -566,7 +566,7 @@ final class TicketsApiContractTest extends TestCase
                     'total' => 5,
                 ];
             },
-            'getStateLabels' => fn ($projectId) => (int) $projectId === 8
+            'getStateLabels' => fn ($projectId): array => (int) $projectId === 8
                 ? [3 => ['name' => 'Open', 'statusType' => 'NEW'], 4 => ['name' => 'Shipped', 'statusType' => 'DONE']]
                 : $this->seedLabels(),
         ]);
@@ -617,7 +617,7 @@ final class TicketsApiContractTest extends TestCase
                         $row(9, ['priority' => '1', 'storypoints' => '2', 'dateToFinish' => '2026-12-20 00:00:00']),
                     ];
             },
-            'getStateLabels' => fn () => $this->seedLabels() + [1 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
+            'getStateLabels' => fn (): array => $this->seedLabels() + [1 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
         ]);
 
         $next = $service->getNextWork(projectId: 9, tag: 'Claude-Docs', limit: 5);
@@ -664,7 +664,7 @@ final class TicketsApiContractTest extends TestCase
                     ];
             },
             // Default labels come back translated, like the repository does for default statuses.
-            'getStateLabels' => fn () => $this->seedLabels() + [1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
+            'getStateLabels' => fn (): array => $this->seedLabels() + [1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 2]],
         ]);
         $translated = new \ReflectionProperty($service, 'language');
         $translated->setValue($service, $this->make(LanguageCore::class, ['__' => fn ($key) => $key === 'status.blocked' ? 'Blocked' : $key]));
@@ -689,15 +689,15 @@ final class TicketsApiContractTest extends TestCase
             'editFrom' => null, 'tags' => '', 'editorId' => '7',
         ];
         $service = $this->service([
-            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+            'getAllBySearchCriteria' => fn ($searchCriteria): array => ($searchCriteria['type'] ?? '') === 'milestone'
                 ? []
                 : [$row(1, 11, 1), $row(2, 11, 3), $row(3, 12, 1), $row(4, 12, 8)],
             // Project 11: default statuses, cached by someone reading in German.
             // Project 12: its own statuses, where 1 is no longer Blocked and 8 is.
-            'getStateLabels' => fn ($projectId) => $projectId === 11
+            'getStateLabels' => fn ($projectId): array => $projectId === 11
                 ? $this->seedLabels() + [1 => ['name' => 'Blockiert', 'statusType' => 'INPROGRESS', 'sortKey' => 2]]
                 : $this->seedLabels() + [1 => ['name' => 'Waiting on vendor', 'statusType' => 'INPROGRESS', 'sortKey' => 2], 8 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS', 'sortKey' => 5]],
-            'hasStoredStateLabels' => fn (int $projectId) => $projectId === 12,
+            'hasStoredStateLabels' => fn (int $projectId): bool => $projectId === 12,
         ]);
 
         $blocked = array_column($service->getNextWork()['items'], 'blocked', 'id');
@@ -719,7 +719,7 @@ final class TicketsApiContractTest extends TestCase
             'editFrom' => null, 'tags' => '', 'editorId' => '7',
         ];
         $service = $this->service([
-            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+            'getAllBySearchCriteria' => fn ($searchCriteria): array => ($searchCriteria['type'] ?? '') === 'milestone'
                 ? []
                 : [$row(1, '2026-12-21 07:59:59'), $row(2, '2026-12-20 17:00:00'), $row(3, null)],
         ]);
@@ -755,10 +755,10 @@ final class TicketsApiContractTest extends TestCase
             },
         ]);
         $service = $this->service([
-            'getAllBySearchCriteria' => fn ($searchCriteria) => ($searchCriteria['type'] ?? '') === 'milestone'
+            'getAllBySearchCriteria' => fn ($searchCriteria): array => ($searchCriteria['type'] ?? '') === 'milestone'
                 ? []
                 : [$row(1, 11), $row(2, 12), $row(3, 11)],
-            'getStateLabels' => fn () => $this->seedLabels(),
+            'getStateLabels' => fn (): array => $this->seedLabels(),
         ], $permissions);
 
         $next = $service->getNextWork();
@@ -771,7 +771,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_status_summary_authorizes_an_explicit_project(): void
     {
         $denying = $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
             'authorize' => function (): never {
                 throw new \Leantime\Core\Exceptions\AuthorizationException;
             },
@@ -816,7 +816,7 @@ final class TicketsApiContractTest extends TestCase
         $created = [];
         $service = $this->service([
             'getStateLabels' => fn () => $customLabels,
-            'getTicket' => fn () => false,
+            'getTicket' => fn (): bool => false,
             'addTicket' => function ($values) use (&$created): int {
                 $created[] = $values['status'];
 
@@ -840,7 +840,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_update_paths_reject_an_unknown_numeric_status_id(): void
     {
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function (): never {
                 throw new \RuntimeException('must not write a status the project does not define');
             },
@@ -866,11 +866,11 @@ final class TicketsApiContractTest extends TestCase
     public function test_update_ticket_requires_edit_on_the_target_project_when_moving(): void
     {
         $editOnlyInProject9 = $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key, ?int $projectId = null) => $projectId === 9,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (string $key, ?int $projectId = null): bool => $projectId === 9,
+            'authorize' => fn (): null => null,
         ]);
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function (): never {
                 throw new \RuntimeException('must not move a ticket into a project without edit rights');
             },
@@ -884,7 +884,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_update_and_patch_reject_a_new_parent_the_caller_cannot_see(): void
     {
         $service = $this->service([
-            'getTicket' => fn ($id) => (int) $id === 977 ? $this->storedSubtask() : false,
+            'getTicket' => fn ($id): TicketModel|bool => (int) $id === 977 ? $this->storedSubtask() : false,
             'updateTicket' => function (): never {
                 throw new \RuntimeException('must not link under an invisible parent');
             },
@@ -908,7 +908,7 @@ final class TicketsApiContractTest extends TestCase
         $written = null;
         $service = $this->service([
             // The stored parent (974) is not visible, but it is not being changed.
-            'getTicket' => fn ($id) => (int) $id === 977 ? $this->storedSubtask() : false,
+            'getTicket' => fn ($id): TicketModel|bool => (int) $id === 977 ? $this->storedSubtask() : false,
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -970,7 +970,7 @@ final class TicketsApiContractTest extends TestCase
     public function test_a_parent_from_another_project_is_rejected(): void
     {
         $service = $this->service([
-            'getStateLabels' => fn () => $this->seedLabels(),
+            'getStateLabels' => fn (): array => $this->seedLabels(),
             // Ticket 500 is visible to the caller but lives in project 12.
             'getTicket' => fn ($id) => match ((int) $id) {
                 977 => $this->storedSubtask(),
@@ -1005,7 +1005,7 @@ final class TicketsApiContractTest extends TestCase
         $written = null;
         $patched = null;
         $service = $this->service([
-            'getStateLabels' => fn () => $this->seedLabels(),
+            'getStateLabels' => fn (): array => $this->seedLabels(),
             // The subtask (977) and its parent (974) are both in project 9.
             'getTicket' => fn ($id) => (int) $id === 974
                 ? $this->make(TicketModel::class, ['id' => 974, 'projectId' => 9])
@@ -1037,7 +1037,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $written = null;
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -1131,7 +1131,7 @@ final class TicketsApiContractTest extends TestCase
         $patched = [];
         $added = [];
         $service = $this->service([
-            'getTicket' => fn () => $this->storedSubtask(),
+            'getTicket' => fn (): TicketModel => $this->storedSubtask(),
             'patchTicket' => function ($id, $params) use (&$patched): true {
                 $patched[] = $params;
 

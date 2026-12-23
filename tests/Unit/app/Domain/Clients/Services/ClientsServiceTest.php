@@ -44,7 +44,7 @@ final class ClientsServiceTest extends TestCase
             $userRepo ?? $this->make(UserRepository::class),
             $projectService ?? $this->make(ProjectService::class),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn () => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): bool => true]));
 
         return $service;
     }
@@ -52,8 +52,8 @@ final class ClientsServiceTest extends TestCase
     public function test_create_client_returns_new_id_for_valid_unique_client(): void
     {
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => false,
-            'addClient' => fn () => '42',
+            'clientNameExists' => fn (): bool => false,
+            'addClient' => fn (): string => '42',
         ]);
 
         $id = $this->makeService(clientRepo: $repo)->createClient(['name' => 'Acme']);
@@ -65,7 +65,7 @@ final class ClientsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => false,
+            'clientNameExists' => fn (): bool => false,
             'addClient' => function () use (&$addCalls): int {
                 $addCalls++;
 
@@ -86,7 +86,7 @@ final class ClientsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => true,
+            'clientNameExists' => fn (): bool => true,
             'addClient' => function () use (&$addCalls): int {
                 $addCalls++;
 
@@ -216,7 +216,7 @@ final class ClientsServiceTest extends TestCase
     public function test_the_older_create_method_has_the_same_checks(): void
     {
         $service = $this->makeService(clientRepo: $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => true,
+            'clientNameExists' => fn (): bool => true,
             'addClient' => fn () => $this->fail('a name in use must not be added'),
         ]));
 
@@ -231,7 +231,7 @@ final class ClientsServiceTest extends TestCase
             'addClient' => fn () => $this->fail('nothing may be added without permission'),
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => throw new AuthorizationException,
+            'authorize' => fn (): never => throw new AuthorizationException,
         ]));
 
         $this->expectException(AuthorizationException::class);

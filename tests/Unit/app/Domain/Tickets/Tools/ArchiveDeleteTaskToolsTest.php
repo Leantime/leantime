@@ -42,7 +42,7 @@ final class ArchiveDeleteTaskToolsTest extends TestCase
         }
         $this->assertSame([41, 41], $archived);
 
-        $failing = $this->make(Tickets::class, ['archiveTicket' => fn () => false]);
+        $failing = $this->make(Tickets::class, ['archiveTicket' => fn (): bool => false]);
         $this->assertSame('The to-do could not be archived.', (string) (new DeleteTaskTool($failing))->handle(new Request(['id' => 41]))->content());
 
         $this->assertStringContainsString('instead of deleting it', (new DeleteTaskTool($tickets))->description());
@@ -119,7 +119,7 @@ final class ArchiveDeleteTaskToolsTest extends TestCase
         $this->assertStringNotContainsString('</system>', $cleaned, 'a status name is cleaned like the headline');
         $this->assertStringNotContainsString("\n", $cleaned);
 
-        $failing = new RestoreTaskTool($this->make(Tickets::class, ['restoreTicket' => fn () => false]));
+        $failing = new RestoreTaskTool($this->make(Tickets::class, ['restoreTicket' => fn (): bool => false]));
         $this->assertSame('The to-do could not be restored.', (string) $failing->handle(new Request(['id' => 41]))->content());
     }
 }

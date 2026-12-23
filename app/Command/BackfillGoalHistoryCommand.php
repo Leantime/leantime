@@ -69,7 +69,7 @@ class BackfillGoalHistoryCommand extends Command
 
             return Command::INVALID;
         }
-        $header = array_map(static fn ($h) => is_string($h) ? strtolower(trim($h)) : '', $header);
+        $header = array_map(static fn ($h): string => is_string($h) ? strtolower(trim($h)) : '', $header);
 
         // Match by header name so column order doesn't matter — a spreadsheet
         // exported from anywhere can be fed in without hand-editing.
@@ -151,7 +151,7 @@ class BackfillGoalHistoryCommand extends Command
         // rows nobody ever reads.
         try {
             $repo = app()->make(GoalcanvasRepo::class);
-            $csvItemIds = array_map(static fn ($r) => (int) $r['itemId'], $rows);
+            $csvItemIds = array_map(static fn ($r): int => (int) $r['itemId'], $rows);
             $validItemIds = array_flip($repo->filterGoalItemIds($csvItemIds));
         } catch (\Throwable $e) {
             $io->error($e->getMessage());

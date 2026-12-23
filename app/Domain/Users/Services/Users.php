@@ -851,7 +851,7 @@ class Users extends BaseService
         }
 
         return array_values(
-            array_filter($users, static fn (array $user) => stripos(implode(' ', $user), $query) !== false)
+            array_filter($users, static fn (array $user): bool => stripos(implode(' ', $user), $query) !== false)
         );
     }
 

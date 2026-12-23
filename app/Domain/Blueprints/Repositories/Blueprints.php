@@ -104,7 +104,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -131,7 +131,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -449,7 +449,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas_items.sortindex')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -838,7 +838,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -869,7 +869,7 @@ class Blueprints extends Repository
             ->orderByDesc('modified')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -884,6 +884,6 @@ class Blueprints extends Repository
             ->where('zp_canvas.projectId', $projectId)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 }

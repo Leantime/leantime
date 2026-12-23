@@ -27,8 +27,8 @@ final class StatusSummaryQueryTest extends TestCase
         session(['userdata' => ['id' => 4, 'clientId' => 2]]);
 
         $connection = Mockery::mock(ConnectionInterface::class);
-        $connection->shouldReceive('table')->andReturnUsing(fn ($table) => (new Builder($connection, new MySqlGrammar(new MySqlConnection(fn () => null)), new Processor))->from($table));
-        $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
+        $connection->shouldReceive('table')->andReturnUsing(fn ($table) => (new Builder($connection, new MySqlGrammar(new MySqlConnection(fn (): null => null)), new Processor))->from($table));
+        $connection->shouldReceive('raw')->andReturnUsing(fn ($value): Expression => new Expression($value));
 
         $repo = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         $property = new \ReflectionProperty(Tickets::class, 'connection');

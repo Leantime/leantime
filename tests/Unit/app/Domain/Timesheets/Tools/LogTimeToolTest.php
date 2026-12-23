@@ -82,7 +82,7 @@ final class LogTimeToolTest extends TestCase
 
     public function test_a_logged_entry_reports_success(): void
     {
-        $timesheets = $this->make(Timesheets::class, ['logTime' => fn () => true]);
+        $timesheets = $this->make(Timesheets::class, ['logTime' => fn (): bool => true]);
 
         $result = (new LogTimeTool($timesheets))->handle(new Request(['ticketId' => 7, 'hours' => 2, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
 

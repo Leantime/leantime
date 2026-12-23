@@ -21,7 +21,7 @@ final class BulkAddTasksToolTest extends TestCase
     public function test_array_results_are_reported_as_failures(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => fn ($params) => $params['headline'] === ''
+            'quickAddTicket' => fn ($params): array|int => $params['headline'] === ''
                 ? ['status' => 'error', 'message' => 'Headline Missing']
                 : 42,
         ]);
@@ -99,7 +99,7 @@ final class BulkAddTasksToolTest extends TestCase
     public function test_an_unexpected_error_is_not_shown_to_the_ai(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => fn () => throw new \RuntimeException('SQLSTATE[42S22]: Column not found: secret_column'),
+            'quickAddTicket' => fn (): never => throw new \RuntimeException('SQLSTATE[42S22]: Column not found: secret_column'),
         ]);
 
         $text = (string) (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [

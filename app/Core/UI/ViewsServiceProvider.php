@@ -45,7 +45,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // states load once (UiState::all()).
         // Built without a connection on purpose: it connects on first use, so pages and tests
         // without a usable database still render (with default states).
-        $this->app->scoped(UiState::class, fn () => new UiState);
+        $this->app->scoped(UiState::class, fn (): UiState => new UiState);
 
         // The apps on the right-hand rail (core domains and plugins register into it).
         $this->app->singleton(SideApps\SideAppRegistry::class);
@@ -162,7 +162,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
             $namespaces = array_keys($this->viewPaths);
             array_map(
                 [$compiler, 'anonymousComponentNamespace'],
-                array_map(fn ($namespace) => "$namespace::components", $namespaces),
+                array_map(fn ($namespace): string => "$namespace::components", $namespaces),
                 $namespaces
             );
 
@@ -378,37 +378,37 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
 
         app('blade.compiler')->directive(
             'dispatchEvent',
-            fn ($args) => "<?php \$tpl->dispatchTplEvent($args); ?>",
+            fn ($args): string => "<?php \$tpl->dispatchTplEvent($args); ?>",
         );
 
         app('blade.compiler')->directive(
             'dispatchFilter',
-            fn ($args) => "<?php echo \$tpl->dispatchTplFilter($args); ?>",
+            fn ($args): string => "<?php echo \$tpl->dispatchTplFilter($args); ?>",
         );
 
         app('blade.compiler')->directive(
             'spaceless',
-            fn ($args) => '<?php ob_start(); ?>',
+            fn ($args): string => '<?php ob_start(); ?>',
         );
 
         app('blade.compiler')->directive(
             'endspaceless',
-            fn ($args) => "<?php echo preg_replace('/>\\s+</', '><', ob_get_clean()); ?>",
+            fn ($args): string => "<?php echo preg_replace('/>\\s+</', '><', ob_get_clean()); ?>",
         );
 
         app('blade.compiler')->directive(
             'formatDate',
-            fn ($args) => "<?php echo format($args)->date(); ?>",
+            fn ($args): string => "<?php echo format($args)->date(); ?>",
         );
 
         app('blade.compiler')->directive(
             'formatTime',
-            fn ($args) => "<?php echo format($args)->time(); ?>",
+            fn ($args): string => "<?php echo format($args)->time(); ?>",
         );
 
         app('blade.compiler')->directive(
             'displayNotification',
-            fn ($args) => '<?php echo $tpl->displayNotification(); ?>',
+            fn ($args): string => '<?php echo $tpl->displayNotification(); ?>',
         );
 
     }

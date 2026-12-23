@@ -34,7 +34,7 @@ final class UpdateNamesFailedStepTest extends TestCase
     private function installer(\Closure $lastStep): Install
     {
         $this->app->instance(SettingRepository::class, $this->make(SettingRepository::class, [
-            'getSetting' => fn (string $key) => $key === 'db-version' ? '3.5.37' : false,
+            'getSetting' => fn (string $key): string|bool => $key === 'db-version' ? '3.5.37' : false,
         ]));
 
         $class = new class extends Install
@@ -61,7 +61,7 @@ final class UpdateNamesFailedStepTest extends TestCase
 
     public function test_it_names_the_step_that_returned_an_error(): void
     {
-        $installer = $this->installer(fn () => ['Migration 30540 failed: Unknown column']);
+        $installer = $this->installer(fn (): array => ['Migration 30540 failed: Unknown column']);
 
         $this->assertSame(['Migration 30540 failed: Unknown column'], $installer->updateDB());
         $this->assertSame(['version' => '3.5.40', 'finished' => 2], $installer->getFailedUpdateStep());
@@ -75,7 +75,7 @@ final class UpdateNamesFailedStepTest extends TestCase
             $logged[] = (string) $message;
         });
 
-        $installer = $this->installer(fn () => throw new \TypeError('null given'));
+        $installer = $this->installer(fn (): never => throw new \TypeError('null given'));
 
         $this->assertIsArray($installer->updateDB());
         $this->assertSame(['version' => '3.5.40', 'finished' => 2], $installer->getFailedUpdateStep());
@@ -84,7 +84,7 @@ final class UpdateNamesFailedStepTest extends TestCase
 
     public function test_an_update_that_works_names_no_step(): void
     {
-        $installer = $this->installer(fn () => true);
+        $installer = $this->installer(fn (): bool => true);
 
         $this->assertTrue($installer->updateDB());
         $this->assertNull($installer->getFailedUpdateStep());

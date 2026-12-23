@@ -324,13 +324,13 @@ final class ClassEventDispatchTest extends TestCase
      */
     public function test_collect_lets_each_listener_add_and_skips_failing_ones(): void
     {
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things) => [...$things, 'from-a'], 1);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things): array => [...$things, 'from-a'], 1);
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (): never {
             throw new \RuntimeException('broken plugin');
         }, 2);
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => 'not a list', 3);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (): string => 'not a list', 3);
         // Leaves out what came before: only its addition counts.
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => ['from-d', 'from-a'], 4);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (): array => ['from-d', 'from-a'], 4);
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array $things, FixtureThingsFilter $filter): array {
             return [...$things, 'user-'.$filter->userId];
         }, 5);
@@ -345,7 +345,7 @@ final class ClassEventDispatchTest extends TestCase
 
             throw new \RuntimeException('broken plugin');
         }, 1);
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things) => [...$things, 'from-b'], 2);
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn (array $things): array => [...$things, 'from-b'], 2);
 
         $this->assertSame(['original', 'from-b'], FixtureThingsFilter::collect(things: ['original'], userId: 5));
     }

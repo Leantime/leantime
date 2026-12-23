@@ -355,7 +355,7 @@ class Goalcanvas extends Blueprints
             ->where('status', '<>', -1)   // ignore soft-deleted milestones
             ->whereNotNull('projectId')
             ->pluck('projectId', 'id')
-            ->map(static fn ($projectId) => (int) $projectId)
+            ->map(static fn ($projectId): int => (int) $projectId)
             ->all();
         if ($projectByMilestone === []) {
             return [];
@@ -442,7 +442,7 @@ class Goalcanvas extends Blueprints
             ->where('cb.type', 'goalcanvas')
             ->orderBy('ci.id')
             ->get()
-            ->map(static fn ($goal) => (array) $goal)
+            ->map(static fn ($goal): array => (array) $goal)
             ->filter(static fn (array $goal): bool => isset($linkedProjects[(int) $goal['id']][(int) $goal['projectId']]));
 
         return array_values($goals->all());
@@ -625,7 +625,7 @@ class Goalcanvas extends Blueprints
             ->where('entityBType', 'Ticket')
             ->where('relationship', EntityRelationshipEnum::TrackedBy->value)
             ->pluck('entityB')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values()
             ->all();
@@ -647,7 +647,7 @@ class Goalcanvas extends Blueprints
             ->where('entityBType', 'Ticket')
             ->where('relationship', EntityRelationshipEnum::TrackedBy->value)
             ->pluck('entityA')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values()
             ->all();
@@ -764,7 +764,7 @@ class Goalcanvas extends Blueprints
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function createGoal(array $values): false|string
@@ -870,7 +870,7 @@ class Goalcanvas extends Blueprints
             ->whereIn('zp_canvas_items.kpi', $ids)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -938,7 +938,7 @@ class Goalcanvas extends Blueprints
             ->orderBy('board.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -995,7 +995,7 @@ class Goalcanvas extends Blueprints
             ->orderBy('zp_canvas.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1220,7 +1220,7 @@ class Goalcanvas extends Blueprints
             static fn (\DateTimeInterface $d) => (new \DateTimeImmutable('@'.$d->getTimestamp()))->setTimezone($utcTz),
             $dates
         );
-        usort($normalizedDates, static fn ($a, $b) => $a <=> $b);
+        usort($normalizedDates, static fn ($a, $b): int => $a <=> $b);
         $dateKeys = array_map(static fn ($d) => $d->format('Y-m-d H:i:s'), $normalizedDates);
         $latestDate = end($normalizedDates)->format('Y-m-d H:i:s');
 
@@ -1326,7 +1326,7 @@ class Goalcanvas extends Blueprints
             ->whereIn('zp_canvas_items.id', $itemIds)
             ->get();
 
-        $valid = array_map(static fn ($r) => (int) $r->id, $rows->all());
+        $valid = array_map(static fn ($r): int => (int) $r->id, $rows->all());
         sort($valid);
 
         return $valid;
@@ -1425,7 +1425,7 @@ class Goalcanvas extends Blueprints
             ->whereIn('ci.id', $itemIds)
             ->where('cb.type', $canvasType)
             ->pluck('cb.projectId', 'ci.id')
-            ->map(static fn ($projectId) => (int) $projectId)
+            ->map(static fn ($projectId): int => (int) $projectId)
             ->all();
     }
 

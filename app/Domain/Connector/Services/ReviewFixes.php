@@ -329,7 +329,7 @@ class ReviewFixes
                 $key = self::fixKey($column, '');
                 // New rows only: an update's empty cell keeps what its to-do has (see apply()).
                 $idColumn = (string) array_search('id', $fieldOf, true);
-                $empty = count(array_filter($rawValues, fn (array $row) => trim((string) ($row[$column] ?? '')) === ''
+                $empty = count(array_filter($rawValues, fn (array $row): bool => trim((string) ($row[$column] ?? '')) === ''
                     && ($idColumn === '' || trim((string) ($row[$idColumn] ?? '')) === '')));
                 if ($empty > 0 && ! isset($open[$key]) && ! isset($applied[$key])) {
                     // Filling empty cells is optional: the rows import without it (Customize offers it).
@@ -522,7 +522,7 @@ class ReviewFixes
     private function personOptions(array $projectIds, string $from): array
     {
         $everyone = $this->options('person');
-        $projectIds = array_values(array_filter(array_unique($projectIds), fn (int $id) => $id > 0));
+        $projectIds = array_values(array_filter(array_unique($projectIds), fn (int $id): bool => $id > 0));
         if ($projectIds === []) {
             return [$everyone, false];
         }
@@ -543,7 +543,7 @@ class ReviewFixes
         }
 
         // The person the file names first: "Zed isn't on the team" is answered by adding Zed.
-        $named = array_filter($others, fn ($label, $username) => mb_strtolower((string) $username) === mb_strtolower(trim($from))
+        $named = array_filter($others, fn ($label, $username): bool => mb_strtolower((string) $username) === mb_strtolower(trim($from))
             || ($from !== '' && Connector::normalisedName((string) $label) === Connector::normalisedName($from)), ARRAY_FILTER_USE_BOTH);
         foreach ($named + $others as $username => $label) {
             $options[Connector::ADD_TO_TEAM.$username] = $this->addToTeamLabel((string) $username, $label);

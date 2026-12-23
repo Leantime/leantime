@@ -145,7 +145,7 @@ final class TimesheetTicketLockTest extends TestCase
 
                 return 1;
             };
-            $connection->method('insert')->willReturnCallback(fn ($sql, $bindings) => (bool) $write($sql, $bindings));
+            $connection->method('insert')->willReturnCallback(fn ($sql, $bindings): bool => (bool) $write($sql, $bindings));
             $connection->method('affectingStatement')->willReturnCallback($write);
 
             $timesheets->$method(['ticket' => Timesheets::GENERAL_WORK_TICKET_ID] + self::VALUES);

@@ -124,9 +124,9 @@ final class AssignmentNotifierTest extends TestCase
             $this->make(TicketRepository::class, ['getTicket' => fn () => $ticket]),
             $this->make(UserRepository::class, ['getUser' => fn ($id) => $this->users[(int) $id] ?? false]),
             $this->make(ProjectRepository::class, [
-                'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 5 && ($usersWithAccess === null || in_array((int) $userId, $usersWithAccess, true)),
-                'getUserProjectRelation' => fn ($userId, $projectId = null) => isset($this->projectRoles[(int) $userId]) ? [['projectRole' => $this->projectRoles[(int) $userId]]] : [],
-                'isUserMemberOfProject' => fn ($userId, $projectId) => $this->members === null || in_array((int) $userId, $this->members, true),
+                'isUserAssignedToProject' => fn ($userId, $projectId): bool => (int) $projectId === 5 && ($usersWithAccess === null || in_array((int) $userId, $usersWithAccess, true)),
+                'getUserProjectRelation' => fn ($userId, $projectId = null): array => isset($this->projectRoles[(int) $userId]) ? [['projectRole' => $this->projectRoles[(int) $userId]]] : [],
+                'isUserMemberOfProject' => fn ($userId, $projectId): bool => $this->members === null || in_array((int) $userId, $this->members, true),
             ]),
             $this->make(NotificationService::class, [
                 'addNotifications' => function (array $rows): bool {
@@ -142,7 +142,7 @@ final class AssignmentNotifierTest extends TestCase
             ]),
             $this->make(SettingRepository::class, [
                 'getSetting' => fn ($key, $default = false) => $settings[$key] ?? $default,
-                'getSettingsForKeys' => fn (array $keys) => array_intersect_key($settings, array_flip($keys)),
+                'getSettingsForKeys' => fn (array $keys): array => array_intersect_key($settings, array_flip($keys)),
             ]),
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
             $this->make(Push::class, [
@@ -154,10 +154,10 @@ final class AssignmentNotifierTest extends TestCase
                 },
             ]),
             // BASE_URL differs per environment (localhost here, leantime-dev on CI): swap whatever host it has.
-            $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url) => preg_replace('#^https?://[^/]+#', 'https://app.example.com', $url)]),
+            $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url): ?string => preg_replace('#^https?://[^/]+#', 'https://app.example.com', $url)]),
             $this->make(Environment::class, ['defaultTimezone' => 'UTC', 'language' => 'en-US']),
             $this->make(PermissionService::class, [
-                'roleHasPermission' => fn (string $role, string $permission) => $permission === 'tickets.view' && in_array($role, $this->rolesWithView, true),
+                'roleHasPermission' => fn (string $role, string $permission): bool => $permission === 'tickets.view' && in_array($role, $this->rolesWithView, true),
             ]),
         );
     }
@@ -523,6 +523,6 @@ final class AssignmentNotifierTest extends TestCase
         TicketAssigned::dispatch(ticketId: 42, projectId: 5, assigneeId: 2, previousAssigneeId: null, assignedToSelf: false);
         TicketAssigned::dispatch(ticketId: 43, projectId: 5, assigneeId: 99, previousAssigneeId: null, assignedToSelf: false);
 
-        $this->assertSame([42, 43], array_map(fn (TicketAssigned $e) => $e->ticketId, $received));
+        $this->assertSame([42, 43], array_map(fn (TicketAssigned $e): int => $e->ticketId, $received));
     }
 }

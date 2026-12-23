@@ -44,10 +44,10 @@ final class GetNextWorkToolTest extends TestCase
 
     public function test_no_matches_and_refusals_read_plainly(): void
     {
-        $empty = $this->make(Tickets::class, ['getNextWork' => fn () => ['total' => 0, 'items' => []]]);
+        $empty = $this->make(Tickets::class, ['getNextWork' => fn (): array => ['total' => 0, 'items' => []]]);
         $this->assertSame('No open to-dos match.', (string) (new GetNextWorkTool($empty))->handle(new Request([]))->content());
 
-        $denied = $this->make(Tickets::class, ['getNextWork' => fn () => throw new AuthorizationException]);
+        $denied = $this->make(Tickets::class, ['getNextWork' => fn (): never => throw new AuthorizationException]);
         $this->assertTrue((new GetNextWorkTool($denied))->handle(new Request(['projectId' => 7]))->isError());
     }
 }

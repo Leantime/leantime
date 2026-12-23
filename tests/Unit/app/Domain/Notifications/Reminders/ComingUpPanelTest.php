@@ -103,10 +103,10 @@ final class ComingUpPanelTest extends TestCase
             'assign' => function ($name, $value) use (&$assigned): void {
                 $assigned[$name] = $value;
             },
-            'displayPartial' => fn (string $template, int $responseCode = 200) => new Response($template, $responseCode),
+            'displayPartial' => fn (string $template, int $responseCode = 200): Response => new Response($template, $responseCode),
         ]);
         $reminders = $this->make(Reminders::class, [
-            'getSettings' => fn () => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
+            'getSettings' => fn (): array => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
             'getSummary' => $summary ?? function (int $limit = 5) use (&$assigned): array {
                 $assigned['__limit'] = $limit;
 
@@ -117,7 +117,7 @@ final class ComingUpPanelTest extends TestCase
         $controller = (new \ReflectionClass(ComingUp::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(ComingUp::class, 'tpl'))->setValue($controller, $tpl);
         $controller->init($reminders, new ComingUpList($this->language()), $this->make(\Leantime\Domain\Notifications\Services\ReminderSettings::class, [
-            'timeFormat' => fn (int $userId) => $timeFormat,
+            'timeFormat' => fn (int $userId): string => $timeFormat,
         ]));
         $assigned['__response'] = $controller->get([]);
 

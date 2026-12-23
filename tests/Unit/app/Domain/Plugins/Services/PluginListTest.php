@@ -68,17 +68,17 @@ final class PluginListTest extends TestCase
                 'getAllPlugins' => $installed,
                 'discoverNewPlugins' => $inFolder,
                 'unreadablePluginFolders' => [],
-                'areFilesMissing' => fn (InstalledPlugin $plugin) => $plugin->foldername === 'Gone',
-                'withDisplayNames' => fn (array $plugins) => $plugins,
+                'areFilesMissing' => fn (InstalledPlugin $plugin): bool => $plugin->foldername === 'Gone',
+                'withDisplayNames' => fn (array $plugins): array => $plugins,
                 // Not the plugins and the store's list that happen to be on this machine.
-                'marketplaceIdentifier' => fn (InstalledPlugin $plugin) => $plugin->getIdentifier(),
+                'marketplaceIdentifier' => fn (InstalledPlugin $plugin): string => $plugin->getIdentifier(),
                 'getMarketplacePlugins' => function () use ($listed): array {
                     if ($listed === null) {
                         throw new MarketplaceUnreachableException;
                     }
 
                     // The marketplace lists a plugin under each of its categories.
-                    $plugins = array_combine(array_map(fn ($plugin) => strtolower($plugin->identifier), $listed), $listed);
+                    $plugins = array_combine(array_map(fn ($plugin): string => strtolower($plugin->identifier), $listed), $listed);
 
                     return ['plugins' => ['plugins' => $plugins], 'focus' => ['plugins' => $plugins]];
                 },
@@ -127,7 +127,7 @@ final class PluginListTest extends TestCase
 
     public function test_a_marketplace_archive_in_the_folder_asks_for_its_key_unless_the_marketplace_is_away(): void
     {
-        $archive = fn () => [$this->installedPlugin('Notes', 'Notes', 'acme_notes', 'phar')];
+        $archive = fn (): array => [$this->installedPlugin('Notes', 'Notes', 'acme_notes', 'phar')];
 
         $available = $this->pluginList(inFolder: $archive(), listed: [$this->listing('acme_notes', 'Notes')])->available();
         $this->assertSame([], $available['byHand']);

@@ -96,7 +96,7 @@ final class OverdueRuleTest extends TestCase
     public function test_a_done_to_do_on_a_program_board_or_in_a_hidden_column_is_not_overdue(): void
     {
         $this->atLocalTime('Europe/Berlin', '2026-12-28 09:00:00');
-        $service = $this->service(['getStateLabels' => fn ($projectId = null) => [
+        $service = $this->service(['getStateLabels' => fn ($projectId = null): array => [
             0 => ['name' => 'Done', 'statusType' => 'DONE'],
             3 => ['name' => 'New', 'statusType' => 'NEW'],
         ]]);

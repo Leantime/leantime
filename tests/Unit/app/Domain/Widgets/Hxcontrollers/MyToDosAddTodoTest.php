@@ -28,10 +28,10 @@ final class MyToDosAddTodoTest extends TestCase
             'incomingRequest' => IncomingRequest::create('/widgets/myToDos/addTodo', 'POST', ['headline' => 'Call the printer', 'projectId' => '4', 'quickadd' => 'true']),
             'tpl' => $this->make(Template::class, [
                 'setNotification' => fn (string $message, string $type) => $messages->append($type.': '.$message),
-                'setHTMXEvent' => fn () => null,
-                'assign' => fn () => null,
+                'setHTMXEvent' => fn (): null => null,
+                'assign' => fn (): null => null,
             ]),
-            'language' => $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            'language' => $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         ];
 
         $controller = (new \ReflectionClass(MyToDos::class))->newInstanceWithoutConstructor();
@@ -46,9 +46,9 @@ final class MyToDosAddTodoTest extends TestCase
 
                     return 12;
                 },
-                'getToDoWidgetData' => fn () => [],
+                'getToDoWidgetData' => fn (): array => [],
             ]),
-            $this->make(PermissionService::class, ['currentUserCan' => fn (string $key, ?int $projectId) => $allowed && $projectId === 4]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn (string $key, ?int $projectId): bool => $allowed && $projectId === 4]),
         );
         $controller->addTodo();
 

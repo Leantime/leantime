@@ -32,7 +32,7 @@ class SetCacheHeaders
             })
             ->filter()
             ->map(fn ($value) => Str::finish($value, ';'))
-            ->pipe(fn ($options) => rtrim(static::class.':'.$options->implode(''), ';'));
+            ->pipe(fn ($options): string => rtrim(static::class.':'.$options->implode(''), ';'));
     }
 
     /**
