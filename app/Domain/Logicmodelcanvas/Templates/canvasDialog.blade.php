@@ -137,7 +137,7 @@
                         @endif
                     </x-global::forms.field>
                 @else
-                    <input type="hidden" name="why_this_matters" value="{{ $tpl->escape($canvasItem['why_this_matters'] ?? '') }}" />
+                    <input type="hidden" name="why_this_matters" value="{{ $canvasItem['why_this_matters'] ?? '' }}" />
                 @endif
 
                 @if ($showStart)
@@ -148,7 +148,7 @@
                             class="modalTextArea">{{ $canvasItem['starting_picture'] }}</textarea>
                     </x-global::forms.field>
                 @else
-                    <input type="hidden" name="starting_picture" value="{{ $tpl->escape($canvasItem['starting_picture'] ?? '') }}" />
+                    <input type="hidden" name="starting_picture" value="{{ $canvasItem['starting_picture'] ?? '' }}" />
                 @endif
 
                 {{-- Suggest handler — pure client-side draft that copies from

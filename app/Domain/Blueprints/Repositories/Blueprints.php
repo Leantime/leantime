@@ -496,6 +496,8 @@ class Blueprints extends Repository
                 'zp_canvas_items.assignedTo',
                 'zp_canvas_items.parent',
                 'zp_canvas_items.tags',
+                'zp_canvas_items.why_this_matters',
+                'zp_canvas_items.starting_picture',
                 'board.title as boardTitle',
                 'parentKPI.description as parentKPIDescription',
                 'parentGoal.title as parentGoalDescription',
@@ -601,6 +603,8 @@ class Blueprints extends Repository
             'endValue' => $values['endValue'] ?? '',
             'parent' => $values['parent'] ?? '',
             'tags' => $values['tags'] ?? '',
+            'why_this_matters' => $values['why_this_matters'] ?? null,
+            'starting_picture' => $values['starting_picture'] ?? null,
         ]);
 
         return (string) $id;
