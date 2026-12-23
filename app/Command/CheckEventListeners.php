@@ -152,7 +152,7 @@ class CheckEventListeners extends Command
             }
         }
 
-        if (! empty($unmatchedListeners)) {
+        if ($unmatchedListeners !== []) {
             $this->warn('Unmatched listeners found:');
             foreach ($unmatchedListeners as $listener) {
                 $this->line("- $listener");

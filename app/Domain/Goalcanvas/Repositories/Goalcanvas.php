@@ -941,7 +941,7 @@ class Goalcanvas extends Blueprints
         }
 
         // If no parent projects found, return empty array
-        if (empty($parentProjectIds)) {
+        if ($parentProjectIds === []) {
             return [];
         }
 

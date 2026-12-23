@@ -111,7 +111,7 @@ class TicketHistory
      */
     public function getUserNames(array $userIds): array
     {
-        if (empty($userIds)) {
+        if ($userIds === []) {
             return [];
         }
 

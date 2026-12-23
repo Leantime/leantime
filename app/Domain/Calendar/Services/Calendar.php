@@ -1194,7 +1194,7 @@ class Calendar extends BaseService
     {
         $cacheKey = 'calendar.external.'.session('userdata.id');
         $cached = Cache::get($cacheKey);
-        if (is_array($cached) && ! empty($cached)) {
+        if (is_array($cached) && $cached !== []) {
             return $cached;
         }
 

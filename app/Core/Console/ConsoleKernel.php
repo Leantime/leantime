@@ -367,7 +367,7 @@ class ConsoleKernel extends Kernel implements ConsoleKernelContract
             return is_dir($path);
         });
 
-        if (empty($paths)) {
+        if ($paths === []) {
             return;
         }
 

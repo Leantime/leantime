@@ -102,7 +102,7 @@ class BulkScheduleTasksTool extends Tool
             }
         }
 
-        if (! empty($validationErrors)) {
+        if ($validationErrors !== []) {
             return Response::error("Validation failed:\n- ".implode("\n- ", $validationErrors));
         }
 

@@ -321,7 +321,7 @@ class Blueprints extends Repository
             }
         }
 
-        if (empty($updates)) {
+        if ($updates === []) {
             return false;
         }
 

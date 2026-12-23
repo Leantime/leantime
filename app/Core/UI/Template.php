@@ -132,7 +132,7 @@ class Template
     public function needsComponent(string $component): bool
     {
         // If no components were explicitly required, load everything for backward compatibility
-        if (empty($this->requiredComponents)) {
+        if ($this->requiredComponents === []) {
             return true;
         }
 
@@ -602,7 +602,7 @@ class Template
             $note
         );
 
-        if (! empty($note) && $note['msg'] != '' && $note['type'] != '') {
+        if ($note !== [] && $note['msg'] != '' && $note['type'] != '') {
             $notification .= $this->growlScript((string) $message, (string) $note['type']);
 
             self::dispatchEvent('notification_displayed', $note);
@@ -653,7 +653,7 @@ class Template
             $note
         );
 
-        if (! empty($note) && $note['msg'] != '' && $note['type'] != '') {
+        if ($note !== [] && $note['msg'] != '' && $note['type'] != '') {
             $notification = app('blade.compiler')::render(
                 '<div class="inputwrapper login-alert login-{{ $type }}" style="position: relative;">
                     <div class="alert alert-{{ $type }}" style="padding:15px;" >
@@ -972,7 +972,7 @@ class Template
         }
 
         // Close any open tags.
-        while (! empty($tags)) {
+        while ($tags !== []) {
             $truncate .= sprintf('</%s>', array_pop($tags));
         }
 
