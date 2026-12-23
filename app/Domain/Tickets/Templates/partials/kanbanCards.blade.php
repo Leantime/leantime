@@ -17,7 +17,7 @@
     $showCardDropdowns = $cardFields['milestone'] || $cardFields['effort'] || $cardFields['priority'] || $cardFields['assignee'];
 @endphp
 @foreach ($cards as $row)
-    <x-global::elements.card compact class="ticketBox moveable container priority-border-{{ $row['priority'] }}" id="ticket_{{ $row['id'] }}">
+    <x-global::elements.card compact class="ticketBox moveable container priority-border-{{ $row['priority'] }}" id="ticket_{{ $row['id'] }}" :data-lt-parent="$row['dependingTicketId'] > 0 ? (int) $row['dependingTicketId'] : null">
 
         <div class="row" >
             <div class="col-md-12">

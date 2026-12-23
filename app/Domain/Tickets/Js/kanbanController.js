@@ -349,7 +349,7 @@ leantime.kanbanController = (function () {
 
             // The new cards took the button's place: htmx reports it on the column, as the button is gone.
             column.addEventListener('htmx:afterOnLoad', function() {
-                cardsAdded(column, hadFocus ? lastCard.nextElementSibling : null);
+                cardsAdded(column, lastCard, hadFocus);
             }, { once: true });
         });
 
@@ -365,7 +365,11 @@ leantime.kanbanController = (function () {
         });
     };
 
-    var cardsAdded = function(column, focusCard) {
+    // Cards that arrived after lastCard, which is whatever stood above the button.
+    var cardsAdded = function(column, lastCard, hadFocus) {
+        var added = Array.from(column.querySelectorAll('.ticketBox')).filter(function(card) {
+            return lastCard.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING;
+        });
         column.dataset.ltCardsAdded = '';
 
         // Only people who can edit can drag; the page sets up its first cards the same way.
@@ -382,9 +386,23 @@ leantime.kanbanController = (function () {
         // Lines between cards follow a resize; lanes below this one moved down.
         window.dispatchEvent(new Event('resize'));
 
-        if (focusCard) {
-            focusCard.querySelector('h4 a').focus();
+        drawSubtaskLines(added);
+
+        if (hadFocus && added.length > 0) {
+            added[0].querySelector('h4 a').focus();
         }
+    };
+
+    // The page draws the lines between its first cards; these are the ones with a new card at either end.
+    var drawSubtaskLines = function(added) {
+        if (!leantime.ticketsController.initSubtaskLine) return;
+
+        document.querySelectorAll('.kanbanBoard .ticketBox[data-lt-parent]').forEach(function(card) {
+            var parentId = card.dataset.ltParent;
+            if (added.includes(card) || added.includes(document.getElementById('ticket_' + parentId))) {
+                leantime.ticketsController.initSubtaskLine(parentId, card.id.replace('ticket_', ''));
+            }
+        });
     };
 
     // Initialize on page load
