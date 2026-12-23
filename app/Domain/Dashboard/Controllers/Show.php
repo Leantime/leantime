@@ -9,6 +9,7 @@ use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Dashboard\Services\Dashboard as DashboardService;
+use Leantime\Domain\Help\Services\HelpGuide;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
@@ -76,6 +77,11 @@ class Show extends Controller
         if ($projectRedirectFilter != '/dashboard/show') {
             return FrontcontrollerCore::redirect(BASE_URL.$projectRedirectFilter);
         }
+
+        // The help guide's steps took the place of the Project Checklist; it shows while the guide is off.
+        [$progressSteps, $percentDone] = HelpGuide::enabled() ? [null, 0] : $this->projectService->getProjectSetupChecklist($currentProjectId);
+        $this->tpl->assign('progressSteps', $progressSteps);
+        $this->tpl->assign('percentDone', $percentDone);
 
         $project['assignedUsers'] = $this->projectService->getUsersAssignedToProject($currentProjectId);
         $this->tpl->assign('project', $project);
