@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The browser keeps the word list only at an address that names exactly this content, so a change of
  * language, settings, plugins or version is seen on the next page.
  */
-class I18nTest extends TestCase
+final class I18nTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

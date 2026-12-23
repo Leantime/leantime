@@ -38,7 +38,7 @@ use Unit\TestCase;
  * the reload afterwards opens the page for the project the to-do went to (?projectId=), so the
  * new to-do is on screen.
  */
-class QuickAddUsesPageProjectTest extends TestCase
+final class QuickAddUsesPageProjectTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

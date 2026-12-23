@@ -14,7 +14,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class CommentDeletionTest extends TestCase
+final class CommentDeletionTest extends TestCase
 {
     private SQLiteConnection $connection;
 

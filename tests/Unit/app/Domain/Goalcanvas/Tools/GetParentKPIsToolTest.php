@@ -11,7 +11,7 @@ use Unit\TestCase;
 /**
  * The MCP tool must not expose the KPIs of a project the caller cannot view.
  */
-class GetParentKPIsToolTest extends TestCase
+final class GetParentKPIsToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

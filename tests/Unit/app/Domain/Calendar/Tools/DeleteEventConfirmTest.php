@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * deleteEvent deletes nothing until the call says the person confirmed, like deleteTask.
  */
-class DeleteEventConfirmTest extends TestCase
+final class DeleteEventConfirmTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

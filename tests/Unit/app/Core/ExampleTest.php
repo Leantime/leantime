@@ -2,7 +2,7 @@
 
 namespace Test\Unit;
 
-class ExampleTest extends \Unit\TestCase
+final class ExampleTest extends \Unit\TestCase
 {
     public function test_example(): void
     {

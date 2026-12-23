@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * Preference resolution for the kanban board view menu: card fields (#1859) and sort (#1536).
  */
-class KanbanViewSettingsTest extends TestCase
+final class KanbanViewSettingsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

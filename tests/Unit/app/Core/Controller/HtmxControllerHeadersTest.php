@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Headers queued during an htmx action (HX-Trigger events, notifications) reach the browser
  * even when the action builds its own Response instead of rendering the controller's view.
  */
-class HtmxControllerHeadersTest extends TestCase
+final class HtmxControllerHeadersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

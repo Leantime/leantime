@@ -18,7 +18,7 @@ use Unit\TestCase;
  * end stored as 2027-01-30 07:59:59 UTC is 01/29/2027 for a profile in Los Angeles using m/d/Y), the status by name, progress in whole
  * percents, and in findTasks the milestone's name and the to-do's creator.
  */
-class MilestoneAnswersToolsTest extends TestCase
+final class MilestoneAnswersToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -13,7 +13,7 @@ use Unit\TestCase;
  * addProject and editProject take the money budget, and editProject sends only the fields it is
  * given (Projects::editProject() keeps the stored value of every other field).
  */
-class ProjectBudgetToolsTest extends TestCase
+final class ProjectBudgetToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

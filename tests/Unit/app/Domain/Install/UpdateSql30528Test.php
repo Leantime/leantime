@@ -16,7 +16,7 @@ use Unit\TestCase;
  * denies, owners included. 30528 re-runs the seed there and leaves seeded installs alone, so
  * operator role edits survive.
  */
-class UpdateSql30528Test extends TestCase
+final class UpdateSql30528Test extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

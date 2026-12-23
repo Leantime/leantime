@@ -11,7 +11,7 @@ use Unit\TestCase;
  * flush. The key must change with every release, otherwise strings added by a release without a
  * migration render as raw keys until the cache is cleared by hand.
  */
-class LanguageCacheKeyTest extends TestCase
+final class LanguageCacheKeyTest extends TestCase
 {
     public function test_cache_key_contains_language_and_app_version(): void
     {

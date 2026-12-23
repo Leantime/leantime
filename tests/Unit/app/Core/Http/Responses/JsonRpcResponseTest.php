@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The JSON-RPC 2.0 success envelope response type. Centralizes the `{jsonrpc, result, id}`
  * wire format previously inlined in the Jsonrpc controller.
  */
-class JsonRpcResponseTest extends TestCase
+final class JsonRpcResponseTest extends TestCase
 {
     public function test_it_is_a_leantime_response(): void
     {

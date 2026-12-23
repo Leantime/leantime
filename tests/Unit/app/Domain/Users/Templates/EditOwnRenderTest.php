@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The settings tab of the own-profile page offers every hour of the day and preselects the
  * person's work hours.
  */
-class EditOwnRenderTest extends TestCase
+final class EditOwnRenderTest extends TestCase
 {
     use Stub;
 

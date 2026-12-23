@@ -12,7 +12,7 @@ use Unit\TestCase;
  * It only looked for active accounts, so a user an admin deactivated looked new: the import
  * inserted it again, hit the unique username and stopped with a database error.
  */
-class LdapUpsertUsersTest extends TestCase
+final class LdapUpsertUsersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -22,7 +22,7 @@ use Unit\TestCase;
  * abort the loop, so every project after it silently lost its daily zp_stats row. The failure
  * must stay isolated to that project.
  */
-class DailyIngestionIsolationTest extends TestCase
+final class DailyIngestionIsolationTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

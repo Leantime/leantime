@@ -21,7 +21,7 @@ use Unit\TestCase;
  *
  * Runs the real repository on in-memory SQLite, with an array for the cache store.
  */
-class InstallIdTest extends TestCase
+final class InstallIdTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

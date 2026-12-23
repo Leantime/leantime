@@ -15,7 +15,7 @@ use Unit\TestCase;
  * The project switcher's flat lists (Recent, Favorites, no grouping) mark only the open
  * project as active, not every row.
  */
-class NoGroupActiveProjectTest extends TestCase
+final class NoGroupActiveProjectTest extends TestCase
 {
     private string $cache;
 

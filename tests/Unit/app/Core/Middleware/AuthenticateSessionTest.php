@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
  *    while the session that changed its own password stays signed in;
  *  - login regenerates the session id (no fixation) and logout destroys the session.
  */
-class AuthenticateSessionTest extends \Unit\TestCase
+final class AuthenticateSessionTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

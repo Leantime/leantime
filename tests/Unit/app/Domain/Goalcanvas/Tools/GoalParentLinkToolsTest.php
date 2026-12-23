@@ -14,7 +14,7 @@ use Unit\TestCase;
  * and set whether child goals can link to it (the `setting` column). Only parent goals that
  * getParentKPIs offers for the goal's project are accepted.
  */
-class GoalParentLinkToolsTest extends TestCase
+final class GoalParentLinkToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

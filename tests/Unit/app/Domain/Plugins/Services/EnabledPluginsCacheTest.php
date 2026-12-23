@@ -16,7 +16,7 @@ use Unit\TestCase;
  * A failing plugin-table query must never be cached as "no plugins enabled": that silently ran
  * the scheduler without plugin jobs until the cache was cleared. The console asks for the error.
  */
-class EnabledPluginsCacheTest extends TestCase
+final class EnabledPluginsCacheTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

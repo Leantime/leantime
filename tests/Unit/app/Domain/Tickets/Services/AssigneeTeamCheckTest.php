@@ -33,7 +33,7 @@ use Unit\TestCase;
  * Project 7 ("Customer Service") has users 1 (the caller) and 2 on its team; user 64 exists but
  * isn't on it; user 999 doesn't exist.
  */
-class AssigneeTeamCheckTest extends TestCase
+final class AssigneeTeamCheckTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

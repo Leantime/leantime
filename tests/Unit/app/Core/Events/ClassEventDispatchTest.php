@@ -93,7 +93,7 @@ class FixtureThingsFilter implements LeantimeFilter
     }
 }
 
-class ClassEventDispatchTest extends TestCase
+final class ClassEventDispatchTest extends TestCase
 {
     private array $staticSnapshot = [];
 

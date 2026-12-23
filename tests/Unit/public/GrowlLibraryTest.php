@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Runs the real library in Node with a stub jQuery that records the HTML it is handed.
  * Skipped when Node isn't installed.
  */
-class GrowlLibraryTest extends TestCase
+final class GrowlLibraryTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const captured = [];

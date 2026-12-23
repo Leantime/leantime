@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Tickets::bulkAddTickets() adds several to-dos with one summary for the team, for every
  * caller: the MCP tool, JSON-RPC and anything in-process.
  */
-class BulkAddTicketsTest extends TestCase
+final class BulkAddTicketsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

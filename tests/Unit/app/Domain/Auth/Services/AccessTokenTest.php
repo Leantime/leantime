@@ -16,7 +16,7 @@ use Unit\TestCase;
  * the `users.edit` grant (admin+ by default), not the admin rank, and only for accounts whose
  * role the caller could assign (RoleCeiling).
  */
-class AccessTokenTest extends TestCase
+final class AccessTokenTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

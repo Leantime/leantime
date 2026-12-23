@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The first page of a new install greets someone who has never been here, and says what happens
  * and where the password comes from. /install/update shares the greeting's listener.
  */
-class InstallPageWordingTest extends TestCase
+final class InstallPageWordingTest extends TestCase
 {
     protected function setUp(): void
     {

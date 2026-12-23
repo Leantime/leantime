@@ -12,7 +12,7 @@ use Unit\TestCase;
  * A calendar feed address carries a hash of its owner's id. The owner is found without a SHA1
  * function in the database; SQLite, like PostgreSQL, doesn't have one.
  */
-class UserOfCalendarFeedTest extends TestCase
+final class UserOfCalendarFeedTest extends TestCase
 {
     use Stub;
 

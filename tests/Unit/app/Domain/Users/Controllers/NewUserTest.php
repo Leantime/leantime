@@ -18,7 +18,7 @@ use Unit\TestCase;
  * The invite screen shows the message for whatever inviteUser() reports, so a refusal (a
  * project that's gone, a role above your own) is never shown as a successful invite.
  */
-class NewUserTest extends TestCase
+final class NewUserTest extends TestCase
 {
     /** @var list<array{0: string, 1: string}> */
     private array $notifications = [];

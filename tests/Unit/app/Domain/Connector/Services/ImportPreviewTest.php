@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The previews the check step's "Ready to import" lines open on: milestones with their to-dos,
  * new sprints with theirs, and the first to-dos with status, person, effort and parent.
  */
-class ImportPreviewTest extends TestCase
+final class ImportPreviewTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

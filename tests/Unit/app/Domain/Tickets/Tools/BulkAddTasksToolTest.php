@@ -14,7 +14,7 @@ use Unit\TestCase;
  * quickAddTicket() reports validation failures as an array; the bulk tool must count those as
  * failures instead of "success" with an array id.
  */
-class BulkAddTasksToolTest extends TestCase
+final class BulkAddTasksToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

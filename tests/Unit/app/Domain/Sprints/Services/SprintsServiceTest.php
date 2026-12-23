@@ -17,7 +17,7 @@ use Unit\TestCase;
  * thin-controller refactor (getNewSprint, deleteSprint, and the
  * required-date validation now living in addSprint/editSprint).
  */
-class SprintsServiceTest extends TestCase
+final class SprintsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

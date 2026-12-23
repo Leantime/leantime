@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * getTask and findTasks return a due date, stored in UTC, in the person's timezone.
  */
-class TicketFormatterDueDateTest extends TestCase
+final class TicketFormatterDueDateTest extends TestCase
 {
     protected function setUp(): void
     {

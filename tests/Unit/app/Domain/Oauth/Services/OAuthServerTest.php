@@ -18,7 +18,7 @@ use Unit\TestCase;
  * registered (Claude, ChatGPT, loopback, opt-in extras, prefixes added by plugins), what dynamic
  * registration accepts, and the discovery documents MCP clients read first.
  */
-class OAuthServerTest extends TestCase
+final class OAuthServerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

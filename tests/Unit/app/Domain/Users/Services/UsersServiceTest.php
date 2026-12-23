@@ -25,7 +25,7 @@ use Unit\TestCase;
  * Unit tests for the Users service helpers extracted during the
  * thin-controller refactor (saveModalDismissal).
  */
-class UsersServiceTest extends TestCase
+final class UsersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

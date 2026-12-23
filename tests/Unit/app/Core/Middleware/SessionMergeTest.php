@@ -20,7 +20,7 @@ use Unit\TestCase;
  * request actually changed, re-reading the freshest state first, so a concurrent
  * writer's keys survive.
  */
-class SessionMergeTest extends TestCase
+final class SessionMergeTest extends TestCase
 {
     private function middleware(): StartSession
     {

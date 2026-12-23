@@ -10,7 +10,7 @@ use Unit\TestCase;
  *
  * Runs the real controller in Node with a small stand-in for the grid. Skipped when Node isn't installed.
  */
-class NarrowWindowLayoutTest extends TestCase
+final class NarrowWindowLayoutTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const scenario = process.argv[2];

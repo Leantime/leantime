@@ -23,7 +23,7 @@ use Unit\TestCase;
  * Unit tests for the Setting service helpers extracted during the
  * thin-controller refactor (getProjectLabel).
  */
-class SettingServiceTest extends TestCase
+final class SettingServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

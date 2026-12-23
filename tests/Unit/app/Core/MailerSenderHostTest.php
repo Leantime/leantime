@@ -8,7 +8,7 @@ use Leantime\Core\Mailer;
  * Without LEAN_EMAIL_RETURN the no-reply sender is derived from the configured app URL; the
  * client-controlled Host header is only a validated last resort.
  */
-class MailerSenderHostTest extends \Unit\TestCase
+final class MailerSenderHostTest extends \Unit\TestCase
 {
     private ?string $hostBackup;
 

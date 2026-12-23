@@ -16,7 +16,7 @@ use Unit\TestCase;
  * When the assignee isn't on the project team, the task tools tell the AI how to recover:
  * ask the user, add them to the team, and try again.
  */
-class AssigneeErrorToolsTest extends TestCase
+final class AssigneeErrorToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

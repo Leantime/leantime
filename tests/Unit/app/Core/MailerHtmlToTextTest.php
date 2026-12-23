@@ -8,7 +8,7 @@ use Leantime\Core\Mailer;
  * Every email gets a plain-text part built from its HTML, so strict mail filters don't
  * score it as HTML-only mail. Links keep their address in the plain text.
  */
-class MailerHtmlToTextTest extends \Unit\TestCase
+final class MailerHtmlToTextTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

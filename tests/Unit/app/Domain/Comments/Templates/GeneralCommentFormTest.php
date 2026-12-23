@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The page is parsed with the HTML5 parser (as a browser does) and each comment field's
  * form owner is worked out the way the browser does it.
  */
-class GeneralCommentFormTest extends TestCase
+final class GeneralCommentFormTest extends TestCase
 {
     private const COMMENT_FIELDS = ['text', 'comment', 'father', 'edit-comment-helper'];
 

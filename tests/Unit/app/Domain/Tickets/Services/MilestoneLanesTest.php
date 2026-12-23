@@ -22,7 +22,7 @@ use Unit\TestCase;
  * Board lanes grouped by milestone are keyed by the milestone id, so two milestones with the same
  * name get their own lane id (fold state, counts, drag target), while lanes stay ordered by name.
  */
-class MilestoneLanesTest extends TestCase
+final class MilestoneLanesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

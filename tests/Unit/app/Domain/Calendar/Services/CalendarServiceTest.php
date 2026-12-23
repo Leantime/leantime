@@ -13,7 +13,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 use Spatie\IcalendarGenerator\Components\Calendar as IcalCalendar;
 use Unit\TestCase;
 
-class CalendarServiceTest extends TestCase
+final class CalendarServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -21,7 +21,7 @@ use Unit\TestCase;
  * inbox's read state, sends nothing when nothing is new, and waits at least as long between two
  * digests as the person chose, with the company value as the floor rather than an override.
  */
-class EmailWorkerTest extends TestCase
+final class EmailWorkerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

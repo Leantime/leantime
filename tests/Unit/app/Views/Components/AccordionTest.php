@@ -17,7 +17,7 @@ use Unit\TestCase;
  * style attribute, so only plain colour values may pass), the subtitle, and the group rules: the
  * ungrouped "all" group has no section, others remember their state per group-by field.
  */
-class AccordionTest extends TestCase
+final class AccordionTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

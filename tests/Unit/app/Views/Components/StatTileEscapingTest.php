@@ -26,7 +26,7 @@ use Unit\TestCase;
  * It now escapes by default and lets a caller opt in per value with HtmlString.
  * These tests pin both halves of that contract.
  */
-class StatTileEscapingTest extends TestCase
+final class StatTileEscapingTest extends TestCase
 {
     /**
      * Renders through an ISOLATED Blade environment rather than the Blade facade.

@@ -20,7 +20,7 @@ use Unit\TestCase;
  * another project open in another tab, it must not show or overwrite that project's featured
  * article, and its parent list and milestones come from the article's own notebook and project.
  */
-class ArticleDialogTest extends TestCase
+final class ArticleDialogTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -14,7 +14,7 @@ use Unit\TestCase;
  * The "hide done To-Dos" toggle (#3236) changes a saved preference, so it must only act on POST:
  * the Frontcontroller dispatches GET to custom actions too and the origin check skips GET.
  */
-class CalendarToggleDoneTest extends TestCase
+final class CalendarToggleDoneTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

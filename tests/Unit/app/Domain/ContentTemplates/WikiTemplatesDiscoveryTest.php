@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Not a controller test — that lives in Acceptance. This pins the data
  * contract between the YAML on disk and the consumer.
  */
-class WikiTemplatesDiscoveryTest extends TestCase
+final class WikiTemplatesDiscoveryTest extends TestCase
 {
     public function test_built_in_wiki_templates_are_discoverable_via_registry(): void
     {

@@ -14,7 +14,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Unit\TestCase;
 
-class MessengersServiceTest extends TestCase
+final class MessengersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

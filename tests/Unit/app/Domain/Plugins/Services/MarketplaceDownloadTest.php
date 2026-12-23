@@ -12,7 +12,7 @@ use Unit\TestCase;
  * configured marketplace origin only, never a redirect target on another origin, and the
  * download must never leave https.
  */
-class MarketplaceDownloadTest extends TestCase
+final class MarketplaceDownloadTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

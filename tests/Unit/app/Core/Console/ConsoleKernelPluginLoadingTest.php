@@ -13,7 +13,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * skips quietly; on an installed instance a failure is never recorded as "loaded", and the
  * scheduler fails loudly instead of running without the plugin jobs.
  */
-class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
+final class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

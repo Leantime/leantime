@@ -18,7 +18,7 @@ use Unit\TestCase;
  * ExceptionHandler because it implements HttpExceptionInterface) and JSON-RPC error code
  * (read by JsonRpcErrorResponse). Auth + validation are modeled as exceptions per the design.
  */
-class LeantimeExceptionTest extends TestCase
+final class LeantimeExceptionTest extends TestCase
 {
     public function test_authorization_exception_carries_403_and_rpc_auth_code(): void
     {

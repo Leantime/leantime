@@ -32,7 +32,7 @@ use Unit\TestCase;
  * "The marketplace doesn't answer" is told apart from "it has no plugins" and from a refusal, and
  * is said in plain words wherever someone waits for the marketplace.
  */
-class MarketplaceUnreachableTest extends TestCase
+final class MarketplaceUnreachableTest extends TestCase
 {
     use Stub;
 

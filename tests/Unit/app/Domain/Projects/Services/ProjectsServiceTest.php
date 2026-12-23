@@ -42,7 +42,7 @@ use Unit\TestCase;
  * getProjectHubData, notifyProjectCreated, saveZulipWebhook,
  * getProjectIntegrationSettings and getProjectCardData.
  */
-class ProjectsServiceTest extends TestCase
+final class ProjectsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

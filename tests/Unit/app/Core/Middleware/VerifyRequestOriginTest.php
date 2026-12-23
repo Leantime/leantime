@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Sec-Fetch-Site / Origin / Referer headers browsers attach (no form tokens needed). Token-
  * authenticated API clients, non-browser clients and identity-provider callbacks pass.
  */
-class VerifyRequestOriginTest extends TestCase
+final class VerifyRequestOriginTest extends TestCase
 {
     private const APP_HOST = 'leantime.example.com';
 

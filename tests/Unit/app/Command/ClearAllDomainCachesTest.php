@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
  * the CLI use different domain keys, so a setting changed from the CLI (e.g. turning the
  * login form back on) kept being served stale to the site for up to an hour.
  */
-class ClearAllDomainCachesTest extends TestCase
+final class ClearAllDomainCachesTest extends TestCase
 {
     private string $root;
 

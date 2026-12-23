@@ -15,7 +15,7 @@ use Unit\TestCase;
  * reported there (ProjectFavoriteAdded / ProjectFavoriteRemoved → lt:projects:favorite.added /
  * .removed), whether the htmx project card or a JSON-RPC client changed it.
  */
-class ProjectFavoriteEventsTest extends TestCase
+final class ProjectFavoriteEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

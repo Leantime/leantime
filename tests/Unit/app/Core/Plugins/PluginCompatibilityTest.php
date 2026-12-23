@@ -10,7 +10,7 @@ use Unit\TestCase;
  * Which Leantime versions a plugin runs on: its composer.json `extra.leantime.requires` range,
  * or 3.x for plugins that declare none (everything released before 3.12).
  */
-class PluginCompatibilityTest extends TestCase
+final class PluginCompatibilityTest extends TestCase
 {
     private function compatibility(string $leantimeVersion = '3.12.0'): PluginCompatibility
     {

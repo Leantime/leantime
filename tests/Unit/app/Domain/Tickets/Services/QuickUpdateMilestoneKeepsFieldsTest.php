@@ -26,7 +26,7 @@ use Unit\TestCase;
  * Saving the milestone window must not reset the milestone's created date, or clear the
  * to-do fields a milestone keeps but the window doesn't show.
  */
-class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
+final class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -20,7 +20,7 @@ use Unit\TestCase;
  * thin-controller refactor (createClient, updateClient, removeUser,
  * getClientPageData).
  */
-class ClientsServiceTest extends TestCase
+final class ClientsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

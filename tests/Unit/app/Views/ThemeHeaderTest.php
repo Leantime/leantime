@@ -11,7 +11,7 @@ use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Unit\TestCase;
 
-class ThemeHeaderTest extends TestCase
+final class ThemeHeaderTest extends TestCase
 {
     public function test_light_accents_keep_the_tour_gradient_and_use_dark_text(): void
     {

@@ -13,7 +13,7 @@ use Unit\TestCase;
  * runs a job in the exact minute it's due, so reminders (every five minutes) and daily jobs could
  * be missed every time. A page's run now also takes what came due since the job last ran.
  */
-class MissedJobsTest extends TestCase
+final class MissedJobsTest extends TestCase
 {
     /** @var array<string, int> How often each job ran. */
     private array $ran = [];

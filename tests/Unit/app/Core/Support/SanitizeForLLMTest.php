@@ -6,7 +6,7 @@ use Illuminate\Support\Str;
 use Leantime\Domain\Tickets\Models\Tickets;
 use Leantime\Domain\Tickets\Support\TicketFormatter;
 
-class SanitizeForLLMTest extends \Unit\TestCase
+final class SanitizeForLLMTest extends \Unit\TestCase
 {
     public function test_user_content_characters_and_indentation_are_preserved(): void
     {

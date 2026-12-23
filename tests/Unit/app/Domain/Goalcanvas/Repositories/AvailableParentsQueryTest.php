@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Checks the statement built for PostgreSQL, in pretend mode: nothing runs. Logic models use the
  * older Canvas repository, which has its own copy of the query.
  */
-class AvailableParentsQueryTest extends TestCase
+final class AvailableParentsQueryTest extends TestCase
 {
     use Stub;
 

@@ -14,7 +14,7 @@ use Leantime\Core\Auth\RoleResolver;
  * that one key served every tenant whichever grant map was rebuilt last. An empty map (unseeded
  * role tables) is never cached, so a seed or reseed takes effect on the next request.
  */
-class PermissionServiceCacheTest extends \Unit\TestCase
+final class PermissionServiceCacheTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

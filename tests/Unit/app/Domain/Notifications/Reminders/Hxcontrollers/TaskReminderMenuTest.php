@@ -18,7 +18,7 @@ use Unit\TestCase;
  * "Your reminders" in the open to-do's ⋮ menu: the picker's choices as menu items that save on
  * tap, without a second modal. Saves only on POST; the service checks the person can see it.
  */
-class TaskReminderMenuTest extends TestCase
+final class TaskReminderMenuTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

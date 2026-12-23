@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The idea dialog offers Delete by the idea's own project, so the confirmation is authorized
  * against that project, not the session project.
  */
-class DelCanvasItemTest extends TestCase
+final class DelCanvasItemTest extends TestCase
 {
     /** @var array<int, array{0: string, 1: int|null}> */
     private array $authorizedChecks = [];

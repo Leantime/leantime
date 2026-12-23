@@ -19,7 +19,7 @@ use Unit\TestCase;
  * Unit tests for the Blueprints service: label translation helpers and the
  * board-progress calculation (filled boxes / total boxes, max across boards).
  */
-class BlueprintsServiceTest extends TestCase
+final class BlueprintsServiceTest extends TestCase
 {
     use Stub;
 

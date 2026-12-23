@@ -11,7 +11,7 @@ use Unit\TestCase;
  * PostgreSQL lower-cases names that aren't quoted, so every camelCase name has to be quoted.
  * Checks the SQL built for PostgreSQL, in pretend mode: nothing runs.
  */
-class ReportEngineColumnQuotingTest extends TestCase
+final class ReportEngineColumnQuotingTest extends TestCase
 {
     public function test_names_are_quoted_for_postgresql(): void
     {

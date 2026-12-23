@@ -34,7 +34,7 @@ use Unit\TestCase;
  * only on a persisted transition INTO a DONE-type status from a status that was not DONE;
  * TicketScheduled / TicketAssigned only when the work window / assignee actually changed.
  */
-class TicketChangeEventsTest extends TestCase
+final class TicketChangeEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

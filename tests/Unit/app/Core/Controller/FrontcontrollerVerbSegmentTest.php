@@ -14,7 +14,7 @@ use Unit\TestCase;
  * verb must match the real request method: otherwise a plain link (GET, which browsers send
  * cross-site with SameSite=Lax cookies) could run a state-changing post() handler.
  */
-class FrontcontrollerVerbSegmentTest extends TestCase
+final class FrontcontrollerVerbSegmentTest extends TestCase
 {
     protected function setUp(): void
     {

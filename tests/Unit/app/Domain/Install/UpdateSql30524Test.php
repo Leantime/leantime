@@ -21,7 +21,7 @@ use Unit\TestCase;
  * cross-project row is never promoted to an edge), NULL author for unknown,
  * idempotent re-run (existing edge not duplicated), and the table-guard no-op.
  */
-class UpdateSql30524Test extends TestCase
+final class UpdateSql30524Test extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

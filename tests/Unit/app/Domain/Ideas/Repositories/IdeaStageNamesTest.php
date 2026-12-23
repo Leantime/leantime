@@ -16,7 +16,7 @@ use Unit\TestCase;
  * the project gave them. They are read for the project asked for, not the session's project,
  * because an assistant can work on any project the person can see.
  */
-class IdeaStageNamesTest extends TestCase
+final class IdeaStageNamesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

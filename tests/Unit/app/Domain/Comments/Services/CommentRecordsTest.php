@@ -23,7 +23,7 @@ use Unit\TestCase;
  * decision log, and shown in the project feed, but kept out of the project's status (its colour
  * and latest update).
  */
-class CommentRecordsTest extends TestCase
+final class CommentRecordsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

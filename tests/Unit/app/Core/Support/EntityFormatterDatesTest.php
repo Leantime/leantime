@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Formatters (getTask, findTasks, getCalendar) return stored UTC dates in the signed-in person's
  * timezone, so a to-do due Friday 17:00 local doesn't read back as Saturday.
  */
-class EntityFormatterDatesTest extends TestCase
+final class EntityFormatterDatesTest extends TestCase
 {
     protected function tearDown(): void
     {

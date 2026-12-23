@@ -15,7 +15,7 @@ use Unit\TestCase;
  * The "Coming up" panel: the signed-in person's whole summary list in a dialog, grouped like the
  * email, with plain "why" lines, a reminders menu on each to-do, and a footer about the summary.
  */
-class ComingUpPanelTest extends TestCase
+final class ComingUpPanelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

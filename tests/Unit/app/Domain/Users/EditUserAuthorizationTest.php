@@ -35,7 +35,7 @@ use Unit\TestCase;
  * hand `users.edit` to a lower role. Both would silently reopen the
  * bypass the reviewer flagged.
  */
-class EditUserAuthorizationTest extends TestCase
+final class EditUserAuthorizationTest extends TestCase
 {
     // ─── Attribute presence on every write surface ────────────────────
 

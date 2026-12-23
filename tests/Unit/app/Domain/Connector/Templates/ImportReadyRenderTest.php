@@ -9,7 +9,7 @@ use Unit\TestCase;
 /**
  * The import's Ready screen says what an import does to to-dos already in Leantime.
  */
-class ImportReadyRenderTest extends TestCase
+final class ImportReadyRenderTest extends TestCase
 {
     protected function setUp(): void
     {

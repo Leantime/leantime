@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Reading it clears the unread highlight, not the pin. The inbox API marks the row with
  * pinned = true and keeps its newest-first order. Runs the real repositories on SQLite.
  */
-class PinnedSummaryTest extends TestCase
+final class PinnedSummaryTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

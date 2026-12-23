@@ -29,7 +29,7 @@ use Unit\TestCase;
  * "changed the due date of 'X' to <date>" for a due date (which used to notify nobody).
  * Everything else keeps the generic "updated the To-Do" line.
  */
-class TicketUpdateNotificationsTest extends TestCase
+final class TicketUpdateNotificationsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

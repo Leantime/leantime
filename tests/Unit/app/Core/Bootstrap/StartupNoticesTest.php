@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Before Leantime's error handler is there, PHP itself would print notices about later PHP versions
  * above the page. Then no cookie can be set, and the setup and the sign-in don't work.
  */
-class StartupNoticesTest extends TestCase
+final class StartupNoticesTest extends TestCase
 {
     public function test_starting_leantime_prints_no_notices_about_later_php_versions(): void
     {

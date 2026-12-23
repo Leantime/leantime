@@ -32,7 +32,7 @@ use Unit\TestCase;
  * Project 7 is a project, 8 a strategy, 9 a program; 10 has no type (older projects), 11 an
  * empty type. Ticket 5 is in project 7; ticket 6 was saved in strategy 8 before this check.
  */
-class TodosOnlyInProjectsTest extends TestCase
+final class TodosOnlyInProjectsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

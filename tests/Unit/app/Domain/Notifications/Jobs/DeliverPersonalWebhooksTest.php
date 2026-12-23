@@ -21,7 +21,7 @@ use Unit\TestCase;
  * the container, row deletion) over a faked zp_queue table and a recording
  * Webhooks stub.
  */
-class DeliverPersonalWebhooksTest extends TestCase
+final class DeliverPersonalWebhooksTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

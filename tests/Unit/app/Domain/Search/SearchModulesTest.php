@@ -17,7 +17,7 @@ use Leantime\Domain\Search\Services\Search;
  * Search leaves out projects that switched a provider's module off (Project settings -> Modules),
  * in the query itself so limits and paging stay right, and won't open a result there.
  */
-class SearchModulesTest extends \Unit\TestCase
+final class SearchModulesTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

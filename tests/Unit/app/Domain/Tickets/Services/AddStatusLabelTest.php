@@ -26,7 +26,7 @@ use Unit\TestCase;
 /**
  * Tickets::addStatusLabel(): one new status for one project, the others untouched.
  */
-class AddStatusLabelTest extends TestCase
+final class AddStatusLabelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -19,7 +19,7 @@ use Unit\TestCase;
  * The lookup only found active accounts, so a deactivated user looked new: the login tried to
  * create the account again and failed on the unique username with a database error.
  */
-class LdapLoginAccountStatusTest extends TestCase
+final class LdapLoginAccountStatusTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

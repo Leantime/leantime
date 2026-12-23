@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The HTMX notification path (lt:ui:notify → /notifications/getLatestGrowl) shows the text as
  * HTML too, so it gets the same rich-text cleaning as the inline script.
  */
-class GetLatestGrowlTest extends TestCase
+final class GetLatestGrowlTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

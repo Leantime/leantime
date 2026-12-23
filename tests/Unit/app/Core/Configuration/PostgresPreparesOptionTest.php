@@ -8,7 +8,7 @@ use Unit\TestCase;
  * LEAN_DB_DISABLE_PREPARES turns off prepared statements on PostgreSQL, for connection poolers that
  * can't keep them. Without it, nothing changes.
  */
-class PostgresPreparesOptionTest extends TestCase
+final class PostgresPreparesOptionTest extends TestCase
 {
     /** PDO's number for "disable prepares", in every PHP version. */
     private const DISABLE_PREPARES = 1000;

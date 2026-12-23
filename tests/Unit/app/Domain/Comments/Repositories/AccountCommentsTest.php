@@ -17,7 +17,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class AccountCommentsTest extends TestCase
+final class AccountCommentsTest extends TestCase
 {
     private const USER_ID = 4;
 

@@ -15,7 +15,7 @@ use Unit\TestCase;
  * dispatches GET to custom actions too and the request-origin check skips GET, so a cross-site
  * link could otherwise reset the user's background.
  */
-class BackgroundTest extends TestCase
+final class BackgroundTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

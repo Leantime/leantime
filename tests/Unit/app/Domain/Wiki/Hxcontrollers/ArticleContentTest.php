@@ -17,7 +17,7 @@ use Unit\TestCase;
  * session project must not decide which article is saved, and an unknown id must never fall back
  * to that project's featured article.
  */
-class ArticleContentTest extends TestCase
+final class ArticleContentTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

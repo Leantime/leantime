@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Unit tests for the CSV upload processing extracted from the
  * CsvImport Upload controller into the CsvImport service.
  */
-class CsvImportTest extends TestCase
+final class CsvImportTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

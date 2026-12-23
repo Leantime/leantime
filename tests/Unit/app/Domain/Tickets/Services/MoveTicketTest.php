@@ -27,7 +27,7 @@ use Unit\TestCase;
  * Moving a To-Do to another project takes its subtasks with it, so the To-Do is not split across
  * two projects.
  */
-class MoveTicketTest extends TestCase
+final class MoveTicketTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

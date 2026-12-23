@@ -13,7 +13,7 @@ use Unit\TestCase;
  * PostgreSQL ("0.5"), aborting the nightly reports:dailyIngestion run; MySQL had been rounding
  * silently. Fresh installs get the float columns from SchemaBuilder.
  */
-class UpdateSql30537Test extends TestCase
+final class UpdateSql30537Test extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

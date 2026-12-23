@@ -7,7 +7,7 @@ use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\FindProjectTool;
 use Unit\TestCase;
 
-class FindProjectToolTest extends TestCase
+final class FindProjectToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

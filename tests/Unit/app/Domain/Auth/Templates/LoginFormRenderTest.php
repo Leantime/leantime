@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The password form is only hidden while the login page shows another way to sign in. Otherwise
  * nobody could get in, for example when the plugin with the sign-in buttons is off.
  */
-class LoginFormRenderTest extends TestCase
+final class LoginFormRenderTest extends TestCase
 {
     use Stub;
 

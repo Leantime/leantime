@@ -16,7 +16,7 @@ use Unit\TestCase;
  * webhook URL or an unsaved webhook setting must surface as an error, never as
  * the "saved" confirmation.
  */
-class EditOwnTest extends TestCase
+final class EditOwnTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

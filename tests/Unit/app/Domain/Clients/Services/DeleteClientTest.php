@@ -35,7 +35,7 @@ use Unit\TestCase;
  * cached project access refreshed). Runs the real Clients + Projects services and repositories
  * against an in-memory SQLite database.
  */
-class DeleteClientTest extends TestCase
+final class DeleteClientTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

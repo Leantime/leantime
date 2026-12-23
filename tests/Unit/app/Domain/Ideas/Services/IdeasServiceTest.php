@@ -24,7 +24,7 @@ use Unit\TestCase;
  * on the shared canvas tables. The pre-existing userCanAccessCanvasItem checks are migrated onto the
  * permission engine.
  */
-class IdeasServiceTest extends TestCase
+final class IdeasServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

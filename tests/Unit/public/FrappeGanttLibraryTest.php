@@ -13,7 +13,7 @@ use Unit\TestCase;
  * handler does and returns the dates sent with the date_change event.
  * Skipped when Node isn't installed.
  */
-class FrappeGanttLibraryTest extends TestCase
+final class FrappeGanttLibraryTest extends TestCase
 {
     private const SHIM = <<<'JS'
         class Element {

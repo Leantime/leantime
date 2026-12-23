@@ -16,7 +16,7 @@ use Unit\TestCase;
  * sidebars it must stay the plain box (every .maincontentinner style depends on that); with them it
  * renders grey sidebars and resize handles, starting at the user's saved width (clamped).
  */
-class ContentBoxTest extends TestCase
+final class ContentBoxTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

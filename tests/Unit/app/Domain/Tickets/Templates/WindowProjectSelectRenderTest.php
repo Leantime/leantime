@@ -15,7 +15,7 @@ use Unit\TestCase;
  * or saving the window would move the item into the page's project. A new milestone starts in the
  * current project.
  */
-class WindowProjectSelectRenderTest extends TestCase
+final class WindowProjectSelectRenderTest extends TestCase
 {
     private const ITEM_PROJECT = 4;
 

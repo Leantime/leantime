@@ -15,7 +15,7 @@ use Leantime\Domain\Api\Controllers\Jsonrpc;
  * response types, so these tests assert on the actual JSON body of the returned Response
  * (behavior) rather than on the Template::displayJson() call that used to construct it.
  */
-class JsonrpcTest extends \Unit\TestCase
+final class JsonrpcTest extends \Unit\TestCase
 {
     private Jsonrpc $controller;
 

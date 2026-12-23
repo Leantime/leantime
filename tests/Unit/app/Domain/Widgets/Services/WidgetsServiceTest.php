@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Unit tests for the Widgets service aggregation extracted from the
  * Widgets/MyProjects HxController.
  */
-class WidgetsServiceTest extends TestCase
+final class WidgetsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

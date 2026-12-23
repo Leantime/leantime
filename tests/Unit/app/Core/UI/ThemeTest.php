@@ -9,7 +9,7 @@ use Leantime\Core\Language;
 use Leantime\Core\UI\Theme;
 use Leantime\Domain\Setting\Repositories\Setting;
 
-class ThemeTest extends \Unit\TestCase
+final class ThemeTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -19,7 +19,7 @@ use Unit\TestCase;
  * first, then orphans) and one chunked whereIn-delete on the plain table; the
  * fake serves them in that order.
  */
-class UpdateSql30526Test extends TestCase
+final class UpdateSql30526Test extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

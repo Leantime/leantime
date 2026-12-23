@@ -12,7 +12,7 @@ use Leantime\Domain\Timesheets\Tools\GetProjectTimesheetsTool;
 use Leantime\Domain\Timesheets\Tools\GetTimesheetSummaryTool;
 use Unit\TestCase;
 
-class TimesheetLabelsTest extends TestCase
+final class TimesheetLabelsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

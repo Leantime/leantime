@@ -17,7 +17,7 @@ use Unit\TestCase;
  * already used shows the request form with a line saying why. Opening it never uses it up.
  * Pressing the button with an empty field says which one, instead of an error page.
  */
-class ResetPwTest extends TestCase
+final class ResetPwTest extends TestCase
 {
     /** @var list<array{0: string, 1: string}> */
     private array $notifications = [];

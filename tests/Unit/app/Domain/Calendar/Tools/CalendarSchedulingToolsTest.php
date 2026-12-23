@@ -18,7 +18,7 @@ use Unit\TestCase;
  * The calendar tools wrap the Calendar service: scheduling goes through planInFreeTime()
  * (breakdownTask in order, scheduleDay by priority), and event edits keep what they don't send.
  */
-class CalendarSchedulingToolsTest extends TestCase
+final class CalendarSchedulingToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

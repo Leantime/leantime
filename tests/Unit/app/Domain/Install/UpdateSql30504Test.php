@@ -22,7 +22,7 @@ use Unit\TestCase;
  * These pin the self-heal: create the table when it is missing, and leave it alone
  * when it is not — no DB, facades faked.
  */
-class UpdateSql30504Test extends TestCase
+final class UpdateSql30504Test extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

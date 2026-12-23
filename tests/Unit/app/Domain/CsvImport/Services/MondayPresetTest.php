@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * The monday.com preset: recognising a board export, its column matches and its Item ID column.
  */
-class MondayPresetTest extends TestCase
+final class MondayPresetTest extends TestCase
 {
     /** Leantime's to-do fields the tests match against, as Presets::suggest() gets them. */
     private const FIELDS = [
