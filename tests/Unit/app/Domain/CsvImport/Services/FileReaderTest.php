@@ -793,4 +793,18 @@ a,b,c,d
         $this->assertSame(['Summary', 'Status'], $table->headers, 'semicolons are read as in an upload');
         $this->assertSame((glob(sys_get_temp_dir().'/lt-import-*') ?: []), $before, 'no copy is left in temp');
     }
+
+    public function test_a_monday_board_reads_as_one_table_with_its_headings_and_rows(): void
+    {
+        $csv = "Garden club,,,\n,,,\nSpring,,,\nName,Subitems,Person,Status\nFix the fence,Buy posts,Sam Rivera,Working on it\n"
+            ."Subitems,Name,Owner,Status\n,Buy posts,Priya Nair,Done\n,,,\nSummer,,,\nName,Subitems,Person,Status\nHarvest party,,Ada Park,Stuck\n";
+
+        $table = $this->reader()->readText($csv);
+
+        $this->assertSame(['Name', 'Subitems', 'Person', 'Status', 'Group', 'Board', 'Parent item'], $table->headers);
+        $this->assertSame(4, $table->headerRow);
+        $this->assertSame(['5', '7', '11'], array_column($table->rows, ImportTable::ROW_KEY), 'every item and subitem with its sheet row');
+        $this->assertSame(['Buy posts', 'Priya Nair', 'Done', 'Spring', 'Fix the fence'], [$table->rows[1]['Name'], $table->rows[1]['Person'], $table->rows[1]['Status'], $table->rows[1]['Group'], $table->rows[1]['Parent item']]);
+        $this->assertSame('Summer', $table->rows[2]['Group']);
+    }
 }

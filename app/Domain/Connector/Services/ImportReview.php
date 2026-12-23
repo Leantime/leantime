@@ -382,12 +382,26 @@ class ImportReview extends BaseService
         $titleColumn = $columnOf['headline'] ?? null;
         // Asana has no type: any task whose parent is found is a subtask.
         $subtaskWhenParent = ! empty($config['subtaskWhenParent']);
-        if ($entity !== 'tickets' || $config === [] || $keyColumn === null || ($typeColumn === null && ! $subtaskWhenParent)) {
+        // Without types, a file needn't name its rows (monday.com's Item ID is optional): a row
+        // without a key is linked by its sheet row within this import (Connector::ROW_LINK), never
+        // remembered. Only when every row has a sheet row of its own (rows an assistant passes
+        // may not).
+        $sheetRows = array_map(fn (array $row) => (string) ($row[Connector::ROW_KEY] ?? ''), $values);
+        $rowLinks = $subtaskWhenParent && ! in_array('', $sheetRows, true) && count(array_unique($sheetRows)) === count($sheetRows);
+        if ($entity !== 'tickets' || $config === [] || ($keyColumn === null && ! $rowLinks) || ($typeColumn === null && ! $subtaskWhenParent)) {
             // Without the structure, a board's lists are no rows of their own: they'd come in as to-dos.
             $this->withoutListRows($preset, $values);
 
             return $info;
         }
+        $keyOf = function (array $row) use ($keyColumn, $rowLinks): string {
+            $key = $keyColumn !== null ? trim((string) ($row[$keyColumn] ?? '')) : '';
+
+            return $key === '' && $rowLinks ? Connector::ROW_LINK.$row[Connector::ROW_KEY] : $key;
+        };
+        // monday.com's subitems sit right below their item, whose name may be on other items too:
+        // the parent is the nearest row above with that name.
+        $parentAbove = ! empty($config['parentAbove']);
 
         $headings = $this->headings($values);
         $find = function (array $names) use ($headings): ?string {
@@ -444,8 +458,11 @@ class ImportReview extends BaseService
         $inFile = [];
         $keyOfRef = [];
         $keysOfTitle = [];
+        // Each key's place in the file, for the nearest parent above.
+        $placeOf = [];
         foreach ($values as $row) {
-            $key = trim((string) ($row[$keyColumn] ?? ''));
+            $key = $keyOf($row);
+            $placeOf[$key] ??= count($placeOf);
             if ($key === '') {
                 continue;
             }
@@ -460,8 +477,8 @@ class ImportReview extends BaseService
         }
         // The parent's key; or (Jira Cloud's Parent column holds its Issue id) the key of that id;
         // or (Asana's holds its name) the key of the one row with that title. Two rows with the
-        // same title can't tell which is meant, so neither is.
-        $parentOf = function (array $row) use ($parentColumn, $parentIdColumn, $keyOfRef, $parentNameColumn, $keysOfTitle): string {
+        // same title can't tell which is meant, so neither is; with parentAbove, the nearest one above.
+        $parentOf = function (array $row) use ($parentColumn, $parentIdColumn, $keyOfRef, $parentNameColumn, $keysOfTitle, $parentAbove, $placeOf, $keyOf): string {
             $key = $parentColumn !== null ? trim((string) ($row[$parentColumn] ?? '')) : '';
             if ($key === '' && $parentIdColumn !== null) {
                 $key = $keyOfRef[trim((string) ($row[$parentIdColumn] ?? ''))] ?? '';
@@ -469,7 +486,13 @@ class ImportReview extends BaseService
             $parentName = $parentNameColumn !== null ? mb_strtolower(trim((string) ($row[$parentNameColumn] ?? ''))) : '';
             if ($key === '' && $parentName !== '') {
                 $keys = $keysOfTitle[$parentName] ?? [];
-                $key = count($keys) === 1 ? $keys[0] : '';
+                if ($parentAbove) {
+                    $own = $placeOf[$keyOf($row)] ?? PHP_INT_MAX;
+                    $above = array_filter($keys, fn (string $candidate) => ($placeOf[$candidate] ?? PHP_INT_MAX) < $own);
+                    $key = $above !== [] ? (string) end($above) : '';
+                } else {
+                    $key = count($keys) === 1 ? $keys[0] : '';
+                }
             }
 
             return $key;
@@ -486,7 +509,7 @@ class ImportReview extends BaseService
             if ($parentKey !== '' && ! isset($inFile[$parentKey])) {
                 $outside[] = $parentKey;
             }
-            $key = trim((string) ($row[$keyColumn] ?? ''));
+            $key = $keyOf($row);
             if ($subtaskWhenParent && $key !== '' && $parentKey !== '' && $parentKey !== $key) {
                 if (isset($inFile[$parentKey])) {
                     $parentInFile[$key] = $parentKey;
@@ -559,7 +582,7 @@ class ImportReview extends BaseService
             // Whether the file gives it a parent, found or not: one that isn't found is said on Ready.
             $hadParent = $parentKey !== '';
             // A task named after its own parent isn't its own subtask.
-            if ($parentKey !== '' && $parentKey === trim((string) ($row[$keyColumn] ?? ''))) {
+            if ($parentKey !== '' && $parentKey === $keyOf($row)) {
                 $parentKey = '';
             }
             if ($subtaskWhenParent && isset($inFile[$parentKey])) {

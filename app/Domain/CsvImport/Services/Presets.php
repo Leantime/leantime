@@ -420,6 +420,37 @@ class Presets
     }
 
     /**
+     * What to tell the person when the file comes from a tool whose export can name each row but
+     * this one doesn't, or not for every row (a monday.com board without its Item ID column, or with
+     * it on the items but not on the subitems): a re-import would add those rows again. The preset's
+     * "noKeyHint" language key, or null.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     * @param  array<int, array<string, string>>  $rows  The file's rows, heading => cell.
+     */
+    public function missingKeyHint(?array $preset, array $headings, array $rows = []): ?string
+    {
+        $hint = (string) ($preset['noKeyHint'] ?? '');
+        if ($hint === '') {
+            return null;
+        }
+
+        $keyColumn = $this->keyColumn($preset, $headings);
+        if ($keyColumn === null) {
+            return $hint;
+        }
+
+        foreach ($rows as $row) {
+            if (trim((string) ($row[$keyColumn] ?? '')) === '') {
+                return $hint;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The file's column that says a row was completed in the tool it came from (Asana's
      * "Completed At"), or null when the preset has none or the file lacks it.
      *
@@ -443,21 +474,23 @@ class Presets
     }
 
     /**
-     * The file's column a preset names under $name, or null.
+     * The file's column a preset names under $name, or null. The preset may name one heading or
+     * a list of the headings the tool uses for it, the first one the file has wins.
      *
      * @param  array<string, mixed>|null  $preset
      * @param  array<int, string>  $headings
      */
     private function presetColumn(?array $preset, string $name, array $headings): ?string
     {
-        $key = mb_strtolower(trim((string) ($preset[$name] ?? '')));
-        if ($key === '') {
-            return null;
-        }
-
-        foreach ($headings as $heading) {
-            if (mb_strtolower(self::baseHeading((string) $heading)) === $key) {
-                return (string) $heading;
+        foreach ((array) ($preset[$name] ?? []) as $wanted) {
+            $wanted = mb_strtolower(trim((string) $wanted));
+            if ($wanted === '') {
+                continue;
+            }
+            foreach ($headings as $heading) {
+                if (mb_strtolower(self::baseHeading((string) $heading)) === $wanted) {
+                    return (string) $heading;
+                }
             }
         }
 
