@@ -28,6 +28,24 @@ class AssetVersionTest extends TestCase
         $this->assertStringEndsWith('/dist/js/no-such-file.js?v=3.18.0', AssetVersion::distUrl('js/no-such-file.js', '3.18.0'));
     }
 
+    public function test_light_and_dark_share_the_newest_time(): void
+    {
+        $folder = sys_get_temp_dir().'/lt-theme-'.bin2hex(random_bytes(6));
+        mkdir($folder);
+        touch($folder.'/light.css', 1000);
+        touch($folder.'/dark.css', 2000);
+        touch($folder.'/theme.js', 3000);
+        clearstatcache();
+
+        $this->assertSame('2000', AssetVersion::ofFolder($folder.'/light.css', '3.18.0'));
+        $this->assertSame('2000', AssetVersion::ofFolder($folder.'/dark.css', '3.18.0'));
+
+        array_map(unlink(...), glob($folder.'/*'));
+        rmdir($folder);
+
+        $this->assertSame('3.18.0', AssetVersion::ofFolder($folder.'/light.css', '3.18.0'));
+    }
+
     /**
      * Every built script and style in the page's frame goes through distUrl(). A plain address would
      * give people an old file after an update that keeps the version number.

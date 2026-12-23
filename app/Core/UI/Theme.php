@@ -851,12 +851,12 @@ class Theme
 
         $file = '/'.$assetType.'/'.$fileName.'.min.'.$assetType;
         if (file_exists($this->getDir().$file)) {
-            return $this->getUrl().$file.'?v='.AssetVersion::of($this->getDir().$file, $this->appSettings->appVersion);
+            return $this->getUrl().$file.'?v='.AssetVersion::ofFolder($this->getDir().$file, $this->appSettings->appVersion);
         }
 
         $file = '/'.$assetType.'/'.$fileName.'.'.$assetType;
         if (file_exists($this->getDir().$file)) {
-            return $this->getUrl().$file.'?v='.AssetVersion::of($this->getDir().$file, $this->appSettings->appVersion);
+            return $this->getUrl().$file.'?v='.AssetVersion::ofFolder($this->getDir().$file, $this->appSettings->appVersion);
         }
 
         return false;
