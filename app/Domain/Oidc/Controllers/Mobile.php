@@ -141,7 +141,7 @@ class Mobile extends Controller
         // doesn't have).
         $userId = (int) $data['userId'];
         $user = $this->userRepo->getUser($userId);
-        if (! is_array($user) || empty($user)) {
+        if (! is_array($user) || $user === []) {
             return new JsonResponse(['error' => 'invalid_user'], 401);
         }
 

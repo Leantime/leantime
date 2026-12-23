@@ -170,7 +170,7 @@ class ReminderNotifierTest extends TestCase
         $this->assertSame(1, substr_count($html, 'Send the invoice'), 'and is not listed again under Today');
         $this->assertMatchesRegularExpression('#<a href="https://pm.example.test/dashboard/home" [^>]*>Open my day</a>#', $html, 'Open my day leads to the web home');
         $this->assertTrue($tomorrow < strpos($html, 'Call &lt;Ada&gt;') && strpos($html, 'Call &lt;Ada&gt;') < $week, 'tomorrow\'s to-do sits under Tomorrow');
-        $this->assertTrue($week < strpos($html, 'Beta'), 'the milestone sits under Coming up this week');
+        $this->assertLessThan(strpos($html, 'Beta'), $week, 'the milestone sits under Coming up this week');
         $this->assertTrue($today < strpos($html, 'Repeating to-dos today: 1') && strpos($html, 'Repeating to-dos today: 1') < $tomorrow, 'the routine line belongs to Today');
         $this->assertStringContainsString('https://pm.example.test/x/1', $html, 'each item links to it');
         $this->assertStringContainsString('>See what&#039;s coming up</a>', $html);
@@ -222,7 +222,7 @@ class ReminderNotifierTest extends TestCase
         $later = strpos($email['html'], '>Later<');
         $this->assertNotFalse($later);
         $this->assertTrue($week < strpos($email['html'], 'Beta') && strpos($email['html'], 'Beta') < $later, '7 days away is this week');
-        $this->assertTrue($later < strpos($email['html'], 'Write the annual report'), '12 days away is later');
+        $this->assertLessThan(strpos($email['html'], 'Write the annual report'), $later, '12 days away is later');
         $this->assertStringContainsString("Later\n- Write the annual report (Due in 12 days · Website)", $email['text']);
     }
 

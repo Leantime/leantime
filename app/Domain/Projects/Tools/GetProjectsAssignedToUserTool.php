@@ -89,7 +89,7 @@ class GetProjectsAssignedToUserTool extends Tool
             $response .= Str::toMarkdown($result)."\n";
         }
 
-        if (empty($projects)) {
+        if ($projects === []) {
             return Response::text('No projects found.');
         }
 

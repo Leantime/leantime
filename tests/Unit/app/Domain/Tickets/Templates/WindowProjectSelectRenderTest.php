@@ -69,7 +69,7 @@ class WindowProjectSelectRenderTest extends TestCase
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
         $select = $dom->getElementById($selectId);
-        $this->assertNotNull($select, 'No #'.$selectId.' in the window.');
+        $this->assertInstanceOf(\DOMElement::class, $select, 'No #'.$selectId.' in the window.');
 
         $values = [];
         foreach ($select->getElementsByTagName('option') as $option) {

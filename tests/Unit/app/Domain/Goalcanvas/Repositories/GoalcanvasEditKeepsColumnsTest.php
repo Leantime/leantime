@@ -102,7 +102,6 @@ class GoalcanvasEditKeepsColumnsTest extends TestCase
         $repo = (new \ReflectionClass(Goalcanvas::class))->newInstanceWithoutConstructor();
         foreach ([[Goalcanvas::class, 'dbConnection'], [Blueprints::class, 'connection']] as [$class, $property]) {
             $prop = new \ReflectionProperty($class, $property);
-            $prop->setAccessible(true);
             $prop->setValue($repo, $conn);
         }
 

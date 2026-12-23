@@ -242,7 +242,7 @@ class EventDispatcher implements Dispatcher
             }
         }
 
-        if (empty($legacyHooks)) {
+        if ($legacyHooks === []) {
             return;
         }
 

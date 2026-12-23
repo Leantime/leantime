@@ -181,7 +181,7 @@ class Setting
      */
     public function getSettingsForKeys(array $keys, bool $useCache = true): array
     {
-        if (empty($keys) || $this->checkIfInstalled() === false) {
+        if ($keys === [] || $this->checkIfInstalled() === false) {
             return [];
         }
 
@@ -211,7 +211,7 @@ class Setting
             }
         }
 
-        if (empty($uncachedKeys)) {
+        if ($uncachedKeys === []) {
             return $results;
         }
 

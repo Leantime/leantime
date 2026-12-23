@@ -74,7 +74,7 @@ class PatchProjectTool extends Tool
         }
 
         // Check if $params is array of arrays (AI sometimes does this)
-        if (is_array($params) && ! empty($params) && isset($params[0]) && is_array($params[0])) {
+        if (is_array($params) && $params !== [] && isset($params[0]) && is_array($params[0])) {
             $params = $params[0];
         }
 

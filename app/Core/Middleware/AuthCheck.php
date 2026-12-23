@@ -118,7 +118,7 @@ class AuthCheck
         $authenticated = false;
         $response = null;
 
-        if (empty($guards)) {
+        if ($guards === []) {
             $guards = [null];
         }
 

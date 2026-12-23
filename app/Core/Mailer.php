@@ -356,7 +356,7 @@ class Mailer
     /**
      * dispatchMailerEvent - dispatches a mailer event
      */
-    private function dispatchMailerEvent($hookname, $payload, array $additional_params = []): void
+    private function dispatchMailerEvent(string $hookname, $payload, array $additional_params = []): void
     {
         $this->dispatchMailerHook('event', $hookname, $payload, $additional_params);
     }
@@ -364,7 +364,7 @@ class Mailer
     /**
      * dispatchMailerFilter - dispatches a mailer filter
      */
-    private function dispatchMailerFilter($hookname, $payload, array $additional_params = []): mixed
+    private function dispatchMailerFilter(string $hookname, $payload, array $additional_params = []): mixed
     {
         return $this->dispatchMailerHook('filter', $hookname, $payload, $additional_params);
     }
@@ -374,7 +374,7 @@ class Mailer
      *
      * @throws BindingResolutionException
      */
-    private function dispatchMailerHook($type, $hookname, $payload, array $additional_params = []): mixed
+    private function dispatchMailerHook(string $type, $hookname, $payload, array $additional_params = []): mixed
     {
         if ($type !== 'filter' && $type !== 'event') {
             return false;

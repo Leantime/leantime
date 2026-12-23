@@ -67,7 +67,7 @@ class ToMarkdown
 
                     if (is_array($value)) {
                         // Handle nested arrays
-                        if (empty($value)) {
+                        if ($value === []) {
                             $result .= str_repeat('  ', $indent)."*Empty*\n\n";
                         } elseif (array_keys($array) !== range(0, count($array) - 1)) {
                             // Associative array - process recursively

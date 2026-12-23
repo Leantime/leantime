@@ -77,7 +77,7 @@ class EditTaskTool extends Tool
         $id = (int) ($arguments['id'] ?? 0);
         $params = ($arguments['params'] ?? null);
 
-        if (is_array($params) && ! empty($params) && isset($params[0]) && is_array($params[0])) {
+        if (is_array($params) && $params !== [] && isset($params[0]) && is_array($params[0])) {
             $params = $params[0];
         }
 

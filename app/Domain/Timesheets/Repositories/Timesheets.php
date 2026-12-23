@@ -1051,7 +1051,7 @@ class Timesheets extends Repository
         $now = Carbon::now(session('usersettings.timezone'))->setTimezone('UTC')->format('Y-m-d H:i:s');
         $modified = date('Y-m-d H:i:s');
 
-        if (! empty($invEmpl)) {
+        if ($invEmpl !== []) {
             $this->db->table('zp_timesheets')
                 ->whereIn('id', $invEmpl)
                 ->update([
@@ -1061,7 +1061,7 @@ class Timesheets extends Repository
                 ]);
         }
 
-        if (! empty($invComp)) {
+        if ($invComp !== []) {
             $this->db->table('zp_timesheets')
                 ->whereIn('id', $invComp)
                 ->update([
@@ -1071,7 +1071,7 @@ class Timesheets extends Repository
                 ]);
         }
 
-        if (! empty($paid)) {
+        if ($paid !== []) {
             $this->db->table('zp_timesheets')
                 ->whereIn('id', $paid)
                 ->update([

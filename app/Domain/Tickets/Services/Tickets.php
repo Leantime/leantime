@@ -2343,7 +2343,7 @@ class Tickets extends BaseService
         return [];
     }
 
-    private function buildTicketTree(array $elements, $parentId = 0)
+    private function buildTicketTree(array $elements, $parentId = 0): array
     {
 
         $branch = [];
@@ -2391,7 +2391,7 @@ class Tickets extends BaseService
         return $branch;
     }
 
-    private function flattenTree($items, &$r)
+    private function flattenTree($items, &$r): void
     {
         foreach ($items as $item) {
             $c = isset($item->children) ? $item->children : null;
@@ -2411,19 +2411,15 @@ class Tickets extends BaseService
         $tree = $this->buildTicketTree($items);
 
         $flattened = [];
-        if (is_array($tree)) {
-            $this->flattenTree($tree, $flattened);
-            $final = $flattened;
-            $sortKey = 0;
-            foreach ($flattened as &$item) {
-                $sortKey++;
-                $item->sortIndex = $sortKey;
-            }
-
-            return $flattened;
+        $this->flattenTree($tree, $flattened);
+        $final = $flattened;
+        $sortKey = 0;
+        foreach ($flattened as &$item) {
+            $sortKey++;
+            $item->sortIndex = $sortKey;
         }
 
-        return [];
+        return $flattened;
     }
 
     private function sortTicketsWithinMilestone($tickets): array
@@ -2465,7 +2461,7 @@ class Tickets extends BaseService
         $searchParams = ['sprint' => '', 'type' => 'milestone', 'clients' => $clientId];
 
         // Apply search criteria if provided
-        if (! empty($searchCriteria)) {
+        if ($searchCriteria !== []) {
             // Map search criteria to repository parameters
             if (isset($searchCriteria['status']) && $searchCriteria['status'] !== '') {
                 $searchParams['status'] = $searchCriteria['status'];
@@ -2610,7 +2606,7 @@ class Tickets extends BaseService
 
     public function getBulkMilestoneProgress(array $milestones)
     {
-        if (empty($milestones)) {
+        if ($milestones === []) {
             return $milestones;
         }
 
@@ -4756,7 +4752,7 @@ class Tickets extends BaseService
         }
 
         $commentedIds = $this->ticketRepository->getTicketIdsCommentedByUser($userId, $from, $to);
-        if (empty($commentedIds)) {
+        if ($commentedIds === []) {
             return [];
         }
 
@@ -4764,14 +4760,14 @@ class Tickets extends BaseService
         // for "tickets I commented on" (you comment on others' work without
         // being its editor/collaborator, so filtering by those would drop it).
         $projects = $this->projectService->getProjectsUserHasAccessTo($userId);
-        if (! is_array($projects) || empty($projects)) {
+        if (! is_array($projects) || $projects === []) {
             return [];
         }
         $projectIds = array_values(array_filter(array_map(
             fn ($p) => (int) ($p['id'] ?? 0),
             $projects
         )));
-        if (empty($projectIds)) {
+        if ($projectIds === []) {
             return [];
         }
 
@@ -6339,7 +6335,7 @@ class Tickets extends BaseService
             // Get all children for this milestone
             $children = $this->getTicketChildren($ticketId, $milestone['projectId']);
 
-            if (! empty($children)) {
+            if ($children !== []) {
                 // Calculate hierarchical sortindex for all descendants
                 $childOffset = 1;
                 $childUpdates = $this->calculateHierarchicalSortIndex($children, $baseSortIndex, $childOffset);
@@ -7408,7 +7404,7 @@ class Tickets extends BaseService
             }
         }
 
-        if (empty($ticketIds)) {
+        if ($ticketIds === []) {
             return $groupedTickets;
         }
 
@@ -8025,7 +8021,7 @@ class Tickets extends BaseService
      *
      * @param  array  &$tickets  Array of tickets to sort
      */
-    private function sortTicketsRecursively(&$tickets)
+    private function sortTicketsRecursively(&$tickets): void
     {
         // Sort the current level by sortIndex
         usort($tickets, function ($a, $b) {
@@ -8383,7 +8379,7 @@ class Tickets extends BaseService
         return $todos;
     }
 
-    private function prepareDatesForApiResponse($todo)
+    private function prepareDatesForApiResponse(array $todo)
     {
 
         if (dtHelper()->isValidDateString($todo['date'])) {

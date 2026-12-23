@@ -30,7 +30,6 @@ class SessionMergeTest extends TestCase
     private function invokeDiff(array $initial, array $current): array
     {
         $method = new ReflectionMethod(StartSession::class, 'diffSession');
-        $method->setAccessible(true);
 
         return $method->invoke($this->middleware(), $initial, $current);
     }
@@ -38,7 +37,6 @@ class SessionMergeTest extends TestCase
     private function invokeMerge(Store $session, array $changed, array $removed): void
     {
         $method = new ReflectionMethod(StartSession::class, 'mergeSessionChanges');
-        $method->setAccessible(true);
         $method->invoke($this->middleware(), $session, $changed, $removed);
     }
 
@@ -210,7 +208,6 @@ class SessionMergeTest extends TestCase
         $request = \Leantime\Core\Http\IncomingRequest::create('/auth/logout');
 
         $retire = new ReflectionMethod(StartSession::class, 'retireSessionId');
-        $retire->setAccessible(true);
         $retire->invoke($middleware, $request, $stale, $oldId);
 
         $this->assertSame('', $handler->read($oldId), 'retiring destroys the stored data');
@@ -221,7 +218,6 @@ class SessionMergeTest extends TestCase
         $this->assertSame('', $handler->read($oldId), 'a late writer must not recreate the retired session');
 
         $isRetired = new ReflectionMethod(StartSession::class, 'isRetiredSessionId');
-        $isRetired->setAccessible(true);
         $this->assertTrue($isRetired->invoke($middleware, $oldId));
         $this->assertFalse($isRetired->invoke($middleware, str_repeat('b', 40)));
     }
@@ -258,7 +254,6 @@ class SessionMergeTest extends TestCase
         $middleware->idToRetire = $oldId;
 
         $merge = new ReflectionMethod(StartSession::class, 'mergeSessionChanges');
-        $merge->setAccessible(true);
         $merge->invoke($middleware, $stale, ['userdata' => ['id' => 5]], []);
 
         $this->assertSame('', $handler->read($oldId), 'the post-write check removes a write that raced the retirement');
