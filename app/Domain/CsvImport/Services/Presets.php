@@ -501,8 +501,12 @@ class Presets
                         // "08/12/2024 10:30 AM → 11:15 AM": an end that's only a time is the start's
                         // day (the date reading takes a day, not a numeric date with a time); the
                         // next day when the range runs past midnight and the day is an ISO date.
+                        // A Work End on an ISO day keeps the end's time ("2024-08-12 11:15"), which
+                        // the date reading takes; a due date stays a day.
                         if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
-                            $read = $day;
+                            $read = $writtenDates[$heading] === 'editTo' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)
+                                ? $day.' '.date('H:i', (int) strtotime('2000-01-01 '.$parts[1]))
+                                : $day;
                         }
                     }
                     $cell = $read ?? $cell;

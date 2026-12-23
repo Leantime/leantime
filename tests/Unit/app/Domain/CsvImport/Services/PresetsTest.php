@@ -490,6 +490,9 @@ class PresetsTest extends TestCase
         $this->assertSame(['08/12/2024', '2024-08-13'], array_column($timed, 'Due'), 'an end that\'s only a time is the start\'s day, the next one past midnight');
         $this->assertSame('2024-08-12', (new \Leantime\Domain\Connector\Services\ImportDates)->parse($timed[0]['Due'])->format('Y-m-d'), 'the import\'s date reading takes it');
         $this->assertSame('2024-02-30', $presets->cleaned($notion, [['Due' => '2024-02-30 23:30 → 00:15']], $fields)[0]['Due'], 'an impossible day isn\'t moved to a real one');
+        $workEnd = [['sourceField' => 'Ends', 'leantimeField' => 'editTo']];
+        $ends = $presets->cleaned($notion, [['Ends' => '2024-08-12 10:30 → 11:15'], ['Ends' => '2024-08-12 11:30 PM → 12:15 AM'], ['Ends' => '08/12/2024 10:30 AM → 11:15 AM']], $workEnd);
+        $this->assertSame(['2024-08-12 11:15', '2024-08-13 00:15', '08/12/2024'], array_column($ends, 'Ends'), 'a Work End on an ISO day keeps the end\'s time');
         $this->assertSame('2024-07-30T13:30:00+00:00', Presets::writtenDate('July 30, 2024 1:30 PM (UTC)', false), 'a zone without an offset');
         $this->assertSame('2024-07-30T13:30:00-05:00', Presets::writtenDate('July 30, 2024 1:30 PM (EST)', false));
         $this->assertSame('2024-07-30T13:30:00-03:30', Presets::writtenDate('July 30, 2024 1:30 PM (GMT-3:30)', false));
