@@ -907,14 +907,14 @@ leantime.helpGuide = (function () {
         if (!data().openAfterTodo || openedAfterTodo || isOpen()) {
             return;
         }
-        // Not over something the person starts in the meantime (a click, typing, a window): then it
-        // opens by itself on their next visit to My Work.
+        // Tried once per visit. If the person starts something in the meantime, it waits for the next.
+        openedAfterTodo = true;
         var busy = false;
         var onBusy = function () { busy = true; };
         ['pointerdown', 'keydown'].forEach(function (type) { document.addEventListener(type, onBusy, true); });
         window.setTimeout(function () {
             ['pointerdown', 'keydown'].forEach(function (type) { document.removeEventListener(type, onBusy, true); });
-            if (!busy && !openedAfterTodo && !document.querySelector('.nyroModalCont')) {
+            if (!busy && !isOpen() && !document.querySelector('.nyroModalCont')) {
                 open('page', true, true);
             }
         }, 500);
