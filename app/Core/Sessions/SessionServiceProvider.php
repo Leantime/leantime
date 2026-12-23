@@ -23,7 +23,7 @@ class SessionServiceProvider extends LaravelSessionServiceProvider
 
         $this->registerSessionDriver();
 
-        $this->app->singleton(StartSession::class, function ($app) {
+        $this->app->singleton(StartSession::class, function ($app): StartSession {
             return new StartSession($app->make(SessionManager::class), function () use ($app) {
                 return $app->make(CacheFactory::class);
             });
@@ -41,7 +41,7 @@ class SessionServiceProvider extends LaravelSessionServiceProvider
     protected function registerSessionManager()
     {
 
-        $this->app->singleton('session', function ($app) {
+        $this->app->singleton('session', function ($app): SessionManager {
 
             // Switch to redis as session store when setting useRedis is set
             if (! empty($app['config']['useRedis'])) {

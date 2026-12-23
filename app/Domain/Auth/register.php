@@ -32,7 +32,7 @@ EventDispatcher::add_filter_listener('leantime.domain.auth.template.userInvite5.
     return $language->__('text.welcome_to_leantime_content');
 });
 
-EventDispatcher::add_filter_listener('leantime.domain.auth.*.belowWelcomeText', function ($content, $params) {
+EventDispatcher::add_filter_listener('leantime.domain.auth.*.belowWelcomeText', function ($content, $params): string {
 
     $quotes = [];
     $quotes[] = "\"It's the first project management app I've used for more than a week, and it makes sense too.\"<br /><br />- Interior Designer";

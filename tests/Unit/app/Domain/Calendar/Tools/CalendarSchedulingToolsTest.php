@@ -47,7 +47,7 @@ final class CalendarSchedulingToolsTest extends TestCase
             'addSubtask' => function () use (&$nextId) {
                 return $nextId++;
             },
-            'patch' => function ($id, array $values) {
+            'patch' => function ($id, array $values): bool {
                 $this->patches[] = [$id, $values['editFrom']];
 
                 return true;
@@ -172,7 +172,7 @@ final class CalendarSchedulingToolsTest extends TestCase
 
                 return $plan($items);
             },
-            'editEvent' => function (array $values) {
+            'editEvent' => function (array $values): bool {
                 $this->edits[] = $values;
 
                 return true;

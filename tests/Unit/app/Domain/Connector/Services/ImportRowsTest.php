@@ -34,7 +34,7 @@ final class ImportRowsTest extends TestCase
             'permissions' => $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]),
             'recognise' => fn () => null,
             'startingChoices' => fn () => [],
-            'review' => function (array $values) {
+            'review' => function (array $values): array {
                 $this->reviews++;
 
                 return ['values' => $values, 'flags' => []];

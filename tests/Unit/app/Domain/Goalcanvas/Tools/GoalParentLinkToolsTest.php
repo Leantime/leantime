@@ -41,7 +41,7 @@ final class GoalParentLinkToolsTest extends TestCase
         $goals = $this->make(Goalcanvas::class, [
             'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
-            'createGoal' => function ($values) use (&$written) {
+            'createGoal' => function ($values) use (&$written): string {
                 $written = $values;
 
                 return '42';
@@ -93,7 +93,7 @@ final class GoalParentLinkToolsTest extends TestCase
             'getSingleCanvas' => function (): never {
                 throw new \RuntimeException('no board lookup is needed without a parent goal');
             },
-            'createGoal' => function ($values) use (&$written) {
+            'createGoal' => function ($values) use (&$written): string {
                 $written = $values;
 
                 return '42';
@@ -113,7 +113,7 @@ final class GoalParentLinkToolsTest extends TestCase
         $goals = $this->make(Goalcanvas::class, [
             'getGoalItem' => fn () => ['id' => 1, 'projectId' => 3],
             'getParentKPIs' => $this->parentKPIs(),
-            'patchGoalItem' => function ($id, $params) use (&$patched) {
+            'patchGoalItem' => function ($id, $params) use (&$patched): bool {
                 $patched = [$id, $params];
 
                 return true;
@@ -133,7 +133,7 @@ final class GoalParentLinkToolsTest extends TestCase
             'getGoalItem' => function (): never {
                 throw new \RuntimeException('removing a link needs no parent lookup');
             },
-            'patchGoalItem' => function ($id, $params) use (&$patched) {
+            'patchGoalItem' => function ($id, $params) use (&$patched): bool {
                 $patched = $params;
 
                 return true;

@@ -65,12 +65,12 @@ final class SettingServiceTest extends TestCase
         ];
         $service = $this->makeService(
             ticketsRepo: $this->make(TicketRepository::class, [
-                'saveStateLabels' => function (int $projectId, array $labels) use ($log) {
+                'saveStateLabels' => function (int $projectId, array $labels) use ($log): bool {
                     $log['saved'] = [...$log['saved'], ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)]];
 
                     return true;
                 },
-                'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels) {
+                'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels): array {
                     $log['readFor'] = [...$log['readFor'], $projectId];
                     $log['fresh'] = [...($log['fresh'] ?? []), $fresh];
 
@@ -332,7 +332,7 @@ final class SettingServiceTest extends TestCase
     {
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => false,
-            'saveSetting' => function ($key, $value) use (&$saved) {
+            'saveSetting' => function ($key, $value) use (&$saved): bool {
                 $saved[$key] = $value;
 
                 return true;
@@ -405,7 +405,7 @@ final class SettingServiceTest extends TestCase
         $written = [];
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => false,
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;
@@ -485,7 +485,7 @@ final class SettingServiceTest extends TestCase
         $written = [];
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => false,
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;
@@ -561,7 +561,7 @@ final class SettingServiceTest extends TestCase
             'getSetting' => function ($key) use (&$stored) {
                 return $stored[$key] ?? false;
             },
-            'saveSetting' => function ($key, $value) use (&$stored) {
+            'saveSetting' => function ($key, $value) use (&$stored): bool {
                 $stored[$key] = $value;
 
                 return true;
@@ -618,7 +618,7 @@ final class SettingServiceTest extends TestCase
     {
         $written = [];
         $service = $this->makeService(settingsRepo: $this->make(SettingRepository::class, [
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;

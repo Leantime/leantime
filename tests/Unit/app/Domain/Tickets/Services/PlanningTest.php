@@ -174,7 +174,7 @@ final class PlanningTest extends TestCase
     {
         $tickets = $this->createMock(TicketService::class);
         $tickets->method('getTicket')->willReturnCallback(fn ($id) => $this->tickets[(int) $id] ?? false);
-        $tickets->method('patch')->willReturnCallback(function ($id, $values) use ($patchSucceeds) {
+        $tickets->method('patch')->willReturnCallback(function ($id, $values) use ($patchSucceeds): bool {
             $this->patches[] = [(int) $id, $values];
 
             return $patchSucceeds;

@@ -44,7 +44,7 @@ final class TagsServiceTest extends TestCase
             'isUserAssignedToProject' => fn () => false,
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTags' => function () use (&$queryCalls) {
+            'getTags' => function () use (&$queryCalls): array {
                 $queryCalls++;
 
                 return [];

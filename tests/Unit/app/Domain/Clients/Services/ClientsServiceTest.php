@@ -66,7 +66,7 @@ final class ClientsServiceTest extends TestCase
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
             'clientNameExists' => fn () => false,
-            'addClient' => function () use (&$addCalls) {
+            'addClient' => function () use (&$addCalls): int {
                 $addCalls++;
 
                 return 1;
@@ -87,7 +87,7 @@ final class ClientsServiceTest extends TestCase
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
             'clientNameExists' => fn () => true,
-            'addClient' => function () use (&$addCalls) {
+            'addClient' => function () use (&$addCalls): int {
                 $addCalls++;
 
                 return 1;
@@ -107,7 +107,7 @@ final class ClientsServiceTest extends TestCase
     {
         $editCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'editClient' => function () use (&$editCalls) {
+            'editClient' => function () use (&$editCalls): bool {
                 $editCalls++;
 
                 return true;
@@ -127,7 +127,7 @@ final class ClientsServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(ClientRepository::class, [
-            'editClient' => function ($values, $id) use (&$captured) {
+            'editClient' => function ($values, $id) use (&$captured): bool {
                 $captured = ['values' => $values, 'id' => $id];
 
                 return true;
@@ -145,7 +145,7 @@ final class ClientsServiceTest extends TestCase
     {
         $removeCalls = 0;
         $userRepo = $this->make(UserRepository::class, [
-            'removeFromClient' => function () use (&$removeCalls) {
+            'removeFromClient' => function () use (&$removeCalls): bool {
                 $removeCalls++;
 
                 return true;
@@ -163,7 +163,7 @@ final class ClientsServiceTest extends TestCase
     {
         $removedUserId = null;
         $userRepo = $this->make(UserRepository::class, [
-            'removeFromClient' => function ($userId) use (&$removedUserId) {
+            'removeFromClient' => function ($userId) use (&$removedUserId): bool {
                 $removedUserId = $userId;
 
                 return true;
@@ -185,12 +185,12 @@ final class ClientsServiceTest extends TestCase
         $checked = [];
         $added = [];
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => function (string $name) use (&$checked) {
+            'clientNameExists' => function (string $name) use (&$checked): bool {
                 $checked[] = $name;
 
                 return mb_strtolower($name) === 'harbor coffee';
             },
-            'addClient' => function (array $values) use (&$added) {
+            'addClient' => function (array $values) use (&$added): string {
                 $added[] = $values;
 
                 return '7';

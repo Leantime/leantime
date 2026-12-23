@@ -53,7 +53,7 @@ final class ShowCommentTest extends TestCase
             },
         ]));
         app()->instance(CommentService::class, $this->make(CommentService::class, [
-            'addComment' => function ($values, $module, $entityId, $entity) {
+            'addComment' => function ($values, $module, $entityId, $entity): int {
                 $this->comments[] = [$module, $entityId, $entity];
 
                 return 1;

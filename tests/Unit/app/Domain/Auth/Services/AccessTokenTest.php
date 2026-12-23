@@ -46,7 +46,7 @@ final class AccessTokenTest extends TestCase
     private function grantPermissions(array $grantedKeys): void
     {
         $this->app->instance(PermissionService::class, $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission) use ($grantedKeys) {
+            'currentUserCan' => function (string $permission) use ($grantedKeys): bool {
                 $this->checkedPermissions[] = $permission;
 
                 return in_array($permission, $grantedKeys, true);
@@ -116,7 +116,7 @@ final class AccessTokenTest extends TestCase
         $deleted = [];
         $repo = $this->make(AccessTokenRepository::class, [
             'findTokenById' => fn () => ['id' => 5, 'tokenable_id' => 2],
-            'deleteToken' => function (int $id) use (&$deleted) {
+            'deleteToken' => function (int $id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;

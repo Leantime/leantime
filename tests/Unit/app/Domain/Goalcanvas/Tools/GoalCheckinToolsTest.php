@@ -54,7 +54,7 @@ final class GoalCheckinToolsTest extends TestCase
     public function test_link_passes_the_ids_and_confirms(): void
     {
         $goalcanvas = $this->make(Goalcanvas::class, [
-            'addMilestoneToGoal' => function (int $goalId, int $milestoneId) {
+            'addMilestoneToGoal' => function (int $goalId, int $milestoneId): bool {
                 $this->assertSame([7, 42], [$goalId, $milestoneId]);
 
                 return true;

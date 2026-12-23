@@ -90,7 +90,7 @@ final class ArticleContentTest extends TestCase
     public function test_saves_to_the_article_when_another_project_is_current(): void
     {
         $requested = [];
-        $response = $this->save(function (int $id) use (&$requested) {
+        $response = $this->save(function (int $id) use (&$requested): Article {
             $requested[] = $id;
 
             return $this->article();

@@ -331,7 +331,7 @@ final class ClassEventDispatchTest extends TestCase
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => 'not a list', 3);
         // Leaves out what came before: only its addition counts.
         EventDispatcher::add_filter_listener(FixtureThingsFilter::class, fn () => ['from-d', 'from-a'], 4);
-        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array $things, FixtureThingsFilter $filter) {
+        EventDispatcher::add_filter_listener(FixtureThingsFilter::class, function (array $things, FixtureThingsFilter $filter): array {
             return [...$things, 'user-'.$filter->userId];
         }, 5);
 

@@ -19,7 +19,7 @@ final class CreateClientToolTest extends TestCase
     public function test_the_values_go_to_the_service_and_its_refusal_comes_back(): void
     {
         $calls = [];
-        $tool = new CreateClientTool($this->make(Clients::class, ['createClient' => function (array $values) use (&$calls) {
+        $tool = new CreateClientTool($this->make(Clients::class, ['createClient' => function (array $values) use (&$calls): int {
             $calls[] = $values;
             if ($values['name'] === 'Harbor Coffee') {
                 throw new EntityExistsException('A client with this name already exists.');

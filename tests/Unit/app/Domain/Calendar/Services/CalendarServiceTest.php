@@ -106,7 +106,7 @@ final class CalendarServiceTest extends TestCase
         $capturedCalHash = null;
 
         $calendarRepo = $this->make(CalendarRepository::class, [
-            'getCalendarBySecretHash' => function (string $userHash, string $calHash) use (&$capturedUserHash, &$capturedCalHash) {
+            'getCalendarBySecretHash' => function (string $userHash, string $calHash) use (&$capturedUserHash, &$capturedCalHash): array {
                 $capturedUserHash = $userHash;
                 $capturedCalHash = $calHash;
 
@@ -152,7 +152,7 @@ final class CalendarServiceTest extends TestCase
         $capturedCalHash = null;
 
         $calendarRepo = $this->make(CalendarRepository::class, [
-            'getCalendarBySecretHash' => function (string $userHash, string $calHash) use (&$capturedUserHash, &$capturedCalHash) {
+            'getCalendarBySecretHash' => function (string $userHash, string $calHash) use (&$capturedUserHash, &$capturedCalHash): array {
                 $capturedUserHash = $userHash;
                 $capturedCalHash = $calHash;
 
@@ -223,7 +223,7 @@ final class CalendarServiceTest extends TestCase
         $patched = null;
         $repo = $this->make(CalendarRepository::class, [
             'getEvent' => fn () => ['id' => 5, 'userId' => 1],
-            'patch' => function ($id, $params) use (&$patched) {
+            'patch' => function ($id, $params) use (&$patched): bool {
                 $patched = [$id, $params];
 
                 return true;
@@ -272,7 +272,7 @@ final class CalendarServiceTest extends TestCase
     {
         $capturedUserId = null;
         $repo = $this->make(CalendarRepository::class, [
-            'getExternalCalendar' => function ($id, $userId) use (&$capturedUserId) {
+            'getExternalCalendar' => function ($id, $userId) use (&$capturedUserId): array {
                 $capturedUserId = $userId;
 
                 return ['id' => $id, 'url' => 'https://example.com/cal.ics'];
@@ -290,7 +290,7 @@ final class CalendarServiceTest extends TestCase
     {
         $capturedUserId = null;
         $repo = $this->make(CalendarRepository::class, [
-            'getMyExternalCalendars' => function ($userId) use (&$capturedUserId) {
+            'getMyExternalCalendars' => function ($userId) use (&$capturedUserId): array {
                 $capturedUserId = $userId;
 
                 return [];
@@ -462,12 +462,12 @@ final class CalendarServiceTest extends TestCase
             calendarRepo: $this->calendarRepository,
             language: $this->language,
             settingsRepo: $this->make(Setting::class, [
-                'saveSetting' => function ($key, $value) use (&$saved) {
+                'saveSetting' => function ($key, $value) use (&$saved): bool {
                     $saved[$key] = $value;
 
                     return true;
                 },
-                'deleteSetting' => function ($key) use (&$deleted) {
+                'deleteSetting' => function ($key) use (&$deleted): bool {
                     $deleted[] = $key;
 
                     return true;
@@ -499,7 +499,7 @@ final class CalendarServiceTest extends TestCase
         $includeDoneArgs = new \ArrayObject;
 
         $tickets = $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => function ($userId, $projectId = null, bool $includeDoneTickets = false) use ($includeDoneArgs) {
+            'getOpenUserTicketsThisWeekAndLater' => function ($userId, $projectId = null, bool $includeDoneTickets = false) use ($includeDoneArgs): array {
                 $includeDoneArgs->append($includeDoneTickets);
 
                 return [];

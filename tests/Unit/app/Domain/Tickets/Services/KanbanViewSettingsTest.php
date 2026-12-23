@@ -121,7 +121,7 @@ final class KanbanViewSettingsTest extends TestCase
     {
         $saved = [];
         $settingService = $this->make(SettingService::class, [
-            'saveSetting' => function ($key, $value) use (&$saved) {
+            'saveSetting' => function ($key, $value) use (&$saved): bool {
                 $saved[$key] = $value;
 
                 return false; // unchanged value: repository reports 0 affected rows

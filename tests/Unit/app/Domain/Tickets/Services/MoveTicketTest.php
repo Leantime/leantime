@@ -91,7 +91,7 @@ final class MoveTicketTest extends TestCase
                 $this->tickets,
                 fn (array $row) => (int) $row['dependingTicketId'] === $parentId,
             )),
-            'patchTicket' => function ($id, array $params) {
+            'patchTicket' => function ($id, array $params): bool {
                 $this->tickets[(int) $id] = array_merge($this->tickets[(int) $id], $params);
 
                 return true;

@@ -296,7 +296,7 @@ class EmailDigest
         foreach ($groups as &$group) {
             usort($group['rows'], fn (array $a, array $b) => strcmp((string) $a['thedate'], (string) $b['thedate']));
             $lastKept = null;
-            $group['rows'] = array_values(array_filter($group['rows'], function (array $row) use (&$lastKept) {
+            $group['rows'] = array_values(array_filter($group['rows'], function (array $row) use (&$lastKept): bool {
                 if ($row['summary'] === null) {
                     return true;
                 }

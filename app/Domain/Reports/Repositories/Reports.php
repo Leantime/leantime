@@ -154,7 +154,7 @@ class Reports
             ->limit(2)
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): ReportsModel {
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
@@ -216,7 +216,7 @@ class Reports
             ->orderBy('date', 'asc')
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): ReportsModel {
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
@@ -237,7 +237,7 @@ class Reports
             ->limit(95)
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): ReportsModel {
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
@@ -289,7 +289,7 @@ class Reports
             ->limit(120)
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): ReportsModel {
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {

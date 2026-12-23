@@ -166,23 +166,23 @@ final class PlanHoursTest extends TestCase
                 'collaborators' => $storedCollaborators,
                 'dependingTicketId' => 0,
             ]),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patches[] = $values;
 
                 return true;
             },
-            'addTicket' => function ($values) {
+            'addTicket' => function ($values): int {
                 $this->adds[] = $values;
 
                 return 77;
             },
-            'updateTicket' => function ($values) {
+            'updateTicket' => function ($values): bool {
                 $this->updates[] = $values;
 
                 return true;
             },
             'removeCollaborators' => fn () => true,
-            'addCollaborators' => function ($id, $collaborators) {
+            'addCollaborators' => function ($id, $collaborators): bool {
                 $this->collaboratorWrites[] = $collaborators;
 
                 return true;

@@ -86,7 +86,7 @@ final class WeeklySummaryDispatcherTest extends TestCase
             'recordHeartbeat' => fn () => null,
         ]);
         $morning = $this->make(SummaryBuilder::class, [
-            'build' => function (int $userId) use ($now) {
+            'build' => function (int $userId) use ($now): array {
                 if ($this->morningRecordedMeanwhile === $userId) {
                     $this->morningRecordedMeanwhile = null;
                     $this->addSummaryRow($userId, $now->format('Y-m-d H:i:s'));

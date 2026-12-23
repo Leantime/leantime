@@ -15,7 +15,7 @@ abstract class DTO
     {
         $data = Arr::dot($data instanceof Response ? $data->json() : $data);
         $builder = build($this);
-        $propertyAttributes = collect((new \ReflectionClass($this))->getProperties())->mapWithKeys(function ($property) {
+        $propertyAttributes = collect((new \ReflectionClass($this))->getProperties())->mapWithKeys(function ($property): array {
             $property->setAccessible(true);
 
             return [$property->getName() => collect($property->getAttributes())->mapWithKeys(fn ($attr) => [$attr->getName() => $attr->getArguments()])];

@@ -278,7 +278,7 @@ final class PluginUpdateFlowTest extends TestCase
     {
         $saved = [];
         $service = $this->service([$this->composer('1.5.0'), null], [
-            'getAllPlugins' => function () {
+            'getAllPlugins' => function (): array {
                 $installed = $this->installedNotes();
                 $installed->license = 'key-new';
 

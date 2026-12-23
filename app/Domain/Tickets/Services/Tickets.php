@@ -1852,7 +1852,7 @@ class Tickets extends BaseService
         foreach ($ticketGroups as $bucketKey => &$group) {
             if ($bucketKey === 'no-due-date') {
                 // Sort by creation date (oldest first)
-                usort($group['items'], function ($a, $b) {
+                usort($group['items'], function ($a, $b): int {
                     $dateA = $a['date'] ?? '';
                     $dateB = $b['date'] ?? '';
 
@@ -1860,7 +1860,7 @@ class Tickets extends BaseService
                 });
             } else {
                 // Sort by due date (earliest first)
-                usort($group['items'], function ($a, $b) {
+                usort($group['items'], function ($a, $b): int {
                     $dateA = $a['dateToFinish'] ?? '';
                     $dateB = $b['dateToFinish'] ?? '';
 
@@ -2411,7 +2411,7 @@ class Tickets extends BaseService
             if ($elementParentId === $parentId) {
                 $children = $this->buildTicketTree($elements, $element->id);
                 if ($children) {
-                    usort($children, function ($a, $b) {
+                    usort($children, function ($a, $b): int {
 
                         if ($a->sortIndex > 0 && $b->sortIndex > 0) {
                             return $a->sortIndex > $b->sortIndex ? 1 : -1;
@@ -6706,7 +6706,7 @@ class Tickets extends BaseService
         $ticketIds = [(int) $id, ...array_map(fn (array $subtask) => (int) $subtask['id'], $subtasks)];
         $deleted = [];
 
-        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted) {
+        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted): array|bool {
             $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
             if ($refusal !== null) {
                 return ['msg' => $refusal, 'type' => 'error'];
@@ -7975,7 +7975,7 @@ class Tickets extends BaseService
         }
 
         // Sort groups by their order
-        uasort($tickets, function ($a, $b) {
+        uasort($tickets, function ($a, $b): int {
             return $a['order'] <=> $b['order'];
         });
 

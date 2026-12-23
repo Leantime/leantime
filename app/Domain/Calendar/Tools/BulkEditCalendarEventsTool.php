@@ -110,7 +110,7 @@ class BulkEditCalendarEventsTool extends Tool
             ];
 
             // Fields left out keep their stored value; null allDay keeps the event's setting.
-            $eventData = array_filter($eventData, function ($value) {
+            $eventData = array_filter($eventData, function ($value): bool {
                 return $value !== null;
             });
             $eventData['allDay'] = $update['allDay'] ?? null;

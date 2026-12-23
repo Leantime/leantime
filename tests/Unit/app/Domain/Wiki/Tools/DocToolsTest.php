@@ -56,7 +56,7 @@ final class DocToolsTest extends TestCase
         $created = null;
         $wiki = $this->make(Wiki::class, [
             'getAllProjectWikis' => fn () => [$this->notebook(3, 'Default')],
-            'createArticle' => function (Article $article) use (&$created) {
+            'createArticle' => function (Article $article) use (&$created): string {
                 $created = $article;
 
                 return '41';
@@ -86,7 +86,7 @@ final class DocToolsTest extends TestCase
     public function test_append_passes_the_content_to_the_service(): void
     {
         $calls = [];
-        $wiki = $this->make(Wiki::class, ['appendToArticle' => function (int $id, string $content) use (&$calls) {
+        $wiki = $this->make(Wiki::class, ['appendToArticle' => function (int $id, string $content) use (&$calls): bool {
             $calls[] = [$id, $content];
 
             return true;
@@ -100,7 +100,7 @@ final class DocToolsTest extends TestCase
     public function test_edit_doc_passes_only_the_given_fields(): void
     {
         $calls = [];
-        $wiki = $this->make(Wiki::class, ['editArticle' => function (int $id, array $changes) use (&$calls) {
+        $wiki = $this->make(Wiki::class, ['editArticle' => function (int $id, array $changes) use (&$calls): bool {
             $calls[] = [$id, $changes];
 
             return $id === 41;
@@ -138,7 +138,7 @@ final class DocToolsTest extends TestCase
     public function test_delete_doc_needs_confirm_and_says_what_happened(): void
     {
         $deleted = [];
-        $wiki = $this->make(Wiki::class, ['deleteArticle' => function (int $id) use (&$deleted) {
+        $wiki = $this->make(Wiki::class, ['deleteArticle' => function (int $id) use (&$deleted): bool {
             $deleted[] = $id;
 
             return $id === 41;

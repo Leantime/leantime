@@ -84,12 +84,12 @@ final class LdapLoginAccountStatusTest extends TestCase
         return $this->make(UserRepository::class, [
             'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
             'getUser' => fn () => $row,
-            'addUser' => function (array $values) use (&$writes) {
+            'addUser' => function (array $values) use (&$writes): string {
                 $writes[] = 'addUser';
 
                 return '99';
             },
-            'editUser' => function () use (&$writes) {
+            'editUser' => function () use (&$writes): bool {
                 $writes[] = 'editUser';
 
                 return true;

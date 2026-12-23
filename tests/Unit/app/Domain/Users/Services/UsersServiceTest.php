@@ -64,7 +64,7 @@ final class UsersServiceTest extends TestCase
     {
         $persistCalls = 0;
         $repo = $this->make(UserRepository::class, [
-            'patchUser' => function () use (&$persistCalls) {
+            'patchUser' => function () use (&$persistCalls): bool {
                 $persistCalls++;
 
                 return true;
@@ -82,7 +82,7 @@ final class UsersServiceTest extends TestCase
     {
         $persistCalls = 0;
         $repo = $this->make(UserRepository::class, [
-            'patchUser' => function ($id, $params) use (&$persistCalls) {
+            'patchUser' => function ($id, $params) use (&$persistCalls): bool {
                 $persistCalls++;
 
                 // The service must persist the serialized usersettings blob.
@@ -268,7 +268,7 @@ final class UsersServiceTest extends TestCase
                 'notifications' => 1,
                 'twoFAEnabled' => 0,
             ],
-            'editOwn' => function ($values) use (&$savedValues) {
+            'editOwn' => function ($values) use (&$savedValues): bool {
                 $savedValues = $values;
 
                 return true;
@@ -296,7 +296,7 @@ final class UsersServiceTest extends TestCase
                 'twoFAEnabled' => 0,
             ],
             'usernameExist' => fn () => true,
-            'editOwn' => function () use (&$editCalls) {
+            'editOwn' => function () use (&$editCalls): bool {
                 $editCalls++;
 
                 return true;
@@ -379,7 +379,7 @@ final class UsersServiceTest extends TestCase
         $requestedClientIds = [];
         $userRepo = $this->make(UserRepository::class, [
             'getAll' => [['id' => 1], ['id' => 2]],
-            'getAllClientUsers' => function ($clientId) use (&$requestedClientIds) {
+            'getAllClientUsers' => function ($clientId) use (&$requestedClientIds): array {
                 $requestedClientIds[] = $clientId;
 
                 return [['id' => 2]];
@@ -424,7 +424,7 @@ final class UsersServiceTest extends TestCase
 
         $patched = [];
         $service = $this->makeService($this->make(UserRepository::class, [
-            'patchUser' => function ($id, $fields) use (&$patched) {
+            'patchUser' => function ($id, $fields) use (&$patched): bool {
                 $patched = ['id' => $id, 'fields' => $fields];
 
                 return true;
@@ -462,7 +462,7 @@ final class UsersServiceTest extends TestCase
         $patched = [];
         $service = $this->makeService($this->make(UserRepository::class, [
             'getUser' => fn () => ['id' => 99, 'role' => 20],
-            'patchUser' => function ($id, $fields) use (&$patched) {
+            'patchUser' => function ($id, $fields) use (&$patched): bool {
                 $patched = ['id' => $id, 'fields' => $fields];
 
                 return true;
@@ -489,7 +489,7 @@ final class UsersServiceTest extends TestCase
 
         $seenId = null;
         $repo = $this->make(UserRepository::class, [
-            'getUser' => function ($id) use (&$seenId) {
+            'getUser' => function ($id) use (&$seenId): array {
                 $seenId = $id;
 
                 return [
@@ -523,7 +523,7 @@ final class UsersServiceTest extends TestCase
                 'role' => '20', 'jobTitle' => '', 'jobLevel' => '', 'department' => '',
             ],
             'getProfilePicture' => [],
-            'editOwn' => function () use (&$editOwnCalls) {
+            'editOwn' => function () use (&$editOwnCalls): bool {
                 $editOwnCalls++;
 
                 return true;

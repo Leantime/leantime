@@ -93,7 +93,7 @@ final class SessionRoleSyncTest extends \Unit\TestCase
         $request->setLaravelSession(app('session')->driver());
 
         $reachedApp = false;
-        (new AuthenticateSession($userRepo, $this->make(IdleTimeout::class, ['minutes' => 0])))->handle($request, function () use (&$reachedApp) {
+        (new AuthenticateSession($userRepo, $this->make(IdleTimeout::class, ['minutes' => 0])))->handle($request, function () use (&$reachedApp): Response {
             $reachedApp = true;
 
             return new Response('ok');

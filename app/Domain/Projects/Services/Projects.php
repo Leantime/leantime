@@ -644,7 +644,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             $companyDefault = Notification::RELEVANCE_ALL;
         }
 
-        return array_values(array_filter($userIds, function (int $userId) use ($projectId, $notification, $preloadedSettings, $companyDefault) {
+        return array_values(array_filter($userIds, function (int $userId) use ($projectId, $notification, $preloadedSettings, $companyDefault): bool {
             $level = $this->getProjectRelevanceLevel($userId, $projectId, $preloadedSettings, $companyDefault);
 
             if ($level === Notification::RELEVANCE_MUTED) {
@@ -854,7 +854,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        return array_values(array_filter($userIds, function (int $userId) use ($category, $preloadedSettings, $companyEnabledTypes) {
+        return array_values(array_filter($userIds, function (int $userId) use ($category, $preloadedSettings, $companyEnabledTypes): bool {
             $key = 'usersettings.'.$userId.'.notificationEventTypes';
             $setting = $preloadedSettings[$key] ?? false;
 
@@ -1706,7 +1706,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
         unset($p);
 
-        usort($projects, function ($a, $b) {
+        usort($projects, function ($a, $b): int {
             $aActivity = $a['userLastActivity'] ?? null;
             $bActivity = $b['userLastActivity'] ?? null;
             if ($aActivity && $bActivity) {

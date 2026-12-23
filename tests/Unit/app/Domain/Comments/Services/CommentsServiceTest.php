@@ -112,7 +112,7 @@ final class CommentsServiceTest extends TestCase
             $written = null;
             $repo = $this->make(CommentRepository::class, [
                 'resolveModuleProjectId' => fn () => 9,
-                'addComment' => function ($mapper, $writtenModule) use (&$written) {
+                'addComment' => function ($mapper, $writtenModule) use (&$written): string {
                     $written = [$writtenModule, $mapper['moduleId']];
 
                     return '501';
@@ -139,7 +139,7 @@ final class CommentsServiceTest extends TestCase
         $written = [];
         $repo = $this->make(CommentRepository::class, [
             'resolveModuleProjectId' => fn () => 9,
-            'addComment' => function ($mapper) use (&$written) {
+            'addComment' => function ($mapper) use (&$written): string {
                 $written[] = $mapper['text'];
 
                 return '501';
@@ -310,12 +310,12 @@ final class CommentsServiceTest extends TestCase
 
         $reactionsService = $this->make(ReactionsService::class, [
             'getReactionType' => fn () => false,
-            'addReaction' => function () use (&$added) {
+            'addReaction' => function () use (&$added): bool {
                 $added = true;
 
                 return true;
             },
-            'removeReaction' => function () use (&$removed) {
+            'removeReaction' => function () use (&$removed): bool {
                 $removed = true;
 
                 return true;
@@ -337,12 +337,12 @@ final class CommentsServiceTest extends TestCase
         $reactionsService = $this->make(ReactionsService::class, [
             'getReactionType' => fn () => 'positive',
             'getUserReactions' => fn () => [['reaction' => 'thumbsup']],
-            'removeReaction' => function ($userId, $module, $moduleId, $reaction) use (&$removeCalls) {
+            'removeReaction' => function ($userId, $module, $moduleId, $reaction) use (&$removeCalls): bool {
                 $removeCalls[] = [$userId, $module, $moduleId, $reaction];
 
                 return true;
             },
-            'addReaction' => function () use (&$added) {
+            'addReaction' => function () use (&$added): bool {
                 $added = true;
 
                 return true;
@@ -363,19 +363,19 @@ final class CommentsServiceTest extends TestCase
 
         $reactionsService = $this->make(ReactionsService::class, [
             'getReactionType' => fn () => 'positive',
-            'getUserReactions' => function ($userId, $module, $moduleId, $reaction = '') {
+            'getUserReactions' => function ($userId, $module, $moduleId, $reaction = ''): array {
                 if ($reaction !== '') {
                     return [];
                 }
 
                 return [['reaction' => 'thumbsdown']];
             },
-            'removeReaction' => function ($userId, $module, $moduleId, $reaction) use (&$removeCalls) {
+            'removeReaction' => function ($userId, $module, $moduleId, $reaction) use (&$removeCalls): bool {
                 $removeCalls[] = [$userId, $module, $moduleId, $reaction];
 
                 return true;
             },
-            'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls) {
+            'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls): bool {
                 $addCalls[] = [$userId, $module, $moduleId, $reaction];
 
                 return true;
@@ -397,12 +397,12 @@ final class CommentsServiceTest extends TestCase
         $reactionsService = $this->make(ReactionsService::class, [
             'getReactionType' => fn () => 'positive',
             'getUserReactions' => fn () => false,
-            'removeReaction' => function (...$args) use (&$removeCalls) {
+            'removeReaction' => function (...$args) use (&$removeCalls): bool {
                 $removeCalls[] = $args;
 
                 return true;
             },
-            'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls) {
+            'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls): bool {
                 $addCalls[] = [$userId, $module, $moduleId, $reaction];
 
                 return true;
@@ -456,7 +456,7 @@ final class CommentsServiceTest extends TestCase
         $reactionsService = $this->make(ReactionsService::class, [
             'getReactionType' => fn () => 'positive',
             'getUserReactions' => fn () => false,
-            'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls) {
+            'addReaction' => function ($userId, $module, $moduleId, $reaction) use (&$addCalls): bool {
                 $addCalls[] = [$userId, $module, $moduleId, $reaction];
 
                 return true;
@@ -608,7 +608,7 @@ final class CommentsServiceTest extends TestCase
         $writtenModule = null;
         $repo = $this->make(CommentRepository::class, [
             'resolveModuleProjectId' => fn () => 9,
-            'addComment' => function ($mapper, $module) use (&$writtenModule) {
+            'addComment' => function ($mapper, $module) use (&$writtenModule): string {
                 $writtenModule = $module;
 
                 return '503';
@@ -652,12 +652,12 @@ final class CommentsServiceTest extends TestCase
     {
         $seen = [];
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => function ($module) use (&$seen) {
+            'resolveModuleProjectId' => function ($module) use (&$seen): int {
                 $seen[] = $module;
 
                 return 9;
             },
-            'getComments' => function ($module) use (&$seen) {
+            'getComments' => function ($module) use (&$seen): array {
                 $seen[] = $module;
 
                 return [];
@@ -720,7 +720,7 @@ final class CommentsServiceTest extends TestCase
         $written = null;
         $repo = $this->make(CommentRepository::class, [
             'resolveModuleProjectId' => fn () => null,
-            'addComment' => function ($mapper, $module) use (&$written) {
+            'addComment' => function ($mapper, $module) use (&$written): string {
                 $written = [$module, $mapper['moduleId']];
 
                 return '504';
@@ -751,7 +751,7 @@ final class CommentsServiceTest extends TestCase
     {
         $seen = [];
         $repo = $this->make(CommentRepository::class, [
-            'resolveModuleProjectId' => function ($module) use (&$seen) {
+            'resolveModuleProjectId' => function ($module) use (&$seen): int {
                 $seen[] = $module;
 
                 return 9;
@@ -899,7 +899,7 @@ final class CommentsServiceTest extends TestCase
                 43 => ['id' => 43, 'module' => 'ticket', 'moduleId' => 1, 'commentParent' => 41],
                 default => false,
             },
-            'addComment' => function ($mapper) use (&$parents) {
+            'addComment' => function ($mapper) use (&$parents): string {
                 $parents[] = $mapper['commentParent'];
 
                 return '700';

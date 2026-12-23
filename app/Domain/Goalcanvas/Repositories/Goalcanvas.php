@@ -1533,7 +1533,7 @@ class Goalcanvas extends Blueprints
                 ];
             }
 
-            usort($chips, function ($a, $b) use ($rank) {
+            usort($chips, function ($a, $b) use ($rank): int {
                 $ra = $rank[$a['statusType']] ?? 1;
                 $rb = $rank[$b['statusType']] ?? 1;
                 if ($ra !== $rb) {

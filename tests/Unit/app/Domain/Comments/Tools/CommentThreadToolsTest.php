@@ -29,7 +29,7 @@ final class CommentThreadToolsTest extends TestCase
     {
         $asked = null;
         $comments = $this->make(Comments::class, [
-            'getComments' => function ($module, $entityId, $order, $parent) use (&$asked) {
+            'getComments' => function ($module, $entityId, $order, $parent) use (&$asked): array {
                 $asked = $parent;
 
                 return [
@@ -72,7 +72,7 @@ final class CommentThreadToolsTest extends TestCase
     {
         $sent = null;
         $comments = $this->make(Comments::class, [
-            'addComment' => function ($values) use (&$sent) {
+            'addComment' => function ($values) use (&$sent): int {
                 $sent = $values;
 
                 return 321;

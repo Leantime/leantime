@@ -68,7 +68,7 @@ final class OnboardingServiceTest extends TestCase
         $captured = null;
         $userService = $this->make(UserService::class, [
             'checkPasswordStrength' => fn () => true,
-            'editUser' => function ($values, $id) use (&$captured) {
+            'editUser' => function ($values, $id) use (&$captured): bool {
                 $captured = ['values' => $values, 'id' => $id];
 
                 return true;
@@ -99,7 +99,7 @@ final class OnboardingServiceTest extends TestCase
         $captured = null;
         $userService = $this->make(UserService::class, [
             'checkPasswordStrength' => fn () => true,
-            'editUser' => function ($values) use (&$captured) {
+            'editUser' => function ($values) use (&$captured): bool {
                 $captured = $values;
 
                 return true;

@@ -252,7 +252,7 @@ final class ReviewFixesTest extends TestCase
     {
         $userCalls = 0;
         $fixes = new ReviewFixes(
-            $this->make(Users::class, ['getAll' => function () use (&$userCalls) {
+            $this->make(Users::class, ['getAll' => function () use (&$userCalls): array {
                 $userCalls++;
 
                 return [

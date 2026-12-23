@@ -649,7 +649,7 @@ class ReportEngine extends BaseService
      */
     private function pickKeyTasks(array $tasks, array $doneStatuses, int $limit = 5): array
     {
-        usort($tasks, function (object $a, object $b) use ($doneStatuses) {
+        usort($tasks, function (object $a, object $b) use ($doneStatuses): int {
             $aDone = in_array((int) $a->status, $doneStatuses, true) ? 0 : 1;
             $bDone = in_array((int) $b->status, $doneStatuses, true) ? 0 : 1;
 

@@ -18,7 +18,7 @@ final class TwoFAServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(UserRepository::class, [
-            'patchUser' => function ($id, $params) use (&$captured) {
+            'patchUser' => function ($id, $params) use (&$captured): bool {
                 $captured = [$id, $params];
 
                 return true;
@@ -36,7 +36,7 @@ final class TwoFAServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(UserRepository::class, [
-            'patchUser' => function ($id, $params) use (&$captured) {
+            'patchUser' => function ($id, $params) use (&$captured): bool {
                 $captured = $params;
 
                 return true;
@@ -52,7 +52,7 @@ final class TwoFAServiceTest extends TestCase
     {
         $persistCalls = 0;
         $repo = $this->make(UserRepository::class, [
-            'patchUser' => function () use (&$persistCalls) {
+            'patchUser' => function () use (&$persistCalls): bool {
                 $persistCalls++;
 
                 return true;
@@ -75,7 +75,7 @@ final class TwoFAServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(UserRepository::class, [
-            'patchUser' => function ($id, $params) use (&$captured) {
+            'patchUser' => function ($id, $params) use (&$captured): bool {
                 $captured = $params;
 
                 return true;

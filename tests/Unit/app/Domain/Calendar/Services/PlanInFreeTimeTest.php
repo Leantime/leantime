@@ -220,7 +220,7 @@ final class PlanInFreeTimeTest extends TestCase
     private function service(): Calendar
     {
         $service = new Calendar(
-            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => function () {
+            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => function (): array {
                 $this->calendarReads++;
 
                 return $this->events;

@@ -269,7 +269,7 @@ final class ImportPreviewTest extends TestCase
         $review = $this->review();
         $review['reviewedValues'][1] = [Connector::IMPORTED_ID => '12', 'status' => null] + $review['reviewedValues'][1];
         $asked = [];
-        $preview = $this->preview(['storedStatuses' => function (array $ids) use (&$asked) {
+        $preview = $this->preview(['storedStatuses' => function (array $ids) use (&$asked): array {
             $asked[] = array_values(array_filter($ids));
 
             return [12 => ['status' => 0, 'projectId' => 9]];

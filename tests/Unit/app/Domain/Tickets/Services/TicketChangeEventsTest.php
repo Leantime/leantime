@@ -160,7 +160,7 @@ final class TicketChangeEventsTest extends TestCase
                 'headline' => 'T'.$id,
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patched[] = [(int) $id, $values];
 
                 return true;

@@ -387,7 +387,7 @@ final class QuickAddUsesPageProjectTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $this->make(TicketRepository::class, [
-                'addTicket' => function ($values) {
+                'addTicket' => function ($values): int {
                     $this->adds[] = $values;
 
                     return 901;

@@ -116,7 +116,7 @@ final class FilesServiceTest extends TestCase
         $captured = null;
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'deleteFile' => function ($fileId) use (&$captured) {
+            'deleteFile' => function ($fileId) use (&$captured): bool {
                 $captured = $fileId;
 
                 return true;
@@ -148,7 +148,7 @@ final class FilesServiceTest extends TestCase
         $uploadArgs = null;
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => function ($files, $module, $moduleId) use (&$uploadArgs) {
+            'upload' => function ($files, $module, $moduleId) use (&$uploadArgs): array {
                 $uploadArgs = [$files, $module, $moduleId];
 
                 return ['fileId' => 99];
@@ -281,7 +281,7 @@ final class FilesServiceTest extends TestCase
     {
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return true;
@@ -334,7 +334,7 @@ final class FilesServiceTest extends TestCase
         $deleted = false;
         $repo = $this->make(FileRepository::class, [
             'getFile' => fn () => ['id' => 10, 'userId' => 1, 'module' => 'project', 'moduleId' => 5],
-            'deleteFile' => function () use (&$deleted) {
+            'deleteFile' => function () use (&$deleted): bool {
                 $deleted = true;
 
                 return true;
@@ -366,7 +366,7 @@ final class FilesServiceTest extends TestCase
         $deleted = false;
         $repo = $this->make(FileRepository::class, [
             'getFile' => fn () => ['id' => 10, 'userId' => 2, 'module' => 'project', 'moduleId' => 5],
-            'deleteFile' => function () use (&$deleted) {
+            'deleteFile' => function () use (&$deleted): bool {
                 $deleted = true;
 
                 return true;
@@ -440,12 +440,12 @@ final class FilesServiceTest extends TestCase
      */
     private function attachingService(array &$stored, ?PermissionService $perms = null): Files
     {
-        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored) {
+        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored): array {
             $stored[] = ['name' => $file->getClientOriginalName(), 'mime' => $file->getMimeType(), 'valid' => $file->isValid(), 'content' => file_get_contents($file->getPathname())];
 
             return ['encName' => 'abc', 'realName' => $file->getClientOriginalName(), 'extension' => $file->getClientOriginalExtension(), 'fileName' => 'abc.txt', 'newPath' => 'abc.txt', 'path' => 'abc.txt', 'moduleId' => '', 'module' => '', 'userId' => 1, 'fileId' => '', 'uploadTime' => 0];
         }]);
-        $repo = $this->make(FileRepository::class, ['addFile' => function (array $file, string $module) use (&$stored) {
+        $repo = $this->make(FileRepository::class, ['addFile' => function (array $file, string $module) use (&$stored): string {
             $stored[] = ['module' => $module, 'moduleId' => $file['moduleId']];
 
             return '77';
@@ -459,7 +459,7 @@ final class FilesServiceTest extends TestCase
         // A path that didn't arrive as an HTTP upload is refused, in debug mode too.
         config(['app.debug' => true]);
         $stored = [];
-        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored) {
+        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored): bool {
             $stored[] = $file->isValid();
 
             return false;
@@ -507,7 +507,7 @@ final class FilesServiceTest extends TestCase
     {
         $requested = [];
         app()->instance(\Leantime\Core\Support\OutboundHttpClient::class, $this->make(\Leantime\Core\Support\OutboundHttpClient::class, [
-            'get' => function (string $url, array $options) use (&$requested) {
+            'get' => function (string $url, array $options) use (&$requested): \GuzzleHttp\Psr7\Response {
                 $requested[] = $url;
                 if (str_contains($url, '169.254.169.254')) {
                     throw new \InvalidArgumentException('Outbound request refused: URL failed SSRF safety check');
@@ -661,7 +661,7 @@ final class FilesServiceTest extends TestCase
         $reads = [];
         $repo = $this->make(FileRepository::class, ['getFile' => fn (int $id) => $files[$id] ?? false]);
         $fileManager = $this->make(FileManager::class, [
-            'readStart' => function (string $fileName, int $maxBytes) use (&$reads) {
+            'readStart' => function (string $fileName, int $maxBytes) use (&$reads): array {
                 $reads[] = [$fileName, $maxBytes];
 
                 return ['content' => 'hello', 'size' => 9000, 'mimeType' => 'text/plain'];
@@ -870,7 +870,7 @@ final class FilesServiceTest extends TestCase
     {
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return $projectId === 7;
@@ -894,7 +894,7 @@ final class FilesServiceTest extends TestCase
         session(['currentProject' => 9]);
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return true;
@@ -913,7 +913,7 @@ final class FilesServiceTest extends TestCase
         $stored = null;
         $repo = $this->make(FileRepository::class, [
             'getProjectIdForWikiArticle' => fn () => 7,
-            'addFile' => function (array $values, string $module) use (&$stored) {
+            'addFile' => function (array $values, string $module) use (&$stored): string {
                 $stored = [$module, $values['moduleId']];
 
                 return '55';
@@ -1010,7 +1010,7 @@ final class FilesServiceTest extends TestCase
     {
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission) use (&$checked) {
+            'currentUserCan' => function (string $permission) use (&$checked): bool {
                 $checked[] = $permission;
 
                 return $permission === ClientsPermissions::VIEW;

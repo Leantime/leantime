@@ -150,7 +150,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function () use (&$addCalls) {
+            'addTime' => function () use (&$addCalls): bool {
                 $addCalls++;
 
                 return true;
@@ -305,7 +305,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $updated = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'updateInvoices' => function () use (&$updated) {
+            'updateInvoices' => function () use (&$updated): bool {
                 $updated++;
 
                 return true;
@@ -385,7 +385,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'getUsersTicketHours' => function () use (&$loaded) {
+            'getUsersTicketHours' => function () use (&$loaded): int {
                 $loaded++;
 
                 return 7;
@@ -460,7 +460,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function ($values) use (&$captured) {
+            'addTime' => function ($values) use (&$captured): bool {
                 $captured = $values;
 
                 return true;
@@ -531,7 +531,7 @@ final class TimesheetsServiceTest extends TestCase
             'punchOut' => function (): void {
                 $this->fail('no time may be booked on a ticket the caller can no longer view');
             },
-            'discardPunch' => function ($ticketId) use (&$discarded) {
+            'discardPunch' => function ($ticketId) use (&$discarded): bool {
                 $discarded[] = $ticketId;
 
                 return true;
@@ -567,7 +567,7 @@ final class TimesheetsServiceTest extends TestCase
             'punchOut' => function (): void {
                 $this->fail('no time may be booked once timesheets.create is revoked');
             },
-            'discardPunch' => function () use (&$discarded) {
+            'discardPunch' => function () use (&$discarded): bool {
                 $discarded++;
 
                 return true;
@@ -615,7 +615,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $upserted = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'upsertTimesheetEntry' => function ($values) use (&$upserted) {
+            'upsertTimesheetEntry' => function ($values) use (&$upserted): bool {
                 $upserted[] = $values['ticket'];
 
                 return true;
@@ -666,7 +666,7 @@ final class TimesheetsServiceTest extends TestCase
     private function generalWorkService(array $granted, array &$writes, int $entryOwner = 1): TimesheetService
     {
         $record = function (string $method) use (&$writes) {
-            return function (...$arguments) use (&$writes, $method) {
+            return function (...$arguments) use (&$writes, $method): bool {
                 $writes[] = [$method, ...$arguments];
 
                 return true;
@@ -748,7 +748,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $writes = [];
         $service = $this->makeService(
-            timesheetsRepo: $this->make(TimesheetRepository::class, ['addTime' => function () use (&$writes) {
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['addTime' => function () use (&$writes): bool {
                 $writes[] = 'addTime';
 
                 return true;
@@ -808,7 +808,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_a_timer_needs_a_to_do(): void
     {
         $writes = [];
-        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, ['punchIn' => function () use (&$writes) {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, ['punchIn' => function () use (&$writes): bool {
             $writes[] = 'punchIn';
 
             return true;
@@ -1126,7 +1126,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $added = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function (array $values) use (&$added) {
+            'addTime' => function (array $values) use (&$added): bool {
                 $added[] = $values;
 
                 return true;
@@ -1154,7 +1154,7 @@ final class TimesheetsServiceTest extends TestCase
             'punchOut' => function (): void {
                 $this->fail('no time may be booked in a project with Timesheets off');
             },
-            'discardPunch' => function ($ticketId) use (&$discarded) {
+            'discardPunch' => function ($ticketId) use (&$discarded): bool {
                 $discarded[] = $ticketId;
 
                 return true;
@@ -1276,7 +1276,7 @@ final class TimesheetsServiceTest extends TestCase
             'deleteTime' => function ($id) use (&$deleted): void {
                 $deleted[] = $id;
             },
-            'deleteTimeIfNotInvoiced' => function ($id) use (&$deleted) {
+            'deleteTimeIfNotInvoiced' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;

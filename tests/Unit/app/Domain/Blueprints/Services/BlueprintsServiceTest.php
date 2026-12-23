@@ -129,7 +129,7 @@ final class BlueprintsServiceTest extends TestCase
 
         $queriedProjectIds = [];
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProgressCount' => function (int $projectId) use (&$queriedProjectIds) {
+            'getCanvasProgressCount' => function (int $projectId) use (&$queriedProjectIds): array {
                 $queriedProjectIds[] = $projectId;
 
                 return [];
@@ -278,12 +278,12 @@ final class BlueprintsServiceTest extends TestCase
         $capturedProgressId = null;
 
         $service = $this->make(BlueprintsService::class, [
-            'getLastUpdatedCanvas' => function ($projectId) use (&$capturedLastUpdatedId) {
+            'getLastUpdatedCanvas' => function ($projectId) use (&$capturedLastUpdatedId): array {
                 $capturedLastUpdatedId = $projectId;
 
                 return [];
             },
-            'getBoardProgress' => function ($projectId) use (&$capturedProgressId) {
+            'getBoardProgress' => function ($projectId) use (&$capturedProgressId): array {
                 $capturedProgressId = $projectId;
 
                 return [];
@@ -340,7 +340,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $asked = [];
         $repo = $this->make(BlueprintsRepository::class, [
-            'getLastUpdatedCanvas' => function (int $projectId, array $boards) use (&$asked) {
+            'getLastUpdatedCanvas' => function (int $projectId, array $boards) use (&$asked): array {
                 $asked[] = [$projectId, $boards];
 
                 return [['id' => 1, 'type' => 'swotcanvas', 'title' => 'SWOT']];
@@ -367,7 +367,7 @@ final class BlueprintsServiceTest extends TestCase
         $loaded = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasItemProjectId' => fn () => null,
-            'getSingleCanvasItem' => function () use (&$loaded) {
+            'getSingleCanvasItem' => function () use (&$loaded): array {
                 $loaded++;
 
                 return ['id' => 1];
@@ -384,7 +384,7 @@ final class BlueprintsServiceTest extends TestCase
         $loaded = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasItemProjectId' => fn () => 9,
-            'getSingleCanvasItem' => function () use (&$loaded) {
+            'getSingleCanvasItem' => function () use (&$loaded): array {
                 $loaded++;
 
                 return ['id' => 1];
@@ -400,7 +400,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $resolvedType = null;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => function ($id, $type) use (&$resolvedType) {
+            'getCanvasItemProjectId' => function ($id, $type) use (&$resolvedType): int {
                 $resolvedType = $type;
 
                 return 9;
@@ -421,7 +421,7 @@ final class BlueprintsServiceTest extends TestCase
         $loaded = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasProjectId' => fn () => null,
-            'getCanvasItemsById' => function () use (&$loaded) {
+            'getCanvasItemsById' => function () use (&$loaded): array {
                 $loaded++;
 
                 return [['id' => 1]];
@@ -438,7 +438,7 @@ final class BlueprintsServiceTest extends TestCase
         $patched = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasItemProjectId' => fn () => null,
-            'patchCanvasItem' => function () use (&$patched) {
+            'patchCanvasItem' => function () use (&$patched): bool {
                 $patched++;
 
                 return true;
@@ -475,7 +475,7 @@ final class BlueprintsServiceTest extends TestCase
         $resolvedItemId = null;
         $wrote = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => function ($id) use (&$resolvedItemId) {
+            'getCanvasItemProjectId' => function ($id) use (&$resolvedItemId): int {
                 $resolvedItemId = $id;
 
                 return 9;
@@ -521,7 +521,7 @@ final class BlueprintsServiceTest extends TestCase
         $inserted = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasProjectId' => fn () => null,
-            'addCanvasItem' => function () use (&$inserted) {
+            'addCanvasItem' => function () use (&$inserted): string {
                 $inserted++;
 
                 return '1';
@@ -580,7 +580,7 @@ final class BlueprintsServiceTest extends TestCase
         $copied = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasProjectId' => fn () => null,
-            'copyCanvas' => function () use (&$copied) {
+            'copyCanvas' => function () use (&$copied): int {
                 $copied++;
 
                 return 1;
@@ -602,7 +602,7 @@ final class BlueprintsServiceTest extends TestCase
         $merged = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasProjectId' => fn ($id) => $id === 1 ? 9 : null,
-            'mergeCanvas' => function () use (&$merged) {
+            'mergeCanvas' => function () use (&$merged): bool {
                 $merged++;
 
                 return true;
@@ -622,7 +622,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $asked = null;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getAllCanvas' => function (int $projectId, string $type) use (&$asked) {
+            'getAllCanvas' => function (int $projectId, string $type) use (&$asked): array {
                 $asked = [$projectId, $type];
 
                 return [['id' => 4, 'title' => 'Launch ideas']];
@@ -638,7 +638,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $read = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getAllCanvas' => function () use (&$read) {
+            'getAllCanvas' => function () use (&$read): array {
                 $read++;
 
                 return [['id' => 4]];
@@ -657,7 +657,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $changed = 0;
         $repoMethods = [
-            'changeCanvasItemField' => function () use (&$changed) {
+            'changeCanvasItemField' => function () use (&$changed): bool {
                 $changed++;
 
                 return true;
@@ -685,7 +685,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $resolvedType = null;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => function ($id, $type) use (&$resolvedType) {
+            'getCanvasItemProjectId' => function ($id, $type) use (&$resolvedType): int {
                 $resolvedType = $type;
 
                 return 9;

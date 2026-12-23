@@ -325,7 +325,7 @@ class IncomingRequest extends \Illuminate\Http\Request
     {
         $segments = explode('/', $this->decodedPath());
 
-        return array_values(array_filter($segments, static function ($value) {
+        return array_values(array_filter($segments, static function ($value): bool {
             return $value !== '';
         }));
     }

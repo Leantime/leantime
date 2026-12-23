@@ -119,7 +119,7 @@ final class WebhookQueueTest extends TestCase
 
                 return array_slice($rows, 0, $limit);
             },
-            'deleteMessageInQueue' => function (string|array $msghashes) {
+            'deleteMessageInQueue' => function (string|array $msghashes): bool {
                 $everyHashRemovedARow = true;
                 foreach ((array) $msghashes as $msghash) {
                     if (! isset($this->queueTable[$msghash])) {
@@ -133,7 +133,7 @@ final class WebhookQueueTest extends TestCase
         ]);
 
         $job = $this->make(DeliverPersonalWebhooks::class, [
-            'handle' => function (mixed $payload) use ($failOnPayload) {
+            'handle' => function (mixed $payload) use ($failOnPayload): bool {
                 $this->handledPayloads[] = $payload;
                 if ($failOnPayload !== null && ($payload['n'] ?? null) === 1) {
                     throw $failOnPayload;
@@ -200,7 +200,7 @@ final class WebhookQueueTest extends TestCase
         );
 
         $job = $this->make(DeliverPersonalWebhooks::class, [
-            'handle' => function (mixed $payload) use ($duringDelivery) {
+            'handle' => function (mixed $payload) use ($duringDelivery): bool {
                 $this->handledPayloads[] = $payload;
                 if ($duringDelivery !== null) {
                     $duringDelivery();

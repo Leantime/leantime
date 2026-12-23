@@ -233,7 +233,7 @@ final class EnabledPluginsCacheTest extends TestCase
             'compatibility' => app(PluginCompatibility::class),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getSetting' => fn ($key, $default = false) => $default,
-                'saveSetting' => function ($key, $value) use (&$saved) {
+                'saveSetting' => function ($key, $value) use (&$saved): bool {
                     $saved[$key] = $value;
 
                     return true;

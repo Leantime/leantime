@@ -60,7 +60,7 @@ final class ReminderNotifierTest extends TestCase
             'setText' => function ($text) use (&$mail): void {
                 $mail['text'] = $text;
             },
-            'sendMail' => function (array $to) use (&$mail) {
+            'sendMail' => function (array $to) use (&$mail): bool {
                 $this->emails[] = ['to' => $to] + $mail;
 
                 return true;
@@ -73,7 +73,7 @@ final class ReminderNotifierTest extends TestCase
         $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
 
         return new ReminderNotifier(
-            $this->make(NotificationService::class, ['addNotifications' => function (array $rows) {
+            $this->make(NotificationService::class, ['addNotifications' => function (array $rows): ?bool {
                 if ($this->inboxResult === true) {
                     $this->inbox = array_merge($this->inbox, $rows);
                 }
@@ -258,7 +258,7 @@ final class ReminderNotifierTest extends TestCase
     {
         $order = [];
         $notifier = new ReminderNotifier(
-            $this->make(NotificationService::class, ['addNotifications' => function () use (&$order) {
+            $this->make(NotificationService::class, ['addNotifications' => function () use (&$order): bool {
                 $order[] = 'inbox';
 
                 return true;
@@ -272,7 +272,7 @@ final class ReminderNotifierTest extends TestCase
         );
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
             'setContext' => fn () => null, 'setSubject' => fn () => null, 'setHtml' => fn () => null, 'setText' => fn () => null,
-            'sendMail' => function () use (&$order) {
+            'sendMail' => function () use (&$order): bool {
                 $order[] = 'email';
 
                 return true;

@@ -39,7 +39,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $held = [];
         $tickets = $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$held) {
+            'quickAddTicket' => function ($params) use (&$held): int {
                 $held[] = \Leantime\Domain\Notifications\Services\BulkNotifications::isHolding();
 
                 return 7;
@@ -115,7 +115,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 if (! is_string($params['tags']) && ! is_array($params['tags'])) {
                     throw new ValidationException(['tags' => ['bad tags']], 'tags must be a comma-separated string or a list of strings.');
                 }
@@ -139,7 +139,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 $created[] = $params;
 
                 return 42;
@@ -162,7 +162,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 $created[] = $params;
 
                 return 42;
@@ -185,7 +185,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 $created[] = $params;
 
                 return 42;
@@ -207,7 +207,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $criteria = null;
         $tickets = $this->make(Tickets::class, [
-            'getAll' => function ($filters, $limit) use (&$criteria) {
+            'getAll' => function ($filters, $limit) use (&$criteria): array {
                 $criteria = $filters;
 
                 return [];

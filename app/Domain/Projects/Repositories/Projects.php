@@ -119,7 +119,7 @@ class Projects implements StoresProjectModules
         }
 
         // Merge comment status into results
-        return $results->map(function ($item) use ($latestComments) {
+        return $results->map(function ($item) use ($latestComments): array {
             $arr = (array) $item;
             $arr['status'] = $latestComments[$arr['id']] ?? null;
 
@@ -191,7 +191,7 @@ class Projects implements StoresProjectModules
         }
 
         // Merge comment status into results
-        return $results->map(function ($item) use ($latestComments) {
+        return $results->map(function ($item) use ($latestComments): array {
             $arr = (array) $item;
             $arr['status'] = $latestComments[$arr['id']] ?? null;
 
@@ -323,7 +323,7 @@ class Projects implements StoresProjectModules
         $results = $query->get();
 
         // Post-process to use firstname if available, otherwise username
-        return $results->map(function ($item) {
+        return $results->map(function ($item): array {
             $arr = (array) $item;
             $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
 
@@ -393,7 +393,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->orderBy('zp_user.lastname')->get();
 
-        return $results->map(function ($item) {
+        return $results->map(function ($item): array {
             $arr = (array) $item;
             $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
 

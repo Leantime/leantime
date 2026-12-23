@@ -208,7 +208,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_plugin_adds_a_page_entry_through_the_pages_filter(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['weekly-planner'] = [
                 'key' => 'weekly-planner',
                 'routes' => ['myWeek.show'],
@@ -297,7 +297,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_plugin_page_with_capitals_in_its_key_is_seen_once(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['WeeklyPlanner'] = ['key' => 'WeeklyPlanner', 'routes' => ['myWeek.show'], 'title' => 'Weekly Planner', 'items' => []];
 
             return $pages;
@@ -452,7 +452,7 @@ final class HelpGuideTest extends TestCase
     {
         session(['currentProject' => 4]);
         $todoDone = false;
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) use (&$todoDone) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) use (&$todoDone): array {
             $pages['planner'] = [
                 'key' => 'planner',
                 'routes' => ['myweek.show'],
@@ -504,7 +504,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_page_with_every_item_done_shows_no_step(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['planner'] = [
                 'key' => 'planner',
                 'routes' => ['myweek.show'],
@@ -526,7 +526,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_click_ticks_save_only_keys_not_computed_from_data(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['weekly-planner'] = ['key' => 'weekly-planner', 'routes' => ['myWeek.show'], 'title' => 'Weekly Planner',
                 'items' => [['title' => 'Try it', 'check' => 'planner.tried']]];
 
@@ -782,7 +782,7 @@ final class HelpGuideTest extends TestCase
         $this->assertSame(__('help.guide.todos.move_point_empty'), $todos['emptyPoint']);
 
         // One selector, as a plugin may pass it.
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['planner'] = ['key' => 'planner', 'routes' => ['myWeek.show'], 'title' => 'Planner', 'items' => [
                 ['title' => 'Plan', 'check' => 'planner.x', 'source' => '.a', 'target' => '.b', 'point' => 'Drag', 'empty' => ['target' => '.add', 'point' => 'Add one']],
             ]];

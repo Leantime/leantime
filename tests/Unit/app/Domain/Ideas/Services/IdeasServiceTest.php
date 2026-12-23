@@ -101,7 +101,7 @@ final class IdeasServiceTest extends TestCase
     {
         $stored = [];
         $repo = $this->ideaRepoInProject9([
-            'addCanvasItem' => function (array $item) use (&$stored) {
+            'addCanvasItem' => function (array $item) use (&$stored): string {
                 $stored[] = $item['data'];
 
                 return '77';
@@ -166,7 +166,7 @@ final class IdeasServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(IdeasRepository::class, [
-            'addCanvas' => function () use (&$addCalls) {
+            'addCanvas' => function () use (&$addCalls): string {
                 $addCalls++;
 
                 return '99';
@@ -260,7 +260,7 @@ final class IdeasServiceTest extends TestCase
     public function test_a_patched_idea_keeps_line_breaks_and_lists(): void
     {
         $patched = [];
-        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => function (int $id, array $params) use (&$patched) {
+        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => function (int $id, array $params) use (&$patched): bool {
             $patched[] = $params;
 
             return true;
@@ -451,7 +451,7 @@ final class IdeasServiceTest extends TestCase
         session(['currentProject' => 4]);
         $quickAdded = null;
         $tickets = $this->make(TicketService::class, [
-            'quickAddMilestone' => function (array $milestone) use (&$quickAdded) {
+            'quickAddMilestone' => function (array $milestone) use (&$quickAdded): int {
                 $quickAdded = $milestone;
 
                 return 77;
@@ -577,7 +577,7 @@ final class IdeasServiceTest extends TestCase
         $updated = false;
         $repo = $this->make(IdeasRepository::class, [
             'getSingleCanvas' => fn () => [],
-            'updateCanvas' => function () use (&$updated) {
+            'updateCanvas' => function () use (&$updated): int {
                 $updated = true;
 
                 return 1;
@@ -692,7 +692,7 @@ final class IdeasServiceTest extends TestCase
         $fetched = false;
         $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn () => false]);
         $commentsRepo = $this->make(CommentRepository::class, [
-            'getComments' => function () use (&$fetched) {
+            'getComments' => function () use (&$fetched): array {
                 $fetched = true;
 
                 return [];
@@ -710,7 +710,7 @@ final class IdeasServiceTest extends TestCase
         $created = false;
         $repo = $this->make(IdeasRepository::class, [
             'getSingleCanvas' => fn () => [], // canvasId is not an idea board
-            'addCanvasItem' => function () use (&$created) {
+            'addCanvasItem' => function () use (&$created): string {
                 $created = true;
 
                 return '1';
@@ -727,7 +727,7 @@ final class IdeasServiceTest extends TestCase
         $added = false;
         $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn () => false]);
         $commentsRepo = $this->make(CommentRepository::class, [
-            'addComment' => function () use (&$added) {
+            'addComment' => function () use (&$added): string {
                 $added = true;
 
                 return '1';
@@ -749,7 +749,7 @@ final class IdeasServiceTest extends TestCase
         $writtenAuthor = null;
         $notifiedProject = null;
         $commentsRepo = $this->make(CommentRepository::class, [
-            'addComment' => function ($values) use (&$writtenAuthor) {
+            'addComment' => function ($values) use (&$writtenAuthor): string {
                 $writtenAuthor = $values['userId'];
 
                 return '7';

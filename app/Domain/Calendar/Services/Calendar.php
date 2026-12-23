@@ -1236,7 +1236,7 @@ class Calendar extends BaseService
                 // Filter events by date range if specified
                 if ($from || $until) {
                     $userTimezone = dtHelper()->userNow()->getTimezone(); // floating (no TZ) iCal times are local
-                    $events = array_filter($events, function ($event) use ($from, $until, $userTimezone) {
+                    $events = array_filter($events, function ($event) use ($from, $until, $userTimezone): bool {
                         $eventStart = CarbonImmutable::parse($event->dtstart, $userTimezone);
                         $eventEnd = isset($event->dtend) ? CarbonImmutable::parse($event->dtend, $userTimezone) : $eventStart;
 

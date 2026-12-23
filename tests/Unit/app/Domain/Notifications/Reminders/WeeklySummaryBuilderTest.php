@@ -72,7 +72,7 @@ final class WeeklySummaryBuilderTest extends TestCase
             $this->makeEmpty(ProjectRepository::class),
             $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
             $this->make(TicketService::class, [
-                'closedTicketsBetween' => function (int $userId, CarbonImmutable $start, CarbonImmutable $end, bool $withTheirAccess = false) {
+                'closedTicketsBetween' => function (int $userId, CarbonImmutable $start, CarbonImmutable $end, bool $withTheirAccess = false): array {
                     $this->closedCalls[] = [$userId, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), $withTheirAccess];
 
                     return $this->finished;
@@ -278,7 +278,7 @@ final class WeeklySummaryBuilderTest extends TestCase
 
     public function test_plugin_sections_are_cleaned_and_only_count_when_they_say_so(): void
     {
-        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (array $sections, WeeklySummarySectionsFilter $filter) {
+        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (array $sections, WeeklySummarySectionsFilter $filter): array {
             $sections[] = [
                 'kind' => 'plugin:myweek.picks',
                 'title' => '<b>What you picked</b>',

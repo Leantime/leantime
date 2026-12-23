@@ -24,7 +24,7 @@ final class UserLocalesTest extends TestCase
     {
         return new UserLocales(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => function (array $keys) use ($settings) {
+                'getSettingsForKeys' => function (array $keys) use ($settings): array {
                     $this->lookups[] = $keys;
 
                     return array_intersect_key($settings, array_flip($keys));

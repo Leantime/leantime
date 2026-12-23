@@ -59,7 +59,7 @@ final class ApiServiceTest extends TestCase
             'addUser' => fn () => '77',
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function ($id, $projects) use (&$editCalledWith) {
+            'editUserProjectRelations' => function ($id, $projects) use (&$editCalledWith): bool {
                 $editCalledWith = [$id, $projects];
 
                 return true;
@@ -88,7 +88,7 @@ final class ApiServiceTest extends TestCase
             'addUser' => fn () => '88',
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function () use (&$editCalled) {
+            'editUserProjectRelations' => function () use (&$editCalled): bool {
                 $editCalled = true;
 
                 return true;
@@ -113,7 +113,7 @@ final class ApiServiceTest extends TestCase
             'addUser' => fn () => '5',
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function () use (&$touched) {
+            'editUserProjectRelations' => function () use (&$touched): bool {
                 $touched = true;
 
                 return true;
@@ -155,14 +155,14 @@ final class ApiServiceTest extends TestCase
                 'role' => '10',
                 'source' => 'api',
             ],
-            'editUser' => function ($values, $id) use (&$editUserCalledWith) {
+            'editUser' => function ($values, $id) use (&$editUserCalledWith): bool {
                 $editUserCalledWith = [$values, $id];
 
                 return true;
             },
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function ($id, $projects) use (&$editRelationsCalledWith) {
+            'editUserProjectRelations' => function ($id, $projects) use (&$editRelationsCalledWith): bool {
                 $editRelationsCalledWith = [$id, $projects];
 
                 return true;
@@ -195,7 +195,7 @@ final class ApiServiceTest extends TestCase
                 'role' => '10',
                 'source' => 'api',
             ],
-            'editUser' => function ($values) use (&$editUserCalledWith) {
+            'editUser' => function ($values) use (&$editUserCalledWith): bool {
                 $editUserCalledWith = $values;
 
                 return true;
@@ -294,7 +294,7 @@ final class ApiServiceTest extends TestCase
         ];
         $userRepo = $this->make(UserRepository::class, [
             'getUser' => fn ($id) => $rows[$id] ?? false,
-            'deleteUser' => function ($id) use (&$deleted) {
+            'deleteUser' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;
@@ -322,7 +322,7 @@ final class ApiServiceTest extends TestCase
         session(['userdata' => ['id' => 4, 'role' => 'admin']]);
         $storedSource = null;
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => function (array $values) use (&$storedSource) {
+            'addUser' => function (array $values) use (&$storedSource): string {
                 $storedSource = $values['source'] ?? null;
 
                 return '31';

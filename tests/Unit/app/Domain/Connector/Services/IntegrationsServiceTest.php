@@ -93,7 +93,7 @@ final class IntegrationsServiceTest extends TestCase
 
         $patchCalls = [];
         $service = $this->makeService([
-            'patch' => function ($id, $params) use (&$patchCalls) {
+            'patch' => function ($id, $params) use (&$patchCalls): bool {
                 $patchCalls[] = [$id, $params];
 
                 return true;
@@ -117,7 +117,7 @@ final class IntegrationsServiceTest extends TestCase
 
         $patchCalls = [];
         $service = $this->makeService([
-            'patch' => function ($id, $params) use (&$patchCalls) {
+            'patch' => function ($id, $params) use (&$patchCalls): bool {
                 $patchCalls[] = [$id, $params];
 
                 return true;
@@ -140,7 +140,7 @@ final class IntegrationsServiceTest extends TestCase
 
         $patched = false;
         $service = $this->makeService([
-            'patch' => function () use (&$patched) {
+            'patch' => function () use (&$patched): bool {
                 $patched = true;
 
                 return true;

@@ -51,7 +51,7 @@ final class ReactionsServiceTest extends TestCase
         $capturedUserId = null;
         $repo = $this->make(ReactionsRepository::class, [
             'getUserReactions' => fn (...$args) => [],
-            'addReaction' => function ($userId, ...$rest) use (&$capturedUserId) {
+            'addReaction' => function ($userId, ...$rest) use (&$capturedUserId): bool {
                 $capturedUserId = $userId;
 
                 return true;
@@ -70,7 +70,7 @@ final class ReactionsServiceTest extends TestCase
 
         $capturedUserId = null;
         $repo = $this->make(ReactionsRepository::class, [
-            'removeUserReaction' => function ($userId, ...$rest) use (&$capturedUserId) {
+            'removeUserReaction' => function ($userId, ...$rest) use (&$capturedUserId): bool {
                 $capturedUserId = $userId;
 
                 return true;
@@ -153,7 +153,7 @@ final class ReactionsServiceTest extends TestCase
         $repo = $this->make(ReactionsRepository::class, [
             'getEntityReactionsWithUsers' => fn () => [['reaction' => 'like', 'users' => ['Ann']]],
             'getUserReactions' => fn (...$args) => [],
-            'addReaction' => function ($userId, $module, $moduleId) use (&$added) {
+            'addReaction' => function ($userId, $module, $moduleId) use (&$added): bool {
                 $added[] = $moduleId;
 
                 return true;
@@ -183,7 +183,7 @@ final class ReactionsServiceTest extends TestCase
         $added = [];
         $repo = $this->make(ReactionsRepository::class, [
             'getUserReactions' => fn (...$args) => [],
-            'addReaction' => function ($userId, $module, $moduleId) use (&$added) {
+            'addReaction' => function ($userId, $module, $moduleId) use (&$added): bool {
                 $added[] = $moduleId;
 
                 return true;
@@ -207,12 +207,12 @@ final class ReactionsServiceTest extends TestCase
     {
         $repoCalled = false;
         $repo = $this->make(ReactionsRepository::class, [
-            'addReaction' => function () use (&$repoCalled) {
+            'addReaction' => function () use (&$repoCalled): bool {
                 $repoCalled = true;
 
                 return true;
             },
-            'getUserReactions' => function () use (&$repoCalled) {
+            'getUserReactions' => function () use (&$repoCalled): array {
                 $repoCalled = true;
 
                 return [];

@@ -97,7 +97,7 @@ final class BlueprintsReadApiTest extends TestCase
     {
         $asked = [];
         $service = $this->service([
-            'getAllCanvasOfTypes' => function (int $projectId, array $dbTypes) use (&$asked) {
+            'getAllCanvasOfTypes' => function (int $projectId, array $dbTypes) use (&$asked): array {
                 $asked[] = [$projectId, $dbTypes];
 
                 return [['id' => 12, 'type' => 'swotcanvas', 'title' => 'Q1', 'description' => '', 'boxItems' => 3, 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']];
@@ -114,7 +114,7 @@ final class BlueprintsReadApiTest extends TestCase
     {
         $calls = 0;
         $asked = [];
-        $boards = $this->service(['getAllCanvasOfTypes' => function (int $projectId, array $dbTypes) use (&$calls, &$asked) {
+        $boards = $this->service(['getAllCanvasOfTypes' => function (int $projectId, array $dbTypes) use (&$calls, &$asked): array {
             $calls++;
             $asked = $dbTypes;
 
@@ -159,7 +159,7 @@ final class BlueprintsReadApiTest extends TestCase
 
     private function boardIn(int $projectId, string $dbType, bool $mayRead = true): array
     {
-        $read = function (array $rows) use ($mayRead) {
+        $read = function (array $rows) use ($mayRead): array {
             if (! $mayRead) {
                 throw new \RuntimeException('a refused board must not be read');
             }

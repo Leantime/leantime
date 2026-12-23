@@ -75,7 +75,7 @@ final class DeactivatedUserCredentialsTest extends TestCase
     {
         $tokenRepo = $this->make(AccessTokenRepository::class, [
             'findToken' => fn () => ['id' => 3, 'tokenable_id' => 7, 'expires_at' => null, 'created_at' => null],
-            'updateLastUsedAt' => function () use (&$lastUsedUpdates) {
+            'updateLastUsedAt' => function () use (&$lastUsedUpdates): bool {
                 $lastUsedUpdates++;
 
                 return true;

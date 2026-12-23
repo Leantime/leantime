@@ -472,7 +472,7 @@ class Plugins
 
         $newPlugins = collect($scanned_directory)
             ->filter(fn ($directory) => is_dir("{$this->pluginDirectory}/{$directory}") && ! array_search($directory, $installedPluginNames))
-            ->map(function ($directory) {
+            ->map(function ($directory): ?InstalledPlugin {
                 try {
                     return $this->createPluginFromComposer($directory);
                 } catch (\Exception $e) {

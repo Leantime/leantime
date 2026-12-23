@@ -127,7 +127,7 @@ final class DeleteSubtasksTest extends TestCase
         ], [
             'getTicket' => fn ($id) => $this->make(TicketModel::class, ['id' => (int) $id, 'projectId' => 7, 'type' => 'task', 'dependingTicketId' => '']),
             'getSubtasksByParent' => fn (int $parentId) => $children[$parentId] ?? [],
-            'delticket' => function ($id) use ($connection) {
+            'delticket' => function ($id) use ($connection): bool {
                 $this->assertSame(1, $connection->transactionLevel());
                 $this->deleted[] = (int) $id;
 
@@ -167,7 +167,7 @@ final class DeleteSubtasksTest extends TestCase
             ->onlyMethods(['select'])
             ->getMock();
         $locked = false;
-        $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked) {
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked): array {
             $this->assertStringEndsWith('for update', $sql);
             $this->assertStringContainsString('from `zp_tickets`', $sql);
             $this->assertSame([5], $bindings);
@@ -177,7 +177,7 @@ final class DeleteSubtasksTest extends TestCase
             return [(object) ['id' => 5]];
         });
         $timesheets = $this->make(TimesheetRepository::class, [
-            'hasTimeOnTicket' => function (int $id) use (&$locked) {
+            'hasTimeOnTicket' => function (int $id) use (&$locked): bool {
                 $this->assertSame(5, $id);
                 $this->assertTrue($locked, 'The time check must run after locking the ticket.');
 
@@ -197,7 +197,7 @@ final class DeleteSubtasksTest extends TestCase
             ->setConstructorArgs([$this->createMock(PDO::class)])
             ->onlyMethods(['select'])
             ->getMock();
-        $connection->method('select')->willReturnCallback(function ($sql, $bindings) {
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings): array {
             $this->assertStringEndsWith('order by `id` asc for update', $sql);
             $this->assertSame([5, 8, 6, 7], $bindings);
 

@@ -28,18 +28,18 @@ final class ReminderToolsTest extends TestCase
     private function service(array $overrides = []): Reminders
     {
         return $this->make(Reminders::class, $overrides + [
-            'getSummary' => function (int $limit = 5) {
+            'getSummary' => function (int $limit = 5): array {
                 $this->calls[] = ['getSummary', $limit];
 
                 return ['date' => '2026-11-22', 'items' => [['kind' => 'task', 'id' => 5, 'title' => 'Send the invoice', 'daysUntil' => 0]], 'dueToday' => 1];
             },
             'getSettings' => fn () => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
-            'getWeeklySummary' => function (bool $includeToday = false, int $limit = 5) {
+            'getWeeklySummary' => function (bool $includeToday = false, int $limit = 5): array {
                 $this->calls[] = ['getWeeklySummary', $includeToday, $limit];
 
                 return ['week' => ['start' => '2026-11-23', 'end' => '2026-11-29'], 'sections' => [['kind' => 'ahead']], 'isEmpty' => false];
             },
-            'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null) {
+            'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null): array {
                 $this->calls[] = $weekly === null && $weeklyDay === null && $weeklyTime === null && $weeklyLookBack === null
                     ? ['saveSettings', $summary, $summaryTime, $taskPreset]
                     : ['saveSettings', $summary, $summaryTime, $taskPreset, $weekly, $weeklyDay, $weeklyTime, $weeklyLookBack];
@@ -49,7 +49,7 @@ final class ReminderToolsTest extends TestCase
 
                 return ['summary' => $summary ?? true, 'summaryTime' => $summaryTime ?? '08:00', 'taskPreset' => $taskPreset ?? 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true];
             },
-            'setTaskPreset' => function (int $ticketId, string $preset) {
+            'setTaskPreset' => function (int $ticketId, string $preset): bool {
                 $this->calls[] = ['setTaskPreset', $ticketId, $preset];
                 if ($ticketId === 2) {
                     throw new AuthorizationException;

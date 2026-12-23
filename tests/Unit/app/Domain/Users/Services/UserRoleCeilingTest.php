@@ -117,7 +117,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('manager', clientId: 3);
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values;
 
                 return '501';
@@ -143,7 +143,7 @@ final class UserRoleCeilingTest extends TestCase
     {
         $storedClientIds = [];
         $repoMethods = [
-            'addUser' => function (array $values) use (&$storedClientIds) {
+            'addUser' => function (array $values) use (&$storedClientIds): string {
                 $storedClientIds[] = $values['clientId'];
 
                 return '502';
@@ -167,7 +167,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values;
 
                 return '77';
@@ -183,7 +183,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values;
 
                 return '78';
@@ -233,7 +233,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('manager', clientId: 3);
         $service = $this->makeService([
             'usernameExist' => fn () => false,
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored[] = [$values['role'], $values['clientId']];
 
                 return '503';
@@ -254,7 +254,7 @@ final class UserRoleCeilingTest extends TestCase
         $created = 0;
         $repoMethods = [
             'usernameExist' => fn () => false,
-            'addUser' => function () use (&$created) {
+            'addUser' => function () use (&$created): string {
                 $created++;
 
                 return '504';
@@ -349,7 +349,7 @@ final class UserRoleCeilingTest extends TestCase
         $edited = false;
         $service = $this->makeService([
             'getUser' => fn () => ['id' => 12, 'role' => 20],
-            'editUser' => function () use (&$edited) {
+            'editUser' => function () use (&$edited): bool {
                 $edited = true;
 
                 return true;
@@ -462,7 +462,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $imported = null;
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function (array $users) use (&$imported) {
+            'upsertUsers' => function (array $users) use (&$imported): bool {
                 $imported = $users;
 
                 return true;
@@ -484,7 +484,7 @@ final class UserRoleCeilingTest extends TestCase
             RateLimiter::clear('invites:'.BASE_URL.':user:'.self::CALLER_ID);
             $stored = [];
             $service = $this->makeService([
-                'addUser' => function (array $values) use (&$stored) {
+                'addUser' => function (array $values) use (&$stored): string {
                     $stored[] = $values['source'] ?? '';
 
                     return '9';
@@ -503,7 +503,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values['source'];
 
                 return '9';
@@ -523,7 +523,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $imported = null;
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function (array $users) use (&$imported) {
+            'upsertUsers' => function (array $users) use (&$imported): bool {
                 $imported = $users;
 
                 return true;
@@ -546,7 +546,7 @@ final class UserRoleCeilingTest extends TestCase
         $deleted = [];
         $repo = [
             'getUser' => fn () => ['id' => 1, 'role' => 50],
-            'deleteUser' => function ($id) use (&$deleted) {
+            'deleteUser' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;

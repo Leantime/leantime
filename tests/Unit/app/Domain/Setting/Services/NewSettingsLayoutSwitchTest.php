@@ -29,7 +29,7 @@ final class NewSettingsLayoutSwitchTest extends TestCase
     {
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn ($key) => $stored[$key] ?? false,
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;

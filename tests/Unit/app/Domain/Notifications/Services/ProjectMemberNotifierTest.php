@@ -73,7 +73,7 @@ final class ProjectMemberNotifierTest extends TestCase
                 'isUserMemberOfProject' => fn ($userId, $projectId) => ! in_array((int) $userId, $this->notOnTeam, true),
             ]),
             $this->make(NotificationService::class, [
-                'addNotifications' => function (array $rows) {
+                'addNotifications' => function (array $rows): bool {
                     array_push($this->inbox, ...$rows);
 
                     return true;
@@ -194,7 +194,7 @@ final class ProjectMemberNotifierTest extends TestCase
         $notifier = new ProjectMemberNotifier(
             $this->make(UserRepository::class, ['getUser' => fn ($id) => $this->users[(int) $id] ?? false]),
             $this->make(ProjectRepository::class, ['getProject' => fn () => ['id' => 5, 'name' => 'P'], 'isUserMemberOfProject' => true]),
-            $this->make(NotificationService::class, ['addNotifications' => function (array $rows) {
+            $this->make(NotificationService::class, ['addNotifications' => function (array $rows): bool {
                 array_push($this->inbox, ...$rows);
 
                 return true;

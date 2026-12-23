@@ -89,7 +89,7 @@ final class ImportFilesTest extends TestCase
         $this->assertFileExists($root.'/bucket/imports/'.$id.'.upload');
 
         $copy = '';
-        $read = $files->withSource($id, function (string $path) use (&$copy) {
+        $read = $files->withSource($id, function (string $path) use (&$copy): string|false {
             $copy = $path;
 
             return file_get_contents($path);

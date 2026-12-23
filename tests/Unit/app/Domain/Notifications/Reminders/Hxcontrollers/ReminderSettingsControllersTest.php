@@ -49,7 +49,7 @@ final class ReminderSettingsControllersTest extends TestCase
         return $this->make(Reminders::class, [
             'getSettings' => fn () => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'America/New_York',
                 'weekly' => true, 'weeklyDay' => 1, 'weeklyTime' => '08:00', 'weeklyLookBack' => true, 'workspaceEnabled' => true],
-            'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null) {
+            'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null): array {
                 if ($summaryTime !== null && preg_match('/^\d\d:\d\d$/', $summaryTime) !== 1) {
                     throw new ValidationException(['summaryTime' => ['Use a time like 08:00.']]);
                 }
@@ -62,7 +62,7 @@ final class ReminderSettingsControllersTest extends TestCase
 
                 return [];
             },
-            'setWorkspaceEnabled' => function (bool $enabled) {
+            'setWorkspaceEnabled' => function (bool $enabled): bool {
                 $this->changes[] = ['setWorkspaceEnabled', $enabled];
 
                 return true;

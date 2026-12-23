@@ -89,7 +89,7 @@ final class ResetPwTest extends TestCase
         $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });
-        $tpl->method('display')->willReturnCallback(function (string $template) {
+        $tpl->method('display')->willReturnCallback(function (string $template): Response {
             $this->shown[] = $template;
 
             return new Response('');

@@ -91,7 +91,7 @@ final class ArticleDialogTest extends TestCase
             'getArticle' => function (): never {
                 throw new \RuntimeException('the window must not look the article up through the session project');
             },
-            'getAllWikiHeadlines' => function ($wikiId) {
+            'getAllWikiHeadlines' => function ($wikiId): array {
                 $this->lookups['headlinesWiki'] = $wikiId;
 
                 return [];
@@ -103,12 +103,12 @@ final class ArticleDialogTest extends TestCase
             },
         ]);
         $ticketService = $this->make(TicketService::class, [
-            'getAllMilestones' => function (array $criteria) {
+            'getAllMilestones' => function (array $criteria): array {
                 $this->lookups['milestonesProject'] = $criteria['currentProject'];
 
                 return [];
             },
-            'quickAddMilestone' => function (array $params) {
+            'quickAddMilestone' => function (array $params): int {
                 $this->milestonesAdded[] = $params;
 
                 return 77;

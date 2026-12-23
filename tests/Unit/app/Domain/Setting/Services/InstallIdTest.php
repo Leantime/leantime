@@ -119,10 +119,10 @@ final class InstallIdTest extends TestCase
             $this->make(DbCore::class, ['getConnection' => fn () => $this->database]),
             $this->cache,
         ], [
-            'getSetting' => function () {
+            'getSetting' => function (): bool {
                 return false;
             },
-            'addSettingIfAbsent' => function (string $key, string $value) {
+            'addSettingIfAbsent' => function (string $key, string $value): bool {
                 $this->store(self::STORED_ID);
 
                 return $this->repository()->addSettingIfAbsent($key, $value);

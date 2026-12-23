@@ -35,7 +35,7 @@ final class NotifyProjectUsersTest extends TestCase
 
         $stored = null;
         $this->app->instance(Notifications::class, $this->make(Notifications::class, [
-            'addNotifications' => function (array $notifications) use (&$stored) {
+            'addNotifications' => function (array $notifications) use (&$stored): bool {
                 $stored = $notifications;
 
                 return true;

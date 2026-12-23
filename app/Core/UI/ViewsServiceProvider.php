@@ -127,7 +127,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerViewFinder()
     {
-        $this->app->bind('view.finder', function ($app) {
+        $this->app->bind('view.finder', function ($app): FileViewFinder {
 
             $fileViewFinder = new FileViewFinder($app['files'], []);
 
@@ -237,7 +237,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerFileEngine($resolver)
     {
-        $resolver->register('file', function () {
+        $resolver->register('file', function (): FileEngine {
             return new FileEngine(Container::getInstance()->make('files'));
         });
     }
@@ -250,7 +250,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerPhpEngine($resolver)
     {
-        $resolver->register('php', function () {
+        $resolver->register('php', function (): PhpEngine {
             return new PhpEngine(Container::getInstance()->make('files'));
         });
     }
@@ -263,7 +263,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerBladeEngine($resolver)
     {
-        $resolver->register('blade', function () {
+        $resolver->register('blade', function (): CompilerEngine {
             $app = Container::getInstance();
 
             $compiler = new CompilerEngine(
@@ -448,7 +448,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
     private function discoverViewPaths()
     {
         $domainPaths = collect(glob($this->app->basePath().'/app/Domain/*'))
-            ->mapWithKeys(function ($path) {
+            ->mapWithKeys(function ($path): array {
                 if (is_dir($path.'/Templates')) {
                     return [
                         $basename = strtolower(basename($path)) => [
@@ -463,7 +463,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // Get all plugin paths (both enabled and disabled) since views are discovered at service provider registration
         // For view paths we need to include all plugins, not just enabled ones, to avoid database calls during registration
         $pluginPaths = collect($this->pluginFolders($this->app->basePath().'/app/Plugins'))
-            ->mapWithKeys(function ($path) {
+            ->mapWithKeys(function ($path): array {
 
                 $pluginFolder = basename($path);
 
