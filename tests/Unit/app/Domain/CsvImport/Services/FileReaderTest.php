@@ -246,13 +246,22 @@ a,b,c,d
 
         $this->assertSame(4, $table->headerRow);
         $this->assertSame(2, $table->rowsAbove, 'the preview says two filled rows are above the headings');
-        $this->assertSame(['Task Name', 'Bucket Name', 'Progress', 'Assigned To'], $table->headers);
+        $this->assertSame(['Task Name', 'Bucket Name', 'Progress', 'Assigned To', 'Plan name'], $table->headers, 'the plan\'s name above the table becomes a column');
+        $this->assertSame(['Website relaunch', 'Website relaunch'], array_column($table->rows, 'Plan name'), 'in every row');
         $this->assertSame(2, $table->rowCount(), 'the empty row is skipped');
         $this->assertSame(['5', '7'], array_column($table->rows, ImportTable::ROW_KEY));
 
         $override = $this->reader()->read($this->file($csv), null, 1);
         $this->assertSame(1, $override->headerRow, 'the person can pick another heading row');
         $this->assertSame('Plan name', $override->headers[0]);
+        $this->assertNotContains('Plan name (2)', $override->headers, 'no second Plan name column when the headings are that row');
+
+        $titled = $this->reader()->read($this->file("Garden plan\nExported,2026-11-23\n\nTask Name,Bucket Name,Progress,Assigned To\nWeed,Beds,Not started,Ada\n"));
+        $this->assertSame(['Task Name', 'Bucket Name', 'Progress', 'Assigned To'], $titled->headers, 'a title or other details above the table add no column');
+
+        $own = $this->reader()->read($this->file("Plan name,Website relaunch\n\nTask Name,Plan Name,Progress,Assigned To\nHero image,Old site,Not started,Ada\n"));
+        $this->assertSame(['Task Name', 'Plan Name', 'Progress', 'Assigned To'], $own->headers, 'a table with its own Plan name column keeps it');
+        $this->assertSame('Old site', $own->rows[0]['Plan Name']);
     }
 
     public function test_a_sparse_heading_row_can_be_chosen_when_detection_skips_it(): void

@@ -14,6 +14,8 @@ use Leantime\Domain\CsvImport\Models\ImportTable;
  * - Heading row: exports often start with a title or details about the export (Planner puts
  *   the plan name above its table). The heading row is the first of the opening rows that
  *   fills most of the table's width with text. The person can pick another one.
+ * - Plan name: a "Plan name" row above the headings (Planner's export) becomes a column of
+ *   its own with that name in every row, so the plan can name the project.
  * - Columns: only columns with a heading or a value become columns, so a heading far to the
  *   right doesn't turn every empty column before it into one.
  * - Headings: invisible characters are removed, a column with data but no heading is named
@@ -28,6 +30,9 @@ class TableBuilder
 {
     /** How many opening rows are searched for the headings. */
     public const HEADER_SCAN_ROWS = 20;
+
+    /** The label of the row above the table that names the plan (Planner's export). */
+    public const PLAN_NAME = 'Plan name';
 
     /** Bytes the stored table adds around each heading in a row: quotes, colon and comma. */
     private const KEY_OVERHEAD_BYTES = 6;
@@ -76,8 +81,9 @@ class TableBuilder
             }
         }
         ksort($columns);
+        $planName = $this->planName($grid, $headerRow);
 
-        if ($dataRows * count($columns) > $maxCells) {
+        if ($dataRows * (count($columns) + ($planName !== null ? 1 : 0)) > $maxCells) {
             throw new ImportFileException(sprintf(
                 $this->language->__('notification.import_file_too_large'),
                 number_format($maxCells)
@@ -85,8 +91,14 @@ class TableBuilder
         }
 
         $headers = $this->headers($grid[$headerRow], array_keys($columns));
+        // The plan's name as a column of its own, unless the table already has one of that name.
+        $planColumn = null;
+        if ($planName !== null && ! in_array(mb_strtolower(self::PLAN_NAME), array_map(mb_strtolower(...), $headers), true)) {
+            $planColumn = self::PLAN_NAME;
+        }
 
-        if ($this->storedBytes($grid, $headerRow, $headers) > $maxBytes) {
+        $planBytes = $planColumn !== null ? $dataRows * (self::jsonLength($planColumn) + self::KEY_OVERHEAD_BYTES + self::jsonLength((string) $planName)) : 0;
+        if ($this->storedBytes($grid, $headerRow, $headers) + $planBytes > $maxBytes) {
             throw new ImportFileException(sprintf(
                 $this->language->__('notification.import_file_too_large'),
                 number_format($maxCells)
@@ -103,6 +115,9 @@ class TableBuilder
             foreach ($headers as $column => $heading) {
                 $row[$heading] = $cells[$column] ?? '';
             }
+            if ($planColumn !== null) {
+                $row[$planColumn] = (string) $planName;
+            }
             $row[ImportTable::ROW_KEY] = (string) $rowNumber;
             $rows[] = $row;
         }
@@ -117,12 +132,34 @@ class TableBuilder
 
         return new ImportTable(
             format: $format,
-            headers: array_values($headers),
+            headers: $planColumn !== null ? [...array_values($headers), $planColumn] : array_values($headers),
             rows: $rows,
             headerRow: $headerRow,
             rowsAbove: $rowsAbove,
             headerRowChoices: $this->headerRowChoices($grid, $headerRow),
         );
+    }
+
+    /**
+     * The plan's name when a row above the headings is "Plan name" and a name, as Planner's
+     * export writes it above its table, or null.
+     *
+     * @param  array<int, array<int, string>>  $grid  Cleaned rows by row number.
+     * @param  int  $headerRow  The heading row.
+     */
+    private function planName(array $grid, int $headerRow): ?string
+    {
+        foreach ($grid as $rowNumber => $cells) {
+            if ($rowNumber >= $headerRow) {
+                break;
+            }
+            $cells = array_values($cells);
+            if (count($cells) === 2 && mb_strtolower(self::cleanHeading($cells[0])) === mb_strtolower(self::PLAN_NAME) && $cells[1] !== '') {
+                return $cells[1];
+            }
+        }
+
+        return null;
     }
 
     /**

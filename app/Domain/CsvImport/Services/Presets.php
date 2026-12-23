@@ -305,6 +305,7 @@ class Presets
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
+     * - "sharedProject": see withSharedProject().
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -324,7 +325,7 @@ class Presets
             }
         }
         if ($empty === [] && $lists === [] && $milliseconds === []) {
-            return $rows;
+            return $this->withSharedProject($preset, $rows, $fields);
         }
 
         foreach ($rows as &$row) {
@@ -347,6 +348,57 @@ class Presets
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }
+        }
+        unset($row);
+
+        return $this->withSharedProject($preset, $rows, $fields);
+    }
+
+    /**
+     * The rows with the project the file was exported from, in the preset's sharedProject column
+     * when it is matched to Project (Asana's "Projects"). A task in several projects names them
+     * all ("Garden, Events"), and a subtask often names none. When one project is in every row
+     * that names any, each of those rows and each empty one gets it; the check table shows it.
+     * A cell is read whole first, as a name may hold a comma: when every row says the same, that
+     * is the project. When several projects are in every row, the first the file names wins.
+     * When none is (an export of tasks from many projects), the cells stay as they are.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withSharedProject(?array $preset, array $rows, array $fields): array
+    {
+        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['sharedProject'] ?? []));
+        $column = null;
+        foreach ($fields as $field) {
+            if ($field['leantimeField'] === 'projectName' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
+                $column = $field['sourceField'];
+                break;
+            }
+        }
+        if ($column === null) {
+            return $rows;
+        }
+
+        // Each cell's projects: the whole cell (a name may hold a comma) and its parts.
+        $shared = null;
+        foreach ($rows as $row) {
+            $cell = trim((string) ($row[$column] ?? ''));
+            if ($cell === '') {
+                continue;
+            }
+            $names = array_values(array_unique([$cell, ...array_filter(array_map(trim(...), explode(',', $cell)), fn (string $name) => $name !== '')]));
+            $shared = $shared === null ? $names : array_values(array_intersect($shared, $names));
+        }
+        if ($shared === null || $shared === []) {
+            return $rows;
+        }
+        $project = $shared[0];
+
+        foreach ($rows as &$row) {
+            $row[$column] = $project;
         }
         unset($row);
 
