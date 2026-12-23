@@ -28,7 +28,7 @@ class KanbanCardsTest extends TestCase
         $assigned = [];
         $controller = (new \ReflectionClass(KanbanCards::class))->newInstanceWithoutConstructor();
         $properties = [
-            'incomingRequest' => IncomingRequest::create('/hx/tickets/kanbanCards/more?groupBy=editorId&term=ship', 'POST', $form + ['projectId' => '7', 'sprint' => '5']),
+            'incomingRequest' => IncomingRequest::create('/hx/tickets/kanbanCards/more?groupBy=editorId&term=ship&act=tickets.kanbanCards.more', 'POST', $form + ['projectId' => '7', 'sprint' => '5']),
             'tpl' => $this->make(Template::class, [
                 'assign' => function (string $name, $value) use (&$assigned): void {
                     $assigned[$name] = $value;

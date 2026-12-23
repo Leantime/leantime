@@ -44,9 +44,14 @@ class KanbanCards extends HtmxController
         $laneKey = (string) $this->incomingRequest->request->get('lane');
         $onPage = array_flip(explode(',', (string) $this->incomingRequest->request->get('onPage')));
 
-        $filters = ['sprint' => (string) $this->incomingRequest->request->get('sprint')] + $this->incomingRequest->query->all();
+        // The router adds act.
+        $boardQuery = array_diff_key($this->incomingRequest->query->all(), ['act' => true]);
         $kanbanView = $this->kanbanViewSettings->getForCurrentUser($projectId);
-        $board = $this->ticketService->getKanbanCardAssignments($filters, $projectId, $kanbanView['sort']);
+        $board = $this->ticketService->getKanbanCardAssignments(
+            ['sprint' => (string) $this->incomingRequest->request->get('sprint')] + $boardQuery,
+            $projectId,
+            $kanbanView['sort']
+        );
 
         $lane = array_filter($board['allTickets'], fn (array $group): bool => (string) ($group['value'] ?? $group['id']) === $laneKey);
         $cells = KanbanCells::fromLanes($lane, [$columnKey]);
@@ -62,6 +67,6 @@ class KanbanCards extends HtmxController
         $this->tpl->assign('columnKey', $columnKey);
         $this->tpl->assign('kanbanView', $kanbanView);
         $this->tpl->assign('kanbanViewProjectId', $projectId);
-        $this->tpl->assign('moreCardsUrl', BASE_URL.'/hx/tickets/kanbanCards/more?'.http_build_query($this->incomingRequest->query->all()));
+        $this->tpl->assign('moreCardsUrl', BASE_URL.'/hx/tickets/kanbanCards/more?'.http_build_query($boardQuery));
     }
 }
