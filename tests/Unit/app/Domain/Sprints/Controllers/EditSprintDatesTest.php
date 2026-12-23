@@ -67,7 +67,7 @@ class EditSprintDatesTest extends TestCase
     /** @return array<string, array{0: string}> */
     public static function unreadableDates(): array
     {
-        return ['words' => ['next monday'], 'another format' => ['31.12.2026'], 'a day that does not exist' => ['02/30/2026']];
+        return ['words' => ['next monday'], 'another format' => ['31.12.2026'], 'a day that does not exist' => ['02/30/2026'], 'the same, as YYYY-MM-DD' => ['2026-02-30']];
     }
 
     /**
@@ -77,7 +77,7 @@ class EditSprintDatesTest extends TestCase
     {
         $this->save($typed, '12/14/2026', ValidationException::withMessages(['startDate' => 'Refused.']));
 
-        $this->assertSame($typed, $this->assigned['sprint']->startDate);
+        $this->assertSame(['startDate' => $typed], $this->assigned['unreadableDates']);
         $this->assertStringStartsWith('2026-12-14', $this->assigned['sprint']->endDate);
         $this->assertSame(['label.first_day: notification.import_cell_invalid_date'], $this->messages);
     }

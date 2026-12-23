@@ -9,7 +9,8 @@
         $id = $currentSprint->id;
     }
     $currentProject = session('currentProject');
-    // A date Leantime couldn't read is shown again as it was typed: date()'s fallback below.
+    // Dates Leantime couldn't read, by field. They are shown as typed: format() would turn Feb 30 into March 2.
+    $unreadableDates = $unreadableDates ?? [];
 @endphp
 
 <x-global::actions.modal-header>
@@ -54,11 +55,11 @@
     <p>{!! __('label.sprint_dates') !!}</p>
 
     <x-global::forms.field for="sprintStart" :label="__('label.first_day')">
-        <input type="text" name="startDate" autocomplete="off" value="{{ format($currentSprint->startDate)->date((string) $currentSprint->startDate) }}" placeholder="{{ __('language.dateformat') }}" id="sprintStart" />
+        <input type="text" name="startDate" autocomplete="off" value="{{ $unreadableDates['startDate'] ?? format($currentSprint->startDate)->date() }}" placeholder="{{ __('language.dateformat') }}" id="sprintStart" />
     </x-global::forms.field>
 
     <x-global::forms.field for="sprintEnd" :label="__('label.last_day')">
-        <input type="text" name="endDate" autocomplete="off" value="{{ format($currentSprint->endDate)->date((string) $currentSprint->endDate) }}" placeholder="{{ __('language.dateformat') }}" id="sprintEnd" />
+        <input type="text" name="endDate" autocomplete="off" value="{{ $unreadableDates['endDate'] ?? format($currentSprint->endDate)->date() }}" placeholder="{{ __('language.dateformat') }}" id="sprintEnd" />
     </x-global::forms.field>
 
     <br />

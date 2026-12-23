@@ -118,6 +118,7 @@ class EditSprint extends Controller
             // The dialog shows stored dates in the user's format: turn what was typed back into
             // stored dates, so fixing another field doesn't clear them. A date that can't be read
             // stays as typed, and the message names its field.
+            $unreadableDates = [];
             foreach (['endDate' => 'label.last_day', 'startDate' => 'label.first_day'] as $field => $label) {
                 $typed = (string) ($submittedValues[$field] ?? '');
                 if (trim($typed) === '') {
@@ -133,6 +134,7 @@ class EditSprint extends Controller
                     // Left as typed.
                 }
                 if ($day === null) {
+                    $unreadableDates[$field] = $typed;
                     $message = $this->language->__($label).': '.$this->language->__('notification.import_cell_invalid_date');
                 } else {
                     $submittedValues[$field] = $day->formatDateTimeForDb();
@@ -141,6 +143,7 @@ class EditSprint extends Controller
             $this->tpl->setNotification($message, 'error');
             $this->assignProjectChoices($contextProjectId);
             $this->tpl->assign('sprint', (object) $submittedValues);
+            $this->tpl->assign('unreadableDates', $unreadableDates);
 
             return $this->tpl->displayPartial('sprints.sprintdialog');
         }
