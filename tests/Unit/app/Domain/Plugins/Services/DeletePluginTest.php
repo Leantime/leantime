@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Codeception\Test\Feature\Stub;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Request;
@@ -160,7 +161,12 @@ class DeletePluginTest extends TestCase
         $this->row(4);
         $service = $this->service();
 
-        $this->assertTrue($service->getAllPlugins()['DeleteMe']->enabled, 'the page says it is on');
+        $this->assertSame([3, true], [$service->getAllPlugins()['DeleteMe']->id, $service->getAllPlugins()['DeleteMe']->enabled]);
+        // The other way round, the page knows the first row and still says that it is on.
+        $this->database->table('zp_plugins')->update(['enabled' => new Expression('1 - enabled')]);
+        $this->assertSame([3, true], [$service->getAllPlugins()['DeleteMe']->id, $service->getAllPlugins()['DeleteMe']->enabled]);
+        $this->database->table('zp_plugins')->update(['enabled' => new Expression('1 - enabled')]);
+
         try {
             $service->removePlugin(4);
             $this->fail('The files of a plugin that is on were deleted');
@@ -168,11 +174,16 @@ class DeletePluginTest extends TestCase
             $this->assertSame([[], 2], [$this->calls, $this->rows()]);
         }
 
-        // What the page does: it knows the newest row.
-        $this->assertSame(['notification.plugin_disable_success', 'success'], $service->performPluginAction('disable', 4));
+        $this->assertSame(['notification.plugin_disable_success', 'success'], $service->performPluginAction('disable', 4), 'also with the row that is off');
         $this->assertFalse($service->getAllPlugins()['DeleteMe']->enabled);
         $this->assertTrue($service->removePlugin(4));
         $this->assertSame(0, $this->rows());
+    }
+
+    public function test_installing_an_installed_plugin_again_adds_no_second_row(): void
+    {
+        $this->assertSame('3', $this->service()->installPlugin('DeleteMe'));
+        $this->assertSame(1, $this->rows());
     }
 
     public function test_a_failed_clean_up_deletes_nothing(): void

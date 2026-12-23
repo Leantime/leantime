@@ -240,8 +240,13 @@ class Plugins
                 $plugin->updatesEndedOn = $renewal['endedOn'];
                 $plugin->renewUrl = $this->marketplaceUrl.'/my-account/subscriptions/';
             }
-            // Installed twice, a folder has two rows: the plugin runs as soon as one of them is on.
-            $plugin->enabled = $plugin->enabled || ($installedPluginsById[$plugin->foldername]->enabled ?? false);
+            // A folder that was installed twice has two rows. The first one counts, as it does for updates,
+            // and the plugin runs as soon as one of them is on.
+            if (isset($installedPluginsById[$plugin->foldername])) {
+                $installedPluginsById[$plugin->foldername]->enabled = $installedPluginsById[$plugin->foldername]->enabled || $plugin->enabled;
+
+                continue;
+            }
             $installedPluginsById[$plugin->foldername] = $plugin;
 
         }
@@ -557,7 +562,9 @@ class Plugins
     }
 
     /**
-     * Installs a plugin from a folder in app/Plugins.
+     * Installs a plugin from a folder in app/Plugins. One that is installed already stays as it is.
+     *
+     * @return false|string The plugin's id, or false when it could not be installed.
      *
      * @throws PluginChangeRefusedException When plugins can only be turned on and off here.
      * @throws BindingResolutionException
@@ -572,6 +579,12 @@ class Plugins
         $this->clearCache();
 
         $pluginFolder = Str::studly($pluginFolder);
+
+        // Never a second row for the same folder.
+        $installedIds = $this->pluginRepository->getPluginIdsByFolder($pluginFolder);
+        if ($installedIds !== []) {
+            return (string) $installedIds[0];
+        }
 
         try {
             $plugin = $this->createPluginFromComposer($pluginFolder);
