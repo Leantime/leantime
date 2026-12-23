@@ -451,7 +451,7 @@ final class ConnectorTicketImportTest extends TestCase
             $base + ['Summary' => 'Old sub-task', 'Issue key' => 'WEB-4', Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
         ], 'tickets');
 
-        $this->assertSame(['New checkout', 'Checkout page', 'Fix the button', 'Old sub-task'], array_map(fn ($call) => $call[1]['headline'], $calls), 'milestones, then to-dos, then subtasks');
+        $this->assertSame(['New checkout', 'Checkout page', 'Fix the button', 'Old sub-task'], array_map(fn (array $call) => $call[1]['headline'], $calls), 'milestones, then to-dos, then subtasks');
         $this->assertSame('milestone', $calls[0][1]['type']);
         $this->assertSame(dtHelper()->parseUserDateTime('2026-12-10')->formatDateForUser(), $calls[0][1]['editTo'], 'an epic without dates ends with the to-dos in it');
         $this->assertSame(101, $calls[1][1]['milestoneid'], 'the story goes into its epic\'s milestone');
@@ -1415,7 +1415,7 @@ final class ConnectorTicketImportTest extends TestCase
         $this->assertSame(1, $milestones->imported);
         $this->assertSame([3], array_column($milestones->failures, 'row'), 'a to-do is never turned into a milestone');
 
-        $this->assertSame(['12', '40'], array_map(fn ($call): string => (string) $call[1]['id'], $calls), 'only Ids of the right kind are updated');
+        $this->assertSame(['12', '40'], array_map(fn (array $call): string => (string) $call[1]['id'], $calls), 'only Ids of the right kind are updated');
     }
 
     public function test_an_update_that_keeps_an_assignee_who_left_the_team_is_not_flagged(): void
@@ -2752,7 +2752,7 @@ final class ConnectorTicketImportTest extends TestCase
             'tickets'
         );
 
-        $this->assertSame([[12, 9]], array_map(fn ($item): array => [$item['id'], $item['projectId']], array_values($result->skipped)), 'listed under its project, and counted in that project\'s summary');
+        $this->assertSame([[12, 9]], array_map(fn (array $item): array => [$item['id'], $item['projectId']], array_values($result->skipped)), 'listed under its project, and counted in that project\'s summary');
     }
 
     public function test_a_skipped_value_stays_in_the_description_gets_a_tag_and_an_update_keeps_its_own(): void
@@ -2840,7 +2840,7 @@ final class ConnectorTicketImportTest extends TestCase
             'milestones'
         );
 
-        $this->assertSame([['Launch', ['editorId']]], array_map(fn ($item): array => [$item['headline'], $item['fields']], array_values($result->skipped)));
+        $this->assertSame([['Launch', ['editorId']]], array_map(fn (array $item): array => [$item['headline'], $item['fields']], array_values($result->skipped)));
     }
 
     public function test_the_items_an_earlier_import_made_are_read_in_one_lookup_and_only_where_the_person_can_open_them(): void

@@ -142,7 +142,7 @@ final class UpdateSql30524Test extends TestCase
 
                 // zp_entity_relationship — the existing-edge dedup read.
                 return collect(array_map(
-                    fn ($e): object => (object) ['entityA' => $e[0], 'entityB' => $e[1]],
+                    fn (array $e): object => (object) ['entityA' => $e[0], 'entityB' => $e[1]],
                     $this->existingEdges
                 ));
             }

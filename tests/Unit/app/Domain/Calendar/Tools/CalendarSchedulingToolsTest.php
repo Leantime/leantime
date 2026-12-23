@@ -73,7 +73,7 @@ final class CalendarSchedulingToolsTest extends TestCase
         ]))->content();
 
         $this->assertTrue($this->planned[0]['keepOrder']);
-        $this->assertSame([[0, 60], [1, 90], [2, 120]], array_map(fn ($i): array => [$i['step'], $i['duration']], $this->planned[0]['items']));
+        $this->assertSame([[0, 60], [1, 90], [2, 120]], array_map(fn (array $i): array => [$i['step'], $i['duration']], $this->planned[0]['items']));
         $this->assertSame([[100, '2026-12-12T09:00:00-08:00'], [101, '2026-12-12T10:00:00-08:00']], $this->patches);
         $this->assertStringContainsString('Not scheduled', $text);
         $this->assertStringContainsString('102', $text);

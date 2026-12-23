@@ -285,7 +285,7 @@ class Standup extends BaseService
             fn (array $ticket): bool => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
         ));
 
-        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn ($t): int => (int) $t['id'], $inProgress)) : [];
+        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn (array $t): int => (int) $t['id'], $inProgress)) : [];
         $timezone = dtHelper()->userNow()->getTimezone()->getName();
 
         $groups = [];
@@ -410,7 +410,7 @@ class Standup extends BaseService
         }
 
         // Soonest end first; milestones without an end date last.
-        usort($out, fn ($a, $b): int => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
+        usort($out, fn (array $a, array $b): int => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
 
         return $out;
     }
@@ -485,7 +485,7 @@ class Standup extends BaseService
         }
         unset($person);
 
-        usort($byPerson, fn ($a, $b): int => [$b['hours'], $a['name']] <=> [$a['hours'], $b['name']]);
+        usort($byPerson, fn (array $a, array $b): int => [$b['hours'], $a['name']] <=> [$a['hours'], $b['name']]);
 
         $result['scope'] = $everyone ? 'everyone' : 'you';
         $result['byPerson'] = $byPerson;

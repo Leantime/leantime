@@ -116,7 +116,7 @@ class Goalcanvas extends BaseService
             // Attach each goal's tracked_by milestone chips (one batched read),
             // so the board/dashboard render the edge model, not the legacy column.
             $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(
-                array_map(static fn ($g): int => (int) $g['id'], $goals)
+                array_map(static fn (array $g): int => (int) $g['id'], $goals)
             );
             foreach ($goals as &$goal) {
                 $goal['milestones'] = $this->filterAccessibleMilestones($milestonesByGoal[(int) $goal['id']] ?? []);

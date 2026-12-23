@@ -110,7 +110,7 @@ final class TodoWidgetPagingTest extends TestCase
         // To-do 14 comes with its subtask; the milestone (row 4) starts after the limit of 3.
         $second = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 3]);
         $this->assertSame([15, 14], $this->rootIds($second['tickets']));
-        $this->assertSame([17], array_map(fn ($c): int => (int) $c['id'], $second['tickets'][(string) self::PROJECT_ID]['tickets'][1]['children']));
+        $this->assertSame([17], array_map(fn (array $c): int => (int) $c['id'], $second['tickets'][(string) self::PROJECT_ID]['tickets'][1]['children']));
         $this->assertTrue($second['hasMoreTickets']);
 
         // The milestone is shown whole, with all three of its to-dos, even past the limit.
@@ -140,7 +140,7 @@ final class TodoWidgetPagingTest extends TestCase
 
         $milestone = array_values(array_filter($this->rowsOfType($result['tickets'], 'milestone'), fn (array $m): bool => (int) $m['id'] === 30));
         $this->assertCount(1, $milestone);
-        $this->assertSame([32], array_map(fn ($c): int => (int) $c['id'], $milestone[0]['children']));
+        $this->assertSame([32], array_map(fn (array $c): int => (int) $c['id'], $milestone[0]['children']));
         // Only project 2's to-do counts, as in getMilestoneProgress(): 31 is done.
         $this->assertSame(100.0, (float) $milestone[0]['percentDone']);
     }
@@ -248,7 +248,7 @@ final class TodoWidgetPagingTest extends TestCase
         foreach ($groups as $group) {
             $walk($group['tickets'] ?? []);
         }
-        usort($rows, fn ($a, $b): int => (int) $a['id'] <=> (int) $b['id']);
+        usort($rows, fn (array $a, array $b): int => (int) $a['id'] <=> (int) $b['id']);
 
         return $rows;
     }

@@ -144,7 +144,7 @@ final class PresetsTest extends TestCase
         ];
 
         $choices = $presets->valueChoices($presets->all()['jira'], $fields, $rows);
-        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn ($c): bool => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
+        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn (array $c): bool => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
 
         $this->assertSame(['1', '3', '4', '5'], [$to('Priority', 'Blocker'), $to('Priority', 'Major'), $to('Priority', 'Minor'), $to('Priority', 'Trivial')], 'Critical, Medium, Low, Lowest');
         $this->assertSame(['story', 'story', 'task'], [$to('Issue Type', 'Improvement'), $to('Issue Type', 'New Feature'), $to('Issue Type', 'Test')]);

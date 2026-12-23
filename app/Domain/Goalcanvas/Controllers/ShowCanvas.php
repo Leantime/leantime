@@ -178,7 +178,7 @@ class ShowCanvas extends Controller
             // ($allCanvas is project-scoped). A foreign/unknown id must not become the active
             // board — otherwise assignTemplateVars would read another project's items.
             $requestedId = (int) $params['id'];
-            $projectBoardIds = array_map(static fn ($row): int => (int) $row['id'], $allCanvas);
+            $projectBoardIds = array_map(static fn (array $row): int => (int) $row['id'], $allCanvas);
             if (in_array($requestedId, $projectBoardIds, true)) {
                 $currentCanvasId = $requestedId;
                 session([$sessionKey => $currentCanvasId]);

@@ -555,7 +555,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Apply same two-layer filtering to in-app notification users
         $allUsersToNotify = $this->getAllUserInfoToNotify($notification->projectId);
-        $allUserIds = array_map(fn ($u) => $u['id'], $allUsersToNotify);
+        $allUserIds = array_map(fn (array $u) => $u['id'], $allUsersToNotify);
         $filteredIds = $this->filterUsersByProjectRelevance($allUserIds, $notification, $preloadedSettings);
         $filteredIds = $this->filterUsersByEventType($filteredIds, $notification->module, $preloadedSettings);
 
@@ -563,7 +563,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $filteredIds = $this->addBypassRecipients($filteredIds, $mentionedUserIds, $notification->authorId);
         $filteredIds = $this->addBypassRecipients($filteredIds, $collaboratorIds, $notification->authorId);
 
-        $filteredUsersToNotify = array_filter($allUsersToNotify, fn ($u): bool => in_array($u['id'], $filteredIds));
+        $filteredUsersToNotify = array_filter($allUsersToNotify, fn (array $u): bool => in_array($u['id'], $filteredIds));
 
         /**
          * This event is fired to notify project users of important updates.

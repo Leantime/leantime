@@ -437,7 +437,7 @@ final class SummaryBuilderTest extends TestCase
         $this->addTicket(2, ['type' => 'milestone', 'editorId' => '7', 'editTo' => '2026-11-23 12:00:00']);
         $this->addTicket(3, ['editorId' => '7', 'dateToFinish' => '2026-11-22 18:00:00']);
 
-        $this->assertSame([['task', 3], ['project', 5], ['milestone', 2], ['task', 1]], array_map(fn ($item): array => [$item['kind'], $item['id']], $this->build()['items']));
+        $this->assertSame([['task', 3], ['project', 5], ['milestone', 2], ['task', 1]], array_map(fn (array $item): array => [$item['kind'], $item['id']], $this->build()['items']));
     }
 
     public function test_nothing_coming_up_is_empty(): void

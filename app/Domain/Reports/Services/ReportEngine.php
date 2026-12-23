@@ -255,7 +255,7 @@ class ReportEngine extends BaseService
             $goal->goalProgress = $this->calculateGoalProgress($goal);
 
             $goalMilestones = $milestonesByGoal[(int) $goal->id] ?? [];
-            $goal->milestoneHeadline = implode(', ', array_map(static fn ($m): string => (string) $m['headline'], $goalMilestones));
+            $goal->milestoneHeadline = implode(', ', array_map(static fn (array $m): string => (string) $m['headline'], $goalMilestones));
 
             $statusKey = str_replace('status_', '', (string) $goal->status);
             if (array_key_exists($statusKey, $counts)) {
