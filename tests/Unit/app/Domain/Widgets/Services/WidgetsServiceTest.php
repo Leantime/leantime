@@ -124,6 +124,25 @@ class WidgetsServiceTest extends TestCase
         \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
     }
 
+    /** A plugin's widget stayed on My Work as an empty box for as long as the grid was cached. */
+    public function test_a_cached_grid_leaves_out_the_widget_of_a_plugin_that_is_off(): void
+    {
+        $userId = 80;
+        session(['userdata' => ['id' => $userId]]);
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+
+        $widget = fn (string $id) => app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => $id, 'name' => $id, 'description' => '', 'widgetUrl' => '']);
+        \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', ['todos' => $widget('todos'), 'pluginNotes' => $widget('pluginNotes')], new \DateInterval('PT1H'));
+
+        $this->assertSame(['todos', 'welcome'], collect($service->getActiveWidgets($userId))->keys()->sort()->values()->all());
+
+        // The plugin is turned on again.
+        $service->availableWidgets['pluginNotes'] = $widget('pluginNotes');
+        $this->assertArrayHasKey('pluginNotes', $service->getActiveWidgets($userId));
+
+        \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
+    }
+
     public function test_my_projects_widget_data_enriches_each_project(): void
     {
         $projectService = $this->make(ProjectService::class, [

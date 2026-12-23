@@ -63,12 +63,10 @@ class ClearAll extends Command
         // $this->call("cache:clear", ["installation"]);
 
         $io->text('Clear Bootstrap Cache');
-        $commandOut = exec('rm -rf ./storage/framework/composerPaths.php');
-        $this->components->info('composerPaths removed');
-        $commandOut = exec('rm -rf ./storage/framework/viewPaths.php');
-        $this->components->info('viewpaths removed');
-        $commandOut = exec('rm -rf ./bootstrap/cache/*.php');
-        $this->components->info('bootstrap cache cleared');
+        $left = $this->deleteBootstrapFiles(storage_path('framework'), base_path('bootstrap/cache'));
+        if ($left === []) {
+            $this->components->info('bootstrap cache cleared');
+        }
 
         // Data caches (settings and more) live in one directory per domain, keyed by app URL.
         // Without LEAN_APP_URL the web uses the request host and the CLI uses localhost, so
@@ -77,9 +75,29 @@ class ClearAll extends Command
         $cleared = $this->flushDomainCaches(storage_path('framework/cache'));
         $this->components->info("cleared {$cleared} domain data cache(s)");
 
+        if ($left !== []) {
+            $io->error('These files could not be deleted: '.implode(', ', $left));
+
+            return Command::FAILURE;
+        }
+
         $io->success('All Caches cleared');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Delete the saved view and composer paths and Laravel's bootstrap files. Without a shell: hosts can
+     * switch off exec, and the paths don't depend on the folder the command is started from.
+     *
+     * @return array<int, string> The files that are still there.
+     */
+    public function deleteBootstrapFiles(string $frameworkPath, string $bootstrapCachePath): array
+    {
+        $files = [$frameworkPath.'/composerPaths.php', $frameworkPath.'/viewPaths.php', ...(glob($bootstrapCachePath.'/*.php') ?: [])];
+        (new Filesystem)->delete($files);
+
+        return array_values(array_filter($files, 'is_file'));
     }
 
     /**

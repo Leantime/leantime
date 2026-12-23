@@ -195,7 +195,11 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         // Keep Mermaid self-contained like the old script, including on subpath installs.
         module: {
             rules: [{
-                include: path.resolve(__dirname, 'node_modules/mermaid/dist'),
+                // Pie charts and git graphs load their parser from Mermaid's own package next to it.
+                include: [
+                    path.resolve(__dirname, 'node_modules/mermaid/dist'),
+                    path.resolve(__dirname, 'node_modules/@mermaid-js/parser/dist'),
+                ],
                 parser: { dynamicImportMode: 'eager' }
             }]
         },

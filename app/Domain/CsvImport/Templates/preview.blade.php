@@ -95,6 +95,10 @@
             </x-global::feedback.alert>
         @endif
 
+        @if (($missingKeyHint ?? null) !== null)
+            <x-global::feedback.alert tone="info">{{ __($missingKeyHint) }}</x-global::feedback.alert>
+        @endif
+
         @if ($table->linkCards > 0)
             <x-global::feedback.alert tone="info">
                 {{ $table->linkCards === 1
