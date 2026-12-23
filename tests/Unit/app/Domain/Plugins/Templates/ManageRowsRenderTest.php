@@ -244,6 +244,17 @@ class ManageRowsRenderTest extends TestCase
         $this->assertStringContainsString('Try again', $this->text($row, '//form'));
     }
 
+    public function test_the_words_about_the_key_open_the_same_tip_as_the_question_mark(): void
+    {
+        $tip = $this->row('whereIsMyKey', []);
+        $button = $tip->query('//button[@data-lt-info]')->item(0);
+
+        $this->assertSame(1, $tip->query('//button')->length);
+        $this->assertSame("Where's my key?", $button->getAttribute('aria-label'));
+        $this->assertSame("Where's my key?", $this->text($tip, '//button/span[1]'));
+        $this->assertStringContainsString('order email', $button->getAttribute('data-lt-info'));
+    }
+
     public function test_a_copied_plugin_needs_no_key_and_one_that_does_not_fit_has_no_button(): void
     {
         $copied = $this->installed(['type' => 'custom', 'format' => 'folder', 'enabled' => false]);

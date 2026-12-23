@@ -31,12 +31,6 @@
     margin-top: 0;
 }
 
-.plugin-key-where {
-    display: inline-flex;
-    align-items: center;
-    white-space: nowrap;
-}
-
 .plugin-key-how {
     display: flex;
     flex-wrap: wrap;
