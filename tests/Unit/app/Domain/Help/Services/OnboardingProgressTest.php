@@ -270,6 +270,16 @@ class OnboardingProgressTest extends TestCase
         $this->assertTrue($this->line()['extras']['app']);
     }
 
+    public function test_it_knows_who_uses_the_phone_app_at_any_time(): void
+    {
+        $this->db->table('zp_user')->where('id', self::USER)->update(['createdOn' => '2025-01-01 09:00:00']);
+        $knows = fn () => (new OnboardingProgress($this->db, new UiState($this->db)))->knowsApp(self::USER);
+        $this->assertFalse($knows());
+
+        $this->db->table('zp_access_tokens')->insert(['tokenable_type' => 'Leantime\\Domain\\Auth\\Services\\Auth', 'tokenable_id' => self::USER, 'name' => 'Leantime Mobile']);
+        $this->assertTrue($knows(), 'an account from before too');
+    }
+
     public function test_click_ticks_saved_by_the_page_count(): void
     {
         $this->finishSteps();

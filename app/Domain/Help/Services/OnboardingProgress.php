@@ -126,6 +126,12 @@ class OnboardingProgress
         return $this->sticky($key, fn () => $this->checkStep($key, $userId));
     }
 
+    /** Whether the person signed in from the phone app, or opened its guide from "More to try". Sticky like the rest. */
+    public function knowsApp(int $userId): bool
+    {
+        return $userId > 0 && $this->sticky('app', fn () => $this->hasSignedInFromApp($userId));
+    }
+
     /**
      * Whether the account was created in the last NEW_USER_DAYS days. Accounts without a
      * created date (made before Leantime stored one) count as existing users.

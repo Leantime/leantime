@@ -2733,8 +2733,9 @@ min-width: 1200px
        The due date stays on tablets; phones hide it (see the phone block below). */
     /* NB: ':not(.col-md-12)' — on the project-dashboard card variant the title
        link lives inside a .col-md-12.timerContainer; only hide the small
-       play/timer button (the .tw-relative timerContainer), never the title. */
-    .ticketBox .timerContainer:not(.col-md-12),
+       play/timer button (the .tw-relative timerContainer), never the title, and never "Start timer"
+       in the card's menu: that's where phones start it. */
+    .ticketBox .timerContainer:not(.col-md-12):not(.dropdown-menu .timerContainer),
     .ticketBox .placeholder-container,
     .ticketBox .scheduler {
         display: none !important;
@@ -2842,6 +2843,10 @@ min-width: 1200px
         transition: transform 0.25s ease;
         overflow-y: auto;
         overflow-x: hidden;
+        /* The same dark grey as on phones: without it the page shows through the menu on tablets. */
+        background: #555;
+        --nav-link-color: #fff;
+        --main-menu-link-hover-bg: rgba(255, 255, 255, 0.15);
     }
 
     .mainwrapper.menuopen .leftpanel {
@@ -2917,6 +2922,15 @@ min-width: 1200px
         vertical-align: middle;
     }
 
+    /* A running timer in the top bar shows only its time: with the to-do's name it ran over the page.
+       Screen readers still get the whole label. */
+    .timerHeadMenu .lt-timer-label {
+        position: absolute;
+        width: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
     /* --- Dimmed backdrop behind the open drawer (real element, tap to close) --- */
     .mainwrapper.menuopen .menu-backdrop {
         display: block;
@@ -2928,6 +2942,10 @@ min-width: 1200px
         background: rgba(0, 0, 0, 0.45);
         z-index: 1000;
     }
+}
+
+@media (min-width: 1200px) {
+    .lt-timer-time { display: none; }
 }
 
 /* Backdrop element is hidden everywhere except the open mobile drawer (above) */

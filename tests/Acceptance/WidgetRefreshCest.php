@@ -99,6 +99,8 @@ class WidgetRefreshCest
     {
         $I->wantTo('Tick two steps of the project checklist in a row and see both ticked');
 
+        // The checklist shows while the help guide is off (Company Settings).
+        $this->switchHelpGuide($I, false);
         $I->amOnPage('/dashboard/show');
         $I->waitForElement('#progress_description', 60);
         $this->watchThePage($I);
@@ -133,6 +135,22 @@ class WidgetRefreshCest
         $I->seeCheckboxIsChecked('#progress_defineTeam');
         $this->assertNoScriptErrors($I);
         Assert::assertSame('stopped', $I->executeJS('return window.__firstTick;'), 'The second tick takes over from the first request');
+
+        // With the guide on again its steps take the checklist's place.
+        $this->switchHelpGuide($I, true);
+        $I->amOnPage('/dashboard/show');
+        $I->waitForElement('#projectDescription', 60);
+        $I->dontSeeElementInDOM('#progressForm');
+    }
+
+    private function switchHelpGuide(AcceptanceTester $I, bool $on): void
+    {
+        $I->amOnPage('/setting/editCompanySettings');
+        $I->waitForElement('#helpGuide', 60);
+        $I->executeJS('var box = document.querySelector("#helpGuide"); if (box.checked !== '.($on ? 'true' : 'false').') { box.click(); } document.querySelector("#saveBtn").click();');
+        $I->wait(3);
+        $I->waitForElement('#helpGuide', 60);
+        $I->seeInDatabase('zp_settings', ['key' => 'companysettings.helpGuide', 'value' => $on ? '1' : '0']);
     }
 
     private function watchThePage(AcceptanceTester $I): void
