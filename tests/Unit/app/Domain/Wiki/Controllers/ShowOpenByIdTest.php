@@ -334,7 +334,7 @@ final class ShowOpenByIdTest extends TestCase
             return $this->article;
         });
         // Lookups in the session's project, which fall back to its featured doc.
-        $wiki->method('getArticle')->willReturnCallback(function ($id, $projectId = null): bool {
+        $wiki->method('getArticle')->willReturnCallback(function (?int $id, $projectId = null): bool {
             $this->fallbacks[] = 'getArticle:'.$id;
 
             return false;

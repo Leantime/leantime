@@ -377,7 +377,7 @@ final class TicketHistoryServiceTest extends TestCase
         ];
 
         $language = $this->createMock(LanguageCore::class);
-        $language->method('__')->willReturnCallback(fn (string $key) => $translations[$key] ?? $key);
+        $language->method('__')->willReturnCallback(fn (string $key): string => $translations[$key] ?? $key);
 
         return $language;
     }

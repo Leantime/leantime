@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Help\Services;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
@@ -79,12 +80,12 @@ final class HelpGuideTest extends TestCase
     {
         $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
-        $progress->method('forUser')->willReturnCallback(fn ($id, $now, $canInvite, array $only): ?array => $stage === null || $only === [] ? null : [
+        $progress->method('forUser')->willReturnCallback(fn (int $id, ?CarbonInterface $now, bool $canInvite, array $only): ?array => $stage === null || $only === [] ? null : [
             'stage' => $stage,
             'steps' => array_intersect_key($steps, array_flip($only)),
             'extras' => $stage === 'extras' ? ['app' => false, 'docs' => false] + ($canInvite ? ['team' => false] : []) : [],
         ]);
-        $progress->method('stepDone')->willReturnCallback(fn (string $key) => $steps[$key] ?? false);
+        $progress->method('stepDone')->willReturnCallback(fn (string $key): bool => $steps[$key] ?? false);
 
         $ui = new UiState($this->db);
         // Most tests look at the full guide; a person's mode is kept once it is set.
@@ -739,7 +740,7 @@ final class HelpGuideTest extends TestCase
     {
         $open = [['id' => 1]];
         $tickets = $this->createMock(TicketRepository::class);
-        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function () use (&$open) {
+        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function () use (&$open): bool|array {
             return $open;
         });
         app()->instance(TicketRepository::class, $tickets);
