@@ -154,6 +154,27 @@ class DeletePluginTest extends TestCase
         $this->assertSame(0, $this->rows());
     }
 
+    public function test_a_plugin_that_was_installed_twice_is_on_as_long_as_one_row_is(): void
+    {
+        $this->database->table('zp_plugins')->where('id', 3)->update(['enabled' => 1]);
+        $this->row(4);
+        $service = $this->service();
+
+        $this->assertTrue($service->getAllPlugins()['DeleteMe']->enabled, 'the page says it is on');
+        try {
+            $service->removePlugin(4);
+            $this->fail('The files of a plugin that is on were deleted');
+        } catch (PluginChangeRefusedException) {
+            $this->assertSame([[], 2], [$this->calls, $this->rows()]);
+        }
+
+        // What the page does: it knows the newest row.
+        $this->assertSame(['notification.plugin_disable_success', 'success'], $service->performPluginAction('disable', 4));
+        $this->assertFalse($service->getAllPlugins()['DeleteMe']->enabled);
+        $this->assertTrue($service->removePlugin(4));
+        $this->assertSame(0, $this->rows());
+    }
+
     public function test_a_failed_clean_up_deletes_nothing(): void
     {
         foreach ([fn () => false, fn () => throw new \Exception('table is locked'), fn () => throw new \TypeError('x')] as $cleanUp) {

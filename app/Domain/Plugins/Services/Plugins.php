@@ -240,6 +240,8 @@ class Plugins
                 $plugin->updatesEndedOn = $renewal['endedOn'];
                 $plugin->renewUrl = $this->marketplaceUrl.'/my-account/subscriptions/';
             }
+            // Installed twice, a folder has two rows: the plugin runs as soon as one of them is on.
+            $plugin->enabled = $plugin->enabled || ($installedPluginsById[$plugin->foldername]->enabled ?? false);
             $installedPluginsById[$plugin->foldername] = $plugin;
 
         }
@@ -748,6 +750,11 @@ class Plugins
 
         $result = $this->pluginRepository->disablePlugin($id);
 
+        // Installed twice, a folder has two rows: the plugin only stops when all of them are off.
+        foreach ($this->pluginRepository->getEnabledPluginIdsByFolder((string) $pluginModel->foldername) as $duplicateId) {
+            $result = $this->pluginRepository->disablePlugin($duplicateId) || $result;
+        }
+
         if ($pluginModel->format === 'phar') {
 
             $this->deactivate($pluginModel);
@@ -897,7 +904,8 @@ class Plugins
     {
         $folder = (string) $plugin->foldername;
 
-        if ($plugin->enabled) {
+        // Every row of the folder goes with its files, so none of them may be on.
+        if ($plugin->enabled || $this->pluginRepository->getEnabledPluginIdsByFolder($folder) !== []) {
             throw PluginChangeRefusedException::stillOn($this->nameForMessage($plugin));
         }
 

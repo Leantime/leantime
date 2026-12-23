@@ -192,6 +192,21 @@ class Plugins
     }
 
     /**
+     * The ids of the rows for a plugin folder that are on.
+     *
+     * @return array<int>
+     */
+    public function getEnabledPluginIdsByFolder(string $foldername): array
+    {
+        return $this->db->table('zp_plugins')
+            ->where('foldername', $foldername)
+            ->where('enabled', true)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
      * The install ID a plugin's license was activated with; null when none is recorded.
      *
      * Read on its own, not with the plugin row: after a core update the plugins load before the
