@@ -128,7 +128,7 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
      */
     protected function sortFields(array $data): array
     {
-        if (empty($this->fieldPriority)) {
+        if ($this->fieldPriority === []) {
             return $data;
         }
 
@@ -220,7 +220,7 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
      */
     protected function formatStatus($status, array $statusLabels = []): string
     {
-        if (! empty($statusLabels) && isset($statusLabels[$status])) {
+        if ($statusLabels !== [] && isset($statusLabels[$status])) {
             $label = $statusLabels[$status];
             $statusType = $label['statusType'] ?? '';
 

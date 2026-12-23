@@ -44,7 +44,7 @@ class Jsonrpc extends Controller
         }
 
         // If params is empty, maybe it was in the body, get body
-        if (empty($params)) {
+        if ($params === []) {
 
             try {
                 $params = $this->getJsonFromBody();
@@ -461,13 +461,13 @@ class Jsonrpc extends Controller
         try {
             $method = new ReflectionMethod($serviceName, $methodName);
             $attrs = $method->getAttributes(RequiresPlugin::class);
-            if (! empty($attrs)) {
+            if ($attrs !== []) {
                 return $attrs[0]->newInstance()->pluginName;
             }
 
             $class = new ReflectionClass($serviceName);
             $classAttrs = $class->getAttributes(RequiresPlugin::class);
-            if (! empty($classAttrs)) {
+            if ($classAttrs !== []) {
                 return $classAttrs[0]->newInstance()->pluginName;
             }
         } catch (\ReflectionException) {

@@ -125,7 +125,7 @@ class CheckTranslations extends Command
     {
         $unusedTranslations = array_diff_key($this->translations, $this->usedTranslations);
 
-        if (empty($unusedTranslations)) {
+        if ($unusedTranslations === []) {
             $this->info('No unused translations found.');
 
             return;

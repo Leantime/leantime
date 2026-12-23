@@ -116,7 +116,7 @@ abstract class Repository
             {
                 $args = array_merge($this->args, ['self' => $this]);
 
-                if (! empty($additions)) {
+                if ($additions !== []) {
                     $args = array_merge($args, $additions);
                 }
 

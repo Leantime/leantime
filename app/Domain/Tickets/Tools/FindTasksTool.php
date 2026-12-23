@@ -149,7 +149,7 @@ class FindTasksTool extends Tool
             }
         }
 
-        if (empty($allResults)) {
+        if ($allResults === []) {
             return Response::text('No tasks found for the specified criteria.');
         }
 

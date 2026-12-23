@@ -717,7 +717,7 @@ class Users extends BaseService
             return false;
         }
 
-        if (empty($filteredParams)) {
+        if ($filteredParams === []) {
             return false;
         }
 

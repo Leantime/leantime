@@ -36,7 +36,7 @@ class MarkdownHelper
      */
     public static function isAssociativeArray(mixed $array): bool
     {
-        if (! is_array($array) || empty($array)) {
+        if (! is_array($array) || $array === []) {
             return false;
         }
 

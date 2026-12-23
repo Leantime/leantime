@@ -1653,7 +1653,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $projectIds = array_filter(array_map(fn ($p) => (int) ($p['id'] ?? 0), $projects));
-        if (empty($projectIds)) {
+        if ($projectIds === []) {
             return $projects;
         }
 
@@ -1743,7 +1743,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $allProjects = $this->getProjectsAssignedToUser(session('userdata.id'));
-        if (empty($allProjects)) {
+        if ($allProjects === []) {
             return;
         }
 
@@ -2380,7 +2380,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                 }
             }
 
-            if (! empty($values)) {
+            if ($values !== []) {
                 $this->ticketRepository->patchTicket($copiedTicketId, $values);
             }
         }
@@ -3255,7 +3255,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Update tickets (milestones) using the Tickets service
-        if (! empty($ticketUpdates)) {
+        if ($ticketUpdates !== []) {
             $ticketService = app()->make(\Leantime\Domain\Tickets\Services\Tickets::class);
             if (! $ticketService->updateTicketSorting($ticketUpdates)) {
                 return false;

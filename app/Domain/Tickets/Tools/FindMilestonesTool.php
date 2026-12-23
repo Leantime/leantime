@@ -74,7 +74,7 @@ class FindMilestonesTool extends Tool
 
         $results = "## MILESTONES \n";
 
-        if (empty($milestones)) {
+        if ($milestones === []) {
             $results .= 'No Milestones found for this project.';
 
             return Response::text($results);

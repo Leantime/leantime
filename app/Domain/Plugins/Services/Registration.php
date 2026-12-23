@@ -44,7 +44,7 @@ class Registration
     {
         $pluginId = $this->pluginId;
 
-        if (empty($languages)) {
+        if ($languages === []) {
             $languages = $this->findLanguageFiles();
         }
 
@@ -95,7 +95,7 @@ class Registration
         }
 
         // Check phar if no files found in regular directory (only when the on-disk archive exists)
-        if (empty($languageFiles) && is_file($pharFile) && is_dir($pharPath)) {
+        if ($languageFiles === [] && is_file($pharFile) && is_dir($pharPath)) {
             $files = scandir($pharPath);
             foreach ($files as $file) {
                 if (substr($file, -4) === '.ini') {
@@ -104,7 +104,7 @@ class Registration
             }
         }
 
-        return ! empty($languageFiles) ? $languageFiles : [];
+        return $languageFiles !== [] ? $languageFiles : [];
 
     }
 
