@@ -29,10 +29,11 @@
      Forms and filters in here redraw the whole widget and carry hx-sync="#yourToDoContainer:replace":
      they stop a refresh that is still on its way. Otherwise that refresh would replace the widget
      first, and their own answer (the new to-do) would have no place left on the page.
-     hx-disabled-elt keeps a double click on Save from adding the to-do twice. --}}
+     queue:none belongs to that: a second refresh waiting in line would start the moment the first is
+     stopped and still win. hx-disabled-elt keeps a double click on Save from adding the to-do twice. --}}
 <div id="yourToDoContainer"
      hx-get="{{BASE_URL}}/widgets/myToDos/get?limit={{ (int) ($limit ?? 0) }}"
-     hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body"
+     hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body queue:none"
      class="clear"
      hx-swap="outerHTML"
      hx-ext="json-enc"

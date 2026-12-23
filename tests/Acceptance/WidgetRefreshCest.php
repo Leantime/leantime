@@ -72,11 +72,12 @@ class WidgetRefreshCest
         $this->collectScriptErrors($I);
 
         $I->executeJS('
+            // Two events in a row, as a due date change on a subtask sends them.
             htmx.trigger(document.body, "lt:tickets:ticket.updated");
+            htmx.trigger(document.body, "lt:tickets:subtask.updated");
             var form = document.querySelector("#yourToDoContainer form[hx-post$=addTodo]");
             form.querySelector("[name=headline]").value = "Added during a refresh";
             form.querySelector("[name=projectId]").value = "'.$this->projectId.'";
-            form.querySelector("[type=submit]").click();
             form.querySelector("[type=submit]").click();
         ');
 
