@@ -223,6 +223,12 @@ leantime.widgetController = (function () {
         let grid = document.querySelector('.grid-stack').gridstack;
         let visible = jQuery(element).is(":checked");
 
+        // Still adding the widget from the last click: it stays switched on until that is done.
+        if (element.getAttribute('aria-busy') === 'true') {
+            element.checked = true;
+            return;
+        }
+
         // Find the next available position
         let position = findAvailablePosition(widget, grid);
 
@@ -232,9 +238,10 @@ leantime.widgetController = (function () {
                 removeWidget(widgetItem);
             }
         } else {
-            // The server renders the widget's grid item (same partial as the dashboard). The checkbox
-            // stays disabled until it is on the grid, so it can't be switched off mid-request.
-            element.disabled = true;
+            // The server renders the widget's grid item (same partial as the dashboard). The switch is
+            // busy until it is on the grid, so it can't be switched off mid-request. Busy, not disabled:
+            // disabled fades the switch, so it looked white first and got its colour only afterwards.
+            element.setAttribute('aria-busy', 'true');
             fetch(leantime.appUrl + '/hx/widgets/widgetShell/get?id=' + encodeURIComponent(id), {
                 credentials: 'include',
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'HX-Request': 'true' }
@@ -263,7 +270,7 @@ leantime.widgetController = (function () {
                     element.checked = false;
                     console.error('[widgets] Could not add widget ' + id, error);
                 })
-                .finally(function () { element.disabled = false; });
+                .finally(function () { element.removeAttribute('aria-busy'); });
         }
     }
 
