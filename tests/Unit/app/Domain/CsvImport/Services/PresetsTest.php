@@ -498,6 +498,12 @@ class PresetsTest extends TestCase
         $this->assertSame(['2024-08-12 11:15', '2024-08-13 00:15', '08/12/2024'], array_column($ends, 'Ends'), 'a Work End on an ISO day keeps the end\'s time');
         $wrong = $presets->cleaned($notion, [['Due' => '2024-08-12 10:30 → 25:00', 'Ends' => '2024-08-12 10:30 → 25:00']], [...$fields, ...$workEnd])[0];
         $this->assertSame(['25:00', '25:00'], [$wrong['Due'], $wrong['Ends']], 'a time that isn\'t real is kept as written, for the check step to flag');
+        $zoned = $presets->cleaned($notion, [
+            ['Due' => '08/12/2024 10:30 AM (GMT+2) → 11:15 AM', 'Ends' => '2024-08-12 10:30 → 11:15 (GMT+2)', 'When' => '2024-08-12 10:30 (GMT+2) → 11:15'],
+            ['Due' => '2024-02-30 10:30 (GMT+2)', 'Ends' => '2024-08-12 10:30 (GMT+2) → 25:00', 'When' => '2024-08-12 10:30 (UTC)'],
+        ], [...$fields, ...$workEnd]);
+        $this->assertSame(['08/12/2024', '2024-08-12T11:15:00+02:00', '2024-08-12T10:30:00+02:00'], [$zoned[0]['Due'], $zoned[0]['Ends'], $zoned[0]['When']], 'a range in a numeric format with a time zone');
+        $this->assertSame(['2024-02-30 10:30', '25:00', '2024-08-12T10:30:00+00:00'], [$zoned[1]['Due'], $zoned[1]['Ends'], $zoned[1]['When']], 'with a zone, a day or time that isn\'t real is still kept for the check step');
         $this->assertSame('2024-07-30T13:30:00+00:00', Presets::writtenDate('July 30, 2024 1:30 PM (UTC)', false), 'a zone without an offset');
         $this->assertSame('2024-07-30T13:30:00-05:00', Presets::writtenDate('July 30, 2024 1:30 PM (EST)', false));
         $this->assertSame('2024-07-30T13:30:00-03:30', Presets::writtenDate('July 30, 2024 1:30 PM (GMT-3:30)', false));

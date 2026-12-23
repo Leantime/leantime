@@ -392,6 +392,61 @@ class Presets
     }
 
     /**
+     * A Notion date in a numeric format (Month/Day/Year and the like), which writtenDate() doesn't
+     * read, made ready for the import's own date reading. Null when there's nothing to change.
+     *
+     * - A time zone after a time ("(GMT+2)") is left out; a day with a time ("2024-08-12 10:30")
+     *   then becomes that time in that zone ("2024-08-12T10:30:00+02:00").
+     * - A range ("08/12/2024 → 08/14/2024") gives its end or its start. An end that's only a time
+     *   ("08/12/2024 10:30 AM → 11:15 AM") is the start's day, the next day when the range runs
+     *   past midnight on an ISO day. A Work End on an ISO day keeps the end's time
+     *   ("2024-08-12 11:15"); a due date stays a day. A time that isn't real ("25:00") is kept
+     *   as written, for the check step to flag.
+     *
+     * @param  string  $text  The cell.
+     * @param  bool  $end  Whether the column is a due or end date (a range gives its end).
+     * @param  bool  $keepTime  Whether a range's time-only end keeps its time (Work End).
+     */
+    private static function numericDate(string $text, bool $end, bool $keepTime): ?string
+    {
+        $zone = null;
+        $parts = array_map(function (string $part) use (&$zone): string {
+            $part = trim($part);
+            if (preg_match('/^(.*\S)\s*\(([^()]+)\)$/', $part, $match) && ($found = self::zone(trim($match[2]))) !== null) {
+                $zone ??= $found;
+
+                return $match[1];
+            }
+
+            return $part;
+        }, explode('→', $text, 2));
+
+        $read = $parts[0];
+        if (count($parts) === 2) {
+            $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
+            if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
+                $read = $keepTime && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)
+                    ? $day.' '.date('H:i', (int) strtotime('2000-01-01 '.$parts[1]))
+                    : $day;
+            }
+        }
+
+        if ($zone !== null && preg_match('/^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}$/', $read)) {
+            try {
+                $date = CarbonImmutable::createFromFormat('!Y-m-d H:i', $read, $zone);
+            } catch (\Exception) {
+                $date = null;
+            }
+            // Only a real day and time: 2024-02-30 or 25:00 stay as written (the parser only warns).
+            if ($date !== null && empty((CarbonImmutable::getLastErrors() ?: [])['warnings'] ?? [])) {
+                $read = $date->format('Y-m-d\TH:i:sP');
+            }
+        }
+
+        return $read === trim($text) ? null : $read;
+    }
+
+    /**
      * The day a range's time-only end falls on ("08/12/2024 10:30 AM", "11:15 AM" → "08/12/2024";
      * "2024-08-12 23:30", "00:15" → "2024-08-13"). Null when the end isn't only a time or the
      * start has no time after its day, or either time isn't a real one ("25:00").
@@ -511,23 +566,7 @@ class Presets
                 }
                 if (isset($writtenDates[$heading]) && $cell !== '') {
                     $end = in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true);
-                    $read = self::writtenDate($cell, $end);
-                    // A range in another date format ("08/12/2024 → 08/14/2024"): the end or the
-                    // start, read in the person's date format like any file's dates.
-                    if ($read === null && str_contains($cell, '→')) {
-                        $parts = array_map('trim', explode('→', $cell, 2));
-                        $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
-                        // "08/12/2024 10:30 AM → 11:15 AM": an end that's only a time is the start's
-                        // day (the date reading takes a day, not a numeric date with a time); the
-                        // next day when the range runs past midnight and the day is an ISO date.
-                        // A Work End on an ISO day keeps the end's time ("2024-08-12 11:15"), which
-                        // the date reading takes; a due date stays a day.
-                        if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
-                            $read = $writtenDates[$heading] === 'editTo' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)
-                                ? $day.' '.date('H:i', (int) strtotime('2000-01-01 '.$parts[1]))
-                                : $day;
-                        }
-                    }
+                    $read = self::writtenDate($cell, $end) ?? self::numericDate($cell, $end, $writtenDates[$heading] === 'editTo');
                     $cell = $read ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
