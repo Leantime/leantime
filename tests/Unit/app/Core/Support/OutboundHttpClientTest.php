@@ -74,7 +74,7 @@ namespace Unit\app\Core\Support {
                     return [];
                 }
 
-                return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $records[$hostname] ?? []);
+                return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $records[$hostname] ?? []);
             };
         }
 

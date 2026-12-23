@@ -86,7 +86,7 @@ class HeadMenu extends Composer
             $notifications = $this->notificationService->getBellNotifications((int) session('userdata.id'));
         }
 
-        $nCount = count(array_filter($notifications, fn ($n) => ($n['read'] ?? 1) == 0));
+        $nCount = count(array_filter($notifications, fn ($n): bool => ($n['read'] ?? 1) == 0));
         $totalNotificationCount =
         $totalMentionCount =
         $totalNewMentions =

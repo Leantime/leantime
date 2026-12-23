@@ -185,7 +185,7 @@ final class IntegrationsServiceTest extends TestCase
     {
         \Leantime\Core\Events\EventDispatcher::add_filter_listener(
             \Leantime\Domain\Connector\Events\ImportFieldsFilter::class,
-            fn (array $fields, \Leantime\Domain\Connector\Events\ImportFieldsFilter $filter) => $filter->entity === 'tickets'
+            fn (array $fields, \Leantime\Domain\Connector\Events\ImportFieldsFilter $filter): array => $filter->entity === 'tickets'
                 ? $fields + ['plugin:CustomFields:12' => ['name' => 'Budget code (custom field)']]
                 : $fields
         );

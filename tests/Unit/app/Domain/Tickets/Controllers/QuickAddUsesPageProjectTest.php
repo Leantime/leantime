@@ -397,8 +397,8 @@ final class QuickAddUsesPageProjectTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ] + $this->projectsCanHoldTodos()),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
@@ -440,6 +440,6 @@ final class QuickAddUsesPageProjectTest extends TestCase
      */
     private function projectsCanHoldTodos(): array
     {
-        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : [];
+        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn (): bool => true] : [];
     }
 }

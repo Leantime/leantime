@@ -184,7 +184,7 @@ final class ImportStepsTest extends TestCase
 
     public function test_a_replaced_file_starts_again_from_the_upload(): void
     {
-        $e = $this->refusal(fn () => $this->steps()->matchingStep([], $this->provider(currentUpload: false), $this->integration()));
+        $e = $this->refusal(fn (): array => $this->steps()->matchingStep([], $this->provider(currentUpload: false), $this->integration()));
 
         $this->assertSame('notification.import_file_replaced', $e->notificationKey);
         $this->assertSame('connect', $e->restartStep);
@@ -192,7 +192,7 @@ final class ImportStepsTest extends TestCase
 
     public function test_no_entity_starts_again_with_the_same_integration(): void
     {
-        $e = $this->refusal(fn () => $this->steps(['resolveImportEntity' => null])->matchingStep([], $this->provider(), $this->integration(9)));
+        $e = $this->refusal(fn (): array => $this->steps(['resolveImportEntity' => null])->matchingStep([], $this->provider(), $this->integration(9)));
 
         $this->assertSame('notification.import_entity_not_set', $e->notificationKey);
         $this->assertSame(9, $e->integrationId);
@@ -202,7 +202,7 @@ final class ImportStepsTest extends TestCase
     {
         session(['currentImportEntity' => 'tickets']);
 
-        $e = $this->refusal(fn () => $this->steps()->checkStep(['importUpload' => 'upload-0'], $this->provider(), $this->integration()));
+        $e = $this->refusal(fn (): array => $this->steps()->checkStep(['importUpload' => 'upload-0'], $this->provider(), $this->integration()));
 
         $this->assertSame('notification.import_changed_in_other_tab', $e->notificationKey);
     }
@@ -211,7 +211,7 @@ final class ImportStepsTest extends TestCase
     {
         session(['currentImportEntity' => 'tickets']);
 
-        $e = $this->refusal(fn () => $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Other'], $this->provider(), $this->integration(5)));
+        $e = $this->refusal(fn (): array => $this->steps()->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Other'], $this->provider(), $this->integration(5)));
 
         $this->assertSame('notification.import_table_changed', $e->notificationKey);
         $this->assertSame('fields', $e->restartStep);
@@ -239,14 +239,14 @@ final class ImportStepsTest extends TestCase
         session(['currentImportEntity' => 'tickets']);
         $gone = new FakeImportProvider(true, null);
 
-        $e = $this->refusal(fn () => $this->steps()->checkStep([], $gone, $this->integration()));
+        $e = $this->refusal(fn (): array => $this->steps()->checkStep([], $gone, $this->integration()));
 
         $this->assertSame('notification.import_file_gone', $e->notificationKey);
     }
 
     public function test_nothing_to_import_starts_again_from_the_upload(): void
     {
-        $e = $this->refusal(fn () => $this->steps(['claimCachedImportPayload' => ['values' => [], 'fields' => [], 'entity' => 'tickets']])->importStep('used-token'));
+        $e = $this->refusal(fn (): array => $this->steps(['claimCachedImportPayload' => ['values' => [], 'fields' => [], 'entity' => 'tickets']])->importStep('used-token'));
 
         $this->assertSame('notification.import_nothing_to_import', $e->notificationKey);
         $this->assertSame('connect', $e->restartStep);
@@ -255,7 +255,7 @@ final class ImportStepsTest extends TestCase
     public function test_questions_come_one_kind_at_a_time_in_order_and_optional_fills_wait_for_customize(): void
     {
         session(['currentImportEntity' => 'tickets']);
-        $choice = fn (string $kind, string $from, bool $optional = false) => ['key' => md5($kind.$from), 'kind' => $kind, 'from' => $from, 'optional' => $optional, 'skip' => null];
+        $choice = fn (string $kind, string $from, bool $optional = false): array => ['key' => md5($kind.$from), 'kind' => $kind, 'from' => $from, 'optional' => $optional, 'skip' => null];
 
         $page = $this->steps(fixChoices: ['open' => [
             $choice('effort', '4'),
@@ -315,8 +315,8 @@ final class ImportStepsTest extends TestCase
         $amy = md5('personAmy');
         $waiting = md5('statusWaiting');
         $base = ['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'];
-        $applied = fn (string $key, string $kind, string $from) => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false];
-        $open = fn (string $key, string $kind, string $from) => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false, 'skip' => null];
+        $applied = fn (string $key, string $kind, string $from): array => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false];
+        $open = fn (string $key, string $kind, string $from): array => ['key' => $key, 'kind' => $kind, 'from' => $from, 'optional' => false, 'skip' => null];
 
         // People: Amy → Carol is taken, Zed → Ben is refused, so the question stays open.
         $page = $this->steps(fixChoices: ['open' => [$open($zed, 'person', 'Zed')], 'applied' => [$applied($amy, 'person', 'Amy')]])->checkStep(

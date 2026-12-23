@@ -187,7 +187,7 @@ class Plugins
             ->where('foldername', $foldername)
             ->orderBy('id')
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 
@@ -202,7 +202,7 @@ class Plugins
             ->where('foldername', $foldername)
             ->where('enabled', true)
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 

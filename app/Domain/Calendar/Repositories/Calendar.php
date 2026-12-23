@@ -72,7 +72,7 @@ class Calendar extends RepositoryCore
 
         $results = $query->orderBy('dateFrom')->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -108,7 +108,7 @@ class Calendar extends RepositoryCore
 
         $results = $query->orderBy('dateFrom')->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -156,7 +156,7 @@ class Calendar extends RepositoryCore
             ->whereNotNull('dateFrom')
             ->get();
 
-        $values = array_map(fn ($item) => (array) $item, $results->toArray());
+        $values = array_map(fn ($item): array => (array) $item, $results->toArray());
 
         $newValues = [];
         foreach ($values as $value) {
@@ -365,7 +365,7 @@ class Calendar extends RepositoryCore
             ->where('dateToFinish', '<>', '000-00-00 00:00:00')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getTicketEditDates(): false|array
@@ -388,7 +388,7 @@ class Calendar extends RepositoryCore
             ->where('editFrom', '<>', '000-00-00 00:00:00')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function addEvent(array $values): false|string
@@ -441,7 +441,7 @@ class Calendar extends RepositoryCore
             ->where('userId', $userId)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getExternalCalendar(int $calendarId, int $userId): false|array

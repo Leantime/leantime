@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Calendar\Services;
 
+use GuzzleHttp\Psr7\Response;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Core\Language;
@@ -213,8 +214,8 @@ final class CalendarServiceTest extends TestCase
     private function permissions(bool $allow): \Leantime\Core\Auth\Permissions\PermissionService
     {
         return $this->make(\Leantime\Core\Auth\Permissions\PermissionService::class, [
-            'currentUserCan' => fn () => $allow,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => $allow,
+            'authorize' => fn (): null => null,
         ]);
     }
 
@@ -222,7 +223,7 @@ final class CalendarServiceTest extends TestCase
     {
         $patched = null;
         $repo = $this->make(CalendarRepository::class, [
-            'getEvent' => fn () => ['id' => 5, 'userId' => 1],
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 1],
             'patch' => function ($id, $params) use (&$patched): bool {
                 $patched = [$id, $params];
 
@@ -238,7 +239,7 @@ final class CalendarServiceTest extends TestCase
     public function test_get_event_returns_own_event(): void
     {
         $repo = $this->make(CalendarRepository::class, [
-            'getEvent' => fn () => ['id' => 5, 'userId' => 1, 'description' => 'mine'],
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 1, 'description' => 'mine'],
         ]);
         // can(MANAGE) = false, but the session user (1) owns the event.
         $service = $this->makeServiceWithPermissions($repo, $this->permissions(false));
@@ -249,7 +250,7 @@ final class CalendarServiceTest extends TestCase
     public function test_get_event_soft_denies_foreign_event_without_manage(): void
     {
         $repo = $this->make(CalendarRepository::class, [
-            'getEvent' => fn () => ['id' => 5, 'userId' => 2, 'description' => 'someone else'],
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 2, 'description' => 'someone else'],
         ]);
         // Event owned by user 2; session user 1 lacks calendar.manage → soft-deny.
         $service = $this->makeServiceWithPermissions($repo, $this->permissions(false));
@@ -260,7 +261,7 @@ final class CalendarServiceTest extends TestCase
     public function test_get_event_allows_foreign_event_with_manage(): void
     {
         $repo = $this->make(CalendarRepository::class, [
-            'getEvent' => fn () => ['id' => 5, 'userId' => 2, 'description' => 'someone else'],
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 2, 'description' => 'someone else'],
         ]);
         // calendar.manage (admin+) is the cross-user override.
         $service = $this->makeServiceWithPermissions($repo, $this->permissions(true));
@@ -305,8 +306,8 @@ final class CalendarServiceTest extends TestCase
 
     public function test_rpc_surface_is_locked(): void
     {
-        $reflect = fn (string $m) => (new \ReflectionMethod(\Leantime\Domain\Calendar\Services\Calendar::class, $m))->getDocComment();
-        $isApi = fn (string $m) => ($d = $reflect($m)) !== false && preg_match('/^\s*\*\s*@api\b/m', $d) === 1;
+        $reflect = fn (string $m): string|false => (new \ReflectionMethod(\Leantime\Domain\Calendar\Services\Calendar::class, $m))->getDocComment();
+        $isApi = fn (string $m): bool => ($d = $reflect($m)) !== false && preg_match('/^\s*\*\s*@api\b/m', $d) === 1;
         $gate = function (string $m): ?string {
             $attrs = (new \ReflectionMethod(\Leantime\Domain\Calendar\Services\Calendar::class, $m))
                 ->getAttributes(\Leantime\Core\Auth\Permissions\RequiresPermission::class);
@@ -351,7 +352,7 @@ final class CalendarServiceTest extends TestCase
     public function test_get_calendar_survives_ticket_with_empty_edit_to(): void
     {
         $repo = $this->make(CalendarRepository::class, [
-            'getAll' => fn () => [],
+            'getAll' => fn (): array => [],
         ]);
 
         $ticket = [
@@ -366,8 +367,8 @@ final class CalendarServiceTest extends TestCase
         ];
 
         $tickets = $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => fn () => ['thisWeek' => ['tickets' => [$ticket]]],
-            'getStatusLabels' => fn () => [],
+            'getOpenUserTicketsThisWeekAndLater' => fn (): array => ['thisWeek' => ['tickets' => [$ticket]]],
+            'getStatusLabels' => fn (): array => [],
         ]);
         app()->instance(Tickets::class, $tickets);
 
@@ -383,7 +384,7 @@ final class CalendarServiceTest extends TestCase
 
         $editEvents = array_values(array_filter(
             $events,
-            fn ($event) => ($event['dateContext'] ?? null) === 'edit'
+            fn ($event): bool => ($event['dateContext'] ?? null) === 'edit'
         ));
 
         $this->assertCount(1, $editEvents, 'the planned-edit event should still be produced (no exception)');
@@ -419,20 +420,20 @@ final class CalendarServiceTest extends TestCase
         ];
 
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => fn () => ['thisWeek' => ['tickets' => [$plannedDay, $timeBoxed]]],
-            'getStatusLabels' => fn () => [],
+            'getOpenUserTicketsThisWeekAndLater' => fn (): array => ['thisWeek' => ['tickets' => [$plannedDay, $timeBoxed]]],
+            'getStatusLabels' => fn (): array => [],
         ]));
 
         $editEvents = function (string $setting): array {
             $service = new \Leantime\Domain\Calendar\Services\Calendar(
-                calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn () => []]),
+                calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn (): array => []]),
                 language: $this->language,
                 settingsRepo: $this->make(Setting::class, ['getSetting' => $setting]),
                 config: $this->config,
                 outboundHttpClient: $this->make(\Leantime\Core\Support\OutboundHttpClient::class)
             );
 
-            $events = array_values(array_filter($service->getCalendar(1), fn ($e) => ($e['dateContext'] ?? null) === 'edit'));
+            $events = array_values(array_filter($service->getCalendar(1), fn ($e): bool => ($e['dateContext'] ?? null) === 'edit'));
 
             return array_combine(array_column($events, 'id'), $events);
         };
@@ -508,7 +509,7 @@ final class CalendarServiceTest extends TestCase
         app()->instance(Tickets::class, $tickets);
 
         $service = new \Leantime\Domain\Calendar\Services\Calendar(
-            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn () => []]),
+            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn (): array => []]),
             language: $this->language,
             settingsRepo: $this->settingsRepository,
             config: $this->config,
@@ -610,7 +611,7 @@ final class CalendarServiceTest extends TestCase
     private function calendarWithFeedEvents(array $events): \Leantime\Domain\Calendar\Services\Calendar
     {
         return new \Leantime\Domain\Calendar\Services\Calendar(
-            calendarRepo: $this->make(CalendarRepository::class, ['getCalendarBySecretHash' => fn () => $events]),
+            calendarRepo: $this->make(CalendarRepository::class, ['getCalendarBySecretHash' => fn (): array => $events]),
             language: $this->language,
             settingsRepo: $this->settingsRepository,
             config: $this->config,
@@ -656,7 +657,7 @@ final class CalendarServiceTest extends TestCase
     {
         session(['usersettings.timezone' => 'America/Los_Angeles']);
 
-        $event = fn (int $id, bool $plannedDay) => [
+        $event = fn (int $id, bool $plannedDay): array => [
             'id' => $id, 'title' => 'To-do '.$id, 'description' => '', 'url' => '',
             'dateFrom' => '2026-11-24 08:00:00', 'dateTo' => '2026-11-26 08:00:00',
             'allDay' => true, 'eventType' => 'ticket', 'dateContext' => 'edit', 'plannedDay' => $plannedDay,
@@ -736,10 +737,10 @@ final class CalendarServiceTest extends TestCase
         session(['userdata' => ['id' => 1], 'calendarCache' => []]);
 
         $calendarRepo = $this->make(CalendarRepository::class, [
-            'getExternalCalendar' => fn () => ['id' => 9, 'url' => 'https://calendar.example.test/basic.ics'],
+            'getExternalCalendar' => fn (): array => ['id' => 9, 'url' => 'https://calendar.example.test/basic.ics'],
         ]);
         $outboundClient = $this->make(OutboundHttpClient::class, [
-            'get' => fn () => new \GuzzleHttp\Psr7\Response(200, [], '<html>Sign in</html>'),
+            'get' => fn (): Response => new \GuzzleHttp\Psr7\Response(200, [], '<html>Sign in</html>'),
         ]);
 
         $calendar = new \Leantime\Domain\Calendar\Services\Calendar(

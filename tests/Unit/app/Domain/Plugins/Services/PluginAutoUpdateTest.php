@@ -46,13 +46,13 @@ final class PluginAutoUpdateTest extends TestCase
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'phpCommand' => $php,
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, [
-                'getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2'), $this->plugin(2, 'PgmPro', '1.3.1')],
+                'getAllPlugins' => fn (): array => [$this->plugin(1, 'Notes', '1.4.2'), $this->plugin(2, 'PgmPro', '1.3.1')],
             ]),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.autoUpdate' ? ($autoUpdate ? '1' : '0') : $default,
             ]),
-            'checkForUpdates' => fn () => ['updates' => $available, 'failed' => []],
+            'checkForUpdates' => fn (): array => ['updates' => $available, 'failed' => []],
             'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version): void {
                 $this->updatedIds[] = [$plugin->id, $version];
             },
@@ -97,7 +97,7 @@ final class PluginAutoUpdateTest extends TestCase
 
     public function test_a_failed_automatic_update_is_reported_not_thrown(): void
     {
-        $result = $this->service(['Notes' => '1.5.0'], autoUpdate: true, updatePlugin: fn () => throw new \RuntimeException('rolled back: broken release'))
+        $result = $this->service(['Notes' => '1.5.0'], autoUpdate: true, updatePlugin: fn (): never => throw new \RuntimeException('rolled back: broken release'))
             ->runScheduledUpdates();
 
         $this->assertSame([], $result['updated']);
@@ -115,7 +115,7 @@ final class PluginAutoUpdateTest extends TestCase
         return $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed ?? $this->plugin(1, 'Notes', '1.4.2')]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$installed ?? $this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
@@ -161,7 +161,7 @@ final class PluginAutoUpdateTest extends TestCase
         $saved = [];
         $this->serviceForRenewalCheck($saved)->checkForUpdates();
 
-        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/ltmp-api/latest')
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/ltmp-api/latest')
             && $request->hasHeader('X-Instance-Id', 'instance-1')
             && $request->hasHeader('X-Leantime-Version', '3.12.0'));
     }
@@ -179,7 +179,7 @@ final class PluginAutoUpdateTest extends TestCase
         $saved = [];
         $this->serviceForRenewalCheck($saved)->checkForUpdates();
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/leantime_notes')
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/details/leantime_notes')
             && $request->hasHeader('X-License-Key', 'key')
             && $request->hasHeader('X-Instance-Id', 'instance-1')
             && $request->hasHeader('X-Leantime-Version', '3.12.0')
@@ -201,7 +201,7 @@ final class PluginAutoUpdateTest extends TestCase
         $saved = [];
         $this->serviceForRenewalCheck($saved, $keyless)->checkForUpdates();
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/leantime_notes')
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/details/leantime_notes')
             && ! $request->hasHeader('X-License-Key')
             && $request->hasHeader('X-Instance-Id', 'instance-1'));
     }
@@ -275,9 +275,9 @@ final class PluginAutoUpdateTest extends TestCase
         $plugins->marketplaceUrl = 'http://marketplace.test';
 
         $this->assertSame(['updates' => [], 'failed' => []], $plugins->checkForUpdates());
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/latest') && $request->method() === 'GET');
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/'));
-        Http::assertNotSent(fn ($request) => $request->hasHeader('X-License-Key') || str_contains($request->body(), 'key') || str_contains($request->url(), 'licenses'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/latest') && $request->method() === 'GET');
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/details/'));
+        Http::assertNotSent(fn ($request): bool => $request->hasHeader('X-License-Key') || str_contains($request->body(), 'key') || str_contains($request->url(), 'licenses'));
     }
 
     public function test_an_impossible_plan_end_date_is_ignored(): void
@@ -307,7 +307,7 @@ final class PluginAutoUpdateTest extends TestCase
         $plugins = $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$keyless]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$keyless]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => $default]),
@@ -315,7 +315,7 @@ final class PluginAutoUpdateTest extends TestCase
         ]);
 
         $this->assertSame(['updates' => [], 'failed' => []], $plugins->checkForUpdates());
-        Http::assertSent(fn ($request) => $request->method() === 'GET' && str_contains($request->url(), 'identifiers=leantime_notes'));
+        Http::assertSent(fn ($request): bool => $request->method() === 'GET' && str_contains($request->url(), 'identifiers=leantime_notes'));
     }
 
     public function test_update_check_uses_the_batch_endpoint_when_the_marketplace_has_it(): void
@@ -332,7 +332,7 @@ final class PluginAutoUpdateTest extends TestCase
         $plugins = $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
@@ -341,11 +341,11 @@ final class PluginAutoUpdateTest extends TestCase
 
         $this->assertSame(['updates' => ['Notes' => '1.5.0'], 'failed' => []], $plugins->checkForUpdates());
         // The license key goes along (so the marketplace lists only what the key gets), in the body: never in the URL.
-        Http::assertSent(fn ($request) => $request->method() === 'POST'
+        Http::assertSent(fn ($request): bool => $request->method() === 'POST'
             && str_ends_with($request->url(), '/ltmp-api/latest')
             && $request['identifiers'] === 'leantime_notes'
             && $request['licenses'] === ['leantime_notes' => 'key']);
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/'));
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/details/'));
     }
 
     public function test_update_check_falls_back_to_per_plugin_details_without_the_batch_endpoint(): void
@@ -362,7 +362,7 @@ final class PluginAutoUpdateTest extends TestCase
         $plugins = $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
@@ -370,7 +370,7 @@ final class PluginAutoUpdateTest extends TestCase
         ]);
 
         $this->assertSame(['updates' => ['Notes' => '1.5.0'], 'failed' => []], $plugins->checkForUpdates());
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/leantime_notes'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/details/leantime_notes'));
     }
 
     public function test_a_plugin_left_out_of_the_batch_answer_is_asked_about_on_its_own(): void
@@ -387,7 +387,7 @@ final class PluginAutoUpdateTest extends TestCase
         $plugins = $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
@@ -395,6 +395,6 @@ final class PluginAutoUpdateTest extends TestCase
         ]);
 
         $this->assertSame(['updates' => ['Notes' => '1.5.0'], 'failed' => []], $plugins->checkForUpdates());
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/details/leantime_notes'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/details/leantime_notes'));
     }
 }

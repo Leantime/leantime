@@ -62,7 +62,7 @@ final class AuthenticateSessionTest extends \Unit\TestCase
         ]);
 
         return new AuthenticateSession($userRepo, new IdleTimeout($this->make(SettingRepository::class, [
-            'getSetting' => fn () => $this->idleTimeoutSetting,
+            'getSetting' => fn (): string|false => $this->idleTimeoutSetting,
         ])));
     }
 
@@ -381,8 +381,8 @@ final class AuthenticateSessionTest extends \Unit\TestCase
             $this->make(LanguageCore::class),
             $this->make(SettingRepository::class),
             $this->make(AuthRepository::class, [
-                'updateUserSession' => fn () => true,
-                'invalidateSession' => fn () => true,
+                'updateUserSession' => fn (): bool => true,
+                'invalidateSession' => fn (): bool => true,
             ]),
             $this->make(UserRepository::class),
             $this->make(AccessTokenRepository::class),

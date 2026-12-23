@@ -17,13 +17,13 @@ final class Highlighter
      */
     public static function mark(string $text, array $tokens): string
     {
-        $tokens = array_filter($tokens, fn (string $token) => $token !== '');
+        $tokens = array_filter($tokens, fn (string $token): bool => $token !== '');
 
         if ($text === '' || $tokens === []) {
             return e($text);
         }
 
-        $pattern = '/('.implode('|', array_map(fn (string $token) => preg_quote($token, '/'), $tokens)).')/iu';
+        $pattern = '/('.implode('|', array_map(fn (string $token): string => preg_quote($token, '/'), $tokens)).')/iu';
         $pieces = preg_split($pattern, $text, -1, PREG_SPLIT_DELIM_CAPTURE);
 
         if ($pieces === false) {

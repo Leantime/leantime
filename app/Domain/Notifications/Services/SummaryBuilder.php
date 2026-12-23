@@ -99,17 +99,17 @@ class SummaryBuilder
             $this->projectEntries($userId, $today, $todayIndex, $timezone),
         );
 
-        $listed = array_values(array_filter($entries, fn (array $entry) => ! $entry['routine']));
+        $listed = array_values(array_filter($entries, fn (array $entry): bool => ! $entry['routine']));
         $routine = array_values(array_filter($entries, fn (array $entry) => $entry['routine']));
 
-        usort($listed, static fn (array $a, array $b) => [$a['item']['daysUntil'], $a['rank'], $a['priority'], $a['item']['title'], $a['item']['id']]
+        usort($listed, static fn (array $a, array $b): int => [$a['item']['daysUntil'], $a['rank'], $a['priority'], $a['item']['title'], $a['item']['id']]
             <=> [$b['item']['daysUntil'], $b['rank'], $b['priority'], $b['item']['title'], $b['item']['id']]);
 
         $items = array_map(self::withPriority(...), $listed);
         $routineItems = array_map(self::withPriority(...), $routine);
         $all = array_merge($items, $routineItems);
 
-        $count = static fn (callable $test) => count(array_filter($all, $test));
+        $count = static fn (callable $test): int => count(array_filter($all, $test));
 
         return [
             'date' => $today->toDateString(),
@@ -117,9 +117,9 @@ class SummaryBuilder
             'moreCount' => $limit > 0 ? max(0, count($items) - $limit) : 0,
             'routine' => ['count' => count($routineItems), 'items' => $routineItems],
             'overdueCount' => $overdueCount,
-            'dueToday' => $count(fn (array $item) => $item['daysUntil'] === 0),
-            'dueTomorrow' => $count(fn (array $item) => $item['daysUntil'] === 1),
-            'later' => $count(fn (array $item) => $item['daysUntil'] > 1),
+            'dueToday' => $count(fn (array $item): bool => $item['daysUntil'] === 0),
+            'dueTomorrow' => $count(fn (array $item): bool => $item['daysUntil'] === 1),
+            'later' => $count(fn (array $item): bool => $item['daysUntil'] > 1),
             'isEmpty' => $all === [],
         ];
     }
@@ -170,8 +170,8 @@ class SummaryBuilder
         $overdueCount = 0;
 
         // Choices on to-dos that aren't theirs are opt-ins: those to-dos join the summary too.
-        $chosen = array_filter($this->reminders->taskChoices($userId), fn (string $preset) => in_array($preset, ReminderSettings::PRESETS, true));
-        $optedIn = array_keys(array_filter($chosen, fn (string $preset) => $preset !== ReminderSettings::PRESET_OFF));
+        $chosen = array_filter($this->reminders->taskChoices($userId), fn (string $preset): bool => in_array($preset, ReminderSettings::PRESETS, true));
+        $optedIn = array_keys(array_filter($chosen, fn (string $preset): bool => $preset !== ReminderSettings::PRESET_OFF));
 
         $rows = $this->reminders->tasksFor(
             $userId,
@@ -180,11 +180,11 @@ class SummaryBuilder
             self::utc($today->addDays(self::MORE_DAYS_WITHOUT_START)->endOfDay()),
             $optedIn,
         );
-        $rows = array_values(array_filter($rows, fn (array $row) => ! $this->isDone((int) $row['projectId'], $row['status'])
+        $rows = array_values(array_filter($rows, fn (array $row): bool => ! $this->isDone((int) $row['projectId'], $row['status'])
             && $this->canSee($userId, (int) $row['projectId'])
             && $this->mayView($userId, (int) $row['projectId'], TicketsPermissions::VIEW)));
 
-        $ids = array_map(fn (array $row) => (int) $row['id'], $rows);
+        $ids = array_map(fn (array $row): int => (int) $row['id'], $rows);
         $frequent = $this->reminders->frequentRecurring($ids);
 
         $entries = [];
@@ -292,7 +292,7 @@ class SummaryBuilder
         }
 
         $team = $this->reminders->projectTeam($projectId);
-        $managers = array_values(array_filter($team, fn (array $member) => $this->isManager($member['role'], $member['projectRole'])));
+        $managers = array_values(array_filter($team, fn (array $member): bool => $this->isManager($member['role'], $member['projectRole'])));
 
         return $this->endRecipients[$projectId] = array_map(fn (array $member) => $member['userId'], $managers !== [] ? $managers : $team);
     }

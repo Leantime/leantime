@@ -80,7 +80,7 @@ final class SessionRoleSyncTest extends \Unit\TestCase
     private function nextRequest(int $roleKeyInDatabase, int $clientIdInDatabase = 1): void
     {
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => [
+            'getUser' => fn ($id): array => [
                 'id' => (int) $id,
                 'password' => self::PASSWORD_HASH,
                 'status' => 'a',

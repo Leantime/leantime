@@ -35,7 +35,7 @@ final class WikiServiceTest extends TestCase
 
     private function allowingPermissions(): PermissionService
     {
-        return $this->make(PermissionService::class, ['authorize' => fn () => null]);
+        return $this->make(PermissionService::class, ['authorize' => fn (): null => null]);
     }
 
     private function denyingPermissions(): PermissionService
@@ -68,7 +68,7 @@ final class WikiServiceTest extends TestCase
         // A missing wiki short-circuits to false BEFORE authorize — no enumeration oracle.
         $authorizeCalls = 0;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getWiki' => fn () => false,
+            'getWiki' => fn (): bool => false,
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
             'authorize' => function () use (&$authorizeCalls): void {
@@ -114,8 +114,8 @@ final class WikiServiceTest extends TestCase
     private function repoWithArticle(Article $article): WikiRepository
     {
         return $this->make(WikiRepository::class, [
-            'getArticle' => fn (int $id) => $id === (int) $article->id ? $article : false,
-            'getArticleProjectId' => fn () => 9,
+            'getArticle' => fn (int $id): Article|bool => $id === (int) $article->id ? $article : false,
+            'getArticleProjectId' => fn (): int => 9,
         ]);
     }
 
@@ -124,7 +124,7 @@ final class WikiServiceTest extends TestCase
         $service = $this->makeService(
             wikiRepo: $this->repoWithArticle($article),
             auditRepo: $this->make(AuditRepository::class, [
-                'getEventsForEntity' => fn () => [
+                'getEventsForEntity' => fn (): array => [
                     ['action' => 'article.title', 'date' => '2026-11-02 10:00:00', 'values' => '{"from":"a","to":"b"}'],
                 ],
             ]),
@@ -344,7 +344,7 @@ final class WikiServiceTest extends TestCase
         // back to the session project, which would let a foreign/non-wiki canvasId be created).
         $created = false;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getWiki' => fn () => false,
+            'getWiki' => fn (): bool => false,
             'createArticle' => function () use (&$created): string {
                 $created = true;
 
@@ -363,7 +363,7 @@ final class WikiServiceTest extends TestCase
     public function test_update_article_is_denied_without_edit_permission(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => 9,
+            'getArticleProjectId' => fn (): int => 9,
             'updateArticle' => function (): never {
                 throw new \RuntimeException('update must not be reached when denied');
             },
@@ -400,7 +400,7 @@ final class WikiServiceTest extends TestCase
         // reach the repo write — otherwise a non-article id would overwrite a goal/SWOT/risk row.
         $authorizeCalls = 0;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => null,
+            'getArticleProjectId' => fn (): null => null,
             'updateArticle' => function (): bool {
                 throw new \RuntimeException('update must not run for an unresolved/non-article id');
             },
@@ -424,7 +424,7 @@ final class WikiServiceTest extends TestCase
         // refuse BEFORE authorize and never reach the repo title write.
         $authorizeCalls = 0;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getWiki' => fn () => false,
+            'getWiki' => fn (): bool => false,
             'updateWiki' => function (): bool {
                 throw new \RuntimeException('update must not run for a non-wiki id');
             },
@@ -448,7 +448,7 @@ final class WikiServiceTest extends TestCase
     public function test_delete_article_is_denied_and_does_not_delete_without_permission(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => 9,
+            'getArticleProjectId' => fn (): int => 9,
             'delArticle' => function (): never {
                 throw new \RuntimeException('delete must not be reached when denied');
             },
@@ -467,9 +467,9 @@ final class WikiServiceTest extends TestCase
 
         $service = $this->makeService(
             wikiRepo: $this->make(WikiRepository::class, [
-                'getArticleProjectId' => fn () => 9,
-                'getArticle' => fn () => $this->article(42, 'published', 3),
-                'hasSubArticles' => fn () => false,
+                'getArticleProjectId' => fn (): int => 9,
+                'getArticle' => fn (): Article => $this->article(42, 'published', 3),
+                'hasSubArticles' => fn (): bool => false,
                 'delArticle' => function ($id) use (&$deletedId): void {
                     $deletedId = $id;
                 },
@@ -493,7 +493,7 @@ final class WikiServiceTest extends TestCase
     {
         $authorizeCalls = 0;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => null,
+            'getArticleProjectId' => fn (): null => null,
             'delArticle' => function (): never {
                 throw new \RuntimeException('delete must not run for a non-existent article');
             },
@@ -527,7 +527,7 @@ final class WikiServiceTest extends TestCase
     {
         $authorizedProjectId = null;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => 9,
+            'getArticleProjectId' => fn (): int => 9,
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
             'authorize' => function ($permission, $projectId = null) use (&$authorizedProjectId): void {
@@ -542,7 +542,7 @@ final class WikiServiceTest extends TestCase
     public function test_get_article_project_id_is_denied_when_user_cannot_view_the_project(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => 9,
+            'getArticleProjectId' => fn (): int => 9,
         ]));
         $service->setPermissionService($this->denyingPermissions());
 
@@ -554,7 +554,7 @@ final class WikiServiceTest extends TestCase
     public function test_get_article_project_id_returns_null_for_unknown_id(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => null,
+            'getArticleProjectId' => fn (): null => null,
         ]));
         $service->setPermissionService($this->denyingPermissions());
 
@@ -569,8 +569,8 @@ final class WikiServiceTest extends TestCase
     {
         session(['userdata.id' => 7]);
         $repo = $this->make(WikiRepository::class, [
-            'getArticle' => fn () => $this->article(42, 'draft', 3),
-            'getArticleProjectId' => fn () => 9,
+            'getArticle' => fn (): Article => $this->article(42, 'draft', 3),
+            'getArticleProjectId' => fn (): int => 9,
             'updateArticle' => fn () => $this->fail('another user\'s draft must not be overwritten'),
         ]);
         $service = $this->makeService(wikiRepo: $repo);
@@ -592,7 +592,7 @@ final class WikiServiceTest extends TestCase
             $existing->status = $status;
             $repo = $this->make(WikiRepository::class, [
                 'getArticle' => fn () => $existing,
-                'getArticleProjectId' => fn () => 9,
+                'getArticleProjectId' => fn (): int => 9,
                 'updateArticle' => function () use (&$saved): bool {
                     $saved = true;
 
@@ -623,7 +623,7 @@ final class WikiServiceTest extends TestCase
         $existing->description = '<p>Ana</p>';
         $repo = $this->make(WikiRepository::class, [
             'getArticle' => fn (int $id) => $id === 42 ? $existing : false,
-            'getArticleProjectId' => fn (int $id) => $id === 42 ? 9 : null,
+            'getArticleProjectId' => fn (int $id): ?int => $id === 42 ? 9 : null,
             // One UPDATE that only adds to the description, never a read-modify-write of the row.
             'appendToArticleDescription' => function (int $id, string $content) use (&$appended): bool {
                 $appended[] = [$id, $content];
@@ -673,7 +673,7 @@ final class WikiServiceTest extends TestCase
                 return '50';
             },
         ]);
-        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => null]));
+        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn (): null => null]));
         $service->setPermissionService($this->allowingPermissions());
 
         foreach (["Packing list\n- tent\n- stove", '<p>From the editor</p>'] as $description) {
@@ -696,7 +696,7 @@ final class WikiServiceTest extends TestCase
         $created = [];
         $repo = $this->make(WikiRepository::class, [
             'getWiki' => fn (int $id) => $this->make(WikiModel::class, ['id' => $id, 'projectId' => 9]),
-            'getArticleProjectId' => fn () => 9,
+            'getArticleProjectId' => fn (): int => 9,
             'getArticle' => fn (int $id) => $id === 41 ? $parent : false,
             'createArticle' => function (Article $article) use (&$created): string {
                 $created[] = $article->title;
@@ -704,7 +704,7 @@ final class WikiServiceTest extends TestCase
                 return '50';
             },
         ]);
-        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => null]));
+        $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn (): null => null]));
         $service->setPermissionService($this->allowingPermissions());
 
         $sameNotebook = new Article;
@@ -733,8 +733,8 @@ final class WikiServiceTest extends TestCase
     {
         session(['userdata.id' => 7]);
         $repo = $this->make(WikiRepository::class, [
-            'getArticle' => fn () => $this->article(42, 'draft', 3),
-            'getArticleProjectId' => fn () => 9,
+            'getArticle' => fn (): Article => $this->article(42, 'draft', 3),
+            'getArticleProjectId' => fn (): int => 9,
             'delArticle' => fn () => $this->fail('another user\'s draft must not be deleted'),
         ]);
         $service = $this->makeService(wikiRepo: $repo);
@@ -750,7 +750,7 @@ final class WikiServiceTest extends TestCase
         $visibility = function (?Article $article): bool {
             $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
                 'getArticle' => fn () => $article ?? false,
-                'getArticleProjectId' => fn () => $article ? 9 : null,
+                'getArticleProjectId' => fn (): ?int => $article ? 9 : null,
             ]));
 
             return $service->isArticleVisibleToCurrentUser(42);
@@ -772,9 +772,9 @@ final class WikiServiceTest extends TestCase
     public function test_delete_article_refuses_a_doc_with_sub_docs(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => 9,
-            'getArticle' => fn () => $this->article(42, 'published', 3),
-            'hasSubArticles' => fn () => true,
+            'getArticleProjectId' => fn (): int => 9,
+            'getArticle' => fn (): Article => $this->article(42, 'published', 3),
+            'hasSubArticles' => fn (): bool => true,
             'delArticle' => fn () => $this->fail('a doc with sub-docs must not be deleted'),
         ]));
         $service->setPermissionService($this->allowingPermissions());
@@ -799,7 +799,7 @@ final class WikiServiceTest extends TestCase
         $history = [];
         $service = $this->makeService(
             wikiRepo: $this->make(WikiRepository::class, [
-                'getArticleProjectId' => fn (int $id) => $id === 42 ? 9 : null,
+                'getArticleProjectId' => fn (int $id): ?int => $id === 42 ? 9 : null,
                 'getArticle' => fn (int $id) => $id === 42 ? $existing : false,
                 'updateArticle' => fn () => $this->fail('the whole row must not be rewritten'),
                 'updateArticleFields' => function (int $id, array $fields) use (&$saved): bool {
@@ -854,7 +854,7 @@ final class WikiServiceTest extends TestCase
         $parents = [];
         $service = $this->makeService(
             wikiRepo: $this->make(WikiRepository::class, [
-                'getArticleProjectId' => fn (int $id) => isset($docs[$id]) ? 9 : null,
+                'getArticleProjectId' => fn (int $id): ?int => isset($docs[$id]) ? 9 : null,
                 'getArticle' => fn (int $id) => $docs[$id] ?? false,
                 'updateArticleFields' => function (int $id, array $fields) use (&$parents): bool {
                     $parents[] = $fields['parent'];
@@ -862,7 +862,7 @@ final class WikiServiceTest extends TestCase
                     return true;
                 },
             ]),
-            auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => null]),
+            auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn (): null => null]),
         );
         $service->setPermissionService($this->allowingPermissions());
 
@@ -895,7 +895,7 @@ final class WikiServiceTest extends TestCase
         $docs[300] = $this->docIn(300, canvasId: 3, parent: 301);
         $docs[301] = $this->docIn(301, canvasId: 3, parent: 300);
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn (int $id) => isset($docs[$id]) ? 9 : null,
+            'getArticleProjectId' => fn (int $id): ?int => isset($docs[$id]) ? 9 : null,
             'getArticle' => fn (int $id) => $docs[$id] ?? false,
             'updateArticleFields' => fn () => $this->fail('no cycle may be saved'),
         ]));
@@ -916,9 +916,9 @@ final class WikiServiceTest extends TestCase
         session(['userdata.id' => 7]);
         $service = $this->makeService(
             wikiRepo: $this->make(WikiRepository::class, [
-                'getArticleProjectId' => fn () => 9,
-                'getArticle' => fn () => $this->docIn(42, canvasId: 3, parent: 0),
-                'updateArticleFields' => fn () => false,
+                'getArticleProjectId' => fn (): int => 9,
+                'getArticle' => fn (): Article => $this->docIn(42, canvasId: 3, parent: 0),
+                'updateArticleFields' => fn (): bool => false,
             ]),
             auditRepo: $this->make(AuditRepository::class, ['storeEvent' => fn () => $this->fail('no history for a doc that is gone')]),
         );
@@ -935,8 +935,8 @@ final class WikiServiceTest extends TestCase
     {
         session(['userdata.id' => 7]);
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'getArticleProjectId' => fn () => 9,
-            'getArticle' => fn () => $this->docIn(42, canvasId: 3, parent: 0),
+            'getArticleProjectId' => fn (): int => 9,
+            'getArticle' => fn (): Article => $this->docIn(42, canvasId: 3, parent: 0),
             'updateArticleFields' => fn () => $this->fail('nothing may be written'),
         ]));
         $service->setPermissionService($this->allowingPermissions());

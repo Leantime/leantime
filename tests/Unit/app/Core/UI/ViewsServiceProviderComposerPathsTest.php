@@ -26,7 +26,7 @@ final class ViewsServiceProviderComposerPathsTest extends \Unit\TestCase
         $repository->method('loadManifest')->willReturn(null);
         $repository->expects($this->exactly($expectedWrites))
             ->method('writeManifest')
-            ->willReturnCallback(fn (string $name, array $paths) => array_merge(['when' => []], $paths));
+            ->willReturnCallback(fn (string $name, array $paths): array => array_merge(['when' => []], $paths));
 
         return $repository;
     }

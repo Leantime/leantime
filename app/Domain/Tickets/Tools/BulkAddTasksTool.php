@@ -100,8 +100,8 @@ class BulkAddTasksTool extends Tool
         // One summary per project for the batch, not a notification per to-do (see bulkAddTickets()).
         $results = $this->ticketsService->bulkAddTickets($tickets);
 
-        $successCount = count(array_filter($results, fn (array $result) => $result['status'] === 'success'));
-        $results = array_map(fn (array $result) => $result['status'] === 'success' ? $result : [
+        $successCount = count(array_filter($results, fn (array $result): bool => $result['status'] === 'success'));
+        $results = array_map(fn (array $result): array => $result['status'] === 'success' ? $result : [
             'headline' => $result['headline'] !== '' ? $result['headline'] : 'Unknown',
             'status' => 'error',
             'message' => ToolErrorMessage::text($result['message'] !== '' ? $result['message'] : 'Failed to create task', $result['notOnTeam'] ?? null),

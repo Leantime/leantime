@@ -32,8 +32,8 @@ final class TagsServiceTest extends TestCase
     ): TagService {
         return new TagService(
             $projectRepo,
-            $canvasRepo ?? $this->make(CanvaRepository::class, ['getTags' => fn () => []]),
-            $ticketRepo ?? $this->make(TicketRepository::class, ['getTags' => fn () => []]),
+            $canvasRepo ?? $this->make(CanvaRepository::class, ['getTags' => fn (): array => []]),
+            $ticketRepo ?? $this->make(TicketRepository::class, ['getTags' => fn (): array => []]),
         );
     }
 
@@ -41,7 +41,7 @@ final class TagsServiceTest extends TestCase
     {
         $queryCalls = 0;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'isUserAssignedToProject' => fn () => false,
+            'isUserAssignedToProject' => fn (): bool => false,
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
             'getTags' => function () use (&$queryCalls): array {
@@ -66,13 +66,13 @@ final class TagsServiceTest extends TestCase
     public function test_get_tags_returns_filtered_tags_for_accessible_project(): void
     {
         $projectRepo = $this->make(ProjectRepository::class, [
-            'isUserAssignedToProject' => fn () => true,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTags' => fn () => [['tags' => 'backend,frontend']],
+            'getTags' => fn (): array => [['tags' => 'backend,frontend']],
         ]);
         $canvasRepo = $this->make(CanvaRepository::class, [
-            'getTags' => fn () => [['tags' => 'design']],
+            'getTags' => fn (): array => [['tags' => 'design']],
         ]);
 
         $result = $this->makeService($projectRepo, $ticketRepo, $canvasRepo)->getTags(5, 'end');

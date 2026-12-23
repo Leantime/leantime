@@ -23,8 +23,8 @@ final class GoalDateErrorToolsTest extends TestCase
         };
 
         return $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
-            'getGoalItem' => fn () => ['id' => 7, 'projectId' => 3],
+            'getSingleCanvas' => fn (): array => ['id' => 5, 'projectId' => 3],
+            'getGoalItem' => fn (): array => ['id' => 7, 'projectId' => 3],
             'createGoal' => $refuse,
             'patchGoalItem' => $refuse,
         ]);

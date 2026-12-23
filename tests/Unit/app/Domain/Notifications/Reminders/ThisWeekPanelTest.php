@@ -37,7 +37,7 @@ final class ThisWeekPanelTest extends TestCase
     /** Monday 23 November 2026, UTC. */
     private function week(): array
     {
-        $item = fn (string $kind, int $id, int $days, string $due) => [
+        $item = fn (string $kind, int $id, int $days, string $due): array => [
             'kind' => $kind, 'id' => $id, 'title' => ucfirst($kind).' '.$id, 'projectId' => 3, 'projectName' => 'Eastside pantry',
             'due' => $due, 'daysUntil' => $days, 'isYours' => true, 'url' => 'https://pm.example.test/dashboard/home#/tickets/showTicket/'.$id,
         ];
@@ -130,10 +130,10 @@ final class ThisWeekPanelTest extends TestCase
             'assign' => function ($name, $value) use (&$assigned): void {
                 $assigned[$name] = $value;
             },
-            'displayPartial' => fn (string $template, int $responseCode = 200) => new Response($template, $responseCode),
+            'displayPartial' => fn (string $template, int $responseCode = 200): Response => new Response($template, $responseCode),
         ]);
         $reminders = $this->make(Reminders::class, [
-            'getSettings' => fn () => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC',
+            'getSettings' => fn (): array => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC',
                 'weekly' => true, 'weeklyDay' => 1, 'weeklyTime' => '08:00', 'weeklyLookBack' => true, 'workspaceEnabled' => true],
             'getWeeklySummary' => $week ?? function (bool $includeToday = false, int $limit = 5) use (&$assigned): array {
                 $assigned['__args'] = [$includeToday, $limit];
@@ -146,7 +146,7 @@ final class ThisWeekPanelTest extends TestCase
         (new \ReflectionProperty(ThisWeek::class, 'tpl'))->setValue($controller, $tpl);
         (new \ReflectionProperty(ThisWeek::class, 'language'))->setValue($controller, $this->language());
         $controller->init($reminders, new ComingUpList($this->language()), $this->make(ReminderSettings::class, [
-            'timeFormat' => fn (int $userId) => 'h:i A',
+            'timeFormat' => fn (int $userId): string => 'h:i A',
         ]));
         $assigned['__response'] = $controller->get([]);
 

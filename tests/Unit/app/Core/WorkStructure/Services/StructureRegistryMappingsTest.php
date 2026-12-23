@@ -134,7 +134,7 @@ final class StructureRegistryMappingsTest extends TestCase
     private function storedPairs(int $source, int $target): array
     {
         $pairs = array_map(
-            fn ($mapping) => [$mapping->sourceElementId, $mapping->targetElementId],
+            fn ($mapping): array => [$mapping->sourceElementId, $mapping->targetElementId],
             $this->repo->getMappings($source, $target)
         );
         sort($pairs);

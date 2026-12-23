@@ -60,7 +60,7 @@ final class DeactivatedUserCredentialsTest extends TestCase
     private function apiServiceWithKeyUser(array $keyUserRow): ApiService
     {
         return new ApiService(
-            $this->make(ApiRepository::class, ['getAPIKeyUser' => fn () => $keyUserRow]),
+            $this->make(ApiRepository::class, ['getAPIKeyUser' => fn (): array => $keyUserRow]),
             $this->make(UserRepository::class),
             $this->make(ProjectRepository::class),
             $this->make(MenuRepository::class),
@@ -74,7 +74,7 @@ final class DeactivatedUserCredentialsTest extends TestCase
     private function authServiceWithTokenUser(array $userRow, int &$lastUsedUpdates = 0): AuthService
     {
         $tokenRepo = $this->make(AccessTokenRepository::class, [
-            'findToken' => fn () => ['id' => 3, 'tokenable_id' => 7, 'expires_at' => null, 'created_at' => null],
+            'findToken' => fn (): array => ['id' => 3, 'tokenable_id' => 7, 'expires_at' => null, 'created_at' => null],
             'updateLastUsedAt' => function () use (&$lastUsedUpdates): bool {
                 $lastUsedUpdates++;
 
@@ -88,7 +88,7 @@ final class DeactivatedUserCredentialsTest extends TestCase
             $this->make(LanguageCore::class),
             $this->make(SettingRepository::class),
             $this->make(AuthRepository::class),
-            $this->make(UserRepository::class, ['getUser' => fn () => $userRow]),
+            $this->make(UserRepository::class, ['getUser' => fn (): array => $userRow]),
             $tokenRepo,
         );
     }
@@ -141,7 +141,7 @@ final class DeactivatedUserCredentialsTest extends TestCase
     {
         // AccessToken::findToken resolves its token store and its tokenable (AuthUser) from the container.
         $this->app->instance(AccessTokenRepository::class, $this->make(AccessTokenRepository::class, [
-            'findToken' => fn () => ['id' => 3, 'tokenable_id' => 7, 'expires_at' => null, 'created_at' => null],
+            'findToken' => fn (): array => ['id' => 3, 'tokenable_id' => 7, 'expires_at' => null, 'created_at' => null],
         ]));
         $this->app->instance(AuthUser::class, new AuthUser($this->authServiceWithTokenUser($userRow)));
     }

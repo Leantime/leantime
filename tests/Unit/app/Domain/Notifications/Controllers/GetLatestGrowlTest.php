@@ -18,7 +18,7 @@ final class GetLatestGrowlTest extends TestCase
     private function controller(?array $payload): GetLatestGrowl
     {
         $controller = (new \ReflectionClass(GetLatestGrowl::class))->newInstanceWithoutConstructor();
-        $controller->init($this->make(NotificationService::class, ['consumeFlashNotification' => fn () => $payload]));
+        $controller->init($this->make(NotificationService::class, ['consumeFlashNotification' => fn (): ?array => $payload]));
 
         $tpl = new \ReflectionProperty($controller, 'tpl');
         $tpl->setValue($controller, (new \ReflectionClass(Template::class))->newInstanceWithoutConstructor());

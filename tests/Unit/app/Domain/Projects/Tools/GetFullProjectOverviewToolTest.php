@@ -20,10 +20,10 @@ final class GetFullProjectOverviewToolTest extends TestCase
     private function tool(array $summary): GetFullProjectOverviewTool
     {
         $projects = $this->make(Projects::class, [
-            'getProject' => fn () => ['name' => 'Launch', 'type' => 'project', 'details' => ''],
-            'getProjectProgress' => fn () => ['percent' => 40],
+            'getProject' => fn (): array => ['name' => 'Launch', 'type' => 'project', 'details' => ''],
+            'getProjectProgress' => fn (): array => ['percent' => 40],
         ]);
-        $comments = $this->make(Comments::class, ['getComments' => fn () => []]);
+        $comments = $this->make(Comments::class, ['getComments' => fn (): array => []]);
         $tickets = $this->make(Tickets::class, [
             'getStatusSummary' => function (?int $projectId = null, ?string $statusType = null) use ($summary): array {
                 $this->assertSame([9, 'NOT_DONE'], [$projectId, $statusType]);

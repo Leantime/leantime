@@ -48,7 +48,7 @@ final class CsvImportTest extends TestCase
      */
     private function makeService(Integrations $integrationService): CsvImport
     {
-        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = ''): string => $index.'|%s']);
 
         return new CsvImport($integrationService, new FileReader(new TableBuilder($language), $language), new ImportFiles);
     }
@@ -88,7 +88,7 @@ final class CsvImportTest extends TestCase
 
     public function test_a_new_upload_replaces_the_previous_one(): void
     {
-        $service = $this->makeService($this->make(Integrations::class, ['create' => fn () => 1]));
+        $service = $this->makeService($this->make(Integrations::class, ['create' => fn (): int => 1]));
 
         $service->processUpload($this->makeCsvUpload("col\nfirst\n"));
         $first = session(CsvImport::SESSION_FILE);
@@ -120,7 +120,7 @@ final class CsvImportTest extends TestCase
         $previous = session(CsvImport::SESSION_FILE);
 
         // 6,000 headings take about 80 KB as stored; the record holds 64 KB.
-        $headings = implode(',', array_map(fn (int $i) => 'Heading '.$i, range(1, 6000)));
+        $headings = implode(',', array_map(fn (int $i): string => 'Heading '.$i, range(1, 6000)));
         try {
             $service->processUpload($this->makeCsvUpload($headings."\n".str_repeat('x,', 5999)."x\n"));
             $this->fail('expected the file to be refused');
@@ -139,8 +139,8 @@ final class CsvImportTest extends TestCase
         if ($max === null) {
             $this->markTestSkipped('max_input_vars sets no limit here');
         }
-        $service = $this->makeService($this->make(Integrations::class, ['create' => fn () => 1]));
-        $file = fn (int $columns) => $this->makeCsvUpload(implode(',', array_map(fn (int $i) => 'H'.$i, range(1, $columns)))."\n".str_repeat('x,', $columns - 1)."x\n");
+        $service = $this->makeService($this->make(Integrations::class, ['create' => fn (): int => 1]));
+        $file = fn (int $columns): UploadedFile => $this->makeCsvUpload(implode(',', array_map(fn (int $i): string => 'H'.$i, range(1, $columns)))."\n".str_repeat('x,', $columns - 1)."x\n");
 
         // Short headings, far below the stored size limit: only the number of columns counts.
         $this->assertSame(1, $service->processUpload($file($max)));
@@ -158,7 +158,7 @@ final class CsvImportTest extends TestCase
         $service = $this->makeService($this->recordingIntegrations($patched));
 
         // Row 3 holds 30 headings of 3,000 characters: 90 KB as stored.
-        $long = implode(',', array_map(fn (int $i) => str_repeat((string) ($i % 10), 3000), range(1, 30)));
+        $long = implode(',', array_map(fn (int $i): string => str_repeat((string) ($i % 10), 3000), range(1, 30)));
         $id = $service->processUpload($this->makeCsvUpload("Title,Owner\nOne,Ada\n".$long."\nTwo,Ben\n"));
         $before = $service->getFields();
         $patched = [];
@@ -206,7 +206,7 @@ final class CsvImportTest extends TestCase
             'get' => function (int $id) use (&$records) {
                 return $records[$id] ?? false;
             },
-            'patch' => fn (int $id, array $params) => false,
+            'patch' => fn (int $id, array $params): bool => false,
         ]));
         $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
         $before = $service->getFields();
@@ -325,7 +325,7 @@ final class CsvImportTest extends TestCase
     public function test_a_change_waits_for_another_change_to_the_same_upload(): void
     {
         $patched = [];
-        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = ''): string => $index.'|%s']);
         $reads = 0;
         $reader = new class(new TableBuilder($language), $language) extends FileReader
         {

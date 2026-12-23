@@ -87,7 +87,7 @@ final class EmailWorkerTest extends TestCase
 
         $settings = $this->make(SettingRepository::class, [
             'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
-            'getSettingsForKeys' => fn (array $keys) => array_intersect_key($this->settings, array_flip($keys)),
+            'getSettingsForKeys' => fn (array $keys): array => array_intersect_key($this->settings, array_flip($keys)),
             'saveSetting' => function ($key, $value): bool {
                 $this->settings[$key] = (string) $value;
 
@@ -106,16 +106,16 @@ final class EmailWorkerTest extends TestCase
                     return (int) $id === 5 ? ['id' => 5, 'name' => 'Sales'] : false;
                 },
             ]),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://app.example.com']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://app.example.com']),
         );
 
         return new EmailWorker(
             $this->make(UserRepository::class, [
-                'getUser' => fn ($id) => (int) $id === 404 ? false : ['id' => (int) $id, 'username' => 'user'.$id.'@example.com', 'firstname' => $this->firstNames[(int) $id] ?? ''],
+                'getUser' => fn ($id): bool|array => (int) $id === 404 ? false : ['id' => (int) $id, 'username' => 'user'.$id.'@example.com', 'firstname' => $this->firstNames[(int) $id] ?? ''],
             ]),
             $settings,
             $this->make(Mailer::class, [
-                'setContext' => fn () => null,
+                'setContext' => fn (): null => null,
                 'setSubject' => function ($value) use (&$subject): void {
                     $subject = (string) $value;
                 },

@@ -96,7 +96,7 @@ final class TwoFAServiceTest extends TestCase
     public function test_get_setup_data_generates_secret_and_qr_when_not_enabled(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => ['username' => 'jane@example.com', 'twoFASecret' => '', 'twoFAEnabled' => 0],
+            'getUser' => fn ($id): array => ['username' => 'jane@example.com', 'twoFASecret' => '', 'twoFAEnabled' => 0],
         ]);
 
         $setup = (new TwoFA($repo))->getSetupData(7);
@@ -110,7 +110,7 @@ final class TwoFAServiceTest extends TestCase
     public function test_get_setup_data_omits_qr_when_already_enabled(): void
     {
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => ['username' => 'jane@example.com', 'twoFASecret' => 'EXISTINGSECRET', 'twoFAEnabled' => 1],
+            'getUser' => fn ($id): array => ['username' => 'jane@example.com', 'twoFASecret' => 'EXISTINGSECRET', 'twoFAEnabled' => 1],
         ]);
 
         $setup = (new TwoFA($repo))->getSetupData(7);

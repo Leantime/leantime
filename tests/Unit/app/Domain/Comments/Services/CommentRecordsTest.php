@@ -40,11 +40,11 @@ final class CommentRecordsTest extends TestCase
 
         // The comment service loads the entity through the container.
         $this->app->instance(ProjectService::class, $this->make(ProjectService::class, [
-            'notifyProjectUsers' => fn () => null,
-            'getProject' => fn ($id) => (int) $id === 9 ? ['id' => 9, 'name' => 'Site'] : false,
+            'notifyProjectUsers' => fn (): null => null,
+            'getProject' => fn ($id): array|bool => (int) $id === 9 ? ['id' => 9, 'name' => 'Site'] : false,
         ]));
         $this->app->instance(TicketsService::class, $this->make(TicketsService::class, [
-            'getTicket' => fn ($id) => (int) $id === 1
+            'getTicket' => fn ($id): TicketModel|bool => (int) $id === 1
                 ? new TicketModel(['id' => 1, 'projectId' => 9, 'type' => 'task', 'headline' => 'Pick a host'])
                 : false,
         ]));
@@ -54,7 +54,7 @@ final class CommentRecordsTest extends TestCase
     {
         $service = new Comments(
             $repo ?? $this->make(CommentRepository::class, [
-                'resolveModuleProjectId' => fn () => 9,
+                'resolveModuleProjectId' => fn (): int => 9,
                 'addComment' => function (array $mapper, string $module): string {
                     $this->stored[] = $mapper + ['module' => $module];
 
@@ -66,8 +66,8 @@ final class CommentRecordsTest extends TestCase
             $this->make(ReactionsService::class, []),
         );
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]));
 
         return $service;
@@ -213,7 +213,7 @@ final class CommentRecordsTest extends TestCase
             ['id' => 3, 'module' => 'project', 'moduleId' => 9, 'text' => 'Done', 'date' => '2026-12-06 10:00:00', 'userId' => 5, 'commentParent' => 0, 'status' => 'summary'],
         ]);
         $engine = new \Leantime\Domain\Reports\Repositories\ReportEngine(
-            $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $connection]),
             new \Leantime\Core\Db\DatabaseHelper($connection),
         );
 
@@ -229,7 +229,7 @@ final class CommentRecordsTest extends TestCase
             'authorize' => function (): never {
                 throw new AuthorizationException;
             },
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
         ]);
 
         $this->expectException(AuthorizationException::class);
@@ -244,7 +244,7 @@ final class CommentRecordsTest extends TestCase
         $connection->statement('CREATE TABLE zp_comment (id INTEGER PRIMARY KEY, module TEXT, moduleId INTEGER, text TEXT, date TEXT, userId INTEGER, commentParent INTEGER, status TEXT)');
         $connection->table('zp_user')->insert(['id' => 5, 'firstname' => 'Gloria', 'lastname' => 'F']);
         $connection->table('zp_tickets')->insert([['id' => 1, 'projectId' => 9, 'headline' => 'Pick a host', 'type' => 'task'], ['id' => 2, 'projectId' => 8, 'headline' => 'Other', 'type' => 'task']]);
-        $row = fn (int $id, string $module, int $moduleId, ?string $status, string $date) => [
+        $row = fn (int $id, string $module, int $moduleId, ?string $status, string $date): array => [
             'id' => $id, 'module' => $module, 'moduleId' => $moduleId, 'text' => "c{$id}", 'date' => $date, 'userId' => 5, 'commentParent' => 0, 'status' => $status,
         ];
         $connection->table('zp_comment')->insert([
@@ -255,7 +255,7 @@ final class CommentRecordsTest extends TestCase
             $row(5, 'ticket', 2, 'decision', '2026-12-05 10:00:00'),
             $row(6, 'ticket', 1, 'summary', '2026-12-06 10:00:00'),
         ]);
-        $repo = new CommentRepository($this->make(DbCore::class, ['getConnection' => fn () => $connection]));
+        $repo = new CommentRepository($this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $connection]));
 
         $feed = $repo->getComments('project', 9);
         $this->assertSame([3, 2, 1], array_map(intval(...), array_column($feed, 'id')), 'the feed shows the decision with the updates (Marcel, d2)');

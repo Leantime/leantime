@@ -60,7 +60,7 @@ final class MoveTicketTest extends TestCase
 
         // Project 1: milestone 20 and sprint 5. To-Do 14 has the subtasks 15 and 16, and 15 has
         // the subtask 18. To-Do 17 is unrelated.
-        $ticket = fn (int $id, string $type, int $parent) => [
+        $ticket = fn (int $id, string $type, int $parent): array => [
             'id' => $id,
             'projectId' => 1,
             'type' => $type,
@@ -87,21 +87,21 @@ final class MoveTicketTest extends TestCase
             'getTicket' => fn ($id) => isset($this->tickets[(int) $id])
                 ? $this->make(TicketModel::class, $this->tickets[(int) $id])
                 : false,
-            'getSubtasksByParent' => fn (int $parentId) => array_values(array_filter(
+            'getSubtasksByParent' => fn (int $parentId): array => array_values(array_filter(
                 $this->tickets,
-                fn (array $row) => (int) $row['dependingTicketId'] === $parentId,
+                fn (array $row): bool => (int) $row['dependingTicketId'] === $parentId,
             )),
             'patchTicket' => function ($id, array $params): bool {
                 $this->tickets[(int) $id] = array_merge($this->tickets[(int) $id], $params);
 
                 return true;
             },
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 3 => ['name' => 'status.new', 'statusType' => 'NEW', 'sortKey' => 1],
                 0 => ['name' => 'status.done', 'statusType' => 'DONE', 'sortKey' => 5],
                 -1 => ['name' => 'status.archived', 'statusType' => 'DONE', 'sortKey' => 6],
             ],
-            'hasStoredStateLabels' => fn () => false,
+            'hasStoredStateLabels' => fn (): bool => false,
         ]);
 
         $service = new TicketsService(
@@ -110,14 +110,14 @@ final class MoveTicketTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
                 // Only once Projects::canHoldTodos() exists (#4273).
-                ...(method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : []),
+                ...(method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn (): bool => true] : []),
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class, [
-                'getAllSprints' => fn ($projectId = null) => (int) $projectId === 1 ? [(object) ['id' => 5]] : [],
+                'getAllSprints' => fn ($projectId = null): array => (int) $projectId === 1 ? [(object) ['id' => 5]] : [],
             ]),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -128,7 +128,7 @@ final class MoveTicketTest extends TestCase
         );
 
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
+            'currentUserCan' => fn (): bool => true,
             'authorize' => function (string $permission, ?int $projectId = null): void {
                 if (in_array($projectId, $this->refusedProjects, true)) {
                     throw new AuthorizationException;

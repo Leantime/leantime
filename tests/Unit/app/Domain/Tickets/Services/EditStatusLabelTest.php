@@ -122,7 +122,7 @@ final class EditStatusLabelTest extends TestCase
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
+            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id): array|bool => $projectExists ? ['id' => $id] : false]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -134,8 +134,8 @@ final class EditStatusLabelTest extends TestCase
         );
 
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

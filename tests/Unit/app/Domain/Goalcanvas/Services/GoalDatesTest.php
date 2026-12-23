@@ -44,8 +44,8 @@ final class GoalDatesTest extends TestCase
     private function service(): GoalcanvasService
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn (...$args) => 9,
-            'getCanvasItemProjectId' => fn (...$args) => 9,
+            'getCanvasProjectId' => fn (...$args): int => 9,
+            'getCanvasItemProjectId' => fn (...$args): int => 9,
             'createGoal' => function (array $values): bool {
                 $this->written = $values;
 
@@ -60,8 +60,8 @@ final class GoalDatesTest extends TestCase
 
         $service = new GoalcanvasService($repo, $this->make(ProjectService::class), $this->allModulesOn());
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]));
 
         return $service;

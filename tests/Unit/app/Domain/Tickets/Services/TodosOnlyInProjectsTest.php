@@ -101,7 +101,7 @@ final class TodosOnlyInProjectsTest extends TestCase
     public function test_quick_add_in_a_strategy_or_program_is_refused_and_nothing_is_written(): void
     {
         foreach ([8, 9] as $projectId) {
-            $this->assertRefused(fn () => $this->buildService()->quickAddTicket(['headline' => 'Call donors', 'projectId' => $projectId]));
+            $this->assertRefused(fn (): array|bool|int => $this->buildService()->quickAddTicket(['headline' => 'Call donors', 'projectId' => $projectId]));
         }
 
         $this->assertSame([], $this->writes);
@@ -111,7 +111,7 @@ final class TodosOnlyInProjectsTest extends TestCase
     {
         session(['currentProject' => 8]);
 
-        $this->assertRefused(fn () => $this->buildService()->quickAddTicket(['headline' => 'Call donors']));
+        $this->assertRefused(fn (): array|bool|int => $this->buildService()->quickAddTicket(['headline' => 'Call donors']));
         $this->assertSame([], $this->writes);
     }
 
@@ -240,10 +240,10 @@ final class TodosOnlyInProjectsTest extends TestCase
             'projectRepository' => $this->make(ProjectRepository::class, [
                 'getProject' => fn ($id) => self::PROJECTS[(int) $id] ?? false,
             ]),
-            'isUserAssignedToProject' => fn () => true,
+            'isUserAssignedToProject' => fn (): bool => true,
             'getProject' => fn ($id) => self::PROJECTS[(int) $id] ?? false,
-            'getProjectRole' => fn () => '',
-            'notifyProjectUsers' => fn () => null,
+            'getProjectRole' => fn (): string => '',
+            'notifyProjectUsers' => fn (): null => null,
         ]);
     }
 
@@ -262,7 +262,7 @@ final class TodosOnlyInProjectsTest extends TestCase
                 'milestoneid' => 0,
                 'sprint' => 0,
             ]) : false,
-            'getSubtasksByParent' => fn () => [],
+            'getSubtasksByParent' => fn (): array => [],
             'patchTicket' => function ($id, $values): bool {
                 $this->writes[] = $values;
 
@@ -278,9 +278,9 @@ final class TodosOnlyInProjectsTest extends TestCase
 
                 return true;
             },
-            'removeCollaborators' => fn () => true,
-            'addCollaborators' => fn () => true,
-            'getStateLabels' => fn () => [
+            'removeCollaborators' => fn (): bool => true,
+            'addCollaborators' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -289,10 +289,10 @@ final class TodosOnlyInProjectsTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->projectService(),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -302,8 +302,8 @@ final class TodosOnlyInProjectsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

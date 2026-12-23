@@ -56,7 +56,7 @@ final class MailerNotificationEmailUrlTest extends \Unit\TestCase
 
     public function test_an_empty_filter_result_falls_back_to_the_original_url(): void
     {
-        EventDispatcher::add_filter_listener('leantime.core.mailer.notificationEmailUrl', fn () => '');
+        EventDispatcher::add_filter_listener('leantime.core.mailer.notificationEmailUrl', fn (): string => '');
 
         $this->assertSame('https://pm.example.com/x', Mailer::notificationEmailUrl('https://pm.example.com/x', 'tickets'));
     }

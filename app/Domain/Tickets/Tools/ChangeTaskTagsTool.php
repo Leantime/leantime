@@ -72,7 +72,7 @@ class ChangeTaskTagsTool extends Tool
         $ids = is_array($ids)
             ? array_values(array_unique(array_filter(
                 array_map(fn ($id) => is_bool($id) ? false : filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]), $ids),
-                fn ($id) => $id !== false
+                fn ($id): bool => $id !== false
             )))
             : [];
         if ($ids === []) {

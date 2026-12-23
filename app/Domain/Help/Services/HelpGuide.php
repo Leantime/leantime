@@ -234,7 +234,7 @@ class HelpGuide
     {
         $route = strtolower($route);
         foreach ($pages as $key => $page) {
-            $routes = array_map(fn ($r) => strtolower((string) $r), (array) ($page['routes'] ?? []));
+            $routes = array_map(fn ($r): string => strtolower((string) $r), (array) ($page['routes'] ?? []));
             if (in_array($route, $routes, true)) {
                 return $page + ['key' => (string) $key];
             }
@@ -316,7 +316,7 @@ class HelpGuide
         $progress = null;
         if (! $quiet && $onMyWork) {
             try {
-                $steps = array_values(array_filter(OnboardingProgress::STEPS, fn (string $step) => ! in_array('mywork.'.$step, $leftOut, true)));
+                $steps = array_values(array_filter(OnboardingProgress::STEPS, fn (string $step): bool => ! in_array('mywork.'.$step, $leftOut, true)));
                 $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId, null, $this->canInvite(), $steps);
             } catch (\Throwable $e) {
                 Log::error('Help guide: could not read Getting started: '.$e->getMessage());
@@ -352,8 +352,8 @@ class HelpGuide
             $projectId,
             $route,
             $gettingStarted,
-            fn () => $plannerEnabled ?? $this->plannerEnabled(),
-            fn () => $this->canInvite()
+            fn (): bool => $plannerEnabled ?? $this->plannerEnabled(),
+            fn (): bool => $this->canInvite()
         );
         $sections = $this->sections($route, $userId);
         // The phone app, as a link under the steps on My Work, until "More to try" has it or the
@@ -371,7 +371,7 @@ class HelpGuide
         $view = $autoOpen ? 'page' : (string) $this->uiState->get(self::STATE_VIEW, 'page');
         $view = self::viewFor(
             $view,
-            array_map(fn (array $tab) => 'tab-'.$tab['key'], $sections['tabs']),
+            array_map(fn (array $tab): string => 'tab-'.$tab['key'], $sections['tabs']),
             ! $quiet && ($presentedPage['mode'] ?? '') === 'checklist'
         );
         if (! in_array($view, self::VIEWS, true) && ! self::isTabView($view)) {
@@ -655,8 +655,8 @@ class HelpGuide
             ];
         }
 
-        $checked = array_values(array_filter($items, fn ($i) => $i['done'] !== null));
-        $doneCount = count(array_filter($checked, fn ($i) => $i['done'] === true));
+        $checked = array_values(array_filter($items, fn ($i): bool => $i['done'] !== null));
+        $doneCount = count(array_filter($checked, fn ($i): bool => $i['done'] === true));
         // checklist: something left to do; done: all three done (calm, no step); plain: no checks.
         $mode = count($checked) === 0 ? 'plain' : ($doneCount < count($checked) ? 'checklist' : 'done');
 

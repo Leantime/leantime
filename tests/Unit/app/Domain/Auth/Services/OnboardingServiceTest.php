@@ -46,7 +46,7 @@ final class OnboardingServiceTest extends TestCase
     public function test_save_account_rejects_weak_password(): void
     {
         $userService = $this->make(UserService::class, [
-            'checkPasswordStrength' => fn () => false,
+            'checkPasswordStrength' => fn (): bool => false,
             'editUser' => function (): void {
                 $this->fail('editUser must not be called for a weak password');
             },
@@ -67,7 +67,7 @@ final class OnboardingServiceTest extends TestCase
     {
         $captured = null;
         $userService = $this->make(UserService::class, [
-            'checkPasswordStrength' => fn () => true,
+            'checkPasswordStrength' => fn (): bool => true,
             'editUser' => function ($values, $id) use (&$captured): bool {
                 $captured = ['values' => $values, 'id' => $id];
 
@@ -98,7 +98,7 @@ final class OnboardingServiceTest extends TestCase
     {
         $captured = null;
         $userService = $this->make(UserService::class, [
-            'checkPasswordStrength' => fn () => true,
+            'checkPasswordStrength' => fn (): bool => true,
             'editUser' => function ($values) use (&$captured): bool {
                 $captured = $values;
 
@@ -120,8 +120,8 @@ final class OnboardingServiceTest extends TestCase
     public function test_save_account_reports_error_when_persist_fails(): void
     {
         $userService = $this->make(UserService::class, [
-            'checkPasswordStrength' => fn () => true,
-            'editUser' => fn () => false,
+            'checkPasswordStrength' => fn (): bool => true,
+            'editUser' => fn (): bool => false,
         ]);
 
         $result = $this->makeService($userService)->saveAccount(
@@ -137,13 +137,13 @@ final class OnboardingServiceTest extends TestCase
     public function test_get_invite_settings_applies_defaults_when_unset(): void
     {
         $settingService = $this->make(SettingService::class, [
-            'getSetting' => fn () => false,
+            'getSetting' => fn (): bool => false,
         ]);
 
         $theme = $this->make(Theme::class, [
-            'getAvailableColorSchemes' => fn () => ['companyColors'],
-            'getAvailableFonts' => fn () => ['Roboto'],
-            'getAll' => fn () => ['default'],
+            'getAvailableColorSchemes' => fn (): array => ['companyColors'],
+            'getAvailableFonts' => fn (): array => ['Roboto'],
+            'getAll' => fn (): array => ['default'],
         ]);
 
         $settings = $this->makeService(null, $settingService, $theme)

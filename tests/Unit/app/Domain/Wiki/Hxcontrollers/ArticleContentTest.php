@@ -117,7 +117,7 @@ final class ArticleContentTest extends TestCase
 
     public function test_a_missing_article_is_refused_and_nothing_is_saved(): void
     {
-        $response = $this->save(fn () => false);
+        $response = $this->save(fn (): bool => false);
 
         $this->assertSame(404, $response->getStatusCode());
         $this->assertFalse(json_decode((string) $response->getContent(), true)['success']);

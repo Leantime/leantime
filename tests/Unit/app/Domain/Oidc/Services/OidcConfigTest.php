@@ -99,14 +99,14 @@ final class OidcConfigTest extends \Unit\TestCase
 
     public function test_unknown_keys_from_a_listener_are_dropped(): void
     {
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, fn (array $config) => $config + ['dbPassword' => 'x']);
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, fn (array $config): array => $config + ['dbPassword' => 'x']);
 
         $this->assertArrayNotHasKey('dbPassword', $this->oidcConfig([])->all());
     }
 
     public function test_a_listener_that_returns_nothing_leaves_the_environment_in_place(): void
     {
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, fn () => null);
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, fn (): null => null);
 
         $this->assertSame('env-client', $this->oidcConfig(['oidcClientId' => 'env-client'])->get('oidcClientId'));
     }

@@ -22,7 +22,7 @@ final class QueueScheduleTest extends TestCase
         $registerFile = realpath(APP_ROOT.'/app/Domain/Queue/register.php');
         $cronListeners = array_filter(
             EventDispatcher::getEventRegistry()['leantime.core.console.consolekernel.schedule.cron'] ?? [],
-            fn (array $entry) => $entry['listener'] instanceof \Closure
+            fn (array $entry): bool => $entry['listener'] instanceof \Closure
                 && realpath((new \ReflectionFunction($entry['listener']))->getFileName()) === $registerFile
         );
         $this->assertCount(1, $cronListeners, 'Queue/register.php schedules the queue jobs');
@@ -30,7 +30,7 @@ final class QueueScheduleTest extends TestCase
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);
 
-        $events = array_values(array_filter($schedule->events(), fn ($event) => $event->description === 'queue:work'));
+        $events = array_values(array_filter($schedule->events(), fn ($event): bool => $event->description === 'queue:work'));
         $this->assertCount(1, $events);
         $this->assertInstanceOf(CallbackEvent::class, $events[0]);
 

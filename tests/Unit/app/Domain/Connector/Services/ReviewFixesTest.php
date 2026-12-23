@@ -24,24 +24,24 @@ final class ReviewFixesTest extends TestCase
     private function fixes(bool $canCreateProjects = false): ReviewFixes
     {
         return new ReviewFixes(
-            $this->make(Users::class, ['getAll' => fn () => [
+            $this->make(Users::class, ['getAll' => fn (): array => [
                 ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'username' => 'ben@example.com'],
                 // No name: shown by email address, not as a blank option.
                 ['id' => 3, 'firstname' => '', 'lastname' => '', 'username' => 'ops@example.com'],
             ]]),
-            $this->make(Projects::class, ['getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']]]),
+            $this->make(Projects::class, ['getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']]]),
             $this->make(Tickets::class, [
-                'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High'],
-                'getTicketTypes' => fn () => ['task', 'subtask', 'story', 'bug'],
-                'getEffortLabels' => fn () => ['1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L'],
+                'getPriorityLabels' => fn (): array => ['1' => 'Critical', '2' => 'High'],
+                'getTicketTypes' => fn (): array => ['task', 'subtask', 'story', 'bug'],
+                'getEffortLabels' => fn (): array => ['1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L'],
             ]),
-            $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
+            $this->make(Language::class, ['__' => fn (string $key): string => match ($key) {
                 'label.import_fix_value' => '"%1$s" in %2$s',
                 'label.import_fix_empty' => 'Empty %s',
                 'label.import_project_create' => 'Create "%s"',
                 default => $key,
             }]),
-            $this->make(PermissionService::class, ['currentUserCan' => fn () => $canCreateProjects]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $canCreateProjects]),
         );
     }
 
@@ -203,16 +203,16 @@ final class ReviewFixesTest extends TestCase
 
     public function test_a_person_question_offers_the_team_and_adds_others_only_for_people_who_may(): void
     {
-        $fixes = fn (bool $mayEditProjects) => new ReviewFixes(
-            $this->make(Users::class, ['getAll' => fn () => [
+        $fixes = fn (bool $mayEditProjects): ReviewFixes => new ReviewFixes(
+            $this->make(Users::class, ['getAll' => fn (): array => [
                 ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'username' => 'ben@example.com', 'role' => 20],
                 ['id' => 4, 'firstname' => 'Zed', 'lastname' => 'Nobody', 'username' => 'zed@example.com', 'role' => 20],
                 ['id' => 5, 'firstname' => 'Amy', 'lastname' => 'Lin', 'username' => 'amy@example.com', 'role' => 20],
             ]]),
             // Only Ben is on the Website team (project 9).
-            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId) => $projectId === 9 ? [['username' => 'ben@example.com']] : []]),
+            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId): array => $projectId === 9 ? [['username' => 'ben@example.com']] : []]),
             $this->make(Tickets::class),
-            $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
+            $this->make(Language::class, ['__' => fn (string $key): string => match ($key) {
                 'label.import_fix_value' => '"%1$s" in %2$s',
                 'label.import_person_add_to_team' => '%s (joins the team)',
                 default => $key,
@@ -262,18 +262,18 @@ final class ReviewFixesTest extends TestCase
                 ];
             }]),
             // Ben is on project A (9) only, Amy on project B (11) only; Ada is an admin.
-            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId) => match ($projectId) {
+            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId): array => match ($projectId) {
                 9 => [['username' => 'ben@example.com']],
                 11 => [['username' => 'amy@example.com']],
                 default => [],
             }]),
             $this->make(Tickets::class),
-            $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
+            $this->make(Language::class, ['__' => fn (string $key): string => match ($key) {
                 'label.import_fix_value' => '"%1$s" in %2$s',
                 'label.import_person_add_to_team' => '%s (joins the team)',
                 default => $key,
             }]),
-            $this->make(PermissionService::class, ['currentUserCan' => fn () => true]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn (): true => true]),
         );
         $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
         // Ben's row in A is fine; only his row in B is flagged, but the answer changes both.
@@ -523,7 +523,7 @@ final class ReviewFixesTest extends TestCase
     public function test_of_two_people_with_the_same_name_neither_is_picked(): void
     {
         $fixes = new ReviewFixes(
-            $this->make(Users::class, ['getAll' => fn () => [
+            $this->make(Users::class, ['getAll' => fn (): array => [
                 ['id' => 2, 'firstname' => 'Sam', 'lastname' => 'Lee', 'username' => 'sam@example.com'],
                 ['id' => 3, 'firstname' => 'Sam', 'lastname' => 'Lee', 'username' => 'sam.lee@example.com'],
                 ['id' => 4, 'firstname' => 'Ada', 'lastname' => 'Park', 'username' => 'ada@example.com'],

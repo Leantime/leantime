@@ -322,7 +322,7 @@ class CsvImport extends Provider implements ProviderIntegration
         // lock, and a large file downloaded from S3 and parsed doesn't keep another tab waiting.
         // Only saving the table and its headings as a pair is locked.
         try {
-            $table = $this->importFiles->withSource($id, fn (string $path) => $this->fileReader->read($path, $sheetIndex, $headerRow));
+            $table = $this->importFiles->withSource($id, fn (string $path): ImportTable => $this->fileReader->read($path, $sheetIndex, $headerRow));
         } catch (ImportFileException $e) {
             // The reader's own message (that sheet or row can't be used): not "file gone",
             // which the next catch would make of it, since it is a RuntimeException too.

@@ -213,7 +213,7 @@ final class BackgroundsTest extends TestCase
             'photographerUrl' => 'https://unsplash.com/@jane?utm_source=leantime&utm_medium=referral',
         ]], $searchResult['photos']);
 
-        $this->http->assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Client-ID test-key')
+        $this->http->assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Client-ID test-key')
             && $request['query'] === 'mountains');
     }
 
@@ -231,7 +231,7 @@ final class BackgroundsTest extends TestCase
         ]);
 
         $this->assertSame(1, $this->makeService()->searchUnsplash('mountains', 3)['nextPage']);
-        $this->http->assertSent(fn (Request $request) => $request['page'] === 3);
+        $this->http->assertSent(fn (Request $request): bool => $request['page'] === 3);
     }
 
     public function test_using_a_photo_stores_its_resized_url_and_reports_the_download(): void
@@ -244,7 +244,7 @@ final class BackgroundsTest extends TestCase
         $this->assertTrue($this->makeService()->useUnsplashPhoto('abc123'));
 
         $this->assertSame(['https://images.unsplash.com/photo-1?ixid=1&w=2400&q=80&fm=jpg&fit=max'], $this->storedImages);
-        $this->http->assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://api.unsplash.com/photos/abc123/download'));
+        $this->http->assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://api.unsplash.com/photos/abc123/download'));
     }
 
     public function test_photo_outside_unsplash_image_host_is_refused(): void

@@ -48,8 +48,8 @@ final class PlanInFreeTimeTest extends TestCase
         app()->forgetInstance(DateTimeHelper::class);
 
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => fn () => [],
-            'getScheduledTasks' => fn () => ['totalTasks' => $this->scheduledTasks, 'doneTasks' => []],
+            'getOpenUserTicketsThisWeekAndLater' => fn (): array => [],
+            'getScheduledTasks' => fn (): array => ['totalTasks' => $this->scheduledTasks, 'doneTasks' => []],
         ]));
         app()->instance(Users::class, $this->make(Users::class, [
             'getMyWorkHours' => fn () => $this->workHours,
@@ -173,7 +173,7 @@ final class PlanInFreeTimeTest extends TestCase
 
     public function test_a_far_future_end_is_moved_back_to_60_days_after_the_start(): void
     {
-        $fullDays = array_map(fn (int $i) => ['id' => $i, 'duration' => 540], range(1, 100));
+        $fullDays = array_map(fn (int $i): array => ['id' => $i, 'duration' => 540], range(1, 100));
 
         $plan = $this->service()->planInFreeTime($fullDays, self::DAY.'T09:00:00-08:00', '2999-12-31T18:00:00-08:00');
 
@@ -310,7 +310,7 @@ final class PlanInFreeTimeTest extends TestCase
      */
     private function steps(array $durations): array
     {
-        return array_map(fn (int $minutes, int $index) => ['id' => $index + 1, 'duration' => $minutes], $durations, array_keys($durations));
+        return array_map(fn (int $minutes, int $index): array => ['id' => $index + 1, 'duration' => $minutes], $durations, array_keys($durations));
     }
 
     /**
@@ -319,7 +319,7 @@ final class PlanInFreeTimeTest extends TestCase
      */
     private function times(array $scheduled): array
     {
-        return array_map(fn (array $item) => [$item['id'], substr($item['dateFrom'], 11, 5), substr($item['dateTo'], 11, 5)], $scheduled);
+        return array_map(fn (array $item): array => [$item['id'], substr($item['dateFrom'], 11, 5), substr($item['dateTo'], 11, 5)], $scheduled);
     }
 
     private function service(): Calendar
@@ -336,8 +336,8 @@ final class PlanInFreeTimeTest extends TestCase
             outboundHttpClient: $this->make(OutboundHttpClient::class),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

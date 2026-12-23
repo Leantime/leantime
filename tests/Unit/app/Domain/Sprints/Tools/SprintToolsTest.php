@@ -45,7 +45,7 @@ final class SprintToolsTest extends TestCase
 
     public function test_sprints_are_listed_as_current_upcoming_or_finished(): void
     {
-        $sprints = $this->make(Sprints::class, ['getAllSprints' => fn () => [
+        $sprints = $this->make(Sprints::class, ['getAllSprints' => fn (): array => [
             $this->sprint(3, 'Next', $this->days(10), $this->days(20)),
             $this->sprint(2, 'Now', $this->days(-3), $this->days(3), inherited: true),
             $this->sprint(1, 'Done', $this->days(-30), $this->days(-20)),
@@ -157,7 +157,7 @@ final class SprintToolsTest extends TestCase
     {
         $deleted = [];
         $service = $this->make(Sprints::class, [
-            'getSprint' => fn (int $id) => match ($id) {
+            'getSprint' => fn (int $id): Sprint|false => match ($id) {
                 2 => $this->sprint(2, 'Now', '2026-12-14 00:00:00', '2026-12-27 23:59:59'),
                 7 => throw new AuthorizationException('You don\'t have permission to do this.'),
                 default => false,

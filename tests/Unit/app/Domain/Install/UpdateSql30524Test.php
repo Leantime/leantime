@@ -56,7 +56,7 @@ final class UpdateSql30524Test extends TestCase
         $conn = Mockery::mock(ConnectionInterface::class);
         $conn->shouldReceive('getSchemaBuilder')->andReturn($schema);
         $conn->shouldReceive('table')->andReturnUsing(
-            fn (string $table) => $this->fakeBuilder($table, $canvasGoals, $liveMilestones, $canvasProjects, $existingEdges, $capture)
+            fn (string $table): object => $this->fakeBuilder($table, $canvasGoals, $liveMilestones, $canvasProjects, $existingEdges, $capture)
         );
 
         $install = (new \ReflectionClass(Install::class))->newInstanceWithoutConstructor();
@@ -127,14 +127,14 @@ final class UpdateSql30524Test extends TestCase
             {
                 if ($this->table === 'zp_tickets') {
                     return collect(array_map(
-                        fn ($id, $projectId) => (object) ['id' => $id, 'projectId' => $projectId],
+                        fn ($id, $projectId): object => (object) ['id' => $id, 'projectId' => $projectId],
                         array_keys($this->liveMilestones),
                         array_values($this->liveMilestones)
                     ));
                 }
                 if ($this->table === 'zp_canvas') {
                     return collect(array_map(
-                        fn ($id, $projectId) => (object) ['id' => $id, 'projectId' => $projectId],
+                        fn ($id, $projectId): object => (object) ['id' => $id, 'projectId' => $projectId],
                         array_keys($this->canvasProjects),
                         array_values($this->canvasProjects)
                     ));
@@ -142,7 +142,7 @@ final class UpdateSql30524Test extends TestCase
 
                 // zp_entity_relationship — the existing-edge dedup read.
                 return collect(array_map(
-                    fn ($e) => (object) ['entityA' => $e[0], 'entityB' => $e[1]],
+                    fn ($e): object => (object) ['entityA' => $e[0], 'entityB' => $e[1]],
                     $this->existingEdges
                 ));
             }

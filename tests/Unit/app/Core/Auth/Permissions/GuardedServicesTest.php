@@ -109,7 +109,7 @@ final class GuardedServicesTest extends TestCase
 
         GuardedServices::scope(
             fn () => app(GuardedTestService::class)->getThing(9),
-            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+            fn (AuthorizationException $e): \DomainException => new \DomainException('refused', previous: $e)
         );
     }
 
@@ -119,7 +119,7 @@ final class GuardedServicesTest extends TestCase
 
         GuardedServices::scope(
             fn () => app(GuardedTestService::class)->refuses(),
-            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+            fn (AuthorizationException $e): \DomainException => new \DomainException('refused', previous: $e)
         );
     }
 
@@ -132,7 +132,7 @@ final class GuardedServicesTest extends TestCase
 
         GuardedServices::scope(
             fn () => app(SelfCheckingTestService::class)->upload(),
-            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+            fn (AuthorizationException $e): \DomainException => new \DomainException('refused', previous: $e)
         );
     }
 

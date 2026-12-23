@@ -56,10 +56,10 @@ final class MilestoneAnswersToolsTest extends TestCase
     private function tickets(array $stubs = []): Tickets
     {
         return $this->make(Tickets::class, $stubs + [
-            'getTicket' => fn () => $this->milestone(),
-            'getAllMilestones' => fn () => [$this->milestone()],
-            'getMilestoneProgress' => fn () => 31.231884057971,
-            'getStatusLabels' => fn () => [4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS', 'class' => 'label-warning']],
+            'getTicket' => fn (): TicketModel => $this->milestone(),
+            'getAllMilestones' => fn (): array => [$this->milestone()],
+            'getMilestoneProgress' => fn (): float => 31.231884057971,
+            'getStatusLabels' => fn (): array => [4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS', 'class' => 'label-warning']],
         ]);
     }
 
@@ -79,7 +79,7 @@ final class MilestoneAnswersToolsTest extends TestCase
 
     public function test_a_milestone_without_a_start_says_no_date(): void
     {
-        $tickets = $this->tickets(['getTicket' => fn () => $this->milestone('0000-00-00 00:00:00')]);
+        $tickets = $this->tickets(['getTicket' => fn (): TicketModel => $this->milestone('0000-00-00 00:00:00')]);
         $text = (string) (new GetMilestoneTool($tickets))->handle(new Request(['id' => 786]))->content();
 
         $this->assertStringContainsString('no date', $text);

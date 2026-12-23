@@ -139,7 +139,7 @@ class Queue
                 ->limit($limit);
         }
 
-        return array_map(fn ($item) => (array) $item, $query->get()->toArray());
+        return array_map(fn ($item): array => (array) $item, $query->get()->toArray());
     }
 
     /**

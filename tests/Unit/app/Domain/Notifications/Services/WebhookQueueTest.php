@@ -107,15 +107,15 @@ final class WebhookQueueTest extends TestCase
             'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null) {
                 $this->listedChannels[] = $channel->value;
                 $this->requestedLimits[] = $limit;
-                $rows = array_values(array_filter($this->queueTable, fn (array $row) => $row['channel'] === $channel->value));
+                $rows = array_values(array_filter($this->queueTable, fn (array $row): bool => $row['channel'] === $channel->value));
 
                 if ($limit === null) {
-                    usort($rows, fn (array $a, array $b) => [$a['userId'], $a['projectId'], $a['thedate']] <=> [$b['userId'], $b['projectId'], $b['thedate']]);
+                    usort($rows, fn (array $a, array $b): int => [$a['userId'], $a['projectId'], $a['thedate']] <=> [$b['userId'], $b['projectId'], $b['thedate']]);
 
                     return $rows;
                 }
 
-                usort($rows, fn (array $a, array $b) => [$a['thedate'], $a['msghash']] <=> [$b['thedate'], $b['msghash']]);
+                usort($rows, fn (array $a, array $b): int => [$a['thedate'], $a['msghash']] <=> [$b['thedate'], $b['msghash']]);
 
                 return array_slice($rows, 0, $limit);
             },
@@ -195,7 +195,7 @@ final class WebhookQueueTest extends TestCase
     private function makeSqliteRunner(SQLiteConnection $connection, ?\Closure $duringDelivery = null): WebhookQueue
     {
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $connection]),
             $this->make(UserRepo::class),
         );
 
@@ -384,7 +384,7 @@ final class WebhookQueueTest extends TestCase
         $registerFile = realpath(APP_ROOT.'/app/Domain/Notifications/register.php');
         $cronListeners = array_filter(
             EventDispatcher::getEventRegistry()['leantime.core.console.consolekernel.schedule.cron'] ?? [],
-            fn (array $entry) => $entry['listener'] instanceof \Closure
+            fn (array $entry): bool => $entry['listener'] instanceof \Closure
                 && realpath((new \ReflectionFunction($entry['listener']))->getFileName()) === $registerFile
         );
         $this->assertCount(1, $cronListeners, 'Notifications/register.php schedules its jobs in one listener');
@@ -392,7 +392,7 @@ final class WebhookQueueTest extends TestCase
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);
 
-        $events = array_values(array_filter($schedule->events(), fn ($event) => $event->description === 'queue:webhooks'));
+        $events = array_values(array_filter($schedule->events(), fn ($event): bool => $event->description === 'queue:webhooks'));
         $this->assertCount(1, $events);
         $event = $events[0];
         $this->assertInstanceOf(CallbackEvent::class, $event);

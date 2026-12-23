@@ -402,7 +402,7 @@ final class ShowOpenByIdTest extends TestCase
 
             return $tpl;
         });
-        $tpl->method('display')->willReturnCallback(fn (string $template, string $layout = 'app', int $responseCode = 200) => new Response($template, $responseCode));
+        $tpl->method('display')->willReturnCallback(fn (string $template, string $layout = 'app', int $responseCode = 200): Response => new Response($template, $responseCode));
 
         return $tpl;
     }

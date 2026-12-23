@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Blueprints\Services;
 
 use Codeception\Test\Feature\Stub;
+use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Language as LanguageCore;
@@ -29,7 +30,7 @@ final class BlueprintsServiceTest extends TestCase
      */
     private function service(?BlueprintsRepository $repo = null, ?TemplateRegistry $registry = null): BlueprintsService
     {
-        $language = $this->make(LanguageCore::class, ['__' => fn (string $index) => 'T:'.$index]);
+        $language = $this->make(LanguageCore::class, ['__' => fn (string $index): string => 'T:'.$index]);
 
         return new BlueprintsService(
             $repo ?? $this->make(BlueprintsRepository::class),
@@ -111,7 +112,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         // SWOT has 4 boxes; board 1 has 2 boxes with items -> 0.5.
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProgressCount' => fn () => [
+            'getCanvasProgressCount' => fn (): array => [
                 ['canvasType' => 'swotcanvas', 'canvasId' => 1, 'box' => 'swot_strengths', 'boxItems' => 3],
                 ['canvasType' => 'swotcanvas', 'canvasId' => 1, 'box' => 'swot_threats', 'boxItems' => 1],
                 ['canvasType' => 'swotcanvas', 'canvasId' => 1, 'box' => 'swot_weaknesses', 'boxItems' => 0],
@@ -146,7 +147,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         // Board 2 has all 4 SWOT boxes filled -> max progress 1.0.
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProgressCount' => fn () => [
+            'getCanvasProgressCount' => fn (): array => [
                 ['canvasType' => 'swotcanvas', 'canvasId' => 1, 'box' => 'swot_strengths', 'boxItems' => 1],
                 ['canvasType' => 'swotcanvas', 'canvasId' => 2, 'box' => 'swot_strengths', 'boxItems' => 1],
                 ['canvasType' => 'swotcanvas', 'canvasId' => 2, 'box' => 'swot_weaknesses', 'boxItems' => 1],
@@ -309,8 +310,8 @@ final class BlueprintsServiceTest extends TestCase
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]);
     }
 
@@ -320,7 +321,7 @@ final class BlueprintsServiceTest extends TestCase
             'authorize' => function (): never {
                 throw new AuthorizationException;
             },
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
         ]);
     }
 
@@ -366,7 +367,7 @@ final class BlueprintsServiceTest extends TestCase
         // return false WITHOUT loading the item — no cross-project existence oracle.
         $loaded = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
+            'getCanvasItemProjectId' => fn (): null => null,
             'getSingleCanvasItem' => function () use (&$loaded): array {
                 $loaded++;
 
@@ -383,14 +384,14 @@ final class BlueprintsServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
+            'getCanvasItemProjectId' => fn (): int => 9,
             'getSingleCanvasItem' => function () use (&$loaded): array {
                 $loaded++;
 
                 return ['id' => 1];
             },
         ]);
-        $service = $this->securedService($repo, $this->make(PermissionService::class, ['currentUserCan' => fn () => false]));
+        $service = $this->securedService($repo, $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => false]));
 
         $this->assertFalse($service->getCanvasItem(1, 'swotcanvas'));
         $this->assertSame(0, $loaded, 'An unauthorized item returns the same neutral result as a missing one');
@@ -405,9 +406,9 @@ final class BlueprintsServiceTest extends TestCase
 
                 return 9;
             },
-            'getSingleCanvasItem' => fn () => ['id' => 7, 'canvasId' => 3],
+            'getSingleCanvasItem' => fn (): array => ['id' => 7, 'canvasId' => 3],
         ]);
-        $service = $this->securedService($repo, $this->make(PermissionService::class, ['currentUserCan' => fn () => true]));
+        $service = $this->securedService($repo, $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => true]));
 
         $item = $service->getCanvasItem(7, 'swotcanvas');
 
@@ -420,7 +421,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProjectId' => fn () => null,
+            'getCanvasProjectId' => fn (): null => null,
             'getCanvasItemsById' => function () use (&$loaded): array {
                 $loaded++;
 
@@ -437,7 +438,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $patched = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
+            'getCanvasItemProjectId' => fn (): null => null,
             'patchCanvasItem' => function () use (&$patched): bool {
                 $patched++;
 
@@ -459,8 +460,8 @@ final class BlueprintsServiceTest extends TestCase
     public function test_patch_canvas_item_throws_when_edit_denied(): void
     {
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'patchCanvasItem' => fn () => true,
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'patchCanvasItem' => fn (): bool => true,
         ]);
         $service = $this->securedService($repo, $this->denyingPermissions());
 
@@ -498,7 +499,7 @@ final class BlueprintsServiceTest extends TestCase
         // repository writes row N. Arrays are rejected; scalar ids are written back as the int.
         $writtenIds = [];
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
+            'getCanvasItemProjectId' => fn (): int => 9,
             'editCanvasItem' => function ($values) use (&$writtenIds): void {
                 $writtenIds[] = [$values['itemId'], $values['id']];
             },
@@ -520,7 +521,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $inserted = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProjectId' => fn () => null,
+            'getCanvasProjectId' => fn (): null => null,
             'addCanvasItem' => function () use (&$inserted): string {
                 $inserted++;
 
@@ -541,7 +542,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $deleted = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
+            'getCanvasItemProjectId' => fn (): null => null,
             'delCanvasItem' => function () use (&$deleted): void {
                 $deleted++;
             },
@@ -560,7 +561,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $deleted = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProjectId' => fn () => null,
+            'getCanvasProjectId' => fn (): null => null,
             'deleteCanvas' => function () use (&$deleted): void {
                 $deleted++;
             },
@@ -579,7 +580,7 @@ final class BlueprintsServiceTest extends TestCase
     {
         $copied = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProjectId' => fn () => null,
+            'getCanvasProjectId' => fn (): null => null,
             'copyCanvas' => function () use (&$copied): int {
                 $copied++;
 
@@ -601,7 +602,7 @@ final class BlueprintsServiceTest extends TestCase
         // Source (1) resolves but target (2) does not -> deny, never merge.
         $merged = 0;
         $repo = $this->make(BlueprintsRepository::class, [
-            'getCanvasProjectId' => fn ($id) => $id === 1 ? 9 : null,
+            'getCanvasProjectId' => fn ($id): ?int => $id === 1 ? 9 : null,
             'mergeCanvas' => function () use (&$merged): bool {
                 $merged++;
 
@@ -665,13 +666,13 @@ final class BlueprintsServiceTest extends TestCase
         ];
 
         foreach ([
-            [fn () => null, $this->allowingPermissions()],
-            [fn () => 9, $this->denyingPermissions()],
+            [fn (): null => null, $this->allowingPermissions()],
+            [fn (): int => 9, $this->denyingPermissions()],
         ] as [$resolver, $perms]) {
             $repo = $this->make(BlueprintsRepository::class, $repoMethods + ['getCanvasItemProjectId' => $resolver]);
             $service = $this->securedService($repo, $perms);
             try {
-                $service->changeCanvasItemField(5, 'data', fn (?string $data) => '[]', 'whiteboardscanvas');
+                $service->changeCanvasItemField(5, 'data', fn (?string $data): string => '[]', 'whiteboardscanvas');
                 $this->fail('Expected AuthorizationException');
             } catch (AuthorizationException) {
                 // expected
@@ -690,16 +691,16 @@ final class BlueprintsServiceTest extends TestCase
 
                 return 9;
             },
-            'changeCanvasItemField' => fn (int $id, string $field, callable $change) => match ($id) {
+            'changeCanvasItemField' => fn (int $id, string $field, callable $change): ?bool => match ($id) {
                 5 => $change('[1]') === '[1,2]',
                 6 => null,
             },
         ]);
         $service = $this->securedService($repo, $this->allowingPermissions());
 
-        $this->assertTrue($service->changeCanvasItemField(5, 'data', fn (?string $data) => '[1,2]', 'whiteboardscanvas'));
+        $this->assertTrue($service->changeCanvasItemField(5, 'data', fn (?string $data): string => '[1,2]', 'whiteboardscanvas'));
         $this->assertSame('whiteboardscanvas', $resolvedType);
-        $this->assertFalse($service->changeCanvasItemField(6, 'data', fn (?string $data) => '[]', 'whiteboardscanvas'), 'An item deleted meanwhile is reported, not silently created');
+        $this->assertFalse($service->changeCanvasItemField(6, 'data', fn (?string $data): string => '[]', 'whiteboardscanvas'), 'An item deleted meanwhile is reported, not silently created');
     }
 
     public function test_change_canvas_item_field_writes_nothing_when_a_number_column_is_unchanged(): void
@@ -708,7 +709,7 @@ final class BlueprintsServiceTest extends TestCase
         $connection = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
         $connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL, modified TEXT NULL)');
         $connection->table('zp_canvas_items')->insert([['id' => 5, 'sortindex' => 7, 'modified' => '2026-01-01 00:00:00'], ['id' => 6, 'sortindex' => null, 'modified' => '2026-01-01 00:00:00']]);
-        $db = $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn () => $connection]);
+        $db = $this->make(\Leantime\Core\Db\Db::class, ['getConnection' => fn (): SQLiteConnection => $connection]);
         $repo = new BlueprintsRepository($db, $this->make(\Leantime\Domain\Tickets\Repositories\Tickets::class), $this->make(\Leantime\Core\Db\DatabaseHelper::class));
 
         $seen = [];
@@ -722,7 +723,7 @@ final class BlueprintsServiceTest extends TestCase
         $this->assertFalse($repo->changeCanvasItemField(6, 'sortindex', $keep), 'NULL stays NULL');
         $this->assertSame(['7', null], $seen);
         $this->assertSame('2026-01-01 00:00:00', $connection->table('zp_canvas_items')->where('id', 5)->value('modified'), 'an unchanged value leaves modified alone');
-        $this->assertTrue($repo->changeCanvasItemField(5, 'sortindex', fn (?string $value) => '8'));
+        $this->assertTrue($repo->changeCanvasItemField(5, 'sortindex', fn (?string $value): string => '8'));
         $this->assertSame(8, (int) $connection->table('zp_canvas_items')->where('id', 5)->value('sortindex'));
         $this->assertNotSame('2026-01-01 00:00:00', $connection->table('zp_canvas_items')->where('id', 5)->value('modified'), 'a change moves modified to now');
     }
@@ -732,7 +733,7 @@ final class BlueprintsServiceTest extends TestCase
         $repo = $this->make(BlueprintsRepository::class);
 
         $this->expectException(\InvalidArgumentException::class);
-        $repo->changeCanvasItemField(5, 'canvasId', fn () => '1');
+        $repo->changeCanvasItemField(5, 'canvasId', fn (): string => '1');
     }
 
     public function test_import_authorizes_create_on_target_project_before_doing_anything(): void
@@ -935,16 +936,16 @@ final class BlueprintsServiceTest extends TestCase
         // addCanvas()/addCanvasItem() are declared `false|string` (insertGetId), so the
         // stubs must return strings — import() casts the id to int on the way out.
         $repo = $this->make(BlueprintsRepository::class, [
-            'existCanvas' => fn () => false,
-            'addCanvas' => fn () => (string) $expectedId,
-            'addCanvasItem' => fn () => '1',
+            'existCanvas' => fn (): bool => false,
+            'addCanvas' => fn (): string => (string) $expectedId,
+            'addCanvasItem' => fn (): string => '1',
         ]);
         $service = $this->securedService($repo, $this->allowingPermissions());
 
         // import() resolves UserRepository via app()->make(). Unit tests
         // disable the database, so bind a stub that never touches it.
         $usersStub = $this->make(UserRepository::class, [
-            'getUserIdByName' => fn () => 1,
+            'getUserIdByName' => fn (): int => 1,
         ]);
         app()->instance(UserRepository::class, $usersStub);
 
@@ -1049,10 +1050,10 @@ XML;
         };
 
         $repo = $this->make(BlueprintsRepository::class, [
-            'addCanvas' => fn () => '77',
+            'addCanvas' => fn (): string => '77',
         ]);
 
-        $language = $this->make(LanguageCore::class, ['__' => fn (string $index) => 'T:'.$index]);
+        $language = $this->make(LanguageCore::class, ['__' => fn (string $index): string => 'T:'.$index]);
         $service = new BlueprintsService($repo, $registry, $language, $contentTemplates, $this->allModulesOn());
         $service->setPermissionService($this->allowingPermissions());
 
