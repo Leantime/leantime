@@ -224,7 +224,13 @@ class Widgets
             // A cached grid can predate the always-visible restore below (30-day TTL), so it gets
             // the same treatment before being returned (#3791). Its minimum sizes come from the
             // widget definitions too, as they do for a saved grid, so a lowered minimum applies.
-            return $this->withAlwaysVisibleWidgets($this->withCurrentMinimumSizes(Cache::get($activeWidgetKey)));
+            // A widget of a plugin that is off now is left out, and comes back when the plugin does.
+            $cachedWidgets = array_filter(
+                Cache::get($activeWidgetKey),
+                fn ($widget) => $widget instanceof Widget && isset($this->availableWidgets[$widget->id])
+            );
+
+            return $this->withAlwaysVisibleWidgets($this->withCurrentMinimumSizes($cachedWidgets));
         }
 
         $activeWidgets = $this->settingRepo->getSetting($activeWidgetKey);
