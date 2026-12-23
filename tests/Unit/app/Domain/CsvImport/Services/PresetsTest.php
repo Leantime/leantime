@@ -488,11 +488,13 @@ class PresetsTest extends TestCase
         $this->assertSame('2025-02-09 14:00', Presets::writtenDate('February 9, 2025 2:00 PM', false), 'without a zone: the person\'s own time');
         $this->assertNull(Presets::writtenDate('next week', false));
         $range = $presets->cleaned($notion, [['Due' => '08/12/2024 → 08/14/2024', 'When' => '08/12/2024 → 08/14/2024']], $fields)[0];
-        $this->assertSame(['08/14/2024', '08/12/2024'], [$range['Due'], $range['When']], 'a range in another format: its end or start, for the usual date reading');
+        $this->assertSame(['2024-08-14', '2024-08-12'], [$range['Due'], $range['When']], 'a range in another format: its end or start, read in the person\'s date format');
+        $yearFirst = $presets->cleaned($notion, [['Due' => '2024/08/12 → 2024/08/14', 'When' => '2024/08/12']], $fields)[0];
+        $this->assertSame(['2024-08-14', '2024-08-12'], [$yearFirst['Due'], $yearFirst['When']], 'Year/Month/Day');
         $timed = $presets->cleaned($notion, [['Due' => '08/12/2024 10:30 AM → 11:15 AM'], ['Due' => '2024-08-12 23:30 → 00:15']], $fields);
-        $this->assertSame(['2024-08-12', '2024-08-13'], array_column($timed, 'Due'), 'an end that\'s only a time is the start\'s day, the next one past midnight');
+        $this->assertSame(['2024-08-12 11:15', '2024-08-13 00:15'], array_column($timed, 'Due'), 'an end that\'s only a time is on the start\'s day, the next one past midnight');
         $this->assertSame('2024-08-12', (new \Leantime\Domain\Connector\Services\ImportDates)->parse($timed[0]['Due'])->format('Y-m-d'), 'the import\'s date reading takes it');
-        $this->assertSame('2024-02-30', $presets->cleaned($notion, [['Due' => '2024-02-30 23:30 → 00:15']], $fields)[0]['Due'], 'an impossible day isn\'t moved to a real one');
+        $this->assertSame('2024-02-30 00:15', $presets->cleaned($notion, [['Due' => '2024-02-30 23:30 → 00:15']], $fields)[0]['Due'], 'an impossible day isn\'t moved to a real one');
         $workEnd = [['sourceField' => 'Ends', 'leantimeField' => 'editTo']];
         $ends = $presets->cleaned($notion, [['Ends' => '2024-08-12 10:30 → 11:15'], ['Ends' => '2024-08-12 11:30 PM → 12:15 AM'], ['Ends' => '08/12/2024 10:30 AM → 11:15 AM']], $workEnd);
         $this->assertSame(['2024-08-12 11:15', '2024-08-13 00:15', '2024-08-12 11:15'], array_column($ends, 'Ends'), 'a Work End keeps the end\'s time');
@@ -500,17 +502,17 @@ class PresetsTest extends TestCase
         $this->assertSame(['25:00', '25:00'], [$wrong['Due'], $wrong['Ends']], 'a time that isn\'t real is kept as written, for the check step to flag');
         $rolled = $presets->cleaned($notion, [['Due' => '2024-08-12 10:30 → 24:30', 'Ends' => '2024-08-12 10:30 → 24:00'], ['Due' => '2024-08-12 11:30 PM → 12:15 AM', 'Ends' => '2024-08-12 11:30 PM → 12:15 AM']], [...$fields, ...$workEnd]);
         $this->assertSame(['24:30', '24:00'], [$rolled[0]['Due'], $rolled[0]['Ends']], 'an hour past 23 isn\'t rolled over to the next day');
-        $this->assertSame(['2024-08-13', '2024-08-13 00:15'], [$rolled[1]['Due'], $rolled[1]['Ends']], '12:15 AM is just past midnight');
+        $this->assertSame(['2024-08-13 00:15', '2024-08-13 00:15'], [$rolled[1]['Due'], $rolled[1]['Ends']], '12:15 AM is just past midnight');
         $zoned = $presets->cleaned($notion, [
             ['Due' => '08/12/2024 10:30 AM (GMT+2) → 11:15 AM', 'Ends' => '2024-08-12 10:30 → 11:15 (GMT+2)', 'When' => '2024-08-12 10:30 (GMT+2) → 11:15'],
             ['Due' => '2024-02-30 10:30 (GMT+2)', 'Ends' => '2024-08-12 10:30 (GMT+2) → 25:00', 'When' => '2024-08-12 10:30 (UTC)'],
         ], [...$fields, ...$workEnd]);
-        $this->assertSame(['2024-08-12', '2024-08-12T11:15:00+02:00', '2024-08-12T10:30:00+02:00'], [$zoned[0]['Due'], $zoned[0]['Ends'], $zoned[0]['When']], 'a range in a numeric format with a time zone');
+        $this->assertSame(['2024-08-12T11:15:00+02:00', '2024-08-12T11:15:00+02:00', '2024-08-12T10:30:00+02:00'], [$zoned[0]['Due'], $zoned[0]['Ends'], $zoned[0]['When']], 'a range in a numeric format with a time zone');
         $twelve = $presets->cleaned($notion, [
             ['When' => '2024-08-12 10:30 PM (GMT+2)', 'Ends' => '08/12/2024 10:30 AM (GMT+2) → 11:15 AM', 'Due' => '08/12/2024 11:30 PM (GMT+2) → 12:15 AM'],
             ['When' => '08/12/2024 10:30 AM', 'Ends' => '2024/08/12 9:05 PM', 'Due' => '2024-08-12 10:30 AM'],
         ], [...$fields, ...$workEnd]);
-        $this->assertSame(['2024-08-12T22:30:00+02:00', '2024-08-12T11:15:00+02:00', '2024-08-13'], [$twelve[0]['When'], $twelve[0]['Ends'], $twelve[0]['Due']], '12-hour times with a time zone, alone and as range ends');
+        $this->assertSame(['2024-08-12T22:30:00+02:00', '2024-08-12T11:15:00+02:00', '2024-08-13T00:15:00+02:00'], [$twelve[0]['When'], $twelve[0]['Ends'], $twelve[0]['Due']], '12-hour times with a time zone, alone and as range ends; a due date keeps its time and zone, so it falls on the person\'s own day');
         $this->assertSame(['2024-08-12 10:30', '2024-08-12 21:05', '2024-08-12 10:30'], [$twelve[1]['When'], $twelve[1]['Ends'], $twelve[1]['Due']], '12-hour times without a zone: the person\'s own time');
         $this->assertSame('2024-08-12 10:30', (new \Leantime\Domain\Connector\Services\ImportDates)->parse($twelve[1]['When'])->format('Y-m-d H:i'), 'the import\'s date reading takes it');
         $this->assertSame('2024-08-12 13:00 PM', $presets->cleaned($notion, [['When' => '2024-08-12 13:00 PM (GMT+2)']], $fields)[0]['When'], 'a 12-hour time that isn\'t real is kept, without its zone');

@@ -396,22 +396,22 @@ class Presets
      * A Notion date in a numeric format (Month/Day/Year and the like), which writtenDate() doesn't
      * read, made ready for the import's own date reading. Null when there's nothing to change.
      *
+     * - A day ("08/12/2024", "2024/08/12") becomes "2024-08-12". Month/Day/Year and Day/Month/Year
+     *   are read in the person's date format, as the import reads a day alone.
      * - A day with a time, in 12 or 24 hours ("08/12/2024 10:30 AM", "2024-08-12 22:30"), becomes
      *   "2024-08-12 10:30", read in the importing person's time zone. A time zone after the time
-     *   ("(GMT+2)") is used instead: "2024-08-12T10:30:00+02:00". A day in Month/Day/Year or
-     *   Day/Month/Year is read in the person's date format, as the import reads a day alone.
+     *   ("(GMT+2)") is used instead: "2024-08-12T10:30:00+02:00".
      * - A range ("08/12/2024 → 08/14/2024") gives its end or its start. An end that's only a time
-     *   ("08/12/2024 10:30 AM → 11:15 AM") is the start's day, the next day when the range runs
-     *   past midnight. A Work End keeps the end's time ("2024-08-12 11:15"); a due date stays a
-     *   day ("2024-08-12").
+     *   ("08/12/2024 10:30 AM → 11:15 AM") is that time on the start's day, or on the next day when
+     *   the range runs past midnight ("2024-08-12 11:15"), as writtenDate() reads a range. It keeps
+     *   its time, so a range in another time zone ends on the right day for the person importing.
      * - A day or time that isn't real ("2024-02-30", "25:00") is kept as written, without its
      *   zone, for the check step to flag.
      *
      * @param  string  $text  The cell.
      * @param  bool  $end  Whether the column is a due or end date (a range gives its end).
-     * @param  bool  $keepTime  Whether a range's time-only end keeps its time (Work End).
      */
-    private static function numericDate(string $text, bool $end, bool $keepTime): ?string
+    private static function numericDate(string $text, bool $end): ?string
     {
         $zone = null;
         $parts = array_map(function (string $part) use (&$zone): string {
@@ -429,12 +429,10 @@ class Presets
         if (count($parts) === 2) {
             $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
             if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
-                $read = $keepTime && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)
-                    ? $day.' '.self::clock($parts[1])
-                    : $day;
+                $read = $day.' '.self::clock($parts[1]);
             }
         }
-        $read = self::dayAndTime($read, $zone) ?? $read;
+        $read = self::dayAndTime($read, $zone) ?? self::day($read) ?? $read;
 
         return $read === trim($text) ? null : $read;
     }
@@ -622,7 +620,7 @@ class Presets
                 }
                 if (isset($writtenDates[$heading]) && $cell !== '') {
                     $end = in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true);
-                    $read = self::writtenDate($cell, $end) ?? self::numericDate($cell, $end, $writtenDates[$heading] === 'editTo');
+                    $read = self::writtenDate($cell, $end) ?? self::numericDate($cell, $end);
                     $cell = $read ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
