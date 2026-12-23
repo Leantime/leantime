@@ -73,7 +73,15 @@ class MentionListTest extends TestCase
             list.onExit();
             await answer(2, [people.ada, people.bo]);
             result.afterTheMention = shown();
-            result.params = requests.map((request) => request.params);
+            run('onStart', '');
+            run('onUpdate', 'bo');
+            requests[3].resolve([people.ada, people.bo]);
+            await answer(4, [people.bo]);
+            result.bothAtOnce = shown();
+            list.onExit();
+            list.onUpdate(props);
+            result.movedToAnotherMention = shown();
+            result.params = requests.slice(0, 3).map((request) => request.params);
             process.stdout.write(JSON.stringify({ ...result, errors }));
         })();
         JS;
@@ -103,6 +111,8 @@ class MentionListTest extends TestCase
         $this->assertSame([['Ada Lovelace']], $result['letterFirst'], 'the answer for the letters came before the one for the @');
         $this->assertSame([['Ada Lovelace']], $result['lateAnswer'], 'the late answer for the @ changes nothing');
         $this->assertSame([], $result['afterTheMention'], 'an answer after the mention is finished opens nothing');
+        $this->assertSame([['Bo Diaz']], $result['bothAtOnce'], 'both answers arrived together');
+        $this->assertSame([['Bo Diaz']], $result['movedToAnotherMention'], 'closing the list for the last mention does not keep the next one closed');
     }
 
     public function test_an_at_sign_alone_asks_for_everyone_without_an_empty_query(): void

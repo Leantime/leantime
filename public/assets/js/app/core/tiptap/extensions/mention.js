@@ -212,13 +212,13 @@ function createMentionExtension() {
     // after the mention is finished, and Tiptap hands each of them the props of the newest letter.
     // So the list is drawn once per letter, when the newest letter's own answer is in.
     var asked = 0;
-    var answered = 0;
+    var answer = { request: 0, users: [] };
     var shown = 0;
 
     function showItems(props) {
         var state = props.editor.isDestroyed ? null : pluginKey.getState(props.editor.state);
 
-        if (!state || !state.active || answered !== asked || shown === asked) {
+        if (!state || !state.active || answer.request !== asked || shown === asked) {
             return;
         }
 
@@ -229,7 +229,7 @@ function createMentionExtension() {
         }
 
         selectedIndex = 0;
-        currentItems = props.items || [];
+        currentItems = answer.users;
         commandRef = props.command;
 
         renderSuggestionItems(currentItems, popup, selectedIndex, selectItem);
@@ -256,17 +256,21 @@ function createMentionExtension() {
                 var query = props.query || '';
                 var request = ++asked;
                 return fetchUsers(query).then(function(users) {
-                    answered = Math.max(answered, request);
-
                     // Filter by query client-side as well for faster results
                     if (query) {
                         var lowerQuery = query.toLowerCase();
-                        return users.filter(function(user) {
+                        users = users.filter(function(user) {
                             return user.label.toLowerCase().includes(lowerQuery) ||
                                 (user.email && user.email.toLowerCase().includes(lowerQuery));
-                        }).slice(0, 10);
+                        });
                     }
-                    return users.slice(0, 10);
+                    users = users.slice(0, 10);
+
+                    if (request === asked) {
+                        answer = { request: request, users: users };
+                    }
+
+                    return users;
                 });
             },
 
@@ -325,6 +329,7 @@ function createMentionExtension() {
                         currentItems = [];
                         selectedIndex = 0;
                         commandRef = null;
+                        shown = 0;
                     },
                 };
             },
