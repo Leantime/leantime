@@ -207,6 +207,55 @@ leantime.ticketsController = (function () {
     };
 
 
+    /**
+     * The line from a board card's subtask count to the card of one of its subtasks, shown while
+     * the pointer is on the count.
+     *
+     * LeaderLine keeps every line it drew and re-draws them all when the window is resized. It
+     * stops at the first one whose card is gone, so the lines after it stay where they were.
+     * That's why a line goes away together with its cards, for instance when a saved dialog
+     * refreshes the board in place (core/modals.js): jQuery UI fires "remove" on an element
+     * before it leaves the page.
+     */
+    var initSubtaskLine = function (parentTicketId, subtaskId) {
+        var startElement = document.getElementById('subtaskLink_' + parentTicketId);
+        var endElement = document.getElementById('ticket_' + subtaskId);
+
+        if (!startElement || !endElement) {
+            return;
+        }
+
+        var startAnchor = LeaderLine.mouseHoverAnchor({
+            element: startElement,
+            showEffectName: 'draw',
+            style: {background: 'none', backgroundColor: 'none'},
+            hoverStyle: {background: 'none', backgroundColor: 'none', cursor: 'pointer'}
+        });
+
+        var line = new LeaderLine(startAnchor, endElement, {
+            startPlugColor: 'var(--accent1)',
+            endPlugColor: 'var(--accent2)',
+            gradient: true,
+            size: 2,
+            path: "grid",
+            startSocket: 'bottom',
+            endSocket: 'auto'
+        });
+
+        jQuery('#ticket_' + subtaskId + ', #ticket_' + parentTicketId).on('mouseup', function () {
+            if (line) {
+                line.position();
+            }
+        });
+
+        jQuery(startElement).add(endElement).on('remove', function () {
+            if (line) {
+                line.remove();
+                line = null;
+            }
+        });
+    };
+
     var updateRemainingHours = function (element, id) {
         var value = jQuery(element).val();
         leantime.ticketsRepository.updateRemainingHours(
@@ -2417,6 +2466,7 @@ leantime.ticketsController = (function () {
         initTimeSheetChart:initTimeSheetChart,
         initTicketSearchSubmit:initTicketSearchSubmit,
         initTicketKanban:initTicketKanban,
+        initSubtaskLine:initSubtaskLine,
         initTicketsTable:initTicketsTable,
         initEffortDropdown:initEffortDropdown,
         initMilestoneDropdown:initMilestoneDropdown,
