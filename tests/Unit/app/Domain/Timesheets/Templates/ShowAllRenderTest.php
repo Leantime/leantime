@@ -52,16 +52,49 @@ class ShowAllRenderTest extends TestCase
             $factory->setSettings($settings);
         }
 
-        $dom = new DOMDocument;
-        $dom->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
-        $cell = (new DOMXPath($dom))->query('//td[@data-order="2026-12-18 18:30:00"]')->item(0);
-        $this->assertInstanceOf(DOMElement::class, $cell);
-        $this->assertSame('12/19/2026', trim($cell->textContent));
-        $this->assertSame('12/19/2026', $cell->getAttribute('data-export'));
+        $row = $this->rows($html)[0];
+        $this->assertSame('2026-12-18 18:30:00', $row[1], 'The column sorts on the stored date.');
+        $this->assertSame('12/19/2026', $row[2], 'The column shows and exports the date the user sees.');
     }
 
-    /** Render one stored work date with the standard blank layout. */
-    private function renderWithEntry(string $workDate): string
+    /** The page carries the entries as values: text in them must not end the script or add HTML. */
+    public function test_text_of_an_entry_stays_inside_the_rows(): void
+    {
+        $description = '</script><script>alert(1)</script> & "Müller"';
+        $html = $this->renderWithEntry('2026-12-18 18:30:00', ['description' => $description]);
+
+        $this->assertStringNotContainsString('alert(1)</script>', $html);
+        $this->assertSame($description, $this->rows($html)[0][17]);
+    }
+
+    public function test_the_total_counts_every_entry(): void
+    {
+        $html = $this->renderWithEntry('2026-12-18 18:30:00');
+
+        $this->assertStringContainsString('<strong>1.5</strong>', $html);
+    }
+
+    /**
+     * The rows the table is drawn from.
+     *
+     * @return array<int, array<int, string|null>>
+     */
+    private function rows(string $html): array
+    {
+        $dom = new DOMDocument;
+        $dom->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $source = (new DOMXPath($dom))->query('//script[@id="allTimesheetsRows"]')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $source);
+
+        return json_decode($source->textContent, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Render one stored work date with the standard blank layout.
+     *
+     * @param  array<string, mixed>  $changes  Values that differ from the sample entry.
+     */
+    private function renderWithEntry(string $workDate, array $changes = []): string
     {
         return view('timesheets::showAll', [
             'layout' => 'global::layouts.blank',
@@ -80,7 +113,7 @@ class ShowAllRenderTest extends TestCase
             'ticketFilter' => -1,
             'clientFilter' => -1,
             'allClients' => [],
-            'allTimesheets' => [[
+            'allTimesheets' => [array_merge([
                 'id' => 7,
                 'workDate' => $workDate,
                 'hours' => 1.5,
@@ -104,7 +137,7 @@ class ShowAllRenderTest extends TestCase
                 'paid' => '0',
                 'paidDate' => '',
                 'userId' => 1,
-            ]],
+            ], $changes)],
         ])->render();
     }
 }

@@ -243,77 +243,8 @@
                     </tr>
 
                 </thead>
-                <tbody>
-
-                @php
-                    $sum = 0;
-                    $billableSum = 0;
-                @endphp
-
-                @foreach ($allTimesheets as $row)
-                    @php $sum = $sum + $row['hours']; @endphp
-                    <tr>
-                        <td data-order="{{ $row['id'] }}">
-                                @can('timesheets.edit')
-                                <a href="{{ BASE_URL }}/timesheets/editTime/{{ $row['id'] }}" class="editTimeModal">#{{ $row['id'] . ' - ' . __('label.edit') }} </a>
-                                @else
-                                #{{ $row['id'] }}
-                                @endcan
-                        </td>
-                        @php $workDate = format($row['workDate'])->date(); @endphp
-                        {{-- Sort on the stored UTC value; export the date the user sees. --}}
-                        <td data-order="{{ $row['workDate'] }}" data-export="{{ $workDate }}">
-                                {{ $workDate }}
-                        </td>
-                        <td data-order="{{ $row['hours'] }}">{{ $row['hours'] }} <small class="tw-opacity-60 tw-whitespace-nowrap">({{ \Leantime\Core\Support\Format::hoursMinutes($row['hours'], __('text.hours_minutes_short')) }})</small></td>
-                        <td data-order="{{ $row['planHours'] }}">{{ $row['planHours'] }}</td>
-                            @php $diff = $row['planHours'] - $row['hours']; @endphp
-                        <td data-order="{{ $diff }}">{{ $diff }}</td>
-                        <td data-order="{{ $row['headline'] }}"><a href="#/tickets/showTicket/{{ $row['ticketId'] }}">{{ $row['headline'] }}</a></td>
-
-                        <td data-order="{{ $row['name'] }}"><a href="{{ BASE_URL }}/projects/showProject/{{ $row['projectId'] }}">{{ $row['name'] }}</a></td>
-                        <td data-order="{{ $row['clientName'] }}"><a href="{{ BASE_URL }}/clients/showClient/{{ $row['clientId'] }}">{{ $row['clientName'] }}</a></td>
-
-                        <td>{!! sprintf(__('text.full_name'), $tpl->escape($row['firstname']), $tpl->escape($row['lastname'])) !!}</td>
-                        <td>{!! __($kind[$row['kind'] ?? 'GENERAL_BILLABLE'] ?? $kind['GENERAL_BILLABLE']) !!}</td>
-
-                        <td>{{ $row['milestone'] }}</td>
-                        <td>{{ $row['tags'] }}</td>
-
-                        <td>{{ $row['description'] }}</td>
-                        <td data-order="@if ($row['invoicedEmpl'] == '1'){{ format($row['invoicedEmplDate'])->date() }}@endif">
-                            @if ($row['invoicedEmpl'] == '1')
-                                {{ format($row['invoicedEmplDate'])->date() }}
-                            @else
-                                @can('timesheets.manage')
-                                    <input type="checkbox" name="invoicedEmpl[]" class="invoicedEmpl"
-                                value="{{ $row['id'] }}" />
-                                @endcan
-                            @endif
-                        </td>
-                        <td data-order="@if ($row['invoicedComp'] == '1'){{ format($row['invoicedCompDate'])->date() }}@endif">
-
-                            @if ($row['invoicedComp'] == '1')
-                                {{ format($row['invoicedCompDate'])->date() }}
-                            @else
-                                @can('timesheets.manage')
-                                <input type="checkbox" name="invoicedComp[]" class="invoicedComp" value="{{ $row['id'] }}" />
-                                @endcan
-                            @endif
-                        </td>
-                        <td data-order="@if ($row['paid'] == '1'){{ format($row['paidDate'])->date() }}@endif">
-
-                            @if ($row['paid'] == '1')
-                                {{ format($row['paidDate'])->date() }}
-                            @else
-                                @can('timesheets.manage')
-                                    <input type="checkbox" name="paid[]" class="paid" value="{{ $row['id'] }}" />
-                                @endcan
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-                </tbody>
+                <tbody></tbody>
+                @php $sum = array_sum(array_column($allTimesheets ?: [], 'hours')); @endphp
                 <tfoot>
                     <tr>
                         <td colspan="2"><strong>{!! __('label.total_hours') !!}</strong></td>
@@ -337,6 +268,14 @@
                     </tr>
                 </tfoot>
             </table>
+            {{-- The table's rows as values: DataTables draws only the ones on screen, so a year of entries opens. --}}
+            <script type="application/json" id="allTimesheetsRows"
+                data-can-edit="{{ \Illuminate\Support\Facades\Gate::allows('timesheets.edit') ? '1' : '' }}"
+                data-can-manage="{{ \Illuminate\Support\Facades\Gate::allows('timesheets.manage') ? '1' : '' }}"
+                data-edit-label="{{ __('label.edit') }}">{!! json_encode(
+                    (new \Leantime\Domain\Timesheets\Support\TimesheetTableRows($kind))->build($allTimesheets ?: []),
+                    JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
+                ) !!}</script>
             {{-- Not in the tfoot: DataTables hides a footer cell with its column (Columns menu, kept by stateSave), so a hidden column took the button with it. --}}
             @can('timesheets.manage')
             <div class="right">
