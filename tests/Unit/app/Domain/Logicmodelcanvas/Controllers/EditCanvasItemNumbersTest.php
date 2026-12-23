@@ -29,6 +29,9 @@ class EditCanvasItemNumbersTest extends TestCase
 
     private SQLiteConnection $db;
 
+    /** @var array<int, array{string, string}> Messages the person gets, the last one is shown. */
+    private array $notifications = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -60,12 +63,13 @@ class EditCanvasItemNumbersTest extends TestCase
         $this->save(['currentValue' => $sent, 'endValue' => '250']);
 
         $this->assertEquals([$stored, 250], [$this->item()['currentValue'], $this->item()['endValue']]);
+        $this->assertSame('success', end($this->notifications)[1]);
     }
 
     /** @return array<string, array{string, float}> */
     public static function changedNumbers(): array
     {
-        return ['whole' => ['30', 30], 'decimal' => ['1234.56', 1234.56], 'below one' => ['0.5', 0.5], 'zero' => ['0', 0], 'negative' => ['-3.25', -3.25], 'exponent, which a number field allows' => ['1e3', 1000]];
+        return ['whole' => ['30', 30], 'decimal' => ['1234.56', 1234.56], 'below one' => ['0.5', 0.5], 'zero' => ['0', 0], 'negative' => ['-3.25', -3.25], 'exponent, which a number field allows' => ['1e3', 1000], 'the largest' => ['99999999.99', 99999999.99]];
     }
 
     /** @dataProvider blanks */
@@ -99,12 +103,21 @@ class EditCanvasItemNumbersTest extends TestCase
         $this->assertEquals([40, 100], [$this->item()['currentValue'], $this->item()['endValue']]);
     }
 
-    public function test_text_that_is_not_a_number_does_not_replace_one(): void
+    /** @dataProvider numbersThatCannotBeStored */
+    public function test_a_number_that_cannot_be_stored_keeps_the_old_one_and_says_so(string $sent): void
     {
-        // The database would keep the 1 of "1,234.50".
-        $this->save(['currentValue' => '1,234.50', 'endValue' => 'many']);
+        $this->save(['description' => 'Books given to families', 'currentValue' => $sent, 'endValue' => '250']);
 
-        $this->assertEquals([22.5, 100], [$this->item()['currentValue'], $this->item()['endValue']]);
+        $this->assertEquals([22.5, 250], [$this->item()['currentValue'], $this->item()['endValue']]);
+        $this->assertSame('Books given to families', $this->item()['description']);
+        $this->assertSame(['logicmodel.notification.number_not_saved', 'error'], end($this->notifications));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function numbersThatCannotBeStored(): array
+    {
+        // The database would store 1, 0 and its largest number instead.
+        return ['thousands separator' => ['1,234.50'], 'text' => ['many'], 'too large' => ['250000000'], 'rounds up to too large' => ['99999999.995'], 'too small' => ['-100000000'], 'infinite' => ['1e309']];
     }
 
     /** @param  array<string, ?string>  $fields  On top of what the window always sends. */
@@ -129,7 +142,14 @@ class EditCanvasItemNumbersTest extends TestCase
             app()->instance($class, $this->createMock($class));
         }
 
-        (new EditCanvasItem($this->createMock(IncomingRequest::class), $this->createMock(Template::class), $this->createMock(Language::class)))->post($fields + [
+        $language = $this->createMock(Language::class);
+        $language->method('__')->willReturnArgument(0);
+        $tpl = $this->createMock(Template::class);
+        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
+            $this->notifications[] = [$message, $type];
+        });
+
+        (new EditCanvasItem($this->createMock(IncomingRequest::class), $tpl, $language))->post($fields + [
             'changeItem' => '1', 'itemId' => '5', 'canvasId' => '2', 'box' => 'lm_outputs', 'description' => 'Books given out', 'status' => 'status_draft',
             'relates' => null, 'assumptions' => null, 'data' => null, 'conclusion' => null, 'milestoneId' => null,
         ]);
