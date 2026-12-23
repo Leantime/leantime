@@ -26,7 +26,7 @@ class EditIdeaTool extends Tool
     private const FIELDS = ['title' => 'description', 'details' => 'data', 'stage' => 'box', 'tags' => 'tags'];
 
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**

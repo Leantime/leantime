@@ -26,10 +26,10 @@ class BoardNotifier
 {
     public function __construct(
         private ProjectService $projectService,
-        private ProjectRepository $projectRepository,
-        private QueueRepository $queueRepository,
+        private readonly ProjectRepository $projectRepository,
+        private readonly QueueRepository $queueRepository,
         private LanguageCore $language,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**

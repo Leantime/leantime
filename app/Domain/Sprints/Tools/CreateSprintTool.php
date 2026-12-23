@@ -21,7 +21,7 @@ use Leantime\Domain\Sprints\Services\Sprints;
 class CreateSprintTool extends Tool
 {
     public function __construct(
-        private Sprints $sprintsService,
+        private readonly Sprints $sprintsService,
     ) {}
 
     /**

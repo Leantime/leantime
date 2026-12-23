@@ -31,7 +31,7 @@ class ReviewedRows
      */
     private const CLAIM_LOCK_SECONDS = 30;
 
-    private ImportStorage $storage;
+    private readonly ImportStorage $storage;
 
     public function __construct(?ImportStorage $storage = null)
     {

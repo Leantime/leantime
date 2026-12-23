@@ -44,7 +44,7 @@ class SearchModulesTest extends \Unit\TestCase
         {
             public ?SearchQuery $lastQuery = null;
 
-            public function __construct(private string $providerKey) {}
+            public function __construct(private readonly string $providerKey) {}
 
             public function key(): string
             {

@@ -36,8 +36,8 @@ class OneThing extends BaseService
     public const MAX_RANGE_DAYS = 62;
 
     public function __construct(
-        private SettingRepository $settings,
-        private TicketRepository $tickets,
+        private readonly SettingRepository $settings,
+        private readonly TicketRepository $tickets,
     ) {}
 
     /**

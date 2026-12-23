@@ -130,7 +130,7 @@ class JsonrpcTest extends \Unit\TestCase
             \Leantime\Domain\Comments\Services\Comments::class,
             fn () => new class($secret)
             {
-                public function __construct(private string $secret) {}
+                public function __construct(private readonly string $secret) {}
 
                 public function pollComments(?int $projectId = null, ?int $moduleId = null): array
                 {
@@ -453,7 +453,7 @@ class JsonrpcTest extends \Unit\TestCase
             \Leantime\Domain\Projects\Services\Projects::class,
             fn () => new class($dispatchedNotifications)
             {
-                public function __construct(private \ArrayObject $dispatchedNotifications) {}
+                public function __construct(private readonly \ArrayObject $dispatchedNotifications) {}
 
                 public function notifyProjectUsers(\Leantime\Domain\Notifications\Models\Notification $notification): void
                 {
@@ -505,7 +505,7 @@ class JsonrpcTest extends \Unit\TestCase
             \Leantime\Domain\Notifications\Services\WebhookQueue::class,
             fn () => new class($queueRuns)
             {
-                public function __construct(private \ArrayObject $queueRuns) {}
+                public function __construct(private readonly \ArrayObject $queueRuns) {}
 
                 public function processQueue(): void
                 {

@@ -13,14 +13,14 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 
 class Integrations
 {
-    private IntegrationsRepo $integrationRepo;
+    private readonly IntegrationsRepo $integrationRepo;
 
-    private LeantimeEntities $leantimeEntities;
+    private readonly LeantimeEntities $leantimeEntities;
 
     /**
      * Initializes the service dependencies.
      */
-    private ReviewedRows $reviewedRows;
+    private readonly ReviewedRows $reviewedRows;
 
     public function __construct(IntegrationsRepo $integrationRepo, LeantimeEntities $leantimeEntities, ?ReviewedRows $reviewedRows = null)
     {

@@ -21,8 +21,8 @@ class JsonRpcResponse implements LeantimeResponseInterface
      * @param  int|string|null  $id  The request id; null indicates a notification.
      */
     public function __construct(
-        private mixed $result,
-        private int|string|null $id = null,
+        private readonly mixed $result,
+        private readonly int|string|null $id = null,
     ) {}
 
     /**

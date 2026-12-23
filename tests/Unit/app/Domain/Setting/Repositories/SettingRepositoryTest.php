@@ -91,7 +91,7 @@ class SettingRepositoryTest extends TestCase
         {
             private string $key = '';
 
-            public function __construct(private object $database) {}
+            public function __construct(private readonly object $database) {}
 
             public function where(string $column, mixed $value): static
             {

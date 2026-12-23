@@ -22,7 +22,7 @@ use Leantime\Domain\Tickets\Support\DueDate;
 class FindMilestonesTool extends Tool
 {
     public function __construct(
-        private Tickets $ticketsService,
+        private readonly Tickets $ticketsService,
     ) {}
 
     /**

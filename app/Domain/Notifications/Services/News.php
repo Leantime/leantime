@@ -37,7 +37,7 @@ class News
     /** Longer than a download can take (see download()). */
     private const LOCK_SECONDS = 10;
 
-    private Setting $settingService;
+    private readonly Setting $settingService;
 
     /**
      * __construct - get database connection

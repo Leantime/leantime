@@ -43,7 +43,7 @@ class EntityFormatterDatesTest extends TestCase
 
         return new class($formatter)
         {
-            public function __construct(private AbstractEntityFormatter $formatter) {}
+            public function __construct(private readonly AbstractEntityFormatter $formatter) {}
 
             public function date(mixed $value): string
             {

@@ -22,7 +22,7 @@ class MappingService
      * @param  WorkStructureRepository  $repo  WorkStructure repository
      */
     public function __construct(
-        private WorkStructureRepository $repo
+        private readonly WorkStructureRepository $repo
     ) {}
 
     /**

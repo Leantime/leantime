@@ -39,7 +39,7 @@ class Install
     /**
      * Laravel database manager for creating connections
      */
-    private DatabaseManager $dbManager;
+    private readonly DatabaseManager $dbManager;
 
     /**
      * db update scripts listed out by version number with leading zeros A.BB.CC => ABBCC

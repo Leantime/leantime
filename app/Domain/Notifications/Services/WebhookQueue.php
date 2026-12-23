@@ -36,8 +36,8 @@ class WebhookQueue
     public const MAX_ROWS_PER_RUN = 10;
 
     public function __construct(
-        private QueueRepository $queueRepo,
-        private DeliverPersonalWebhooks $deliverJob,
+        private readonly QueueRepository $queueRepo,
+        private readonly DeliverPersonalWebhooks $deliverJob,
     ) {}
 
     /**

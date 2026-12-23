@@ -9,8 +9,8 @@ use Leantime\Domain\Queue\Repositories\Queue;
 class HttpRequestWorker
 {
     public function __construct(
-        private Queue $queue,
-        private Client $client
+        private readonly Queue $queue,
+        private readonly Client $client
     ) {}
 
     public function handleQueue($messages)

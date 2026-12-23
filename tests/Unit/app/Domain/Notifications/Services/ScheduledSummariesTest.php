@@ -174,7 +174,7 @@ class WeeklyTestSummary implements ScheduledSummary
     /**
      * @param  list<int>  $users
      */
-    public function __construct(private array $users) {}
+    public function __construct(private readonly array $users) {}
 
     public function startRun(CarbonImmutable $nowUtc): bool
     {

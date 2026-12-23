@@ -65,12 +65,12 @@ class PushRelay
     private const MAX_MESSAGES_PER_REQUEST = 100;
 
     public function __construct(
-        private Client $httpClient,
+        private readonly Client $httpClient,
         private SettingRepository $settingsRepo,
-        private PluginService $pluginService,
-        private UserService $userService,
-        private AppSettings $appSettings,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly PluginService $pluginService,
+        private readonly UserService $userService,
+        private readonly AppSettings $appSettings,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**

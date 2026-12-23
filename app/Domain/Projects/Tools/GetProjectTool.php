@@ -25,7 +25,7 @@ class GetProjectTool extends Tool
 {
     public function __construct(
         private Projects $projectService,
-        private Comments $commentsService,
+        private readonly Comments $commentsService,
     ) {}
 
     /**

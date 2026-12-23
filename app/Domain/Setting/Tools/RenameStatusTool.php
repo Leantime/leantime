@@ -21,7 +21,7 @@ use Leantime\Domain\Setting\Services\Setting;
 class RenameStatusTool extends Tool
 {
     public function __construct(
-        private Setting $settingService,
+        private readonly Setting $settingService,
     ) {}
 
     /**

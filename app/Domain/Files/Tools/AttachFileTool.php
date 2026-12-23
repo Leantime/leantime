@@ -25,7 +25,7 @@ class AttachFileTool extends Tool
     private const TARGETS = ['task' => 'ticket', 'project' => 'project'];
 
     public function __construct(
-        private Files $filesService,
+        private readonly Files $filesService,
     ) {}
 
     /**

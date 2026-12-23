@@ -43,21 +43,21 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Reports extends BaseService
 {
-    private AppSettingCore $appSettings;
+    private readonly AppSettingCore $appSettings;
 
-    private EnvironmentCore $config;
+    private readonly EnvironmentCore $config;
 
-    private ProjectRepository $projectRepository;
+    private readonly ProjectRepository $projectRepository;
 
-    private SprintRepository $sprintRepository;
+    private readonly SprintRepository $sprintRepository;
 
-    private ReportRepository $reportRepository;
+    private readonly ReportRepository $reportRepository;
 
-    private SettingsService $settings;
+    private readonly SettingsService $settings;
 
     private TicketRepository $ticketRepository;
 
-    private SprintService $sprintService;
+    private readonly SprintService $sprintService;
 
     public function __construct(
         AppSettingCore $appSettings,

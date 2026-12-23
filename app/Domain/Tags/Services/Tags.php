@@ -12,9 +12,9 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
  */
 class Tags
 {
-    private ProjectRepository $projectRepository;
+    private readonly ProjectRepository $projectRepository;
 
-    private CanvaRepository $canvasRepository;
+    private readonly CanvaRepository $canvasRepository;
 
     private TicketRepository $ticketRepository;
 

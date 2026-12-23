@@ -33,9 +33,9 @@ class OAuthKeys
     private ?array $resolvedKeys = null;
 
     public function __construct(
-        private Environment $config,
+        private readonly Environment $config,
         private DatabaseManager $db,
-        private StringEncrypter $encrypter,
+        private readonly StringEncrypter $encrypter,
     ) {}
 
     /**

@@ -57,11 +57,11 @@ class Backgrounds extends BaseService
     private const LOCK_WAIT_SECONDS = 10;
 
     public function __construct(
-        private Theme $theme,
-        private Environment $config,
-        private Files $files,
-        private HttpClient $http,
-        private Setting $settings,
+        private readonly Theme $theme,
+        private readonly Environment $config,
+        private readonly Files $files,
+        private readonly HttpClient $http,
+        private readonly Setting $settings,
         private CacheManager $cache,
     ) {}
 

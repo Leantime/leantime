@@ -30,9 +30,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasComment
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     /**
      * __construct - resolve dependencies and determine the canvas slug from request.
@@ -46,12 +46,12 @@ class EditCanvasComment
      * @param  TemplateRegistry  $templateRegistry  Template registry
      */
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private CommentRepository $commentsRepo,
+        private readonly CommentRepository $commentsRepo,
         private ProjectService $projectService,
-        private BlueprintsService $blueprintsService,
+        private readonly BlueprintsService $blueprintsService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));

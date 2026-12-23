@@ -22,7 +22,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 class ScheduleTaskOnCalendarTool extends Tool
 {
     public function __construct(
-        private Tickets $ticketService,
+        private readonly Tickets $ticketService,
     ) {}
 
     /**

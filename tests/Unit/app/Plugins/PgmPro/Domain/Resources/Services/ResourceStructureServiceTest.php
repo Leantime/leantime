@@ -330,7 +330,7 @@ class ResourceStructureServiceTest extends TestCase
                 Db $dbCore,
                 ProjectService $projectService,
                 Programs $programService,
-                private array $canvasIds,
+                private readonly array $canvasIds,
             ) {
                 parent::__construct($repo, $dbCore, $projectService, $programService);
             }

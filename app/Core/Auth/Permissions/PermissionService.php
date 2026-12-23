@@ -56,9 +56,9 @@ class PermissionService
     private array $projectMemberships = [];
 
     public function __construct(
-        private PermissionRepository $repo,
-        private RoleResolver $roles,
-        private ChecksProjectAccess $projectAccess,
+        private readonly PermissionRepository $repo,
+        private readonly RoleResolver $roles,
+        private readonly ChecksProjectAccess $projectAccess,
         private ProjectModules $projectModules,
     ) {}
 

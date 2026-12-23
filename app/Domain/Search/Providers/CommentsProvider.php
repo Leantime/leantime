@@ -18,8 +18,8 @@ use Leantime\Domain\Search\Support\Highlighter;
 class CommentsProvider implements SearchProvider
 {
     public function __construct(
-        private SearchRepository $searchRepository,
-        private PermissionService $permissions,
+        private readonly SearchRepository $searchRepository,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function key(): string

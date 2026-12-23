@@ -27,8 +27,8 @@ class RecipientAccess
     private array $effectiveRoles = [];
 
     public function __construct(
-        private ReminderRepository $reminders,
-        private PermissionService $permissions,
+        private readonly ReminderRepository $reminders,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function can(int $userId, int $projectId, string $permission): bool

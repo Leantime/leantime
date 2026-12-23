@@ -16,7 +16,7 @@ class Files
 
     private ConnectionInterface $db;
 
-    private FileManagerInterface $fileManager;
+    private readonly FileManagerInterface $fileManager;
 
     public function __construct(DbCore $db, FileManagerInterface $fileManager)
     {

@@ -203,7 +203,7 @@ namespace Unit\app\Domain\Notifications\Services {
 
                 private ?int $projectId = null;
 
-                public function __construct(private object $world) {}
+                public function __construct(private readonly object $world) {}
 
                 public function join(mixed ...$arguments): static
                 {

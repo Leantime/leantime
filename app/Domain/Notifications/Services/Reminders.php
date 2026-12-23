@@ -22,12 +22,12 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 class Reminders
 {
     public function __construct(
-        private ReminderSettings $settings,
-        private SummaryBuilder $builder,
-        private TicketRepository $tickets,
-        private PermissionService $permissions,
-        private ReminderRepository $reminders,
-        private WeeklySummaryBuilder $weeklyBuilder,
+        private readonly ReminderSettings $settings,
+        private readonly SummaryBuilder $builder,
+        private readonly TicketRepository $tickets,
+        private readonly PermissionService $permissions,
+        private readonly ReminderRepository $reminders,
+        private readonly WeeklySummaryBuilder $weeklyBuilder,
     ) {}
 
     /**

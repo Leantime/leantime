@@ -48,16 +48,16 @@ class AssignmentNotifier
 
     public function __construct(
         private TicketRepository $ticketRepository,
-        private UserRepository $userRepository,
-        private ProjectRepository $projectRepository,
-        private Notifications $notificationService,
-        private QueueRepository $queueRepository,
-        private SettingRepository $settingsRepository,
+        private readonly UserRepository $userRepository,
+        private readonly ProjectRepository $projectRepository,
+        private readonly Notifications $notificationService,
+        private readonly QueueRepository $queueRepository,
+        private readonly SettingRepository $settingsRepository,
         private LanguageCore $language,
-        private Push $push,
-        private TrustedAppUrl $trustedAppUrl,
-        private Environment $config,
-        private PermissionService $permissions,
+        private readonly Push $push,
+        private readonly TrustedAppUrl $trustedAppUrl,
+        private readonly Environment $config,
+        private readonly PermissionService $permissions,
         private ?UserLocales $locales = null,
     ) {}
 

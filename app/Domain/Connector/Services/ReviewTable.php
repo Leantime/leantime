@@ -36,8 +36,8 @@ class ReviewTable
     private array $projectNames = [];
 
     public function __construct(
-        private Users $userService,
-        private Tickets $ticketService,
+        private readonly Users $userService,
+        private readonly Tickets $ticketService,
         private Projects $projectService,
         private Language $language,
     ) {}

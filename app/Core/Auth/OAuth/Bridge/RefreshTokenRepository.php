@@ -15,7 +15,7 @@ class RefreshTokenRepository extends PassportRefreshTokenRepository
 {
     public function __construct(
         Dispatcher $events,
-        private OAuthTokenStore $tokenStore,
+        private readonly OAuthTokenStore $tokenStore,
     ) {
         parent::__construct($events);
     }

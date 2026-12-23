@@ -35,7 +35,7 @@ class Goalcanvas extends BaseService
     /** Database canvas type for goal boards (CANVAS_NAME "goal" + "canvas"). */
     private const CANVAS_TYPE = 'goalcanvas';
 
-    private GoalcanvaRepository $goalRepository;
+    private readonly GoalcanvaRepository $goalRepository;
 
     private ProjectService $projectService;
 

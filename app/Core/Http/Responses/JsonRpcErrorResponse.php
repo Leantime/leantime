@@ -24,10 +24,10 @@ use Throwable;
 class JsonRpcErrorResponse implements LeantimeResponseInterface
 {
     public function __construct(
-        private int $code,
-        private string $message,
-        private mixed $data = null,
-        private int|string|null $id = 0,
+        private readonly int $code,
+        private readonly string $message,
+        private readonly mixed $data = null,
+        private readonly int|string|null $id = 0,
     ) {}
 
     /**
