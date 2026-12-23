@@ -28,8 +28,8 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if include "leantime.pluginVolume" . }}
-      # Only for custom images that come with plugins: the volume would hide those, so they are copied
-      # into it, and the image's version wins on every start. The official image has none.
+      # For custom images that come with plugins: the volume would hide those, so they are copied into
+      # it, and the image's version wins on every start. The official image has none.
       initContainers:
         - name: plugins-from-image
           securityContext:
@@ -41,6 +41,9 @@ spec:
             - -c
             - |
               set -e
+              # Made here, as Leantime's own user. Kubernetes would make it as root, and on a disk that
+              # belongs to that user Leantime could not write to it then.
+              mkdir -p /volume/plugins 2>/dev/null || true
               cd /var/www/html/app/Plugins
               for plugin in *; do
                 [ -e "$plugin" ] || continue
@@ -50,7 +53,6 @@ spec:
                 new="/volume/new-$HOSTNAME"
                 old="/volume/old-$HOSTNAME"
                 rm -rf "$new" "$old"
-                mkdir -p /volume/plugins
                 cp -R "$plugin" "$new"
                 mv -T "$kept" "$old" 2>/dev/null || true
                 # Another pod that starts at the same time may have put it there already.
