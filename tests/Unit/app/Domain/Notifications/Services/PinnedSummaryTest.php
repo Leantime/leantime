@@ -146,7 +146,7 @@ class PinnedSummaryTest extends TestCase
         $rows = $this->service()->getBellNotifications(7, $this->now());
         $this->assertSame($weekly, (int) $rows[0]['id'], 'on a day with both, the later one is pinned');
         $this->assertTrue($rows[0]['pinned']);
-        $this->assertSame(1, count(array_filter(array_column($rows, 'pinned'))));
+        $this->assertCount(1, array_filter(array_column($rows, 'pinned')));
     }
 
     public function test_someone_else_s_summary_is_never_pinned_for_you(): void
