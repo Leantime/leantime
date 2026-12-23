@@ -47,7 +47,7 @@ class WidgetRefreshCest
         $I->amOnPage('/tickets/showKanban');
         $timerButton = '#timer-button-container-'.$this->ticketId;
         $I->waitForElement($timerButton.' a[hx-patch*="start-timer"]', 60);
-        $this->collectScriptErrors($I);
+        $this->watchThePage($I);
 
         $I->executeJS('document.querySelector("'.$timerButton.' a[hx-patch*=start-timer]").click();');
         $I->waitForElement('#timerHeadMenu .punchOut', 30);
@@ -56,9 +56,11 @@ class WidgetRefreshCest
 
         $I->executeJS('document.querySelector("'.$timerButton.' a[hx-patch*=stop-timer]").click();');
         $I->waitForJS('return document.querySelector("#timerHeadMenu .punchOut") === null;', 30);
+        $I->waitForElement($timerButton.' a[hx-patch*="start-timer"]', 30);
         $I->wait(2);
 
         $this->assertNoScriptErrors($I);
+        Assert::assertSame([], $this->requestsTo($I, 'stopwatch/get-status'), 'The answer redraws the header timer, so it does not ask for itself');
     }
 
     #[Group('ticket')]
@@ -68,8 +70,9 @@ class WidgetRefreshCest
         $I->wantTo('Add a To-Do on My Work while the widget refreshes and see it in the list');
 
         $I->amOnPage('/dashboard/home');
-        $I->waitForElement('#yourToDoContainer form[hx-post$="addTodo"]', 60);
-        $this->collectScriptErrors($I);
+        // The widget loads after the page; htmx connects its form a moment after it is shown.
+        $I->waitForJS('var form = document.querySelector("#yourToDoContainer form[hx-post$=addTodo]"); return form !== null && Boolean((form["htmx-internal-data"] || {}).initHash);', 60);
+        $this->watchThePage($I);
 
         $I->executeJS('
             // Two events in a row, as a due date change on a subtask sends them.
@@ -78,6 +81,8 @@ class WidgetRefreshCest
             var form = document.querySelector("#yourToDoContainer form[hx-post$=addTodo]");
             form.querySelector("[name=headline]").value = "Added during a refresh";
             form.querySelector("[name=projectId]").value = "'.$this->projectId.'";
+            // A double click on Save.
+            form.querySelector("[type=submit]").click();
             form.querySelector("[type=submit]").click();
         ');
 
@@ -85,6 +90,7 @@ class WidgetRefreshCest
         $I->wait(2);
         $I->seeNumRecords(1, 'zp_tickets', ['headline' => 'Added during a refresh']);
         $this->assertNoScriptErrors($I);
+        Assert::assertCount(1, $this->requestsTo($I, 'addTodo'), 'A double click on Save sends the to-do once');
     }
 
     #[Group('ticket')]
@@ -95,7 +101,7 @@ class WidgetRefreshCest
 
         $I->amOnPage('/dashboard/show');
         $I->waitForElement('#progress_description', 60);
-        $this->collectScriptErrors($I);
+        $this->watchThePage($I);
 
         // The second click comes when the first answer starts to arrive: the first tick is saved, but
         // its request still runs. So the requests always overlap here, and the server is never asked
@@ -129,9 +135,11 @@ class WidgetRefreshCest
         Assert::assertSame('stopped', $I->executeJS('return window.__firstTick;'), 'The second tick takes over from the first request');
     }
 
-    private function collectScriptErrors(AcceptanceTester $I): void
+    private function watchThePage(AcceptanceTester $I): void
     {
         $I->executeJS('
+            window.__requests = [];
+            document.addEventListener("htmx:beforeSend", function (event) { window.__requests.push(event.detail.requestConfig.path); });
             window.__scriptErrors = [];
             window.addEventListener("error", function (event) { window.__scriptErrors.push(event.message); });
         ');
@@ -140,5 +148,18 @@ class WidgetRefreshCest
     private function assertNoScriptErrors(AcceptanceTester $I): void
     {
         Assert::assertSame([], $I->executeJS('return window.__scriptErrors;'));
+    }
+
+    /**
+     * The htmx requests to an address since watchThePage().
+     *
+     * @return array<int, string>
+     */
+    private function requestsTo(AcceptanceTester $I, string $address): array
+    {
+        return array_values(array_filter(
+            $I->executeJS('return window.__requests;'),
+            fn (string $path): bool => str_contains($path, $address)
+        ));
     }
 }
