@@ -362,7 +362,7 @@ class TicketsServiceTest extends TestCase
      */
     public function test_get_client_name_by_id_returns_empty_for_zero_id()
     {
-        $this->assertEquals('', $this->ticketsService->getClientNameById(0));
+        $this->assertSame('', $this->ticketsService->getClientNameById(0));
     }
 
     /**
@@ -376,7 +376,7 @@ class TicketsServiceTest extends TestCase
             ])
         );
 
-        $this->assertEquals('Acme Inc', $service->getClientNameById(5));
+        $this->assertSame('Acme Inc', $service->getClientNameById(5));
     }
 
     /**
@@ -390,7 +390,7 @@ class TicketsServiceTest extends TestCase
             ])
         );
 
-        $this->assertEquals('', $service->getClientNameById(99));
+        $this->assertSame('', $service->getClientNameById(99));
     }
 
     /**
