@@ -25,18 +25,17 @@ final class AssetVersion
     }
 
     /**
-     * The "?v=" value for a file whose address the page may change to a neighbour's: switching between
-     * light.css and dark.css keeps the "?v=". So all files of that type in the folder share the newest time.
+     * One "?v=" value for a whole set of files: the time of the newest one.
      *
-     * @param  string  $file  Full path on disk.
+     * For files whose address the page may change to another one of the set and keep the "?v=", as
+     * the light and dark switch does with the theme's styles.
+     *
+     * @param  string  $pattern  glob() pattern, for example "/path/theme/{name}/css/*.css".
      * @param  string  $fallback  Used when there is no such file, normally the app version.
      */
-    public static function ofFolder(string $file, string $fallback): string
+    public static function ofNewest(string $pattern, string $fallback): string
     {
-        $times = array_filter(array_map(
-            filemtime(...),
-            glob(dirname($file).'/*.'.pathinfo($file, PATHINFO_EXTENSION)) ?: []
-        ));
+        $times = array_filter(array_map(filemtime(...), glob($pattern) ?: []));
 
         return $times === [] ? $fallback : (string) max($times);
     }

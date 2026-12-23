@@ -28,22 +28,22 @@ class AssetVersionTest extends TestCase
         $this->assertStringEndsWith('/dist/js/no-such-file.js?v=3.18.0', AssetVersion::distUrl('js/no-such-file.js', '3.18.0'));
     }
 
-    public function test_light_and_dark_share_the_newest_time(): void
+    public function test_the_files_a_page_switches_between_share_the_newest_time(): void
     {
         $folder = sys_get_temp_dir().'/lt-theme-'.bin2hex(random_bytes(6));
-        mkdir($folder);
-        touch($folder.'/light.css', 1000);
-        touch($folder.'/dark.css', 2000);
-        touch($folder.'/theme.js', 3000);
+        foreach (['default/light.css' => 1000, 'default/dark.css' => 2000, 'minimal/light.css' => 3000, 'minimal/theme.js' => 4000] as $file => $time) {
+            is_dir(dirname($folder.'/'.$file)) || mkdir(dirname($folder.'/'.$file), 0777, true);
+            touch($folder.'/'.$file, $time);
+        }
         clearstatcache();
 
-        $this->assertSame('2000', AssetVersion::ofFolder($folder.'/light.css', '3.18.0'));
-        $this->assertSame('2000', AssetVersion::ofFolder($folder.'/dark.css', '3.18.0'));
+        $this->assertSame('3000', AssetVersion::ofNewest($folder.'/*/*.css', '3.18.0'));
 
-        array_map(unlink(...), glob($folder.'/*'));
+        array_map(unlink(...), glob($folder.'/*/*'));
+        array_map(rmdir(...), glob($folder.'/*'));
         rmdir($folder);
 
-        $this->assertSame('3.18.0', AssetVersion::ofFolder($folder.'/light.css', '3.18.0'));
+        $this->assertSame('3.18.0', AssetVersion::ofNewest($folder.'/*/*.css', '3.18.0'));
     }
 
     /**

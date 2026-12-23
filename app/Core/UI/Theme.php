@@ -849,14 +849,17 @@ class Theme
             return false;
         }
 
+        // One value for all themes: the page switches between their files and keeps the "?v=".
+        $version = AssetVersion::ofNewest(ROOT.'/theme/*/'.$assetType.'/*.'.$assetType, $this->appSettings->appVersion);
+
         $file = '/'.$assetType.'/'.$fileName.'.min.'.$assetType;
         if (file_exists($this->getDir().$file)) {
-            return $this->getUrl().$file.'?v='.AssetVersion::ofFolder($this->getDir().$file, $this->appSettings->appVersion);
+            return $this->getUrl().$file.'?v='.$version;
         }
 
         $file = '/'.$assetType.'/'.$fileName.'.'.$assetType;
         if (file_exists($this->getDir().$file)) {
-            return $this->getUrl().$file.'?v='.AssetVersion::ofFolder($this->getDir().$file, $this->appSettings->appVersion);
+            return $this->getUrl().$file.'?v='.$version;
         }
 
         return false;
