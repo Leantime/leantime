@@ -627,8 +627,13 @@ jQuery(function($, undefined) {
             nyroModal: function(opts, fullObj) {
                 if (_internal.firstInit) {
                     _internal._container = $('<div />').appendTo($b);
-                    $w.smartresize($.proxy(_internal._resize, _internal));
-                    $d.bind('keydown.nyroModal', $.proxy(_internal._keyHandler, _internal));
+                    // Leantime: bound a moment later, so they don't belong to the page script that sets up the
+                    // first dialog. core/modals.js removes the listeners of page scripts when it refreshes
+                    // the page in place, and from then on Escape no longer closed any dialog.
+                    setTimeout(function() {
+                        $w.smartresize($.proxy(_internal._resize, _internal));
+                        $d.bind('keydown.nyroModal', $.proxy(_internal._keyHandler, _internal));
+                    }, 0);
                     _internal._calculateFullSize();
                     _internal.firstInit = false;
                 }
