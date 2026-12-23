@@ -72,14 +72,13 @@ leantime.helpGuide = (function () {
     // Tells plugins which view shows, so a chat tab can wake up (focus, load) when it opens.
     var lastAnnounced = '';
     var announceView = function () {
-        var el = root();
-        var state = (el && el.classList.contains('is-open') ? 'open:' : 'closed:') + currentView();
+        var state = (isOpen() ? 'open:' : 'closed:') + currentView();
         if (state === lastAnnounced) {
             return;
         }
         lastAnnounced = state;
         document.dispatchEvent(new CustomEvent('lt:guide:view', {
-            detail: { view: currentView(), open: !!el && el.classList.contains('is-open') }
+            detail: { view: currentView(), open: isOpen() }
         }));
     };
 
@@ -226,11 +225,7 @@ leantime.helpGuide = (function () {
             spotlight.setAttribute('aria-hidden', 'true');
             document.body.appendChild(spotlight);
         }
-        var pad = 6;
-        spotlight.style.left = (rect.left - pad) + 'px';
-        spotlight.style.top = (rect.top - pad) + 'px';
-        spotlight.style.width = (rect.width + pad * 2) + 'px';
-        spotlight.style.height = (rect.height + pad * 2) + 'px';
+        placeRing(spotlight, rect, 6);
     };
 
     var removeSpotlight = function () {
@@ -284,7 +279,10 @@ leantime.helpGuide = (function () {
         } else {
             var below = rect.bottom + 12 + height <= window.innerHeight - 8;
             coach.classList.add(below ? 'is-below' : 'is-above');
-            coach.style.left = clampLeft(rect.left + rect.width / 2 - 24) + 'px';
+            var center = rect.left + rect.width / 2;
+            var x = clampLeft(center - 24);
+            coach.style.left = x + 'px';
+            coach.style.setProperty('--lt-coach-arrow-x', Math.max(16, Math.min(center - x - 6, width - 24)) + 'px');
             coach.style.top = (below ? rect.bottom + 12 : rect.top - 12 - height) + 'px';
         }
     };
@@ -315,9 +313,7 @@ leantime.helpGuide = (function () {
         }
         coachTarget = target;
         if (!coachTarget) {
-            if (coach) {
-                coach.hidden = true;
-            }
+            coach.hidden = true;
             removeSpotlight();
             return;
         }
@@ -365,6 +361,24 @@ leantime.helpGuide = (function () {
         coachInfo = null;
     };
 
+    // The flag with the words and its ×.
+    var makeFlag = function (className, text, onClose) {
+        var flag = document.createElement('div');
+        flag.className = className;
+        flag.setAttribute('tabindex', '-1');
+        var words = document.createElement('span');
+        words.textContent = text;
+        var closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.setAttribute('aria-label', data().closeLabel || 'Close');
+        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
+        closeButton.addEventListener('click', onClose);
+        flag.appendChild(words);
+        flag.appendChild(closeButton);
+        document.body.appendChild(flag);
+        return flag;
+    };
+
     var startCoach = function (info) {
         if (!info || !info.selector) {
             return;
@@ -374,21 +388,9 @@ leantime.helpGuide = (function () {
         }
         coachInfo = info;
         coachFocusBack = !info.first;
-        coach = document.createElement('div');
-        coach.className = 'lt-help-coach';
+        coach = makeFlag('lt-help-coach', info.text, endCoach);
         coach.id = 'lt-help-coach';
-        coach.setAttribute('tabindex', '-1');
-        var text = document.createElement('span');
-        text.textContent = info.text;
-        var closeButton = document.createElement('button');
-        closeButton.type = 'button';
-        closeButton.setAttribute('aria-label', info.close);
-        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
-        closeButton.addEventListener('click', endCoach);
-        coach.appendChild(text);
-        coach.appendChild(closeButton);
         coach.hidden = true;
-        document.body.appendChild(coach);
 
         attachCoach(info);
         announce(info.text);
@@ -524,8 +526,7 @@ leantime.helpGuide = (function () {
         return width >= Math.min(80, full.width) && height >= Math.min(60, full.height);
     };
 
-    var placeRing = function (ring, rect) {
-        var pad = 5;
+    var placeRing = function (ring, rect, pad) {
         ring.style.left = (rect.left - pad) + 'px';
         ring.style.top = (rect.top - pad) + 'px';
         ring.style.width = (rect.width + pad * 2) + 'px';
@@ -538,8 +539,8 @@ leantime.helpGuide = (function () {
         }
         var from = visibleRect(drag.source);
         var to = visibleRect(drag.target);
-        placeRing(drag.ringFrom, from);
-        placeRing(drag.ringTo, to);
+        placeRing(drag.ringFrom, from, 5);
+        placeRing(drag.ringTo, to, 5);
 
         // The flag, pointing at ring 2 from space that covers no text: inside the drop zone's empty
         // area first (pointing up at its edge), then beside it, then above it. Always fully on
@@ -622,19 +623,7 @@ leantime.helpGuide = (function () {
         var ringFrom = makeRing('1', 'is-from');
         var ringTo = makeRing('2', 'is-to');
 
-        var label = document.createElement('div');
-        label.className = 'lt-help-coach is-drag';
-        label.setAttribute('tabindex', '-1');
-        var words = document.createElement('span');
-        words.textContent = text;
-        var closeButton = document.createElement('button');
-        closeButton.type = 'button';
-        closeButton.setAttribute('aria-label', data().closeLabel || 'Close');
-        closeButton.innerHTML = '<i class="fa fa-xmark" aria-hidden="true"></i>';
-        closeButton.addEventListener('click', endDrag);
-        label.appendChild(words);
-        label.appendChild(closeButton);
-        document.body.appendChild(label);
+        var label = makeFlag('lt-help-coach is-drag', text, endDrag);
 
         drag = { source: source, target: target, ringFrom: ringFrom, ringTo: ringTo, label: label };
         placeDrag();
@@ -691,23 +680,20 @@ leantime.helpGuide = (function () {
             var startView = currentView();
             var check = function () {
                 // Closing the guide, switching its tab or a swap that removes the step cancels the wait.
-                if (!isOpen() || currentView() !== startView || !button.isConnected) {
-                    button.removeAttribute('aria-busy');
-                    button.disabled = false;
+                var cancelled = !isOpen() || currentView() !== startView || !button.isConnected;
+                var ready = showTargetReady(button);
+                if (!cancelled && !ready && Date.now() - started < SHOW_WAIT_MS) {
+                    window.setTimeout(check, 150);
                     return;
                 }
-                if (showTargetReady(button) || Date.now() - started >= SHOW_WAIT_MS) {
-                    button.removeAttribute('aria-busy');
-                    button.disabled = false;
-                    if (showTargetReady(button)) {
-                        showMe(button, true);
-                    } else {
-                        button.hidden = true;
-                        button.setAttribute('data-lt-guide-missing', '1');
-                    }
-                    return;
+                button.removeAttribute('aria-busy');
+                button.disabled = false;
+                if (!cancelled && ready) {
+                    showMe(button, true);
+                } else if (!cancelled) {
+                    button.hidden = true;
+                    button.setAttribute('data-lt-guide-missing', '1');
                 }
-                window.setTimeout(check, 150);
             };
             window.setTimeout(check, 150);
             return;
@@ -727,7 +713,7 @@ leantime.helpGuide = (function () {
             if (emptyMatch) {
                 var emptyPoints = (button.getAttribute('data-lt-guide-empty-points') || '').split('||');
                 close(false);
-                startCoach({ selector: emptySelector, text: emptyPoints[emptyMatch.index] || button.getAttribute('data-lt-guide-empty-point') || point, close: data().closeLabel || 'Close' });
+                startCoach({ selector: emptySelector, text: emptyPoints[emptyMatch.index] || button.getAttribute('data-lt-guide-empty-point') || point });
                 return;
             }
             close(false);
@@ -737,14 +723,14 @@ leantime.helpGuide = (function () {
             // The two ends aren't on the screen together (a phone): point at another way to do it.
             var farSelector = button.getAttribute('data-lt-guide-far') || '';
             if ((!target || !onScreen(target)) && findCoachTarget(farSelector)) {
-                startCoach({ selector: farSelector, text: button.getAttribute('data-lt-guide-far-point') || point, close: data().closeLabel || 'Close' });
+                startCoach({ selector: farSelector, text: button.getAttribute('data-lt-guide-far-point') || point });
                 return;
             }
             startDrag(source, target, point);
             return;
         }
         close(false);
-        startCoach({ selector: selector, text: point, close: data().closeLabel || 'Close' });
+        startCoach({ selector: selector, text: point });
     };
 
     var init = function () {
@@ -826,19 +812,11 @@ leantime.helpGuide = (function () {
     jQuery(document).on('keydown', '#lt-help-guide .lt-help-guide__tabs [role="tab"]', function (event) {
         var tabs = Array.prototype.slice.call(this.parentElement.querySelectorAll('[role="tab"]'));
         var index = tabs.indexOf(this);
-        var next = null;
-        if (event.key === 'ArrowRight') {
-            next = tabs[(index + 1) % tabs.length];
-        } else if (event.key === 'ArrowLeft') {
-            next = tabs[(index - 1 + tabs.length) % tabs.length];
-        } else if (event.key === 'Home') {
-            next = tabs[0];
-        } else if (event.key === 'End') {
-            next = tabs[tabs.length - 1];
-        }
-        if (!next) {
+        var to = { ArrowRight: index + 1, ArrowLeft: index - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+        if (to === undefined) {
             return;
         }
+        var next = tabs[to % tabs.length];
         event.preventDefault();
         setView(next.getAttribute('data-lt-guide-view'));
         next.focus();
@@ -869,10 +847,7 @@ leantime.helpGuide = (function () {
         var wasNext = row.classList.contains('is-next');
         row.classList.add('is-done');
         row.classList.remove('is-next');
-        var mark = row.querySelector('.lt-help-guide__mark');
-        if (mark) {
-            mark.classList.add('is-done');
-        }
+        row.querySelector('.lt-help-guide__mark').classList.add('is-done');
         var rowTitle = row.querySelector('.lt-help-guide__step-title');
         if (rowTitle && !rowTitle.querySelector('.sr-only')) {
             var doneText = document.createElement('span');
@@ -884,7 +859,7 @@ leantime.helpGuide = (function () {
             announce(data().announceDone.replace('%s', rowTitle.firstChild ? rowTitle.firstChild.textContent.trim() : ''));
         }
         var list = row.parentElement;
-        if (wasNext && list) {
+        if (wasNext) {
             var nextRow = list.querySelector('.lt-help-guide__step:not(.is-done)');
             if (nextRow) {
                 nextRow.classList.add('is-next');
@@ -892,9 +867,6 @@ leantime.helpGuide = (function () {
         }
         // My Work: the corner button's ring and "Getting started · 1 of 3" follow the ticks.
         var el = root();
-        if (!el || !list) {
-            return;
-        }
         var total = list.querySelectorAll('.lt-help-guide__step').length;
         var done = list.querySelectorAll('.lt-help-guide__step.is-done').length;
         var small = el.querySelector('.lt-help-guide__launch small');
@@ -932,14 +904,41 @@ leantime.helpGuide = (function () {
         if (coach && coachInfo && coachInfo.first) {
             endCoach();
         }
-        if (data().openAfterTodo && !openedAfterTodo && !isOpen()) {
-            openedAfterTodo = true;
-            window.setTimeout(function () {
-                open('page', true, true);
-            }, 500);
+        if (!data().openAfterTodo || openedAfterTodo || isOpen()) {
+            return;
         }
+        // Not over something the person starts in the meantime (a click, typing, a window): then it
+        // opens by itself on their next visit to My Work.
+        var busy = false;
+        var onBusy = function () { busy = true; };
+        ['pointerdown', 'keydown'].forEach(function (type) { document.addEventListener(type, onBusy, true); });
+        window.setTimeout(function () {
+            ['pointerdown', 'keydown'].forEach(function (type) { document.removeEventListener(type, onBusy, true); });
+            if (!busy && !openedAfterTodo && !document.querySelector('.nyroModalCont')) {
+                open('page', true, true);
+            }
+        }, 500);
     };
     document.addEventListener('lt:tickets:ticket.created', onTodoCreated);
+
+    // Something was saved in a window (a to-do, a milestone, a goal) and the page behind it was
+    // refreshed in place. The refreshed page has its own guide: take over the steps it shows as done.
+    document.addEventListener('lt:ui:page.refreshed', function (event) {
+        var fresh = event.detail && event.detail.page && event.detail.page.getElementById('lt-help-guide');
+        if (!fresh) {
+            return;
+        }
+        // A refreshed guide without steps: the page's three are all done.
+        var freshRows = fresh.querySelectorAll('.lt-help-guide__step');
+        var ticked = Array.prototype.filter.call(document.querySelectorAll('#lt-help-guide .lt-help-guide__step:not(.is-done)'), function (row) {
+            var freshRow = freshRows[Array.prototype.indexOf.call(row.parentElement.children, row)];
+            return !freshRows.length || (freshRow && freshRow.classList.contains('is-done'));
+        });
+        ticked.forEach(tickRow);
+        if (ticked.some(function (row) { return row.getAttribute('data-lt-guide-live') === 'todo-created'; })) {
+            onTodoCreated();
+        }
+    });
 
     jQuery(document).on('click', '#lt-help-guide [data-lt-guide-event]', function (event) {
         event.preventDefault();
