@@ -370,7 +370,7 @@ final class UserRoleCeilingTest extends TestCase
         ]);
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn () => false,
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]));

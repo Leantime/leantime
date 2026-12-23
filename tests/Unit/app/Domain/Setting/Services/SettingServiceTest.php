@@ -143,7 +143,7 @@ final class SettingServiceTest extends TestCase
     {
         $checked = [];
         [$service, $log] = $this->renamingService($this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): never {
                 $checked[] = [$permission, $projectId];
 
                 throw new AuthorizationException;

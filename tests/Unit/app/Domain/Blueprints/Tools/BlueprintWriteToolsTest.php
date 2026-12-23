@@ -23,7 +23,7 @@ final class BlueprintWriteToolsTest extends TestCase
 
     private function mustNotRun(): \Closure
     {
-        return function (): void {
+        return function (): never {
             throw new \RuntimeException('must not be called');
         };
     }

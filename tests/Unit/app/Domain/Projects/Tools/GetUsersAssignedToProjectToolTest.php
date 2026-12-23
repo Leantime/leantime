@@ -19,7 +19,7 @@ final class GetUsersAssignedToProjectToolTest extends TestCase
     {
         $projects = $this->make(Projects::class, [
             'getProject' => fn () => false,
-            'getUsersAssignedToProject' => function (): void {
+            'getUsersAssignedToProject' => function (): never {
                 throw new \RuntimeException('must not list members of a foreign project');
             },
         ]);

@@ -359,7 +359,7 @@ final class UsersServiceTest extends TestCase
     {
         return $this->make(PermissionService::class, [
             'currentUserCan' => fn () => false,
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -751,7 +751,7 @@ final class UsersServiceTest extends TestCase
             $logged[] = $message.' '.json_encode($context);
         });
         // DB exceptions embed the bound values — here the webhook URL with its secret.
-        $settings = $this->settingsStore([], $saved, function ($key, $value): void {
+        $settings = $this->settingsStore([], $saved, function ($key, $value): never {
             throw new \RuntimeException('SQLSTATE[HY000]: General error (SQL: update zp_settings set value = '.$value.')');
         });
 

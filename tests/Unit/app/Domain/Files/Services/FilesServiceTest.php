@@ -49,7 +49,7 @@ final class FilesServiceTest extends TestCase
     {
         return $this->make(PermissionService::class, [
             'currentUserCan' => fn () => false,
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -980,7 +980,7 @@ final class FilesServiceTest extends TestCase
     {
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => function (): void {
+            'upload' => function (): never {
                 throw new AuthorizationException;
             },
         ]);

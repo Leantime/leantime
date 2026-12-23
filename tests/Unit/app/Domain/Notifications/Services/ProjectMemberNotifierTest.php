@@ -204,7 +204,7 @@ final class ProjectMemberNotifierTest extends TestCase
             }]),
             $this->make(SettingRepository::class, ['getSetting' => fn ($key, $default = false) => $default]),
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
-            $this->make(Push::class, ['send' => function (): void {
+            $this->make(Push::class, ['send' => function (): never {
                 throw new \RuntimeException('FCM down');
             }]),
             $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url) => $url]),

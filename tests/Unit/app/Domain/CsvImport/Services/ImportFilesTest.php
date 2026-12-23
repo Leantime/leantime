@@ -114,7 +114,7 @@ final class ImportFilesTest extends TestCase
 
         $copy = '';
         try {
-            $files->withSource($id, function (string $path) use (&$copy): void {
+            $files->withSource($id, function (string $path) use (&$copy): never {
                 $copy = $path;
                 throw new \RuntimeException('unreadable');
             });

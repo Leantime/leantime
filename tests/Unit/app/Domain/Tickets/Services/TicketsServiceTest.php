@@ -493,7 +493,7 @@ final class TicketsServiceTest extends TestCase
         );
 
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]));
@@ -573,7 +573,7 @@ final class TicketsServiceTest extends TestCase
         // Editor in project 9 only; ticket 5 lives in project 7 where the caller is read-only.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'bulkUpdateSortIndex' => function (): void {
+            'bulkUpdateSortIndex' => function (): never {
                 throw new \RuntimeException('must not re-sort when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -590,7 +590,7 @@ final class TicketsServiceTest extends TestCase
         // Ticket 5 is editable (project 9), ticket 6 is in project 7 — a mixed batch must fail.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, (int) $id === 5 ? 9 : 7),
-            'bulkUpdateSortIndex' => function (): void {
+            'bulkUpdateSortIndex' => function (): never {
                 throw new \RuntimeException('must not re-sort a batch containing a foreign ticket');
             },
         ], $this->permissionsForProjects([9]));
@@ -606,7 +606,7 @@ final class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicketStatus' => function (): void {
+            'updateTicketStatus' => function (): never {
                 throw new \RuntimeException('must not change status when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -621,7 +621,7 @@ final class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('patch must not write without edit rights');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -645,7 +645,7 @@ final class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not write without tickets.edit in project 7');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -662,7 +662,7 @@ final class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not write a milestone moved into project 8');
             },
         ], $this->permissionsForProjects([7]));
@@ -884,7 +884,7 @@ final class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService([
             // The real parent (id 5) lives in project 7.
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'addTicket' => function (): void {
+            'addTicket' => function (): never {
                 throw new \RuntimeException('must not create a subtask when denied');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -910,7 +910,7 @@ final class TicketsServiceTest extends TestCase
                 77 => $this->ticketIn(77, 4, ['dependingTicketId' => 0]),
                 default => false,
             },
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not overwrite a ticket that is not this parent\'s subtask');
             },
         ], $this->permissionsForProjects([9]));
@@ -1019,7 +1019,7 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
 
         $service = $this->buildAuthzService([
-            'getAllPossibleParents' => function (): void {
+            'getAllPossibleParents' => function (): never {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $this->permissionsForProjects([9]));
@@ -1069,7 +1069,7 @@ final class TicketsServiceTest extends TestCase
         // through the engine before doing any work. This was one of the RPC holes: any
         // authenticated caller could create tickets. A denying engine must make it throw.
         $this->ticketsService->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]));

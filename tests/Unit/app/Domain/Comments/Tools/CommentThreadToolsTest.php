@@ -99,7 +99,7 @@ final class CommentThreadToolsTest extends TestCase
     public function test_a_reply_the_service_refuses_is_a_tool_error(): void
     {
         $comments = $this->make(Comments::class, [
-            'addComment' => function (): void {
+            'addComment' => function (): never {
                 throw new ValidationException(['father' => ['x']], "Comment #50 isn't a comment on this ticket, so the reply can't be added to its thread.");
             },
         ]);

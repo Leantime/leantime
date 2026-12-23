@@ -18,7 +18,7 @@ final class GoalDateErrorToolsTest extends TestCase
 
     private function goalsRefusingTheDate(): Goalcanvas
     {
-        $refuse = function (): void {
+        $refuse = function (): never {
             throw new ValidationException(['endDate' => ['endDate is not a date. Use YYYY-MM-DD or ISO 8601.']], 'endDate is not a date. Use YYYY-MM-DD or ISO 8601.');
         };
 

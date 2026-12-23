@@ -90,12 +90,12 @@ final class DashboardServiceTest extends TestCase
     {
         $authorizedProject = null;
         $commentRepository = $this->make(CommentRepository::class, [
-            'countComments' => function (): void {
+            'countComments' => function (): never {
                 throw new \RuntimeException('must not count comments of a project the caller cannot view');
             },
         ]);
         $permissions = $this->make(PermissionService::class, [
-            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): void {
+            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): never {
                 $authorizedProject = $projectId;
 
                 throw new AuthorizationException;

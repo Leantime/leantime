@@ -475,7 +475,7 @@ final class AssignmentNotifierTest extends TestCase
 
     public function test_a_push_outage_never_loses_the_inbox_row_or_the_email(): void
     {
-        $this->pushBehaviour = function (): void {
+        $this->pushBehaviour = function (): never {
             throw new \RuntimeException('FCM down');
         };
 

@@ -226,7 +226,7 @@ final class CommentRecordsTest extends TestCase
     public function test_the_decision_log_is_refused_without_access(): void
     {
         $denying = $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
             'currentUserCan' => fn () => false,

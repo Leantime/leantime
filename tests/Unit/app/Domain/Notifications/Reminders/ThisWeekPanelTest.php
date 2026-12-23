@@ -173,7 +173,7 @@ final class ThisWeekPanelTest extends TestCase
     public function test_only_for_a_signed_in_person(): void
     {
         $this->expectException(AuthorizationException::class);
-        $this->openPanel([], function (): void {
+        $this->openPanel([], function (): never {
             throw new AuthorizationException;
         });
     }
