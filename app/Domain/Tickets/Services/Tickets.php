@@ -2411,19 +2411,15 @@ class Tickets extends BaseService
         $tree = $this->buildTicketTree($items);
 
         $flattened = [];
-        if (is_array($tree)) {
-            $this->flattenTree($tree, $flattened);
-            $final = $flattened;
-            $sortKey = 0;
-            foreach ($flattened as &$item) {
-                $sortKey++;
-                $item->sortIndex = $sortKey;
-            }
-
-            return $flattened;
+        $this->flattenTree($tree, $flattened);
+        $final = $flattened;
+        $sortKey = 0;
+        foreach ($flattened as &$item) {
+            $sortKey++;
+            $item->sortIndex = $sortKey;
         }
 
-        return [];
+        return $flattened;
     }
 
     private function sortTicketsWithinMilestone($tickets): array
