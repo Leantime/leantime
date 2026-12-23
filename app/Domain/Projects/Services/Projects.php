@@ -4345,7 +4345,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * @internal
      */
-    private function prepareDatesForApiResponse($project)
+    private function prepareDatesForApiResponse(array $project)
     {
 
         if (dtHelper()->isValidDateString($project['modified'])) {

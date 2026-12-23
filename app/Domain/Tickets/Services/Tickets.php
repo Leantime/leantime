@@ -8365,7 +8365,7 @@ class Tickets extends BaseService
         return $todos;
     }
 
-    private function prepareDatesForApiResponse($todo)
+    private function prepareDatesForApiResponse(array $todo)
     {
 
         if (dtHelper()->isValidDateString($todo['date'])) {

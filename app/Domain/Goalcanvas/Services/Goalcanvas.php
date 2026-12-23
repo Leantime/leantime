@@ -1206,7 +1206,7 @@ class Goalcanvas extends BaseService
         return $goals;
     }
 
-    private function prepareDatesForApiResponse($goal)
+    private function prepareDatesForApiResponse(array $goal)
     {
         if (dtHelper()->isValidDateString($goal['created'])) {
             $goal['created'] = dtHelper()->parseDbDateTime($goal['created'])->toIso8601ZuluString();
