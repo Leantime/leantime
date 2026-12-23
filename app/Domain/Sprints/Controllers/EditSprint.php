@@ -114,20 +114,31 @@ class EditSprint extends Controller
                 }
             }
         } catch (MissingParameterException|ValidationException $e) {
-            $this->tpl->setNotification($e->getMessage(), 'error');
+            $message = $e->getMessage();
             // The dialog shows stored dates in the user's format: turn what was typed back into
-            // stored dates, so fixing another field doesn't clear them.
-            foreach (['startDate', 'endDate'] as $field) {
+            // stored dates, so fixing another field doesn't clear them. A date that can't be read
+            // stays as typed, and the message names its field.
+            foreach (['endDate' => 'label.last_day', 'startDate' => 'label.first_day'] as $field => $label) {
+                $typed = (string) ($submittedValues[$field] ?? '');
+                if (trim($typed) === '') {
+                    continue;
+                }
+                $day = null;
                 try {
-                    // An impossible day (Feb 30) stays as typed: parsing it would show March 2.
-                    $typed = (string) ($submittedValues[$field] ?? '');
+                    // An impossible day (Feb 30) stays as typed too: parsing it would show March 2.
                     if (dtHelper()->isValidDateString($typed) && ! SprintService::isImpossibleDay($typed)) {
-                        $submittedValues[$field] = dtHelper()->parseUserDateTime((string) $submittedValues[$field])->formatDateTimeForDb();
+                        $day = dtHelper()->parseUserDateTime($typed);
                     }
                 } catch (UnreadableDate) {
                     // Left as typed.
                 }
+                if ($day === null) {
+                    $message = $this->language->__($label).': '.$this->language->__('notification.import_cell_invalid_date');
+                } else {
+                    $submittedValues[$field] = $day->formatDateTimeForDb();
+                }
             }
+            $this->tpl->setNotification($message, 'error');
             $this->assignProjectChoices($contextProjectId);
             $this->tpl->assign('sprint', (object) $submittedValues);
 
