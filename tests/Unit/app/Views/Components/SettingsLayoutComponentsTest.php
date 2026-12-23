@@ -62,7 +62,7 @@ class SettingsLayoutComponentsTest extends TestCase
         $this->assertMatchesRegularExpression('/data-tabs-remember="hash" >\s*<ul class="lt-section-tabs-nav" aria-label="Project">/', $html);
         $this->assertStringContainsString('<li><a href="#details"><span class="fa fa-leaf" aria-hidden="true"></span> Details</a></li>', $html);
         $this->assertStringContainsString("<li><a href='#aisettings'>", $html);
-        $this->assertMatchesRegularExpression('/<\/ul>\s*<div id="details">details<\/div><div id="aisettings">ai<\/div>\s*<\/div>/', $html);
+        $this->assertMatchesRegularExpression('/<\/ul>\s*<div id="details">details<\/div><div id="aisettings">ai<\/div>\s*<script>/', $html);
     }
 
     public function test_section_tabs_ignore_an_unknown_layout(): void
