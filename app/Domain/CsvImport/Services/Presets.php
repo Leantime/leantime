@@ -178,9 +178,29 @@ class Presets
         $isPresets = fn ($heading) => in_array(mb_strtolower(self::baseHeading((string) $heading)), $presetHeadings, true);
         $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn ($heading) => ! $isPresets($heading)));
 
+        // A tool whose title column is named by its owner (Notion's first column): that column is
+        // the title when no other column is, even when its name ("Summary", "Notes") suggests
+        // another field. Decided first, so that other field can still go to a column of its own.
+        $first = (string) ($headings[array_key_first($headings)] ?? '');
+        $firstIsTitle = ! empty($preset['titleFirstColumn']) && $first !== '' && isset($leantimeFields['headline']);
+        foreach ($firstIsTitle ? $headings : [] as $heading) {
+            $base = mb_strtolower(self::baseHeading((string) $heading));
+            if ((string) $heading !== $first && ! in_array($base, $leftovers, true) && ($byName[$base] ?? null) === 'headline') {
+                $firstIsTitle = false;
+                break;
+            }
+        }
+
         $suggested = [];
         $taken = [];
+        if ($firstIsTitle) {
+            $suggested[$first] = 'headline';
+            $taken['headline'] = true;
+        }
         foreach ($ordered as $heading) {
+            if ($firstIsTitle && (string) $heading === $first) {
+                continue;
+            }
             $base = mb_strtolower(self::baseHeading((string) $heading));
             if (in_array($base, $leftovers, true)) {
                 continue;
@@ -194,15 +214,6 @@ class Presets
             }
             $suggested[(string) $heading] = $field;
             $taken[$field] = true;
-        }
-
-        // A tool whose title column is named by its owner (Notion's first column): that column is
-        // the title when no other column is, even when its name ("Summary", "Notes") suggested
-        // another field.
-        $first = (string) ($headings[array_key_first($headings)] ?? '');
-        if (! empty($preset['titleFirstColumn']) && $first !== '' && ! in_array('headline', $suggested, true)
-            && isset($leantimeFields['headline'])) {
-            $suggested[$first] = 'headline';
         }
 
         // In the file's column order, as the matching page lists them.
@@ -383,7 +394,7 @@ class Presets
     /**
      * The day a range's time-only end falls on ("08/12/2024 10:30 AM", "11:15 AM" → "08/12/2024";
      * "2024-08-12 23:30", "00:15" → "2024-08-13"). Null when the end isn't only a time or the
-     * start has no time after its day.
+     * start has no time after its day, or either time isn't a real one ("25:00").
      */
     private static function rangeEndDay(string $start, string $end): ?string
     {
@@ -392,7 +403,12 @@ class Presets
             return null;
         }
         [, $day, $from] = $match;
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime('2000-01-01 '.$end) < strtotime('2000-01-01 '.$from)) {
+        $endsAt = strtotime('2000-01-01 '.$end);
+        $startsAt = strtotime('2000-01-01 '.$from);
+        if ($endsAt === false || $startsAt === false) {
+            return null;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && $endsAt < $startsAt) {
             // Only a real day moves on: "2024-02-30" stays, for the check step to flag.
             $date = CarbonImmutable::createFromFormat('!Y-m-d', $day);
 

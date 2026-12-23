@@ -447,6 +447,7 @@ class PresetsTest extends TestCase
         $this->assertSame(['Deliverable' => 'headline', 'Date' => 'dateToFinish', 'Status' => 'status'], $presets->suggest($deliverables, self::FIELDS, $notion, 'tickets'), 'the first column is the title when nothing else is');
         $this->assertSame(['Name' => 'headline', 'Status' => 'status'], $presets->suggest(['Name', 'Status', 'Parent item', 'Sub-item'], self::FIELDS, $notion, 'tickets'));
         $this->assertSame('headline', $presets->suggest(['Summary', 'Status', 'Parent item', 'Sub-item'], self::FIELDS, $notion, 'tickets')['Summary'] ?? null, 'a title column named like another field');
+        $this->assertSame(['Notes' => 'headline', 'Description' => 'description'], $presets->suggest(['Notes', 'Description', 'Parent item', 'Sub-item'], self::FIELDS, $notion, 'tickets'), 'the field the title column\'s name suggested still goes to its own column');
     }
 
     public function test_notion_page_links_and_written_dates_read_as_plain_values(): void
@@ -493,6 +494,8 @@ class PresetsTest extends TestCase
         $workEnd = [['sourceField' => 'Ends', 'leantimeField' => 'editTo']];
         $ends = $presets->cleaned($notion, [['Ends' => '2024-08-12 10:30 → 11:15'], ['Ends' => '2024-08-12 11:30 PM → 12:15 AM'], ['Ends' => '08/12/2024 10:30 AM → 11:15 AM']], $workEnd);
         $this->assertSame(['2024-08-12 11:15', '2024-08-13 00:15', '08/12/2024'], array_column($ends, 'Ends'), 'a Work End on an ISO day keeps the end\'s time');
+        $wrong = $presets->cleaned($notion, [['Due' => '2024-08-12 10:30 → 25:00', 'Ends' => '2024-08-12 10:30 → 25:00']], [...$fields, ...$workEnd])[0];
+        $this->assertSame(['25:00', '25:00'], [$wrong['Due'], $wrong['Ends']], 'a time that isn\'t real is kept as written, for the check step to flag');
         $this->assertSame('2024-07-30T13:30:00+00:00', Presets::writtenDate('July 30, 2024 1:30 PM (UTC)', false), 'a zone without an offset');
         $this->assertSame('2024-07-30T13:30:00-05:00', Presets::writtenDate('July 30, 2024 1:30 PM (EST)', false));
         $this->assertSame('2024-07-30T13:30:00-03:30', Presets::writtenDate('July 30, 2024 1:30 PM (GMT-3:30)', false));
