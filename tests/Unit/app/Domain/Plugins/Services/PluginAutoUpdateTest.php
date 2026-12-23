@@ -126,7 +126,7 @@ final class PluginAutoUpdateTest extends TestCase
                     str_starts_with($key, 'plugins.updateNotified.') => '1.5.0',
                     default => $default,
                 },
-                'saveSetting' => function ($key, $value) use (&$savedSettings) {
+                'saveSetting' => function ($key, $value) use (&$savedSettings): bool {
                     $savedSettings[$key] = $value;
 
                     return true;

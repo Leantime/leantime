@@ -129,7 +129,7 @@ final class AssignmentNotifierTest extends TestCase
                 'isUserMemberOfProject' => fn ($userId, $projectId) => $this->members === null || in_array((int) $userId, $this->members, true),
             ]),
             $this->make(NotificationService::class, [
-                'addNotifications' => function (array $rows) {
+                'addNotifications' => function (array $rows): bool {
                     array_push($this->inbox, ...$rows);
 
                     return true;

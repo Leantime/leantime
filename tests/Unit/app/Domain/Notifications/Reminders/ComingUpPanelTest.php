@@ -107,7 +107,7 @@ final class ComingUpPanelTest extends TestCase
         ]);
         $reminders = $this->make(Reminders::class, [
             'getSettings' => fn () => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
-            'getSummary' => $summary ?? function (int $limit = 5) use (&$assigned) {
+            'getSummary' => $summary ?? function (int $limit = 5) use (&$assigned): array {
                 $assigned['__limit'] = $limit;
 
                 return $this->summary();

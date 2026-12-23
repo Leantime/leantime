@@ -97,7 +97,7 @@ final class ReminderDispatcherTest extends TestCase
         ]);
 
         $builder ??= $this->make(SummaryBuilder::class, [
-            'build' => function (int $userId) {
+            'build' => function (int $userId): array {
                 $this->builds++;
                 $empty = $this->empty[$userId] ?? false;
 
@@ -457,14 +457,14 @@ final class ReminderDispatcherTest extends TestCase
         // Each run queues the weekly summaries first, then the morning ones (see WeeklySummaryDispatcher).
         $runs = [];
         app()->instance(WeeklySummaryDispatcher::class, $this->make(WeeklySummaryDispatcher::class, [
-            'run' => function () use (&$runs) {
+            'run' => function () use (&$runs): int {
                 $runs[] = 'weekly';
 
                 return 0;
             },
         ]));
         app()->instance(ReminderDispatcher::class, $this->make(ReminderDispatcher::class, [
-            'run' => function () use (&$runs) {
+            'run' => function () use (&$runs): int {
                 $runs[] = 'morning';
 
                 return 0;

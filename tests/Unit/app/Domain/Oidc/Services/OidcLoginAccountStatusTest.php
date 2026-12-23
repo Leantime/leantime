@@ -40,12 +40,12 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
 
         $userRepo = $this->make(UserRepository::class, [
             'getUserByEmail' => fn (string $email, string $status = 'a') => ! $known || $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
-            'addUser' => function () use (&$writes, $known) {
+            'addUser' => function () use (&$writes, $known): string|false {
                 $writes[] = 'addUser';
 
                 return $known ? '99' : false;
             },
-            'editUser' => function () use (&$writes) {
+            'editUser' => function () use (&$writes): bool {
                 $writes[] = 'editUser';
 
                 return true;

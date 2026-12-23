@@ -46,12 +46,12 @@ final class GoalDatesTest extends TestCase
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasProjectId' => fn (...$args) => 9,
             'getCanvasItemProjectId' => fn (...$args) => 9,
-            'createGoal' => function (array $values) {
+            'createGoal' => function (array $values): bool {
                 $this->written = $values;
 
                 return false;
             },
-            'patchCanvasItem' => function (int $id, array $params) {
+            'patchCanvasItem' => function (int $id, array $params): bool {
                 $this->written = $params;
 
                 return true;

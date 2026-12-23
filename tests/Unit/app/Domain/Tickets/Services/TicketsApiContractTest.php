@@ -122,7 +122,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $created = [];
         $service = $this->service([
-            'addTicket' => function ($values) use (&$created) {
+            'addTicket' => function ($values) use (&$created): int {
                 $created[] = $values;
 
                 return 101;
@@ -147,7 +147,7 @@ final class TicketsApiContractTest extends TestCase
         $written = null;
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -177,7 +177,7 @@ final class TicketsApiContractTest extends TestCase
         $written = null;
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -199,7 +199,7 @@ final class TicketsApiContractTest extends TestCase
         $written = null;
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -220,7 +220,7 @@ final class TicketsApiContractTest extends TestCase
                 ? $this->make(TicketModel::class, ['id' => 974, 'projectId' => 9, 'milestoneid' => 12])
                 : $this->storedSubtask(),
             'getStateLabels' => fn () => [3 => ['name' => 'status.new', 'statusType' => 'NEW'], 4 => ['name' => 'status.in_progress', 'statusType' => 'INPROGRESS']],
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -261,7 +261,7 @@ final class TicketsApiContractTest extends TestCase
         $service = $this->service([
             'getStateLabels' => fn () => $this->seedLabels(),
             'getTicket' => fn ($id) => (int) $id === 974 ? $this->make(TicketModel::class, ['id' => 974, 'projectId' => 9]) : false,
-            'addTicket' => function ($values) use (&$created) {
+            'addTicket' => function ($values) use (&$created): int {
                 $created = $values;
 
                 return 101;
@@ -331,7 +331,7 @@ final class TicketsApiContractTest extends TestCase
         $service = $this->service([
             'getStateLabels' => fn () => $this->seedLabels(),
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function ($id, $params) use (&$patched) {
+            'patchTicket' => function ($id, $params) use (&$patched): bool {
                 $patched[] = $params;
 
                 return true;
@@ -351,7 +351,7 @@ final class TicketsApiContractTest extends TestCase
         $service = $this->service([
             'getStateLabels' => fn () => $this->seedLabels(),
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -416,7 +416,7 @@ final class TicketsApiContractTest extends TestCase
         $patched = null;
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function ($id, $params) use (&$patched) {
+            'patchTicket' => function ($id, $params) use (&$patched): bool {
                 $patched = $params;
 
                 return true;
@@ -447,7 +447,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $criteria = null;
         $service = $this->service([
-            'getAllBySearchCriteria' => function ($searchCriteria) use (&$criteria) {
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$criteria): array {
                 $criteria = $searchCriteria;
 
                 return [];
@@ -468,7 +468,7 @@ final class TicketsApiContractTest extends TestCase
     {
         $criteria = null;
         $service = $this->service([
-            'getAllBySearchCriteria' => function ($searchCriteria) use (&$criteria) {
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$criteria): array {
                 $criteria = $searchCriteria;
 
                 return [];
@@ -555,7 +555,7 @@ final class TicketsApiContractTest extends TestCase
                 // In project 8 status 4 is a DONE status.
                 ['projectId' => 8, 'status' => 4, 'count' => 1],
             ],
-            'getActiveTicketSummaries' => function (...$args) use (&$activeCall) {
+            'getActiveTicketSummaries' => function (...$args) use (&$activeCall): array {
                 $activeCall = $args;
 
                 return [
@@ -601,7 +601,7 @@ final class TicketsApiContractTest extends TestCase
         ];
         $searches = [];
         $service = $this->service([
-            'getAllBySearchCriteria' => function ($searchCriteria) use (&$searches, $row) {
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$searches, $row): array {
                 $searches[] = $searchCriteria;
 
                 return ($searchCriteria['type'] ?? '') === 'milestone'
@@ -651,7 +651,7 @@ final class TicketsApiContractTest extends TestCase
         ];
         $limits = [];
         $service = $this->service([
-            'getAllBySearchCriteria' => function ($searchCriteria, $sort = 'standard', $limit = null) use (&$limits, $row) {
+            'getAllBySearchCriteria' => function ($searchCriteria, $sort = 'standard', $limit = null) use (&$limits, $row): array {
                 $limits[] = $limit;
 
                 return ($searchCriteria['type'] ?? '') === 'milestone'
@@ -748,7 +748,7 @@ final class TicketsApiContractTest extends TestCase
         ];
         $checked = [];
         $permissions = $this->make(PermissionService::class, [
-            'currentUserCan' => function ($permission, $projectId = null) use (&$checked) {
+            'currentUserCan' => function ($permission, $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return $projectId !== 12;
@@ -817,7 +817,7 @@ final class TicketsApiContractTest extends TestCase
         $service = $this->service([
             'getStateLabels' => fn () => $customLabels,
             'getTicket' => fn () => false,
-            'addTicket' => function ($values) use (&$created) {
+            'addTicket' => function ($values) use (&$created): int {
                 $created[] = $values['status'];
 
                 return 101;
@@ -909,7 +909,7 @@ final class TicketsApiContractTest extends TestCase
         $service = $this->service([
             // The stored parent (974) is not visible, but it is not being changed.
             'getTicket' => fn ($id) => (int) $id === 977 ? $this->storedSubtask() : false,
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -935,7 +935,7 @@ final class TicketsApiContractTest extends TestCase
         $service = $this->service([
             'getStateLabels' => fn ($projectId) => (int) $projectId === 12 ? $targetLabels : $this->seedLabels(),
             'getTicket' => fn () => $stored,
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -955,7 +955,7 @@ final class TicketsApiContractTest extends TestCase
 
         $service = $this->service([
             'getTicket' => fn () => $stored,
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -1010,12 +1010,12 @@ final class TicketsApiContractTest extends TestCase
             'getTicket' => fn ($id) => (int) $id === 974
                 ? $this->make(TicketModel::class, ['id' => 974, 'projectId' => 9])
                 : $this->storedSubtask(),
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
             },
-            'patchTicket' => function ($id, $params) use (&$patched) {
+            'patchTicket' => function ($id, $params) use (&$patched): bool {
                 $patched = $params;
 
                 return true;
@@ -1038,7 +1038,7 @@ final class TicketsApiContractTest extends TestCase
         $written = null;
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -1060,7 +1060,7 @@ final class TicketsApiContractTest extends TestCase
                 12 => $this->make(TicketModel::class, ['id' => 12, 'projectId' => 9, 'type' => 'milestone']),
                 default => $this->storedSubtask(),
             },
-            'updateTicket' => function ($values) use (&$written) {
+            'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
                 return true;
@@ -1087,7 +1087,7 @@ final class TicketsApiContractTest extends TestCase
                 12 => $this->make(TicketModel::class, ['id' => 12, 'projectId' => 12, 'type' => 'milestone']),
                 default => $this->storedSubtask(),
             },
-            'patchTicket' => function ($id, $params) use (&$patched) {
+            'patchTicket' => function ($id, $params) use (&$patched): bool {
                 $patched = $params;
 
                 return true;
@@ -1132,12 +1132,12 @@ final class TicketsApiContractTest extends TestCase
         $added = [];
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function ($id, $params) use (&$patched) {
+            'patchTicket' => function ($id, $params) use (&$patched): true {
                 $patched[] = $params;
 
                 return true;
             },
-            'addTicket' => function ($values) use (&$added) {
+            'addTicket' => function ($values) use (&$added): int {
                 $added[] = $values['milestoneid'];
 
                 return 101;

@@ -595,7 +595,7 @@ return [
                 ],
                 'engine' => 'InnoDB',
                 'sslmode' => env('LEAN_DB_SSLMODE', ''),
-                'options' => (function () {
+                'options' => (function (): array {
                     if (! extension_loaded('pdo_mysql')) {
                         return [];
                     }

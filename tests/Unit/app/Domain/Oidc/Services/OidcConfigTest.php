@@ -69,7 +69,7 @@ final class OidcConfigTest extends \Unit\TestCase
 
     public function test_a_listener_can_supply_the_settings(): void
     {
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config) {
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config): array {
             $config['oidcEnable'] = true;
             $config['oidcClientId'] = 'from-ui';
 
@@ -84,7 +84,7 @@ final class OidcConfigTest extends \Unit\TestCase
 
     public function test_tls_skip_and_certificate_file_stay_with_the_environment(): void
     {
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config) {
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config): array {
             $config['oidcSkipTlsVerify'] = true;
             $config['oidcCertificateFile'] = '/etc/passwd';
 
@@ -114,7 +114,7 @@ final class OidcConfigTest extends \Unit\TestCase
     public function test_a_certificate_from_a_listener_must_be_inline_pem(): void
     {
         // openssl_pkey_get_public() reads "file://..." from disk.
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config) {
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config): array {
             $config['oidcCertificateString'] = 'file:///var/www/html/config/.env#-----BEGIN ';
 
             return $config;
@@ -126,7 +126,7 @@ final class OidcConfigTest extends \Unit\TestCase
     public function test_an_inline_pem_certificate_from_a_listener_is_used(): void
     {
         $pem = "-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----";
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config) use ($pem) {
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config) use ($pem): array {
             $config['oidcCertificateString'] = $pem;
 
             return $config;
@@ -139,7 +139,7 @@ final class OidcConfigTest extends \Unit\TestCase
     {
         // Switching to a provider that publishes its keys (JWKS) needs the env certificate gone,
         // because a certificate is preferred over JWKS.
-        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config) {
+        EventDispatcher::add_filter_listener(OidcConfigFilter::class, function (array $config): array {
             $config['oidcCertificateString'] = '';
 
             return $config;

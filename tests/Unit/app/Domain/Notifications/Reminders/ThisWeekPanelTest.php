@@ -135,7 +135,7 @@ final class ThisWeekPanelTest extends TestCase
         $reminders = $this->make(Reminders::class, [
             'getSettings' => fn () => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC',
                 'weekly' => true, 'weeklyDay' => 1, 'weeklyTime' => '08:00', 'weeklyLookBack' => true, 'workspaceEnabled' => true],
-            'getWeeklySummary' => $week ?? function (bool $includeToday = false, int $limit = 5) use (&$assigned) {
+            'getWeeklySummary' => $week ?? function (bool $includeToday = false, int $limit = 5) use (&$assigned): array {
                 $assigned['__args'] = [$includeToday, $limit];
 
                 return $this->week();

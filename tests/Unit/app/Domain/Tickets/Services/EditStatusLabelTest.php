@@ -100,7 +100,7 @@ final class EditStatusLabelTest extends TestCase
                     // What the last change saved, so changes in a row build on each other.
                     return $this->saved !== [] ? end($this->saved) : $this->labels();
                 },
-                'saveStateLabels' => function (int $projectId, array $labels) {
+                'saveStateLabels' => function (int $projectId, array $labels): bool {
                     $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
                     $this->assertSame(12, $projectId);
                     if (! $this->saveWrites) {

@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Plugins\Services;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response as HttpResponse;
+use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Unit\TestCase;
@@ -193,7 +194,7 @@ final class PluginsServiceTest extends TestCase
         /** @var PluginService $service */
         $service = $this->make(PluginService::class, [
             'disablePlugin' => fn () => false,
-            'pluginRepository' => $this->makeEmpty(\Leantime\Domain\Plugins\Repositories\Plugins::class, ['getPlugin' => function (int $id) {
+            'pluginRepository' => $this->makeEmpty(\Leantime\Domain\Plugins\Repositories\Plugins::class, ['getPlugin' => function (int $id): InstalledPlugin {
                 $plugin = new \Leantime\Domain\Plugins\Models\InstalledPlugin;
                 $plugin->id = $id;
 

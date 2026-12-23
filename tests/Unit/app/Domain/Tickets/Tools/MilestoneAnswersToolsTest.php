@@ -105,7 +105,7 @@ final class MilestoneAnswersToolsTest extends TestCase
     {
         $criteria = null;
         $tickets = $this->tickets([
-            'getAll' => function ($searchCriteria) use (&$criteria) {
+            'getAll' => function ($searchCriteria) use (&$criteria): array {
                 $criteria = $searchCriteria;
 
                 return [[

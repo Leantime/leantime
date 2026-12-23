@@ -55,14 +55,14 @@ final class TaskReminderMenuTest extends TestCase
             },
         ]);
         $reminders = $this->make(Reminders::class, [
-            'getTaskReminders' => function (int $ticketId) {
+            'getTaskReminders' => function (int $ticketId): array {
                 if ($ticketId === 2) {
                     throw new AuthorizationException;
                 }
 
                 return $this->state;
             },
-            'chooseTaskReminder' => function (int $ticketId, string $preset, bool $forAll = false) {
+            'chooseTaskReminder' => function (int $ticketId, string $preset, bool $forAll = false): array {
                 if ($ticketId === 2) {
                     throw new AuthorizationException;
                 }

@@ -20,7 +20,7 @@ final class ChangeTaskTagsToolTest extends TestCase
     {
         $calls = [];
         $tickets = $this->make(Tickets::class, [
-            'changeTags' => function (int $id, $add, $remove) use (&$calls) {
+            'changeTags' => function (int $id, $add, $remove) use (&$calls): array {
                 $calls[] = [$id, $add, $remove];
                 if ($id === 404) {
                     throw new NotFoundException('Could not find to-do #404, or you do not have access to it.');
@@ -70,7 +70,7 @@ final class ChangeTaskTagsToolTest extends TestCase
     public function test_ids_that_are_not_whole_numbers_are_dropped(): void
     {
         $changed = [];
-        $tickets = $this->make(Tickets::class, ['changeTags' => function (int $id) use (&$changed) {
+        $tickets = $this->make(Tickets::class, ['changeTags' => function (int $id) use (&$changed): array {
             $changed[] = $id;
 
             return ['waiting'];

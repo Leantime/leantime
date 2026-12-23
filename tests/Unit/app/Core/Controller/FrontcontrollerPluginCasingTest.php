@@ -64,7 +64,7 @@ final class FrontcontrollerPluginCasingTest extends TestCase
         // so the test needs no database (unit tests have no DB connection).
         $pluginService = $this->createMock(PluginService::class);
         $pluginService->method('getEnabledPlugins')->willReturn(
-            array_map(static function (string $folder) {
+            array_map(static function (string $folder): \stdClass {
                 $plugin = new \stdClass;
                 $plugin->foldername = $folder;
 

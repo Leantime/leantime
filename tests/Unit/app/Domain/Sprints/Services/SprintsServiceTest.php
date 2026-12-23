@@ -74,7 +74,7 @@ final class SprintsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(SprintRepository::class, [
-            'addSprint' => function () use (&$addCalls) {
+            'addSprint' => function () use (&$addCalls): int {
                 $addCalls++;
 
                 return 1;
@@ -102,7 +102,7 @@ final class SprintsServiceTest extends TestCase
             // editSprint loads the existing sprint to authorize against its project before it
             // validates the dates, so the load must be stubbed even on the validation-failure path.
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 5, 'projectId' => 9]),
-            'editSprint' => function () use (&$editCalls) {
+            'editSprint' => function () use (&$editCalls): bool {
                 $editCalls++;
 
                 return true;
@@ -215,7 +215,7 @@ final class SprintsServiceTest extends TestCase
     {
         $queried = [];
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getAllSprints' => function ($projectId) use (&$queried) {
+            'getAllSprints' => function ($projectId) use (&$queried): array {
                 $queried[] = $projectId;
 
                 return [];

@@ -79,7 +79,7 @@ final class FileManagerReadStartTest extends TestCase
     {
         $asked = [];
         $mock = new MockHandler;
-        $mock->append(function (CommandInterface $command) use (&$asked) {
+        $mock->append(function (CommandInterface $command) use (&$asked): Result {
             $asked[] = [$command->getName(), $command['Bucket'], $command['Key'], $command['Range']];
 
             return new Result(['Body' => str_repeat('a', 1000), 'ContentRange' => 'bytes 0-999/48213', 'ContentType' => 'text/csv']);

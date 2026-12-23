@@ -31,7 +31,7 @@ final class WidgetsServiceTest extends TestCase
 
         $requestedUserId = null;
         $projectService = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => function ($userId) use (&$requestedUserId) {
+            'getProjectsAssignedToUser' => function ($userId) use (&$requestedUserId): array {
                 $requestedUserId = $userId;
 
                 return [];
@@ -49,7 +49,7 @@ final class WidgetsServiceTest extends TestCase
 
         $deletedKey = null;
         $settingRepo = $this->make(Setting::class, [
-            'deleteSetting' => function ($key) use (&$deletedKey) {
+            'deleteSetting' => function ($key) use (&$deletedKey): bool {
                 $deletedKey = $key;
 
                 return true;

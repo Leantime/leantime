@@ -60,7 +60,7 @@ final class PluginUpdatesTest extends TestCase
                 'getCompanyId' => 'instance-1',
                 // Already notified about each version, so no notification queries run.
                 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default,
-                'saveSetting' => function ($key, $value) {
+                'saveSetting' => function ($key, $value): bool {
                     $this->savedSettings[$key] = $value;
 
                     return true;
@@ -137,7 +137,7 @@ final class PluginUpdatesTest extends TestCase
         $calls = ['added' => 0, 'replaced' => []];
         $plugins = $this->service([], [], [
             'getPluginIdsByFolder' => fn () => [3, 17, 21],
-            'addPlugin' => function () use (&$calls) {
+            'addPlugin' => function () use (&$calls): string {
                 $calls['added']++;
 
                 return '99';
@@ -179,7 +179,7 @@ final class PluginUpdatesTest extends TestCase
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.availableUpdates' ? json_encode(['Notes' => '1.5.0']) : $default,
-                'saveSetting' => function ($key, $value) {
+                'saveSetting' => function ($key, $value): bool {
                     $this->savedSettings[$key] = $value;
 
                     return true;

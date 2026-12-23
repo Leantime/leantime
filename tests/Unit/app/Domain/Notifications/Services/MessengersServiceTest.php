@@ -32,7 +32,7 @@ final class MessengersServiceTest extends TestCase
     {
         $posted = false;
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function () use (&$posted) {
+            'post' => function () use (&$posted): Response {
                 $posted = true;
 
                 return new Response(200);
@@ -55,7 +55,7 @@ final class MessengersServiceTest extends TestCase
     {
         $posted = false;
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function () use (&$posted) {
+            'post' => function () use (&$posted): Response {
                 $posted = true;
 
                 return new Response(200);
@@ -84,7 +84,7 @@ final class MessengersServiceTest extends TestCase
         $capturedOptions = null;
 
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions) {
+            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions): Response {
                 $capturedUrl = $url;
                 $capturedOptions = $options;
 
@@ -120,7 +120,7 @@ final class MessengersServiceTest extends TestCase
         $capturedOptions = null;
 
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function ($url, $options) use (&$capturedOptions) {
+            'post' => function ($url, $options) use (&$capturedOptions): Response {
                 $capturedOptions = $options;
 
                 return new Response(200, [], json_encode(['ok' => true]));
@@ -177,7 +177,7 @@ final class MessengersServiceTest extends TestCase
         $capturedOptions = null;
 
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions) {
+            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions): Response {
                 $capturedUrl = $url;
                 $capturedOptions = $options;
 

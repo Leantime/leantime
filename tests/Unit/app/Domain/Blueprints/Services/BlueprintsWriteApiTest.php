@@ -80,18 +80,18 @@ final class BlueprintsWriteApiTest extends TestCase
                     $this->inLock = false;
                 }
             },
-            'existCanvas' => function (int $projectId, string $title) {
+            'existCanvas' => function (int $projectId, string $title): bool {
                 $this->assertTrue($this->inLock, 'the title is checked under the create lock');
 
                 return $title === 'Taken';
             },
-            'addCanvas' => function (array $values, string $type) {
+            'addCanvas' => function (array $values, string $type): string {
                 $this->assertTrue($this->inLock, 'the board is inserted under the same lock');
                 $this->boards[] = $values + ['type' => $type];
 
                 return '77';
             },
-            'addCanvasItems' => function (array $rows) {
+            'addCanvasItems' => function (array $rows): array {
                 $ids = [];
                 foreach ($rows as $values) {
                     $this->added[] = $values;
@@ -101,7 +101,7 @@ final class BlueprintsWriteApiTest extends TestCase
                 return $ids;
             },
             // Row count 0 when nothing differs from what's stored, as the database reports it.
-            'patchCanvasItem' => function (int $id, array $params) {
+            'patchCanvasItem' => function (int $id, array $params): bool {
                 $this->patched[] = [$id, $params];
 
                 return ($params['description'] ?? '') !== 'Same as stored';

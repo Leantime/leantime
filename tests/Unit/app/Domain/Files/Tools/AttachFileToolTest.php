@@ -60,8 +60,8 @@ final class AttachFileToolTest extends TestCase
 
     private function files(): Files
     {
-        $record = function (string $method) {
-            return function (...$args) use ($method) {
+        $record = function (string $method): \Closure {
+            return function (...$args) use ($method): array {
                 $this->calls[] = [$method, $args];
 
                 return ['realName' => 'quote.pdf', 'fileId' => '77'];

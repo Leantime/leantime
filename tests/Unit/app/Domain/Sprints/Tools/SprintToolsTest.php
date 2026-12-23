@@ -112,7 +112,7 @@ final class SprintToolsTest extends TestCase
     public function test_create_passes_the_values_and_returns_the_services_refusal(): void
     {
         $created = [];
-        $tool = new CreateSprintTool($this->make(Sprints::class, ['addSprint' => function (array $values) use (&$created) {
+        $tool = new CreateSprintTool($this->make(Sprints::class, ['addSprint' => function (array $values) use (&$created): int {
             $created[] = $values;
             if ($values['endDate'] < $values['startDate']) {
                 throw new ValidationException(['endDate' => ['The last day can\'t be before the first day.']], 'The last day can\'t be before the first day.');
@@ -137,7 +137,7 @@ final class SprintToolsTest extends TestCase
     public function test_edit_passes_only_the_given_fields_and_returns_the_services_refusal(): void
     {
         $calls = [];
-        $tool = new EditSprintTool($this->make(Sprints::class, ['patch' => function (int $id, array $params) use (&$calls) {
+        $tool = new EditSprintTool($this->make(Sprints::class, ['patch' => function (int $id, array $params) use (&$calls): bool {
             $calls[] = [$id, $params];
             if (($params['endDate'] ?? '') === '2026-12-01') {
                 throw new ValidationException(['endDate' => ['The last day can\'t be before the first day.']], 'The last day can\'t be before the first day.');
@@ -192,7 +192,7 @@ final class SprintToolsTest extends TestCase
     public function test_find_tasks_filters_by_sprint(): void
     {
         $criteria = [];
-        $tickets = $this->make(Tickets::class, ['getAll' => function ($filters) use (&$criteria) {
+        $tickets = $this->make(Tickets::class, ['getAll' => function ($filters) use (&$criteria): array {
             $criteria[] = $filters;
 
             return [];

@@ -20,7 +20,7 @@ final class GetNextWorkToolTest extends TestCase
     {
         $call = null;
         $tickets = $this->make(Tickets::class, [
-            'getNextWork' => function (?int $projectId, ?string $tag, ?int $userId, int $limit) use (&$call) {
+            'getNextWork' => function (?int $projectId, ?string $tag, ?int $userId, int $limit) use (&$call): array {
                 $call = [$projectId, $tag, $userId, $limit];
 
                 return ['total' => 3, 'items' => [

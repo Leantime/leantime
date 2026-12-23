@@ -66,12 +66,12 @@ final class BackgroundsTest extends TestCase
         ]);
 
         $files = $this->make(Files::class, [
-            'upload' => function ($files) use ($uploadedFileId) {
+            'upload' => function ($files) use ($uploadedFileId): array {
                 $this->uploadedNames[] = $files['file']['name'];
 
                 return ['fileId' => $uploadedFileId, 'encName' => 'enc'.$uploadedFileId, 'extension' => 'png', 'realName' => 'bg.png'];
             },
-            'deleteFile' => function ($fileId) {
+            'deleteFile' => function ($fileId): bool {
                 $this->deletedFileIds[] = (int) $fileId;
 
                 return true;
@@ -80,7 +80,7 @@ final class BackgroundsTest extends TestCase
 
         $settings = $this->make(Setting::class, [
             'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
-            'saveSetting' => function ($key, $value) {
+            'saveSetting' => function ($key, $value): bool {
                 $this->settings[$key] = $value;
 
                 return true;

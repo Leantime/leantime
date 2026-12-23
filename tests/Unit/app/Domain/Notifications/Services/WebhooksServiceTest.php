@@ -155,14 +155,14 @@ namespace Unit\app\Domain\Notifications\Services {
                         'thedate' => sprintf('2026-09-30 10:%02d:%02d', intdiv($rowsWritten, 60), $rowsWritten % 60),
                     ];
                 },
-                'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null) {
+                'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null): array {
                     $this->listedChannels[] = $channel->value;
                     $rows = array_values(array_filter($this->queueTable, fn (array $row) => $row['channel'] === $channel->value));
 
                     // Rows are written with rising timestamps, so table order is the repository's oldest-first order.
                     return $limit === null ? $rows : array_slice($rows, 0, $limit);
                 },
-                'deleteMessageInQueue' => function (string|array $msghashes) {
+                'deleteMessageInQueue' => function (string|array $msghashes): bool {
                     foreach ((array) $msghashes as $msghash) {
                         unset($this->queueTable[$msghash]);
                     }
@@ -463,7 +463,7 @@ namespace Unit\app\Domain\Notifications\Services {
             $webhooks = new Webhooks(
                 $this->make(WebhookTransport::class, ['post' => fn () => $this->fail('No recipients means no post')]),
                 $this->make(SettingRepository::class, [
-                    'getSettingsForKeys' => function () use (&$settingLookups) {
+                    'getSettingsForKeys' => function () use (&$settingLookups): array {
                         $settingLookups++;
 
                         return [];

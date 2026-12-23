@@ -54,7 +54,7 @@ final class ImportToolsTest extends TestCase
             'permissions' => $permissions,
             'recognise' => fn () => (new Presets)->all()['jira'] ?? null,
             'startingChoices' => fn ($preset, $fields, $values, $entity) => [ReviewFixes::fixKey('Priority', 'Highest') => ['column' => 'Priority', 'from' => 'Highest', 'to' => '1']],
-            'review' => function (...$args) use ($review) {
+            'review' => function (...$args) use ($review): array {
                 $this->reviews[] = $args;
 
                 return $review + [
@@ -64,7 +64,7 @@ final class ImportToolsTest extends TestCase
                     'preset' => null, 'importedBefore' => [], 'beforeChoice' => $args[5], 'undecided' => false, 'reviewedValues' => $args[0],
                 ];
             },
-            'import' => function (array $reviewed) {
+            'import' => function (array $reviewed): false|ImportResult {
                 if ($reviewed['flags'] !== [] || ImportReview::needsAnswers($reviewed)) {
                     return false;
                 }

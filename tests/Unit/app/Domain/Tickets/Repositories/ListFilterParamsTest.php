@@ -173,7 +173,7 @@ final class ListFilterParamsTest extends TestCase
         $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');
         $connection->shouldReceive('getTablePrefix')->andReturn('');
-        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use (&$selects) {
+        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use (&$selects): array {
             $selects[] = ['sql' => $sql, 'bindings' => $bindings];
 
             return [];

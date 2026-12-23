@@ -19,7 +19,7 @@ final class BulkAddTicketsTest extends TestCase
     {
         $held = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function () use (&$held) {
+            'quickAddTicket' => function () use (&$held): int {
                 $held[] = BulkNotifications::isHolding();
 
                 return 7;
@@ -43,7 +43,7 @@ final class BulkAddTicketsTest extends TestCase
     {
         $added = 0;
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function () use (&$added) {
+            'quickAddTicket' => function () use (&$added): int {
                 $added++;
 
                 return 7;

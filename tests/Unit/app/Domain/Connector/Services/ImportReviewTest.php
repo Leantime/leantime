@@ -23,12 +23,12 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $lookups = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => function (string $source, array $refsByKey) use (&$lookups) {
+            'importedBefore' => function (string $source, array $refsByKey) use (&$lookups): array {
                 $lookups[] = [$source, $refsByKey];
 
                 return ['WEB-1' => 12];
             },
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = [$fields, $values];
 
                 return [];
@@ -66,7 +66,7 @@ final class ImportReviewTest extends TestCase
             $connector = $this->make(Connector::class, [
                 'importedBefore' => fn () => [],
                 'importedParents' => fn () => [],
-                'parseValues' => function ($fields, $values) use (&$parsed) {
+                'parseValues' => function ($fields, $values) use (&$parsed): array {
                     $parsed = $values;
 
                     return [];
@@ -117,7 +117,7 @@ final class ImportReviewTest extends TestCase
     {
         $parsed = [];
         $connector = $this->make(Connector::class, [
-            'parseValues' => function ($fields) use (&$parsed) {
+            'parseValues' => function ($fields) use (&$parsed): array {
                 $parsed = $fields;
 
                 return [];
@@ -160,7 +160,7 @@ final class ImportReviewTest extends TestCase
                 'OLD-9' => ['id' => 50, 'milestone' => false],
                 'OLD-1' => ['id' => 60, 'milestone' => true],
             ], array_flip($keys)),
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
@@ -316,7 +316,7 @@ final class ImportReviewTest extends TestCase
     {
         [$rows, $fields] = $this->trelloBoard();
         // "Skip for now" on the list's name, chosen while the lists were statuses; Beans' skip stays.
-        $skip = function (array $values) {
+        $skip = function (array $values): array {
             foreach ($values as &$row) {
                 if (in_array($row['Name'], ['Order seeds', 'Beans'], true)) {
                     $row[Connector::SKIPPED] = 'Status'.Connector::SKIPPED_SEPARATOR.'Board';
@@ -380,7 +380,7 @@ final class ImportReviewTest extends TestCase
     {
         [$rows, $fields] = $this->trelloBoard();
         // Rows an assistant passes, with its own heading case.
-        $rows = array_map(function (array $row) {
+        $rows = array_map(function (array $row): array {
             $row['type'] = $row['Type'];
             unset($row['Type']);
 
@@ -510,13 +510,13 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $lookups = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => function (string $source, array $refsByKey, array $milestoneKeys = []) use (&$lookups) {
+            'importedBefore' => function (string $source, array $refsByKey, array $milestoneKeys = []) use (&$lookups): array {
                 $lookups[] = $milestoneKeys;
 
                 return in_array('WEB-1', $milestoneKeys, true) ? ['WEB-1' => 60, 'WEB-2' => 12] : ['WEB-2' => 12];
             },
             'importedParents' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
@@ -560,7 +560,7 @@ final class ImportReviewTest extends TestCase
         $connector = $this->make(Connector::class, [
             'importedBefore' => fn () => $importedBefore,
             'importedParents' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
@@ -662,7 +662,7 @@ final class ImportReviewTest extends TestCase
         ];
         $connector = $this->make(Connector::class, [
             'importedBefore' => fn () => [], 'importedParents' => fn () => [], 'newSprints' => fn () => [], 'newProjects' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
@@ -698,7 +698,7 @@ final class ImportReviewTest extends TestCase
         $connector = $this->make(Connector::class, [
             'importedBefore' => fn () => [],
             'importedParents' => fn (string $source, array $keys) => array_intersect_key(['OLD-1' => ['id' => 70, 'milestone' => false]], array_flip($keys)),
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
@@ -751,7 +751,7 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $connector = $this->make(Connector::class, [
             'importedBefore' => fn () => [], 'importedParents' => fn () => [], 'newSprints' => fn () => [], 'newProjects' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
@@ -805,12 +805,12 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $lookups = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => function (string $source) use (&$lookups) {
+            'importedBefore' => function (string $source) use (&$lookups): array {
                 $lookups[] = $source;
 
                 return [];
             },
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = [$fields, $values];
 
                 return [];

@@ -47,7 +47,7 @@ final class CalendarSchedulingToolsTest extends TestCase
             'addSubtask' => function () use (&$nextId) {
                 return $nextId++;
             },
-            'patch' => function ($id, array $values) {
+            'patch' => function ($id, array $values): bool {
                 $this->patches[] = [$id, $values['editFrom']];
 
                 return true;
@@ -188,7 +188,7 @@ final class CalendarSchedulingToolsTest extends TestCase
 
                 return $plan($items) + ['workday' => ['start' => '07:00', 'end' => '15:00', 'note' => "Working hours used: 07:00 to 15:00, from the person's profile."]];
             },
-            'editEvent' => function (array $values) {
+            'editEvent' => function (array $values): bool {
                 $this->edits[] = $values;
 
                 return true;

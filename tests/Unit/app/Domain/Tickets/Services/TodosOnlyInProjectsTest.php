@@ -263,17 +263,17 @@ final class TodosOnlyInProjectsTest extends TestCase
                 'sprint' => 0,
             ]) : false,
             'getSubtasksByParent' => fn () => [],
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->writes[] = $values;
 
                 return true;
             },
-            'addTicket' => function ($values) {
+            'addTicket' => function ($values): int {
                 $this->writes[] = $values;
 
                 return 77;
             },
-            'updateTicket' => function ($values) {
+            'updateTicket' => function ($values): bool {
                 $this->writes[] = $values;
 
                 return true;

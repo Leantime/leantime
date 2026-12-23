@@ -53,7 +53,7 @@ final class QueueScheduleTest extends TestCase
 
         $calls = [];
         app()->instance(ConsoleKernel::class, $this->make(ConsoleKernel::class, [
-            'call' => function ($command, array $parameters = []) use (&$calls) {
+            'call' => function ($command, array $parameters = []) use (&$calls): int {
                 $calls[] = [$command, $parameters];
 
                 return 0;

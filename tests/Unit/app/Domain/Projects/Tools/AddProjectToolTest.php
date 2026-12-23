@@ -21,7 +21,7 @@ final class AddProjectToolTest extends TestCase
     {
         $sent = [];
         $tool = new AddProjectTool(
-            $this->make(Projects::class, ['addProject' => function (array $values) use (&$sent) {
+            $this->make(Projects::class, ['addProject' => function (array $values) use (&$sent): int {
                 $sent[] = $values;
 
                 return 50;

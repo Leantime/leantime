@@ -88,7 +88,7 @@ final class NotificationsServiceTest extends TestCase
 
         $capturedUserId = null;
         $repo = $this->make(NotificationRepository::class, [
-            'markAllNotificationRead' => function ($userId, ...$rest) use (&$capturedUserId) {
+            'markAllNotificationRead' => function ($userId, ...$rest) use (&$capturedUserId): bool {
                 $capturedUserId = $userId;
 
                 return true;
@@ -111,7 +111,7 @@ final class NotificationsServiceTest extends TestCase
 
         $calledWith = null;
         $repo = $this->make(NotificationRepository::class, [
-            'markNotificationRead' => function ($id, ...$rest) use (&$calledWith) {
+            'markNotificationRead' => function ($id, ...$rest) use (&$calledWith): bool {
                 $calledWith = $id;
 
                 return true;
@@ -134,7 +134,7 @@ final class NotificationsServiceTest extends TestCase
         $calls = 0;
         $mailed = [];
         $repository = $this->make(NotificationRepository::class, [
-            'addNotifications' => function (array $notifications) use (&$added, &$calls) {
+            'addNotifications' => function (array $notifications) use (&$added, &$calls): bool {
                 $calls++;
                 array_push($added, ...$notifications);
 
@@ -153,7 +153,7 @@ final class NotificationsServiceTest extends TestCase
             'setContext' => fn () => null,
             'setSubject' => fn () => null,
             'setHtml' => fn () => null,
-            'sendMail' => function (array $to) use (&$mailed) {
+            'sendMail' => function (array $to) use (&$mailed): bool {
                 $mailed[] = $to;
 
                 return true;
@@ -183,13 +183,13 @@ final class NotificationsServiceTest extends TestCase
         $notified = [8 => [['id' => 1, 'type' => 'mention']], 9 => []];
         $repository = $this->make(NotificationRepository::class, [
             'getAllNotifications' => fn (int $userId) => $notified[$userId] ?? [],
-            'mentionedItems' => function (string $module, array $userIds, array $moduleIds) use (&$recordLookups) {
+            'mentionedItems' => function (string $module, array $userIds, array $moduleIds) use (&$recordLookups): array {
                 $recordLookups++;
 
                 // A batch notice covered to-do 21 for person 9.
                 return [9 => [21]];
             },
-            'addNotifications' => function (array $notifications) use (&$added) {
+            'addNotifications' => function (array $notifications) use (&$added): bool {
                 array_push($added, ...$notifications);
 
                 return true;

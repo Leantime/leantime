@@ -61,7 +61,7 @@ final class ProjectBudgetToolsTest extends TestCase
     {
         $sent = null;
         $projects = $this->make(Projects::class, [
-            'addProject' => function ($values) use (&$sent) {
+            'addProject' => function ($values) use (&$sent): int {
                 $sent = $values;
 
                 return 21;

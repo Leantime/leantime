@@ -41,7 +41,7 @@ final class MailerNotificationEmailUrlTest extends \Unit\TestCase
     public function test_listener_can_rewrite_the_url_and_receives_the_type(): void
     {
         $receivedType = null;
-        EventDispatcher::add_filter_listener('*.notificationEmailUrl', function (string $url, array $params) use (&$receivedType) {
+        EventDispatcher::add_filter_listener('*.notificationEmailUrl', function (string $url, array $params) use (&$receivedType): string {
             $receivedType = $params['type'];
 
             return $url.'?utm_source=notification&utm_campaign='.$params['type'];

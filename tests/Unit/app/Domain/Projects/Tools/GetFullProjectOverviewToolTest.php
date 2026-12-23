@@ -25,7 +25,7 @@ final class GetFullProjectOverviewToolTest extends TestCase
         ]);
         $comments = $this->make(Comments::class, ['getComments' => fn () => []]);
         $tickets = $this->make(Tickets::class, [
-            'getStatusSummary' => function (?int $projectId = null, ?string $statusType = null) use ($summary) {
+            'getStatusSummary' => function (?int $projectId = null, ?string $statusType = null) use ($summary): array {
                 $this->assertSame([9, 'NOT_DONE'], [$projectId, $statusType]);
 
                 return $summary;

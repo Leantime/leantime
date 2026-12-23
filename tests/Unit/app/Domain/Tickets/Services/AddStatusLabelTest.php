@@ -71,7 +71,7 @@ final class AddStatusLabelTest extends TestCase
                     // What the last add saved, so adds in a row build on each other.
                     return $this->saved !== [] ? unserialize(end($this->saved)[1]) : $this->labels();
                 },
-                'saveStateLabels' => function (int $projectId, array $labels) {
+                'saveStateLabels' => function (int $projectId, array $labels): bool {
                     $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
                     $this->saved[] = ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)];
 
@@ -277,7 +277,7 @@ final class AddStatusLabelTest extends TestCase
         $repo = $this->make(TicketRepository::class);
         \Illuminate\Support\Facades\Cache::put('projectsettings.12.ticketlabels', ['stale'], 60);
 
-        $result = $repo->withStatusLabelsLock(12, function () {
+        $result = $repo->withStatusLabelsLock(12, function (): string {
             $this->assertFalse(\Illuminate\Support\Facades\Cache::has('projectsettings.12.ticketlabels'), 'work reads what is stored');
             $this->assertFalse(\Illuminate\Support\Facades\Cache::lock('projectsettings.12.ticketlabels.lock', 10)->get(), 'held while the work runs');
 

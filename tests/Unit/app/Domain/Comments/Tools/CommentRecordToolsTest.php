@@ -22,12 +22,12 @@ final class CommentRecordToolsTest extends TestCase
     {
         $calls = [];
         $comments = $this->make(Comments::class, [
-            'logDecision' => function (...$args) use (&$calls) {
+            'logDecision' => function (...$args) use (&$calls): int {
                 $calls[] = ['decision', ...$args];
 
                 return 321;
             },
-            'logWorkSummary' => function (...$args) use (&$calls) {
+            'logWorkSummary' => function (...$args) use (&$calls): int {
                 $calls[] = ['summary', ...$args];
 
                 return 322;

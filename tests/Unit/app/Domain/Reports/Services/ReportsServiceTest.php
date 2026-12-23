@@ -52,7 +52,7 @@ final class ReportsServiceTest extends TestCase
             'settings' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => null,
                 'getSetting' => false,
-                'saveSetting' => function (string $key, string $value) use (&$saved) {
+                'saveSetting' => function (string $key, string $value) use (&$saved): bool {
                     $saved[$key] = $value;
 
                     return true;

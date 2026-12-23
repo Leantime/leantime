@@ -91,7 +91,7 @@ final class DeliverPersonalWebhooksTest extends TestCase
                 'projectId' => 5,
                 'thedate' => '2026-09-30 10:00:00',
             ]] : [],
-            'deleteMessageInQueue' => function (string|array $msghashes) {
+            'deleteMessageInQueue' => function (string|array $msghashes): bool {
                 array_push($this->deletedRows, ...(array) $msghashes);
 
                 return true;

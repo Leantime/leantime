@@ -70,7 +70,7 @@ final class CreateGoalRequiredTextTest extends TestCase
         $written = null;
         $goals = $this->make(Goalcanvas::class, [
             'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
-            'createGoal' => function ($values) use (&$written) {
+            'createGoal' => function ($values) use (&$written): string {
                 $written = $values;
 
                 return '42';

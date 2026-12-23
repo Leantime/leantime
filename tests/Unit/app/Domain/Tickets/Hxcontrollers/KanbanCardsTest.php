@@ -40,7 +40,7 @@ class KanbanCardsTest extends TestCase
         }
         $controller->init(
             $this->make(Tickets::class, [
-                'getKanbanCardAssignments' => function (...$arguments) use ($lanes) {
+                'getKanbanCardAssignments' => function (...$arguments) use ($lanes): array {
                     $this->askedFor = $arguments;
 
                     return ['allTickets' => $lanes];

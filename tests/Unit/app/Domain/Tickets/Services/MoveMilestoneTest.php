@@ -113,7 +113,7 @@ final class MoveMilestoneTest extends TestCase
             'getTicket' => fn ($id) => isset($this->rows[(int) $id])
                 ? $this->make(TicketModel::class, $this->rows[(int) $id])
                 : false,
-            'patchTicket' => function ($id, array $params) {
+            'patchTicket' => function ($id, array $params): bool {
                 foreach ($params as $field => $value) {
                     $this->rows[(int) $id][$field] = $value;
                 }

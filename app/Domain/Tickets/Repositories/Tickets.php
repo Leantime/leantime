@@ -186,7 +186,7 @@ class Tickets
         }
 
         // Sort by order number
-        uasort($statusList, function ($a, $b) {
+        uasort($statusList, function ($a, $b): int {
             return $a['sortKey'] <=> $b['sortKey'];
         });
 

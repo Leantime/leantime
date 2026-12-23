@@ -200,7 +200,7 @@ final class StandupTest extends TestCase
     {
         $seen = null;
         $history = $this->make(TicketHistory::class, [
-            'getStatusChangesInProject' => function ($projectId, $from, $to) use (&$seen) {
+            'getStatusChangesInProject' => function ($projectId, $from, $to) use (&$seen): array {
                 $seen = [$from, $to];
 
                 return [];
@@ -367,7 +367,7 @@ final class StandupTest extends TestCase
 
                     return $test->latestComments;
                 },
-                'getCommentsBetween' => function (string $module, int $projectId, string $from, string $until) use ($test) {
+                'getCommentsBetween' => function (string $module, int $projectId, string $from, string $until) use ($test): array {
                     $test->updatesPeriod = [$from, $until];
 
                     // The repository applies the period; the stub does the same.

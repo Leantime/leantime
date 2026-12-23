@@ -58,7 +58,7 @@ final class PasswordResetTokenTest extends TestCase
     {
         $storedHashes = [];
         $authRepo = $this->make(AuthRepository::class, [
-            'setPWResetLink' => function (int $userId, string $resetLink) use (&$storedHashes) {
+            'setPWResetLink' => function (int $userId, string $resetLink) use (&$storedHashes): bool {
                 $storedHashes[] = $resetLink;
 
                 return true;
@@ -168,12 +168,12 @@ final class PasswordResetTokenTest extends TestCase
     {
         $lookedUp = [];
         $authRepo = $this->make(AuthRepository::class, [
-            'validateResetLink' => function (string $hash) use (&$lookedUp) {
+            'validateResetLink' => function (string $hash) use (&$lookedUp): bool {
                 $lookedUp[] = $hash;
 
                 return true;
             },
-            'changePW' => function (string $password, string $hash) use (&$lookedUp) {
+            'changePW' => function (string $password, string $hash) use (&$lookedUp): bool {
                 $lookedUp[] = $hash;
 
                 return true;

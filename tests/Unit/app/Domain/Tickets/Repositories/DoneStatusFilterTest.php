@@ -44,7 +44,7 @@ final class DoneStatusFilterTest extends TestCase
         $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');
         $connection->shouldReceive('getTablePrefix')->andReturn('');
-        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use ($projectsWithTickets) {
+        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use ($projectsWithTickets): array {
             $this->selects[] = ['sql' => $sql, 'bindings' => $bindings];
 
             return str_starts_with($sql, 'select distinct `zp_tickets`.`projectId`')

@@ -51,7 +51,7 @@ final class ImportStepsTest extends TestCase
                 'getFieldMappings' => [],
             ]),
             $this->make(Projects::class, $projects + ['getAllProjects' => []]),
-            $this->make(ReviewFixes::class, ['fromRequest' => function (array $params) {
+            $this->make(ReviewFixes::class, ['fromRequest' => function (array $params): array {
                 $this->fixRequest = $params;
 
                 return [];

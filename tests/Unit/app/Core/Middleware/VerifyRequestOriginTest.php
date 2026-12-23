@@ -192,7 +192,7 @@ final class VerifyRequestOriginTest extends TestCase
     {
         EventDispatcher::add_filter_listener(
             'leantime.core.middleware.verifyrequestorigin.isExemptPath.csrfOriginExemptPaths',
-            function (array $paths) {
+            function (array $paths): array {
                 $paths[] = 'myplugin/acs';
 
                 return $paths;

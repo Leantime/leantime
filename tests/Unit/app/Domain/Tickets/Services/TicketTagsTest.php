@@ -211,7 +211,7 @@ final class TicketTagsTest extends TestCase
     private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], bool $ticketExists = true, string $type = 'task'): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
-            'changeTicketTags' => function ($id, $projectId, callable $change) {
+            'changeTicketTags' => function ($id, $projectId, callable $change): bool {
                 // The lock is taken on the to-do in the project the caller was authorized for.
                 $this->assertSame(7, $projectId);
                 $new = $change($this->storedTags);
@@ -233,23 +233,23 @@ final class TicketTagsTest extends TestCase
                 'collaborators' => $storedCollaborators,
                 'dependingTicketId' => 0,
             ]),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patches[] = $values;
 
                 return true;
             },
-            'addTicket' => function ($values) {
+            'addTicket' => function ($values): int {
                 $this->adds[] = $values;
 
                 return 77;
             },
-            'updateTicket' => function ($values) {
+            'updateTicket' => function ($values): bool {
                 $this->updates[] = $values;
 
                 return true;
             },
             'removeCollaborators' => fn () => true,
-            'addCollaborators' => function ($id, $collaborators) {
+            'addCollaborators' => function ($id, $collaborators): bool {
                 $this->collaboratorWrites[] = $collaborators;
 
                 return true;

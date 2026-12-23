@@ -76,7 +76,7 @@ final class BulkNotificationsTest extends TestCase
             ]),
             // Assignee and creator of to-dos as saved.
             $this->make(ProjectRepository::class, [
-                'getTicketsPeopleIds' => function (array $ticketIds) {
+                'getTicketsPeopleIds' => function (array $ticketIds): array {
                     $this->peopleLookups[] = $ticketIds;
 
                     return array_intersect_key($this->stored, array_flip($ticketIds));

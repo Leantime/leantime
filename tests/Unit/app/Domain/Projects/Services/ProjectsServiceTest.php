@@ -240,12 +240,12 @@ final class ProjectsServiceTest extends TestCase
                 $this->queueTable[$msghash] = ['msghash' => $msghash, 'channel' => $channel->value, 'subject' => $subject, 'message' => $message, 'userId' => $userId, 'projectId' => $projectId, 'thedate' => $thedate];
             },
             // Rows are written with rising timestamps, so table order is the repository's oldest-first order.
-            'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null) {
+            'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null): array {
                 $rows = array_values(array_filter($this->queueTable, fn (array $row) => $row['channel'] === $channel->value));
 
                 return $limit === null ? $rows : array_slice($rows, 0, $limit);
             },
-            'deleteMessageInQueue' => function (string|array $msghashes) {
+            'deleteMessageInQueue' => function (string|array $msghashes): bool {
                 foreach ((array) $msghashes as $msghash) {
                     unset($this->queueTable[$msghash]);
                 }
@@ -747,7 +747,7 @@ final class ProjectsServiceTest extends TestCase
         foreach ([2, 3, 4, 5] as $userId) {
             $myWork["usersettings.{$userId}.projectNotificationLevels"] = json_encode([5 => 'my_work']);
         }
-        $asTaskComment = function (array $involved) {
+        $asTaskComment = function (array $involved): \Closure {
             return function (Notification $notification) use ($involved): void {
                 $notification->module = 'comments';
                 $notification->action = 'commented';
@@ -961,7 +961,7 @@ final class ProjectsServiceTest extends TestCase
 
         $projectRepo = $this->make(ProjectRepository::class, [
             'isUserAssignedToProject' => fn ($userId, $projectId) => in_array($projectId, $assignedProjects, true),
-            'patch' => function ($id, $params) use (&$patches) {
+            'patch' => function ($id, $params) use (&$patches): bool {
                 $patches[] = [$id, $params];
 
                 return true;
@@ -1022,7 +1022,7 @@ final class ProjectsServiceTest extends TestCase
 
         $requestedClient = null;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getClientProjects' => function ($clientId) use (&$requestedClient) {
+            'getClientProjects' => function ($clientId) use (&$requestedClient): array {
                 $requestedClient = $clientId;
 
                 return [];
@@ -1045,7 +1045,7 @@ final class ProjectsServiceTest extends TestCase
 
         $requestedStatuses = [];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjects' => function (...$args) use (&$requestedStatuses) {
+            'getUserProjects' => function (...$args) use (&$requestedStatuses): array {
                 $requestedStatuses[] = $args[1] ?? 'all';
 
                 return [];
@@ -1094,7 +1094,7 @@ final class ProjectsServiceTest extends TestCase
 
         $requestedUser = null;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjectRelation' => function ($userId) use (&$requestedUser) {
+            'getUserProjectRelation' => function ($userId) use (&$requestedUser): array {
                 $requestedUser = $userId;
 
                 return [];
@@ -1130,7 +1130,7 @@ final class ProjectsServiceTest extends TestCase
         ]);
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => '',
-            'saveSetting' => function ($key) use (&$saved) {
+            'saveSetting' => function ($key) use (&$saved): bool {
                 $saved[] = $key;
 
                 return true;
@@ -1161,7 +1161,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $savedKey = null;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function ($key, $value) use (&$savedKey) {
+            'saveSetting' => function ($key, $value) use (&$savedKey): bool {
                 $savedKey = $key;
 
                 return true;
@@ -1186,7 +1186,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function () use (&$saveCalls) {
+            'saveSetting' => function () use (&$saveCalls): bool {
                 $saveCalls++;
 
                 return true;
@@ -1212,7 +1212,7 @@ final class ProjectsServiceTest extends TestCase
         $saveCalls = 0;
         $deletedKey = null;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function () use (&$saveCalls) {
+            'saveSetting' => function () use (&$saveCalls): bool {
                 $saveCalls++;
 
                 return true;
@@ -1321,7 +1321,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function () use (&$saveCalls) {
+            'saveSetting' => function () use (&$saveCalls): bool {
                 $saveCalls++;
 
                 return true;
@@ -1345,7 +1345,7 @@ final class ProjectsServiceTest extends TestCase
         $saveCalls = 0;
         $deletedKey = null;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function () use (&$saveCalls) {
+            'saveSetting' => function () use (&$saveCalls): bool {
                 $saveCalls++;
 
                 return true;
@@ -1397,7 +1397,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $savedValue = null;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function ($type, $value) use (&$savedValue) {
+            'saveSetting' => function ($type, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -1405,7 +1405,7 @@ final class ProjectsServiceTest extends TestCase
         ]);
 
         $httpClient = $this->make(Client::class, [
-            'get' => function ($url, $options) {
+            'get' => function ($url, $options): Response {
                 return new Response(200, [], json_encode([
                     'ok' => true,
                     'result' => [
@@ -1440,7 +1440,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $getCalled = false;
         $httpClient = $this->make(Client::class, [
-            'get' => function () use (&$getCalled) {
+            'get' => function () use (&$getCalled): Response {
                 $getCalled = true;
 
                 return new Response(200);
@@ -1449,7 +1449,7 @@ final class ProjectsServiceTest extends TestCase
 
         $savedValue = null;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function ($type, $value) use (&$savedValue) {
+            'saveSetting' => function ($type, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -1473,7 +1473,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $saveCalls = 0;
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function () use (&$saveCalls) {
+            'saveSetting' => function () use (&$saveCalls): bool {
                 $saveCalls++;
 
                 return true;
@@ -1481,7 +1481,7 @@ final class ProjectsServiceTest extends TestCase
         ]);
 
         $httpClient = $this->make(Client::class, [
-            'get' => function () {
+            'get' => function (): Response {
                 return new Response(200, [], json_encode([
                     'ok' => true,
                     'result' => [],
@@ -1597,7 +1597,7 @@ final class ProjectsServiceTest extends TestCase
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
             'getUsersAssignedToProject' => fn () => [],
-            'getExistingProjectIds' => function (array $ids) use ($existingIds, &$existenceQueries) {
+            'getExistingProjectIds' => function (array $ids) use ($existingIds, &$existenceQueries): array {
                 $existenceQueries[] = $ids;
 
                 return array_values(array_intersect($existingIds, $ids));
@@ -1723,7 +1723,7 @@ final class ProjectsServiceTest extends TestCase
             'addTicket' => function () use (&$nextCopyId) {
                 return $nextCopyId++;
             },
-            'patchTicket' => function ($id, array $values) use (&$patches) {
+            'patchTicket' => function ($id, array $values) use (&$patches): bool {
                 $patches[$id] = $values;
 
                 return true;
@@ -1914,7 +1914,7 @@ final class ProjectsServiceTest extends TestCase
         $patchCalls = 0;
         $projectRepo = $this->make(ProjectRepository::class, [
             'isUserAssignedToProject' => fn () => true,
-            'patch' => function () use (&$patchCalls) {
+            'patch' => function () use (&$patchCalls): bool {
                 $patchCalls++;
 
                 return true;
@@ -1940,7 +1940,7 @@ final class ProjectsServiceTest extends TestCase
         $patchCalls = 0;
         $projectRepo = $this->make(ProjectRepository::class, [
             'isUserAssignedToProject' => fn () => false,
-            'patch' => function () use (&$patchCalls) {
+            'patch' => function () use (&$patchCalls): bool {
                 $patchCalls++;
 
                 return true;
@@ -1966,7 +1966,7 @@ final class ProjectsServiceTest extends TestCase
         $patched = [];
         $projectRepo = $this->make(ProjectRepository::class, [
             'isUserAssignedToProject' => fn () => true,
-            'patch' => function ($id, $values) use (&$patched) {
+            'patch' => function ($id, $values) use (&$patched): bool {
                 $patched[] = ['id' => $id, 'values' => $values];
 
                 return true;
@@ -2006,7 +2006,7 @@ final class ProjectsServiceTest extends TestCase
 
         $checkedProjectId = null;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'isUserAssignedToProject' => function ($userId, $projectId) use (&$checkedProjectId) {
+            'isUserAssignedToProject' => function ($userId, $projectId) use (&$checkedProjectId): bool {
                 $checkedProjectId = $projectId;
 
                 return false; // deny so we stop before delegating to the Tickets service
@@ -2037,7 +2037,7 @@ final class ProjectsServiceTest extends TestCase
         $patchCalls = 0;
         $projectRepo = $this->make(ProjectRepository::class, [
             'isUserAssignedToProject' => fn () => true,
-            'patch' => function () use (&$patchCalls) {
+            'patch' => function () use (&$patchCalls): bool {
                 $patchCalls++;
 
                 return true;
@@ -2062,7 +2062,7 @@ final class ProjectsServiceTest extends TestCase
         $patchedValues = null;
         $projectRepo = $this->make(ProjectRepository::class, [
             'isUserAssignedToProject' => fn () => true,
-            'patch' => function ($id, $values) use (&$patchedValues) {
+            'patch' => function ($id, $values) use (&$patchedValues): bool {
                 $patchedValues = $values;
 
                 return true;
@@ -2202,7 +2202,7 @@ final class ProjectsServiceTest extends TestCase
 
         $capturedUserId = null;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjectRelation' => function ($userId) use (&$capturedUserId) {
+            'getUserProjectRelation' => function ($userId) use (&$capturedUserId): array {
                 $capturedUserId = $userId;
 
                 return [];
@@ -2222,7 +2222,7 @@ final class ProjectsServiceTest extends TestCase
 
         $capturedUserId = null;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjectRelation' => function ($userId) use (&$capturedUserId) {
+            'getUserProjectRelation' => function ($userId) use (&$capturedUserId): array {
                 $capturedUserId = $userId;
 
                 return [];
@@ -2244,7 +2244,7 @@ final class ProjectsServiceTest extends TestCase
 
         $capturedUserIds = [];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjects' => function (...$arguments) use (&$capturedUserIds) {
+            'getUserProjects' => function (...$arguments) use (&$capturedUserIds): array {
                 $capturedUserIds[] = $arguments['userId'] ?? $arguments[0];
 
                 return [];
@@ -2427,7 +2427,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $touched = 0;
         $repo = $this->makeEmpty(ProjectRepository::class, [
-            'isUserMemberOfProject' => function () use (&$touched) {
+            'isUserMemberOfProject' => function () use (&$touched): bool {
                 $touched++;
 
                 return false;
@@ -2497,7 +2497,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $stored = [];
         $projectRepo = $this->makeEmpty(ProjectRepository::class, [
-            'addProject' => function (array $values) use (&$stored) {
+            'addProject' => function (array $values) use (&$stored): int {
                 $stored = $values;
 
                 return 12;
@@ -2658,7 +2658,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $saved = [];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'addProject' => function (array $values) use (&$saved) {
+            'addProject' => function (array $values) use (&$saved): int {
                 $saved[] = $values['clientId'];
 
                 return 50;
@@ -2719,7 +2719,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $saved = [];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'addProject' => function (array $values) use (&$saved) {
+            'addProject' => function (array $values) use (&$saved): int {
                 $saved[] = $values['details'];
 
                 return 50;
@@ -2749,7 +2749,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $saved = 0;
         $projectRepo = $this->make(ProjectRepository::class, [
-            'addProject' => function () use (&$saved) {
+            'addProject' => function () use (&$saved): int {
                 $saved++;
 
                 return 50;
@@ -2799,7 +2799,7 @@ final class ProjectsServiceTest extends TestCase
         $patched = [];
         $projectRepo = $this->make(ProjectRepository::class, [
             'getProject' => fn () => ['id' => 9, 'state' => 0, 'details' => 'Two years'],
-            'patch' => function ($id, $params) use (&$patched) {
+            'patch' => function ($id, $params) use (&$patched): bool {
                 $patched[] = $params;
 
                 return true;
@@ -2954,12 +2954,12 @@ final class ProjectsServiceTest extends TestCase
         $writes = [];
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => $stored,
-            'addSettingIfAbsent' => function ($key, $value) use (&$writes, $inserted) {
+            'addSettingIfAbsent' => function ($key, $value) use (&$writes, $inserted): bool {
                 $writes[] = ['addSettingIfAbsent', $key, $value];
 
                 return $inserted;
             },
-            'saveSetting' => function ($key, $value) use (&$writes) {
+            'saveSetting' => function ($key, $value) use (&$writes): bool {
                 $writes[] = ['saveSetting', $key, $value];
 
                 return true;

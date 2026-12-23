@@ -214,7 +214,7 @@ final class WikiServiceTest extends TestCase
 
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getArticleProjectId' => fn (int $id) => $id === (int) $article->id ? self::ARTICLE_PROJECT : null,
-            'getArticle' => function (int $id, int $projectId) use ($article, $featured) {
+            'getArticle' => function (int $id, int $projectId) use ($article, $featured): Article|false {
                 $this->articleReads[] = [$id, $projectId];
                 if ($id === (int) $article->id && $projectId === self::ARTICLE_PROJECT) {
                     return $article;
@@ -345,7 +345,7 @@ final class WikiServiceTest extends TestCase
         $created = false;
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getWiki' => fn () => false,
-            'createArticle' => function () use (&$created) {
+            'createArticle' => function () use (&$created): string {
                 $created = true;
 
                 return '1';
@@ -667,7 +667,7 @@ final class WikiServiceTest extends TestCase
         $created = [];
         $repo = $this->make(WikiRepository::class, [
             'getWiki' => fn (int $id) => $this->make(WikiModel::class, ['id' => $id, 'projectId' => 9]),
-            'createArticle' => function (Article $article) use (&$created) {
+            'createArticle' => function (Article $article) use (&$created): string {
                 $created[] = $article->description;
 
                 return '50';
@@ -698,7 +698,7 @@ final class WikiServiceTest extends TestCase
             'getWiki' => fn (int $id) => $this->make(WikiModel::class, ['id' => $id, 'projectId' => 9]),
             'getArticleProjectId' => fn () => 9,
             'getArticle' => fn (int $id) => $id === 41 ? $parent : false,
-            'createArticle' => function (Article $article) use (&$created) {
+            'createArticle' => function (Article $article) use (&$created): string {
                 $created[] = $article->title;
 
                 return '50';

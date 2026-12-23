@@ -66,7 +66,7 @@ final class ViewsServiceProviderComposerPathsTest extends \Unit\TestCase
         // The domain service swallows a failed plugin query and returns its own fallback unless it is
         // asked to fail — exactly like the real one: the strict lookup must ask.
         $domainPlugins = $this->createMock(\Leantime\Domain\Plugins\Services\Plugins::class);
-        $domainPlugins->method('getEnabledPlugins')->willReturnCallback(function (bool $failOnDatabaseError = false) {
+        $domainPlugins->method('getEnabledPlugins')->willReturnCallback(function (bool $failOnDatabaseError = false): array {
             if ($failOnDatabaseError) {
                 throw new \RuntimeException('plugin table unreadable');
             }

@@ -55,7 +55,7 @@ final class CommentRecordsTest extends TestCase
         $service = new Comments(
             $repo ?? $this->make(CommentRepository::class, [
                 'resolveModuleProjectId' => fn () => 9,
-                'addComment' => function (array $mapper, string $module) {
+                'addComment' => function (array $mapper, string $module): string {
                     $this->stored[] = $mapper + ['module' => $module];
 
                     return (string) (600 + count($this->stored));
@@ -133,7 +133,7 @@ final class CommentRecordsTest extends TestCase
     {
         $asked = null;
         $repo = $this->make(CommentRepository::class, [
-            'getRecordComments' => function (int $projectId, array $kinds, ?string $from, ?string $until, int $limit) use (&$asked) {
+            'getRecordComments' => function (int $projectId, array $kinds, ?string $from, ?string $until, int $limit) use (&$asked): array {
                 $asked = [$projectId, $kinds, $from, $until, $limit];
 
                 return [
@@ -163,7 +163,7 @@ final class CommentRecordsTest extends TestCase
     {
         $asked = null;
         $repo = $this->make(CommentRepository::class, [
-            'getRecordComments' => function (int $projectId, array $kinds, ?string $from, ?string $until) use (&$asked) {
+            'getRecordComments' => function (int $projectId, array $kinds, ?string $from, ?string $until) use (&$asked): array {
                 $asked = [$from, $until];
 
                 return [];

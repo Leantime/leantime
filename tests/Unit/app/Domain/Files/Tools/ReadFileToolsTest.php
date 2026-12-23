@@ -25,7 +25,7 @@ final class ReadFileToolsTest extends TestCase
     public function test_files_are_listed_for_a_to_do_or_project_by_id(): void
     {
         $calls = [];
-        $tool = new GetFilesTool($this->make(Files::class, ['getFilesByModule' => function (string $module, $id) use (&$calls) {
+        $tool = new GetFilesTool($this->make(Files::class, ['getFilesByModule' => function (string $module, $id) use (&$calls): array {
             $calls[] = [$module, $id];
 
             return $id === 3 ? [

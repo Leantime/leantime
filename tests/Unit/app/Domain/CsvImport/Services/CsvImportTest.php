@@ -57,7 +57,7 @@ final class CsvImportTest extends TestCase
     {
         $captured = null;
         $integrationService = $this->make(Integrations::class, [
-            'create' => function (object|array $object) use (&$captured) {
+            'create' => function (object|array $object) use (&$captured): int {
                 $captured = $object;
 
                 return 77;
@@ -198,7 +198,7 @@ final class CsvImportTest extends TestCase
     {
         $records = [];
         $service = $this->makeService($this->make(Integrations::class, [
-            'create' => function (object|array $object) use (&$records) {
+            'create' => function (object|array $object) use (&$records): int {
                 $records[1] = $object;
 
                 return 1;
@@ -231,7 +231,7 @@ final class CsvImportTest extends TestCase
         $records = [];
 
         return $this->make(Integrations::class, [
-            'create' => function (object|array $object) use (&$records) {
+            'create' => function (object|array $object) use (&$records): int {
                 $id = count($records) + 1;
                 $object->id = $id;
                 $records[$id] = $object;
@@ -242,7 +242,7 @@ final class CsvImportTest extends TestCase
             'get' => function (int $id) use (&$records) {
                 return $records[$id] ?? false;
             },
-            'patch' => function (int $id, array $params) use (&$patched) {
+            'patch' => function (int $id, array $params) use (&$patched): bool {
                 $patched[] = [$id, $params];
 
                 return true;

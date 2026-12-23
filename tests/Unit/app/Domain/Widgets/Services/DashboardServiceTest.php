@@ -190,7 +190,7 @@ final class DashboardServiceTest extends TestCase
     {
         $captured = null;
         $tickets = $this->make(TicketService::class, [
-            'quickAddTicket' => function ($params) use (&$captured) {
+            'quickAddTicket' => function ($params) use (&$captured): array {
                 $captured = $params;
 
                 return ['status' => 'success'];
@@ -210,7 +210,7 @@ final class DashboardServiceTest extends TestCase
         $saved = [];
         $settings = $this->make(SettingService::class, [
             'getSetting' => fn () => 'open',
-            'saveSetting' => function ($key, $value) use (&$saved) {
+            'saveSetting' => function ($key, $value) use (&$saved): bool {
                 $saved[$key] = $value;
 
                 return true;
@@ -232,7 +232,7 @@ final class DashboardServiceTest extends TestCase
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
             'getSetting' => false,
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -270,7 +270,7 @@ final class DashboardServiceTest extends TestCase
             'getSetting' => json_encode([
                 ['id' => 1, 'order' => 30], ['id' => 2, 'order' => 40], ['id' => 4, 'order' => 20], ['id' => 3, 'order' => 10],
             ]),
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -294,7 +294,7 @@ final class DashboardServiceTest extends TestCase
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
             'getSetting' => json_encode([['id' => 1, 'order' => 10], ['id' => 2, 'order' => 20], ['id' => 3, 'order' => 15]]),
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -303,7 +303,7 @@ final class DashboardServiceTest extends TestCase
         $groupByAsked = null;
         $tickets = $this->ticketsResolvingEveryId([
             'patch' => fn () => true,
-            'getToDoWidgetRowOrder' => function ($groupBy) use (&$groupByAsked) {
+            'getToDoWidgetRowOrder' => function ($groupBy) use (&$groupByAsked): array {
                 $groupByAsked = $groupBy;
 
                 return [
@@ -328,7 +328,7 @@ final class DashboardServiceTest extends TestCase
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
             'getSetting' => false,
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -412,7 +412,7 @@ final class DashboardServiceTest extends TestCase
     {
         $patches = [];
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => function ($id, $fields) use (&$patches) {
+            'patch' => function ($id, $fields) use (&$patches): bool {
                 $patches[$id] = $fields;
 
                 return true;
@@ -489,7 +489,7 @@ final class DashboardServiceTest extends TestCase
         // Ticket 1 lives in project 1 (accessible); ticket 5 lives in project 9 (not accessible).
         $tickets = $this->make(TicketService::class, [
             'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => (int) $id === 5 ? 9 : 1]),
-            'patch' => function ($id, $fields) use (&$patches) {
+            'patch' => function ($id, $fields) use (&$patches): bool {
                 $patches[$id] = $fields;
 
                 return true;

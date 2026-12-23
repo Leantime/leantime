@@ -63,7 +63,7 @@ class HelpGuideSeenPagesTest extends TestCase
 
     public function test_a_plugin_page_counts_also_when_it_is_only_added_on_its_own_route(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages, array $params) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages, array $params): array {
             if ($params['route'] === 'myweek.show' && $params['userId'] === 7) {
                 $pages['WeeklyPlanner'] = ['key' => 'WeeklyPlanner', 'routes' => ['myweek.show'], 'title' => 'Weekly Planner', 'items' => []];
             }
