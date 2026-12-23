@@ -498,6 +498,9 @@ class PresetsTest extends TestCase
         $this->assertSame(['2024-08-12 11:15', '2024-08-13 00:15', '08/12/2024'], array_column($ends, 'Ends'), 'a Work End on an ISO day keeps the end\'s time');
         $wrong = $presets->cleaned($notion, [['Due' => '2024-08-12 10:30 → 25:00', 'Ends' => '2024-08-12 10:30 → 25:00']], [...$fields, ...$workEnd])[0];
         $this->assertSame(['25:00', '25:00'], [$wrong['Due'], $wrong['Ends']], 'a time that isn\'t real is kept as written, for the check step to flag');
+        $rolled = $presets->cleaned($notion, [['Due' => '2024-08-12 10:30 → 24:30', 'Ends' => '2024-08-12 10:30 → 24:00'], ['Due' => '2024-08-12 11:30 PM → 12:15 AM', 'Ends' => '2024-08-12 11:30 PM → 12:15 AM']], [...$fields, ...$workEnd]);
+        $this->assertSame(['24:30', '24:00'], [$rolled[0]['Due'], $rolled[0]['Ends']], 'an hour past 23 isn\'t rolled over to the next day');
+        $this->assertSame(['2024-08-13', '2024-08-13 00:15'], [$rolled[1]['Due'], $rolled[1]['Ends']], '12:15 AM is just past midnight');
         $zoned = $presets->cleaned($notion, [
             ['Due' => '08/12/2024 10:30 AM (GMT+2) → 11:15 AM', 'Ends' => '2024-08-12 10:30 → 11:15 (GMT+2)', 'When' => '2024-08-12 10:30 (GMT+2) → 11:15'],
             ['Due' => '2024-02-30 10:30 (GMT+2)', 'Ends' => '2024-08-12 10:30 (GMT+2) → 25:00', 'When' => '2024-08-12 10:30 (UTC)'],

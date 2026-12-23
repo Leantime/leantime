@@ -426,7 +426,7 @@ class Presets
             $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
             if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
                 $read = $keepTime && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)
-                    ? $day.' '.date('H:i', (int) strtotime('2000-01-01 '.$parts[1]))
+                    ? $day.' '.self::clock($parts[1])
                     : $day;
             }
         }
@@ -447,6 +447,28 @@ class Presets
     }
 
     /**
+     * A clock time as "HH:MM" ("9:05" → "09:05", "11:15 PM" → "23:15"), or null when it isn't a
+     * real one ("24:00", "10:75", "13:00 PM"), which PHP's own parsing would roll over.
+     */
+    private static function clock(string $time): ?string
+    {
+        if (! preg_match('/^(\d{1,2}):(\d{2})(?:\s*([AP]M))?$/i', trim($time), $match)) {
+            return null;
+        }
+        $hour = (int) $match[1];
+        $minute = (int) $match[2];
+        $half = strtoupper($match[3] ?? '');
+        if ($minute > 59 || ($half === '' ? $hour > 23 : $hour < 1 || $hour > 12)) {
+            return null;
+        }
+        if ($half !== '') {
+            $hour = $hour % 12 + ($half === 'PM' ? 12 : 0);
+        }
+
+        return sprintf('%02d:%02d', $hour, $minute);
+    }
+
+    /**
      * The day a range's time-only end falls on ("08/12/2024 10:30 AM", "11:15 AM" → "08/12/2024";
      * "2024-08-12 23:30", "00:15" → "2024-08-13"). Null when the end isn't only a time or the
      * start has no time after its day, or either time isn't a real one ("25:00").
@@ -458,9 +480,9 @@ class Presets
             return null;
         }
         [, $day, $from] = $match;
-        $endsAt = strtotime('2000-01-01 '.$end);
-        $startsAt = strtotime('2000-01-01 '.$from);
-        if ($endsAt === false || $startsAt === false) {
+        $endsAt = self::clock($end);
+        $startsAt = self::clock($from);
+        if ($endsAt === null || $startsAt === null) {
             return null;
         }
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && $endsAt < $startsAt) {
