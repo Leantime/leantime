@@ -97,18 +97,36 @@ class WidgetRefreshCest
         $I->waitForElement('#progress_description', 60);
         $this->collectScriptErrors($I);
 
+        // The second click comes when the first answer starts to arrive: the first tick is saved, but
+        // its request still runs. So the requests always overlap here, and the server is never asked
+        // to save both at the same instant.
         $I->executeJS('
-            window.__checklistBefore = document.querySelector("#progressForm");
+            window.__firstTick = "not sent";
+            document.addEventListener("htmx:beforeSend", function (event) {
+                if (event.target.id !== "progress_description") {
+                    return;
+                }
+                var request = event.detail.xhr;
+                window.__firstTick = "sent";
+                request.addEventListener("load", function () { window.__firstTick = "finished"; });
+                request.addEventListener("abort", function () { window.__firstTick = "stopped"; });
+                request.addEventListener("readystatechange", function () {
+                    if (request.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
+                        window.__checklistBefore = document.querySelector("#progressForm");
+                        document.querySelector("#progress_defineTeam").click();
+                    }
+                });
+            });
             document.querySelector("#progress_description").click();
-            setTimeout(function () { document.querySelector("#progress_defineTeam").click(); }, 400);
         ');
         // The answer redraws the form, so from here on the ticks are the ones the server knows.
-        $I->waitForJS('var form = document.querySelector("#progressForm"); return form !== null && form !== window.__checklistBefore;', 30);
-        $I->wait(5);
+        $I->waitForJS('var form = document.querySelector("#progressForm"); return Boolean(window.__checklistBefore) && form !== null && form !== window.__checklistBefore;', 30);
+        $I->wait(2);
 
         $I->seeCheckboxIsChecked('#progress_description');
         $I->seeCheckboxIsChecked('#progress_defineTeam');
         $this->assertNoScriptErrors($I);
+        Assert::assertSame('stopped', $I->executeJS('return window.__firstTick;'), 'The second tick takes over from the first request');
     }
 
     private function collectScriptErrors(AcceptanceTester $I): void

@@ -3030,9 +3030,12 @@ class Projects extends BaseService implements ChecksProjectAccess
         $stepsDone = serialize($stepsDoneArray);
 
         // Two quick first ticks save at the same time: only one of them may create the row.
-        if (! $this->settingsRepo->addSettingIfAbsent($settingKey, $stepsDone)) {
-            $this->settingsRepo->saveSetting($settingKey, $stepsDone);
+        $isFirstTick = $this->settingsRepo->getSetting($settingKey) === false;
+        if ($isFirstTick && $this->settingsRepo->addSettingIfAbsent($settingKey, $stepsDone)) {
+            return;
         }
+
+        $this->settingsRepo->saveSetting($settingKey, $stepsDone);
     }
 
     /**
