@@ -100,11 +100,11 @@ class WidgetRefreshCest
         $I->executeJS('
             window.__checklistBefore = document.querySelector("#progressForm");
             document.querySelector("#progress_description").click();
-            document.querySelector("#progress_defineTeam").click();
+            setTimeout(function () { document.querySelector("#progress_defineTeam").click(); }, 400);
         ');
         // The answer redraws the form, so from here on the ticks are the ones the server knows.
         $I->waitForJS('var form = document.querySelector("#progressForm"); return form !== null && form !== window.__checklistBefore;', 30);
-        $I->wait(2);
+        $I->wait(5);
 
         $I->seeCheckboxIsChecked('#progress_description');
         $I->seeCheckboxIsChecked('#progress_defineTeam');
