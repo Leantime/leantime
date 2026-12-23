@@ -1,12 +1,14 @@
 {{--
-    Leo's head on the Guide button. His own outline is the progress ring: three parts, one per
-    Getting started step, filling with the accent gradient; a single full gradient ring when there
-    are no steps left. Drawn inline, so it is sharp at any size and needs no image request.
+    Leo's head on the Guide button. His own outline is the progress ring: one part per Getting
+    started step ($total: three, or fewer when the person may not do them all), filling with the
+    accent gradient; a single full gradient ring when there are no steps left. Drawn inline, so it is sharp at any size and needs no image request.
 --}}
 @php($steps = $steps ?? false)
 @php($done = $done ?? 0)
+@php($total = max(1, $total ?? 3))
+@php($part = 94.25 / $total)
 @php($plain = $plain ?? false)
-<svg class="{{ $plain ? 'lt-help-guide__leo is-plain' : 'lt-help-guide__ring lt-help-guide__leo' }}{{ (! $steps || $done >= 3) ? ' is-complete' : '' }}"
+<svg class="{{ $plain ? 'lt-help-guide__leo is-plain' : 'lt-help-guide__ring lt-help-guide__leo' }}{{ (! $steps || $done >= $total) ? ' is-complete' : '' }}"
      width="{{ $plain ? 22 : 40 }}" height="{{ $plain ? 18 : 33 }}" viewBox="0 0 48 40" aria-hidden="true" focusable="false">
     <defs>
         <linearGradient id="lt-guide-leo-gradient" x1="0" y1="0" x2="1" y2="1">
@@ -18,9 +20,9 @@
     <circle class="lt-help-guide__leo-ear" cx="39" cy="20" r="6.5" />
     <circle class="lt-help-guide__leo-head" cx="24" cy="20" r="15" />
     <g class="lt-help-guide__leo-steps" transform="rotate(-90 24 20)" fill="none" stroke-width="3" stroke-linecap="round">
-        @for ($i = 0; $i < 3; $i++)
+        @for ($i = 0; $i < $total; $i++)
             <circle cx="24" cy="20" r="15" class="{{ $i < $done ? 'is-on' : 'is-off' }}"
-                    stroke-dasharray="27.5 66.75" stroke-dashoffset="{{ -($i * 31.42) - 1.95 }}" />
+                    stroke-dasharray="{{ round($part - 3.92, 2) }} {{ round(98.17 - $part, 2) }}" stroke-dashoffset="{{ round(-$i * $part - 1.95, 2) }}" />
         @endfor
     </g>
     <circle class="lt-help-guide__leo-full" cx="24" cy="20" r="15" fill="none" stroke-width="3" />
