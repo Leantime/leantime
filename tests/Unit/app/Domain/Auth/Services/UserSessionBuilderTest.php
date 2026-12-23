@@ -70,7 +70,6 @@ class UserSessionBuilderTest extends \Unit\TestCase
         session()->forget('userdata');
         $authUser = (new \ReflectionClass(AuthUser::class))->newInstanceWithoutConstructor();
         $m = new \ReflectionMethod(AuthUser::class, 'setUserSession');
-        $m->setAccessible(true);
         $m->invoke($authUser, $row);
         $guardSession = session('userdata');
 

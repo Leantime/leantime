@@ -231,7 +231,7 @@ class SettingRepositoryTest extends TestCase
             $thrown = $e;
         }
 
-        $this->assertNotNull($thrown, 'saveSetting() must let the database exception reach the caller');
+        $this->assertInstanceOf(PDOException::class, $thrown, 'saveSetting() must let the database exception reach the caller');
         $this->assertNotSame('new', $this->cache->entries[self::KEY] ?? null);
     }
 

@@ -15,8 +15,6 @@ class AvatarcreatorTest extends TestCase
 
     private $initials;
 
-    private $theme;
-
     private $avatarCreator;
 
     protected function setUp(): void
@@ -30,12 +28,12 @@ class AvatarcreatorTest extends TestCase
         $this->avatarGenerator->method('generateSvg')->willReturn(SVG::fromString('<svg></svg>'));
 
         $this->initials = $this->createMock(Initials::class);
-        $this->theme = $this->createMock(Theme::class);
+        $theme = $this->createMock(Theme::class);
 
         $this->avatarCreator = new Avatarcreator(
             $this->avatarGenerator,
             $this->initials,
-            $this->theme
+            $theme
         );
     }
 

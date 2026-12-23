@@ -166,7 +166,7 @@ class CalendarCest
                 .catch(function (error) { done({ saved: false, error: String(error), timeZone: timeZone }); });
         JS, [$ticketId]);
 
-        Assert::assertTrue($result['saved'] === true, 'patchTicket did not save: '.json_encode($result));
+        Assert::assertTrue($result['saved'], 'patchTicket did not save: '.json_encode($result));
         Assert::assertNotSame('local', $result['timeZone'], 'Calendars must use the user timezone, not the browser zone');
 
         $expectedFromUtc = CarbonImmutable::parse('2026-10-05 10:00:00', $result['timeZone'])->utc()->format('Y-m-d H:i:s');

@@ -362,7 +362,7 @@ class TicketsServiceTest extends TestCase
      */
     public function test_get_client_name_by_id_returns_empty_for_zero_id()
     {
-        $this->assertEquals('', $this->ticketsService->getClientNameById(0));
+        $this->assertSame('', $this->ticketsService->getClientNameById(0));
     }
 
     /**
@@ -376,7 +376,7 @@ class TicketsServiceTest extends TestCase
             ])
         );
 
-        $this->assertEquals('Acme Inc', $service->getClientNameById(5));
+        $this->assertSame('Acme Inc', $service->getClientNameById(5));
     }
 
     /**
@@ -390,7 +390,7 @@ class TicketsServiceTest extends TestCase
             ])
         );
 
-        $this->assertEquals('', $service->getClientNameById(99));
+        $this->assertSame('', $service->getClientNameById(99));
     }
 
     /**
@@ -1105,7 +1105,6 @@ class TicketsServiceTest extends TestCase
         ];
 
         $method = new \ReflectionMethod($service, 'enrichGroupedTicketsWithCollaborators');
-        $method->setAccessible(true);
         $result = $method->invoke($service, $groupedTickets);
 
         // Ticket 10: editorId=100 is excluded from collaborator list, leaving only [200]
@@ -1140,7 +1139,6 @@ class TicketsServiceTest extends TestCase
         ];
 
         $method = new \ReflectionMethod($service, 'enrichGroupedTicketsWithCollaborators');
-        $method->setAccessible(true);
         $result = $method->invoke($service, $groupedTickets);
 
         // editorId=400 excluded, leaving [500, 600]
@@ -1170,7 +1168,6 @@ class TicketsServiceTest extends TestCase
         ];
 
         $method = new \ReflectionMethod($service, 'enrichGroupedTicketsWithCollaborators');
-        $method->setAccessible(true);
         $result = $method->invoke($service, $groupedTickets);
 
         $this->assertEquals([101, 102, 103, 104, 105], $result['group1']['items'][0]['collaborators']);
@@ -1767,7 +1764,6 @@ class TicketsServiceTest extends TestCase
     public function test_due_date_bucket_uses_the_users_calendar_day(): void
     {
         $bucket = new \ReflectionMethod($this->ticketsService, 'getDueDateBucket');
-        $bucket->setAccessible(true);
 
         $todayLa = \Carbon\CarbonImmutable::parse('2026-03-18 09:00:00', 'America/Los_Angeles')->startOfDay();
 

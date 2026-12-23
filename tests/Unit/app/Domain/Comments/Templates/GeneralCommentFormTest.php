@@ -131,7 +131,7 @@ class GeneralCommentFormTest extends TestCase
 
             foreach ($controls as $control) {
                 $owner = $this->formOwner($control);
-                $this->assertNotNull($owner, "The $name field has no form.");
+                $this->assertInstanceOf(\Dom\Element::class, $owner, "The $name field has no form.");
                 $this->assertSame($commentFormId, $owner->getAttribute('id'), "The $name field must post with the comment form.");
             }
         }
@@ -151,7 +151,7 @@ class GeneralCommentFormTest extends TestCase
         $doc = $this->itemWindow(insideItemForm: true);
 
         $commentForm = $doc->getElementById('commentForm-'.md5(CURRENT_URL));
-        $this->assertNotNull($commentForm);
+        $this->assertInstanceOf(\Dom\Element::class, $commentForm);
         $this->assertNull($commentForm->parentElement->closest('form'), 'The comment form must not be inside another form.');
         $this->assertSame(CURRENT_URL, $commentForm->getAttribute('action'));
         $this->assertSame('post', $commentForm->getAttribute('method'));
@@ -204,13 +204,13 @@ class GeneralCommentFormTest extends TestCase
         ])->render().'</body></html>', LIBXML_NOERROR);
 
         $commentForm = $doc->getElementById('commentForm-'.md5(CURRENT_URL));
-        $this->assertNotNull($commentForm);
+        $this->assertInstanceOf(\Dom\Element::class, $commentForm);
         foreach (self::COMMENT_FIELDS as $name) {
             foreach ($this->controlsNamed($doc, $name) as $control) {
                 $this->assertFalse($control->hasAttribute('form'));
                 $this->assertSame($commentForm, $control->closest('form'));
             }
         }
-        $this->assertNotNull($commentForm->closest('[data-comments-section]'));
+        $this->assertInstanceOf(\Dom\Element::class, $commentForm->closest('[data-comments-section]'));
     }
 }
