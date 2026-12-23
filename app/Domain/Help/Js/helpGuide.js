@@ -124,7 +124,7 @@ leantime.helpGuide = (function () {
         var info = data();
         if (info.page && info.pageIsNew && !seenSaved) {
             seenSaved = true;
-            rpc('markSeen', { page: info.page });
+            rpc('markSeen', { page: info.page, route: info.route || '' });
         }
     };
 
