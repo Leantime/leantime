@@ -142,7 +142,7 @@ final class EditOwnTest extends TestCase
     public function test_rejected_work_hours_show_an_error_and_no_success(): void
     {
         $location = $this->submitTab($this->make(UserService::class, [
-            'saveOwnLocaleSettings' => function () {
+            'saveOwnLocaleSettings' => function (): void {
                 throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);
             },
         ]), ['saveSettings' => '1', 'workStart' => '9', 'workEnd' => '9']);

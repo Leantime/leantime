@@ -64,7 +64,7 @@ final class EnableProblemTest extends TestCase
         $appSettings->appVersion = $leantimeVersion;
         $users = $this->makeEmpty(UsersService::class, ['getNumberOfUsers' => 10, 'getAll' => [['id' => 1, 'role' => '50']]]);
         app()->instance(UsersService::class, $users);
-        app()->instance(Notifications::class, $this->makeEmpty(Notifications::class, ['addNotifications' => function (array $notifications) {
+        app()->instance(Notifications::class, $this->makeEmpty(Notifications::class, ['addNotifications' => function (array $notifications): void {
             $this->notified = [...$this->notified, ...array_column($notifications, 'message')];
         }]));
 

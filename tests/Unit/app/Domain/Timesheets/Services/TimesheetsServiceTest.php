@@ -702,7 +702,7 @@ final class TimesheetsServiceTest extends TestCase
         $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
         $params = ['userId' => 2, 'date' => '2026-01-05', 'hours' => 1.5, 'kind' => 'GENERAL_BILLABLE'];
 
-        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service, $params) {
+        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service, $params): void {
             $this->assertTrue($service->logTime(-1, $params));
             $this->assertTrue($service->upsertTime(-1, $params));
             $service->addTime(['ticket' => '-1'] + $params);

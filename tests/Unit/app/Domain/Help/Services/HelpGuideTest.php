@@ -43,13 +43,13 @@ final class HelpGuideTest extends TestCase
         }
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $this->db->getSchemaBuilder()->create('zp_settings', function (Blueprint $t) {
+        $this->db->getSchemaBuilder()->create('zp_settings', function (Blueprint $t): void {
             $t->string('key', 175)->primary();
             $t->text('value')->nullable();
         });
 
         foreach (['zp_reactions' => ['userId', 'module', 'reaction'], 'zp_relationuserproject' => ['userId', 'projectId']] as $table => $columns) {
-            $this->db->getSchemaBuilder()->create($table, function (Blueprint $t) use ($columns) {
+            $this->db->getSchemaBuilder()->create($table, function (Blueprint $t) use ($columns): void {
                 $t->increments('id');
                 foreach ($columns as $column) {
                     $t->string($column)->nullable();
@@ -411,7 +411,7 @@ final class HelpGuideTest extends TestCase
     public function test_project_pages_tick_from_the_project_and_lead_with_the_first_open_item(): void
     {
         session(['currentProject' => 4]);
-        $this->db->getSchemaBuilder()->create('zp_tickets', function (Blueprint $t) {
+        $this->db->getSchemaBuilder()->create('zp_tickets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId');
             $t->string('type')->nullable();

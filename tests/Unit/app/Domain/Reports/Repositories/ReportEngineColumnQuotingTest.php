@@ -20,7 +20,7 @@ final class ReportEngineColumnQuotingTest extends TestCase
         (new \ReflectionProperty(ReportEngine::class, 'connection'))->setValue($engine, $connection);
         (new \ReflectionProperty(ReportEngine::class, 'dbHelper'))->setValue($engine, new DatabaseHelper($connection));
 
-        $queries = $connection->pretend(function () use ($engine) {
+        $queries = $connection->pretend(function () use ($engine): void {
             $engine->getLatestStatusUpdateForProjects([1, 2]);
             $engine->getHoursLoggedForProjects([1, 2], '2026-12-01 00:00:00', '2026-12-31 23:59:59');
         });

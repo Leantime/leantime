@@ -31,17 +31,17 @@ final class OnboardingProgressTest extends TestCase
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
         $schema = $this->db->getSchemaBuilder();
-        $schema->create('zp_settings', function (Blueprint $t) {
+        $schema->create('zp_settings', function (Blueprint $t): void {
             $t->string('key', 175)->primary();
             $t->text('value')->nullable();
         });
-        $schema->create('zp_user', function (Blueprint $t) {
+        $schema->create('zp_user', function (Blueprint $t): void {
             $t->increments('id');
             $t->string('status')->nullable();
             $t->string('source')->nullable();
             $t->dateTime('createdOn')->nullable();
         });
-        $schema->create('zp_tickets', function (Blueprint $t) {
+        $schema->create('zp_tickets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId')->nullable();
             $t->string('type')->nullable();
@@ -53,32 +53,32 @@ final class OnboardingProgressTest extends TestCase
             $t->dateTime('editFrom')->nullable();
             $t->dateTime('editTo')->nullable();
         });
-        $schema->create('zp_timesheets', function (Blueprint $t) {
+        $schema->create('zp_timesheets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('userId')->nullable();
         });
-        $schema->create('zp_punch_clock', function (Blueprint $t) {
+        $schema->create('zp_punch_clock', function (Blueprint $t): void {
             $t->integer('id');
             $t->integer('userId');
             $t->integer('punchIn')->nullable();
         });
-        $schema->create('zp_access_tokens', function (Blueprint $t) {
+        $schema->create('zp_access_tokens', function (Blueprint $t): void {
             $t->increments('id');
             $t->string('tokenable_type');
             $t->integer('tokenable_id');
             $t->string('name');
             $t->string('push_token')->nullable();
         });
-        $schema->create('zp_canvas', function (Blueprint $t) {
+        $schema->create('zp_canvas', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId');
             $t->string('type');
         });
-        $schema->create('zp_canvas_items', function (Blueprint $t) {
+        $schema->create('zp_canvas_items', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('canvasId');
         });
-        $schema->create('zp_relationuserproject', function (Blueprint $t) {
+        $schema->create('zp_relationuserproject', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('userId');
             $t->integer('projectId');

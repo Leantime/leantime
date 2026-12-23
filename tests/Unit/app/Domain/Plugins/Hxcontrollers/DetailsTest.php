@@ -60,7 +60,7 @@ final class DetailsTest extends TestCase
         }
 
         $controller = (new \ReflectionClass(Details::class))->newInstanceWithoutConstructor();
-        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) {
+        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value): void {
             $this->assigned[$name] = $value;
         }]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/details/install', 'POST', [
