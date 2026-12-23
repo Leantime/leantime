@@ -1262,7 +1262,7 @@ class Tickets extends BaseService
         }
 
         if ($overdue) {
-            $startOfToday = dtHelper()->userNow()->startOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
+            $startOfToday = dtHelper()->userNow()->startOfDay()->formatDateTimeForDb();
             $dueBefore = (string) ($searchCriteria['dueBefore'] ?? '');
             $searchCriteria['dueBefore'] = $dueBefore !== '' && $dueBefore < $startOfToday ? $dueBefore : $startOfToday;
             if (($searchCriteria['statusType'] ?? '') === '') {

@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -71,7 +72,7 @@ class ArchiveTaskTool extends Tool
 
         $id = filter_var($request->get('id'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
         if (is_bool($request->get('id')) || $id === null || $id <= 0) {
-            return Response::error('Give id: the to-do\'s ID.');
+            return Response::error('Give id (one to-do) or ids (several).');
         }
 
         try {
@@ -119,6 +120,12 @@ class ArchiveTaskTool extends Tool
                 $headline = $this->ticketsService->archiveTicket($id);
             } catch (LeantimeExceptionInterface $e) {
                 $failed[$id] = ToolErrorMessage::for($e);
+
+                continue;
+            } catch (\Throwable $e) {
+                // Keep going, so the reply still says which to-dos were archived before this one.
+                Log::error($e);
+                $failed[$id] = 'The to-do could not be archived.';
 
                 continue;
             }

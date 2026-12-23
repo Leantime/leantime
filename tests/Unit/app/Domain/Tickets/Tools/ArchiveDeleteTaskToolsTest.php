@@ -87,6 +87,14 @@ class ArchiveDeleteTaskToolsTest extends TestCase
             $this->assertTrue($tool->handle(new Request($bad))->isError(), json_encode($bad));
         }
 
+        $crashing = new ArchiveTaskTool($this->make(Tickets::class, [
+            'archiveTicket' => fn (int $id) => $id === 52 ? throw new \RuntimeException('database gone') : 'Task '.$id,
+        ]));
+        $partly = (string) $crashing->handle(new Request(['ids' => [51, 52, 53]]))->content();
+        $this->assertStringStartsWith('Archived 2 to-dos: #51 (Task 51), #53 (Task 53).', $partly, 'an unexpected error stops only that to-do');
+        $this->assertStringContainsString('#52: The to-do could not be archived.', $partly);
+        $this->assertStringNotContainsString('database gone', $partly);
+
         $tooMany = $tool->handle(new Request(['ids' => range(1, ArchiveTaskTool::MAX_IDS + 1)]));
         $this->assertSame('Archive at most 100 to-dos in one call.', (string) $tooMany->content());
     }
