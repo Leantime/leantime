@@ -168,7 +168,7 @@ final class EditStatusLabelTest extends TestCase
         $this->assertSame([12, 12, 12, 12], $this->updated, 'boards showing the project refresh after each change');
 
         $stored = end($this->saved);
-        $this->assertEquals([3 => 1, 1 => 2, 4 => 3, 5 => 4, 6 => 5, 0 => 6, -1 => 7], array_map(fn ($label) => $label['sortKey'], $stored), 'numbered 1 to N, Archived last');
+        $this->assertEquals([3 => 1, 1 => 2, 4 => 3, 5 => 4, 6 => 5, 0 => 6, -1 => 7], array_map(fn (array $label) => $label['sortKey'], $stored), 'numbered 1 to N, Archived last');
         $this->assertSame(['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 6], $stored[0], 'name, group and colour stay as they are');
     }
 
@@ -190,7 +190,7 @@ final class EditStatusLabelTest extends TestCase
         $board = $this->service()->editStatusLabel(12, 3, afterStatusId: 0);
 
         $this->assertSame(['Blocked', 'In Progress', 'Done', 'New', 'Backlog', 'Doing', 'Archived'], array_column($board, 'name'));
-        $this->assertEquals([1 => 1, 4 => 2, 0 => 3, 3 => 4, 5 => 5, 6 => 6], array_intersect_key(array_map(fn ($label) => $label['sortKey'], end($this->saved)), array_flip([1, 4, 0, 3, 5, 6])));
+        $this->assertEquals([1 => 1, 4 => 2, 0 => 3, 3 => 4, 5 => 5, 6 => 6], array_intersect_key(array_map(fn (array $label) => $label['sortKey'], end($this->saved)), array_flip([1, 4, 0, 3, 5, 6])));
     }
 
     public function test_showing_or_hiding_alone_keeps_the_order(): void

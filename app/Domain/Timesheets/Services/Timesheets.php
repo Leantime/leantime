@@ -1813,7 +1813,7 @@ class Timesheets extends BaseService
     public function getWeeklyTimesheetsWithTicketIds(int $projectId, CarbonInterface $fromDate, int $userId = 0): array
     {
         $timesheets = $this->getWeeklyTimesheets($projectId, $fromDate, $userId);
-        $existingTicketIds = array_map(fn ($item) => $item['ticketId'], $timesheets);
+        $existingTicketIds = array_map(fn (array $item) => $item['ticketId'], $timesheets);
 
         return [
             'timesheets' => $timesheets,

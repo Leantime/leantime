@@ -371,7 +371,7 @@ final class StandupTest extends TestCase
                     $test->updatesPeriod = [$from, $until];
 
                     // The repository applies the period; the stub does the same.
-                    return array_values(array_filter($test->updates, fn ($u): bool => $u['date'] >= $from && $u['date'] <= $until));
+                    return array_values(array_filter($test->updates, fn (array $u): bool => $u['date'] >= $from && $u['date'] <= $until));
                 },
             ]),
             $this->make(TimesheetService::class, [

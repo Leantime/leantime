@@ -312,7 +312,7 @@ final class CapacityAnalyzer
 
             // Order child project rows worst-first for the expand view.
             $verdictRank = ['critical' => 0, 'tight' => 1, 'balanced' => 2, 'buffer' => 3, 'no_capacity' => 4, 'no_work' => 5];
-            usort($children, fn ($a, $b): int => ($verdictRank[$a['verdict']] ?? 9) <=> ($verdictRank[$b['verdict']] ?? 9));
+            usort($children, fn (array $a, array $b): int => ($verdictRank[$a['verdict']] ?? 9) <=> ($verdictRank[$b['verdict']] ?? 9));
 
             $out[$progId] = [
                 'projectId' => $progId,

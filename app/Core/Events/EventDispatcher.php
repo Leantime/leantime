@@ -230,7 +230,7 @@ class EventDispatcher implements Dispatcher
 
         $matched = self::findEventListeners($fqcn, self::$eventRegistry);
         if (count($matched) > 0) {
-            usort($matched, fn ($a, $b): int => $a['priority'] <=> $b['priority']);
+            usort($matched, fn (array $a, array $b): int => $a['priority'] <=> $b['priority']);
 
             try {
                 foreach ($matched as $listener) {
@@ -287,7 +287,7 @@ class EventDispatcher implements Dispatcher
 
         $matched = self::findEventListeners($fqcn, self::$filterRegistry);
         if (count($matched) > 0) {
-            usort($matched, fn ($a, $b): int => $a['priority'] <=> $b['priority']);
+            usort($matched, fn (array $a, array $b): int => $a['priority'] <=> $b['priority']);
 
             try {
                 foreach ($matched as $listener) {
@@ -461,7 +461,7 @@ class EventDispatcher implements Dispatcher
 
         try {
             // sort matches by priority
-            usort($registry, fn ($a, $b): int => match (true) {
+            usort($registry, fn (array $a, array $b): int => match (true) {
                 $a['priority'] > $b['priority'] => 1,
                 $a['priority'] == $b['priority'] => 0,
                 default => -1,
@@ -934,7 +934,7 @@ class EventDispatcher implements Dispatcher
     public function getListeners($eventName)
     {
         $listeners = $this->findEventListeners($eventName, $this->getEventRegistry());
-        $list = array_map(fn ($item) => $item['listener'], $listeners);
+        $list = array_map(fn (array $item) => $item['listener'], $listeners);
 
         return $list;
     }
