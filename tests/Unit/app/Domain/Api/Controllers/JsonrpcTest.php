@@ -19,8 +19,6 @@ class JsonrpcTest extends \Unit\TestCase
 {
     private Jsonrpc $controller;
 
-    private Template $template;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -38,9 +36,9 @@ class JsonrpcTest extends \Unit\TestCase
         // which this minimal test container can't resolve. Most tests don't exercise authorization.
         $this->app->instance(PermissionEnforcer::class, $this->createMock(PermissionEnforcer::class));
 
-        $this->template = $this->createMock(Template::class);
+        $template = $this->createMock(Template::class);
         $language = $this->createMock(Language::class);
-        $this->controller = new Jsonrpc($this->app['request'], $this->template, $language);
+        $this->controller = new Jsonrpc($this->app['request'], $template, $language);
         $_SERVER['REQUEST_METHOD'] = 'post';
     }
 
