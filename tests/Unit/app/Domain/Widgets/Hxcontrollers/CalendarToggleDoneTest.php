@@ -45,7 +45,6 @@ class CalendarToggleDoneTest extends TestCase
         $controller = (new \ReflectionClass(Calendar::class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl] as $property => $value) {
             $reflection = new \ReflectionProperty(Calendar::class, $property);
-            $reflection->setAccessible(true);
             $reflection->setValue($controller, $value);
         }
         $controller->init($calendarService, $apiService);

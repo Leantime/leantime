@@ -10,7 +10,7 @@ class Mix
 {
     use DispatchesEvents;
 
-    private $manifest = [];
+    private array $manifest = [];
 
     public function __construct()
     {

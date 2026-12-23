@@ -50,7 +50,6 @@ class MyToDosUpdateDueDateTest extends TestCase
         $controller = (new \ReflectionClass(MyToDos::class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $language] as $property => $value) {
             $reflection = new \ReflectionProperty($controller, $property);
-            $reflection->setAccessible(true);
             $reflection->setValue($controller, $value);
         }
         $controller->init($tickets, $this->make(DashboardService::class), $this->make(PermissionService::class));

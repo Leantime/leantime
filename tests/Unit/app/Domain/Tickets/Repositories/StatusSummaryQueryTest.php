@@ -32,11 +32,9 @@ class StatusSummaryQueryTest extends TestCase
 
         $repo = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         $property = new \ReflectionProperty(Tickets::class, 'connection');
-        $property->setAccessible(true);
         $property->setValue($repo, $connection);
 
         $method = new \ReflectionMethod(Tickets::class, 'statusSummaryBaseQuery');
-        $method->setAccessible(true);
 
         return $method->invoke($repo, $projectId, '', $includeSubtasks);
     }

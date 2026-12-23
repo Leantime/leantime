@@ -164,7 +164,11 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $tickets->expects($this->once())->method('getStatusLabels')->with(self::ITEM_PROJECT)->willReturn([3 => ['name' => 'Draft']]);
         $tickets->expects($this->once())->method('getAllPossibleParents')->with($ticket, (string) self::ITEM_PROJECT)->willReturn([]);
         $tickets->expects($this->once())->method('getAllMilestones')
-            ->with($this->callback(fn (array $search): bool => $search['currentProject'] === self::ITEM_PROJECT))
+            ->with($this->callback(function (array $search): bool {
+                $this->assertSame(self::ITEM_PROJECT, $search['currentProject']);
+
+                return true;
+            }))
             ->willReturn([]);
 
         $sprints = $this->createMock(SprintService::class);
@@ -211,7 +215,11 @@ class WindowsKeepCurrentProjectTest extends TestCase
         $tickets = $this->ticketService($this->ticket('milestone'));
         $tickets->expects($this->once())->method('getStatusLabels')->with(self::ITEM_PROJECT)->willReturn([]);
         $tickets->expects($this->once())->method('getAllMilestones')
-            ->with($this->callback(fn (array $search): bool => $search['currentProject'] === self::ITEM_PROJECT))
+            ->with($this->callback(function (array $search): bool {
+                $this->assertSame(self::ITEM_PROJECT, $search['currentProject']);
+
+                return true;
+            }))
             ->willReturn([]);
 
         $projects = $this->createMock(ProjectService::class);

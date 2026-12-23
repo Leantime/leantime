@@ -46,7 +46,6 @@ class AuthUserSessionRoleTest extends \Unit\TestCase
         // setUserSession touches no instance state, so a constructor-less instance avoids the DB.
         $authUser = (new \ReflectionClass(AuthUser::class))->newInstanceWithoutConstructor();
         $setUserSession = new \ReflectionMethod(AuthUser::class, 'setUserSession');
-        $setUserSession->setAccessible(true);
 
         foreach (array_keys(Roles::getRoles()) as $roleInt) {
             session()->forget('userdata');

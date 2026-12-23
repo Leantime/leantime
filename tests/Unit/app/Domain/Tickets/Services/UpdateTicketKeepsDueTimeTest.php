@@ -147,7 +147,7 @@ class UpdateTicketKeepsDueTimeTest extends TestCase
     {
         $this->service()->updateTicket($this->windowPost());
 
-        $this->assertNotNull($this->notification);
+        $this->assertInstanceOf(NotificationModel::class, $this->notification);
         $this->assertStringNotContainsString('due_date', (string) $this->notification->message);
     }
 

@@ -961,7 +961,7 @@ class Tickets
             $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
-                if (! empty($realMilestoneIds)) {
+                if ($realMilestoneIds !== []) {
                     $q->whereIn('zp_tickets.milestoneid', $realMilestoneIds);
                 }
 
@@ -1829,7 +1829,7 @@ class Tickets
             $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
-                if (! empty($realMilestoneIds)) {
+                if ($realMilestoneIds !== []) {
                     $q->whereIn('zp_tickets.milestoneid', $realMilestoneIds);
                 }
 
@@ -2194,7 +2194,7 @@ class Tickets
         ]);
 
         $collaborators = $this->normalizeCollaborators($values['collaborators'] ?? [], $values['editorId'] ?? null);
-        if (! empty($collaborators)) {
+        if ($collaborators !== []) {
             $this->addCollaborators($ticketId, $collaborators, $values['userId']);
         }
 
@@ -2384,7 +2384,7 @@ class Tickets
             }
         }
 
-        if (empty($updates)) {
+        if ($updates === []) {
             return false;
         }
 
@@ -2656,7 +2656,7 @@ class Tickets
         }
 
         // Single batch insert instead of N individual inserts
-        if (! empty($historyRows)) {
+        if ($historyRows !== []) {
             $this->connection->table('zp_tickethistory')->insert($historyRows);
         }
     }
@@ -2700,7 +2700,7 @@ class Tickets
      */
     public function getStatusChangeEvents(array $ticketIds, string $fromDate, string $toDate): array
     {
-        if (empty($ticketIds)) {
+        if ($ticketIds === []) {
             return [];
         }
 
@@ -2827,7 +2827,7 @@ class Tickets
      */
     public function getTicketsByIdsWithinProjects(array $ticketIds, array $projectIds): array
     {
-        if (empty($ticketIds) || empty($projectIds)) {
+        if ($ticketIds === [] || $projectIds === []) {
             return [];
         }
 
@@ -2971,7 +2971,7 @@ class Tickets
     {
         $collaborators = $this->normalizeCollaborators($collaborators);
 
-        if (empty($collaborators)) {
+        if ($collaborators === []) {
             return true;
         }
 
@@ -3023,7 +3023,7 @@ class Tickets
     {
         $ticketIds = array_values(array_filter(array_map(intval(...), $ticketIds)));
 
-        if (empty($ticketIds)) {
+        if ($ticketIds === []) {
             return [];
         }
 
@@ -3099,7 +3099,7 @@ class Tickets
      */
     public function bulkUpdateSortIndex(array $updates): bool
     {
-        if (empty($updates)) {
+        if ($updates === []) {
             return true;
         }
 

@@ -93,7 +93,7 @@ class Dashboard extends BaseService
         $showSettingsIndicator = false;
         if (session()->exists('userdata')) {
             $newWidgets = $this->widgetService->getNewWidgets($userId);
-            $showSettingsIndicator = ! empty($newWidgets);
+            $showSettingsIndicator = $newWidgets !== [];
         }
 
         $totalTickets = $this->ticketsService->simpleTicketCounter(
@@ -242,7 +242,7 @@ class Dashboard extends BaseService
             $decodedGroupChanges[] = json_decode($value, true);
         }
 
-        if (! empty($decodedGroupChanges)) {
+        if ($decodedGroupChanges !== []) {
             [$successCount, $errorCount] = $this->processGroupChanges($decodedGroupChanges, $groupBy);
         }
 
@@ -462,7 +462,7 @@ class Dashboard extends BaseService
 
             $fieldsToUpdate = $this->mapGroupToFields($groupBy, $toGroup);
 
-            if (! empty($fieldsToUpdate)) {
+            if ($fieldsToUpdate !== []) {
                 try {
                     $result = $this->ticketsService->patch($taskId, $fieldsToUpdate);
 

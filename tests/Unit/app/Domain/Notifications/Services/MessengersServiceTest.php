@@ -166,7 +166,6 @@ class MessengersServiceTest extends TestCase
         $messengers = new Messengers($client, $settingRepo, $language);
 
         $reflectedMethod = new \ReflectionMethod($messengers, 'telegramWebhook');
-        $reflectedMethod->setAccessible(true);
         $result = $reflectedMethod->invoke($messengers, $this->makeNotification());
 
         $this->assertFalse($result);

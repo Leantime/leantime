@@ -95,7 +95,7 @@ class HtmxControllerHeadersTest extends TestCase
      */
     private function templateWithQueuedEvents(array $events): Template
     {
-        $headers = empty($events) ? [] : ['HX-Trigger' => $events];
+        $headers = $events === [] ? [] : ['HX-Trigger' => $events];
 
         return $this->make(Template::class, ['headers' => $headers]);
     }
