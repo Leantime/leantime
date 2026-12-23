@@ -469,9 +469,12 @@ class Presets
             }
         }
         $pageLinks = ! empty($preset['pageLinks']);
+        // A link in a column matched to the description is part of its text. A column that names
+        // a row's parent page loses it anyway, so the parent is still found by its title.
+        $parentNames = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['structure']['parentName'] ?? []));
         $description = [];
         foreach ($pageLinks ? $fields : [] as $field) {
-            if ($field['leantimeField'] === 'description') {
+            if ($field['leantimeField'] === 'description' && ! in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $parentNames, true)) {
                 $description[$field['sourceField']] = true;
             }
         }

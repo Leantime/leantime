@@ -479,6 +479,8 @@ class PresetsTest extends TestCase
         ]], [['sourceField' => 'Description', 'leantimeField' => 'description']])[0];
         $this->assertSame(['Garden', 'Acme'], [$more['Parent item'], $more['Owner']], '.md pages and workspace sites');
         $this->assertSame('See the spec (https://www.notion.so/Spec-123) first', $more['Description'], 'a link in the description is part of the text');
+        $parent = $presets->cleaned($notion, [['Parent item' => 'Garden (https://www.notion.so/Garden-123)']], [['sourceField' => 'Parent item', 'leantimeField' => 'description']])[0];
+        $this->assertSame('Garden', $parent['Parent item'], 'a parent page matched to the description still loses its link, so its sub-items find it');
         $this->assertSame(['2024-08-12T10:45:00+05:30', '2024-08-12T10:30:00+05:30'], [$read['Due'], $read['When']], 'a due date is the range\'s end; a start date its start');
 
         $this->assertSame('2024-07-18', Presets::writtenDate('July 18, 2024', true));
