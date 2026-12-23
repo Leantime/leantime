@@ -138,4 +138,16 @@ class EditOwnTest extends TestCase
         $this->assertSame(0, $webhookSaves);
         $this->assertSame([['notifications.changed_profile_settings_successfully', 'success']], $this->notifications);
     }
+
+    public function test_rejected_work_hours_show_an_error_and_no_success(): void
+    {
+        $location = $this->submitTab($this->make(UserService::class, [
+            'saveOwnLocaleSettings' => function () {
+                throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);
+            },
+        ]), ['saveSettings' => '1', 'workStart' => '9', 'workEnd' => '9']);
+
+        $this->assertStringEndsWith('/users/editOwn#settings', $location);
+        $this->assertSame([['notification.invalid_work_hours', 'error']], $this->notifications);
+    }
 }

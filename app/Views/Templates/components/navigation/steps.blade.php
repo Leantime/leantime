@@ -11,6 +11,8 @@
       current      int    1-based position of the current step. Steps before it are done;
                           a value past the last step marks every step done.
       orientation  string 'horizontal' (default) | 'vertical' (a rail down the side of a flow).
+      variant      string '' (default) | 'on-color': white text and dots, bigger labels, for a
+                          coloured or gradient background (the sign-up's left panel).
       label        string Accessible name of the list, default "Progress".
 
     Anything else (id, class, data-*) passes through to the <ol>.
@@ -19,6 +21,7 @@
     'steps' => [],
     'current' => 1,
     'orientation' => 'horizontal',
+    'variant' => '',
     'label' => null,
 ])
 
@@ -29,7 +32,7 @@
 @endphp
 
 <ol aria-label="{{ $label ?? __('label.progress') }}"
-    {{ $attributes->class(['lt-steps', 'lt-steps--vertical' => $isVertical]) }}>
+    {{ $attributes->class(['lt-steps', 'lt-steps--vertical' => $isVertical, 'lt-steps--on-color' => $variant === 'on-color']) }}>
     @foreach ($steps as $step)
         @php
             $position++;

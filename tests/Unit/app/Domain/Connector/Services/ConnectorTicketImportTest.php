@@ -2462,6 +2462,53 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('dependingTicketId', $calls[2][1]);
     }
 
+    public function test_a_subtask_is_linked_to_its_parent_by_sheet_row_when_the_file_names_no_rows(): void
+    {
+        $calls = [];
+        $nextId = 40;
+        $connector = $this->connector($calls, ['addTicket' => function ($values) use (&$calls, &$nextId) {
+            $calls[] = ['add', $values];
+
+            return ++$nextId;
+        }]);
+
+        $connector->importValues(
+            [['sourceField' => 'Name', 'leantimeField' => 'headline']],
+            [
+                // The subitem first: subtasks are saved after to-dos anyway.
+                ['Name' => 'Buy posts', Connector::ROW_KEY => '8', Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => Connector::ROW_LINK.'6', 'projectId' => 9, 'editorId' => 1],
+                ['Name' => 'Fix the fence', Connector::ROW_KEY => '6', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame(['Fix the fence', 'Buy posts'], array_column(array_column($calls, 1), 'headline'));
+        $this->assertSame([41, 'subtask'], [$calls[1][1]['dependingTicketId'], $calls[1][1]['type']]);
+    }
+
+    public function test_a_files_own_key_that_looks_like_a_sheet_row_link_is_not_mistaken_for_one(): void
+    {
+        $calls = [];
+        $nextId = 40;
+        $connector = $this->connector($calls, ['addTicket' => function ($values) use (&$calls, &$nextId) {
+            $calls[] = ['add', $values];
+
+            return ++$nextId;
+        }]);
+
+        $connector->importValues(
+            [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Key', 'leantimeField' => Connector::SOURCE_KEY.':other']],
+            [
+                ['Name' => 'Named row:6', 'Key' => 'row:6', Connector::ROW_KEY => '5', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+                ['Name' => 'On sheet row 6', 'Key' => '', Connector::ROW_KEY => '6', Connector::ROW_KIND => 'todo', 'projectId' => 9, 'editorId' => 1],
+                ['Name' => 'Its subtask', 'Key' => '', Connector::ROW_KEY => '7', Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => 'row:6', 'projectId' => 9, 'editorId' => 1],
+            ],
+            'tickets',
+        );
+
+        $this->assertSame(41, end($calls)[1]['dependingTicketId'], 'under the row with that key');
+    }
+
     public function test_a_to_do_with_a_skipped_value_is_listed_with_the_fields_left_out(): void
     {
         $calls = [];

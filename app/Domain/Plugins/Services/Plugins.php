@@ -134,6 +134,9 @@ class Plugins
     /** Seconds to wait for a list or details that someone is looking at a loading page for. */
     private const BROWSE_TIMEOUT = 20;
 
+    /** The command that starts PHP here, once it was looked for; empty when there is none. */
+    private ?string $phpCommand = null;
+
     /** Redirect hops followed when downloading a marketplace archive. */
     private const MAX_DOWNLOAD_REDIRECTS = 5;
 
@@ -1439,6 +1442,13 @@ class Plugins
             throw new \RuntimeException(sprintf(__('notification.plugin_update_files_missing'), $expectedFolder));
         }
 
+        // Every update is loaded once before it stays. Without a way to do that it would always be put
+        // back, so it isn't downloaded either. Installing a plugin that is there already is one too.
+        $currentFolder = $expectedFolder ?? $this->findInstalledMarketplacePlugin((string) $plugin->identifier)?->foldername;
+        if ($currentFolder !== null && is_dir($this->pluginDirectory.$currentFolder) && $this->phpCommand() === null) {
+            throw new \RuntimeException(__('notification.plugin_update_cannot_test'));
+        }
+
         // Decided from an earlier snapshot (the scheduler, or a page opened a while ago): with the
         // lock held, the target must still be newer than what is installed now. Never a reinstall
         // or a downgrade after someone else updated in between.
@@ -1532,6 +1542,10 @@ class Plugins
         $temporaryFile = Str::finish(sys_get_temp_dir(), '/').'leantime-plugin-'.bin2hex(random_bytes(16)).'.zip';
         $pluginDir = "{$this->pluginDirectory}{$foldername}";
         $isUpdate = is_dir($pluginDir);
+        // Files that are there already are only replaced when the new ones can be tested.
+        if ($isUpdate && $this->phpCommand() === null) {
+            throw new \RuntimeException(__('notification.plugin_update_cannot_test'));
+        }
         $previousCopy = $isUpdate ? $this->previousVersionPath($foldername) : null;
         $installedName = $isUpdate ? $this->installedNameFor($foldername) : null;
 
@@ -2397,6 +2411,13 @@ class Plugins
             return $result;
         }
 
+        // The same answer every day helps nobody: the plugin page says it when someone presses Update.
+        if ($this->phpCommand() === null) {
+            Log::error('Plugins are not updated automatically: this server cannot start PHP to test an update first.');
+
+            return $result;
+        }
+
         $installedByFolder = collect($this->pluginRepository->getAllPlugins(false) ?: [])->keyBy('foldername');
 
         foreach ($result['available'] as $folder => $version) {
@@ -2582,9 +2603,9 @@ class Plugins
      */
     protected function runPluginVerify(string $folder): array
     {
-        $php = (new PhpExecutableFinder)->find(false);
+        $php = $this->phpCommand();
 
-        if ($php === false) {
+        if ($php === null) {
             return [[], 'no PHP command line binary was found to check that it loads'];
         }
 
@@ -2608,6 +2629,48 @@ class Plugins
         }
 
         return [$result['composer'], null];
+    }
+
+    /**
+     * The PHP command line that can check an update, or null when this server can't start one.
+     *
+     * Protected (not public, so never reachable over JSON-RPC) only so tests can stand in for the server.
+     */
+    protected function phpCommand(): ?string
+    {
+        // Hosts can switch off starting processes. Then nothing below works either.
+        if (! function_exists('proc_open')) {
+            return null;
+        }
+
+        if ($this->phpCommand !== null) {
+            return $this->phpCommand ?: null;
+        }
+
+        // Tried by starting them: open_basedir can hide a command from PHP that it may start. First the one
+        // with this PHP's own version, on servers that have several.
+        $commands = [
+            PHP_BINDIR.DIRECTORY_SEPARATOR.'php'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION,
+            // open_basedir can make looking for it an error. The others are still tried.
+            rescue(fn () => (new PhpExecutableFinder)->find(false), false, false),
+            PHP_BINDIR.DIRECTORY_SEPARATOR.'php',
+        ];
+
+        foreach (array_unique(array_filter($commands)) as $php) {
+            try {
+                $process = new Process([$php, '-r', 'echo PHP_SAPI;'], null, null, null, 10);
+                $process->run();
+                if ($process->isSuccessful() && str_starts_with(trim($process->getOutput()), 'cli')) {
+                    return $this->phpCommand = $php;
+                }
+            } catch (\Throwable $e) {
+                Log::info('PHP could not be started as '.$php.': '.$e->getMessage());
+            }
+        }
+
+        $this->phpCommand = '';
+
+        return null;
     }
 
     /**

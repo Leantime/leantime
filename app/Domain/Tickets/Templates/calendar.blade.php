@@ -176,7 +176,7 @@
         const calendar = new FullCalendar.Calendar(calendarEl, {
                 timeZone: leantime.i18n.__("usersettings.timezone"),
                 height:heightWindow,
-                initialView: '{{ $projectCalendarView }}',
+                initialView: leantime.calendarController.viewForScreen('{{ $projectCalendarView }}'),
                 events: events,
                 editable: true,
                 headerToolbar: false,
@@ -196,6 +196,10 @@
                     multiMonthYear: {
                         multiMonthTitleFormat: { month: 'long', year: 'numeric' },
                         dayHeaderFormat: { weekday: 'short' },
+                    },
+                    listWeek: {
+                        listDayFormat: {weekday: 'long'},
+                        listDaySideFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon"),
                     }
                 },
                 nowIndicator: true,
@@ -235,6 +239,7 @@
         );
         calendar.setOption('locale', leantime.i18n.__("language.code"));
         calendar.render();
+        leantime.calendarController.followScreenWidth(calendar, function () { return jQuery("#my-select").val(); });
         calendar.scrollToTime( 100 );
         jQuery("#calendarTitle h2").text(calendar.getCurrentData().viewTitle);
 
@@ -253,7 +258,8 @@
         });
         jQuery("#my-select").on("change", function(e){
 
-            calendar.changeView(jQuery("#my-select option:selected").val());
+            calendar.changeView(leantime.calendarController.viewForScreen(jQuery("#my-select option:selected").val()));
+            jQuery("#calendarTitle h2").text(calendar.getCurrentData().viewTitle);
 
             leantime.rpc('Api.Api.setSubmenuState', {
                 submenu: "myProjectCalendarView",
