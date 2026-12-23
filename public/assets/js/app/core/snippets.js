@@ -217,7 +217,7 @@ leantime.snippets = (function () {
 
     var toggleFont = function (font) {
 
-        jQuery("#fontStyleSetter").html(":root { --primary-font-family: '"+font+"', 'Helvetica Neue', Helvetica, sans-serif; }")
+        jQuery("#fontStyleSetter").text(":root { --primary-font-family: '"+font+"', 'Helvetica Neue', Helvetica, sans-serif; }")
 
 
     };
@@ -280,7 +280,7 @@ leantime.snippets = (function () {
             }
         }
 
-        jQuery("#colorSchemeSetter").html(css + " }");
+        jQuery("#colorSchemeSetter").text(css + " }");
     };
 
 

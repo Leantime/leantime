@@ -33,3 +33,22 @@ spec:
   storageClassName: {{ . }}
   {{- end }}
 {{- end }}
+{{- if include "leantime.pluginVolume" . }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "leantime.fullname" . }}-plugins
+  labels:
+    {{- include "leantime.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: {{ dig "size" "1Gi" (.Values.persistence.plugins | default dict) }}
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+{{- end }}

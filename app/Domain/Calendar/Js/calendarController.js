@@ -67,6 +67,52 @@ leantime.calendarController = (function () {
         info.el.setAttribute('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
     };
 
+    // The view to show for a picked view. On phones a week of seven time columns is too narrow to read
+    // (each day about 37px), so "Week" shows the same week as a list there. The picked view is still
+    // what gets saved, so a bigger screen shows the week grid again.
+    var phoneScreen = window.matchMedia('(max-width: 575px)');
+
+    var viewForScreen = function (view) {
+        if (view === 'timeGridWeek' && phoneScreen.matches) {
+            return 'listWeek';
+        }
+
+        return view;
+    };
+
+    // Turning the phone (or resizing the window) across that width swaps the week grid and the week list,
+    // on the same week. A calendar that's gone from the page (an in-place refresh after a dialog save
+    // renders a new one) is dropped, so it isn't kept in memory.
+    var widthFollowers = [];
+
+    var dropGoneCalendars = function () {
+        widthFollowers = widthFollowers.filter(function (follower) {
+            return follower.calendar.el && follower.calendar.el.isConnected;
+        });
+    };
+
+    phoneScreen.addEventListener('change', function () {
+        dropGoneCalendars();
+        widthFollowers.forEach(function (follower) {
+            // Only Week has two forms. The select can't show every saved view, so what it says for
+            // the others isn't always the view on screen.
+            if (follower.pickedView() !== 'timeGridWeek') {
+                return;
+            }
+
+            var view = viewForScreen('timeGridWeek');
+            if (follower.calendar.view.type !== view) {
+                follower.calendar.changeView(view);
+            }
+        });
+    });
+
+    // pickedView returns the view picked in the page's view select.
+    var followScreenWidth = function (calendar, pickedView) {
+        dropGoneCalendars();
+        widthFollowers.push({ calendar: calendar, pickedView: pickedView });
+    };
+
     // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
     // which left ~0px for the title in this widget's narrow columns. Builds DOM nodes with textContent
     // only, never HTML, so a title can't be parsed as markup. Reuses FullCalendar's own
@@ -725,6 +771,8 @@ leantime.calendarController = (function () {
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,
         initWidgetCalendar:initWidgetCalendar,
-        setEventHoverTitle:setEventHoverTitle
+        setEventHoverTitle:setEventHoverTitle,
+        viewForScreen:viewForScreen,
+        followScreenWidth:followScreenWidth
     };
 })();

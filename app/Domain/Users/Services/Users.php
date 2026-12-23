@@ -46,6 +46,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Users extends BaseService
 {
+    /** Hours of the day shown until a person has picked their own; also the sign-up's defaults. */
+    public const DEFAULT_DAY_SCHEDULE = [
+        'wakeup' => 6,
+        'workStart' => 8,
+        'lunch' => 12,
+        'workEnd' => 16,
+        'bed' => 22,
+    ];
+
     public function __construct(
         protected UserRepository $userRepo,
         protected LanguageCore $language,
@@ -979,6 +988,14 @@ class Users extends BaseService
             $messagesfrequency = $this->settingsService->getSetting('companysettings.messageFrequency');
         }
 
+        $daySchedule = $this->getStoredDaySchedule($userId);
+        try {
+            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
+        } catch (ValidationException) {
+            // Not set, or 0 to 0, which the old sign-up stored when nothing was picked.
+            $workHours = self::DEFAULT_DAY_SCHEDULE;
+        }
+
         $values = [
             'firstname' => $row['firstname'],
             'lastname' => $row['lastname'],
@@ -1011,7 +1028,44 @@ class Users extends BaseService
             'availableFonts' => $this->themeCore->getAvailableFonts(),
             'availableThemes' => $this->themeCore->getAll(),
             'timezoneOptions' => timezone_identifiers_list(),
+            'workStart' => (int) $workHours['workStart'],
+            'workEnd' => (int) $workHours['workEnd'],
         ];
+    }
+
+    /**
+     * The day schedule a user has stored, or an empty array when there is none or it can't be read.
+     *
+     * @return array<string, mixed>
+     */
+    private function getStoredDaySchedule(int $userId): array
+    {
+        $daySchedule = $this->settingsService->getSetting('usersettings.'.$userId.'.daySchedule');
+        $daySchedule = $daySchedule ? safe_unserialize($daySchedule, []) : [];
+
+        return is_array($daySchedule) ? $daySchedule : [];
+    }
+
+    /**
+     * Checks a start and end hour (0-23). The end may be before the start (night shifts), but not
+     * the same. Hours come back as strings, the way the sign-up stores them.
+     *
+     * @return array{workStart: string, workEnd: string}
+     *
+     * @throws ValidationException When an hour is missing or invalid, or both are the same.
+     */
+    private function validateWorkHours(mixed $workStart, mixed $workEnd): array
+    {
+        $hourRange = ['options' => ['min_range' => 0, 'max_range' => 23]];
+        // filter_var() reads true as 1, so a boolean is refused first.
+        $startHour = is_bool($workStart) ? false : filter_var($workStart, FILTER_VALIDATE_INT, $hourRange);
+        $endHour = is_bool($workEnd) ? false : filter_var($workEnd, FILTER_VALIDATE_INT, $hourRange);
+
+        if ($startHour === false || $endHour === false || $startHour === $endHour) {
+            throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);
+        }
+
+        return ['workStart' => (string) $startHour, 'workEnd' => (string) $endHour];
     }
 
     /**
@@ -1042,13 +1096,7 @@ class Users extends BaseService
             ];
         }
 
-        $daySchedule = $this->settingsService->getSetting('usersettings.'.$userId.'.daySchedule');
-        $daySchedule = $daySchedule ? safe_unserialize($daySchedule, []) : [];
-        // safe_unserialize can yield a non-array (e.g. false for a corrupt or
-        // scalar value); normalize so the array reads below are safe.
-        if (! is_array($daySchedule)) {
-            $daySchedule = [];
-        }
+        $daySchedule = $this->getStoredDaySchedule($userId);
 
         $timezone = $this->settingsService->getSetting('usersettings.'.$userId.'.timezone');
         if (! $timezone) {
@@ -1287,8 +1335,13 @@ class Users extends BaseService
      * formats, timezone) and applies the session + language side effects so
      * the change takes effect on the next request.
      *
+     * Work hours (workStart and workEnd, hours 0-23) are saved only when sent; without them the
+     * stored hours stay as they are.
+     *
      * @param  int  $userId  The id of the user being edited.
-     * @param  array<string, mixed>  $post  Raw request input (language, date_format, time_format, timezone).
+     * @param  array<string, mixed>  $post  Raw request input (language, date_format, time_format, timezone, workStart, workEnd).
+     *
+     * @throws ValidationException When the work hours are invalid; nothing is saved.
      *
      * @api
      */
@@ -1296,6 +1349,14 @@ class Users extends BaseService
     {
         // Self-service: pin to the authenticated user (ignore any caller-supplied id — prevents RPC IDOR).
         $userId = (int) session('userdata.id');
+
+        if (array_key_exists('workStart', $post) || array_key_exists('workEnd', $post)) {
+            $workHours = $this->validateWorkHours($post['workStart'] ?? null, $post['workEnd'] ?? null);
+            $daySchedule = $workHours
+                + $this->getStoredDaySchedule($userId)
+                + ['wakeup' => '', 'lunch' => '', 'bed' => ''];
+            $this->settingsService->saveSetting('usersettings.'.$userId.'.daySchedule', serialize($daySchedule));
+        }
 
         $postLang = htmlentities($post['language'] ?? '');
         $dateFormat = htmlentities($post['date_format'] ?? '');

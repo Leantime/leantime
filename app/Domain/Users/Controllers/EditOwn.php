@@ -106,9 +106,14 @@ class EditOwn extends Controller
             if (isset($_POST['saveSettings'])) {
                 $tab = '#settings';
 
-                $this->userService->saveOwnLocaleSettings($this->userId, $_POST);
+                try {
+                    $this->userService->saveOwnLocaleSettings($this->userId, $_POST);
 
-                $this->tpl->setNotification($this->language->__('notifications.changed_profile_settings_successfully'), 'success', 'profilesettings_updated');
+                    $this->tpl->setNotification($this->language->__('notifications.changed_profile_settings_successfully'), 'success', 'profilesettings_updated');
+                } catch (ValidationException $e) {
+                    // The only validated fields are the work hours; nothing was saved.
+                    $this->tpl->setNotification($this->language->__('notification.invalid_work_hours'), 'error');
+                }
             }
 
             // Save Profile Image

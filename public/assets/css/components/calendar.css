@@ -334,6 +334,7 @@
     --fc-highlight-color: rgba(188, 232, 241, .3);
     --fc-today-bg-color: var(--dropdown-link-hover-bg);
     --fc-now-indicator-color: var(--dark-red);
+    --fc-list-event-hover-bg-color: var(--dropdown-link-hover-bg);
 }
 
 /* Resetting styles from tables */
@@ -411,6 +412,11 @@
 
 .maincontentinner .fc-list-event td {
     padding: 5px 10px;
+}
+
+/* A long word in a title wraps instead of widening the list past a phone screen. */
+.fc .fc-list-event-title {
+    overflow-wrap: anywhere;
 }
 
 .maincontentinner .fc-theme-standard .fc-list {
