@@ -141,7 +141,7 @@ class Calendar extends BaseService
      * @param  int  $eventId  Id of event to be checked
      * @return bool true when allowed, false otherwise
      */
-    private function userIsAllowedToUpdate($eventId): bool
+    private function userIsAllowedToUpdate(int $eventId): bool
     {
         if ($this->can(CalendarPermissions::MANAGE)) {
             return true;
