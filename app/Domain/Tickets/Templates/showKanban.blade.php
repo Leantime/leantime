@@ -484,52 +484,7 @@
             foreach ($group['items'] as $ticket) {
                 if ($ticket['dependingTicketId'] > 0) {
         @endphp
-            var startElement =  document.getElementById('subtaskLink_{{ $ticket['dependingTicketId'] }}');
-            var endElement =  document.getElementById('ticket_{{ $ticket['id'] }}');
-
-
-            if ( startElement != undefined && endElement != undefined) {
-
-                var startAnchor = LeaderLine.mouseHoverAnchor({
-                    element: startElement,
-                    showEffectName: 'draw',
-                    style: {background: 'none', backgroundColor: 'none'},
-                    hoverStyle: {background: 'none', backgroundColor: 'none', cursor: 'pointer'}
-                });
-
-                var line{{ $ticket['id'] }} = new LeaderLine(startAnchor, endElement, {
-                    startPlugColor: 'var(--accent1)',
-                    endPlugColor: 'var(--accent2)',
-                    gradient: true,
-                    size: 2,
-                    path: "grid",
-                    startSocket: 'bottom',
-                    endSocket: 'auto'
-                });
-
-                jQuery("#ticket_{{ $ticket['id'] }}").mousedown(function () {
-
-                })
-                    .mousemove(function () {
-
-                    })
-                    .mouseup(function () {
-                        line{{ $ticket['id'] }}.position();
-                    });
-
-                jQuery("#ticket_{{ $ticket['dependingTicketId'] }}").mousedown(function () {
-
-                    })
-                    .mousemove(function () {
-
-
-                    })
-                    .mouseup(function () {
-                        line{{ $ticket['id'] }}.position();
-
-                    });
-
-            }
+            leantime.ticketsController.initSubtaskLine({{ (int) $ticket['dependingTicketId'] }}, {{ (int) $ticket['id'] }});
 
         @php
                 }
