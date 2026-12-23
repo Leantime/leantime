@@ -3,7 +3,7 @@
 @section('content')
     <div class="tw-max-h-[90vh] tw-w-[40vw] tw-flex tw-flex-col tw-gap-base">
         <div class="tw-flex tw-gap-base tw-items-center">
-            @include('plugins::partials.picture', ['size' => 175])
+            <img src="{{ $plugin->icon }}" width="175" height="175" class="tw-rounded">
             <div class="tw-flex tw-flex-col tw-gap-base">
                 <h2 class="tw-text-2xl tw-flex tw-flex-col tw-gap-base">
                     <span>{!! $plugin->name !!}</span>
@@ -63,7 +63,7 @@
         <div class="tw-overflow-y-scroll tw-max-h-[600px]">
                 @if (! empty($plugin->description))
                     <x-global::navigation.tabs.panel name="overview" group="plugindetails">
-                        <div class="tw-pr-xs mce-content-body">{!! ($showPictures ?? true) ? $plugin->description : preg_replace('#<(img|picture|source|video|iframe)\b[^>]*>#i', '', $plugin->description) !!}</div>
+                        <div class="tw-pr-xs mce-content-body">{!! $plugin->description !!}</div>
                     </x-global::navigation.tabs.panel>
                 @endif
 
