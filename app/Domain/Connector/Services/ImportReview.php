@@ -246,7 +246,7 @@ class ImportReview extends BaseService
             // No project chosen and no column for it: people and statuses can't be checked yet.
             'projectMissing' => in_array($this->language->__('notification.import_choose_project'), $problems['general'], true),
             'fixes' => $fixes,
-            'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields),
+            'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields, $reviewedValues),
             'table' => $this->reviewTable->build($entity, $fields, $values, $reviewedValues, $problems, $leantimeFields),
             'preset' => $recognised,
             'importedBefore' => $importedBefore,
