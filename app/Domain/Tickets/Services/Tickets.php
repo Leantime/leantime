@@ -2654,20 +2654,19 @@ class Tickets extends BaseService
         // Get tickets recently set to done (history table)
 
         $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'done', 'sprint' => '', 'limit' => null]);
-        $myCompletedTasks = $this->getAll($searchCriteria);
+        $myCompletedTasks = $this->getAll($searchCriteria) ?: [];
         $dateTime = new DateTime;
         $dateTime->modify('-1 week');
 
+        $recentStatusChanges = $this->ticketHistoryRepo->getRecentStatusChanges(
+            $dateTime,
+            array_map(intval(...), array_column($myCompletedTasks, 'id'))
+        );
+
         $doneTasks = [];
         foreach ($myCompletedTasks as $ticket) {
-            $history = $this->ticketHistoryRepo->getRecentTicketHistory($dateTime, $ticket['id']);
-
-            foreach ($history as $activity) {
-                if (
-                    $activity['changeType'] == 'status'
-                    && isset($statusLabelsByProject[$ticket['projectId']][$activity['changeValue']])
-                    && $statusLabelsByProject[$ticket['projectId']][$activity['changeValue']]['statusType'] == 'DONE'
-                ) {
+            foreach ($recentStatusChanges[(int) $ticket['id']] ?? [] as $status) {
+                if (($statusLabelsByProject[$ticket['projectId']][$status]['statusType'] ?? '') === 'DONE') {
                     $doneTasks[] = $ticket;
                 }
             }
@@ -2682,38 +2681,10 @@ class Tickets extends BaseService
      */
     public function goalsRelatedToWork(int $userId, $projectId = null)
     {
-
-        $statusLabelsByProject = [];
-
-        if ($projectId === null) {
-            $userProjects = $this->projectService->getProjectsAssignedToUser($userId);
-
-            if ($userProjects) {
-                foreach ($userProjects as $project) {
-                    $statusLabelsByProject[$project['id']] = $this->ticketRepository->getStateLabels($project['id']);
-                }
-            }
-        } else {
-            $statusLabelsByProject[$projectId] = $this->ticketRepository->getStateLabels($projectId);
-        }
-
-        // Get tickets recently set to done (history table)
-
         $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'not_done', 'sprint' => '', 'limit' => null]);
-        $myTask = $this->getAll($searchCriteria);
+        $milestoneIds = array_map(intval(...), array_column($this->getAll($searchCriteria) ?: [], 'milestoneid'));
 
-        $contributedToGoal = [];
-
-        foreach ($myTask as $task) {
-            if ($task['milestoneid'] !== '' && $task['milestoneid'] > 0) {
-                $goals = $this->goalcanvasService->getGoalsByMilestone($task['milestoneid']);
-                foreach ($goals as $goal) {
-                    $contributedToGoal[$goal['id']] ??= $goal;
-                }
-            }
-        }
-
-        return $contributedToGoal;
+        return array_column($this->goalcanvasService->getGoalsByMilestones($milestoneIds), null, 'id');
     }
 
     /**
