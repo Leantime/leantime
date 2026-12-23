@@ -781,6 +781,7 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService([
             // Ticket 5 already sits in Done; ticket 6 is the card being dragged into Done.
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 0 : 4]),
+            'makeRoomInKanbanColumn' => 0,
             'updateTicketStatus' => fn () => true,
             'getStateLabels' => fn () => [0 => ['name' => 'Done', 'statusType' => 'DONE'], 4 => ['name' => 'Doing', 'statusType' => 'INPROGRESS']],
         ], $this->permissionsForProjects([7]), $timesheetService);
@@ -795,13 +796,12 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor', 'name' => 'Caller']]);
 
         $writtenStatuses = [];
-        $expectedStatuses = [];
         $service = $this->buildAuthzService([
             // Ticket 5 was moved to In Progress (4) elsewhere; this stale tab still shows it in New (3).
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 4 : 3]),
-            'updateTicketStatus' => function ($id, $status, $sorting = -1, $handler = null, $expectedStatus = false) use (&$writtenStatuses, &$expectedStatuses) {
+            'makeRoomInKanbanColumn' => 0,
+            'updateTicketStatus' => function ($id, $status) use (&$writtenStatuses) {
                 $writtenStatuses[(int) $id] = (int) $status;
-                $expectedStatuses[(int) $id] = $expectedStatus;
 
                 return true;
             },
@@ -811,24 +811,7 @@ class TicketsServiceTest extends TestCase
         // Ticket 6 is dragged to Done; the stale payload still lists ticket 5 under New.
         $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5&ticket[]=7', '0' => 'ticket[]=6'], 'ticket_6'));
 
-        $this->assertSame([7 => 3, 6 => 0], $writtenStatuses, 'only the dragged card may change status (#3099)');
-        // Other cards are only written while their status is still the one read (compare-and-set),
-        // the dragged card unconditionally.
-        $this->assertSame([7 => '3', 6 => false], $expectedStatuses);
-    }
-
-    public function test_kanban_drag_tolerates_a_card_moved_by_an_overlapping_request(): void
-    {
-        session(['userdata' => ['id' => 1, 'role' => 'editor', 'name' => 'Caller']]);
-
-        $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => 3]),
-            // Ticket 5 was moved by an overlapping request after we read it: the conditional write misses.
-            'updateTicketStatus' => fn ($id, $status, $sorting = -1, $handler = null, $expectedStatus = false) => $expectedStatus === false,
-            'getStateLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-        ], $this->permissionsForProjects([7]), $this->make(TimesheetService::class, ['isClocked' => fn () => false]));
-
-        $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '0' => 'ticket[]=6'], 'ticket_6'));
+        $this->assertSame([6 => 0], $writtenStatuses, 'only the dragged card may change (#3099)');
     }
 
     public function test_kanban_drag_on_a_field_sorted_board_keeps_the_manual_order(): void
@@ -836,9 +819,15 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor', 'name' => 'Caller']]);
 
         $writes = [];
+        $drops = [];
         $repoStubs = [
             // Ticket 8 already sits in Doing (4); tickets 5 and 6 start in New (3).
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 8 ? 4 : 3]),
+            'makeRoomInKanbanColumn' => function (...$drop) use (&$drops) {
+                $drops[] = $drop;
+
+                return 150;
+            },
             'updateTicketStatus' => function ($id, $status, $sorting = -1) use (&$writes) {
                 $writes[(int) $id] = ['status' => (int) $status, 'sorting' => $sorting];
 
@@ -852,18 +841,16 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService($repoStubs, $this->permissionsForProjects([7]), $timesheets);
         $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '4' => 'ticket[]=8&ticket[]=6'], 'ticket_6', true));
 
+        $this->assertSame([], $drops);
         $this->assertSame([6 => ['status' => 4, 'sorting' => -1]], $writes, 'only the dragged card is written, and its kanbanSortIndex is left alone');
 
-        // Manual order (default): the on-screen position becomes the stored order.
+        // Manual order (default): the card takes the place between the cards around it.
         $writes = [];
         $service = $this->buildAuthzService($repoStubs, $this->permissionsForProjects([7]), $timesheets);
-        $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '4' => 'ticket[]=8&ticket[]=6'], 'ticket_6'));
+        $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '4' => 'ticket[]=8&ticket[]=6&ticket[]=9'], 'ticket_6'));
 
-        $this->assertSame([
-            5 => ['status' => 3, 'sorting' => 0],
-            8 => ['status' => 4, 'sorting' => 0],
-            6 => ['status' => 4, 'sorting' => 100],
-        ], $writes);
+        $this->assertSame([[6, 7, 4, [8], [9]]], $drops, 'the page may show only part of the column, so only the neighbours count');
+        $this->assertSame([6 => ['status' => 4, 'sorting' => 150]], $writes, 'every other card keeps its status and order');
     }
 
     public function test_upsert_subtask_reloads_the_parent_and_ignores_a_forged_project(): void

@@ -6411,7 +6411,8 @@ class Tickets extends BaseService
      *
      * @param  mixed  $params  statusKey => serialized card list ("ticket[]=1&ticket[]=2"); anything
      *                         but an array (e.g. a malformed RPC call) is rejected.
-     * @param  string|null  $handler  The dragged card (ticket_ID); only it may change status.
+     * @param  string|null  $handler  The dragged card (ticket_ID). Only it is changed: it takes the
+     *                                posted status and the place between the cards around it.
      * @param  bool  $preserveSortIndex  True when the board is sorted by a field rather than the
      *                                   manual order: statuses change but kanbanSortIndex is kept.
      *
@@ -6430,11 +6431,14 @@ class Tickets extends BaseService
         // This prevents smuggling cross-project ticket IDs in a mixed batch.
         $allTicketIds = [];
 
-        if ($handler) {
-            $allTicketIds[] = substr($handler, 7);
+        // When the dragged card is known, it is the only one that is read and written (see below).
+        $draggedTicketId = $handler ? (int) substr($handler, 7) : null;
+
+        if ($draggedTicketId !== null) {
+            $allTicketIds[] = $draggedTicketId;
         }
 
-        foreach ($params as $status => $ticketList) {
+        foreach ($draggedTicketId === null ? $params : [] as $status => $ticketList) {
             if (is_numeric($status) && ! empty($ticketList)) {
                 $tickets = explode('&', $ticketList);
                 foreach ($tickets as $ticketString) {
@@ -6475,11 +6479,10 @@ class Tickets extends BaseService
 
         $newStatusByTicket = [];
 
-        // The kanban posts every card of the swimlane from the browser's (possibly stale) view.
-        // When the dragged card is known, only that card may change status; a card whose stored
-        // status differs was moved by someone else since this page loaded, so leave it alone
-        // instead of moving it back (#3099). RPC callers without a handler keep full control.
-        $draggedTicketId = $handler ? (int) substr($handler, 7) : null;
+        // The kanban posts the cards on the page, which can be stale and is often not the whole
+        // column: a long column loads in parts, and a filter or a lane hides the rest. So only the
+        // dragged card changes (#3099), and it takes the place between the cards around it; every
+        // other card keeps its status and its order. RPC callers without a handler keep full control.
 
         // Jquery sortable serializes the array for kanban in format
         // statusKey: ticket[]=X&ticket[]=X2...,
@@ -6494,22 +6497,24 @@ class Tickets extends BaseService
 
                     $previousStatus = $previousStatusByTicket[(int) $id] ?? null;
                     $statusChanged = $previousStatus !== (string) $status;
-                    $isOtherCard = $draggedTicketId !== null && (int) $id !== $draggedTicketId;
 
-                    if ($isOtherCard) {
-                        // Only re-sort it, and only while its status is still the one we read: a
-                        // card moved meanwhile (stale tab, or an overlapping drag) is left alone.
-                        // With the board sorted by a field there is nothing to re-sort (#1536).
-                        if (! $statusChanged && ! $preserveSortIndex) {
-                            $this->ticketRepository->updateTicketStatus($id, $status, ($key * 100), $handler, $previousStatus);
-                        }
-
+                    if ($draggedTicketId !== null && (int) $id !== $draggedTicketId) {
                         continue;
                     }
 
                     // A board sorted by a field (not manual order) shows cards in that order, so the
                     // on-screen position must not overwrite the manual kanbanSortIndex (#1536).
-                    $kanbanSortIndex = $preserveSortIndex ? -1 : ($key * 100);
+                    $kanbanSortIndex = match (true) {
+                        $preserveSortIndex => -1,
+                        $draggedTicketId === null => $key * 100,
+                        default => $this->ticketRepository->makeRoomInKanbanColumn(
+                            $draggedTicketId,
+                            $projectIdByTicket[$draggedTicketId],
+                            (int) $status,
+                            array_map(fn (string $card): int => (int) substr($card, 9), array_slice($tickets, 0, $key)),
+                            array_map(fn (string $card): int => (int) substr($card, 9), array_slice($tickets, $key + 1)),
+                        ),
+                    };
 
                     if ($this->ticketRepository->updateTicketStatus($id, $status, $kanbanSortIndex, $handler) === false) {
                         // Earlier tickets in the batch were already written (the repository
@@ -7150,6 +7155,47 @@ class Tickets extends BaseService
             'newField' => $newField,
             'sortOptions' => $sortOptions,
             'searchParams' => $searchUrlString,
+        ];
+    }
+
+    /**
+     * Builds what the board's cards need, for the cards a column loads after the page: the to-dos in
+     * their lanes, and the choices of the menus on a card.
+     *
+     * Unlike getTicketTemplateAssignments() it works for the given project and sprint, not the
+     * session's: another tab may have switched them since the board was opened.
+     *
+     * @param  array  $params  The board's filters and grouping, sprint included.
+     * @param  int  $projectId  The board's project.
+     * @param  string  $kanbanSort  Card order (a KanbanViewSettings::SORT_OPTIONS key).
+     *
+     * @throws AuthorizationException When the user may not view that project's to-dos.
+     *
+     * @internal Board helper only; not @api.
+     */
+    public function getKanbanCardAssignments(array $params, int $projectId, string $kanbanSort): array
+    {
+        $this->authorize(TicketsPermissions::VIEW, $projectId);
+
+        $sprint = $params['sprint'] ?? '';
+        unset($params['sprint']);
+        $searchCriteria = [
+            'currentProject' => $projectId,
+            'sprint' => $sprint,
+            'orderBy' => KanbanViewSettings::repositorySortKey($kanbanSort),
+        ] + $this->prepareTicketSearchArray($params);
+
+        $allTickets = $this->enrichGroupedTicketsWithCollaborators($this->getAllGrouped($searchCriteria));
+
+        return [
+            'searchCriteria' => $searchCriteria,
+            'allTickets' => TicketListFilter::dispatch(tickets: $allTickets, legacyHook: 'getTicketTemplateAssignments'),
+            'efforts' => $this->getEffortLabels(),
+            'priorities' => $this->getPriorityLabels(),
+            'ticketTypeIcons' => $this->getTypeIcons(),
+            'onTheClock' => $this->timesheetService->isClocked(session('userdata.id')),
+            'users' => $this->projectService->getUsersWithAccessToProject($projectId),
+            'milestones' => $this->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $projectId]),
         ];
     }
 

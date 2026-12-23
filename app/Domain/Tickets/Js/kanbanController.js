@@ -325,6 +325,68 @@ leantime.kanbanController = (function () {
         updateStickyPositions();
     };
 
+    /**
+     * The next cards of a long column (partials/kanbanCards.blade.php): tell the server which cards
+     * the page has, and give the new ones what the page's first cards got.
+     */
+    var initMoreCards = function() {
+        document.addEventListener('htmx:configRequest', function(e) {
+            if (!e.target.matches('[data-lt-more-cards]')) return;
+
+            // One value: a list of fields would run into PHP's max_input_vars on a long board.
+            e.detail.parameters.onPage = Array.from(document.querySelectorAll('.kanbanBoard .ticketBox'), function(card) {
+                return card.id.replace('ticket_', '');
+            }).join(',');
+        });
+
+        document.addEventListener('htmx:beforeSwap', function(e) {
+            var button = e.target;
+            if (!button.matches('[data-lt-more-cards]') || !e.detail.shouldSwap) return;
+
+            var column = button.closest('.contentInner');
+            var hadFocus = button === document.activeElement;
+            var lastCard = button.previousElementSibling;
+
+            // The new cards took the button's place: htmx reports it on the column, as the button is gone.
+            column.addEventListener('htmx:afterOnLoad', function() {
+                cardsAdded(column, hadFocus ? lastCard.nextElementSibling : null);
+            }, { once: true });
+        });
+
+        // A dialog that changed something refreshes the board: keep the cards that were loaded.
+        document.addEventListener('lt:ui:page.refreshing', function(e) {
+            var shown = {};
+            document.querySelectorAll('.kanbanBoard .contentInner[data-lt-cards-added]').forEach(function(column) {
+                var lane = column.closest('.kanbanBoard').id.replace('kanboard-', '');
+                shown[lane] = shown[lane] || {};
+                shown[lane][column.dataset.ltColumn] = column.querySelectorAll('.ticketBox').length;
+            });
+            e.detail.headers['X-Kanban-Cards'] = JSON.stringify(shown);
+        });
+    };
+
+    var cardsAdded = function(column, focusCard) {
+        column.dataset.ltCardsAdded = '';
+
+        // Only people who can edit can drag; the page sets up its first cards the same way.
+        if (jQuery(column).hasClass('ui-sortable')) {
+            leantime.ticketsController.initDueDateTimePickers();
+            // A card being dragged can be dropped between the new ones.
+            jQuery('.kanbanBoard .ui-sortable-helper').closest('.contentInner').sortable('refresh');
+        } else {
+            leantime.authController.makeInputReadonly(column);
+        }
+
+        leantime.ticketsController.updateBoardCounts();
+        equalizeColumnHeights(column.closest('.kanbanBoard'));
+        // Lines between cards follow a resize; lanes below this one moved down.
+        window.dispatchEvent(new Event('resize'));
+
+        if (focusCard) {
+            focusCard.querySelector('h4 a').focus();
+        }
+    };
+
     // Initialize on page load
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function() {
@@ -335,6 +397,7 @@ leantime.kanbanController = (function () {
             initStickySwimlaneSidebars();
             initCollapsedColumnHeights();
             initExpandedColumnHeights();
+            initMoreCards();
         });
     } else {
         initQuickAddKeyboard();
@@ -344,6 +407,7 @@ leantime.kanbanController = (function () {
         initStickySwimlaneSidebars();
         initCollapsedColumnHeights();
         initExpandedColumnHeights();
+        initMoreCards();
     }
 
     // Make public what you want to have public, everything else is private
