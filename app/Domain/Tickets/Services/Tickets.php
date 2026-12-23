@@ -541,7 +541,7 @@ class Tickets extends BaseService
             }
 
             if ($afterStatusId !== null || $first) {
-                $ids = array_values(array_filter(self::boardOrder($labels), fn ($id): bool => $id !== $statusId));
+                $ids = array_values(array_filter(self::boardOrder($labels), fn (int $id): bool => $id !== $statusId));
                 $at = $first ? 0 : array_search($afterStatusId, $ids, true) + 1;
                 array_splice($ids, $at, 0, [$statusId]);
 
@@ -5096,7 +5096,7 @@ class Tickets extends BaseService
      */
     private static function withMilestoneFieldName(array $values): array
     {
-        $keys = array_map(fn ($key): string => strtolower((string) $key), array_keys($values));
+        $keys = array_map(fn (string $key): string => strtolower((string) $key), array_keys($values));
         if (in_array('milestoneid', $keys, true)) {
             return $values;
         }
@@ -7351,7 +7351,7 @@ class Tickets extends BaseService
         // project is picked, the board spans every authorized child.
         $requestedProjects = array_values(array_filter(
             array_map(intval(...), explode(',', (string) ($searchCriteria['projects'] ?? ''))),
-            static fn ($id): bool => $id > 0
+            static fn (int $id): bool => $id > 0
         ));
         $effectiveProjectIds = $requestedProjects !== []
             ? array_values(array_intersect($requestedProjects, $childIds))

@@ -249,7 +249,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
 
         // The sets this guard pins. A new set (or one moved to another file) means updating sectionTabSets().
-        $expected = array_values(array_unique(array_map(fn ($set) => $set[0], self::sectionTabSets())));
+        $expected = array_values(array_unique(array_map(fn (array $set) => $set[0], self::sectionTabSets())));
         sort($expected);
         $setsFound = array_values(array_unique($setsFound));
         sort($setsFound);
@@ -292,7 +292,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
         $parts[] = trim($current);
 
-        return array_filter($parts, fn ($part): bool => $part !== '');
+        return array_filter($parts, fn (string $part): bool => $part !== '');
     }
 
     public function test_every_rule_in_the_settings_layout_stylesheet_is_scoped_to_a_new_class(): void

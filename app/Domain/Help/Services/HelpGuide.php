@@ -655,8 +655,8 @@ class HelpGuide
             ];
         }
 
-        $checked = array_values(array_filter($items, fn ($i): bool => $i['done'] !== null));
-        $doneCount = count(array_filter($checked, fn ($i): bool => $i['done'] === true));
+        $checked = array_values(array_filter($items, fn (array $i): bool => $i['done'] !== null));
+        $doneCount = count(array_filter($checked, fn (array $i): bool => $i['done'] === true));
         // checklist: something left to do; done: all three done (calm, no step); plain: no checks.
         $mode = count($checked) === 0 ? 'plain' : ($doneCount < count($checked) ? 'checklist' : 'done');
 

@@ -151,7 +151,7 @@ class BackfillGoalHistoryCommand extends Command
         // rows nobody ever reads.
         try {
             $repo = app()->make(GoalcanvasRepo::class);
-            $csvItemIds = array_map(static fn ($r): int => (int) $r['itemId'], $rows);
+            $csvItemIds = array_map(static fn (array $r): int => (int) $r['itemId'], $rows);
             $validItemIds = array_flip($repo->filterGoalItemIds($csvItemIds));
         } catch (\Throwable $e) {
             $io->error($e->getMessage());
@@ -160,7 +160,7 @@ class BackfillGoalHistoryCommand extends Command
         }
 
         $rejected = [];
-        $rows = array_values(array_filter($rows, static function ($row) use ($validItemIds, &$rejected): bool {
+        $rows = array_values(array_filter($rows, static function (array $row) use ($validItemIds, &$rejected): bool {
             if (! isset($validItemIds[(int) $row['itemId']])) {
                 $rejected[(int) $row['itemId']] = true;
 

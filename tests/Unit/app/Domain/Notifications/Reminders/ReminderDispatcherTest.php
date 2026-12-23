@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Notifications\Reminders;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
 use Leantime\Core\Events\EventDispatcher;
@@ -445,7 +446,7 @@ final class ReminderDispatcherTest extends TestCase
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);
 
-        $events = array_values(array_filter($schedule->events(), fn ($event): bool => $event->description === 'reminders:dispatch'));
+        $events = array_values(array_filter($schedule->events(), fn (Event $event): bool => $event->description === 'reminders:dispatch'));
         $this->assertCount(1, $events);
         $event = $events[0];
         $this->assertInstanceOf(CallbackEvent::class, $event);

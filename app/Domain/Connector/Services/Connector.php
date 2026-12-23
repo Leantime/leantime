@@ -2152,7 +2152,7 @@ class Connector
 
             // Several columns mapped to Tags (Jira's repeated Labels) are combined.
             if (in_array($field, self::MULTI_COLUMN_FIELDS, true) && isset($values[$field])) {
-                $values[$field] = implode(',', array_filter([trim((string) $values[$field]), trim((string) $cell)], fn ($v): bool => $v !== ''));
+                $values[$field] = implode(',', array_filter([trim((string) $values[$field]), trim((string) $cell)], fn (string $v): bool => $v !== ''));
 
                 continue;
             }

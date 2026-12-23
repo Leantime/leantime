@@ -672,7 +672,7 @@ class Goalcanvas extends BaseService
 
         return array_values(array_filter(
             $milestones,
-            static fn ($m): bool => isset($accessible[(int) ($m['projectId'] ?? 0)])
+            static fn (array $m): bool => isset($accessible[(int) ($m['projectId'] ?? 0)])
         ));
     }
 
@@ -697,7 +697,7 @@ class Goalcanvas extends BaseService
 
         return $this->accessibleProjectIdsCache = array_values(array_filter(
             array_map(static fn ($p): int => (int) ($p['id'] ?? 0), $projects),
-            static fn ($id): bool => $id > 0
+            static fn (int $id): bool => $id > 0
         ));
     }
 

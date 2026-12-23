@@ -157,7 +157,7 @@ final class LightThemeAccentTextTest extends TestCase
 
     private function hexLuminance(string $hex): float
     {
-        $rgb = array_map(fn ($pair): float => $this->channel(hexdec($pair) / 255), str_split(ltrim($hex, '#'), 2));
+        $rgb = array_map(fn (string $pair): float => $this->channel(hexdec($pair) / 255), str_split(ltrim($hex, '#'), 2));
 
         return $this->luminance($rgb);
     }

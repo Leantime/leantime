@@ -65,7 +65,7 @@ final class SuggestionsTest extends TestCase
 
     public function test_the_default_limit_is_three_and_total_counts_everything(): void
     {
-        $this->open = array_map(fn ($id): array => $this->task($id, created: '2026-11-2'.($id % 10).' 10:00:00'), [1, 2, 3, 4, 5]);
+        $this->open = array_map(fn (int $id): array => $this->task($id, created: '2026-11-2'.($id % 10).' 10:00:00'), [1, 2, 3, 4, 5]);
 
         $result = $this->service()->getTasksToConsider();
 

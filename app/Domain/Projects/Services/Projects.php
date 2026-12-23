@@ -990,7 +990,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Only keep scalar, numeric values so non-scalars can't become bogus IDs (e.g. intval([]) === 0).
         $scalarNumeric = array_filter($collaborators, fn ($c): bool => is_scalar($c) && is_numeric($c));
-        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn ($id): bool => $id > 0);
+        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn (int $id): bool => $id > 0);
 
         return array_values(array_unique($ids));
     }

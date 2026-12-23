@@ -409,7 +409,7 @@ class Tickets
         if (isset($searchCriteria['projects']) && $searchCriteria['projects'] != '') {
             return array_values(array_filter(
                 array_map(intval(...), explode(',', (string) $searchCriteria['projects'])),
-                static fn ($id): bool => $id > 0
+                static fn (int $id): bool => $id > 0
             ));
         }
 
@@ -576,7 +576,7 @@ class Tickets
     private function applyStatusTypeFilter($query, array $scopedProjectIds, string $statusTypes): void
     {
         $wantedTypes = array_values(array_filter(array_map(
-            fn ($type): string => strtoupper(str_replace([' ', '_', '-'], '', trim($type))),
+            fn (string $type): string => strtoupper(str_replace([' ', '_', '-'], '', trim($type))),
             explode(',', $statusTypes)
         )));
         $includeNotDone = in_array('NOTDONE', $wantedTypes, true);
@@ -963,7 +963,7 @@ class Tickets
             // so match both, while still honoring any real milestone ids selected
             // alongside it.
             $includeUnassigned = in_array('0', $milestoneIds, true);
-            $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id): bool => $id !== '0' && $id !== ''));
+            $realMilestoneIds = array_values(array_filter($milestoneIds, fn (string $id): bool => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if ($realMilestoneIds !== []) {
@@ -1035,7 +1035,7 @@ class Tickets
         if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
             $tags = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['tags'])),
-                static fn ($tag): bool => $tag !== ''
+                static fn (string $tag): bool => $tag !== ''
             ));
             if ($tags !== []) {
                 $findTagSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
@@ -1062,7 +1062,7 @@ class Tickets
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
-                static fn ($token): bool => ctype_digit($token) && (int) $token > 0
+                static fn (string $token): bool => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
@@ -1839,7 +1839,7 @@ class Tickets
             // so match both, while still honoring any real milestone ids selected
             // alongside it.
             $includeUnassigned = in_array('0', $milestoneIds, true);
-            $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id): bool => $id !== '0' && $id !== ''));
+            $realMilestoneIds = array_values(array_filter($milestoneIds, fn (string $id): bool => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if ($realMilestoneIds !== []) {
@@ -1897,7 +1897,7 @@ class Tickets
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
-                static fn ($token): bool => ctype_digit($token) && (int) $token > 0
+                static fn (string $token): bool => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {

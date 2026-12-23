@@ -138,7 +138,7 @@ final class TodoWidgetPagingTest extends TestCase
 
         $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project']);
 
-        $milestone = array_values(array_filter($this->rowsOfType($result['tickets'], 'milestone'), fn ($m): bool => (int) $m['id'] === 30));
+        $milestone = array_values(array_filter($this->rowsOfType($result['tickets'], 'milestone'), fn (array $m): bool => (int) $m['id'] === 30));
         $this->assertCount(1, $milestone);
         $this->assertSame([32], array_map(fn ($c): int => (int) $c['id'], $milestone[0]['children']));
         // Only project 2's to-do counts, as in getMilestoneProgress(): 31 is done.
@@ -226,7 +226,7 @@ final class TodoWidgetPagingTest extends TestCase
      */
     private function taskIds(array $groups): array
     {
-        return array_map(fn ($row): int => (int) $row['id'], $this->rowsOfType($groups, 'task'));
+        return array_map(fn (array $row): int => (int) $row['id'], $this->rowsOfType($groups, 'task'));
     }
 
     /**

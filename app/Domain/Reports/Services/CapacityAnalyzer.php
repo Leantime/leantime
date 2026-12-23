@@ -116,7 +116,7 @@ final class CapacityAnalyzer
             // resolved per project from the status labels (custom statuses can mark
             // any id as done), not from the default 0/-1 convention.
             $doneStatuses = $this->doneStatusesForProject($pid);
-            $openTickets = array_values(array_filter($tickets, fn ($t): bool => ! $this->isDone($t, $doneStatuses)));
+            $openTickets = array_values(array_filter($tickets, fn (array $t): bool => ! $this->isDone($t, $doneStatuses)));
 
             [$budgetedHours, $ticketsWithBudget] = $this->sumBudgetedHours($openTickets);
             [$effortPoints, $ticketsWithEffort] = $this->sumEffort($openTickets);

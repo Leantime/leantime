@@ -1373,7 +1373,7 @@ final class ConnectorTicketImportTest extends TestCase
         $this->assertSame([], $added, 'no mistyped Id adds an item');
         foreach ($results as $entity => $result) {
             $this->assertSame(0, $result->imported, $entity);
-            $this->assertSame(array_map(fn ($id): string => 'notification.import_row_id_not_found|'.$id, $mistyped), array_column($result->failures, 'message'), $entity);
+            $this->assertSame(array_map(fn (string $id): string => 'notification.import_row_id_not_found|'.$id, $mistyped), array_column($result->failures, 'message'), $entity);
         }
 
         // A blank Id is a new item.
