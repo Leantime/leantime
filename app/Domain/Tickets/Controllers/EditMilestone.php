@@ -4,6 +4,7 @@ namespace Leantime\Domain\Tickets\Controllers;
 
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -43,8 +44,9 @@ class EditMilestone extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/tickets/roadmap/');
             }
 
-            // Ensure this ticket belongs to the current project
-            if (session('currentProject') != $milestone->projectId) {
+            // Opened as a page (a direct link), the milestone's project becomes the current project.
+            // Opened in a window, the page behind keeps its project (see ShowTicket).
+            if (! $this->loadedInBackground() && (int) session('currentProject') !== (int) $milestone->projectId) {
                 $this->projectService->changeCurrentSessionProject($milestone->projectId);
 
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$milestone->id);
@@ -56,15 +58,25 @@ class EditMilestone extends Controller
             $comments = [];
         }
 
-        $allAssignedprojects = $this->projectService->getProjectsAssignedToUser(session('userdata.id'), 'open');
+        // Only projects hold milestones (#4015); the milestone's own project stays so saving doesn't move it.
+        $allAssignedprojects = $this->projectService->todoProjects(
+            // Everything the user can open, like the to-do form: a shared project the user isn't
+            // assigned to must stay listed, or saving would move the milestone out of it.
+            $this->projectService->getProjectsUserHasAccessTo(session('userdata.id')),
+            isset($milestone->projectId) ? (int) $milestone->projectId : null,
+        );
         $this->tpl->assign('allAssignedprojects', $allAssignedprojects);
+        $this->tpl->assign('projectHoldsTodos', empty($milestone->projectId) || $this->projectService->canHoldTodos((int) $milestone->projectId));
 
-        $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
+        // The milestone's own project; a new milestone starts in the current project.
+        $milestoneProjectId = ! empty($milestone->projectId) ? (int) $milestone->projectId : (int) session('currentProject');
+
+        $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($milestoneProjectId));
         $this->tpl->assign('comments', $comments);
 
-        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => session('currentProject')]);
+        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $milestoneProjectId]);
         $this->tpl->assign('milestones', $allProjectMilestones);
-        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject((int) session('currentProject')));
+        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject($milestoneProjectId));
         $this->tpl->assign('milestone', $milestone);
 
         return $this->tpl->displayPartial('tickets.milestoneDialog');
@@ -80,7 +92,7 @@ class EditMilestone extends Controller
             $params['id'] = (int) $_GET['id'];
 
             // Delete comment (POST only: it changes data)
-            if (isset($_POST['delComment']) === true) {
+            if (isset($_POST['delComment'])) {
                 if ($this->commentsService->deleteComment((int) $_POST['delComment'])) {
                     $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success');
                 }
@@ -88,7 +100,7 @@ class EditMilestone extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
             }
 
-            if (isset($params['comment']) === true) {
+            if (isset($params['comment'])) {
                 $milestone = $this->ticketService->getMilestone($params['id']);
 
                 if ($this->ticketService->addMilestoneComment($params, $milestone)) {
@@ -100,7 +112,7 @@ class EditMilestone extends Controller
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
             }
 
-            if (isset($params['headline']) === true) {
+            if (isset($params['headline'])) {
                 if ($this->ticketService->updateMilestoneFromDialog($params)) {
                     $this->tpl->setNotification($this->language->__('notification.milestone_edited_successfully'), 'success');
 
@@ -115,7 +127,14 @@ class EditMilestone extends Controller
             return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
         }
 
-        $result = $this->ticketService->createMilestoneFromDialog($params);
+        try {
+            $result = $this->ticketService->createMilestoneFromDialog($params);
+        } catch (ValidationException $e) {
+            // E.g. a strategy or program as the project (#4015).
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/');
+        }
 
         if (is_numeric($result)) {
             $this->tpl->setNotification($this->language->__('notification.milestone_created_successfully'), 'success');
@@ -137,4 +156,13 @@ class EditMilestone extends Controller
      * delete - handle delete requests
      */
     public function delete($params) {}
+
+    /**
+     * Whether the request loads in the background (the modal's jQuery request, or an htmx request
+     * such as the board's hover preload) rather than as a page.
+     */
+    private function loadedInBackground(): bool
+    {
+        return $this->incomingRequest->ajax() || $this->incomingRequest->isHtmxRequest();
+    }
 }

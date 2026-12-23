@@ -190,7 +190,7 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
 
         try {
             return dtHelper()->parseDbDateTime((string) $date)->setToUserTimezone()->toIso8601String();
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return $this->sanitizeValue($date);
         }
     }

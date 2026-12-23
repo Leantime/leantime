@@ -39,7 +39,7 @@ class TableBuilder
      *
      * @param  array<int, array<int, string>>  $grid  Cells by sheet row number (1 = first row) and column index.
      * @param  string  $format  'csv', 'xlsx' or 'trello'.
-     * @param  int|null  $headerRow  Row the headings are on; null to find it.
+     * @param  int|null  $headerRow  Row the headings are on; null to find it (a monday.com board's own heading row).
      * @param  int  $maxCells  Most cells the table may hold (rows times columns).
      * @param  int  $maxBytes  Most bytes the table may take as stored (see storedBytes()).
      *
@@ -54,13 +54,17 @@ class TableBuilder
             throw new ImportFileException($this->language->__('notification.import_file_empty'));
         }
 
-        // A monday.com board (groups, repeated headings, subitems) is read as one table first.
+        // A monday.com board (groups, repeated headings, subitems) is read as one table first. Its
+        // headings are that table's first row: an item with more cells than the board has
+        // headings must not be taken for them.
+        $knownHeaderRow = null;
         if (MondayBoard::isBoard($grid)) {
             $grid = MondayBoard::table($grid);
+            $knownHeaderRow = array_key_first($grid);
         }
 
         if ($headerRow === null || ! isset($grid[$headerRow])) {
-            $headerRow = $this->findHeaderRow($grid);
+            $headerRow = $knownHeaderRow ?? $this->findHeaderRow($grid);
         }
 
         $columns = [];
@@ -247,7 +251,7 @@ class TableBuilder
             unset($candidates[array_key_last($candidates)]);
         }
         $opening = array_slice($candidates, 0, self::HEADER_SCAN_ROWS, true);
-        $widest = max(array_map('count', $opening));
+        $widest = max(array_map(count(...), $opening));
         $needed = max(1, (int) ceil($widest * 0.6));
 
         foreach ($opening as $rowNumber => $cells) {

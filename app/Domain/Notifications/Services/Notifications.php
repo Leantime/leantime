@@ -377,7 +377,7 @@ class Notifications
                     return (int) $current->id;
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Sanctum guard not bound or user model doesn't support
             // currentAccessToken — fall through to the lookup below.
         }
@@ -432,7 +432,7 @@ class Notifications
         ]];
 
         // One record per to-do, read and out of the inbox: what the ordinary mention check finds.
-        foreach (array_unique(array_filter(array_map('intval', $itemIds), fn (int $id) => $id > 0)) as $itemId) {
+        foreach (array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)) as $itemId) {
             $rows[] = [
                 'userId' => $userId,
                 'read' => '1',

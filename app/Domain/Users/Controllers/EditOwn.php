@@ -106,9 +106,14 @@ class EditOwn extends Controller
             if (isset($_POST['saveSettings'])) {
                 $tab = '#settings';
 
-                $this->userService->saveOwnLocaleSettings($this->userId, $_POST);
+                try {
+                    $this->userService->saveOwnLocaleSettings($this->userId, $_POST);
 
-                $this->tpl->setNotification($this->language->__('notifications.changed_profile_settings_successfully'), 'success', 'profilesettings_updated');
+                    $this->tpl->setNotification($this->language->__('notifications.changed_profile_settings_successfully'), 'success', 'profilesettings_updated');
+                } catch (ValidationException $e) {
+                    // The only validated fields are the work hours; nothing was saved.
+                    $this->tpl->setNotification($this->language->__('notification.invalid_work_hours'), 'error');
+                }
             }
 
             // Save Profile Image
@@ -133,10 +138,10 @@ class EditOwn extends Controller
                     $this->userService->saveOwnWebhookSettings($this->userId, $_POST);
 
                     $this->tpl->setNotification($this->language->__('notifications.changed_profile_settings_successfully'), 'success', 'profilesettings_updated');
-                } catch (ValidationException $e) {
+                } catch (ValidationException) {
                     // The only validated field is the webhook URL; nothing was saved.
                     $this->tpl->setNotification($this->language->__('notification.invalid_webhook_url'), 'error');
-                } catch (WebhookSettingNotSavedException $e) {
+                } catch (WebhookSettingNotSavedException) {
                     // Already logged without the URL; nothing was saved.
                     $this->tpl->setNotification($this->language->__('short_notifications.not_saved'), 'error');
                 }

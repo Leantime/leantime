@@ -147,7 +147,7 @@ class WebhookQueueTest extends TestCase
 
     private function recordWarnings(): void
     {
-        Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []) {
+        Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []): void {
             $this->warnings[] = $message.' '.json_encode($context);
         });
     }
@@ -320,7 +320,7 @@ class WebhookQueueTest extends TestCase
 
         // The second run goes the moment the first is about to delete: both hold the same listing.
         $secondRunWent = false;
-        $connection->beforeExecuting(function (string $query) use (&$secondRunWent, $secondRun) {
+        $connection->beforeExecuting(function (string $query) use (&$secondRunWent, $secondRun): void {
             if ($secondRunWent || ! str_starts_with(strtolower($query), 'delete')) {
                 return;
             }
@@ -341,7 +341,7 @@ class WebhookQueueTest extends TestCase
         $connection = $this->sqliteQueueTable(['row-1' => ['n' => 1], 'row-2' => ['n' => 2]]);
         $secondRun = $this->makeSqliteRunner($connection);
         $secondRunWent = false;
-        $firstRun = $this->makeSqliteRunner($connection, function () use (&$secondRunWent, $secondRun) {
+        $firstRun = $this->makeSqliteRunner($connection, function () use (&$secondRunWent, $secondRun): void {
             if ($secondRunWent) {
                 return;
             }
@@ -384,7 +384,7 @@ class WebhookQueueTest extends TestCase
 
         $runs = 0;
         app()->instance(WebhookQueue::class, $this->make(WebhookQueue::class, [
-            'processQueue' => function () use (&$runs) {
+            'processQueue' => function () use (&$runs): void {
                 $runs++;
             },
         ]));

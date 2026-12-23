@@ -143,7 +143,7 @@ class PresetsTest extends TestCase
     {
         $presets = new Presets;
         $jira = $presets->all()['jira'];
-        $translated = array_map('mb_strtolower', array_keys((array) $jira['values']['type']));
+        $translated = array_map(mb_strtolower(...), array_keys((array) $jira['values']['type']));
         foreach ((array) $jira['structure']['subtasks'] as $name) {
             $this->assertContains(mb_strtolower((string) $name), $translated, '"'.$name.'" has a type, so the check step doesn\'t stop on it');
         }
@@ -285,7 +285,7 @@ class PresetsTest extends TestCase
     }
 
     /** Headings the file reader writes for a Trello board export (see TrelloBoard). */
-    private const TRELLO = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Created', 'Parent', 'Checklist', 'Budget', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'];
+    private const TRELLO = ['Card ID', 'Type', 'Name', 'Description', 'Status', 'Assigned to', 'Due date', 'Start date', 'Board', 'Created', 'Parent', 'Due complete', 'Checklist', 'Budget', 'Labels', 'Labels (2)', 'Other members', 'Comments', 'Link'];
 
     public function test_a_trello_board_is_recognised_and_its_columns_suggested(): void
     {
@@ -301,10 +301,11 @@ class PresetsTest extends TestCase
             'Assigned to' => 'editorId',
             'Due date' => 'dateToFinish',
             'Start date' => 'editFrom',
+            'Board' => 'projectName',
             'Created' => 'date',
             'Labels' => 'tags',
             'Labels (2)' => 'tags',
-        ], $presets->suggest(self::TRELLO, self::FIELDS, $preset, 'tickets'), 'never the id, the parent or a leftover');
+        ], $presets->suggest(self::TRELLO, self::FIELDS, $preset, 'tickets'), 'never the id, the parent, Due complete or a leftover; the board is the project');
         $this->assertSame('Card ID', $presets->keyColumn($preset, self::TRELLO));
     }
 
@@ -432,36 +433,6 @@ class PresetsTest extends TestCase
         // The estimate, in milliseconds, matched to Planned Hours.
         $hours = $presets->inHours($clickup, [['Time Estimated' => '5400000'], ['Time Estimated' => '']], [['sourceField' => 'Time Estimated', 'leantimeField' => 'planHours']]);
         $this->assertSame(['1.5', ''], array_column($hours, 'Time Estimated'));
-    }
-
-    public function test_a_monday_board_without_item_ids_says_how_to_get_them(): void
-    {
-        $presets = new Presets;
-        $headings = ['Name', 'Subitems', 'Person', 'Status', 'Date', 'Group', 'Board', 'Parent item'];
-        $monday = $presets->recognise($headings, 'tickets');
-
-        $this->assertSame('text.import_monday_no_item_id', $presets->missingKeyHint($monday, $headings));
-        $this->assertNull($presets->missingKeyHint($monday, [...$headings, 'Item ID']), 'with the column, a re-import updates');
-        $this->assertNull($presets->missingKeyHint($presets->all()['jira'], ['Summary']), 'a tool without the hint');
-        $this->assertNull($presets->missingKeyHint(null, $headings));
-    }
-
-    public function test_a_monday_board_is_recognised_and_its_usual_columns_matched(): void
-    {
-        $presets = new Presets;
-        $headings = ['Name', 'Subitems', 'Person', 'Status', 'Date', 'Timeline - Start', 'Timeline - End', 'Owner', 'Group', 'Board', 'Parent item'];
-        $monday = $presets->recognise($headings, 'tickets');
-        $this->assertSame(['monday', 'monday.com'], [$monday['id'] ?? null, $monday['name'] ?? null]);
-        $this->assertSame('monday', $presets->recognise(array_diff($headings, ['Subitems']))['id'] ?? null, 'a board without subitems');
-        $this->assertNull($presets->recognise(['Name', 'Person', 'Status', 'Date']), 'a plain table with monday-like headings');
-
-        $this->assertSame([
-            'Name' => 'headline', 'Person' => 'editorId', 'Status' => 'status', 'Date' => 'dateToFinish',
-            'Timeline - Start' => 'editFrom', 'Timeline - End' => 'editTo', 'Board' => 'projectName',
-        ], $presets->suggest($headings, self::FIELDS + ['editTo' => ['name' => 'Work End']], $monday, 'tickets'), 'Person first; Owner isn\'t a second assignee');
-
-        $choices = $presets->valueChoices($monday, [['sourceField' => 'Status', 'leantimeField' => 'status']], [['Status' => 'Working on it'], ['Status' => 'Stuck'], ['Status' => 'Done'], ['Status' => 'Executed']]);
-        $this->assertSame(['kind:inprogress', 'kind:inprogress', 'kind:done'], array_column($choices, 'to'));
     }
 
     public function test_a_notion_database_is_recognised_by_the_columns_notion_adds(): void

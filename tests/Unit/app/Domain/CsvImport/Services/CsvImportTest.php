@@ -347,7 +347,7 @@ class CsvImportTest extends TestCase
         };
         $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
         $before = $service->tableVersion();
-        $reader->onRead = function () use (&$reads) {
+        $reader->onRead = function () use (&$reads): void {
             $reads++;
         };
 

@@ -175,7 +175,7 @@ class ContentTemplateRegistry
     {
         try {
             $data = Yaml::parseFile($path);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return null;
         }
         if (! is_array($data)) {

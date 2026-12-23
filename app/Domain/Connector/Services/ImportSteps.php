@@ -43,6 +43,9 @@ class ImportSteps
     /** The views of the check step besides its questions. */
     private const CHECK_VIEWS = ['ready', 'customize'];
 
+    /** The check step's question about a board's lists, asked before the questions about values. */
+    private const LISTS_QUESTION = 'lists';
+
     /**
      * What the matching step shows: the file's columns with an example value each, the
      * Leantime fields they can go into, the tool the file comes from when Leantime knows it,
@@ -70,7 +73,7 @@ class ImportSteps
         }
 
         $providerFields = $this->integrationService->resolveProviderFields($integration, $provider);
-        $headings = array_map('strval', $providerFields);
+        $headings = array_map(strval(...), $providerFields);
         $leantimeFields = $this->integrationService->getEntityFields($entity);
 
         // A file from a tool Leantime knows is said so; its matching is only filled in after one click.
@@ -118,7 +121,7 @@ class ImportSteps
             // The tool's value translations start the check step when the person matched with it.
             'presetId' => $presetUsed ? (string) $preset['id'] : null,
             'chosenProjectId' => $samePage && is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null,
-            'leftovers' => array_map('mb_strtolower', (array) ($preset['leftovers'] ?? [])),
+            'leftovers' => array_map(mb_strtolower(...), (array) ($preset['leftovers'] ?? [])),
             'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
             // Jira's Issue key: remembered with each to-do, so the same file can update them later.
             'keyColumn' => $entity === 'tickets' ? $this->presets->keyColumn($preset, $headings) : null,
@@ -190,11 +193,26 @@ class ImportSteps
             }
         }
 
+        // What a board's lists are (statuses or milestones) has no default: Leantime only
+        // decides it when it knows every list's name (see ImportReview::structure()).
+        if (! in_array((string) ($params['importLists'] ?? ''), ['statuses', 'milestones'], true)) {
+            unset($params['importLists']);
+        }
+
         // Back on a question: the answers given on the one before it are asked again.
         $asked = $this->askedQuestions($params, 'asked');
         // Answers given on the question still open, when some of its values were refused.
         $answering = $this->askedQuestions($params, 'answering');
         $back = (string) ($params['backTo'] ?? '');
+        // Back to the lists question: it's asked again, the answers after it with it.
+        if ($back === self::LISTS_QUESTION) {
+            unset($params['choose']);
+            foreach (array_merge([], ...array_values($asked), ...array_values($answering)) as $key) {
+                unset($params['fixes'][$key]);
+            }
+            unset($params['importLists']);
+            $asked = $answering = [];
+        }
         if ($back !== '' && isset($asked[$back])) {
             // What was picked on the screen Back was pressed on isn't kept either, on an earlier
             // try of that screen included.
@@ -211,7 +229,12 @@ class ImportSteps
             'epics' => (string) ($params['importEpics'] ?? ''),
             'newSprints' => (string) ($params['newSprints'] ?? ''),
             'completed' => (string) ($params['completedTasks'] ?? ''),
+            'lists' => (string) ($params['importLists'] ?? ''),
         ], keepForImport: true);
+        $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => '', 'listOnlyStatuses' => []];
+        $lists = $review['structure']['lists'];
+        // The lists question was asked (Leantime didn't know every list): it counts as the first.
+        $listsAsked = $lists !== [] && ! $review['structure']['listsKnown'] && isset($params['importLists']);
 
         // The questions: values Leantime can't import without an answer, one kind per screen.
         // Filling empty cells is optional and offered under Customize.
@@ -253,16 +276,33 @@ class ImportSteps
         uksort($asked, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
         $current = array_key_first($questions);
         $before = $current === null ? [] : array_keys(array_filter($asked, fn ($keys, $kind) => $this->questionRank((string) $kind) < $this->questionRank((string) $current), ARRAY_FILTER_USE_BOTH));
+        if ($listsAsked) {
+            array_unshift($before, self::LISTS_QUESTION);
+        }
         // Jira's Epic and Sub-task types are what the structure turns into milestones and
         // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
         $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
+        // Lists that become milestones: their cards' status comes from the card, not the list.
+        $listStatuses = $review['structure']['listOnlyStatuses'];
         foreach ($review['fixChoices']['applied'] as &$fix) {
-            $fix['structural'] = ($fix['kind'] ?? '') === 'type' && in_array(mb_strtolower(trim((string) $fix['from'])), $structural, true);
+            $from = mb_strtolower(trim((string) $fix['from']));
+            $fix['structural'] = (($fix['kind'] ?? '') === 'type' && in_array($from, $structural, true))
+                || (($fix['kind'] ?? '') === 'status' && in_array($from, $listStatuses, true));
         }
         unset($fix);
         $view = in_array($params['checkView'] ?? '', self::CHECK_VIEWS, true) ? (string) $params['checkView'] : 'ready';
         if ($questions !== [] && $view !== 'customize') {
             $view = 'question';
+        }
+        // What the board's lists are comes before every other question, but not before problems
+        // no question answers (a missing column, a date that isn't one): those are fixed first.
+        $listsAsk = $review['listsAsk'] ?? null;
+        $flags = array_values(array_filter($review['flags'], fn ($flag) => $flag !== $listsAsk));
+        $generalProblems = array_values(array_filter($review['problems']['general'], fn ($problem) => $problem !== $listsAsk));
+        $cellsNeedFix = $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']);
+        $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== [] || $cellsNeedFix);
+        if ($lists !== [] && $review['structure']['listChoice'] === '' && ! $needsFix) {
+            $view = self::LISTS_QUESTION;
         }
 
         // A question still open (a status Leantime doesn't know) or the choice about rows imported
@@ -283,22 +323,26 @@ class ImportSteps
             // The question shown: its number, and the answered one Back asks again (null: none).
             'questionNumber' => count($before) + 1,
             'previousQuestion' => $before === [] ? null : end($before),
+            // The lists question, asked or still to ask, counts in "Question 1 of 3".
+            'listsQuestion' => $view === self::LISTS_QUESTION || in_array(self::LISTS_QUESTION, $before, true),
+            // Back from Ready asks the lists question again when it was the only one asked.
+            'listsAsked' => $listsAsked,
             'preview' => $review['undecided'] || $questions !== [] ? null : $this->importPreview->build($review),
-            'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints']],
+            'epicsAndSprints' => ['epics' => (string) $params['importEpics'], 'newSprints' => (string) $params['newSprints'], 'lists' => $review['structure']['listChoice']],
             // Customize changes the choices already made: each kind's values.
             'fixOptions' => $view === 'customize' ? $this->fixOptions($review['fixChoices']['applied']) : [],
-            'flags' => $review['flags'],
-            'generalProblems' => $review['problems']['general'],
+            'flags' => $flags,
+            'generalProblems' => $generalProblems,
             // No project for the rows yet: the person goes back to matching to choose one first.
             'projectMissing' => $review['projectMissing'],
             // A cell no question answers (a due date that isn't a date): the file is fixed first.
-            'cellsNeedFix' => $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']),
+            'cellsNeedFix' => $cellsNeedFix,
             'review' => $review['table'],
             'fixChoices' => $review['fixChoices'],
             // The matching is sent again with the choices, so the check runs on the same columns.
             'matchParams' => array_filter(
                 $params,
-                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId', 'completedTasks'], true)),
+                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'importLists', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId', 'completedTasks'], true)),
                 ARRAY_FILTER_USE_BOTH
             ),
             'importedBefore' => array_keys($review['importedBefore']),
@@ -498,7 +542,7 @@ class ImportSteps
         if ($table === null) {
             return '';
         }
-        if (array_values(array_map('strval', $headings)) !== array_values($table->headers)) {
+        if (array_values(array_map(strval(...), $headings)) !== array_values($table->headers)) {
             return self::STALE_TABLE;
         }
 
@@ -536,7 +580,7 @@ class ImportSteps
     private function firstValues(object $provider, array $headings): array
     {
         $rows = method_exists($provider, 'geValues') ? (array) $provider->geValues() : [];
-        $examples = array_fill_keys(array_map('strval', $headings), '');
+        $examples = array_fill_keys(array_map(strval(...), $headings), '');
 
         foreach ($rows as $row) {
             foreach ($examples as $heading => $example) {
@@ -553,13 +597,14 @@ class ImportSteps
     }
 
     /**
-     * The projects the importer can choose for rows that name none, by name.
+     * The projects the importer can choose for rows that name none, by name. Strategies and
+     * programs are left out: they don't hold to-dos or milestones (#4015).
      *
      * @return array<int, array<string, mixed>>
      */
     private function projectsByName(): array
     {
-        $projects = $this->projectService->getAllProjects();
+        $projects = $this->projectService->todoProjects($this->projectService->getAllProjects());
         usort($projects, fn (array $a, array $b) => strnatcasecmp((string) $a['name'], (string) $b['name']));
 
         return $projects;

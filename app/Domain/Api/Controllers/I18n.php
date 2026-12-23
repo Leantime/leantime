@@ -26,6 +26,10 @@ class I18n extends Controller
     /**
      * Attach the language file to javascript
      *
+     * The page asks for this file with the version of its content (?v=). When that is the content
+     * sent back, the browser keeps it; any change gives the file a new address. With another version
+     * or none, the answer is not kept, so no address is ever tied to words that don't belong to it.
+     *
      * @todo refactor to remove user timezone and timeformat and move to user settings
      *
      * @param  array  $params  or body of the request.
@@ -34,17 +38,17 @@ class I18n extends Controller
      */
     public function get(array $params): Response
     {
-        $response = new Response(
-            $this->i18nService->buildJsDictionary(),
-            200
-        );
+        $payload = $this->i18nService->buildJsDictionary();
+
+        $response = new Response($payload, 200);
 
         $response->headers->set('Content-Type', 'application/javascript');
         $response->headers->set('Pragma', 'public');
 
-        // Disable cache for this file since datetime format settings is stored in here as well.
-        // Need to find a better cache busting option for this.
-        // $response->headers->set("Cache-Control", 'max-age=86400');
+        // Private: the file holds the person's own date, time and timezone settings.
+        if (($params['v'] ?? null) === $this->i18nService->jsDictionaryVersion($payload)) {
+            $response->headers->set('Cache-Control', 'private, max-age=31536000, immutable');
+        }
 
         return $response;
     }

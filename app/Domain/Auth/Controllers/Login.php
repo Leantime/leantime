@@ -53,6 +53,10 @@ class Login extends Controller
         $rawRedirect = $_GET['redirect'] ?? null;
         $redirectUrl = $this->authService->resolveSafeRedirect(is_string($rawRedirect) ? $rawRedirect : null);
 
+        if (($_GET['signedOut'] ?? '') === 'idle') {
+            $this->tpl->setNotification($this->language->__('notifications.signed_out_idle'), 'info');
+        }
+
         $this->tpl->assign('inputPlaceholder', $this->authService->getLoginInputPlaceholder());
         $this->tpl->assign('redirectUrl', urlencode($redirectUrl));
         $this->tpl->assign('oidcEnabled', $this->oidcConfig->isEnabled());
@@ -71,7 +75,7 @@ class Login extends Controller
      */
     public function post(array $params): Response
     {
-        if (isset($_POST['username']) === true && isset($_POST['password']) === true) {
+        if (isset($_POST['username']) && isset($_POST['password'])) {
 
             // Same array guard as the GET path above — redirectUrl[]=x must not 500 the login POST.
             $rawRedirect = $_POST['redirectUrl'] ?? null;
@@ -107,7 +111,7 @@ class Login extends Controller
                 if ($inviteToken !== null) {
                     $this->tpl->setNotification('notifications.finish_account_setup', 'info');
 
-                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$inviteToken.'?step=2');
+                    return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.$inviteToken.'?step='.UserInvite::STEP_FIRST_SETUP);
                 }
 
                 $this->tpl->setNotification('notifications.username_or_password_incorrect', 'error');

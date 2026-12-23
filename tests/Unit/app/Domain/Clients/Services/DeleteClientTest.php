@@ -56,7 +56,7 @@ class DeleteClientTest extends TestCase
 
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
 
-        app()->instance(SettingService::class, $this->make(SettingService::class, ['forgetDefaultClient' => function (int $clientId) {
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['forgetDefaultClient' => function (int $clientId): void {
             $this->forgottenDefaults[] = $clientId;
         }]));
 
@@ -100,7 +100,7 @@ class DeleteClientTest extends TestCase
         // A resolved permission engine, so PermissionService::projectAccessChanged() reaches it.
         $permissions = $this->make(PermissionService::class, [
             'currentUserCan' => fn (string $permissionKey) => in_array($permissionKey, $this->grantedPermissions, true),
-            'forgetResolvedProjects' => function () {
+            'forgetResolvedProjects' => function (): void {
                 $this->accessChangedSignals++;
             },
         ]);
@@ -155,13 +155,13 @@ class DeleteClientTest extends TestCase
     /** @return array<int, int> */
     private function projectIds(): array
     {
-        return array_map('intval', $this->connection->table('zp_projects')->orderBy('id')->pluck('id')->all());
+        return array_map(intval(...), $this->connection->table('zp_projects')->orderBy('id')->pluck('id')->all());
     }
 
     /** @return array<int, int> */
     private function membershipProjectIds(): array
     {
-        return array_map('intval', $this->connection->table('zp_relationuserproject')->orderBy('projectId')->pluck('projectId')->all());
+        return array_map(intval(...), $this->connection->table('zp_relationuserproject')->orderBy('projectId')->pluck('projectId')->all());
     }
 
     public function test_deleting_a_client_removes_its_projects_and_their_team_memberships(): void

@@ -41,8 +41,15 @@ class AddStatusLabelTest extends TestCase
 
     private bool $insideLock = false;
 
+    /** @var array<int, array<string, mixed>>|null The project's statuses when a test sets its own. */
+    private ?array $labelsOverride = null;
+
     private function labels(): array
     {
+        if ($this->labelsOverride !== null) {
+            return $this->labelsOverride;
+        }
+
         return [
             3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1],
             4 => ['name' => 'In Progress', 'class' => 'label-warning', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 2],
@@ -61,7 +68,8 @@ class AddStatusLabelTest extends TestCase
                     $this->assertTrue($fresh, 'writers read the stored statuses, not the cache');
                     $this->readFor[] = $projectId;
 
-                    return $this->labels();
+                    // What the last add saved, so adds in a row build on each other.
+                    return $this->saved !== [] ? unserialize(end($this->saved)[1]) : $this->labels();
                 },
                 'saveStateLabels' => function (int $projectId, array $labels) {
                     $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
@@ -119,6 +127,87 @@ class AddStatusLabelTest extends TestCase
         }
     }
 
+    public function test_a_status_goes_after_its_group_so_the_board_reads_left_to_right(): void
+    {
+        $order = function (): array {
+            $stored = unserialize(end($this->saved)[1]);
+            uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+
+            return array_column($stored, 'sortKey', 'name');
+        };
+
+        $this->service()->addStatusLabel(12, 'Review', 'INPROGRESS');
+        $this->assertSame(['New' => 1, 'In Progress' => 2, 'Review' => 3, 'Done' => 4, 'Archived' => 5], $order(), 'before Done, not after it');
+
+        $this->service()->addStatusLabel(12, 'Ideas', 'NEW');
+        $this->assertSame(['New' => 1, 'Ideas' => 2, 'In Progress' => 3, 'Review' => 4, 'Done' => 5, 'Archived' => 6], $order());
+
+        // A board's lists, added one after another, keep their order.
+        $this->service()->addStatusLabel(12, 'Testing', 'INPROGRESS');
+        $this->service()->addStatusLabel(12, 'Shipped', 'DONE');
+        $this->assertSame(['New' => 1, 'Ideas' => 2, 'In Progress' => 3, 'Review' => 4, 'Testing' => 5, 'Done' => 6, 'Shipped' => 7, 'Archived' => 8], $order());
+    }
+
+    public function test_a_status_of_the_first_group_goes_first_when_the_project_has_none(): void
+    {
+        $labels = $this->labels();
+        unset($labels[3]);
+        $service = $this->service();
+        $this->labelsOverride = $labels;
+
+        $service->addStatusLabel(12, 'To Do', 'NEW');
+
+        $stored = unserialize(end($this->saved)[1]);
+        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        $this->assertSame(['To Do' => 1, 'In Progress' => 2, 'Done' => 3, 'Archived' => 4], array_column($stored, 'sortKey', 'name'), 'numbered 1 to N, as the settings screen numbers them');
+    }
+
+    public function test_a_status_goes_before_done_even_when_the_board_has_others_after_it(): void
+    {
+        $labels = $this->labels();
+        $labels[-1]['sortKey'] = 5;
+        $labels[7] = ['name' => 'Follow-up', 'class' => 'label-info', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 4];
+        $this->labelsOverride = $labels;
+
+        $this->service()->addStatusLabel(12, 'Review', 'INPROGRESS');
+
+        $stored = unserialize(end($this->saved)[1]);
+        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        $this->assertSame(['New' => 1, 'In Progress' => 2, 'Review' => 3, 'Done' => 4, 'Follow-up' => 5, 'Archived' => 6], array_column($stored, 'sortKey', 'name'));
+    }
+
+    public function test_a_not_started_status_goes_after_new_when_the_board_starts_in_progress(): void
+    {
+        // Blocked first: Backlog must not become the first not-started status, where new to-dos start.
+        $this->labelsOverride = [
+            1 => ['name' => 'Blocked', 'class' => 'label-important', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 1],
+            3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2],
+            4 => ['name' => 'In Progress', 'class' => 'label-warning', 'statusType' => 'INPROGRESS', 'kanbanCol' => true, 'sortKey' => 3],
+            0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 4],
+        ];
+
+        $this->service()->addStatusLabel(12, 'Backlog', 'NEW');
+
+        $stored = unserialize(end($this->saved)[1]);
+        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        $this->assertSame(['Blocked' => 1, 'New' => 2, 'Backlog' => 3, 'In Progress' => 4, 'Done' => 5], array_column($stored, 'sortKey', 'name'));
+    }
+
+    public function test_statuses_with_the_same_sort_number_keep_their_stored_order(): void
+    {
+        $labels = $this->labels();
+        foreach ($labels as $id => $label) {
+            $labels[$id]['sortKey'] = 99;
+        }
+        $this->labelsOverride = $labels;
+
+        $this->service()->addStatusLabel(12, 'Review', 'INPROGRESS');
+
+        $stored = unserialize(end($this->saved)[1]);
+        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        $this->assertSame(['New' => 1, 'In Progress' => 2, 'Review' => 3, 'Done' => 4, 'Archived' => 5], array_column($stored, 'sortKey', 'name'));
+    }
+
     public function test_refuses_a_bad_name_group_colour_or_a_name_the_project_has(): void
     {
         $cases = [
@@ -145,7 +234,7 @@ class AddStatusLabelTest extends TestCase
     {
         $checked = [];
         $permissions = $this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
                 $checked[] = [$permission, $projectId];
                 if ($permission === ProjectsPermissions::VIEW) {
                     throw new AuthorizationException;

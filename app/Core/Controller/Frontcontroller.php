@@ -31,8 +31,6 @@ class Frontcontroller
 
     /**
      * __construct - Set the rootpath of the server
-     *
-     * @return void
      */
     public function __construct(IncomingRequest $request, private PermissionEnforcer $permissionEnforcer)
     {
@@ -156,9 +154,18 @@ class Frontcontroller
      * @param  string  $controller  actionname.filename
      *
      * @throws BindingResolutionException
+     * @throws NotFoundHttpException When the class is a route-only controller (no callAction()).
      */
     public function executeAction(string $controller, string $method): Response
     {
+
+        // Plain controllers bound in a domain's routes.php (e.g. Blueprints, which needs a board
+        // type in the path) have no callAction(): they are reachable only through their routes.
+        // Landing here means the address matched none of them (e.g. /blueprints/showCanvas with
+        // no board type), so answer as for any unknown page instead of failing on the call.
+        if (! method_exists($controller, 'callAction')) {
+            throw new NotFoundHttpException("Can't find a valid controller for ".strip_tags(class_basename($controller)));
+        }
 
         $parameters = $this->incomingRequest->getRequestParams();
 

@@ -30,7 +30,7 @@ class GuardedServicesTest extends TestCase
         GuardedTestService::$ran = [];
 
         $enforcer = $this->createMock(PermissionEnforcer::class);
-        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params = []) {
+        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params = []): void {
             $class = is_object($class) ? $class::class : $class;
             $this->checked[] = [$class, $method, $params];
 
@@ -260,7 +260,7 @@ class GuardedServicesTest extends TestCase
 
         $this->assertNotSame($before, $version->invoke(null, $reflection));
 
-        array_map('unlink', glob($dir.'/*.php'));
+        array_map(unlink(...), glob($dir.'/*.php'));
         rmdir($dir);
     }
 

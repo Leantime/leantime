@@ -76,6 +76,7 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./public/assets/js/app/core/contentBox.js",
         "./public/assets/js/app/core/boardFocus.js",
         "./public/assets/js/app/core/sectionTabs.js",
+        "./public/assets/js/app/core/idleTimeout.js",
 
         ...glob.sync("./app/Domain/**/*.js").map(f => `./${f}`)
     ], `public/dist/js/compiled-app.${version}.min.js`)
@@ -194,7 +195,11 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         // Keep Mermaid self-contained like the old script, including on subpath installs.
         module: {
             rules: [{
-                include: path.resolve(__dirname, 'node_modules/mermaid/dist'),
+                // Pie charts and git graphs load their parser from Mermaid's own package next to it.
+                include: [
+                    path.resolve(__dirname, 'node_modules/mermaid/dist'),
+                    path.resolve(__dirname, 'node_modules/@mermaid-js/parser/dist'),
+                ],
                 parser: { dynamicImportMode: 'eager' }
             }]
         },

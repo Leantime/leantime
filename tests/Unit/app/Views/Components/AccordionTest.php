@@ -81,6 +81,57 @@ class AccordionTest extends TestCase
         $this->assertTrue($this->wrapperHasClasses($unknown, ['lt-accordion']));
     }
 
+    /**
+     * Every look the component had before `row`, against the HTML the component rendered on master
+     * then (fixtures/accordion/<name>.html). None of them may change, not even in whitespace.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function variantsWithoutRow(): array
+    {
+        $tag = 'x-global::elements.accordion';
+        $actions = '<x-slot:actions><button type="button" class="btn">Edit</button></x-slot:actions> ';
+
+        return [
+            'default' => ["<$tag title=\"Launch\">Body</$tag>"],
+            'open' => ["<$tag title=\"Launch\" open>Body</$tag>"],
+            'icon' => ["<$tag title=\"Launch\" icon=\"fa fa-flag\">Body</$tag>"],
+            'subtitle' => ["<$tag title=\"Launch\" subtitle=\"Start: Oct 1\">Body</$tag>"],
+            'color' => ["<$tag title=\"Launch\" color=\"#1b75bb\">Body</$tag>"],
+            'count' => ["<$tag title=\"Launch\" :count=\"4\">Body</$tag>"],
+            'id' => ["<$tag title=\"Launch\" id=\"hub-0.5\" open>Body</$tag>"],
+            'card' => ["<$tag title=\"Launch\" card>Body</$tag>"],
+            'on-page' => ["<$tag title=\"Launch\" onPage>Body</$tag>"],
+            'small' => ["<$tag title=\"Launch\" size=\"sm\">Body</$tag>"],
+            'actions' => ["<$tag title=\"Launch\">{$actions}Body</$tag>"],
+            'title-slot' => ["<$tag><x-slot:title><b>Launch</b></x-slot:title> Body</$tag>"],
+            'attributes' => ["<$tag title=\"Launch\" class=\"todo-group\" data-id=\"3\">Body</$tag>"],
+            'everything' => ["<$tag title=\"Launch\" icon=\"fa fa-flag\" subtitle=\"Start: Oct 1\" color=\"var(--green)\" :count=\"0\" id=\"hub\" card onPage size=\"sm\" class=\"x\">{$actions}Body</$tag>"],
+        ];
+    }
+
+    /** @dataProvider variantsWithoutRow */
+    public function test_without_row_the_html_is_the_same_as_before(string $template): void
+    {
+        $html = $this->render($template);
+        $file = __DIR__.'/fixtures/accordion/'.$this->dataName().'.html';
+
+        $this->assertStringEqualsFile($file, $html);
+        $this->assertSame($html, $this->render(preg_replace('/^<x-global::elements\.accordion/', '$0 :row="false"', $template)));
+    }
+
+    public function test_row_adds_only_its_class(): void
+    {
+        foreach (self::variantsWithoutRow() as $name => [$template]) {
+            $row = $this->render(preg_replace('/^<x-global::elements\.accordion/', '$0 row', $template));
+
+            $this->assertTrue($this->wrapperHasClasses($row, ['lt-accordion', 'lt-accordion--row']), $name);
+            // The rest, including the <summary>, the hidden chevron and the actions outside it, is
+            // what keyboards and screen readers get, so it stays the same markup.
+            $this->assertSame($this->render($template), str_replace(' lt-accordion--row', '', $row), $name);
+        }
+    }
+
     public function test_the_subtitle_renders_escaped_under_the_title(): void
     {
         $html = $this->render('<x-global::elements.accordion title="Launch" :subtitle="$subtitle">Body</x-global::elements.accordion>', [
@@ -111,7 +162,8 @@ class AccordionTest extends TestCase
         // The service escapes user text in labels; markup it builds (icons, avatars) stays.
         $this->assertStringContainsString('In <b>Progress</b>', $html);
         $this->assertStringContainsString('<span class="lt-badge lt-badge--count">2</span>', $html);
-        $this->assertStringContainsString('--lt-accordion-title-color: var(--yellow)', $html);
+        // The title is a word on the page: the readable text version of the status colour.
+        $this->assertStringContainsString('--lt-accordion-title-color: var(--color-text-yellow)', $html);
         $this->assertStringContainsString('ROWS', $html);
     }
 
@@ -131,7 +183,7 @@ class AccordionTest extends TestCase
     {
         // "0.5" and "0" must stay different states (the id escapes the dot: "0~2e5").
         $db = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
-        $db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });
@@ -165,7 +217,7 @@ class AccordionTest extends TestCase
         ]);
 
         $this->assertStringContainsString('data-lt-accordion="tickets-priority-3"', $html);
-        $this->assertStringContainsString('--lt-accordion-title-color: var(--yellow)', $html);
+        $this->assertStringContainsString('--lt-accordion-title-color: var(--color-text-yellow)', $html);
     }
 
     public function test_a_milestone_colour_wins_over_the_status_colour(): void
@@ -175,7 +227,7 @@ class AccordionTest extends TestCase
         ]);
 
         $this->assertStringContainsString('--lt-accordion-title-color: #ff8800', $html);
-        $this->assertStringNotContainsString('var(--dark-blue)', $html);
+        $this->assertStringNotContainsString('var(--color-text-dark-blue)', $html);
     }
 
     /**

@@ -71,9 +71,9 @@
         <div class="kanban-column-headers {{ $columnHeaderClass }}" style="
             display: flex;
             position: sticky;
-            top: 110px;
+            top: var(--header-height, 50px);
             justify-content: flex-start;
-            z-index: 9;
+            z-index: var(--zlayer-3, 10);
             ">
         @foreach ($allKanbanColumns as $key => $statusRow)
             {{-- Ungrouped: the header and the column below it are one hover scope, so pointing at a
@@ -112,7 +112,9 @@
 
             @if ($group['label'] != 'all')
                 @php
-                $swimlaneExpanded = app(\Leantime\Core\UI\UiState::class)->get('swimlane_'.$group['id'], 'open') !== 'closed';
+                // Fold state is saved per grouping (kanbanController.toggleSwimlane), so lanes of
+                // different groupings with the same id don't fold together.
+                $swimlaneExpanded = app(\Leantime\Core\UI\UiState::class)->get('swimlane_'.$currentGroupBy.'_'.$group['id'], 'open') !== 'closed';
                 $groupBy = $searchCriteria['groupBy'] ?? 'status';
                 $groupId = $group['id'];
                 $groupIdKey = (string) $groupId;
@@ -144,7 +146,8 @@
                     <div class="kanban-swimlane-content{{ !$swimlaneExpanded ? ' collapsed' : '' }}" id="swimlane-content-{{ $group['id'] }}">
             @endif
 
-                    <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" style="margin-top:-5px;">
+                    {{-- data-lane-value: what a card dropped into this lane saves; the id is only the lane's key. --}}
+                    <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" data-lane-value="{{ $group['laneValue'] ?? $group['value'] ?? '' }}" style="margin-top:-5px;">
 
                         <div class="row-fluid">
 
@@ -280,15 +283,15 @@
                                                     @endif
 
                                                     @if ($showComments)
-                                                        <a href="#/tickets/showTicket/{{ $row['id'] }}"><span class="fa-regular fa-comments"></span> {{ $row['commentCount'] }}</a>&nbsp;
+                                                        <a href="#/tickets/showTicket/{{ $row['id'] }}" aria-label="{{ sprintf(__($row['commentCount'] == 1 ? 'label.comment_count_one' : 'label.comment_count'), $row['commentCount']) }}"><span class="fa-regular fa-comments" aria-hidden="true"></span> {{ $row['commentCount'] }}</a>&nbsp;
                                                     @endif
 
                                                     @if ($showSubtasks)
-                                                        <a id="subtaskLink_{{ $row['id'] }}" href="#/tickets/showTicket/{{ $row['id'] }}" class="subtaskLineLink"> <span class="fa fa-diagram-successor"></span> {{ $row['subtaskCount'] }}</a>&nbsp;
+                                                        <a id="subtaskLink_{{ $row['id'] }}" href="#/tickets/showTicket/{{ $row['id'] }}" class="subtaskLineLink" aria-label="{{ sprintf(__($row['subtaskCount'] == 1 ? 'label.subtask_count_one' : 'label.subtask_count'), $row['subtaskCount']) }}"> <span class="fa fa-diagram-successor" aria-hidden="true"></span> {{ $row['subtaskCount'] }}</a>&nbsp;
                                                     @endif
                                                     @if ($showTags)
                                                         @php $tagsArray = explode(',', $row['tags']); @endphp
-                                                        <x-global::actions.dropdown variant="panel" as="span" class="dropdown" menu-as="ul">
+                                                        <x-global::actions.dropdown variant="panel" as="span" class="dropdown" menu-as="ul" :aria-label="sprintf(__(count($tagsArray) === 1 ? 'label.tag_count_one' : 'label.tag_count'), count($tagsArray))">
                                                             <x-slot:trigger><i class="fa fa-tags" aria-hidden="true"></i> {{ count($tagsArray) }}</x-slot:trigger>
                                                             <li style="padding:10px"><x-global::elements.tag-list :tags="$tagsArray" /></li>
                                                         </x-global::actions.dropdown>

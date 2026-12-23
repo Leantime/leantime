@@ -10,13 +10,13 @@ use Leantime\Core\Events\EventDispatcher;
 
 // Daily cleanup of dead OAuth tokens and codes, and of registered clients that never signed in
 // (client registration is open, so unused rows would otherwise pile up).
-EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params) {
+EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params): void {
 
     if (get_class($scheduler = $params['schedule']) !== Schedule::class || ! OAuthServiceProvider::enabled()) {
         return;
     }
 
-    $scheduler->call(function () {
+    $scheduler->call(function (): void {
         try {
             app()->make(OAuthTokenStore::class)->purge();
         } catch (\Throwable $e) {

@@ -5,6 +5,7 @@ namespace Leantime\Domain\Tickets\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,7 @@ class DelTicket extends Controller
     /**
      * @throws \Exception
      */
-    #[RequiresPermission(TicketsPermissions::DELETE)]
+    #[RequiresPermission(TicketsPermissions::DELETE, entityScoped: true)]
     public function get(): Response
     {
         if (! isset($_GET['id'])) {
@@ -29,6 +30,12 @@ class DelTicket extends Controller
         }
 
         $id = (int) $_GET['id'];
+
+        $ticket = $this->ticketService->getTicket($id);
+        if (! $ticket) {
+            return $this->tpl->displayPartial('errors.error404', responseCode: 404);
+        }
+        $this->authorizeFor($ticket->projectId);
 
         try {
             $this->ticketService->canDelete($id);
@@ -48,7 +55,7 @@ class DelTicket extends Controller
     /**
      * @throws \Exception
      */
-    #[RequiresPermission(TicketsPermissions::DELETE)]
+    #[RequiresPermission(TicketsPermissions::DELETE, entityScoped: true)]
     public function post($params): Response
     {
         if (! isset($params['del'])) {
@@ -60,6 +67,12 @@ class DelTicket extends Controller
         }
 
         $id = (int) $_GET['id'];
+
+        $ticket = $this->ticketService->getTicket($id);
+        if (! $ticket) {
+            return $this->tpl->displayPartial('errors.error404', responseCode: 404);
+        }
+        $this->authorizeFor($ticket->projectId);
 
         $result = $this->ticketService->delete($id, ! empty($params['deleteSubtasks']));
 
@@ -75,5 +88,13 @@ class DelTicket extends Controller
         $this->tpl->assign('subtaskCount', $this->ticketService->countSubtasks($id));
 
         return $this->tpl->displayPartial('tickets.delTicket');
+    }
+
+    /** Deleting in the item's own project, not the current one: this window can open on top of another project's page. */
+    private function authorizeFor(mixed $projectId): void
+    {
+        if (! can(TicketsPermissions::DELETE, (int) $projectId)) {
+            throw new AuthorizationException;
+        }
     }
 }

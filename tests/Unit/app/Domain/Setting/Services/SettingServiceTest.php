@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Setting\Services;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
@@ -142,7 +143,7 @@ class SettingServiceTest extends TestCase
     {
         $checked = [];
         [$service, $log] = $this->renamingService($this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
                 $checked[] = [$permission, $projectId];
 
                 throw new AuthorizationException;
@@ -216,10 +217,10 @@ class SettingServiceTest extends TestCase
     {
         $calls = [];
         $reports = $this->make(ReportService::class, [
-            'optOutTelemetry' => function () use (&$calls) {
+            'optOutTelemetry' => function () use (&$calls): void {
                 $calls[] = 'optOut';
             },
-            'optInTelemetry' => function () use (&$calls) {
+            'optInTelemetry' => function () use (&$calls): void {
                 $calls[] = 'optIn';
             },
         ]);
@@ -415,7 +416,7 @@ class SettingServiceTest extends TestCase
                 ['emojiSuggestions' => $sent, 'name' => 'Acme', 'language' => 'en-US', 'messageFrequency' => 3600]
             );
             $this->fail('An invalid value must throw a ValidationException.');
-        } catch (ValidationException $exception) {
+        } catch (ValidationException) {
             $this->assertSame([], $written);
         }
     }
@@ -484,7 +485,7 @@ class SettingServiceTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) use (&$stored) {
+            'deleteSetting' => function ($key) use (&$stored): void {
                 unset($stored[$key]);
             },
         ]);
@@ -516,7 +517,7 @@ class SettingServiceTest extends TestCase
             'getSetting' => function ($key) use (&$stored) {
                 return $stored[$key] ?? false;
             },
-            'deleteSetting' => function ($key) use (&$stored) {
+            'deleteSetting' => function ($key) use (&$stored): void {
                 unset($stored[$key]);
             },
         ]);
@@ -530,5 +531,36 @@ class SettingServiceTest extends TestCase
 
         $service->forgetDefaultClient(7);
         $this->assertSame(0, $service->getDefaultClientId());
+    }
+
+    public function test_the_idle_timeout_is_saved_cleared_and_checked(): void
+    {
+        $written = [];
+        $service = $this->makeService(settingsRepo: $this->make(SettingRepository::class, [
+            'saveSetting' => function ($key, $value) use (&$written) {
+                $written[$key] = $value;
+
+                return true;
+            },
+        ]));
+
+        $this->assertTrue($service->saveCompanySettings(['idleTimeoutMinutes' => '20']));
+        $this->assertSame([IdleTimeout::SETTING => '20'], $written);
+
+        $written = [];
+        foreach (['3', '-20', 'soon', true, ['20']] as $wrong) {
+            try {
+                $service->saveCompanySettings(['idleTimeoutMinutes' => $wrong, 'emojiSuggestions' => '0']);
+                $this->fail('accepted '.var_export($wrong, true));
+            } catch (ValidationException) {
+                $this->assertSame([], $written, 'nothing is saved');
+            }
+        }
+
+        $service->saveCompanySettings(['emojiSuggestions' => '1']);
+        $this->assertArrayNotHasKey(IdleTimeout::SETTING, $written, 'a save without the setting leaves it alone');
+
+        $service->saveCompanySettings(['idleTimeoutMinutes' => '0']);
+        $this->assertSame('0', $written[IdleTimeout::SETTING]);
     }
 }

@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Http\IncomingRequest;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -105,7 +106,16 @@ class StartSession
 
         $this->collectGarbage($session);
 
+        $hadActivityTime = $session->has(IdleTimeout::SESSION_KEY);
+
         $response = $next($request);
+
+        // The one exception: a browser's web session (AJAX) that starts its idle time here. Unsaved,
+        // every such request would start it over and the session would never time out.
+        if ($request->ajax() && ! $hadActivityTime && $session->has(IdleTimeout::SESSION_KEY)) {
+            $started = [IdleTimeout::SESSION_KEY => $session->get(IdleTimeout::SESSION_KEY)];
+            $this->withSessionLock($request, $session, fn () => $this->mergeSessionChanges($session, $started, []));
+        }
 
         $this->addCookieToResponse($response, $session);
 
@@ -212,6 +222,11 @@ class StartSession
         $merged->put('_token', $session->token());
 
         foreach ($changed as $key => $value) {
+            // A slow request may finish after a later one: the activity time never goes back.
+            if ($key === IdleTimeout::SESSION_KEY) {
+                $value = max((int) $value, (int) $merged->get($key, 0));
+            }
+
             $merged->put($key, $value);
         }
 
@@ -382,7 +397,7 @@ class StartSession
      */
     protected function startSession(IncomingRequest $request, $session)
     {
-        return tap($session, function ($session) use ($request) {
+        return tap($session, function ($session) use ($request): void {
             $session->setRequestOnHandler($request);
 
             $session->start();
@@ -396,7 +411,7 @@ class StartSession
      */
     public function getSession(IncomingRequest $request)
     {
-        return tap($this->manager->driver(), function ($session) use ($request) {
+        return tap($this->manager->driver(), function ($session) use ($request): void {
             $cookieId = $request->cookies->get($session->getName());
 
             // A retired id (rotated away at login/logout) is never resumed: start a fresh one.

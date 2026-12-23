@@ -276,7 +276,7 @@ class Messengers
         $ticketService = null;
         try {
             $ticketService = app()->make(Tickets::class);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Container resolution fallback
         }
 
@@ -294,7 +294,7 @@ class Messengers
                     } else {
                         $statusName = (string) $status;
                     }
-                } catch (\Throwable $e) {
+                } catch (\Throwable) {
                     $statusName = (string) $status;
                 }
             } else {
@@ -311,7 +311,7 @@ class Messengers
                     if (! empty($priorityLabels[$priority])) {
                         $priorityName = $priorityLabels[$priority];
                     }
-                } catch (\Throwable $e) {
+                } catch (\Throwable) {
                     // Fallback to static mapping
                 }
             }
@@ -343,7 +343,7 @@ class Messengers
                 if (! empty($user)) {
                     $assignedTo = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
                 }
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 // Keep default if user service unresolvable
             }
         }
@@ -353,7 +353,7 @@ class Messengers
         if (! empty($dateToFinish) && $dateToFinish !== '0000-00-00 00:00:00' && $dateToFinish !== '0000-00-00') {
             try {
                 $formattedDueDate = dtHelper()->parseDbDateTime($dateToFinish)->formatDateForUser();
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 $formattedDueDate = (string) $dateToFinish;
             }
         }
@@ -515,7 +515,7 @@ class Messengers
 
         $message = [
             [
-                'color' => '#006d9f',
+                'color' => '#004666',
                 'fallback' => $notification->message,
                 'pretext' => $notification->message,
                 'title' => $headline,

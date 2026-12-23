@@ -34,6 +34,8 @@ class MondayBoard
     private const SAME_KIND = [
         ['person', 'people', 'owner', 'assignee'],
         ['date', 'due date', 'deadline'],
+        // Its two names for the Item ID column, which Leantime remembers (monday.yaml's key).
+        ['item id', 'item id (auto generated)'],
     ];
 
     /** How many opening rows are searched for the board's first heading row. */
@@ -120,10 +122,12 @@ class MondayBoard
             $occurrences = self::occurrences($subitemHeading);
             // First the columns the board has by name; then one of the same kind goes into the
             // board's column of that kind only when no other subitem column fills it already
-            // (Person and Owner both present: Owner keeps a column of its own).
+            // (Person and Owner both present: Owner keeps a column of its own). A subitem column
+            // named like the board's item column keeps its own column too: that one holds the
+            // subitem's name.
             $targets = [1 => 0];
             foreach ($occurrences as $column => [$name, $occurrence]) {
-                if ($column > 1 && isset($columnOf[$name."\0".$occurrence])) {
+                if ($column > 1 && ($columnOf[$name."\0".$occurrence] ?? 0) !== 0) {
                     $targets[$column] = $columnOf[$name."\0".$occurrence];
                 }
             }
@@ -143,6 +147,22 @@ class MondayBoard
                     $extra[$next++] = $subitemHeading[$column];
                 }
                 $targets[$column] = $extraOf[$key];
+            }
+            // A subitem's cell right of its last heading (a note typed there) keeps its value too:
+            // in that column when the board has no heading there, as an item's note does, else
+            // in a column of its own.
+            for ($below = $index + 1; isset($rowNumbers[$below]) && ! isset($grid[$rowNumbers[$below]][0]); $below++) {
+                foreach (array_keys($grid[$rowNumbers[$below]]) as $column) {
+                    if ($column <= 1 || isset($targets[$column])) {
+                        continue;
+                    }
+                    if (! isset($heading[$column]) && ! in_array($column, $targets, true)) {
+                        $targets[$column] = $column;
+                    } else {
+                        $extraOf["\0".$column] ??= $next++;
+                        $targets[$column] = $extraOf["\0".$column];
+                    }
+                }
             }
             $subitemColumns[$rowNumber] = $targets;
         }
@@ -222,6 +242,7 @@ class MondayBoard
     /**
      * A heading row with any heading named like a column the table adds (Group, Board, Parent
      * item, also numbered: "Board (2)") renamed "… (column)", so the added ones stay the only ones.
+     * Compared without invisible characters, as the table's headings are cleaned later.
      *
      * @param  array<int, string>  $cells
      * @return array<int, string>
@@ -230,9 +251,9 @@ class MondayBoard
     {
         $added = array_map('mb_strtolower', [self::GROUP, self::BOARD, self::PARENT]);
         foreach ($cells as $column => $name) {
-            if (in_array(mb_strtolower(Presets::baseHeading($name)), $added, true)) {
-                $cells[$column] = $name.' (column)';
-            }
+            $name = TableBuilder::cleanHeading($name);
+            $isAdded = in_array(mb_strtolower(Presets::baseHeading($name)), $added, true);
+            $cells[$column] = $isAdded ? $name.' (column)' : $name;
         }
 
         return $cells;

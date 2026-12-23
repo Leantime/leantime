@@ -116,19 +116,19 @@ class EmailWorkerTest extends TestCase
             $settings,
             $this->make(Mailer::class, [
                 'setContext' => fn () => null,
-                'setSubject' => function ($value) use (&$subject) {
+                'setSubject' => function ($value) use (&$subject): void {
                     $subject = (string) $value;
                 },
-                'setHtml' => function ($value) use (&$html) {
+                'setHtml' => function ($value) use (&$html): void {
                     $html = (string) $value;
                 },
-                'setHeadline' => function ($value) use (&$headline) {
+                'setHeadline' => function ($value) use (&$headline): void {
                     $headline = $value;
                 },
-                'setFooter' => function ($value) use (&$footer) {
+                'setFooter' => function ($value) use (&$footer): void {
                     $footer = $value;
                 },
-                'setText' => function ($value) use (&$text) {
+                'setText' => function ($value) use (&$text): void {
                     $text = (string) $value;
                 },
                 'sendMail' => function (array $to) use (&$subject, &$html, &$headline, &$footer, &$text) {
@@ -231,6 +231,10 @@ class EmailWorkerTest extends TestCase
         $this->assertLessThan(strpos($html, 'Already seen'), strpos($html, '>New<'), 'New comes first');
         $this->assertLessThan(strpos($html, 'Ticket updated'), strpos($html, 'Already seen'), 'the seen item sits under its heading');
         $this->assertStringContainsString('You already read these in Leantime.', $html);
+        $this->assertSame(1, substr_count($html, '<h1'), 'one title');
+        $this->assertSame(2, substr_count($html, '<h2'), 'New and Already seen come right under it');
+        $this->assertStringNotContainsString('<h3', $html, 'no skipped level');
+        $this->assertMatchesRegularExpression('/<td bgcolor="(#[0-9a-fA-F]{3,6})" style="[^"]*background: \1;">/', $html, 'the button keeps its colour in dark mode');
         $this->assertSame(['seen', 'fresh'], $this->deletedHashes(), 'both rows leave the queue with the digest');
         $this->assertSame([['userId' => 2, 'entities' => [['module' => 'tickets', 'moduleId' => 12], ['module' => 'comments', 'moduleId' => 77]]]], $this->lookups);
     }

@@ -5,6 +5,7 @@ namespace Leantime\Domain\Ideas\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Services\Ideas as IdeaService;
 
@@ -62,13 +63,13 @@ class IdeaDialog extends Controller
     {
         if (isset($params['id']) && (isset($_POST['delComment']) || isset($_POST['removeMilestone']))) {
             // Delete comment
-            if (isset($_POST['delComment']) === true) {
+            if (isset($_POST['delComment'])) {
                 $this->ideaService->removeIdeaComment((int) $_POST['delComment']);
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'ideacomment_deleted');
             }
 
             // Delete milestone relationship
-            if (isset($_POST['removeMilestone']) === true) {
+            if (isset($_POST['removeMilestone'])) {
                 $this->ideaService->removeMilestone((int) $params['id']);
                 $this->tpl->setNotification($this->language->__('notifications.milestone_detached'), 'success');
             }
@@ -76,7 +77,7 @@ class IdeaDialog extends Controller
             return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.(int) $params['id']);
         }
 
-        if (isset($params['comment']) === true) {
+        if (isset($params['comment'])) {
             if ($params['text'] != '') {
                 $this->ideaService->addIdeaComment(
                     $params['text'],
@@ -97,7 +98,7 @@ class IdeaDialog extends Controller
         // changeItem is set for new or edited item changes.
         if (isset($params['changeItem'])) {
             if (isset($params['itemId']) && $params['itemId'] != '') {
-                if (isset($params['description']) === true) {
+                if (isset($params['description'])) {
                     $currentCanvasId = (int) ($params['canvasId'] ?? session('currentIdeaCanvas'));
 
                     $input = [
@@ -113,11 +114,18 @@ class IdeaDialog extends Controller
                         'existingMilestone' => $params['existingMilestone'] ?? '',
                     ];
 
-                    $this->ideaService->updateIdeaItem(
-                        $input,
-                        (int) session('currentProject'),
-                        (int) session('userdata.id')
-                    );
+                    // A new milestone is refused in a strategy or program (#4015); the idea is saved anyway.
+                    try {
+                        $this->ideaService->updateIdeaItem(
+                            $input,
+                            (int) session('currentProject'),
+                            (int) session('userdata.id')
+                        );
+                    } catch (ValidationException $e) {
+                        $this->tpl->setNotification($e->getMessage(), 'error');
+
+                        return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.(int) $params['itemId']);
+                    }
 
                     $comments = $this->ideaService->getIdeaComments('leancanvasitem', (int) $params['itemId']);
                     $this->tpl->assign(
@@ -135,7 +143,7 @@ class IdeaDialog extends Controller
                     return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/');
                 }
             } else {
-                if (isset($_POST['description']) === true) {
+                if (isset($_POST['description'])) {
                     $currentCanvasId = (int) ($params['canvasId'] ?? session('currentIdeaCanvas'));
 
                     $input = [

@@ -50,6 +50,20 @@ class ClearAllDomainCachesTest extends TestCase
         $this->assertFileExists($this->root.'/installation/data/entry');
     }
 
+    public function test_the_saved_paths_and_bootstrap_files_are_deleted(): void
+    {
+        mkdir($this->root.'/framework');
+        mkdir($this->root.'/bootstrap');
+        foreach (['framework/viewPaths.php', 'framework/maintenance.php', 'bootstrap/services.php', 'bootstrap/packages.php', 'bootstrap/.gitignore'] as $file) {
+            touch($this->root.'/'.$file);
+        }
+
+        $this->assertSame([], (new ClearAll)->deleteBootstrapFiles($this->root.'/framework', $this->root.'/bootstrap'));
+
+        $this->assertSame(['maintenance.php'], array_values(array_diff(scandir($this->root.'/framework'), ['.', '..'])));
+        $this->assertSame(['.gitignore'], array_values(array_diff(scandir($this->root.'/bootstrap'), ['.', '..'])));
+    }
+
     public function test_a_missing_cache_root_clears_nothing(): void
     {
         $this->assertSame(0, (new ClearAll)->flushDomainCaches($this->root.'/missing'));

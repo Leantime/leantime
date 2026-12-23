@@ -30,7 +30,9 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
             @if ($ticket->dependingTicketId > 0)
                 <a href="#/tickets/showTicket/{{ $ticket->dependingTicketId }}" class="lt-modal-parent">{{ $ticket->parentHeadline }}</a> <span class="lt-modal-parent">//</span>
             @endif
-            {{ __('label.'.strtolower($ticket->type)) }} #{{ $ticket->id }} - {{ $ticket->headline }}
+            {{-- The name comes first. The number follows in the small muted style, so it stays visible
+                 on phones, where the meta line below is hidden. --}}
+            {{ $ticket->headline }} <span class="lt-modal-parent">#{{ $ticket->id }}</span>
         </x-slot:title>
         <x-slot:meta>
             {{ __('label.created_by') }} {{ $ticket->userFirstname }} {{ $ticket->userLastname }} | {{ __('label.last_updated') }}: {{ format(! empty($ticket->modified) ? $ticket->modified : $ticket->date)->date() }}
@@ -117,6 +119,7 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
             <form class="formModal" action="{{ BASE_URL }}/tickets/showTicket/{{ $ticket->id }}" method="post">
                 @include('tickets::submodules.ticketDetails')
             </form>
+            @include('comments::submodules.commentForm')
         </div>
 
         <div id="files">

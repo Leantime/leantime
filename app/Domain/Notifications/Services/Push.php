@@ -338,7 +338,7 @@ class Push
         ]));
 
         $recipients = [];
-        foreach (array_unique(array_map('intval', $userIds)) as $userId) {
+        foreach (array_unique(array_map(intval(...), $userIds)) as $userId) {
             $coveredByAssignment = $ticketId > 0 && self::consumeAssigned($userId, $ticketId);
             // add() is false when the key is already there: this exact push just went out.
             // Recorded either way, so a repeat of a push the assignment covered stays skipped.

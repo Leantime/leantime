@@ -157,7 +157,7 @@
             <div class="btn-group inlineDropDownContainerLeft">
                 <button data-selected="graduation-cap" type="button"
                         class="icp icp-dd btn btn-default dropdown-toggle iconpicker-container titleIconPicker"
-                        data-toggle="dropdown">
+                        data-toggle="dropdown" aria-label="{{ __('label.choose_icon') }}">
                     <span class="iconPlaceholder">
                         <i class="fa fa-file"></i>
                     </span>

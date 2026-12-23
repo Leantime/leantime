@@ -111,25 +111,19 @@ class GetProjectTimesheetsTool extends Tool
 
             $totalHours += $hours;
 
-            if (! isset($userTotals[$entryUserId])) {
-                $userTotals[$entryUserId] = [
-                    'name' => $userName,
-                    'hours' => 0,
-                ];
-            }
+            $userTotals[$entryUserId] ??= [
+                'name' => $userName,
+                'hours' => 0,
+            ];
             $userTotals[$entryUserId]['hours'] += $hours;
 
-            if (! isset($ticketTotals[$ticketId])) {
-                $ticketTotals[$ticketId] = [
-                    'title' => $ticketTitle,
-                    'hours' => 0,
-                ];
-            }
+            $ticketTotals[$ticketId] ??= [
+                'title' => $ticketTitle,
+                'hours' => 0,
+            ];
             $ticketTotals[$ticketId]['hours'] += $hours;
 
-            if (! isset($kindTotals[$kind])) {
-                $kindTotals[$kind] = 0;
-            }
+            $kindTotals[$kind] ??= 0;
             $kindTotals[$kind] += $hours;
         }
 

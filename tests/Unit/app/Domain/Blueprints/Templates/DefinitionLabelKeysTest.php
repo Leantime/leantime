@@ -30,7 +30,7 @@ class DefinitionLabelKeysTest extends TestCase
     private function layoutTitles(array $layout): array
     {
         $titles = [];
-        array_walk_recursive($layout, function ($value, $key) use (&$titles) {
+        array_walk_recursive($layout, function ($value, $key) use (&$titles): void {
             if ($key === 'title' && is_string($value) && $value !== '') {
                 $titles[] = $value;
             }
