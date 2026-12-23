@@ -39,9 +39,10 @@ class PluginAutoUpdateTest extends TestCase
     /**
      * @param  array<string, string>  $available  What checkForUpdates() finds.
      */
-    private function service(array $available, bool $autoUpdate, ?callable $updatePlugin = null): Plugins
+    private function service(array $available, bool $autoUpdate, ?callable $updatePlugin = null, ?string $php = 'php'): Plugins
     {
         return $this->make(Plugins::class, [
+            'phpCommand' => $php,
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, [
                 'getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2'), $this->plugin(2, 'PgmPro', '1.3.1')],
             ]),
@@ -54,6 +55,15 @@ class PluginAutoUpdateTest extends TestCase
                 $this->updatedIds[] = [$plugin->id, $version];
             },
         ]);
+    }
+
+    public function test_a_server_that_cannot_test_an_update_gets_no_automatic_ones(): void
+    {
+        $result = $this->service(['Notes' => '1.5.0'], true, php: null)->runScheduledUpdates();
+
+        $this->assertSame([], $this->updatedIds);
+        $this->assertSame(['Notes' => '1.5.0'], $result['available'], 'the page still offers it');
+        $this->assertSame([], $result['failed']);
     }
 
     public function test_minor_and_patch_versions_are_recognised(): void

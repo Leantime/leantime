@@ -4,6 +4,7 @@ namespace Leantime\Domain\Blueprints\Repositories;
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
@@ -732,29 +733,7 @@ class Blueprints extends Repository
         $values = ['title' => $canvasTitle, 'author' => $authorId, 'projectId' => $projectId];
         $newCanvasId = $this->addCanvas($values, $canvasType);
 
-        $columns = [
-            'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
-            'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-        ];
-
-        $selectQuery = $this->connection->table('zp_canvas_items')
-            ->select([
-                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            ])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw('? as '.$this->dbHelper->wrapColumn('canvasId'), [$newCanvasId])
-            ->select(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->select([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->where('canvasId', $canvasId);
-
-        $this->connection->table('zp_canvas_items')->insertUsing($columns, $selectQuery);
+        $this->copyItems($canvasId, (int) $newCanvasId);
 
         return (int) $newCanvasId;
     }
@@ -765,31 +744,75 @@ class Blueprints extends Repository
      */
     public function mergeCanvas(int $canvasId, int $mergeId): bool
     {
-        $columns = [
-            'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
-            'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-        ];
-
-        $selectQuery = $this->connection->table('zp_canvas_items')
-            ->select([
-                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            ])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw('? as '.$this->dbHelper->wrapColumn('canvasId'), [$canvasId])
-            ->select(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->select([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->where('canvasId', $mergeId);
-
-        $this->connection->table('zp_canvas_items')->insertUsing($columns, $selectQuery);
+        $this->connection->transaction(function () use ($canvasId, $mergeId): void {
+            $this->copyItems($mergeId, $canvasId, $this->nextPosition($canvasId));
+        });
 
         return true;
+    }
+
+    /**
+     * Copy every item of a board to another board, in the order people see them. The copies start
+     * without a milestone.
+     *
+     * @param  int  $fromCanvasId  Source canvas ID
+     * @param  int  $toCanvasId  Target canvas ID
+     * @param  int|null  $firstPosition  Number the copies from here; null keeps each item's own position
+     */
+    private function copyItems(int $fromCanvasId, int $toCanvasId, ?int $firstPosition = null): void
+    {
+        $now = $this->connection->raw($this->dbHelper->currentTimestamp());
+
+        $copies = $this->itemsInOrder($fromCanvasId)
+            ->get([
+                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
+                'status', 'relates', 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType',
+                'impact', 'effort', 'probability', 'action', 'assignedTo', 'startValue',
+                'currentValue', 'endValue', 'sortindex',
+            ])
+            ->map(fn (object $item, int $index): array => [
+                ...(array) $item,
+                'canvasId' => $toCanvasId,
+                'milestoneId' => '',
+                'created' => $now,
+                'modified' => $now,
+                'sortindex' => $firstPosition === null ? $item->sortindex : $firstPosition + $index,
+            ]);
+
+        foreach ($copies->chunk(100) as $chunk) {
+            $this->connection->table('zp_canvas_items')->insert($chunk->values()->all());
+        }
+    }
+
+    /**
+     * The position after a board's last item. Items nobody has moved have none yet, and databases
+     * disagree on whether those come first or last, so then every item gets its current place first.
+     */
+    private function nextPosition(int $canvasId): int
+    {
+        $items = $this->itemsInOrder($canvasId)->get(['id', 'sortindex']);
+
+        if ($items->contains(fn (object $item): bool => $item->sortindex === null)) {
+            foreach ($items as $index => $item) {
+                $this->connection->table('zp_canvas_items')->where('id', $item->id)->update(['sortindex' => $index + 1]);
+            }
+
+            return $items->count() + 1;
+        }
+
+        return (int) $items->max('sortindex') + 1;
+    }
+
+    /**
+     * A board's items in the order getCanvasItemsById() shows them.
+     */
+    private function itemsInOrder(int $canvasId): Builder
+    {
+        return $this->connection->table('zp_canvas_items')
+            ->where('canvasId', $canvasId)
+            ->orderBy('box')
+            ->orderBy('sortindex')
+            ->orderBy('id');
     }
 
     /**
