@@ -25,7 +25,11 @@
     }
 @endphp
 
-{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more". --}}
+{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more".
+     Forms and filters in here redraw the whole widget and carry hx-sync="#yourToDoContainer:replace":
+     they stop a refresh that is still on its way. Otherwise that refresh would replace the widget
+     first, and their own answer (the new to-do) would have no place left on the page.
+     hx-disabled-elt keeps a double click on Save from adding the to-do twice. --}}
 <div id="yourToDoContainer"
      hx-get="{{BASE_URL}}/widgets/myToDos/get?limit={{ (int) ($limit ?? 0) }}"
      hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body"
@@ -58,6 +62,7 @@
                            hx-get="{{BASE_URL}}/widgets/myToDos/get"
                            hx-trigger="click"
                            hx-target="#yourToDoContainer"
+                           hx-sync="#yourToDoContainer:replace"
                            hx-swap="outerHTML"
                            hx-indicator="#todoWidgetLoader"
                            style="margin-top:4px;"
@@ -75,6 +80,7 @@
                            hx-get="{{BASE_URL}}/widgets/myToDos/get"
                            hx-trigger="click"
                            hx-target="#yourToDoContainer"
+                           hx-sync="#yourToDoContainer:replace"
                            hx-swap="outerHTML"
                            hx-indicator="#todoWidgetLoader"
                            style="margin-top:4px;"
@@ -92,6 +98,7 @@
                            hx-get="{{BASE_URL}}/widgets/myToDos/get"
                            hx-trigger="click"
                            hx-target="#yourToDoContainer"
+                           hx-sync="#yourToDoContainer:replace"
                            hx-swap="outerHTML"
                            hx-indicator="#todoWidgetLoader"
                            style="margin-top:4px;"
@@ -118,6 +125,7 @@
                 hx-get="{{BASE_URL}}/widgets/myToDos/get"
                 hx-trigger="click"
                 hx-target="#yourToDoContainer"
+                hx-sync="#yourToDoContainer:replace"
                 hx-swap="outerHTML"
                 hx-indicator="#todoWidgetLoader"
                 hx-vals='{"projectFilter": "all", "groupBy": "{{ $groupBy }}" }'
@@ -136,6 +144,7 @@
                         hx-get="{{BASE_URL}}/widgets/myToDos/get"
                         hx-trigger="click"
                         hx-target="#yourToDoContainer"
+                        hx-sync="#yourToDoContainer:replace"
                         hx-swap="outerHTML"
                         hx-indicator="#todoWidgetLoader"
                         hx-vals='{"projectFilter": "{{ $project['id'] }}", "groupBy": "{{ $groupBy }}" }'
@@ -168,6 +177,8 @@
                         <form method="post"
                               hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                               hx-target="#yourToDoContainer"
+                              hx-sync="#yourToDoContainer:replace"
+                              hx-disabled-elt="find [type=submit]"
                               hx-swap="outerHTML"
                               hx-indicator="#todoWidgetLoader">
                             <div class="tw-flex tw-flex-row tw-gap-2">
@@ -241,6 +252,8 @@
                             <form method="post"
                                   hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                                   hx-target="#yourToDoContainer"
+                                  hx-sync="#yourToDoContainer:replace"
+                                  hx-disabled-elt="find [type=submit]"
                                   hx-swap="outerHTML"
                                   hx-indicator="#todoWidgetLoader">
                                 <div class="tw-flex tw-flex-row tw-gap-2">
