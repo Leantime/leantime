@@ -341,7 +341,8 @@ leantime.helpGuide = (function () {
         coach.classList.toggle('is-over-menu', !!coachTarget.closest('.leftmenu'));
         coachRing = ringFor(coachTarget);
         coachRing.classList.add('lt-help-coach-target');
-        coach.hidden = false;
+        // The first-visit arrow steps aside while the to-do form is open: it opens right under the +.
+        coach.hidden = !!(info.first && document.querySelector('[data-lt-add-panel]:not([hidden])'));
         placeCoach();
     };
 
@@ -493,12 +494,8 @@ leantime.helpGuide = (function () {
     };
     document.addEventListener('htmx:afterSettle', onSwap);
     document.addEventListener('lt:ui:page.refreshed', onSwap);
-    // The first-visit arrow steps aside once the + is pressed: the form opens right under it.
-    document.addEventListener('click', function (event) {
-        if (coach && coachInfo && coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
-            coach.hidden = true;
-        }
-    }, true);
+    document.addEventListener('lt:add:opened', onSwap);
+    document.addEventListener('lt:add:closed', onSwap);
     // Using what the arrow points at ends a "Show me" arrow.
     document.addEventListener('pointerdown', function (event) {
         if (coach && coachInfo && !coachInfo.first && coachTarget && coachTarget.contains(event.target)) {
