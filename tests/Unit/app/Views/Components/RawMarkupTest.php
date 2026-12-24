@@ -101,6 +101,35 @@ class RawMarkupTest extends Unit
     }
 
     /**
+     * @dataProvider trickyMarkup
+     *
+     * @param  array<string, int>  $expected
+     */
+    public function test_it_reads_blade_conditions_and_attributes(string $markup, array $expected): void
+    {
+        $this->assertSame($expected, self::rawMarkup($markup));
+    }
+
+    /** @return array<string, array{0: string, 1: array<string, int>}> */
+    public static function trickyMarkup(): array
+    {
+        return [
+            'nested call in a condition' => ['<a @if(count($items) > 0) data-ready @endif class="btn">', ['forms.button' => 1]],
+            'array key in a condition' => ['<input @disabled($row[\'count\'] > 0) type="checkbox">', ['forms.checkbox' => 1]],
+            'bracket in a quoted argument' => ['<input @disabled($a === "it\'s :)" && $b > 0) type="radio">', ['forms.radio' => 1]],
+            'exemption that is not right before a control' => [
+                '{{-- raw-html: a reason --}}<x-global::forms.button /><button>A</button>{{-- note --}}<select></select>',
+                ['forms.button' => 1, 'forms.select' => 1],
+            ],
+            'class directive' => ['<div @class([\'maincontentinner\', \'wide\' => count($items) > 0])></div>', ['layout.content-box' => 1]],
+            'conditional name in a class directive' => ['<a class="link" @class(["btn btn-primary" => $isMain])>A</a>', ['forms.button' => 1]],
+            'unquoted class' => ['<a class=btn>A</a>', ['forms.button' => 1]],
+            'unquoted type' => ['<input type=hidden name=a>', []],
+            'attribute text inside a value' => ['<a title=\'Use class="btn" in an example\'>A</a>', []],
+        ];
+    }
+
+    /**
      * Every template in core, relative to the project root. Leaves out the global components, which
      * are where this markup belongs, and the plugins, which live in their own repository.
      *
@@ -136,14 +165,18 @@ class RawMarkupTest extends Unit
      */
     public static function rawMarkup(string $source): array
     {
-        // One HTML tag. Quoted values and the "->" / "=>" in Blade conditions may hold a ">".
-        $tag = '<([a-z][a-z0-9]*)(?=[\s\/>])(?:"[^"]*"|\'[^\']*\'|[-=]>|\([^()"\']*\)|[^>"\'])*+>';
+        // An exempted tag is found by this mark, once every other comment is gone.
+        $exempt = "\x01";
+        $tag = '<([a-z][a-z0-9]*)(?=[\s\/>])(?:"[^"]*"|\'[^\']*\'|[^>"\'])*+>';
 
         $source = preg_replace([
-            '/\{\{--\s*raw-html:\s*[^\s-].*?--\}\}\s*'.$tag.'/is',
+            '/\{\{--\s*raw-html:\s*(?!--\}\})\S(?:(?!--\}\}).)*+--\}\}/is',
             '/\{\{--.*?--\}\}|<!--.*?-->|<script\b.*?<\/script>|<style\b.*?<\/style>/is',
             '/\{\{.*?\}\}|\{!!.*?!!\}|<\?=.*?\?>/s',
-        ], '', $source) ?? throw new \RuntimeException(preg_last_error_msg());
+        ], [$exempt, '', ''], $source) ?? throw new \RuntimeException(preg_last_error_msg());
+
+        $source = preg_replace('/'.$exempt.'\s*'.$tag.'/is', '', self::withoutDirectives($source))
+            ?? throw new \RuntimeException(preg_last_error_msg());
 
         if (preg_match_all('/'.$tag.'/is', $source, $matches, PREG_SET_ORDER) === false) {
             throw new \RuntimeException(preg_last_error_msg());
@@ -163,11 +196,36 @@ class RawMarkupTest extends Unit
     }
 
     /**
+     * Drops the arguments of Blade directives, which may hold ">" and quotes: @if (count($a) > 0).
+     * The class names in @class([...]) become a plain class attribute.
+     */
+    private static function withoutDirectives(string $source): string
+    {
+        $string = '"(?:[^"\\\\]|\\\\.)*+"|\'(?:[^\'\\\\]|\\\\.)*+\'';
+
+        return preg_replace_callback(
+            '/@(\w+)\s*(\((?:'.$string.'|[^()"\']|(?2))*+\))/s',
+            function (array $directive) use ($string): string {
+                if ($directive[1] !== 'class') {
+                    return ' ';
+                }
+
+                // Every array key or value is a string right after "[" or ",".
+                preg_match_all('/[\[,]\s*('.$string.')/s', $directive[2], $names);
+
+                return ' class="'.implode(' ', array_map(fn (string $name) => substr($name, 1, -1), $names[1])).'" ';
+            },
+            $source
+        ) ?? throw new \RuntimeException(preg_last_error_msg());
+    }
+
+    /**
      * @return array<int, string>
      */
     private static function componentsFor(string $element, string $html): array
     {
-        $classes = preg_split('/\s+/', self::attribute('class', $html)) ?: [];
+        $attributes = self::attributes($html);
+        $classes = preg_split('/\s+/', implode(' ', $attributes['class'] ?? [])) ?: [];
         $components = array_values(array_intersect_key(self::CLASS_COMPONENTS, array_flip($classes)));
 
         if ($element === 'a' && in_array('btn', $classes, true)) {
@@ -179,7 +237,7 @@ class RawMarkupTest extends Unit
         }
 
         if ($element === 'input') {
-            $type = strtolower(self::attribute('type', $html));
+            $type = strtolower($attributes['type'][0] ?? '');
 
             if (! in_array($type, self::INPUT_TYPES_WITHOUT_COMPONENT, true)) {
                 $components[] = self::INPUT_COMPONENTS[$type] ?? 'forms.text-input';
@@ -201,8 +259,21 @@ class RawMarkupTest extends Unit
         return dirname(__DIR__, 5);
     }
 
-    private static function attribute(string $name, string $html): string
+    /**
+     * The attributes of a tag that have a value: "…", '…' or unquoted.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private static function attributes(string $html): array
     {
-        return preg_match('/\s'.$name.'\s*=\s*(["\'])(.*?)\1/is', $html, $match) === 1 ? $match[2] : '';
+        $attributes = [];
+
+        preg_match_all('/([^\s=<>"\'\/]+)\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'>]+)/s', $html, $matches, PREG_SET_ORDER);
+
+        foreach ($matches as [, $name, $value]) {
+            $attributes[strtolower($name)][] = trim($value, '"\'');
+        }
+
+        return $attributes;
     }
 }
