@@ -198,6 +198,7 @@ class ImportReviewTest extends TestCase
             $this->assertNotSame(Connector::ARCHIVED_STATUS, $byName['Book the hall']['Status'], $lists.': an open card');
             $this->assertSame('Complete', $byName['Beans']['Status'], $lists.': a checklist item keeps its own state');
             $this->assertSame(2, $result['structure']['archived'], $lists.': counted for Ready');
+            $this->assertSame(['old ideas'], $result['structure']['archivedOnlyStatuses'], $lists.': only archived cards have it; To Do still has an open card');
         }
 
         $result = $this->structureReview($parsed)->review($rows, [$fields[0], $fields[1]], 'tickets', 9, [], '', ['lists' => 'statuses']);
@@ -377,7 +378,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'archived' => 0, 'clearsParents' => false], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'archived' => 0, 'archivedOnlyStatuses' => [], 'clearsParents' => false], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);

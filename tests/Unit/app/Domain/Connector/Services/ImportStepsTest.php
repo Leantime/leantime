@@ -430,6 +430,32 @@ class ImportStepsTest extends TestCase
         $this->assertSame(['The Title column is missing.'], $page['flags']);
     }
 
+    public function test_a_status_only_archived_cards_have_is_not_shown_as_a_choice(): void
+    {
+        session(['currentImportEntity' => 'tickets']);
+        $applied = [
+            ['column' => 'Status', 'from' => 'Old ideas', 'to' => 'kind:new', 'kind' => 'status', 'key' => 'Status|Old ideas'],
+            ['column' => 'Status', 'from' => 'To Do', 'to' => 'kind:new', 'kind' => 'status', 'key' => 'Status|To Do'],
+        ];
+
+        $page = $this->steps(fixChoices: ['open' => [], 'applied' => $applied], structure: ['archivedOnlyStatuses' => ['old ideas']])
+            ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
+
+        $this->assertSame([true, false], array_column($page['fixChoices']['applied'], 'structural'), 'hidden on Ready and Customize; the answer is kept');
+        $this->assertSame(['kind:new', 'kind:new'], array_column($page['fixChoices']['applied'], 'to'));
+    }
+
+    public function test_the_archived_column_is_used_automatically_on_the_matching_step(): void
+    {
+        $table = new ImportTable('trello', ['Name', 'Archived'], [['Name' => 'Order seeds', 'Archived' => 'Yes']]);
+        $page = $this->steps(
+            integrations: ['resolveProviderFields' => ['Name', 'Archived']],
+            presets: ['recognise' => ['id' => 'trello', 'archived' => ['Archived']], 'keyColumn' => null, 'refColumn' => null],
+        )->matchingStep([], $this->provider(table: $table), $this->integration());
+
+        $this->assertSame('Archived', $page['archivedColumn']);
+    }
+
     public function test_lists_leantime_knows_are_not_a_question(): void
     {
         session(['currentImportEntity' => 'tickets']);

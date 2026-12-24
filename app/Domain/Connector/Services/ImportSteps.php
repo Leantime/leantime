@@ -125,6 +125,8 @@ class ImportSteps
             'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
             // Jira's Issue key: remembered with each to-do, so the same file can update them later.
             'keyColumn' => $entity === 'tickets' ? $this->presets->keyColumn($preset, $headings) : null,
+            // Trello's Archived: archived cards get the Archived status whatever Status says.
+            'archivedColumn' => $entity === 'tickets' ? $this->presets->archivedColumn($preset, $headings) : null,
             'refColumn' => $entity === 'tickets' ? $this->presets->refColumn($preset, $headings) : null,
             'leantimeFields' => $leantimeFields,
             // To-dos and milestones have a description to keep columns in that match no field.
@@ -282,8 +284,9 @@ class ImportSteps
         // Jira's Epic and Sub-task types are what the structure turns into milestones and
         // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
         $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
-        // Lists that become milestones: their cards' status comes from the card, not the list.
-        $listStatuses = $review['structure']['listOnlyStatuses'];
+        // Lists that become milestones: their cards' status comes from the card, not the list. A
+        // status only archived cards have: they get the Archived status, whatever it says.
+        $listStatuses = [...$review['structure']['listOnlyStatuses'], ...($review['structure']['archivedOnlyStatuses'] ?? [])];
         foreach ($review['fixChoices']['applied'] as &$fix) {
             $from = mb_strtolower(trim((string) $fix['from']));
             $fix['structural'] = (($fix['kind'] ?? '') === 'type' && in_array($from, $structural, true))
