@@ -2092,6 +2092,28 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p><p>Added after the import</p><p><strong>Decision:</strong> keep</p>', $calls[1][1]['description']);
     }
 
+    /**
+     * Tickets::addTicket() refuses a milestone that isn't an Id, so a named one must not reach it.
+     */
+    public function test_a_row_that_names_its_milestone_is_imported_without_one(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls);
+
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Milestone', 'leantimeField' => 'milestoneid'],
+        ];
+        $connector->importValues($fields, [
+            ['Title' => 'By name', 'Milestone' => 'Release 1', 'projectId' => 9],
+            ['Title' => 'By Id', 'Milestone' => '12', 'projectId' => 9],
+        ], 'tickets');
+
+        $this->assertSame(['By name', 'By Id'], array_column(array_column($calls, 1), 'headline'));
+        $this->assertArrayNotHasKey('milestoneid', $calls[0][1]);
+        $this->assertSame('12', (string) $calls[1][1]['milestoneid']);
+    }
+
     public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void
     {
         session(['userdata.id' => 5]);

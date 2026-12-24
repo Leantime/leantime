@@ -75,7 +75,7 @@ class ShowKanban extends Controller
             $formParams = [
                 'headline' => $_POST['headline'] ?? '',
                 'status' => $_POST['status'] ?? '',
-                'milestone' => $_POST['milestone'] ?? '',
+                'milestone' => TicketService::milestoneFromQuickAddFilter($_POST['milestone'] ?? ''),
                 'sprint' => $_POST['sprint'] ?? '',
                 'projectId' => $this->ticketService->quickAddProjectId($_POST['projectId'] ?? null),
                 'editorId' => session('userdata.id'),
