@@ -81,20 +81,21 @@ class TableBuilder
             }
         }
         ksort($columns);
-        $planName = $this->planName($grid, $headerRow);
 
-        if ($dataRows * (count($columns) + ($planName !== null ? 1 : 0)) > $maxCells) {
+        $headers = $this->headers($grid[$headerRow], array_keys($columns));
+        // The plan's name as a column of its own, unless the table already has one of that name.
+        // Decided before the size check, which counts the column only when it is added.
+        $planName = $this->planName($grid, $headerRow);
+        $planColumn = null;
+        if ($planName !== null && ! in_array(mb_strtolower(self::PLAN_NAME), array_map(mb_strtolower(...), $headers), true)) {
+            $planColumn = self::PLAN_NAME;
+        }
+
+        if ($dataRows * (count($columns) + ($planColumn !== null ? 1 : 0)) > $maxCells) {
             throw new ImportFileException(sprintf(
                 $this->language->__('notification.import_file_too_large'),
                 number_format($maxCells)
             ));
-        }
-
-        $headers = $this->headers($grid[$headerRow], array_keys($columns));
-        // The plan's name as a column of its own, unless the table already has one of that name.
-        $planColumn = null;
-        if ($planName !== null && ! in_array(mb_strtolower(self::PLAN_NAME), array_map(mb_strtolower(...), $headers), true)) {
-            $planColumn = self::PLAN_NAME;
         }
 
         $planBytes = $planColumn !== null ? $dataRows * (self::jsonLength($planColumn) + self::KEY_OVERHEAD_BYTES + self::jsonLength((string) $planName)) : 0;

@@ -399,7 +399,9 @@ class PresetsTest extends TestCase
         $projects = fn (array $cells) => array_column($presets->cleaned($asana, array_map(fn (string $cell) => ['Name' => 'Task', 'Projects' => $cell], $cells), $fields), 'Projects');
 
         $this->assertSame(['Garden', 'Garden', 'Garden'], $projects(['Garden', 'Events, Garden', '']), 'a task in two projects and a subtask in none get the exported one');
-        $this->assertSame(['Events', 'Events'], $projects(['Events, Garden', 'Garden, Events']), 'in both, written in another order: the first the file names');
+        $this->assertSame(['Events, Garden', 'Garden, Events'], $projects(['Events, Garden', 'Garden, Events']), 'every task in the same two: as in the file, for the check step to ask');
+        $this->assertSame(['Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools'], $projects(['Seeds, Bulbs and Tools', 'Events, Seeds, Bulbs and Tools', '']), 'a shared name with a comma stays whole, not its first piece');
+        $this->assertSame(['Seeds, Bulbs, Garden', 'Garden, Seeds'], $projects(['Seeds, Bulbs, Garden', 'Garden, Seeds']), 'two pieces shared in another order: as in the file');
         $this->assertSame(['Garden, Events', 'Garden, Events'], $projects(['Garden, Events', 'Garden, Events']), 'every row the same: kept whole, as it may be one name; the check step asks about a project Leantime doesn\'t have');
         $this->assertSame(['Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools'], $projects(['Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools']), 'a name with a comma stays whole');
         $this->assertSame(['Garden', 'Events', ''], $projects(['Garden', 'Events', '']), 'tasks from many projects: as in the file');

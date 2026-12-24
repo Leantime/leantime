@@ -357,11 +357,16 @@ class Presets
     /**
      * The rows with the project the file was exported from, in the preset's sharedProject column
      * when it is matched to Project (Asana's "Projects"). A task in several projects names them
-     * all ("Garden, Events"), and a subtask often names none. When one project is in every row
-     * that names any, each of those rows and each empty one gets it; the check table shows it.
-     * A cell is read whole first, as a name may hold a comma: when every row says the same, that
-     * is the project. When several projects are in every row, the first the file names wins.
-     * When none is (an export of tasks from many projects), the cells stay as they are.
+     * all, separated by commas ("Garden, Events"), and a subtask often names none.
+     *
+     * A project name may hold a comma ("Seeds, Bulbs and Tools"), so a cell is read as every run
+     * of its comma-separated parts: "Events, Seeds, Bulbs and Tools" may be the project "Seeds,
+     * Bulbs and Tools". The runs in every row that names a project are the shared ones; a run
+     * inside a longer shared run ("Seeds" in "Seeds, Bulbs and Tools") is part of that name.
+     * When exactly one shared name is left, each row that names a project and each empty one
+     * gets it; the check table shows it. When none or several are left (tasks from many
+     * projects, or every task in the same two), the cells stay as they are, and the check step
+     * asks which project each one is.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int|string, array<string, mixed>>  $rows  The rows.
@@ -382,27 +387,57 @@ class Presets
             return $rows;
         }
 
-        // Each cell's projects: the whole cell (a name may hold a comma) and its parts.
         $shared = null;
         foreach ($rows as $row) {
             $cell = trim((string) ($row[$column] ?? ''));
             if ($cell === '') {
                 continue;
             }
-            $names = array_values(array_unique([$cell, ...array_filter(array_map(trim(...), explode(',', $cell)), fn (string $name) => $name !== '')]));
-            $shared = $shared === null ? $names : array_values(array_intersect($shared, $names));
+            $runs = self::commaRuns($cell);
+            $shared = $shared === null ? $runs : array_values(array_intersect($shared, $runs));
         }
-        if ($shared === null || $shared === []) {
+        if ($shared === null) {
             return $rows;
         }
-        $project = $shared[0];
+        // A shared run inside a longer shared run is a piece of that name.
+        $names = array_values(array_filter($shared, function (string $name) use ($shared): bool {
+            foreach ($shared as $other) {
+                if ($other !== $name && in_array($name, self::commaRuns($other), true)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+        if (count($names) !== 1) {
+            return $rows;
+        }
 
         foreach ($rows as &$row) {
-            $row[$column] = $project;
+            $row[$column] = $names[0];
         }
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * Every run of a cell's comma-separated parts, joined as written with ", ": "A, B, C" gives
+     * A, B, C, "A, B", "B, C" and "A, B, C".
+     *
+     * @return array<int, string>
+     */
+    private static function commaRuns(string $cell): array
+    {
+        $parts = array_values(array_filter(array_map(trim(...), explode(',', $cell)), fn (string $part) => $part !== ''));
+        $runs = [];
+        for ($start = 0; $start < count($parts); $start++) {
+            for ($length = 1; $start + $length <= count($parts); $length++) {
+                $runs[] = implode(', ', array_slice($parts, $start, $length));
+            }
+        }
+
+        return array_values(array_unique($runs));
     }
 
     /** A Trello label colour at the end of a label: " (green)", " (yellow_dark)". */

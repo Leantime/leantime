@@ -551,6 +551,21 @@ a,b,c,d
         $this->assertRefused($zip, 'notification.import_file_not_workbook');
     }
 
+    public function test_the_plan_name_column_counts_toward_the_cell_limit_only_when_it_is_added(): void
+    {
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $grid = fn (string $second) => [1 => [0 => 'Plan name', 1 => 'Website'], 3 => [0 => 'Task Name', 1 => $second, 2 => 'Progress', 3 => 'Owner'], 4 => [0 => 'A', 1 => 'x', 2 => 'New', 3 => 'Ada'], 5 => [0 => 'B', 1 => 'y', 2 => 'New', 3 => 'Ben']];
+
+        $own = (new TableBuilder($language))->build($grid('Plan Name'), 'csv', null, 8);
+        $this->assertSame(['Task Name', 'Plan Name', 'Progress', 'Owner'], $own->headers, 'its own Plan name column: 2 rows of 4 cells fit 8');
+
+        $added = (new TableBuilder($language))->build($grid('Bucket'), 'csv', null, 10);
+        $this->assertSame('Plan name', $added->headers[4], 'the added column: 2 rows of 5 cells fit 10');
+
+        $this->expectException(ImportFileException::class);
+        (new TableBuilder($language))->build($grid('Bucket'), 'csv', null, 8);
+    }
+
     public function test_files_over_the_limits_are_refused_before_they_are_read(): void
     {
         $this->assertRefused($this->file("Title,Owner\nOne,Ada\nTwo,Ben\n"), 'notification.import_file_too_large', $this->reader(maxCells: 4));
