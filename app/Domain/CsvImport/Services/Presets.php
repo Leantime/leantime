@@ -131,6 +131,21 @@ class Presets
     }
 
     /**
+     * What a recognised tool's rows are when its preset can import only one thing (every tool's
+     * export is to-dos), so the File step can start on it, saying so; null for no preset, or one
+     * that imports more than one kind of row.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @return string|null An entity key (tickets).
+     */
+    public function defaultEntity(?array $preset): ?string
+    {
+        $entities = array_values(array_filter(array_map(strval(...), (array) ($preset['entities'] ?? [])), fn (string $entity) => $entity !== ''));
+
+        return count($entities) === 1 ? $entities[0] : null;
+    }
+
+    /**
      * Suggested column matches: the preset's columns first, then the entity's own field names,
      * then headings that usually mean a field (common.yaml, only for the entities its field keys
      * belong to). Only the entity's fields are suggested. Each field gets one column, except

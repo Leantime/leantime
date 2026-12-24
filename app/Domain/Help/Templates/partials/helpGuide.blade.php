@@ -14,7 +14,7 @@
         $showGettingStarted = $gs !== null && $onMyWork;
         $showRing = $showGettingStarted && $gs['stage'] === 'steps';
         $hasTabs = count($pluginTabs) > 0;
-        $ringDone = $gs === null ? 0 : ($gs['stage'] === 'extras' ? 3 : $gs['done']);
+        $ringDone = $gs === null ? 0 : $gs['done'];
         $stepsCount = $gs === null ? '' : sprintf(__('help.guide.count'), $gs['done'], $gs['total']);
         $guideData = [
             'page' => $page['key'] ?? null,
@@ -43,7 +43,7 @@
 
         <button type="button" class="lt-help-guide__launch" data-lt-guide-open
                 aria-expanded="{{ $guide['open'] ? 'true' : 'false' }}" aria-controls="lt-help-guide-card">
-            @include('help::partials.helpGuideLeo', ['steps' => $showRing, 'done' => $ringDone])
+            @include('help::partials.helpGuideLeo', ['steps' => $showRing, 'done' => $ringDone, 'total' => $gs['total'] ?? 3])
             <span class="lt-help-guide__launch-text">
                 <strong>{{ __('help.guide.help') }}</strong>
                 @if ($showRing)
@@ -89,7 +89,7 @@
                 @endphp
                 @if ($page !== null)
                     @if ($page['mode'] === 'extras')
-                        <h2 class="lt-help-guide__title">{{ __('help.guide.all_done_more') }}</h2>
+                        <h2 class="lt-help-guide__title">{{ $gs['total'] === 3 ? __('help.guide.all_done_more') : __('help.guide.done_here') }}</h2>
                         <ul class="lt-help-guide__extras">
                             @foreach ($page['extras'] as $extra)
                                 @continue($extra['key'] === 'docs')

@@ -2909,4 +2909,25 @@ class ProjectsServiceTest extends TestCase
             ['saveSetting', 'projectsettings.5.stepsComplete', serialize(['description' => 'on'])],
         ], $this->checklistWrites(stored: serialize(['defineTeam' => 'on']), inserted: false));
     }
+
+    public function test_where_allowed_checks_one_project_per_role(): void
+    {
+        $checked = [];
+        $permissions = $this->make(PermissionService::class, [
+            'currentUserCan' => function (string $key, ?int $projectId) use (&$checked): bool {
+                $checked[] = $projectId;
+
+                return $projectId === 1;
+            },
+        ]);
+        $repo = $this->make(ProjectRepository::class, ['getUserProjectRelation' => fn () => [
+            ['projectId' => 1, 'projectRole' => null], ['projectId' => 2, 'projectRole' => '5'],
+            ['projectId' => 3, 'projectRole' => null], ['projectId' => 4, 'projectRole' => '5'],
+        ]]);
+        $service = $this->makeService(projectRepo: $repo, permissions: $permissions);
+
+        $this->assertSame([['id' => 1], ['id' => 3]], $service->whereAllowed([['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]], 'tickets.create'));
+        $this->assertSame([1, 2], $checked);
+        $this->assertSame([], $service->whereAllowed([], 'tickets.create'));
+    }
 }

@@ -234,6 +234,8 @@ class MyToDos extends HtmxController
 
                 $this->tpl->setHTMXEvent('HTMX.ShowNotification');
             }
+        } else {
+            $this->tpl->setNotification($this->language->__('notification.no_permission'), 'error');
         }
 
         $this->assignWidgetPage($params);
