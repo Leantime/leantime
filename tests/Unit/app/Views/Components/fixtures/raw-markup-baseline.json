@@ -80,7 +80,7 @@
         "forms.text-input": 2
     },
     "app/Domain/Goalcanvas/Templates/dashboard.blade.php": {
-        "forms.button": 2
+        "forms.button": 1
     },
     "app/Domain/Goalcanvas/Templates/partials/milestonesSection.blade.php": {
         "forms.button": 3
@@ -88,22 +88,8 @@
     "app/Domain/Goalcanvas/Templates/partials/progressReadout.blade.php": {
         "forms.text-input": 2
     },
-    "app/Domain/Goalcanvas/Templates/showBottomCanvas.blade.php": {
-        "forms.button": 1
-    },
     "app/Domain/Help/Templates/partials/helpGuide.blade.php": {
         "forms.button": 5
-    },
-    "app/Domain/Ideas/Templates/advancedBoards.blade.php": {
-        "forms.button": 4
-    },
-    "app/Domain/Ideas/Templates/boardDialog.php": {
-        "forms.button": 3,
-        "forms.field": 1,
-        "forms.text-input": 1
-    },
-    "app/Domain/Ideas/Templates/showBoards.blade.php": {
-        "forms.button": 2
     },
     "app/Domain/Logicmodelcanvas/Templates/canvasDialog.blade.php": {
         "forms.button": 1,
