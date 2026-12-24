@@ -4,7 +4,7 @@
 ### Move in from the tool you use now
 Drop an export into Leantime and it recognises the tool, matches the columns and tells you which menu to use for the export.
 - **Trello:** the board's JSON or CSV export. The board becomes its project, its lists become statuses or milestones, and archived cards come in archived (#4289, #4312, #4291, #4504).
-- **Asana, ClickUp, monday.com and Notion:** with subtasks and completed work. monday.com's groups aren't imported (#4292, #4298, #4299, #4304).
+- **Asana, ClickUp and monday.com:** with subtasks and completed work. monday.com's groups aren't imported (#4292, #4298, #4299).
 - **Microsoft Planner and To Do:** with tags saved the way Leantime searches them (#4301).
 - **Less to fix by hand:** add a file's statuses to the project or use one status for all, add the file's people to the project's team, and name a new project after the board or plan it came from (#4290, #4507, #4508).
 
