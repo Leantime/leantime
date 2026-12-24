@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
@@ -69,6 +70,7 @@ class PluginUpdateFlowTest extends TestCase
         $appSettings->appVersion = '3.12.0';
 
         $plugins = $this->make(Plugins::class, $overrides + [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
@@ -136,6 +138,179 @@ class PluginUpdateFlowTest extends TestCase
         $this->assertSame([[3, '1.5.0']], $this->rowUpdates);
         $this->assertSame(0, $this->restores);
         Http::assertSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-123'));
+    }
+
+    public function test_missing_files_come_back_in_the_folder_the_plugin_has(): void
+    {
+        rmdir($this->pluginDir.'Notes');
+        $installed = $this->installedNotes();
+        $installed->name = 'leantime/teamNotes';
+        $installed->foldername = 'TeamNotes';
+        $folders = [];
+        $service = $this->service([[], null], [
+            'getAllPlugins' => [$installed],
+            'getPlugin' => $installed,
+            'getPluginIdsByFolder' => function (string $folder) use (&$folders): array {
+                $folders[] = $folder;
+
+                return [3];
+            },
+        ], ['createPluginFromComposer' => fn () => $installed]);
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake([
+            // The marketplace names the file after the lower-cased identifier it was asked for.
+            'https://marketplace.test/ltmp-api/download/leantime_teamnotes/*' => Http::response('zip-bytes', 200, [
+                'Content-Type' => 'application/zip', 'Content-Disposition' => 'attachment; filename="teamnotes.zip"',
+            ]),
+            'https://marketplace.test/ltmp-api/latest' => Http::response(['plugins' => ['leantime_teamnotes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0.0', 'supported_version_to' => 'latest']]]]),
+            '*' => Http::response(null, 204),
+        ]);
+
+        $service->installAgain(3);
+
+        $this->assertSame('TeamNotes', $this->archiveInstalls[0][1], 'the archive holds TeamNotes.phar');
+        $this->assertSame($this->pluginDir.'TeamNotes', $this->archiveInstalls[0][2]);
+        $this->assertSame(['TeamNotes'], $folders, 'and no second plugin is added');
+    }
+
+    public function test_missing_files_never_come_back_as_another_plugin(): void
+    {
+        rmdir($this->pluginDir.'Notes');
+        $installed = $this->installedNotes();
+        $service = $this->service([[], null], ['getPlugin' => $installed]);
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake([
+            'https://marketplace.test/ltmp-api/download/*' => Http::response('zip-bytes', 200, [
+                'Content-Type' => 'application/zip', 'Content-Disposition' => 'attachment; filename="pgmpro.zip"',
+            ]),
+            'https://marketplace.test/ltmp-api/latest' => Http::response(['plugins' => ['leantime_notes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0.0', 'supported_version_to' => 'latest']]]]),
+            '*' => Http::response(null, 204),
+        ]);
+
+        try {
+            $service->installAgain(3);
+            $this->fail('A package for another plugin must be refused');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(sprintf(__('notification.plugin_update_wrong_package'), 'Notes', 'Pgmpro'), $e->getMessage());
+        }
+
+        $this->assertSame([], $this->archiveInstalls);
+        $this->assertSame([], $this->rowUpdates);
+    }
+
+    public function test_installing_over_a_plugin_with_another_key_releases_the_old_one(): void
+    {
+        Http::fake(['https://marketplace.test/ltmp-api/*' => Http::response(['valid' => true])]);
+        $service = $this->service([$this->composer('1.5.0'), null], ['getActivatedInstallId' => 'install-1']);
+        $typed = $this->notes();
+        $typed->license = 'key-new';
+
+        $service->installMarketplacePlugin($typed, '1.5.0');
+
+        $calls = Http::recorded()->map(fn (array $pair) => [explode('/', $pair[0]->url())[4], $pair[0]->header('X-License-Key')[0] ?? null])->reject(fn (array $call) => $call[0] === 'install-result')->values()->all();
+        $this->assertSame([['download', 'key-new'], ['deactivate', 'key-123'], ['verify', 'key-new']], $calls);
+
+        // An update keeps the key, so there is nothing to release.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        $this->setUp();
+        $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/deactivate/'));
+    }
+
+    public function test_a_new_plugin_that_cannot_be_saved_leaves_no_folder_behind(): void
+    {
+        rmdir($this->pluginDir.'Notes');
+        $service = $this->service([[], null], ['getAllPlugins' => [], 'getPluginIdsByFolder' => fn () => throw new \RuntimeException('no database')], [
+            'pluginArchive' => $this->makeEmpty(PluginArchive::class, ['install' => fn (string $zip, string $folder, string $directory) => mkdir($directory)]),
+            'createPluginFromComposer' => fn () => $this->installedNotes(),
+        ]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('It was not saved');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('no database', $e->getMessage());
+        }
+
+        $this->assertDirectoryDoesNotExist($this->pluginDir.'Notes');
+    }
+
+    public function test_a_folder_leantime_cannot_write_to_is_noticed_before_the_download(): void
+    {
+        foreach ([$this->pluginDir, $this->pluginDir.'Notes'] as $folder) {
+            chmod($folder, 0555);
+            if (is_writable($folder)) {
+                $this->markTestSkipped('This user may write everywhere');
+            }
+
+            try {
+                $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0');
+                $this->fail('It was installed anyway');
+            } catch (\RuntimeException $e) {
+                $this->assertSame(__('notification.plugin_folder_not_writable'), $e->getMessage());
+            } finally {
+                chmod($folder, 0777);
+            }
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_a_broken_archive_is_explained_in_plain_words(): void
+    {
+        $service = $this->service([[], null], ['getAllPlugins' => []], ['pluginArchive' => $this->makeEmpty(PluginArchive::class, [
+            'install' => fn () => throw new \RuntimeException('Plugin archive failed signature verification'),
+        ])]);
+        Http::fake(['https://marketplace.test/ltmp-api/latest' => Http::response(['plugins' => ['leantime_notes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0.0', 'supported_version_to' => 'latest']]]])]);
+
+        try {
+            $service->installWithKey('leantime_notes', 'key-123');
+            $this->fail('It was installed anyway');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('text.plugin_install_not_unpacked'), $e->getMessage());
+        }
+
+        // The marketplace still gets the real reason.
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'install-result') && $request['error'] === 'Plugin archive failed signature verification');
+    }
+
+    public function test_an_update_uses_and_keeps_a_key_that_was_changed_in_the_meantime(): void
+    {
+        $saved = [];
+        $service = $this->service([$this->composer('1.5.0'), null], [
+            'getAllPlugins' => function () {
+                $installed = $this->installedNotes();
+                $installed->license = 'key-new';
+
+                return [$installed];
+            },
+            'replacePluginRows' => function (int $id, $plugin) use (&$saved): void {
+                $saved[] = $plugin->license;
+            },
+        ]);
+
+        // The update started from the plugin as it was before, with key-123.
+        $service->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+
+        Http::assertSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-new'));
+        Http::assertNotSent(fn ($request) => $request->hasHeader('X-License-Key', 'key-123'));
+        $this->assertSame(['key-new'], $saved);
+    }
+
+    public function test_an_update_does_not_bring_back_a_plugin_that_was_deleted_in_the_meantime(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], ['getAllPlugins' => []]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+            $this->fail('The deleted plugin came back');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(sprintf(__('notification.plugin_update_deleted'), 'Notes'), $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame([], $this->archiveInstalls);
+        $this->assertSame([], $this->rowUpdates);
     }
 
     public function test_an_install_keeps_the_install_id_it_was_downloaded_with(): void
@@ -465,7 +640,7 @@ class PluginUpdateFlowTest extends TestCase
 
     public function test_a_second_concurrent_update_of_the_same_plugin_is_refused(): void
     {
-        $lock = \Illuminate\Support\Facades\Cache::lock('plugins.install.leantime_notes', 900);
+        $lock = \Illuminate\Support\Facades\Cache::lock('plugins.install.leantimenotes', 900);
         $this->assertTrue($lock->get());
 
         try {

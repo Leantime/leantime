@@ -810,7 +810,7 @@ Leantime has a comprehensive plugin system that allows extending core functional
    - Marketplace: From marketplace.leantime.io. Delivered as phar packages, require license key validation
    - Custom Folders: Regular plugins or plugins in development
 
-5. **Plugin Lifecycle**: `discoverNewPlugins()` -> `installPlugin()` -> `enablePlugin()` -> `disablePlugin()` -> `removePlugin()`. Each plugin service class can implement `install()`, `uninstall()`, `enable()`, `disable()` hooks.
+5. **Plugin Lifecycle**: `discoverNewPlugins()` -> `installPlugin()` -> `enablePlugin()` -> `disablePlugin()` -> `removePlugin()`. Each plugin service class can implement `install()`, `uninstall()`, `enable()`, `disable()` hooks. A plugin has to be turned off before `removePlugin()`, which deletes its files too. With `LEAN_PLUGINS_READ_ONLY` (off by default, for installs that share one `app/Plugins`) everything that writes to the plugin folder throws `PluginChangeRefusedException` (`Plugins::refuseWhenReadOnly()`); turning plugins on and off still works.
 
 6. **Plugin license keys and validation**:
    - Plugins can be purchased from the marketplace (marketplace.leantime.io).

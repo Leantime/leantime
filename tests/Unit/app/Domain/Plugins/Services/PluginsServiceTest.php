@@ -193,6 +193,12 @@ class PluginsServiceTest extends TestCase
         /** @var PluginService $service */
         $service = $this->make(PluginService::class, [
             'disablePlugin' => fn () => false,
+            'pluginRepository' => $this->makeEmpty(\Leantime\Domain\Plugins\Repositories\Plugins::class, ['getPlugin' => function (int $id) {
+                $plugin = new \Leantime\Domain\Plugins\Models\InstalledPlugin;
+                $plugin->id = $id;
+
+                return $plugin;
+            }]),
         ]);
 
         $this->assertSame(

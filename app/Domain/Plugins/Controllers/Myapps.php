@@ -7,6 +7,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
+use Leantime\Domain\Plugins\Services\PluginList;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,26 +15,26 @@ class Myapps extends Controller
 {
     private PluginService $pluginService;
 
-    public function init(PluginService $pluginService): void
+    private PluginList $pluginList;
+
+    public function init(PluginService $pluginService, PluginList $pluginList): void
     {
         $this->pluginService = $pluginService;
+        $this->pluginList = $pluginList;
+        $this->tpl->assign('pluginsReadOnly', $pluginService->isPluginFolderReadOnly());
     }
 
     /**
-     * Lists new and installed plugins.
+     * The "Manage" tab: lists the installed plugins. What can be installed loads after the page
+     * ({@see \Leantime\Domain\Plugins\Hxcontrollers\Manage::available()}).
      *
      * @throws BindingResolutionException
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function get(): Response
     {
-        $newPlugins = $this->pluginService->discoverNewPlugins();
-        $installedPlugins = $this->pluginService->getAllPlugins() ?: [];
-
-        $this->tpl->assign('newPlugins', $this->pluginService->withDisplayNames($newPlugins));
-        $this->tpl->assign('installedPlugins', $this->pluginService->withDisplayNames($installedPlugins));
-        $this->tpl->assign('unreadablePlugins', $this->pluginService->unreadablePluginFolders([...array_values($installedPlugins), ...array_values($newPlugins)]));
-        $this->tpl->assign('autoUpdate', $this->pluginService->isAutoUpdateEnabled());
+        $this->tpl->assign('installedPlugins', $this->pluginList->installed());
+        $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
         $this->tpl->assign('pluginProblem', session()->pull('pluginProblem'));
 
         return $this->tpl->display('plugins.myapps');
@@ -44,16 +45,21 @@ class Myapps extends Controller
      * are only accepted as POST.
      *
      * @param  array  $params  Request parameters; one of install/enable/disable/remove/update => plugin id,
-     *                         checkUpdates, or autoUpdateShown (+ autoUpdate when switched on).
+     *                         checkUpdates, or pluginSettingsShown (+ autoUpdate and showStorePictures when switched on).
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function post($params): Response
     {
-        if ($this->incomingRequest->request->has('autoUpdateShown')) {
-            $this->pluginService->setAutoUpdate($this->incomingRequest->request->has('autoUpdate'));
-            $this->tpl->setNotification(__('notification.plugin_auto_update_saved'), 'success');
+        // The Plugins tab in Company Settings. A switch that is off posts nothing.
+        if ($this->incomingRequest->request->has('pluginSettingsShown')) {
+            // Not on the form where plugins can't be updated: what was chosen before stays.
+            if (! $this->pluginService->isPluginFolderReadOnly()) {
+                $this->pluginService->setAutoUpdate($this->incomingRequest->request->has('autoUpdate'));
+            }
+            $this->pluginService->setShowStorePictures($this->incomingRequest->request->has('showStorePictures'));
+            $this->tpl->setNotification(__('notification.plugin_settings_saved'), 'success');
 
-            return Frontcontroller::redirect(BASE_URL.'/plugins/myapps');
+            return Frontcontroller::redirect(BASE_URL.'/setting/editCompanySettings#plugins');
         }
 
         if ($this->incomingRequest->request->has('checkUpdates')) {

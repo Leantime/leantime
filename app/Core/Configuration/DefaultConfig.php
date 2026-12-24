@@ -392,6 +392,13 @@ class DefaultConfig
     public string $plugins = '';
 
     /**
+     * @var bool Whether the plugin folder (app/Plugins) is read-only for this install. For servers where
+     *           several installs share one: plugins can be turned on and off, but not installed, updated
+     *           or deleted, neither on the page nor over the API nor with the commands.
+     */
+    public bool $pluginsReadOnly = false;
+
+    /**
      * @var string The Url of the Marketplace
      **/
     public string $marketplaceUrl = 'https://marketplace.leantime.io/';

@@ -68,6 +68,29 @@ class InstalledPlugin implements PluginDisplayStrategy
     /** Where the updates plan is renewed (marketplace account), when {@see $renewalUpdate} is set. */
     public ?string $renewUrl = null;
 
+    /**
+     * Where the plugin is in Leantime: the words of the path ("My Work", "Notes"), and its address
+     * when there is one address for it (a page inside every project has none). Null when it has no
+     * page of its own, or is off.
+     *
+     * @var array{path: array<int, string>, url: string|null}|null
+     */
+    public ?array $place = null;
+
+    /** Whether its files are gone from this server, so it isn't running; null until it has been checked. */
+    public ?bool $filesMissing = null;
+
+    /**
+     * The last characters of the saved license key, so people can tell which one it is. Null when
+     * there is none, or it is too short to show a part of it.
+     */
+    public function licenseKeyEnding(): ?string
+    {
+        $license = trim((string) ($this->license ?? ''));
+
+        return strlen($license) >= 12 ? substr($license, -4) : null;
+    }
+
     public function getCardDesc(): string
     {
         return $this->description ??= '';
@@ -127,9 +150,16 @@ class InstalledPlugin implements PluginDisplayStrategy
         return $links;
     }
 
-    public function getControlsView(): string
+    /**
+     * The picture in the plugin's own folder, as a data URL; null when it has none.
+     */
+    public function ownPicture(): ?string
     {
-        return 'plugins::partials.installed.plugincontrols';
+        if (! file_exists($image = APP_ROOT.'/app/Plugins/'.str_replace('.', '', $this->foldername).'/screenshot.png')) {
+            return null;
+        }
+
+        return 'data:'.mime_content_type($image).';base64,'.base64_encode(file_get_contents($image));
     }
 
     public function getPluginImageData(): string
@@ -138,11 +168,8 @@ class InstalledPlugin implements PluginDisplayStrategy
             return $this->imageUrl;
         }
 
-        if (file_exists($image = APP_ROOT.'/app/Plugins/'.str_replace('.', '', $this->foldername).'/screenshot.png')) {
-            // Read image path, convert to base64 encoding
-            $imageData = base64_encode(file_get_contents($image));
-
-            return 'data: '.mime_content_type($image).';base64,'.$imageData;
+        if (($ownPicture = $this->ownPicture()) !== null) {
+            return $ownPicture;
         }
 
         $image = APP_ROOT.'/public/dist/images/svg/undraw_search_app_oso2.svg';
