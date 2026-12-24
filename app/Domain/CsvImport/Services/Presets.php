@@ -437,14 +437,16 @@ class Presets
      */
     private static function commaRuns(string $cell): ?array
     {
+        // Counted first, so a cell of millions of commas isn't taken apart.
+        if (substr_count($cell, ',') >= self::MAX_PROJECT_PARTS) {
+            return null;
+        }
+
         $commas = [-1];
         for ($at = strpos($cell, ','); $at !== false; $at = strpos($cell, ',', $at + 1)) {
             $commas[] = $at;
         }
         $commas[] = strlen($cell);
-        if (count($commas) - 1 > self::MAX_PROJECT_PARTS) {
-            return null;
-        }
 
         $between = fn (int $from, int $to): string => trim(substr($cell, $commas[$from] + 1, $commas[$to] - $commas[$from] - 1));
         $runs = [];
