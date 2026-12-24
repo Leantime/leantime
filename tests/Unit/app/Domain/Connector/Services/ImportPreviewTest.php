@@ -183,6 +183,36 @@ class ImportPreviewTest extends TestCase
         $this->assertSame([50, [false, true]], [$milestone['percentDone'], array_column($milestone['todos'], 'done')]);
     }
 
+    public function test_a_milestone_s_progress_weighs_effort_as_the_imported_milestone_does(): void
+    {
+        // A done 1-point to-do next to the open 3-point one: 1 of 4 points, as Tickets::progressOf() counts it.
+        $review = $this->review();
+        $review['values'][] = ['Key' => 'WEB-8', 'Summary' => 'Receipt', 'Due' => '', 'Points' => '1', Connector::ROW_KEY => 98, Connector::MILESTONE_KEY => 'WEB-1'];
+        $review['reviewedValues'][] = end($review['values']) + ['projectId' => 9, 'status' => 0];
+
+        $this->assertSame(25, $this->preview()->build($review)['milestones'][0]['percentDone']);
+
+        // Priority weighs too: the open to-do at the lowest priority (5), the done one at the highest (1).
+        $review['table']['columns'][] = ['source' => 'Priority', 'field' => 'priority'];
+        $review['reviewedValues'][1]['Priority'] = '5';
+        $review['reviewedValues'][4]['Priority'] = '1';
+
+        $this->assertSame(40, $this->preview()->build($review)['milestones'][0]['percentDone'], '1×2 of 1×2 + 3×1');
+    }
+
+    public function test_to_dos_getting_a_new_done_status_count_as_done(): void
+    {
+        // "Shipped", a done status the import adds: it has no label until the import makes it.
+        $review = $this->review();
+        $shipped = Connector::NEW_STATUS.'done:Shipped';
+        $review['reviewedValues'][1][Connector::NEW_STATUS_CHOSEN] = $shipped;
+        $review['reviewedValues'][1]['status'] = null;
+
+        $milestone = $this->preview()->build($review)['milestones'][0];
+
+        $this->assertSame([100, 'Shipped', true], [$milestone['percentDone'], $milestone['todos'][0]['status'], $milestone['todos'][0]['done']]);
+    }
+
     public function test_people_come_from_every_reviewed_row_not_only_the_shown_ones(): void
     {
         $review = $this->review();
