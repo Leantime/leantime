@@ -123,6 +123,10 @@ class RawMarkupTest extends Unit
             ],
             'class directive' => ['<div @class([\'maincontentinner\', \'wide\' => count($items) > 0])></div>', ['layout.content-box' => 1]],
             'conditional name in a class directive' => ['<a class="link" @class(["btn btn-primary" => $isMain])>A</a>', ['forms.button' => 1]],
+            'array key in a class condition' => ['<div @class([\'active\' => $row[\'progress\'] > 0])></div>', []],
+            'call in a class condition' => ['<a @class([\'link\' => in_array($kind, [\'btn\'])])>A</a>', []],
+            'name in the last class condition' => ['<a @class([\'link\' => str_contains($kind, \'btn\')])>A</a>', []],
+            'class name after a condition' => ['<a @class([\'link\' => in_array($kind, [1, 2]), \'btn\'])>A</a>', ['forms.button' => 1]],
             'unquoted class' => ['<a class=btn>A</a>', ['forms.button' => 1]],
             'unquoted type' => ['<input type=hidden name=a>', []],
             'attribute text inside a value' => ['<a title=\'Use class="btn" in an example\'>A</a>', []],
@@ -202,16 +206,19 @@ class RawMarkupTest extends Unit
     private static function withoutDirectives(string $source): string
     {
         $string = '"(?:[^"\\\\]|\\\\.)*+"|\'(?:[^\'\\\\]|\\\\.)*+\'';
+        $nestedBrackets = '/([\[(](?:'.$string.'|[^\[\]()"\']|(?1))*+[\])])/s';
 
         return preg_replace_callback(
             '/@(\w+)\s*(\((?:'.$string.'|[^()"\']|(?2))*+\))/s',
-            function (array $directive) use ($string): string {
+            function (array $directive) use ($string, $nestedBrackets): string {
                 if ($directive[1] !== 'class') {
                     return ' ';
                 }
 
-                // Every array key or value is a string right after "[" or ",".
-                preg_match_all('/[\[,]\s*('.$string.')/s', $directive[2], $names);
+                // A name starts an entry of the outer array: 'name' or 'name' => condition. Without
+                // nested brackets every comma left separates two entries.
+                $entries = preg_replace(['/^\(\s*\[|\]\s*\)$/', $nestedBrackets], '', $directive[2]);
+                preg_match_all('/(?:^|,)\s*('.$string.')/s', (string) $entries, $names);
 
                 return ' class="'.implode(' ', array_map(fn (string $name) => substr($name, 1, -1), $names[1])).'" ';
             },
