@@ -33,6 +33,15 @@ class RedisServiceProvider extends ServiceProvider
             $sessionsConfig = $app['config']['redis']['default'];
             $sessionsConfig['prefix'] = 'leantime_sessions:';
 
+            // phpredis takes TLS options nested under "stream" for a single server, but flat for a cluster
+            $tlsOptions = $this->tlsOptions((string) ($app['config']['redis']['ssl_ca'] ?? ''));
+            if ($tlsOptions !== []) {
+                $app['config']->set(
+                    'redis.options.context',
+                    $app['config']->useCluster ? $tlsOptions : ['stream' => $tlsOptions]
+                );
+            }
+
             // Prepare available redis connections
             // These connections (cache, installation, sessions) can be used for sessions and cache
             if ($app['config']->useCluster) {
@@ -86,6 +95,25 @@ class RedisServiceProvider extends ServiceProvider
     public function provides()
     {
         return ['redis', 'redis.connection'];
+    }
+
+    /**
+     * TLS options that make the client accept only a redis server whose certificate was signed by this CA.
+     *
+     * @param  string  $caFile  Path to the CA certificate. Empty keeps PHP's default (the system's CAs).
+     * @return array<string, string|bool>
+     */
+    private function tlsOptions(string $caFile): array
+    {
+        if ($caFile === '') {
+            return [];
+        }
+
+        return [
+            'cafile' => $caFile,
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+        ];
     }
 
     /**
