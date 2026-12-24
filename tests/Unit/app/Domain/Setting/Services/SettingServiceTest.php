@@ -277,6 +277,45 @@ class SettingServiceTest extends TestCase
         $this->assertFalse($result['saved']);
     }
 
+    /**
+     * The other main details are saved together with the name, so an empty name used to drop them
+     * while the page said everything was saved.
+     *
+     * @dataProvider emptyNames
+     */
+    public function test_an_empty_company_name_saves_nothing(?string $name): void
+    {
+        $saved = [];
+
+        try {
+            $this->saveMainDetails(['name' => $name, 'emojiSuggestions' => '1', 'primarycolor' => '#111111', 'secondarycolor' => '#222222'], $saved);
+            $this->fail('An empty name must be refused');
+        } catch (ValidationException $e) {
+            $this->assertSame(['name'], array_keys($e->getErrorData()));
+        }
+
+        $this->assertSame([], $saved);
+    }
+
+    /** @return array<string, array{0: string|null}> */
+    public static function emptyNames(): array
+    {
+        return ['empty' => [''], 'spaces' => ['  '], 'null, as the request middleware sends it' => [null]];
+    }
+
+    public function test_six_hours_is_saved_and_read_as_six_hours(): void
+    {
+        $this->assertSame(21600, $this->saveMainDetails(['messageFrequency' => '21600'])['companysettings.messageFrequency']);
+        $this->assertSame(21600, $this->saveMainDetails(['messageFrequency' => '36000'])['companysettings.messageFrequency'], 'the number a page opened before the update still sends');
+
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => fn ($key) => $key === 'companysettings.messageFrequency' ? '36000' : false,
+        ]);
+        $settings = $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('');
+
+        $this->assertSame(21600, $settings['companySettings']['messageFrequency']);
+    }
+
     // ---------------------------------------------------------------------
     // Mobile push relay settings, saved with the main company details.
     // ---------------------------------------------------------------------
@@ -286,11 +325,11 @@ class SettingServiceTest extends TestCase
      * setting it wrote, keyed by setting name.
      *
      * @param  array<string, mixed>  $extra
+     * @param  array<string, mixed>  $saved  Filled as well, so a refused save can be looked at.
      * @return array<string, mixed>
      */
-    private function saveMainDetails(array $extra): array
+    private function saveMainDetails(array $extra, array &$saved = []): array
     {
-        $saved = [];
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => false,
             'saveSetting' => function ($key, $value) use (&$saved) {

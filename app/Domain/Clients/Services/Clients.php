@@ -268,6 +268,18 @@ class Clients extends BaseService
     }
 
     /**
+     * The projects that keep a client from being deleted, because they have to-dos or milestones.
+     *
+     * @param  int  $clientId  Client id
+     * @return array<int, array{id: int, name: string}> Empty when the client can be deleted
+     */
+    #[RequiresPermission(ClientsPermissions::VIEW, global: true)]
+    public function getProjectsBlockingDeletion(int $clientId): array
+    {
+        return $this->clientRepository->getProjectsWithTickets($clientId);
+    }
+
+    /**
      * Creates a new client after validating it and checking for duplicates.
      *
      * The name is required, and no other client may have the same name, ignoring case and spaces

@@ -12,6 +12,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
+use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushRelay;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
@@ -432,7 +433,7 @@ class Setting extends BaseService
 
         $messageFrequency = $this->settingsRepo->getSetting('companysettings.messageFrequency');
         if ($messageFrequency !== false) {
-            $companySettings['messageFrequency'] = $messageFrequency;
+            $companySettings['messageFrequency'] = EmailFrequency::seconds($messageFrequency);
         }
 
         // Load default notification event types
@@ -555,7 +556,7 @@ class Setting extends BaseService
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions or newSettingsLayout is sent but is not a boolean,
+     * @throws ValidationException When name is sent but empty, emojiSuggestions or newSettingsLayout is sent but is not a boolean,
      *                             defaultClientId is sent but isn't 0 or the id of a client, or
      *                             idleTimeoutMinutes is sent but isn't 0 or an offered choice. Nothing is
      *                             saved then.
@@ -567,6 +568,14 @@ class Setting extends BaseService
     public function saveCompanySettings(array $params): bool
     {
         $saved = false;
+
+        // The company name can't be emptied. Checked before anything is saved: the other main
+        // details are saved together with it, so an empty name would drop them without a word.
+        if (array_key_exists('name', $params) && trim((string) $params['name']) === '') {
+            $message = 'The company name is required.';
+
+            throw new ValidationException(['name' => [$message]], $message);
+        }
 
         // The default client for new projects: 0 or empty means none. Checked before anything is
         // saved, so a wrong id doesn't leave the form half saved.
@@ -660,7 +669,7 @@ class Setting extends BaseService
         if (isset($params['name']) && $params['name'] != '' && isset($params['language']) && $params['language'] != '') {
             $this->settingsRepo->saveSetting('companysettings.sitename', htmlspecialchars(addslashes($params['name'])));
             $this->settingsRepo->saveSetting('companysettings.language', htmlentities(addslashes($params['language'])));
-            $this->settingsRepo->saveSetting('companysettings.messageFrequency', (int) $params['messageFrequency']);
+            $this->settingsRepo->saveSetting('companysettings.messageFrequency', EmailFrequency::seconds($params['messageFrequency'] ?? 0));
 
             // Clear the localization cache so middleware re-fetches on next request
             session()->forget('localization.cached');

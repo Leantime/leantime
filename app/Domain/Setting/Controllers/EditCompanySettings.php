@@ -6,10 +6,12 @@ use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\UI\Theme;
 use Leantime\Domain\Api\Services\Api as ApiService;
 use Leantime\Domain\Clients\Permissions\ClientsPermissions;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
+use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\Push as PushService;
 use Leantime\Domain\Notifications\Services\PushRelay;
@@ -84,6 +86,7 @@ class EditCompanySettings extends Controller
         // The default client for new projects is picked from the client list; without access to
         // it the field isn't shown (and so isn't saved).
         $this->tpl->assign('clients', can(ClientsPermissions::VIEW) ? $this->clientService->getAll() : null);
+        $this->tpl->assign('emailFrequencyChoices', EmailFrequency::choicesFrom(EmailFrequency::COMPANY_MINIMUM));
         $this->tpl->assign('idleTimeoutOptions', IdleTimeout::OPTIONS);
         $this->tpl->assign('notificationCategories', Notification::NOTIFICATION_CATEGORIES);
         $this->tpl->assign('defaultNotificationTypes', $companySettingsView['defaultNotificationTypes']);
@@ -120,7 +123,18 @@ class EditCompanySettings extends Controller
             $params['telemetryActive'] = isset($_POST['telemetryActive']);
         }
 
-        $saved = $this->settingsSvc->saveCompanySettings($params);
+        try {
+            $saved = $this->settingsSvc->saveCompanySettings($params);
+        } catch (ValidationException $e) {
+            if (! isset($e->getErrorData()['name'])) {
+                throw $e;
+            }
+
+            // The page checks this first and keeps the form; this is for a request that didn't.
+            $this->tpl->setNotification($this->language->__('notification.enter_company'), 'error');
+
+            return Frontcontroller::redirect(BASE_URL.'/setting/editCompanySettings');
+        }
 
         if ($saved) {
             $this->tpl->setNotification($this->language->__('notifications.company_settings_edited_successfully'), 'success');

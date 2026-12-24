@@ -893,10 +893,11 @@ class UsersServiceTest extends TestCase
 
     /**
      * @param  array<string, mixed>|null  $daySchedule  The stored schedule, null for none.
+     * @param  array<string, string>  $settings  Other stored settings.
      */
-    private function localeService(?array $daySchedule, array &$saved): UserService
+    private function localeService(?array $daySchedule, array &$saved, array $settings = []): UserService
     {
-        $stored = $daySchedule === null ? [] : ['usersettings.1.daySchedule' => serialize($daySchedule)];
+        $stored = $daySchedule === null ? $settings : $settings + ['usersettings.1.daySchedule' => serialize($daySchedule)];
 
         return $this->makeService($this->profileRepo(), [
             'settingsService' => $this->settingsStore($stored, $saved),
@@ -985,6 +986,47 @@ class UsersServiceTest extends TestCase
             $settings = $this->localeService($stored, $saved)->getOwnProfileSettings(1);
 
             $this->assertSame($expected, [$settings['workStart'], $settings['workEnd']]);
+        }
+    }
+
+    /**
+     * @dataProvider emailFrequencies
+     */
+    public function test_the_profile_shows_the_email_frequency_that_is_used(?string $own, ?string $company, int $chosen, int $companyWait, int $firstChoice): void
+    {
+        $saved = [];
+        $settings = array_filter([
+            'usersettings.1.messageFrequency' => $own,
+            'companysettings.messageFrequency' => $company,
+        ], fn (?string $value): bool => $value !== null);
+
+        $frequency = $this->localeService(null, $saved, $settings)->getOwnProfileSettings(1)['emailFrequency'];
+
+        $this->assertSame([$chosen, $companyWait], [$frequency['chosen'], $frequency['company']]);
+        $this->assertSame($firstChoice, array_key_first($frequency['choices']));
+    }
+
+    /** @return array<string, array{own: string|null, company: string|null, chosen: int, companyWait: int, firstChoice: int}> */
+    public static function emailFrequencies(): array
+    {
+        return [
+            'nothing chosen anywhere' => ['own' => null, 'company' => null, 'chosen' => 0, 'companyWait' => 900, 'firstChoice' => 60],
+            'only the company chose' => ['own' => '0', 'company' => '3600', 'chosen' => 0, 'companyWait' => 3600, 'firstChoice' => 3600],
+            'own choice' => ['own' => '86400', 'company' => '3600', 'chosen' => 86400, 'companyWait' => 3600, 'firstChoice' => 3600],
+            'own choice shorter than the company, so without effect' => ['own' => '300', 'company' => '3600', 'chosen' => 0, 'companyWait' => 3600, 'firstChoice' => 3600],
+            '6 hours with the old number' => ['own' => '36000', 'company' => '36000', 'chosen' => 21600, 'companyWait' => 21600, 'firstChoice' => 21600],
+        ];
+    }
+
+    public function test_the_company_setting_and_six_hours_are_saved_as_picked(): void
+    {
+        // The request middleware turns the empty choice into null.
+        foreach ([['', 0], [null, 0], ['21600', 21600], ['36000', 21600]] as [$sent, $stored]) {
+            $saved = [];
+            $this->makeService($this->profileRepo(), ['settingsService' => $this->settingsStore([], $saved)])
+                ->saveOwnNotificationPreferences(1, ['messagesfrequency' => $sent]);
+
+            $this->assertSame($stored, $saved['usersettings.1.messageFrequency']);
         }
     }
 }
