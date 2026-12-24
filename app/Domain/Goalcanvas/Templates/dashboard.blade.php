@@ -224,7 +224,6 @@ foreach ($allCanvas as $canvasRow) {
 {!! $tpl->viewFactory->make($tpl->getTemplatePath('canvas', 'modals'), $__data)->render() !!}
 
 </div>
-</div>
 
 <script type="text/javascript">
 jQuery(document).ready(function() {

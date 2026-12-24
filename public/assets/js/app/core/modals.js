@@ -752,7 +752,8 @@ leantime.modals = (function () {
         openModal:openModal,
         setCustomModalCallback:setCustomModalCallback,
         closeModal:closeModal,
-        softReload:softReload
+        softReload:softReload,
+        releaseContent:releaseContent
 
     };
 

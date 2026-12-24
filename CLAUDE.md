@@ -565,6 +565,15 @@ Admins switch features on or off per project (Project settings → Modules). It 
 - Cross-project reads that services serve in-process (MCP tools, polling) filter rows with `ProjectModules::withoutSwitchedOffProjects()`, which bulk-loads the switches in one query.
 - The old per-project `menuType` column is retired: core no longer reads or writes it. It stays in the schema until the plugins that still select it are updated.
 
+#### Side Apps (right-hand rail + panel)
+An icon rail on the right edge of every screen that uses the main layout; clicking an icon opens that app in a panel between the page content and the rail (one app at a time). No apps registered → no rail.
+- **Infra in Core** (`app/Core/UI/SideApps`): `SideApp` (id, title, icon, `endpoint`, order, `permission`, `refreshOn`, `href`, `visibleWhen`) and `SideAppRegistry`. The `App` view composer passes the apps the user may see to `sections/sideApps.blade.php`; behaviour is `public/assets/js/app/core/sideApps.js`, styles `css/components/side-apps.css`.
+- **Registering**: core domains in their `register.php` (`app()->make(SideAppRegistry::class)->register(new SideApp(...))`); plugins with `$registration->registerSideApp(['endpoint' => 'myplugin/sideApp/get', ...])`.
+- **An app is an htmx fragment** (an `HxController` + partial) rendered at `/hx/{endpoint}`. `refreshOn` lists the client events (event classes or raw names) that re-fetch it while open. Its action carries its own `#[RequiresPermission]`: the registry's `permission` and `visibleWhen` only hide the icon. `icon` takes Font Awesome classes or an image path.
+- **State**: open app (`sideApps.open`) and panel width (`sideApps.width`) are per-user `UiState` rows; the layout renders the panel open server-side. Phones start closed on every page and don't save open/close.
+- **The panel is rebuilt on every full page load** (it survives dialog soft reloads). An app must restore itself each time it renders, from the server or `localStorage`; it can't keep state in memory across pages. An app's script must not rely on page globals or page-wide selectors: it shares the page with whatever screen is showing.
+- **Layout**: rail and panel are sticky columns of the shell row (`.mainwrapper > .overlay`: left menu | `.rightpanel` content | panel | rail); the window stays the scroll container. Below 768px the open panel takes the content's place.
+
 ## Frontend Architecture
 
 ### Build System
