@@ -7868,7 +7868,9 @@ class Tickets extends BaseService
 
             $items = $groups[$key]['tickets'] ?? [];
             $page = ['total' => count($items), 'position' => $position, 'shown' => 0, 'more' => $items !== [], 'tickets' => []];
-            if ($items === [] || ! $this->isTodoGroupClosed((string) $key, $position, $onlyGroup)) {
+            // A later page of a group that was closed meanwhile is still sent, and leaves it closed.
+            $isClosed = $items !== [] && $from === 0 && $this->isTodoGroupClosed((string) $key, $position, $onlyGroup);
+            if (! $isClosed) {
                 $until = match (true) {
                     $onlyGroup !== null => $from + $limit,
                     is_numeric($rowsShown[$key] ?? null) => (int) $rowsShown[$key],

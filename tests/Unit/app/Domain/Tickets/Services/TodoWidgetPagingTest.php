@@ -172,6 +172,11 @@ class TodoWidgetPagingTest extends TestCase
         $this->assertSame([self::MILESTONE_ID], $this->rootIds($last));
         $this->assertSame([7, false], [$last[1]['shown'], $last[1]['more']]);
 
+        // A page on its way when the group is closed doesn't open it again.
+        $states = $this->uiStates(['accordion_content-ticketBox1-1-0' => 'closed']);
+        $this->assertSame([14], $this->rootIds($this->widgetPage(1, ['group' => '1', 'from' => 1])['tickets']));
+        $this->assertSame('closed', $states->get('accordion_content-ticketBox1-1-0'));
+
         // The second group keeps its own place in the list, also when it is the only one sent.
         $this->assertSame(1, $this->widgetPage(1, ['group' => '2', 'from' => 0])['tickets'][2]['position']);
     }

@@ -26,7 +26,8 @@
     }
 @endphp
 
-{{-- A refresh keeps the to-dos already loaded: it sends the rows each group shows (rows[group]).
+{{-- A refresh keeps the to-dos already loaded: it sends the rows each group shows (rows[group]),
+     and so do the forms that add a to-do.
      Forms and filters in here redraw the whole widget and carry hx-sync="#yourToDoContainer:replace":
      they stop a refresh that is still on its way. Otherwise that refresh would replace the widget
      first, and their own answer (the new to-do) would have no place left on the page.
@@ -181,6 +182,7 @@
                          style="margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
                         <form method="post"
                               hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
+                              hx-include="#yourToDoContainer .todo-rows"
                               hx-target="#yourToDoContainer"
                               hx-sync="#yourToDoContainer:replace"
                               hx-disabled-elt="find [type=submit]"
@@ -260,6 +262,7 @@
                              style="margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
                             <form method="post"
                                   hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
+                                  hx-include="#yourToDoContainer .todo-rows"
                                   hx-target="#yourToDoContainer"
                                   hx-sync="#yourToDoContainer:replace"
                                   hx-disabled-elt="find [type=submit]"

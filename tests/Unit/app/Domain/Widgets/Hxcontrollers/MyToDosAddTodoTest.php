@@ -17,6 +17,8 @@ use Unit\TestCase;
  */
 class MyToDosAddTodoTest extends TestCase
 {
+    private mixed $rowsAskedFor = null;
+
     use \Codeception\Test\Feature\Stub;
 
     /** @return array{0: list<string>, 1: int} The messages shown and the number of to-dos saved. */
@@ -25,7 +27,7 @@ class MyToDosAddTodoTest extends TestCase
         $messages = new \ArrayObject;
         $saved = new \ArrayObject;
         $properties = [
-            'incomingRequest' => IncomingRequest::create('/widgets/myToDos/addTodo', 'POST', ['headline' => 'Call the printer', 'projectId' => '4', 'quickadd' => 'true']),
+            'incomingRequest' => IncomingRequest::create('/widgets/myToDos/addTodo', 'POST', ['headline' => 'Call the printer', 'projectId' => '4', 'quickadd' => 'true', 'rows[later]' => '71', 'rows[12]' => '3']),
             'tpl' => $this->make(Template::class, [
                 'setNotification' => fn (string $message, string $type) => $messages->append($type.': '.$message),
                 'setHTMXEvent' => fn () => null,
@@ -46,7 +48,11 @@ class MyToDosAddTodoTest extends TestCase
 
                     return 12;
                 },
-                'getToDoWidgetData' => fn () => [],
+                'getToDoWidgetData' => function (int $userId, array $params): array {
+                    $this->rowsAskedFor = $params['rows'] ?? null;
+
+                    return [];
+                },
             ]),
             $this->make(PermissionService::class, ['currentUserCan' => fn (string $key, ?int $projectId) => $allowed && $projectId === 4]),
         );
@@ -63,5 +69,6 @@ class MyToDosAddTodoTest extends TestCase
     public function test_someone_who_may_gets_the_to_do(): void
     {
         $this->assertSame([['success: notifications.ticket_saved'], 1], $this->add(true));
+        $this->assertSame(['later' => '71', 12 => '3'], $this->rowsAskedFor, 'the to-dos already loaded stay on the page');
     }
 }
