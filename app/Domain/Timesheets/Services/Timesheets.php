@@ -224,10 +224,13 @@ class Timesheets extends BaseService
     /**
      * logTime, will always add hours or increment existing values
      *
-     *
+     * @param  int  $ticketId  The to-do the time is for.
+     * @param  array  $params  date (or dateString / timestamp), hours, kind (a key of the
+     *                         repository's kind list), description, and userId for managers.
      *
      * @throws BindingResolutionException
      * @throws MissingParameterException
+     * @throws ValidationException When kind is not a known type of work.
      *
      * @api
      */
@@ -276,6 +279,12 @@ class Timesheets extends BaseService
 
         if (! isset($params['kind'])) {
             throw new MissingParameterException('Timesheet type is a required field');
+        }
+
+        // Same list editTimeEntry() checks: an unknown type would be saved as is and shown as
+        // General, billable.
+        if (! is_string($params['kind']) || ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)) {
+            self::refuse('kind', 'The kind is one of: '.implode(', ', array_keys($this->timesheetsRepo->kind)).'.');
         }
 
         $values['hours'] = $params['hours'];

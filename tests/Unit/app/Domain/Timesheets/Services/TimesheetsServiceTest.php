@@ -1423,4 +1423,34 @@ class TimesheetsServiceTest extends TestCase
 
         $this->makeService(timesheetsRepo: $repo, perms: $perms)->markInvoiced([7]);
     }
+
+    /**
+     * logTime checks the type of work against the same list editTimeEntry does. An unknown type
+     * used to be saved as is and shown as General, billable.
+     */
+    public function test_log_time_refuses_an_unknown_type_of_work(): void
+    {
+        $saved = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'addTime' => function (array $values) use (&$saved): bool {
+                $saved[] = $values['kind'];
+
+                return true;
+            },
+        ]);
+        $users = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $users);
+        $general = TimesheetRepository::GENERAL_WORK_TICKET_ID;
+
+        try {
+            $service->logTime($general, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'Design']);
+            $this->fail('an unknown type is refused');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('The kind is one of: GENERAL_BILLABLE, GENERAL_NOT_BILLABLE', $e->getMessage());
+        }
+        $this->assertSame([], $saved, 'nothing is saved');
+
+        $this->assertTrue($service->logTime($general, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'DEVELOPMENT']));
+        $this->assertSame(['DEVELOPMENT'], $saved);
+    }
 }

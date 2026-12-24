@@ -31,7 +31,7 @@ class GetWeeklyTimesheetsTool extends Tool
     {
         return [
             'weekStart' => $schema->string()
-                ->description('Start date of the week in ISO8601 format.')
+                ->description('A day in the week, YYYY-MM-DD. The week starts on the first day of the week where you are (Sunday or Monday).')
                 ->required(),
             'projectId' => $schema->integer()
                 ->description('Project ID to filter by (optional).'),
@@ -90,8 +90,15 @@ class GetWeeklyTimesheetsTool extends Tool
         $response = "## Weekly Timesheet\n";
         $response .= 'Week of '.$fromDate->formatDateForUser().' to '.$weekEnd->formatDateForUser()."\n\n";
 
-        $response .= "| Task | Type | Mon | Tue | Wed | Thu | Fri | Sat | Sun | Total |\n";
-        $response .= "|------|------|-----|-----|-----|-----|-----|-----|-----|-------|\n";
+        // The service's day1 is the first day of the week where the person is (Sunday or Monday),
+        // so the headings come from the week's own dates.
+        $headings = [];
+        for ($i = 0; $i < 7; $i++) {
+            $day = $fromDate->addDays($i);
+            $headings[] = $day->format('D').' '.$day->formatDateForUser();
+        }
+        $response .= '| Task | Type | '.implode(' | ', $headings)." | Total |\n";
+        $response .= '|------|------|'.str_repeat('-----|', 7)."-------|\n";
 
         $dailyTotals = [0, 0, 0, 0, 0, 0, 0];
         $grandTotal = 0;

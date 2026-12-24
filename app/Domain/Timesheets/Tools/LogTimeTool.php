@@ -42,7 +42,8 @@ class LogTimeTool extends Tool
                 ->description('Date for the time entry in ISO8601 format.')
                 ->required(),
             'kind' => $schema->string()
-                ->description('Type of work (e.g., GENERAL_BILLABLE, DEVELOPMENT).')
+                ->enum(array_keys($this->timesheetsService->getLoggableHourTypes()))
+                ->description('Type of work. Ask the person when it isn\'t clear which one, and whether the work is billable.')
                 ->required(),
             'description' => $schema->string()
                 ->description('Description of the work performed.'),

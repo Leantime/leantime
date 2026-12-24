@@ -1,0 +1,114 @@
+<?php
+
+namespace Unit\app\Domain\Timesheets\Tools;
+
+use Carbon\CarbonImmutable;
+use Laravel\Mcp\Request;
+use Leantime\Core\Support\CarbonMacros;
+use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Domain\Timesheets\Services\Timesheets;
+use Leantime\Domain\Timesheets\Tools\GetProjectTimesheetsTool;
+use Leantime\Domain\Timesheets\Tools\GetTimesheetSummaryTool;
+use Leantime\Domain\Timesheets\Tools\GetUserTimesheetsTool;
+use Leantime\Domain\Timesheets\Tools\GetWeeklyTimesheetsTool;
+use Unit\TestCase;
+
+/**
+ * The timesheet read tools ask the service for the right window: a plain date is the person's
+ * whole day, in UTC. Before, the current time of day was added, which cut most of the first day
+ * off. The weekly view labels its columns with the week's own dates.
+ */
+class TimesheetReadToolsTest extends TestCase
+{
+    use \Codeception\Test\Feature\Stub;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        session(['userdata.id' => 1, 'usersettings.timezone' => 'America/New_York', 'usersettings.date_format' => 'm/d/Y']);
+        app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::mixin(new CarbonMacros('America/New_York', 'en-US', 'm/d/Y', 'h:i A'));
+    }
+
+    protected function tearDown(): void
+    {
+        session(['usersettings.timezone' => null, 'usersettings.date_format' => null]);
+        app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_plain_dates_are_the_persons_whole_days(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23 15:30:00', 'America/New_York'));
+        $window = [];
+        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable'], 'getAll' => function ($dateFrom, $dateTo) use (&$window) {
+            $window[] = [$dateFrom->format('Y-m-d H:i:s e'), $dateTo->format('Y-m-d H:i:s e')];
+
+            return [['projectId' => 5, 'name' => 'Website', 'hours' => 2.5, 'workDate' => '2026-12-22 05:00:00', 'headline' => 'Call', 'description' => '', 'kind' => 'GENERAL_BILLABLE', 'firstname' => 'Ana', 'lastname' => 'Lopez', 'userId' => 1, 'ticketId' => 3]];
+        }]);
+
+        $tools = [
+            new GetUserTimesheetsTool($service),
+            new GetProjectTimesheetsTool($service),
+            new GetTimesheetSummaryTool($service),
+        ];
+        foreach ($tools as $tool) {
+            $response = $tool->handle(new Request(['dateFrom' => '2026-12-22', 'dateTo' => '2026-12-23', 'projectId' => 5, 'groupBy' => 'project']));
+            $this->assertFalse($response->isError(), $tool::class);
+            $this->assertStringContainsString('From: 12/22/2026 to 12/23/2026', (string) $response->content(), $tool::class);
+        }
+
+        $whole = ['2026-12-22 05:00:00 UTC', '2026-12-24 04:59:59 UTC'];
+        $this->assertSame([$whole, $whole, $whole], $window, 'from the start of Dec 22 to the end of Dec 23 in New York');
+
+        // A datetime is used as given.
+        $window = [];
+        $tools[0]->handle(new Request(['dateFrom' => '2026-12-22T09:00:00-05:00', 'dateTo' => '2026-12-22T17:00:00-05:00']));
+        $this->assertSame([['2026-12-22 14:00:00 UTC', '2026-12-22 22:00:00 UTC']], $window);
+    }
+
+    public function test_an_unreadable_date_is_refused_before_the_search(): void
+    {
+        $asked = false;
+        $service = $this->make(Timesheets::class, ['getAll' => function () use (&$asked) {
+            $asked = true;
+
+            return [];
+        }]);
+
+        foreach ([['2026-02-30', '2026-03-01'], ['last week', '2026-12-23'], [null, '2026-12-23']] as [$from, $to]) {
+            $response = (new GetUserTimesheetsTool($service))->handle(new Request(['dateFrom' => $from, 'dateTo' => $to]));
+            $this->assertTrue($response->isError(), json_encode([$from, $to]));
+            $this->assertStringContainsString('YYYY-MM-DD', (string) $response->content());
+        }
+        $this->assertFalse($asked);
+    }
+
+    /**
+     * The service's day1 is the first day of the person's week, Sunday in some regions. The
+     * headings used to be Mon to Sun whatever the week, so Tuesday's hours read as Wednesday's.
+     */
+    public function test_weekly_columns_are_headed_with_the_weeks_own_dates(): void
+    {
+        $from = null;
+        $service = $this->make(Timesheets::class, ['getWeeklyTimesheets' => function ($projectId, $fromDate) use (&$from) {
+            $from = $fromDate;
+
+            return [['headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'rowSum' => 3.5, 'day1' => ['hours' => 0], 'day2' => ['hours' => 0], 'day3' => ['hours' => 3.5], 'day4' => [], 'day5' => [], 'day6' => [], 'day7' => []]];
+        }]);
+
+        $text = (string) (new GetWeeklyTimesheetsTool($service))->handle(new Request(['weekStart' => '2026-12-22']))->content();
+
+        $headings = [];
+        for ($i = 0; $i < 7; $i++) {
+            $day = $from->addDays($i);
+            $headings[] = $day->format('D').' '.$day->format('m/d/Y');
+        }
+        $this->assertStringContainsString('| Task | Type | '.implode(' | ', $headings).' | Total |', $text);
+        $this->assertContains('Tue 12/22/2026', $headings, 'the asked day is in the week, under its own name');
+        $this->assertStringContainsString('| Call | GENERAL_BILLABLE | - | - | 3.5 |', $text, 'day3 sits under the third heading');
+        $this->assertSame(CarbonImmutable::parse('2026-12-22', 'America/New_York')->startOfWeek()->format('Y-m-d'), $from->format('Y-m-d'), 'the week the service reads starts on the first heading');
+    }
+}

@@ -35,10 +35,10 @@ class GetProjectTimesheetsTool extends Tool
                 ->description('Project ID to get timesheets for.')
                 ->required(),
             'dateFrom' => $schema->string()
-                ->description('Start date in ISO8601 format.')
+                ->description('First day, YYYY-MM-DD (from the start of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'dateTo' => $schema->string()
-                ->description('End date in ISO8601 format.')
+                ->description('Last day, YYYY-MM-DD (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'userId' => $schema->integer()
                 ->description('Only this person\'s entries. Without it, everyone\'s.'),
@@ -69,8 +69,11 @@ class GetProjectTimesheetsTool extends Tool
 
         $projectId = (int) ($arguments['projectId'] ?? 0);
 
-        $fromDate = dtHelper()->parseUserDateTime($arguments['dateFrom']);
-        $toDate = dtHelper()->parseUserDateTime($arguments['dateTo']);
+        $range = TimesheetDateRange::fromArguments($arguments['dateFrom'] ?? null, $arguments['dateTo'] ?? null);
+        if ($range === null) {
+            return Response::error(TimesheetDateRange::ERROR);
+        }
+        [$fromDate, $toDate] = $range;
         $userId = ($arguments['userId'] ?? null);
 
         // The service checks it: timesheets.manage for everyone's or someone else's time,
