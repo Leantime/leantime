@@ -324,7 +324,7 @@ leantime.pluginsController = (function () {
     var turnedOn = function () {
         var id = turning.left.shift();
         var row = document.getElementById(id);
-        if (row && row.querySelector('.plugin-state--on') === null) {
+        if (row && row.querySelector('.lt-accordion-actions .plugin-state--on') === null) {
             turning.failed.push(id);
         }
         turnOnNext();
@@ -360,7 +360,8 @@ leantime.pluginsController = (function () {
     document.addEventListener('htmx:afterRequest', function (event) {
         var config = event.detail.requestConfig;
         var row = config && turning.left.length > 0 ? config.elt.closest('[data-plugin-row]') : null;
-        if (!row || row.id !== turning.left[0]) {
+        // Not another key that is saved in the meantime.
+        if (!row || row.id !== turning.left[0] || !/\/manage\/(enable|row)/.test(config.path)) {
             return;
         }
 
