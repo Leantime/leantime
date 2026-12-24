@@ -36,6 +36,8 @@ class MilestoneProgressTest extends TestCase
 
     private TicketsService $ticketsService;
 
+    private SQLiteConnection $connection;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,7 +47,7 @@ class MilestoneProgressTest extends TestCase
             'currentProject' => self::PROJECT_ID,
         ]);
 
-        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection = $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $this->createSchema($connection);
         $this->seedMilestoneWithOneEquallyWeightedTaskPerSprint($connection);
 
@@ -92,6 +94,27 @@ class MilestoneProgressTest extends TestCase
 
         $this->assertSame(50.0, $this->ticketsService->getMilestoneProgress(self::MILESTONE_ID));
         $this->assertSame($selectedSprint, session('currentSprint'));
+    }
+
+    /** Archived to-dos count as done: archiving finished work must not lower a milestone's progress. */
+    public function test_an_archived_to_do_counts_as_done(): void
+    {
+        $this->connection->table('zp_tickets')->where('id', 11)->update(['status' => -1]);
+
+        $this->assertSame(50.0, $this->ticketsService->getMilestoneProgress(self::MILESTONE_ID));
+    }
+
+    public function test_to_dos_in_a_not_counted_status_are_left_out(): void
+    {
+        $todo = fn (int $status): array => ['storypoints' => 3, 'priority' => 3, 'status' => $status];
+        $labels = [3 => ['statusType' => 'NEW'], 0 => ['statusType' => 'DONE'], 7 => ['statusType' => 'NONE'], -1 => ['statusType' => 'DONE']];
+        $archivedNotCounted = [-1 => ['statusType' => 'NONE']] + $labels;
+
+        $this->assertSame(50.0, TicketsService::progressOf([$todo(0), $todo(3), $todo(7)], $labels));
+        $this->assertSame(50.0, TicketsService::progressOf([$todo(-1), $todo(3)], $labels));
+        $this->assertSame(0.0, TicketsService::progressOf([$todo(-1), $todo(3)], $archivedNotCounted));
+        $this->assertSame(0.0, TicketsService::progressOf([$todo(-1), $todo(7)], $archivedNotCounted), 'nothing counted');
+        $this->assertSame(0.0, TicketsService::progressOf([], $labels), 'no to-dos');
     }
 
     /**

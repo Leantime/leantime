@@ -434,9 +434,14 @@ class Goalcanvas extends BaseService
             $this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []
         );
 
-        $summary = ['total' => count($milestones)] + $empty;
+        $summary = $empty;
         foreach ($milestones as $m) {
             $type = $m['statusType'];
+            if ($type === 'NONE') {
+                continue; // "Not counted": listed with the goal, left out of its numbers.
+            }
+
+            $summary['total']++;
             if ($type === 'DONE') {
                 $summary['done']++;
             } elseif ($type === 'INPROGRESS') {
@@ -601,9 +606,11 @@ class Goalcanvas extends BaseService
             return $empty;
         }
 
-        $milestones = $this->filterAccessibleMilestones(
-            $this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []
-        );
+        // A milestone in a "Not counted" status is still listed with the goal, but not in its numbers.
+        $milestones = array_values(array_filter(
+            $this->filterAccessibleMilestones($this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []),
+            fn (array $milestone) => ($milestone['statusType'] ?? 'NEW') !== 'NONE'
+        ));
         if ($milestones === []) {
             return $empty;
         }

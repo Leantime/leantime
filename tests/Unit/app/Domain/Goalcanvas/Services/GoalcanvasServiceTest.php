@@ -889,6 +889,23 @@ class GoalcanvasServiceTest extends TestCase
         $this->assertSame(1, $rollup['currentMilestoneId']);            // first not-done
     }
 
+    public function test_a_not_counted_milestone_is_listed_with_its_goal_but_not_in_its_numbers(): void
+    {
+        $repo = $this->goalRepoWithMilestones([
+            $this->milestone(1, 'DONE', 100, '2025-01-01 00:00:00', '2025-02-01 00:00:00'),
+            $this->milestone(2, 'NONE', 0, '2024-01-01 00:00:00', '2026-01-01 00:00:00'),
+        ]);
+        $service = $this->service($repo, null, $this->projectsWithAccess([9]));
+
+        $rollup = $service->getGoalRollup(7);
+        $this->assertSame([1, 1, 0, 100], [$rollup['total'], $rollup['done'], $rollup['notStarted'], $rollup['percentComplete']]);
+        $this->assertSame('2025-02-01 00:00:00', $rollup['endDate']);
+
+        $goal = $service->getGoalMilestones(7);
+        $this->assertCount(2, $goal['milestones']);
+        $this->assertSame(['total' => 1, 'done' => 1, 'inProgress' => 0, 'notStarted' => 0], $goal['summary']);
+    }
+
     public function test_get_goal_rollup_skips_zero_sentinel_dates(): void
     {
         $repo = $this->goalRepoWithMilestones([

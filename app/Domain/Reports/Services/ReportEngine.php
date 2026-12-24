@@ -125,9 +125,9 @@ class ReportEngine extends BaseService
         $milestones = $this->reportEngineRepository->getMilestonesForProjects($projectIds, $userId, $clientId);
         $doneStatusesByProject = $this->getDoneStatusesByProject($projectIds);
 
-        $tasksByMilestone = $this->groupTasksByMilestone(
+        $tasksByMilestone = $this->groupTasksByMilestone($this->withoutNotCounted(
             $this->reportEngineRepository->getTasksForMilestones(array_map(fn ($m) => (int) $m->id, $milestones))
-        );
+        ));
 
         $now = CarbonImmutable::now('UTC');
         $horizon = $period->upcomingHorizon();
@@ -437,6 +437,25 @@ class ReportEngine extends BaseService
         }
 
         return $map;
+    }
+
+    /**
+     * The tasks without the ones in a "Not counted" status, so they are in neither the total nor
+     * the done count of a milestone. Each task is read by the statuses of its own project.
+     *
+     * @param  array<int, object>  $tasks
+     * @return array<int, object>
+     */
+    private function withoutNotCounted(array $tasks): array
+    {
+        $notCounted = [];
+
+        return array_values(array_filter($tasks, function (object $task) use (&$notCounted): bool {
+            $projectId = (int) $task->projectId;
+            $notCounted[$projectId] ??= TicketRepository::notCountedStatusIds($this->ticketRepository->getStateLabels($projectId));
+
+            return ! is_numeric($task->status) || ! in_array((int) $task->status, $notCounted[$projectId], true);
+        }));
     }
 
     private function hasDoneStatus(object $milestone, array $doneStatusesByProject): bool

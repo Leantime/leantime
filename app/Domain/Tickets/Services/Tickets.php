@@ -1290,6 +1290,7 @@ class Tickets extends BaseService
 
                 if (
                     $status == 'not_done' &&
+                    (int) $ticket['status'] !== self::ARCHIVED_STATUS &&
                     (
                         ! isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) ||
                         $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] !== 'DONE'
@@ -1343,7 +1344,7 @@ class Tickets extends BaseService
 
             foreach ($tickets as $ticket) {
 
-                if ($ticket['type'] !== 'milestone') {
+                if ($ticket['type'] !== 'milestone' && (int) $ticket['status'] !== self::ARCHIVED_STATUS) {
                     $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
                     if (isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) &&
@@ -2548,7 +2549,8 @@ class Tickets extends BaseService
             throw new EntryNotFoundException("Can't find milestone");
         }
 
-        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId]);
+        // Status "all": archived to-dos count too, as done unless the archived status is "Not counted".
+        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId, 'status' => 'all']);
         $prepareSearchParams['sprint'] = '';
 
         $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
@@ -2559,9 +2561,9 @@ class Tickets extends BaseService
     /**
      * Percent done (0-100) of a set of to-dos: each to-do weighs its effort (default 3) times a
      * priority factor (priority 1 weighs 2, 5 weighs 1), and the done ones' share of the total is
-     * the progress. Milestone progress uses it.
+     * the progress. To-dos in a "Not counted" status are left out. Milestone progress uses it.
      *
-     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status.
+     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status, archived ones included.
      * @param  array<int|string, array<string, mixed>>  $statusLabels  The project's status labels, with statusType.
      */
     public static function progressOf(iterable $tickets, array $statusLabels): float
@@ -2580,8 +2582,13 @@ class Tickets extends BaseService
 
         $totalScore = 0;
         $doneScore = 0;
+        $notCounted = TicketRepository::notCountedStatusIds($statusLabels);
 
         foreach ($tickets as $ticket) {
+            if (is_numeric($ticket['status']) && in_array((int) $ticket['status'], $notCounted, true)) {
+                continue;
+            }
+
             $effort = empty($ticket['storypoints']) ? $defaultEffort : $ticket['storypoints'];
             $priority = empty($ticket['priority']) ? $defaultPriority : $ticket['priority'];
 
@@ -7800,7 +7807,7 @@ class Tickets extends BaseService
 
         $milestoneProjects = array_column($milestones, 'projectId', 'id');
         $todosByMilestone = [];
-        foreach ($search(['projects' => $projectList($milestones), 'milestone' => implode(',', array_keys($milestoneProjects))]) as $todo) {
+        foreach ($search(['projects' => $projectList($milestones), 'milestone' => implode(',', array_keys($milestoneProjects)), 'status' => 'all']) as $todo) {
             $milestoneId = (int) $todo['milestoneid'];
             if ((int) ($milestoneProjects[$milestoneId] ?? 0) === (int) $todo['projectId']) {
                 $todosByMilestone[$milestoneId][] = $todo;

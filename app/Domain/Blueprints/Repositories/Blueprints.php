@@ -529,6 +529,7 @@ class Blueprints extends Repository
                         'zp_canvas_items.milestoneId'
                     )
                     ->where('progressSub.type', '<>', 'milestone');
+                $this->ticketRepo->onlyCountedTickets($query, (int) session('currentProject'), 'progressSub.status');
             }, 'percentDone')
             ->leftJoin('zp_canvas_items as parentKPI', 'zp_canvas_items.kpi', '=', 'parentKPI.id')
             ->leftJoin('zp_canvas as board', 'board.id', '=', 'zp_canvas_items.canvasId')

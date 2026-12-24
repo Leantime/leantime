@@ -391,6 +391,7 @@ class Standup extends BaseService
             'milestone' => implode(',', array_map(fn ($m) => (int) $m['id'], $milestones)),
             'excludeType' => 'milestone',
             'sprint' => '',
+            'status' => 'all',
         ], 'standard', null, false) ?: [] as $ticket) {
             $byMilestone[(int) $ticket['milestoneid']][] = $ticket;
         }

@@ -83,6 +83,7 @@ class ReportEngineTest extends TestCase
             1 => ['statusType' => 'NEW', 'name' => 'New'],
             2 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress'],
             3 => ['statusType' => 'DONE', 'name' => 'Done'],
+            7 => ['statusType' => 'NONE', 'name' => 'Canceled'],
         ]);
     }
 
@@ -196,6 +197,8 @@ class ReportEngineTest extends TestCase
             // Done: 5 points × priority-1 factor 2 = 10. Open: 5 × factor 1 (priority 5) = 5.
             (object) ['id' => 100, 'headline' => 'Done task', 'status' => 3, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
             (object) ['id' => 101, 'headline' => 'Open task', 'status' => 1, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 5, 'editTo' => null, 'dateToFinish' => null],
+            // "Not counted": in neither the total nor the done count.
+            (object) ['id' => 102, 'headline' => 'Canceled task', 'status' => 7, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 13, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
         ]);
 
         $report = $this->service->getMilestoneReportForProjects([10], $this->lastQuarter());

@@ -55,6 +55,7 @@ class CapacityAnalyzerTest extends TestCase
             0 => ['statusType' => 'DONE', 'name' => 'Done'],
             -1 => ['statusType' => 'DONE', 'name' => 'Archived'],
             7 => ['statusType' => 'DONE', 'name' => 'Shipped'],
+            8 => ['statusType' => 'NONE', 'name' => 'Canceled'],
         ]);
     }
 
@@ -108,6 +109,8 @@ class CapacityAnalyzerTest extends TestCase
             // Default done + archived — excluded.
             ['id' => 2, 'status' => 0, 'planHours' => 50.0, 'storypoints' => 0],
             ['id' => 3, 'status' => -1, 'planHours' => 25.0, 'storypoints' => 0],
+            // "Not counted" — excluded.
+            ['id' => 5, 'status' => 8, 'planHours' => 30.0, 'storypoints' => 0],
             // Open work — the only demand.
             ['id' => 4, 'status' => 3, 'planHours' => 10.0, 'storypoints' => 0],
         ]);

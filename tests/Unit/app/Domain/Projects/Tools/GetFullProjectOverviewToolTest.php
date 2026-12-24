@@ -56,6 +56,25 @@ class GetFullProjectOverviewToolTest extends TestCase
         $this->assertStringContainsString('**Overdue:** 1', $text);
     }
 
+    public function test_not_counted_to_dos_leave_the_total(): void
+    {
+        $text = (string) $this->tool([
+            'total' => 7,
+            'countsByType' => ['NEW' => 1, 'DONE' => 1, 'NONE' => 5],
+            'countsByStatus' => [
+                ['statusType' => 'NEW', 'label' => 'New', 'count' => 1],
+                ['statusType' => 'DONE', 'label' => 'Done', 'count' => 1],
+                ['statusType' => 'NONE', 'label' => 'Canceled', 'count' => 3],
+                ['statusType' => 'NONE', 'label' => '', 'count' => 2], // a status the project no longer has
+            ],
+            'active' => [],
+        ])->handle(new Request(['projectId' => 9]))->content();
+
+        $this->assertStringContainsString('**Total Tasks:** 4', $text);
+        $this->assertStringContainsString('**Completed:** 1 (25%)', $text);
+        $this->assertStringContainsString('**Not Started:** 3', $text);
+    }
+
     public function test_overdue_shows_a_lower_bound_when_not_every_open_to_do_was_listed(): void
     {
         $text = (string) $this->tool([

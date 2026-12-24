@@ -38,6 +38,11 @@ class Reports
         // Parse status groups from SQL format to arrays for cross-database compatibility
         $statusGroups = $this->dbHelper->parseStatusGroups($statusGroupsSQL);
 
+        // To-dos in a "Not counted" status leave the totals too, not only the open and done numbers.
+        // They stay in the hours: planned, remaining and logged hours are not a to-do count.
+        $notCounted = TicketRepository::notCountedStatusIds($ticketRepo->getStateLabels($projectId));
+        $isCounted = $notCounted === [] ? '1 = 1' : '(status IS NULL OR status NOT IN ('.implode(',', $notCounted).'))';
+
         // Build cross-database compatible date expression
         $yesterdayDate = $this->dbHelper->yesterdayDate();
 
@@ -57,35 +62,35 @@ class Reports
         // Build the select statement with cross-database functions
         $query->selectRaw($this->dbHelper->wrapColumn('projectId'))
             ->selectRaw("{$yesterdayDate} AS date")
-            ->selectRaw('COUNT(DISTINCT zp_tickets.id) AS sum_todos')
+            ->selectRaw('COUNT(DISTINCT CASE WHEN '.$isCounted.' THEN zp_tickets.id END) AS sum_todos')
             ->selectRaw(
-                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['NEW'] ?: [0]).') THEN 1 ELSE 0 END) AS sum_open_todos'
+                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['NEW'] ?: ['NULL']).') THEN 1 ELSE 0 END) AS sum_open_todos'
             )
             ->selectRaw(
-                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['INPROGRESS'] ?: [0]).') THEN 1 ELSE 0 END) AS sum_progres_todos'
+                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['INPROGRESS'] ?: ['NULL']).') THEN 1 ELSE 0 END) AS sum_progres_todos'
             )
             ->selectRaw(
-                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['DONE'] ?: [0]).') THEN 1 ELSE 0 END) AS sum_closed_todos'
+                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['DONE'] ?: ['NULL']).') THEN 1 ELSE 0 END) AS sum_closed_todos'
             )
             ->selectRaw('SUM('.$this->dbHelper->wrapColumn('planHours').') AS sum_planned_hours')
             ->selectRaw('SUM('.$this->dbHelper->wrapColumn('hourRemaining').') AS sum_estremaining_hours')
-            ->selectRaw('SUM(zp_tickets.storypoints) AS sum_points')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' THEN zp_tickets.storypoints ELSE 0 END) AS sum_points')
             ->selectRaw(
-                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['NEW'] ?: [0]).') THEN zp_tickets.storypoints ELSE 0 END) AS sum_points_open'
+                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['NEW'] ?: ['NULL']).') THEN zp_tickets.storypoints ELSE 0 END) AS sum_points_open'
             )
             ->selectRaw(
-                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['INPROGRESS'] ?: [0]).') THEN zp_tickets.storypoints ELSE 0 END) AS sum_points_progress'
+                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['INPROGRESS'] ?: ['NULL']).') THEN zp_tickets.storypoints ELSE 0 END) AS sum_points_progress'
             )
             ->selectRaw(
-                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['DONE'] ?: [0]).') THEN zp_tickets.storypoints ELSE 0 END) AS sum_points_done'
+                'SUM(CASE WHEN status IN ('.implode(',', $statusGroups['DONE'] ?: ['NULL']).') THEN zp_tickets.storypoints ELSE 0 END) AS sum_points_done'
             )
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints = 1 THEN 1 ELSE 0 END) AS sum_todos_xs')
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints = 2 THEN 1 ELSE 0 END) AS sum_todos_s')
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints = 3 THEN 1 ELSE 0 END) AS sum_todos_m')
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints = 5 THEN 1 ELSE 0 END) AS sum_todos_l')
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints = 8 THEN 1 ELSE 0 END) AS sum_todos_xl')
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints = 13 THEN 1 ELSE 0 END) AS sum_todos_xxl')
-            ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints IS NULL OR zp_tickets.storypoints = 0 THEN 1 ELSE 0 END) AS sum_todos_none')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND zp_tickets.storypoints = 1 THEN 1 ELSE 0 END) AS sum_todos_xs')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND zp_tickets.storypoints = 2 THEN 1 ELSE 0 END) AS sum_todos_s')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND zp_tickets.storypoints = 3 THEN 1 ELSE 0 END) AS sum_todos_m')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND zp_tickets.storypoints = 5 THEN 1 ELSE 0 END) AS sum_todos_l')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND zp_tickets.storypoints = 8 THEN 1 ELSE 0 END) AS sum_todos_xl')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND zp_tickets.storypoints = 13 THEN 1 ELSE 0 END) AS sum_todos_xxl')
+            ->selectRaw('SUM(CASE WHEN '.$isCounted.' AND (zp_tickets.storypoints IS NULL OR zp_tickets.storypoints = 0) THEN 1 ELSE 0 END) AS sum_todos_none')
             ->selectRaw("{$ticketIds} AS tickets")
             ->selectRaw('SUM('.$this->dbHelper->wrapColumn('planHours').') / COUNT(zp_tickets.id) AS daily_avg_hours_planned_todo')
             ->selectRaw('SUM('.$this->dbHelper->wrapColumn('planHours').') / NULLIF(SUM(zp_tickets.storypoints), 0) AS daily_avg_hours_planned_point')

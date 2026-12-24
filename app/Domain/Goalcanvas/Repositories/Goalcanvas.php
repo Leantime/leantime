@@ -1574,7 +1574,7 @@ class Goalcanvas extends Blueprints
      * Per-milestone progress — the same storypoint-weighted "done" ratio the
      * single-milestone goal card used, batched across many milestone ids
      * (GROUP BY) so a goal shows N progress fills without N queries. Milestones
-     * with no child tickets resolve to 0.
+     * with no child tickets, or only "Not counted" ones, resolve to 0.
      *
      * @param  array<int, int>  $milestoneIds
      * @return array<int, int> milestoneId => percent (0-100)
@@ -1607,7 +1607,7 @@ class Goalcanvas extends Blueprints
         foreach ($milestonesByProject as $projectId => $projectMilestoneIds) {
             $statusGroups = $this->ticketRepository->getStatusListGroupedByType($projectId);
 
-            $rows = $this->dbConnection->table('zp_tickets')
+            $query = $this->dbConnection->table('zp_tickets')
                 ->select('milestoneid')
                 ->selectRaw('ROUND(
                     CASE WHEN COUNT('.$id.') > 0 THEN (
@@ -1617,10 +1617,10 @@ class Goalcanvas extends Blueprints
                 ) AS '.$this->dbHelper->wrapColumn('percentDone'))
                 ->whereIn('milestoneid', $projectMilestoneIds)
                 ->where('type', '<>', 'milestone')
-                ->groupBy('milestoneid')
-                ->get();
+                ->groupBy('milestoneid');
+            $this->ticketRepository->onlyCountedTickets($query, $projectId, 'status');
 
-            foreach ($rows as $r) {
+            foreach ($query->get() as $r) {
                 $progress[(int) $r->milestoneid] = (int) $r->percentDone;
             }
         }
