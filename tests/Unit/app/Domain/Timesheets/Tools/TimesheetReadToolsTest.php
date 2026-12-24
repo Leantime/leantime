@@ -68,6 +68,11 @@ class TimesheetReadToolsTest extends TestCase
         $tools[0]->handle(new Request(['dateFrom' => '12/22/2026', 'dateTo' => '12/23/2026']));
         $this->assertSame([$whole], $window, 'the profile date format');
 
+        // The compact form, as iCal writes it, is read too.
+        $window = [];
+        $tools[0]->handle(new Request(['dateFrom' => '20261222T140000Z', 'dateTo' => '2026-12-23T24:00:00-05:00']));
+        $this->assertSame([['2026-12-22 14:00:00 UTC', '2026-12-24 05:00:00 UTC']], $window, 'compact form, and 24:00 as the end of the day');
+
         // A datetime is used as given.
         $window = [];
         $tools[0]->handle(new Request(['dateFrom' => '2026-12-22T09:00:00-05:00', 'dateTo' => '2026-12-22T17:00:00-05:00']));
@@ -83,7 +88,7 @@ class TimesheetReadToolsTest extends TestCase
             return [];
         }]);
 
-        foreach ([['2026-02-30', '2026-03-01'], ['last week', '2026-12-23'], [null, '2026-12-23']] as [$from, $to]) {
+        foreach ([['2026-02-30', '2026-03-01'], ['20260230T090000Z', '2026-03-01'], ['2026-12-22T25:00:00Z', '2026-12-23'], ['2026-12-22', '20261223T096100'], ['last week', '2026-12-23'], [null, '2026-12-23']] as [$from, $to]) {
             $response = (new GetUserTimesheetsTool($service))->handle(new Request(['dateFrom' => $from, 'dateTo' => $to]));
             $this->assertTrue($response->isError(), json_encode([$from, $to]));
             $this->assertStringContainsString('YYYY-MM-DD', (string) $response->content());
@@ -122,7 +127,7 @@ class TimesheetReadToolsTest extends TestCase
         $this->assertStringContainsString('| Task | Type | Mon 12/21/2026 |', $text);
 
         // A day that can't be read, or doesn't exist, is refused before the search.
-        foreach (['next week', '2026-02-30', null] as $bad) {
+        foreach (['next week', '2026-02-30', '20260230T090000Z', '2026-12-22T25:00:00Z', null] as $bad) {
             $from = null;
             $response = $tool->handle(new Request(['weekStart' => $bad]));
             $this->assertTrue($response->isError(), (string) json_encode($bad));

@@ -42,7 +42,7 @@ final class TimesheetDateRange
     public static function weekOf(mixed $day): ?CarbonImmutable
     {
         try {
-            if (! is_string($day) || trim($day) === '' || dtHelper()->isImpossibleDay($day)) {
+            if (! self::isRealDay($day)) {
                 throw new InvalidFormatException('Not a date');
             }
 
@@ -59,7 +59,7 @@ final class TimesheetDateRange
      */
     private static function parse(mixed $value, bool $endOfDay): CarbonImmutable
     {
-        if (! is_string($value) || trim($value) === '' || dtHelper()->isImpossibleDay($value)) {
+        if (! self::isRealDay($value)) {
             throw new InvalidFormatException('Not a date');
         }
 
@@ -67,5 +67,26 @@ final class TimesheetDateRange
         // that day; a value with a time keeps its time. Without them a plain YYYY-MM-DD got a
         // time of day and the window cut most of the first day off.
         return dtHelper()->parseUserDateTime(trim($value), $endOfDay ? 'end' : 'start')->setToDbTimezone();
+    }
+
+    /**
+     * False for an empty value, a day that doesn't exist (2026-02-30, also as 20260230T090000Z)
+     * or a time that doesn't exist (25:00, 09:61). The parser would roll those over to another
+     * day or hour instead of refusing them. 24:00:00 is allowed: ISO 8601's end of the day.
+     */
+    private static function isRealDay(mixed $value): bool
+    {
+        if (! is_string($value) || trim($value) === '' || dtHelper()->isImpossibleDay($value)) {
+            return false;
+        }
+
+        if (preg_match('/[T ](\d{2}):?(\d{2})(?::?(\d{2}))?/', trim($value), $time) === 1) {
+            [$hour, $minute, $second] = [(int) $time[1], (int) $time[2], (int) ($time[3] ?? 0)];
+            $endOfDay = $hour === 24 && $minute === 0 && $second === 0;
+
+            return $endOfDay || ($hour < 24 && $minute < 60 && $second < 60);
+        }
+
+        return true;
     }
 }
