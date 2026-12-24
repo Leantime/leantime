@@ -75,6 +75,7 @@ class CalendarSchedulingToolsTest extends TestCase
         $this->assertTrue($this->planned[0]['keepOrder']);
         $this->assertSame([[0, 60], [1, 90], [2, 120]], array_map(fn ($i) => [$i['step'], $i['duration']], $this->planned[0]['items']));
         $this->assertSame([[100, '2026-12-12T09:00:00-08:00'], [101, '2026-12-12T10:00:00-08:00']], $this->patches);
+        $this->assertStringContainsString("Working hours used: 07:00 to 15:00, from the person's profile.", $text);
         $this->assertStringContainsString('Not scheduled', $text);
         $this->assertStringContainsString('102', $text);
     }
@@ -138,7 +139,22 @@ class CalendarSchedulingToolsTest extends TestCase
         ]))->content();
 
         $this->assertFalse($this->planned[0]['keepOrder']);
+        $this->assertSame([null, null], $this->planned[0]['workday'], 'hours left out are left to the profile');
+        $this->assertStringContainsString("Working hours used: 07:00 to 15:00, from the person's profile.", $text);
         $this->assertStringContainsString('No free time left for: Groceries', $text);
+    }
+
+    public function test_schedule_day_passes_the_hours_given(): void
+    {
+        $calendar = $this->calendar(fn (array $items) => ['scheduled' => [], 'unscheduled' => []]);
+
+        (new ScheduleDayTool($calendar, $this->make(Tickets::class)))->handle(new Request([
+            'date' => '2026-12-12T00:00:00-08:00',
+            'events' => [],
+            'workingHoursStart' => '10:00',
+        ]));
+
+        $this->assertSame(['10:00', null], $this->planned[0]['workday']);
     }
 
     public function test_edit_event_keeps_the_all_day_setting_when_it_is_left_out(): void
@@ -167,10 +183,10 @@ class CalendarSchedulingToolsTest extends TestCase
     private function calendar(?\Closure $plan, array $more = []): Calendar
     {
         return $this->make(Calendar::class, $more + [
-            'planInFreeTime' => function (array $items, $from, $until = null, bool $keepOrder = false) use ($plan) {
-                $this->planned[] = ['items' => $items, 'keepOrder' => $keepOrder];
+            'planInFreeTime' => function (array $items, $from, $until = null, bool $keepOrder = false, ?string $workdayStart = null, ?string $workdayEnd = null) use ($plan) {
+                $this->planned[] = ['items' => $items, 'keepOrder' => $keepOrder, 'workday' => [$workdayStart, $workdayEnd]];
 
-                return $plan($items);
+                return $plan($items) + ['workday' => ['start' => '07:00', 'end' => '15:00', 'note' => "Working hours used: 07:00 to 15:00, from the person's profile."]];
             },
             'editEvent' => function (array $values) {
                 $this->edits[] = $values;
