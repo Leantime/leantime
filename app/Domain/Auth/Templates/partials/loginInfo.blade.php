@@ -9,7 +9,7 @@
     @endphp
     <x-global::actions.dropdown variant="panel" menu-as="ul" :ariaLabel="__('headlines.my_profile')">
         <x-slot:trigger class="profileHandler {{ $companyLogo ? 'includeLogo' : '' }}" href="{{ BASE_URL }}/users/editOwn/" preload="mouseover">
-            <img src="{{ BASE_URL }}/api/users?profileImage={{ $user['id'] ?? -1 }}&v={{ format($user['modified'] ?? -1)->timestamp() }}" class="profilePicture" alt=""/>
+            <x-global::elements.avatar :user-id="$user['id'] ?? null" :version="$user['modified'] ?? null" />
             @if ($companyLogo)
                 <img src="{{ $companyLogo }}" class="logo tw-pl-1" alt="" />
             @endif

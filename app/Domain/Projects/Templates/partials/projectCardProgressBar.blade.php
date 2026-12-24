@@ -22,16 +22,11 @@
     <br />
     <div class="row">
         <div class="col-md-12">
-            <div class="team">
+            <div class="lt-avatar-stack tw-flex-wrap">
                 @foreach ($project['team'] as $member)
-                    <div class="commentImage" style="margin-right:-10px;" data-tippy-content="{{ $member['firstname'] }} {{ $member['lastname'] }}">
-                        <img
-                            style=""
-                            src="{{  BASE_URL }}/api/users?profileImage={{ $member['id'] }}&v={{ format($member['modified'])->timestamp() }}" data-tippy-content="{{ $member['firstname'] . ' ' . $member['lastname'] }}" />
-                    </div>
+                    <x-global::elements.avatar :user-id="$member['id']" :name="$member['firstname'] . ' ' . $member['lastname']" :version="$member['modified']" size="lg" />
                 @endforeach
             </div>
-            <div class="clearall"></div>
         </div>
     </div>
 

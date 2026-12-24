@@ -5,9 +5,6 @@
     "app/Domain/Api/Templates/newAPIKey.blade.php": {
         "forms.checkbox": 1
     },
-    "app/Domain/Auth/Templates/partials/loginInfo.blade.php": {
-        "elements.avatar": 1
-    },
     "app/Domain/Auth/Templates/userInvite.blade.php": {
         "forms.text-input": 3
     },
@@ -31,9 +28,6 @@
     "app/Domain/Calendar/Templates/showMyCalendar.blade.php": {
         "forms.button": 3
     },
-    "app/Domain/Canvas/Templates/canvasComment.blade.php": {
-        "elements.section-header": 1
-    },
     "app/Domain/Canvas/Templates/showCanvasBottom.blade.php": {
         "forms.button": 1
     },
@@ -51,7 +45,6 @@
         "forms.button": 1
     },
     "app/Domain/Comments/Templates/submodules/generalComment.blade.php": {
-        "elements.avatar": 5,
         "forms.button": 1
     },
     "app/Domain/Dashboard/Templates/show.blade.php": {
@@ -66,9 +59,6 @@
     },
     "app/Domain/Files/Templates/submodules/showAll.blade.php": {
         "forms.button": 1
-    },
-    "app/Domain/Goalcanvas/Templates/canvasComment.blade.php": {
-        "elements.section-header": 1
     },
     "app/Domain/Goalcanvas/Templates/dashboard.blade.php": {
         "forms.button": 1
@@ -85,9 +75,6 @@
     "app/Domain/Logicmodelcanvas/Templates/canvasDialog.blade.php": {
         "forms.button": 1,
         "forms.textarea": 2
-    },
-    "app/Domain/Menu/Templates/headMenu.blade.php": {
-        "elements.avatar": 2
     },
     "app/Domain/Menu/Templates/partials/projectSelector.blade.php": {
         "actions.dropdown": 1
@@ -106,12 +93,8 @@
         "forms.button": 7
     },
     "app/Domain/Projects/Templates/partials/checklist.blade.php": {
-        "feedback.progress": 1,
         "forms.checkbox": 1,
         "forms.field": 1
-    },
-    "app/Domain/Projects/Templates/partials/projectCardProgressBar.blade.php": {
-        "elements.avatar": 1
     },
     "app/Domain/Projects/Templates/showProject.blade.php": {
         "elements.avatar": 2,
@@ -121,12 +104,6 @@
     "app/Domain/Projects/Templates/submodules/projectDetails.blade.php": {
         "forms.button": 2,
         "forms.text-input": 2
-    },
-    "app/Domain/Reports/Templates/partials/goalTable.blade.php": {
-        "feedback.progress": 1
-    },
-    "app/Domain/Reports/Templates/partials/milestoneList.blade.php": {
-        "feedback.progress": 1
     },
     "app/Domain/Reports/Templates/partials/outcome.blade.php": {
         "forms.button": 2,

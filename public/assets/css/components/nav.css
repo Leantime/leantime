@@ -862,6 +862,12 @@ a.barmenu:hover {
     margin-top:10px;
 }
 
+/* elements.avatar resets margin and border, so the person's picture gets both back. */
+.header .userloggedinfo .profileHandler .lt-avatar {
+    margin-top: 10px;
+    border: 1px solid white;
+}
+
 .header .userloggedinfo img.logo {
     border-radius:0px;
     border:0px;
@@ -994,14 +1000,9 @@ a.barmenu:hover {
     background:var(--main-menu-link-hover-bg);
 }
 
-.notificationDropdown .dropdown-menu li .notificationProfileImage img {
-    border-radius: 50%;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--main-border-color);
-    float:left;
-    margin-right:10px;
-    margin-top: 5px;
+.notificationDropdown .dropdown-menu li .notificationProfileImage .lt-avatar {
+    float: left;
+    margin: 5px 10px 0 0;
 }
 
 .notificationDropdown .dropdown-menu li .notificationProfileImage .notificationIcon {
@@ -1009,8 +1010,8 @@ a.barmenu:hover {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border: 1px solid var(--main-border-color);
     color: var(--accent1-text, var(--accent1));
     float: left;

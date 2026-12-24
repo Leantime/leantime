@@ -87,12 +87,6 @@
     margin-top: 4px;
 }
 
-.reportMilestone .progress {
-    height: 6px;
-    margin: 0;
-    flex: 1;
-}
-
 /* ── tables ─────────────────────────────────────────────────────────── */
 
 .reportTable {

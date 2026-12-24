@@ -17,10 +17,7 @@
 
 <div class="showDialogOnLoad" style="display:none;">
 
-    <h4 class="widgettitle title-light" style="padding-bottom: 0">
-        <i class="fas {{ $canvasTypes[$canvasItem['box']]['icon'] }}"></i>
-        {{ $canvasTypes[$canvasItem['box']]['title'] }}
-    </h4>
+    <x-global::actions.modal-header :icon="'fas ' . $canvasTypes[$canvasItem['box']]['icon']" :title="$canvasTypes[$canvasItem['box']]['title']" />
     <hr style="margin-top: 5px; margin-bottom: 15px;">
 
     <h5 style="padding-left: 40px"><strong>{{ $canvasItem['description'] }}</strong></h5>

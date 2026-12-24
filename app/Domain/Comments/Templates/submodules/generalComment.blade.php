@@ -37,7 +37,7 @@
     @if ($canComment)
         <div class="mainToggler-{{ $formHash }}" id="">
             <div class="commentImage">
-                <img src="{{ BASE_URL }}/api/users?profileImage={{ session('userdata.id') }}&v={{ format(session('userdata.modified'))->timestamp() }}" />
+                <x-global::elements.avatar :user-id="session('userdata.id')" :version="session('userdata.modified')" size="lg" />
             </div>
             <div class="commentReply inactive">
                 <a href="javascript:void(0);" onclick="toggleCommentBoxes(0, null, '{{ $formHash }}')">
@@ -48,7 +48,7 @@
 
         <div id="comment-{{ $formHash }}-0" class="commentBox-{{ $formHash }} commenterFields" style="display:none;">
             <div class="commentImage">
-                <img src="{{ BASE_URL }}/api/users?profileImage={{ session('userdata.id') }}&v={{ format(session('userdata.modified'))->timestamp() }}" />
+                <x-global::elements.avatar :user-id="session('userdata.id')" :version="session('userdata.modified')" size="lg" />
             </div>
             <div class="commentReply">
                 <textarea rows="5" cols="50" class="tiptapSimple" name="text" @if ($fieldForm) form="{{ $fieldForm }}" @endif></textarea>
@@ -66,7 +66,7 @@
             @foreach ($comments as $row)
                 <div class="clearall">
                     <div class="commentImage" id="comment-image-to-hide-on-edit-{{ $formHash }}-{{ $row['id'] }}">
-                        <img src="{{ BASE_URL }}/api/users?profileImage={{ $row['userId'] }}&v={{ format($row['userModified'])->timestamp() }}"/>
+                        <x-global::elements.avatar :user-id="$row['userId']" :version="$row['userModified']" size="lg" />
                     </div>
                     <div class="commentMain">
                         <x-global::elements.card compact class="commentContent" id="comment-to-hide-on-edit-{{ $formHash }}-{{ $row['id'] }}">
@@ -130,7 +130,7 @@
                              jumping below its replies. (#3319) --}}
                         <div style="display:none;" id="comment-{{ $formHash }}-{{ $row['id'] }}" class="commentBox">
                             <div class="commentImage">
-                                <img src="{{ BASE_URL }}/api/users?profileImage={{ session('userdata.id') }}&v={{ format(session('userdata.modified'))->timestamp() }}"/>
+                                <x-global::elements.avatar :user-id="session('userdata.id')" :version="session('userdata.modified')" size="lg" />
                             </div>
                             <div class="commentReply">
                                 <x-global::forms.button tag="input" inputType="submit" :labelText="__('links.reply')" name="comment" id="submit-reply-button" contentRole="primary" :form="$fieldForm" />
@@ -144,7 +144,7 @@
                                 @foreach ($commentsRepo->getReplies($row['id']) as $comment)
                                     <div>
                                         <div class="commentImage">
-                                            <img src="{{ BASE_URL }}/api/users?profileImage={{ $comment['userId'] }}&v={{ format($comment['userModified'])->timestamp() }}"/>
+                                            <x-global::elements.avatar :user-id="$comment['userId']" :version="$comment['userModified']" size="lg" />
                                         </div>
                                         <div class="commentMain">
                                             <x-global::elements.card compact class="commentContent">
