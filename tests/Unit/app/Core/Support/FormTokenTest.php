@@ -39,6 +39,31 @@ class FormTokenTest extends TestCase
         $this->assertTrue(FormToken::matches($secondTab));
     }
 
+    public function test_two_first_pages_loading_at_once_carry_the_same_code(): void
+    {
+        session()->regenerateToken();
+        $firstPage = $this->loadForm();
+
+        // The second page read the session before the first one saved its code.
+        session()->forget(['formTokenName', 'formTokenValue']);
+        $secondPage = $this->loadForm();
+
+        $this->assertSame($firstPage, $secondPage);
+        $this->assertTrue(FormToken::matches($firstPage));
+    }
+
+    public function test_another_session_gets_another_code(): void
+    {
+        session()->regenerateToken();
+        $mine = $this->loadForm();
+
+        session()->forget(['formTokenName', 'formTokenValue']);
+        session()->regenerateToken();
+        $this->loadForm();
+
+        $this->assertFalse(FormToken::matches($mine));
+    }
+
     public function test_the_code_is_long_and_random(): void
     {
         FormToken::ensure();

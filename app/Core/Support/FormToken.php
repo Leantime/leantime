@@ -21,12 +21,33 @@ class FormToken
     /**
      * Makes sure the session has a code. An existing one stays as it is, so older open forms
      * keep working.
+     *
+     * A session without one (signed in before this code existed) gets it from its own secret CSRF
+     * token, not from chance: the session is saved after a page is drawn, so two pages loading at
+     * the same moment would each make up a code, and only the last one would count.
      */
     public static function ensure(): void
     {
-        if (self::read(self::NAME_KEY) === '' || self::read(self::VALUE_KEY) === '') {
-            self::renew();
+        if (self::read(self::NAME_KEY) !== '' && self::read(self::VALUE_KEY) !== '') {
+            return;
         }
+
+        $sessionToken = session()->token();
+        if (! is_string($sessionToken) || $sessionToken === '') {
+            self::renew();
+
+            return;
+        }
+
+        session([
+            self::NAME_KEY => self::derive($sessionToken, 'name'),
+            self::VALUE_KEY => self::derive($sessionToken, 'value'),
+        ]);
+    }
+
+    private static function derive(string $sessionToken, string $part): string
+    {
+        return substr(hash_hmac('sha256', 'form-token-'.$part, $sessionToken), 0, 32);
     }
 
     /**
