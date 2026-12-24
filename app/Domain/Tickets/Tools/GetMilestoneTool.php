@@ -11,7 +11,10 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Support\PeopleText;
+use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Services\Tickets;
+use Leantime\Domain\Tickets\Support\DueDate;
+use Leantime\Domain\Tickets\Support\TicketFormatter;
 
 /**
  * Get a single milestone by ID.
@@ -46,7 +49,7 @@ class GetMilestoneTool extends Tool
      */
     public function description(): string
     {
-        return 'Gets one individual milestone by milestone id. If the user is not allowed to see the task, false is returned. All dates are returned in the format YYYY-MM-DD hh:mm:ss in the UTC timezone';
+        return 'Gets one milestone by its ID: name, status, start and end, progress, owner and description. Start and end are days, written in the person\'s date format and timezone, or "no date".';
     }
 
     /**
@@ -77,20 +80,25 @@ class GetMilestoneTool extends Tool
             return Response::error("Milestone with ID {$id} not found.");
         }
 
-        // The fields the milestone showed before, with its description marked as people's text.
-        $ticket = (object) $ticket;
-        $assignee = trim(($ticket->editorFirstname ?? '').' '.($ticket->editorLastname ?? ''));
+        $ticket = $ticket instanceof TicketModel ? $ticket : new TicketModel((array) $ticket);
+
+        // Start and end are days on the person's calendar: the stored UTC times become the
+        // person's day, like to-do dates, so an end of "Jan 29" doesn't read as Jan 30.
+        $timezone = dtHelper()->userNow()->getTimezone();
+        $day = fn (mixed $stored): string => DueDate::day(is_string($stored) ? $stored : null, $timezone)?->formatDateForUser() ?? 'no date';
+        $owner = trim(($ticket->editorFirstname ?? '').' '.($ticket->editorLastname ?? ''));
+        $status = (new TicketFormatter($ticket, statusLabels: $this->ticketsService->getStatusLabels((int) $ticket->projectId)))->statusText();
 
         return Response::text(Str::toMarkdown(array_filter([
             'id' => (int) ($ticket->id ?? 0),
-            'headline' => (string) ($ticket->headline ?? ''),
+            'name' => Str::sanitizeForLLM((string) ($ticket->headline ?? ''), true),
             'type' => (string) ($ticket->type ?? ''),
-            'status' => (string) ($ticket->status ?? ''),
-            'priority' => (string) ($ticket->priority ?? ''),
+            'status' => $status,
+            'start' => $day($ticket->editFrom),
+            'end' => $day($ticket->editTo),
+            'progress' => (int) round($this->ticketsService->getMilestoneProgress((int) $ticket->id)).'%',
+            'owner' => $owner === '' ? 'nobody' : Str::sanitizeForLLM($owner, true).' (ID: '.$ticket->editorId.')',
             'description' => PeopleText::wrap(strip_tags((string) ($ticket->description ?? ''))),
-            'dueDate' => (string) ($ticket->dateToFinish ?? ''),
-            'assignedTo' => $assignee,
-            'storyPoints' => (string) ($ticket->storypoints ?? ''),
             'projectId' => (int) ($ticket->projectId ?? 0),
         ], fn ($value) => $value !== '' && $value !== 0))."\n");
     }

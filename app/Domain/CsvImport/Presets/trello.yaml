@@ -56,6 +56,10 @@ values:
     Card: task
     Checklist item: task
 
+# Yes for an archived card (or a card of an archived list): it gets the project's Archived status,
+# whatever its list.
+archived: [Archived]
+
 # Columns the import doesn't use yet, so the matching step can say why.
 leftovers: [Checklist, Other members, Comments, Link]
 

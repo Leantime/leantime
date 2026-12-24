@@ -31,6 +31,9 @@ class Setting extends BaseService
     /** Whether the text editor suggests emojis when people type ":". On unless stored as '0'. */
     public const SETTING_EMOJI_SUGGESTIONS = 'companysettings.editor.emojiSuggestions';
 
+    /** Whether the help guide shows (Help\Services\HelpGuide). On unless stored as '0'. */
+    public const SETTING_HELP_GUIDE = 'companysettings.helpGuide';
+
     /** The client a new project goes under when none is chosen (Company settings). Not set: no client. */
     public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
 
@@ -394,6 +397,8 @@ class Setting extends BaseService
             'telemetryAllowedByConfig' => (app('config')->allowTelemetry ?? true) === true,
             'messageFrequency' => '',
             'emojiSuggestions' => $this->settingsRepo->getSetting(self::SETTING_EMOJI_SUGGESTIONS) !== '0',
+            'helpGuideAllowedByConfig' => (bool) env('LEAN_HELP_GUIDE_ENABLED', true),
+            'helpGuide' => $this->settingsRepo->getSetting(self::SETTING_HELP_GUIDE) !== '0',
             'defaultClientId' => $this->getDefaultClientId(),
             'newSettingsLayout' => $this->usesNewSettingsLayout(),
             'idleTimeoutMinutes' => (int) $this->settingsRepo->getSetting(IdleTimeout::SETTING),
@@ -602,6 +607,13 @@ class Setting extends BaseService
             }
 
             $this->settingsRepo->saveSetting(self::SETTING_EMOJI_SUGGESTIONS, $emojiSuggestions ? '1' : '0');
+            $saved = true;
+        }
+
+        // The help guide, for everyone. Written only when sent, like the emoji switch.
+        $helpGuide = filter_var($params['helpGuide'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if (isset($params['helpGuide']) && $helpGuide !== null) {
+            $this->settingsRepo->saveSetting(self::SETTING_HELP_GUIDE, $helpGuide ? '1' : '0');
             $saved = true;
         }
 

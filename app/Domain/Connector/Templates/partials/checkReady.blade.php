@@ -6,7 +6,8 @@
     $preview = $preview ?? null;
     $structure = $structure ?? [];
     $isReimport = ($importedBefore ?? []) !== [] && ($beforeChoice ?? '') === 'update';
-    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped'])));
+    // A choice that changes nothing (only archived cards or cards in list milestones have the value) isn't listed, skipped or not.
+    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped']) && empty($fix['structural'])));
     $matchedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => empty($fix['skipped']) && empty($fix['optional']) && empty($fix['structural'])));
     $more = fn (int $shown, int $all) => $all > $shown ? sprintf(__('text.import_ready_more'), number_format($all - $shown)) : '';
     $epics = (int) ($structure['epics'] ?? 0);
@@ -78,7 +79,7 @@
             <x-global::elements.accordion icon="fa-solid fa-flag" :title="$milestoneTitle">
                 <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
                 @foreach (array_slice($milestones, 0, 3) as $milestone)
-                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="0">
+                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="$milestone['percentDone'] ?? 0">
                         @if ($milestone['todos'] !== [])
                             <ul class="lt-list">
                                 @foreach ($milestone['todos'] as $todo)
@@ -138,6 +139,13 @@
         @php($keepCompleted = ($structure['completedChoice'] ?? '') === 'keep')
         <x-global::elements.accordion icon="fa-solid fa-circle-check" :title="sprintf(__('label.import_ready_completed'.($keepCompleted ? '_keep' : '').($structure['completed'] === 1 ? '_one' : '')), number_format($structure['completed']))">
             <p class="lt-import-hint">{{ __($keepCompleted ? 'text.import_ready_completed_keep' : 'text.import_ready_completed') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
+    @if (($structure['archived'] ?? 0) > 0)
+        {{-- Rows archived in the tool (Trello's archived cards): the project's Archived status. --}}
+        <x-global::elements.accordion icon="fa-solid fa-box-archive" :title="sprintf(__($structure['archived'] === 1 ? 'label.import_ready_archived_one' : 'label.import_ready_archived'), number_format($structure['archived']))">
+            <p class="lt-import-hint">{{ __('text.import_ready_archived') }}</p>
         </x-global::elements.accordion>
     @endif
 

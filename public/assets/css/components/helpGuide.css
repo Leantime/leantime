@@ -1,5 +1,8 @@
 /* Help guide: the corner button and its card (Help/Templates/partials/helpGuide.blade.php).
-   One clear primary per view (brand fill); everything else is quieter. */
+   One clear primary per view (brand fill); everything else is quieter.
+
+   This is a test (December 2026). The guide has its own buttons, tabs and link rows for now. If it
+   stays, they move to shared components before an open source release. */
 
 /* Text on the accent gradient. sections/header picks a readable label, and a solid background
    (--tour-header-bg) for accents where no label reads along the whole gradient. */
@@ -70,11 +73,11 @@
 .lt-help-guide__dot {
     position: absolute;
     top: 2px;
-    left: 30px;
+    inset-inline-start: 30px;
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--lt-guide-brand);
+    background: var(--accent1-text, var(--lt-guide-brand));
     border: 2px solid var(--lt-guide-bg);
 }
 
@@ -411,7 +414,8 @@
 /* The arrow on My To-Dos' + for a new account (takes the place of the first-login pop-up). */
 .lt-help-coach {
     position: fixed;
-    z-index: 89;
+    /* Over the Guide button (90), so its words are never covered. */
+    z-index: 91;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -470,8 +474,8 @@
     pointer-events: none;
     border-radius: 14px;
     box-shadow:
-        0 0 0 3px var(--accent2),
-        0 0 0 7px color-mix(in srgb, var(--accent2) 30%, transparent),
+        0 0 0 3px var(--accent2-text, var(--accent2)),
+        0 0 0 7px color-mix(in srgb, var(--accent2-text, var(--accent2)) 30%, transparent),
         0 0 0 9999px rgba(15, 23, 42, 0.28);
     transition: left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
 }
@@ -509,12 +513,17 @@
     outline-offset: 2px;
 }
 
+/* Room for the ring between the button and the sentence above it, while My To-Dos is empty. */
+#yourToDoContainer .center > [data-lt-add-toggle] {
+    margin-top: 8px;
+}
+
 /* The + it points at shows even where it normally waits for hover. */
 .lt-help-coach-target {
     opacity: 1 !important;
     visibility: visible !important;
     /* Follows the button's own shape (pill, square, round) instead of forcing a box around it. */
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent1) 35%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent1-text, var(--accent1)) 45%, transparent);
 }
 
 .lt-help-guide__steps {
@@ -552,7 +561,7 @@
 
 /* The next step is open: its title stands out, then a sentence and "Show me". */
 .lt-help-guide__step.is-next .lt-help-guide__mark {
-    border-color: var(--lt-guide-brand);
+    border-color: var(--accent1-text, var(--lt-guide-brand));
 }
 
 .lt-help-guide__step.is-next .lt-help-guide__step-title {
@@ -697,14 +706,14 @@
     pointer-events: none;
     border-radius: 12px;
     box-shadow:
-        0 0 0 3px var(--accent2),
-        0 0 0 7px color-mix(in srgb, var(--accent2) 28%, transparent);
+        0 0 0 3px var(--accent2-text, var(--accent2)),
+        0 0 0 7px color-mix(in srgb, var(--accent2-text, var(--accent2)) 28%, transparent);
 }
 
 .lt-help-ring.is-from {
     box-shadow:
-        0 0 0 3px var(--accent1),
-        0 0 0 7px color-mix(in srgb, var(--accent1) 28%, transparent);
+        0 0 0 3px var(--accent1-text, var(--accent1)),
+        0 0 0 7px color-mix(in srgb, var(--accent1-text, var(--accent1)) 28%, transparent);
 }
 
 .lt-help-ring__number {

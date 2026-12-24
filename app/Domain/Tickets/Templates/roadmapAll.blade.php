@@ -112,7 +112,7 @@
                 // neither break out of the JS string nor close the surrounding <script> element.
                 $jsFlags = JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP;
                 $startDate = (! empty($mlst->editFrom) && $mlst->editFrom != '0000-00-00 00:00:00' && ! str_starts_with((string) $mlst->editFrom, '1969-12-31')) ? $mlst->editFrom : dtHelper()->userNow()->addDay()->format('Y-m-d');
-                $endDate = (! empty($mlst->editTo) && $mlst->editTo != '0000-00-00 00:00:00' && ! str_starts_with((string) $mlst->editTo, '1969-12-31')) ? $mlst->editTo : dtHelper()->userNow()->addWeek()->format('Y-m-d');
+                $endDate = (! empty($mlst->editTo) && $mlst->editTo != '0000-00-00 00:00:00' && ! str_starts_with((string) $mlst->editTo, '1969-12-31')) ? $mlst->editTo : max(dtHelper()->userNow()->addWeek()->format('Y-m-d'), substr((string) $startDate, 0, 10));
 
                 echo '{
                     projectName: '.json_encode((string) $mlst->projectName, $jsFlags).',

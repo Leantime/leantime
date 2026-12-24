@@ -230,11 +230,8 @@ class DateTimeHelper extends CarbonImmutable
                     return CarbonImmutable::createFromFormat($format, $userDate, $timezone)->midDay();
                 }
 
-                if ($format === 'Y-m-d H:i:s' || $format === 'Y-m-d H:i' || $format === "Ymd\THis") {
-                    return CarbonImmutable::createFromFormat($format, $userDate, $timezone);
-                } else {
-                    return CarbonImmutable::createFromFormat($format, $userDate, $timezone);
-                }
+                // A literal Z means UTC (20250429T110000Z); without this it was read in $timezone.
+                return CarbonImmutable::createFromFormat($format, $userDate, str_ends_with($format, '\Z') ? 'UTC' : $timezone);
             } catch (\Exception) {
                 // Continue to next format
             }
@@ -310,8 +307,10 @@ class DateTimeHelper extends CarbonImmutable
     {
         $value = trim($value);
 
-        // Anything that starts with a YYYY-MM-DD day (a plain date, ISO 8601 or a stored timestamp).
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $value, $day) === 1) {
+        // Anything that starts with a YYYY-MM-DD day (a plain date, ISO 8601 or a stored timestamp),
+        // or with the compact YYYYMMDDT form iCal uses (20260230T090000Z).
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/', $value, $day) === 1
+            || preg_match('/^(\d{4})(\d{2})(\d{2})T/', $value, $day) === 1) {
             return ! checkdate((int) $day[2], (int) $day[3], (int) $day[1]);
         }
 

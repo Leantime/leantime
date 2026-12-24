@@ -193,7 +193,8 @@ class PageChecklist
     private function projectCheck(string $check, int $projectId): bool
     {
         if (isset(self::OVERVIEW[$check])) {
-            return $this->oldChecklistFinished($projectId) || $this->projectCheck(self::OVERVIEW[$check], $projectId);
+            // The one small query first: the old checklist takes several.
+            return $this->projectCheck(self::OVERVIEW[$check], $projectId) || $this->oldChecklistFinished($projectId);
         }
 
         $todos = fn (): ?Builder => $this->db()?->table('zp_tickets')

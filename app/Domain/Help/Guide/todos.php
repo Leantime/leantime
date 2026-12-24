@@ -4,14 +4,17 @@
  * Help guide entry for a project's To-Dos (Kanban, Table and List). See
  * Leantime\Domain\Help\Services\HelpGuide.
  */
+
+use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
+
 return [
     'key' => 'todos',
     'routes' => ['tickets.showKanban', 'tickets.showAll', 'tickets.showList'],
     'title' => 'help.guide.todos.title',
     'items' => [
-        ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_text', 'check' => 'todos.exists',
+        ['title' => 'help.guide.todos.add', 'text' => 'help.guide.todos.add_text', 'check' => 'todos.exists', 'permission' => TicketsPermissions::CREATE,
             'target' => '.lt-tabs-actions .btn-group.pull-left', 'point' => 'help.guide.todos.add_point'],
-        ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_text', 'check' => 'todos.moved',
+        ['title' => 'help.guide.todos.move', 'text' => 'help.guide.todos.move_text', 'check' => 'todos.moved', 'permission' => TicketsPermissions::EDIT,
             // A drag step: from the first card to In Progress ({inProgressStatus}: the project's
             // first in-progress status that isn't Blocked). Without it: the first column that isn't
             // New, Blocked or Done, then the column after the first card.
