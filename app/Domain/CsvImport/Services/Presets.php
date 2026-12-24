@@ -366,7 +366,8 @@ class Presets
      * When exactly one shared name is left, each row that names a project and each empty one
      * gets it; the check table shows it. When none or several are left (tasks from many
      * projects, or every task in the same two), the cells stay as they are, and the check step
-     * asks which project each one is.
+     * asks which project each one is. They also stay when a cell has more than MAX_PROJECT_PARTS
+     * parts, since the runs grow with the square of the parts.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int|string, array<string, mixed>>  $rows  The rows.
@@ -394,21 +395,24 @@ class Presets
                 continue;
             }
             $runs = self::commaRuns($cell);
+            if ($runs === null) {
+                return $rows;
+            }
             $shared = $shared === null ? $runs : array_values(array_intersect($shared, $runs));
         }
         if ($shared === null) {
             return $rows;
         }
         // A shared run inside a longer shared run is a piece of that name.
-        $names = array_values(array_filter($shared, function (string $name) use ($shared): bool {
-            foreach ($shared as $other) {
-                if ($other !== $name && in_array($name, self::commaRuns($other), true)) {
-                    return false;
+        $inside = [];
+        foreach ($shared as $other) {
+            foreach (self::commaRuns($other) ?? [] as $run) {
+                if ($run !== $other) {
+                    $inside[$run] = true;
                 }
             }
-
-            return true;
-        }));
+        }
+        $names = array_values(array_filter($shared, fn (string $name): bool => ! isset($inside[$name])));
         if (count($names) !== 1) {
             return $rows;
         }
@@ -421,19 +425,35 @@ class Presets
         return $rows;
     }
 
+    /** The most comma-separated parts a Projects cell may have for the shared project to be looked for. */
+    private const MAX_PROJECT_PARTS = 20;
+
     /**
-     * Every run of a cell's comma-separated parts, joined as written with ", ": "A, B, C" gives
-     * A, B, C, "A, B", "B, C" and "A, B, C".
+     * Every run of a cell's comma-separated parts, as written between its commas with only the
+     * ends trimmed: "A, B,C" gives A, B, C, "A, B", "B,C" and "A, B,C". Null when the cell has
+     * more than MAX_PROJECT_PARTS parts.
      *
-     * @return array<int, string>
+     * @return array<int, string>|null
      */
-    private static function commaRuns(string $cell): array
+    private static function commaRuns(string $cell): ?array
     {
-        $parts = array_values(array_filter(array_map(trim(...), explode(',', $cell)), fn (string $part) => $part !== ''));
+        $commas = [-1];
+        for ($at = strpos($cell, ','); $at !== false; $at = strpos($cell, ',', $at + 1)) {
+            $commas[] = $at;
+        }
+        $commas[] = strlen($cell);
+        if (count($commas) - 1 > self::MAX_PROJECT_PARTS) {
+            return null;
+        }
+
+        $between = fn (int $from, int $to): string => trim(substr($cell, $commas[$from] + 1, $commas[$to] - $commas[$from] - 1));
         $runs = [];
-        for ($start = 0; $start < count($parts); $start++) {
-            for ($length = 1; $start + $length <= count($parts); $length++) {
-                $runs[] = implode(', ', array_slice($parts, $start, $length));
+        for ($start = 0; $start < count($commas) - 1; $start++) {
+            for ($end = $start + 1; $end < count($commas); $end++) {
+                // A run starts and ends with a part that isn't empty.
+                if ($between($start, $start + 1) !== '' && $between($end - 1, $end) !== '') {
+                    $runs[] = $between($start, $end);
+                }
             }
         }
 
