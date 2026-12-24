@@ -2434,10 +2434,6 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
     font-size: var(--font-size-s);
 }
 
-.lt-summary-settings .lt-summary-note--under {
-    margin-top: 6px;
-}
-
 .lt-summary-settings .lt-summary-lookback {
     margin-top: 4px;
 }

@@ -52,7 +52,7 @@
             </div>
             <div class="commentReply">
                 <textarea rows="5" cols="50" class="tiptapSimple" name="text" @if ($fieldForm) form="{{ $fieldForm }}" @endif></textarea>
-                <input type="submit" value="{{ __('buttons.save') }}" name="comment" class="btn btn-primary btn-success" style="margin-left: 0px;" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
+                <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="comment" class="tw-ml-0" :form="$fieldForm ?: null" />
             </div>
             <input type="hidden" name="comment" class="commenterField" value="1" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
             <input type="hidden" name="father" class="commenterField" id="father-{{ $formHash }}" value="0" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>

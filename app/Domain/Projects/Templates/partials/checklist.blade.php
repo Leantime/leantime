@@ -30,26 +30,11 @@
                     </x-slot:trigger>
                     @foreach ($step['tasks'] as $key => $task)
                         <li @if ($task['status'] == 'done') class="done" @endif>
-                            <input
-                                type="checkbox"
-                                name="{{ $key }}"
-                                id="progress_{{ $key }}"
+                            @php $isLocked = ! in_array($step['stepType'], ['complete', 'current']); @endphp
+                            <x-global::forms.checkbox :name="$key" :id="'progress_'.$key" :checked="$task['status'] == 'done'" :disabled="$isLocked"
                                 hx-patch="{{ BASE_URL }}/hx/projects/checklist/update-subtask/"
                                 hx-target="#progressForm"
-                                hx-swap="outerHTML"
-                                @if ($task['status'] == 'done') checked @endif
-                                @if (! in_array($step['stepType'], ['complete', 'current']))
-                                    disabled
-
-                                @endif
-                            />
-                            <label for="progress_{{ $key }}"
-                                   @if (! in_array($step['stepType'], ['complete', 'current']))
-                                       data-tippy-content="{{ __('text.finish_previous_steps') }}"
-
-                                   @endif
-
-                            >{{ __($task['title'] ?? '') }}</label>
+                                hx-swap="outerHTML"><span @if ($isLocked) data-tippy-content="{{ __('text.finish_previous_steps') }}" @endif>{{ __($task['title'] ?? '') }}</span></x-global::forms.checkbox>
                             <span class="clearall"></span>
                             <span class="taskDescription">
                             {{ __($task['description'] ?? '') }}<br />
