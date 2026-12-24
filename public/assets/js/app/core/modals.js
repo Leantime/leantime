@@ -380,7 +380,7 @@ leantime.modals = (function () {
 
                 removePageScopedListeners();
                 closeUppyInstances('page');
-                htmx.process(newContent);
+                leantime.initLoadedContent(newContent);
 
                 // Keep tracking until jQuery's (asynchronous) ready callbacks of these scripts ran.
                 pageScriptRunDepth++;
@@ -621,9 +621,6 @@ leantime.modals = (function () {
                 afterShowCont: function () {
                     describeDialog(document.querySelector('.nyroModalCont'));
                     jQuery(".formModal, .modal").nyroModal(modalOptions);
-                    // nyroModal content is not an htmx swap, so htmx.onLoad never sees it.
-                    window.leantime.initLoadedContent(document.querySelector('.nyroModalCont'));
-
                     // Initialize Tiptap editors in modal (after small delay for DOM settlement)
                     setTimeout(function() {
                         if(window.leantime?.tiptapController?.initEditors) {
@@ -639,7 +636,6 @@ leantime.modals = (function () {
                     describedDialog = null;
                     returnFocus();
                     closeUppyInstances('modal');
-                    releaseContent(document.querySelector('.nyroModalCont'), false);
                     // The modal content is removed after the close animation.
                     setTimeout(destroyDetachedCharts, 1000);
                     try{
@@ -729,6 +725,28 @@ leantime.modals = (function () {
             jQuery.nmTop().close();
         }
     }
+
+    // Dialog content is not an htmx swap, so htmx never sets it up or cleans it up. A nyroModal
+    // filter does both for every dialog, also the ones a page opens itself (jQuery.nmManual,
+    // .nyroModal()).
+    jQuery(document).ready(function () {
+        var releaseDialog = function (dialog) {
+            releaseContent(dialog.elts.cont && dialog.elts.cont[0], false);
+        };
+        jQuery.nmFilters({
+            loadedContent: {
+                is: function () {
+                    return true;
+                },
+                // A form saved in the dialog: the answer is here and is about to replace what the dialog holds.
+                filledContent: releaseDialog,
+                afterShowCont: function (dialog) {
+                    leantime.initLoadedContent(dialog.elts.cont[0]);
+                },
+                beforeClose: releaseDialog
+            }
+        });
+    });
 
     return {
         openModal:openModal,
