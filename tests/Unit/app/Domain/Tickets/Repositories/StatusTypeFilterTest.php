@@ -37,7 +37,6 @@ class StatusTypeFilterTest extends TestCase
         $repo->shouldReceive('getStateLabels')->andReturnUsing(fn ($projectId) => $labelsByProject[$projectId] ?? []);
 
         $method = new \ReflectionMethod(Tickets::class, 'applyStatusTypeFilter');
-        $method->setAccessible(true);
         $method->invoke($repo, $query, $projectIds, $statusTypes);
 
         return $query;

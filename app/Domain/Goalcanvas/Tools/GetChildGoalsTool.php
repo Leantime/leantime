@@ -61,7 +61,7 @@ class GetChildGoalsTool extends Tool
         $parentId = (int) ($arguments['parentId'] ?? 0);
         $childGoals = $this->goalcanvasService->getChildrenbyKPI($parentId);
 
-        if (empty($childGoals)) {
+        if ($childGoals === []) {
             return Response::text("No child goals found for parent goal ID: {$parentId}");
         }
 

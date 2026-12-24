@@ -15,6 +15,7 @@ use Unit\TestCase;
 /**
  * Opening a reset link: a working one shows the new-password form; one that expired or was
  * already used shows the request form with a line saying why. Opening it never uses it up.
+ * Pressing the button with an empty field says which one, instead of an error page.
  */
 class ResetPwTest extends TestCase
 {
@@ -42,6 +43,39 @@ class ResetPwTest extends TestCase
 
         $this->notifications = [];
         $this->shown = [];
+    }
+
+    protected function tearDown(): void
+    {
+        $_POST = [];
+
+        parent::tearDown();
+    }
+
+    /**
+     * Presses "Reset Password". Every field left empty arrives as null.
+     *
+     * @param  array<string, string|null>  $fields
+     */
+    private function submit(array $fields, array $params = []): Response
+    {
+        $auth = $this->createMock(AuthService::class);
+        $auth->method('resetPassword')->willReturnCallback(
+            fn (string $password, string $confirm): string => $password === $confirm ? 'success' : 'mismatch'
+        );
+        app()->instance(AuthService::class, $auth);
+
+        $tpl = $this->createMock(Template::class);
+        $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
+            $this->notifications[] = [$message, $type];
+        });
+
+        $language = $this->createMock(Language::class);
+        $language->method('__')->willReturnArgument(0);
+
+        $_POST = ['resetPassword' => 'Reset Password'] + $fields;
+
+        return (new ResetPw($this->createMock(IncomingRequest::class), $tpl, $language))->post($params);
     }
 
     private function open(array $params, bool $linkWorks): void
@@ -89,5 +123,29 @@ class ResetPwTest extends TestCase
 
         $this->assertSame(['auth.requestPwLink'], $this->shown);
         $this->assertSame([], $this->notifications);
+    }
+
+    public function test_an_empty_email_field_asks_for_the_address(): void
+    {
+        $response = $this->submit(['username' => null]);
+
+        $this->assertSame([['notification.enter_email', 'error']], $this->notifications);
+        $this->assertStringEndsWith('/auth/resetPw/', $response->headers->get('Location'));
+    }
+
+    public function test_an_empty_password_field_asks_for_one_and_keeps_the_link(): void
+    {
+        $response = $this->submit(['password' => null, 'password2' => null], ['id' => 'abc']);
+
+        $this->assertSame([['notification.enter_password', 'error']], $this->notifications);
+        $this->assertStringEndsWith('/auth/resetPw/abc', $response->headers->get('Location'));
+    }
+
+    public function test_an_empty_repeat_field_says_the_passwords_differ(): void
+    {
+        $response = $this->submit(['password' => 'Secret1!x', 'password2' => null], ['id' => 'abc']);
+
+        $this->assertSame([['notification.passwords_dont_match', 'error']], $this->notifications);
+        $this->assertStringEndsWith('/auth/resetPw/abc', $response->headers->get('Location'));
     }
 }

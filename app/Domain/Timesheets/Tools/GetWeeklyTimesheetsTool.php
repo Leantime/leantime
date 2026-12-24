@@ -82,7 +82,7 @@ class GetWeeklyTimesheetsTool extends Tool
             return Response::error($e->getClientMessage());
         }
 
-        if (empty($timesheetGroups)) {
+        if ($timesheetGroups === []) {
             return Response::text('No timesheet entries found for the specified week.');
         }
 

@@ -139,7 +139,6 @@ class OverdueRuleTest extends TestCase
     private function invokePrivate(Tickets $service, string $method, mixed ...$arguments): mixed
     {
         $reflection = new \ReflectionMethod(Tickets::class, $method);
-        $reflection->setAccessible(true);
 
         return $reflection->invoke($service, ...$arguments);
     }

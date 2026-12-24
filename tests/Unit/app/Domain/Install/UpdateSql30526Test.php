@@ -99,7 +99,6 @@ class UpdateSql30526Test extends TestCase
 
         $install = (new \ReflectionClass(Install::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Install::class, 'connection');
-        $prop->setAccessible(true);
         $prop->setValue($install, $conn);
 
         return ['result' => $install->update_sql_30526(), 'deleted' => $deleted];

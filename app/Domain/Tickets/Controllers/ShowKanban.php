@@ -56,6 +56,11 @@ class ShowKanban extends Controller
         $this->tpl->assign('statusBreakdown', $statusBreakdown);
         $this->tpl->assign('kanbanView', $kanbanView);
         $this->tpl->assign('kanbanViewProjectId', $kanbanViewProjectId);
+        // Columns start with their first cards and get the rest here as the person scrolls. A refresh
+        // after a dialog says how many cards each column had, so nobody loses their place.
+        $this->tpl->assign('moreCardsUrl', BASE_URL.'/hx/tickets/kanbanCards/more'.$template_assignments['searchParams']);
+        $cardsShownBefore = json_decode((string) $this->incomingRequest->headers->get('X-Kanban-Cards'), true);
+        $this->tpl->assign('cardsShownBefore', is_array($cardsShownBefore) ? $cardsShownBefore : []);
 
         return $this->tpl->display('tickets.showKanban');
     }

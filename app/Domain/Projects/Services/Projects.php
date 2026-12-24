@@ -1653,7 +1653,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $projectIds = array_filter(array_map(fn ($p) => (int) ($p['id'] ?? 0), $projects));
-        if (empty($projectIds)) {
+        if ($projectIds === []) {
             return $projects;
         }
 
@@ -1743,7 +1743,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $allProjects = $this->getProjectsAssignedToUser(session('userdata.id'));
-        if (empty($allProjects)) {
+        if ($allProjects === []) {
             return;
         }
 
@@ -2380,7 +2380,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                 }
             }
 
-            if (! empty($values)) {
+            if ($values !== []) {
                 $this->ticketRepository->patchTicket($copiedTicketId, $values);
             }
         }
@@ -3026,10 +3026,16 @@ class Projects extends BaseService implements ChecksProjectAccess
             $stepsDoneArray = $stepsComplete;
         }
 
-        $this->settingsRepo->saveSetting(
-            "projectsettings.$projectId.stepsComplete",
-            serialize($stepsDoneArray)
-        );
+        $settingKey = "projectsettings.$projectId.stepsComplete";
+        $stepsDone = serialize($stepsDoneArray);
+
+        // Two quick first ticks save at the same time: only one of them may create the row.
+        $isFirstTick = $this->settingsRepo->getSetting($settingKey) === false;
+        if ($isFirstTick && $this->settingsRepo->addSettingIfAbsent($settingKey, $stepsDone)) {
+            return;
+        }
+
+        $this->settingsRepo->saveSetting($settingKey, $stepsDone);
     }
 
     /**
@@ -3249,7 +3255,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Update tickets (milestones) using the Tickets service
-        if (! empty($ticketUpdates)) {
+        if ($ticketUpdates !== []) {
             $ticketService = app()->make(\Leantime\Domain\Tickets\Services\Tickets::class);
             if (! $ticketService->updateTicketSorting($ticketUpdates)) {
                 return false;
@@ -4345,7 +4351,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * @internal
      */
-    private function prepareDatesForApiResponse($project)
+    private function prepareDatesForApiResponse(array $project)
     {
 
         if (dtHelper()->isValidDateString($project['modified'])) {

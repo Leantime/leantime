@@ -14,14 +14,17 @@ class EditCanvasItem extends \Leantime\Domain\Canvas\Controllers\EditCanvasItem
 {
     protected const CANVAS_NAME = 'logicmodel';
 
+    /** The number columns are DECIMAL(10,2). */
+    private const LARGEST_NUMBER = 99999999.99;
+
     /**
-     * Persist the Stage (box) and Priority (impact) selects on save.
+     * Persist the Stage (box), Priority (impact), Target (endValue) and Current
+     * (currentValue) on save.
      *
-     * The shared Canvas save path (parent::post → service::updateCanvasItem) never
-     * writes `box` and does not forward `impact`, so without this the Stage
-     * dropdown would be a no-op and saving would reset Priority. Patch both
-     * after the base save for existing items; new items already receive their
-     * box on insert via the create path.
+     * The shared Canvas save path (parent::post → service::updateCanvasItem) doesn't
+     * forward them, so without this the window would show fields that never save.
+     * Patch them after the base save for existing items; new items already receive
+     * their box on insert via the create path.
      *
      * The base post() already EDIT-authorizes the item against its real project; the extra
      * patch is routed through the same project-authorized service method for consistency.
@@ -46,6 +49,25 @@ class EditCanvasItem extends \Leantime\Domain\Canvas\Controllers\EditCanvasItem
 
             if (array_key_exists('impact', $params)) {
                 $patch['impact'] = $params['impact'];
+            }
+
+            // The window shows these numbers on some boards only: a save without them keeps them.
+            $refused = false;
+            foreach (['currentValue', 'endValue'] as $field) {
+                if (! array_key_exists($field, $params)) {
+                    continue;
+                }
+                if ($params[$field] === null || $params[$field] === '') {
+                    $patch[$field] = null;
+                } elseif (is_numeric($params[$field]) && abs(round((float) $params[$field], 2)) <= self::LARGEST_NUMBER) {
+                    $patch[$field] = $params[$field];
+                } else {
+                    // The database would store another number without saying so.
+                    $refused = true;
+                }
+            }
+            if ($refused) {
+                $this->tpl->setNotification($this->language->__('logicmodel.notification.number_not_saved'), 'error');
             }
 
             // Authored-meaning fields. Both are stage-gated in the UI

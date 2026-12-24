@@ -63,7 +63,20 @@ class SectionTabsTest extends TestCase
         $this->assertStringContainsString('<ul class="lt-section-tabs-nav" aria-label="To-Do &lt;b&gt;">', $html);
         $this->assertStringContainsString('<li><a href="#files" id="filesTab"><span class="fa fa-file" aria-hidden="true"></span> Files (2)</a></li>', $html);
         $this->assertStringContainsString('<li><a href="#custom-fields">Custom fields</a></li>', $html);
-        $this->assertMatchesRegularExpression('/<\/ul>\s*<div id="files">files<\/div><div id="custom-fields">fields<\/div>\s*<\/div>/', $html);
+        $this->assertMatchesRegularExpression('/<\/ul>\s*<div id="files">files<\/div><div id="custom-fields">fields<\/div>\s*<script>/', $html);
+    }
+
+    public function test_the_box_sets_itself_up_right_after_its_panels(): void
+    {
+        $html = $this->render(
+            '<x-global::navigation.section-tabs label="Profile" remember="hash">'
+            .'<x-slot:tabs><x-global::navigation.section-tabs.tab for="security">Security</x-global::navigation.section-tabs.tab></x-slot:tabs>'
+            .'<div id="security">panel</div>'
+            .'</x-global::navigation.section-tabs>',
+        );
+
+        // Waiting for the page's ready event shows the wrong section first and moves the page.
+        $this->assertMatchesRegularExpression('/panel<\/div>\s*<script>\s*window\.leantime\?\.sectionTabs\?\.init\(.*?\);\s*<\/script>\s*<\/div>\s*$/s', $html);
     }
 
     public function test_without_remember_or_icon_nothing_extra_renders(): void

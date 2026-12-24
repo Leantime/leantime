@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Reports\Services;
 
 use Carbon\CarbonImmutable;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Configuration\AppSettings as AppSettingCore;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Support\CarbonMacros;
@@ -74,7 +75,7 @@ class ReportsServiceTest extends TestCase
             $this->assertTrue($this->isApiExposed($method), "$method should stay RPC-callable");
 
             $attribute = $this->permissionAttribute($method);
-            $this->assertNotNull($attribute, "$method must carry a #[RequiresPermission] dispatch gate");
+            $this->assertInstanceOf(RequiresPermission::class, $attribute, "$method must carry a #[RequiresPermission] dispatch gate");
             $this->assertSame('reports.view', $attribute->permission, $method);
             // projectIdParam binds the gate to the REQUESTED project — without it the enforcer
             // falls back to the session project and the cross-project RPC IDOR reopens.

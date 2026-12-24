@@ -50,6 +50,6 @@
     </script>
 @endif
 
-<script src="{!! BASE_URL !!}/dist/js/compiled-footer.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-footer.'.$version.'.min.js', $version) !!}"></script>
 
 @dispatchEvent('beforeBodyClose')

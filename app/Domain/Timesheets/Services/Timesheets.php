@@ -1149,7 +1149,7 @@ class Timesheets extends BaseService
         return $timesheets;
     }
 
-    private function prepareDatesForApiResponse($timesheet)
+    private function prepareDatesForApiResponse(array $timesheet)
     {
 
         if (dtHelper()->isValidDateString($timesheet['workDate'])) {

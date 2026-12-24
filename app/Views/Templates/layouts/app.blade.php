@@ -10,6 +10,14 @@
     @include('global::sections.appAnnouncement')
 
     <div class="mainwrapper menu{{ session("menuState") ?? "closed" }}">
+        {{-- Below 1200px the menu is a drawer that starts closed, whatever the saved desktop choice is
+             (menuController.js, which opens and closes it). Closed here, before the first paint, so the
+             drawer doesn't cover the page until the scripts have run. --}}
+        <script>
+            if (window.matchMedia('(max-width: 1199px)').matches) {
+                document.currentScript.parentElement.classList.replace('menuopen', 'menuclosed');
+            }
+        </script>
 
         <div class="header">
 
@@ -67,6 +75,7 @@
         @stack('scripts')
     </div>
     @include('help::helpermodal')
+    @include('help::partials.helpGuide')
 </body>
 
 </html>

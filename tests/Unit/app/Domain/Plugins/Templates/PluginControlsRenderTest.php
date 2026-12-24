@@ -71,6 +71,7 @@ class PluginControlsRenderTest extends TestCase
     public function test_a_plugin_name_cannot_break_out_of_the_question(): void
     {
         $link = $this->link('remove', enabled: false, name: '"onclick="alert(1)" 100% Notes &amp; <b>More</b>');
+        $this->assertInstanceOf(\DOMElement::class, $link);
 
         $this->assertFalse($link->hasAttribute('onclick'));
         $this->assertStringContainsString('"onclick="alert(1)" 100% Notes & <b>More</b>?', $link->getAttribute('data-post-confirm'));

@@ -72,6 +72,12 @@
     border-top-right-radius: 0;
 }
 
+/* The button that loads the next cards of a long column. */
+.column .kanbanMoreCards {
+    display: block;
+    width: 100%;
+}
+
 .kanbanCardContent {
     overflow:hidden;
 }

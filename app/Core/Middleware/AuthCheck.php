@@ -14,6 +14,7 @@ use Leantime\Core\Auth\OAuth\ProtectedResources;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Http\ApiRequest;
+use Leantime\Core\Http\HtmxRequest;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Domain\Auth\Guards\WebGuard;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -117,7 +118,7 @@ class AuthCheck
         $authenticated = false;
         $response = null;
 
-        if (empty($guards)) {
+        if ($guards === []) {
             $guards = [null];
         }
 
@@ -448,7 +449,7 @@ class AuthCheck
      *
      * @throws \Illuminate\Contracts\Container\BindingResolutionException
      */
-    public function redirectWithOrigin(string $route, string $origin, IncomingRequest $request): false|RedirectResponse
+    public function redirectWithOrigin(string $route, string $origin, IncomingRequest $request): false|Response
     {
 
         $uri = ltrim(str_replace('.', '/', $route), '/');
@@ -460,7 +461,33 @@ class AuthCheck
             return false;
         }
 
+        if ($request instanceof HtmxRequest) {
+            return $this->redirectPage($uri, $request);
+        }
+
         return new RedirectResponse($destination.$queryParams);
+    }
+
+    /**
+     * Send the whole page to $uri when a part of it (htmx) was asked for. A plain redirect would be
+     * followed by the browser and put the complete sign-in page inside that part. The person comes
+     * back to the page they were on, not to the part.
+     */
+    private function redirectPage(string $uri, HtmxRequest $request): Response
+    {
+        $base = rtrim(BASE_URL, '/').'/';
+        $currentUrl = Str::before((string) $request->headers->get('HX-Current-URL'), '#');
+        $currentPage = str_starts_with($currentUrl, $base) ? substr($currentUrl, strlen($base)) : '';
+        $currentPath = Str::before($currentPage, '?');
+
+        // Already on a page that works signed out: sending it to the sign-in page could go round in circles.
+        if ($currentPath === $uri || $this->isPublicController(str_replace('/', '.', $currentPath))) {
+            return new Response('', Response::HTTP_UNAUTHORIZED);
+        }
+
+        $queryParams = $currentPage !== '' ? '?'.http_build_query(['redirect' => $currentPage]) : '';
+
+        return new Response('', Response::HTTP_OK, ['HX-Redirect' => $base.$uri.$queryParams]);
     }
 
     /**

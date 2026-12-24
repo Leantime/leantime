@@ -98,7 +98,7 @@ class RoutingFormatter extends AbstractEntityFormatter
      */
     protected function getLatestDate(): string
     {
-        if (empty($this->conversationHistory)) {
+        if ($this->conversationHistory === []) {
             return 'No exchanges';
         }
 
@@ -133,7 +133,7 @@ class RoutingFormatter extends AbstractEntityFormatter
         $prompt = '';
 
         // Add recent conversation history if available
-        if (! empty($recentHistory)) {
+        if ($recentHistory !== []) {
             foreach ($recentHistory as $exchange) {
                 $date = $this->sanitizeValue($exchange['date'] ?? 'Unknown date');
                 $message = $this->sanitizeValue($exchange['message'] ?? '');

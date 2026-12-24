@@ -342,7 +342,11 @@ leantime.modals = (function () {
         var innerScroll = scrollSnapshot(content);
         content.classList.add('lt-soft-reloading');
 
-        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin' })
+        // A page that shows a list in parts adds how much of it was loaded.
+        var headers = {};
+        document.dispatchEvent(new CustomEvent('lt:ui:page.refreshing', { detail: { headers: headers } }));
+
+        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin', headers: headers })
             .then(function (response) {
                 if (!response.ok || response.redirected) {
                     throw new Error('HTTP ' + response.status + (response.redirected ? ' (redirected)' : ''));
@@ -408,7 +412,7 @@ leantime.modals = (function () {
                 // Boards that size/scroll themselves after init get restored once more.
                 setTimeout(function () { restoreScroll(newContent, innerScroll); }, 300);
 
-                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed'));
+                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched } }));
             })
             .catch(function (error) {
                 console.warn('[Modal] In-place refresh failed, reloading the page', error);

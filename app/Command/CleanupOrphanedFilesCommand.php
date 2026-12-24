@@ -65,10 +65,8 @@ class CleanupOrphanedFilesCommand extends Command
 
     /**
      * Process a specific storage disk to find and delete orphaned files
-     *
-     * @return void
      */
-    private function processStorage(FilesystemManager $filesystemManager, string $disk, array $dbFileNames, bool $dryRun)
+    private function processStorage(FilesystemManager $filesystemManager, string $disk, array $dbFileNames, bool $dryRun): void
     {
         $this->info("Processing {$disk} storage...");
 

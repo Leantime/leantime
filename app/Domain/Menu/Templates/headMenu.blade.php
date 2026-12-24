@@ -138,11 +138,13 @@
         <li class="nav-header">
             {{ __("headline.support") }}
         </li>
+        @if (\Leantime\Domain\Help\Services\HelpGuide::enabled())
         <li>
-            <a href='#/help/showOnboardingDialog?route={{ $request->getCurrentRoute() }}'>
-            {!! __("menu.what_is_this_page") !!}
+            <a href="javascript:void(0);" data-lt-help-guide-page>
+                {!! __("menu.help_for_this_page") !!}
             </a>
         </li>
+        @endif
         <li>
             <a href='https://docs.leantime.io/' target="_blank">
                 {!! __("menu.knowledge_base") !!}

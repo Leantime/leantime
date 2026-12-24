@@ -60,7 +60,6 @@ class BackgroundTest extends TestCase
         $controller = (new \ReflectionClass(Background::class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl] as $property => $value) {
             $reflection = new \ReflectionProperty(Background::class, $property);
-            $reflection->setAccessible(true);
             $reflection->setValue($controller, $value);
         }
         $controller->init($backgrounds, $theme);

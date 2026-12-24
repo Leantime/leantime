@@ -15,6 +15,27 @@
     z-index: 1;
 }
 
+/* Until the editor's script has run, its plain text field takes the room of an empty editor with its
+   toolbar (one row, two on small tablets, three on phones), so what is below it doesn't move. */
+textarea.tiptapComplex {
+    display: block;
+    width: 100%;
+    min-height: 198px;
+    margin: 0;
+}
+
+@media (max-width: 768px) {
+    textarea.tiptapComplex {
+        min-height: 226px;
+    }
+}
+
+@media (max-width: 480px) {
+    textarea.tiptapComplex {
+        min-height: 254px;
+    }
+}
+
 /* Fix interactivity in modals */
 .nyroModalCont .tiptap-wrapper,
 .modal .tiptap-wrapper {

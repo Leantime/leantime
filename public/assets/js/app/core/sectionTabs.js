@@ -18,8 +18,9 @@
  *   query:name   in a query parameter (To-Do: `?tab=timesheet`)
  *   local:key    in localStorage (project selector)
  *
- * Boxes with data-lt-section-tabs set themselves up on page load, after htmx swaps, in dialogs and after a
- * dialog save refreshes the page content.
+ * Boxes with data-lt-section-tabs set themselves up: on page load as soon as the box is there (a line at the
+ * end of the component, so the right section opens before the first paint), after htmx swaps, in dialogs and
+ * after a dialog save refreshes the page content.
  * `leantime.sectionTabs.init(elementOrSelector)` sets up a box without the attribute (plugin pages that still call
  * leantime.projectsController.initProjectTabs()).
  *

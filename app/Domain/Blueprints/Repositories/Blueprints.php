@@ -30,6 +30,14 @@ class Blueprints extends Repository
         'why_this_matters', 'starting_picture',
     ];
 
+    /** Columns on zp_canvas_items that editCanvasItem() writes, when its payload has them. */
+    private const EDITABLE_COLUMNS = [
+        'title', 'description', 'assumptions', 'data', 'conclusion', 'status',
+        'relates', 'milestoneId', 'kpi', 'data1', 'startDate', 'endDate', 'setting',
+        'metricType', 'startValue', 'currentValue', 'endValue', 'impact', 'effort',
+        'probability', 'action', 'assignedTo', 'parent', 'tags',
+    ];
+
     protected ConnectionInterface $connection;
 
     protected DatabaseHelper $dbHelper;
@@ -258,7 +266,8 @@ class Blueprints extends Repository
     }
 
     /**
-     * Update a canvas item's editable columns.
+     * Update a canvas item's editable columns. Only the columns in $values are written: the item
+     * windows show a few of them, and a save must not blank the ones they don't show.
      *
      * The target id must be a single positive integer; anything else (notably an array, which a
      * `where('id', [...])` would silently turn into an IN-list) is ignored.
@@ -277,35 +286,18 @@ class Blueprints extends Repository
             return;
         }
 
+        $updates = [];
+        foreach (self::EDITABLE_COLUMNS as $column) {
+            if (array_key_exists($column, $values)) {
+                // A blank form field arrives as null.
+                $updates[$column] = $values[$column] ?? '';
+            }
+        }
+        $updates['modified'] = dtHelper()->dbNow()->formatDateTimeForDb();
+
         $this->connection->table('zp_canvas_items')
             ->where('id', $itemId)
-            ->update([
-                'title' => $values['title'] ?? '',
-                'description' => $values['description'],
-                'assumptions' => $values['assumptions'] ?? '',
-                'data' => $values['data'] ?? '',
-                'conclusion' => $values['conclusion'] ?? '',
-                'modified' => dtHelper()->dbNow()->formatDateTimeForDb(),
-                'status' => $values['status'] ?? '',
-                'relates' => $values['relates'] ?? '',
-                'milestoneId' => $values['milestoneId'] ?? '',
-                'kpi' => $values['kpi'] ?? '',
-                'data1' => $values['data1'] ?? '',
-                'startDate' => $values['startDate'] ?? '',
-                'endDate' => $values['endDate'] ?? '',
-                'setting' => $values['setting'] ?? '',
-                'metricType' => $values['metricType'] ?? '',
-                'startValue' => $values['startValue'] ?? '',
-                'currentValue' => $values['currentValue'] ?? '',
-                'endValue' => $values['endValue'] ?? '',
-                'impact' => $values['impact'] ?? '',
-                'effort' => $values['effort'] ?? '',
-                'probability' => $values['probability'] ?? '',
-                'action' => $values['action'] ?? '',
-                'assignedTo' => $values['assignedTo'] ?? '',
-                'parent' => $values['parent'] ?? '',
-                'tags' => $values['tags'] ?? '',
-            ]);
+            ->update($updates);
     }
 
     /**
@@ -321,7 +313,7 @@ class Blueprints extends Repository
             }
         }
 
-        if (empty($updates)) {
+        if ($updates === []) {
             return false;
         }
 
