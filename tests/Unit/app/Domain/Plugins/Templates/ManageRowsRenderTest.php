@@ -283,6 +283,11 @@ class ManageRowsRenderTest extends TestCase
         $note = $row(['turnOnNote' => 'Others can do more.'], $isNew);
         $this->assertSame(1, $note->query('//li[@data-plugin-note]')->length);
         $this->assertSame('Others can do more.', $this->text($note, '//*[contains(@class, "lt-accordion-subtitle")]'));
+
+        // A reason doesn't hide the note, and trying again stays in place.
+        $refused = $row(['turnOnNote' => 'Others can do more.'], $isNew + ['problem' => $this->problem()]);
+        $this->assertSame(2, $refused->query('//*[contains(@class, "lt-accordion-subtitle")]')->length);
+        $this->assertStringContainsString('"installedAs":"acme_notes"', $refused->query('//button[@data-plugin-turn-on]')->item(0)->getAttribute('hx-vals'));
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void

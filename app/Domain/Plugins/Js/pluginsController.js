@@ -296,6 +296,10 @@ leantime.pluginsController = (function () {
             : button.getAttribute('data-label');
     };
 
+    var askForRow = function (row) {
+        window.htmx.ajax('GET', row.getAttribute('hx-get'), { source: row, target: row, swap: 'outerHTML' });
+    };
+
     // The next plugin starts when the row of the one before is back with that plugin loaded, so one that
     // breaks Leantime is noticed before another is turned on.
     var turnOnNext = function () {
@@ -305,6 +309,9 @@ leantime.pluginsController = (function () {
         if (button) {
             showTurnOnAll();
             button.click();
+        } else if (row && row.hasAttribute('hx-trigger')) {
+            // Turned on by hand in the meantime, and not back yet with the plugin loaded.
+            askForRow(row);
         } else if (turning.left.length > 0) {
             // Turned on or deleted by hand in the meantime.
             turning.total -= row === null ? 1 : 0;
@@ -382,7 +389,7 @@ leantime.pluginsController = (function () {
                 turnedOn();
             } else if (!isOk && ++turning.tries <= 5) {
                 // After five errors Leantime turns a plugin off by itself. The row that comes back then says so.
-                window.htmx.ajax('GET', now.getAttribute('hx-get'), { source: now, target: now, swap: 'outerHTML' });
+                askForRow(now);
             } else {
                 stopTurningOn(now, part('done').getAttribute('data-broke'));
             }

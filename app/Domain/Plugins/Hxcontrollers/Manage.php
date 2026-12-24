@@ -179,6 +179,11 @@ class Manage extends HtmxController
             return $this->tpl->emptyResponse();
         }
 
+        // Still "installed just now" when it couldn't be turned on, or got another key.
+        if ($this->incomingRequest->request->has('installedAs')) {
+            $this->tpl->assign('installedAs', $this->posted('installedAs'));
+        }
+
         $this->tpl->assign('plugin', $plugin);
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
