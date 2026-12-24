@@ -389,7 +389,8 @@ final class CapacityAnalyzer
      */
     private function isClosed(array $t, array $closedStatuses): bool
     {
-        return in_array((int) ($t['status'] ?? 0), $closedStatuses, true);
+        // A to-do without a status is open work, not status 0.
+        return is_numeric($t['status'] ?? null) && in_array((int) $t['status'], $closedStatuses, true);
     }
 
     /**

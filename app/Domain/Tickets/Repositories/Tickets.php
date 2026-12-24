@@ -510,8 +510,8 @@ class Tickets
     }
 
     /**
-     * Base query for the compact status summary (#3703): non-milestone, non-archived tickets the
-     * session user can access, optionally limited to one project, changed since a time, and
+     * Base query for the compact status summary (#3703): non-milestone tickets, archived ones
+     * included, the session user can access, optionally limited to one project, changed since a time, and
      * without subtasks. Closed projects are skipped unless a project is given explicitly.
      *
      * @param  int|null  $projectId  One project, or null for all accessible projects.
@@ -531,8 +531,7 @@ class Tickets
 
         $this->applyProjectAccessScope($query, session('userdata.id') ?? '-1', session('userdata.clientId') ?? '-1');
 
-        $query->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.status', '<>', -1);
+        $query->where('zp_tickets.type', '<>', 'milestone');
 
         if (! $includeSubtasks) {
             $query->where('zp_tickets.type', '<>', 'subtask');
@@ -590,7 +589,9 @@ class Tickets
      */
     public function getActiveTicketSummaries(?int $projectId, string $modifiedAfter, bool $includeSubtasks, string $statusTypes, int $limit): array
     {
-        $query = $this->statusSummaryBaseQuery($projectId, $modifiedAfter, $includeSubtasks);
+        // Archived to-dos are in the counts, as done, but never in the list.
+        $query = $this->statusSummaryBaseQuery($projectId, $modifiedAfter, $includeSubtasks)
+            ->where('zp_tickets.status', '<>', -1);
         $this->applyStatusTypeFilter($query, $projectId !== null ? [$projectId] : [], $statusTypes);
 
         $total = (int) (clone $query)->distinct()->count('zp_tickets.id');

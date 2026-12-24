@@ -221,6 +221,28 @@ class NotCountedStatusTest extends TestCase
         $this->assertEquals([1, 1, 0], [$report['sum_todos'], $report['sum_open_todos'], $report['sum_closed_todos']]);
     }
 
+    public function test_the_status_summary_counts_archived_to_dos_and_does_not_list_them(): void
+    {
+        session(['userdata' => ['id' => 4, 'clientId' => 2]]);
+        foreach (['modified', 'date', 'headline', 'editorId', 'dependingTicketId', 'dateToFinish'] as $column) {
+            $this->connection->statement("ALTER TABLE zp_tickets ADD COLUMN {$column} TEXT");
+        }
+        $this->connection->statement('CREATE TABLE zp_projects (id INTEGER PRIMARY KEY, name TEXT, state INTEGER, psettings TEXT, clientId INTEGER)');
+        $this->connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY, role INTEGER)');
+        $this->connection->statement('CREATE TABLE zp_relationuserproject (id INTEGER PRIMARY KEY, userId INTEGER, projectId INTEGER)');
+        $this->connection->statement('CREATE TABLE zp_comment (id INTEGER PRIMARY KEY, module TEXT, moduleId INTEGER)');
+        $this->connection->table('zp_projects')->insert(['id' => self::PROJECT, 'name' => 'Project', 'state' => 0, 'psettings' => 'all']);
+        $this->insertTodos([[0], [-1], [-1], [3]]);
+
+        $counts = array_column($this->tickets()->countTicketsByProjectAndStatus(self::PROJECT, '', true), 'count', 'status');
+        $this->assertEquals([0 => 1, -1 => 2, 3 => 1], $counts);
+
+        foreach (['DONE' => [100], 'NOT_DONE' => [103], 'INPROGRESS' => []] as $type => $ids) {
+            $active = $this->tickets()->getActiveTicketSummaries(self::PROJECT, '', true, $type, 50);
+            $this->assertEquals($ids, array_column($active['rows'], 'id'), $type);
+        }
+    }
+
     public function test_a_to_do_without_a_status_stays_in_the_total(): void
     {
         $this->insertTodos([[null], [0], [7]]);
