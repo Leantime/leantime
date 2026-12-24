@@ -161,7 +161,7 @@ body .lt-section-hd .lt-section-hd-title {
     gap: 8px;
 }
 
-/* elements.list-item — list row: lead icon/avatar, title (14 / 600) + meta (12 muted), trailing items. */
+/* elements.list-item — list row: lead icon/avatar, title (14 / 500) + meta (12 muted), trailing items. */
 ul.lt-list,
 ol.lt-list {
     list-style: none;
@@ -206,7 +206,9 @@ ol.lt-list {
 .lt-list-item-title {
     color: var(--primary-font-color);
     font-size: var(--base-font-size);
-    font-weight: var(--font-weight-semibold);
+    /* medium, not semibold: Atkinson and Shantell only have regular and bold, so 600 drew every title
+       in full bold there. Roboto draws 500 and 600 the same. */
+    font-weight: var(--font-weight-medium);
     line-height: 20px;
     /* break-word, not anywhere: words wrap whole and only a word too long for the row is split.
        `anywhere` also lowers the min-content width, so in narrow columns (the Weekly Planner's days)
@@ -705,6 +707,8 @@ dl.lt-details--inline {
 }
 
 .lt-accordion--row > details > .lt-accordion-summary .lt-accordion-title {
+    /* Same weight as the list-item titles it sits between. */
+    font-weight: var(--font-weight-medium);
     overflow-wrap: break-word;
 }
 
