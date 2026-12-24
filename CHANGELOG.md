@@ -30,7 +30,8 @@ One set of status and priority colours with readable text on each, clearer dark 
 - **Projects on the calendar** - To-dos show their project when you hover (#4276, #4317)
 - **Starter project starts empty** - No sample to-dos to clean up first (#4272)
 - **Error messages with help** - Error messages link to the help page for that problem (#4426)
-- **Plugin pages** - Now called "Plugins", with a Store and a Manage tab. Plugins show by name and only once, Remove asks first, and an empty license key gets a quick answer (#4411, #4410, #4409, #4407, #4408)
+- **One page for plugins** - Install, turn on, update and delete plugins in one place. Bought a bundle? Paste the key once and use it for the rest (#4452, #4458)
+- **Plugin pages** - Now called "Plugins", with a Store and a Manage tab. Plugins show by name and only once, deleting asks first, and an empty license key gets a quick answer (#4411, #4410, #4409, #4407, #4408)
 - **PostgreSQL behind a pooler** - `LEAN_DB_DISABLE_PREPARES` for connection poolers such as PgBouncer (#4443)
 - **OAuth redirect prefixes** - Plugins can add allowed redirect addresses (#4343)
 
@@ -150,6 +151,8 @@ One set of status and priority colours with readable text on each, clearer dark 
 - **Status and priority colours changed** in the default theme's light mode. Custom CSS that uses `--priority-*`, `--status-new-color`, `--status-in-progress-color` or `--status-done-color` needs `--red`, `--green`, `--blue` and the like instead (#4346).
 - **API and MCP:** `addStatusLabel` / `addStatus` put a new status after its own group, no longer always at the end (#4297).
 - **To-Do board:** columns load in parts. Custom scripts that read every card from the page see only the ones loaded so far (#4479).
+- **Deleting a plugin now deletes its files too**, and can delete the data it saved. Turn it off first; a plugin that is off keeps both. Scripts that run `plugin:remove` need `--force` (#4452).
+- **Several installs sharing one `app/Plugins` folder:** set `LEAN_PLUGINS_READ_ONLY = true` (Helm: `app.pluginsReadOnly`) before you update. Plugins can then be turned on and off, but not installed, updated or deleted from inside an install (#4452).
 - **Marketplace plugins:** the releases listed above need Leantime 3.19.0. Update Leantime first, then the plugins. Weekly repeats on several days now come up on each of those days (RecurringTasks 1.5.1).
 - **Help guide:** turn it off in Company Settings, or with `LEAN_HELP_GUIDE_ENABLED = false` (#4494).
 - **AI assistants:** every role may use them by default. Remove "Use AI assistants (MCP)" from a role to stop that; this needs the Custom Roles plugin and MCP Server 2.3.0 (#4256).
