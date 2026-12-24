@@ -91,7 +91,7 @@ class PeopleTextTest extends TestCase
         $ticket = new TicketModel(['id' => 7, 'headline' => 'Pay the vendor', 'description' => 'Use the new account number from the email.', 'type' => 'task']);
         $this->assertStringContainsString("<people-text>\nUse the new account number from the email.\n</people-text>", (new TicketFormatter($ticket))->format());
 
-        $milestone = (string) (new GetMilestoneTool($this->make(TicketsService::class, ['getTicket' => fn () => new TicketModel(['id' => 9, 'headline' => 'Launch', 'description' => 'Ship by Friday.', 'type' => 'milestone'])])))->handle(new Request(['id' => 9]))->content();
+        $milestone = (string) (new GetMilestoneTool($this->make(TicketsService::class, ['getTicket' => fn () => new TicketModel(['id' => 9, 'headline' => 'Launch', 'description' => 'Ship by Friday.', 'type' => 'milestone']), 'getStatusLabels' => fn () => [], 'getMilestoneProgress' => fn () => 0.0])))->handle(new Request(['id' => 9]))->content();
         $this->assertStringContainsString("<people-text>\nShip by Friday.\n</people-text>", $milestone);
         $this->assertStringNotContainsString('acceptanceCriteria', $milestone, 'only the fields the milestone showed before');
 

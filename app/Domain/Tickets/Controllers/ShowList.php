@@ -58,7 +58,7 @@ class ShowList extends Controller
         if (isset($_POST['quickadd'])) {
             $formParams = [
                 'headline' => $_POST['headline'] ?? '',
-                'milestone' => $_POST['milestone'] ?? '',
+                'milestone' => TicketService::milestoneFromQuickAddFilter($_POST['milestone'] ?? ''),
                 'sprint' => $_POST['sprint'] ?? '',
                 'projectId' => $this->ticketService->quickAddProjectId($_POST['projectId'] ?? null),
                 'editorId' => session('userdata.id'),

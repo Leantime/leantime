@@ -900,7 +900,12 @@ class Tickets
         }
 
         if (isset($searchCriteria['excludeType']) && $searchCriteria['excludeType'] != '') {
-            $query->where('zp_tickets.type', '<>', $searchCriteria['excludeType']);
+            // A NULL or empty type is a task, as the select above reads it: <> alone would drop
+            // those rows when excluding milestones, and keep them when excluding tasks.
+            $query->whereRaw(
+                'COALESCE(NULLIF('.$this->dbHelper->wrapColumn('zp_tickets.type').", ''), 'task') <> ?",
+                [$searchCriteria['excludeType']]
+            );
         }
 
         // A multi-project filter (program cross-project views) takes precedence over the
@@ -1007,6 +1012,14 @@ class Tickets
 
         if (isset($searchCriteria['modifiedBefore']) && $searchCriteria['modifiedBefore'] != '') {
             $query->whereRaw($lastChangedSql.' <= ?', [(string) $searchCriteria['modifiedBefore']]);
+        }
+
+        // Due before a UTC time. To-dos without a due date (NULL or the legacy "no date" values
+        // '0000-00-00 …' and '1969-12-31 …') never match.
+        if (isset($searchCriteria['dueBefore']) && $searchCriteria['dueBefore'] !== '') {
+            $query->whereNotNull('zp_tickets.dateToFinish')
+                ->where('zp_tickets.dateToFinish', '>=', '1970-01-01 00:00:00')
+                ->where('zp_tickets.dateToFinish', '<', (string) $searchCriteria['dueBefore']);
         }
 
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
@@ -2793,6 +2806,25 @@ class Tickets
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
                 $tickets[(int) $row->id] = ['type' => (string) $row->type, 'projectId' => (int) $row->projectId];
+            }
+        }
+
+        return $tickets;
+    }
+
+    /**
+     * The status and project of each of the given to-dos or milestones, read in batches of 1,000.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, array{status: int, projectId: int}> Ticket id => its status and project; ids that don't exist are left out.
+     */
+    public function getTicketsStatusAndProject(array $ticketIds): array
+    {
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $tickets = [];
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'status', 'projectId']) as $row) {
+                $tickets[(int) $row->id] = ['status' => (int) $row->status, 'projectId' => (int) $row->projectId];
             }
         }
 
