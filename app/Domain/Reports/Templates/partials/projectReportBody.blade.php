@@ -19,6 +19,10 @@
 
     {{-- Header band: status, progress, timeline --}}
     @if ($summary !== null)
+        {{-- On paper: which project and which dates. On screen the menu and the period picker say so. --}}
+        <div class="visible-print">
+            <strong>{{ $summary->name }}</strong> · {{ $period->from->setToUserTimezone()->formatDateForUser() }} – {{ $period->to->setToUserTimezone()->formatDateForUser() }}
+        </div>
         {{-- The verdict pill moved to the pageheader (see project.blade.php), and
              the period label is gone: the picker pill in the nav band above
              already states the active range, so this was the same fact twice. --}}

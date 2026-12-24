@@ -157,14 +157,37 @@
 .rd-placeholder .h{font-size:var(--base-font-size);font-weight:600;color:var(--rd-text-2);margin-bottom:6px;}
 .rd-placeholder .coming{display:inline-block;font-size:var(--font-size-s);font-weight:600;color:var(--rd-accent);background:color-mix(in srgb, var(--accent1) 8%, transparent);border-radius:10px;padding:2px 8px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:12px;}
 
-/* Print (§7) — expand all pages, hide screen affordances. */
+/* Print (§7) — every page of the report, one after another, each on a new sheet. Screen controls are left out. */
 @media print {
-        .rd-deck { box-shadow: none; }
+    .rd-deck,
     .rd-deck-viewport { overflow: visible !important; }
-    .rd-deck-track { transform: none !important; display: block !important; }
-    .rd-page { min-width: 0 !important; width: 100% !important; padding: 12px 0 24px; border-top: 1px solid var(--rd-line-soft); page-break-inside: avoid; }
-    .rd-page:first-child { border-top: 0; padding-top: 0; }
+    .rd-deck-track { transform: none !important; transition: none; display: block !important; }
+    .rd-page { min-width: 0 !important; width: 100% !important; padding: 12px 0 24px; break-before: page; }
+    .rd-page:first-child { break-before: auto; padding-top: 0; }
     .rd-page:not(.on) { visibility: visible !important; height: auto !important; padding-top: 12px !important; padding-bottom: 24px !important; }
+
+    .rd-scope .rd-actions,
+    .rd-scope .p3-unit-toggle,
+    .rd-scope .see-list,
+    .rd-scope .toc-toggle,
+    .rd-scope .p1-info:not(.evidence-tag),
+    .rd-scope .p2-brk > summary,
+    .rd-scope .expand-chevron { display: none !important; }
+
+    /* Boxes and rows move to the next sheet instead of being cut in two; headings stay with what follows. */
+    .rd-hdr,
+    .rd-scope .p3-sec-hd,
+    .rd-scope .lt-card,
+    .rd-scope .lt-stat,
+    .rd-scope .p3-bd-row,
+    .rd-scope .p2-brk-prog { break-inside: avoid; }
+    .rd-scope .p3-sec-hd,
+    .rd-scope .rd-section .hd { break-after: avoid; }
+
+    /* What is folded on screen is part of the report, so it is printed open. */
+    .rd-scope .p1-toc .tx { max-height: none !important; overflow: visible !important; opacity: 1 !important; margin-top: 6px !important; }
+    .rd-scope details > summary { cursor: auto; }
+    .rd-scope details::details-content { content-visibility: visible !important; display: block !important; height: auto !important; }
 }
 
 /* ─────────────────────────────  page-overview  ───────────────────────────── */
@@ -736,7 +759,7 @@
 .rd-scope .p3-dep-notes{font-size:var(--base-font-size);color:var(--rd-text-2);line-height:1.55;border-top:1px dashed var(--rd-line-soft);padding-top:10px;margin-top:2px;}
 .rd-scope .p3-dep-foot{font-size:var(--font-size-s);color:var(--rd-text-3);margin-top:auto;}
 
-@media (max-width:900px){
+@media screen and (max-width:900px){
     .rd-scope .p3-dep-grid{grid-template-columns:1fr;}
 }
 
@@ -759,7 +782,7 @@
 .rd-scope .p3-gap.ok .body .detail{color:var(--rd-text-2);}
 
 /* Narrow screens — cards stack, breakdown table becomes single column stack. */
-@media (max-width:900px){
+@media screen and (max-width:900px){
     .rd-scope .p3-res-grid{grid-template-columns:1fr;}
     .rd-scope .p3-bd-row{grid-template-columns:1fr;gap:8px;padding:14px 16px;}
     .rd-scope .p3-bd-row.head{display:none;}
