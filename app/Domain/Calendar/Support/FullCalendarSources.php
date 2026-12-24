@@ -28,6 +28,7 @@ class FullCalendarSources
                 'url' => BASE_URL.'/calendar/externalCal/'.(int) $externalCalendar['id'],
                 'format' => 'ics',
                 'color' => (string) $externalCalendar['colorClass'],
+                'editable' => false,
             ];
         }
 
@@ -51,6 +52,9 @@ class FullCalendarSources
             'allDay' => ($entry['allDay'] ?? false) === true,
             'backgroundColor' => $color,
             'borderColor' => $entry['borderColor'] ?? $color,
+            // What calendarController.js saves when the entry is moved (spelled as there).
+            'enitityType' => $isCalendarEvent ? 'event' : 'ticket',
+            'enitityId' => (int) $entry['id'],
             // Shown with the title on hover.
             'projectName' => $isCalendarEvent ? '' : (string) ($entry['projectName'] ?? ''),
             // The hash router opens the dialog on top of whatever page is showing.

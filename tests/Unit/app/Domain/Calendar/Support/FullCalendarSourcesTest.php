@@ -20,11 +20,13 @@ class FullCalendarSourcesTest extends TestCase
         [$event, $todo] = $leantime['events'];
 
         $this->assertSame('#/calendar/editEvent/5', $event['url']);
+        $this->assertSame(['event', 5], [$event['enitityType'], $event['enitityId']]);
         $this->assertSame('', $event['projectName']);
         $this->assertFalse($event['allDay']);
         $this->assertSame(3600 * 1000, $event['end'] - $event['start']);
 
         $this->assertSame('#/tickets/showTicket/9?projectId=3', $todo['url']);
+        $this->assertSame(['ticket', 9], [$todo['enitityType'], $todo['enitityId']]);
         $this->assertSame('Food Pantry', $todo['projectName']);
         $this->assertTrue($todo['allDay']);
         $this->assertSame('#123456', $todo['borderColor']);
@@ -41,5 +43,6 @@ class FullCalendarSourcesTest extends TestCase
         $this->assertCount(2, $sources);
         $this->assertStringEndsWith('/calendar/externalCal/7', $sources[1]['url']);
         $this->assertSame('ics', $sources[1]['format']);
+        $this->assertFalse($sources[1]['editable']);
     }
 }

@@ -217,7 +217,7 @@ body:has(.lt-sideapp-panel:not([hidden])) {
     font-size: var(--font-size-s);
 }
 
-/* FullCalendar puts its .fc class on this element; the selected button's text has no variable. */
+/* FullCalendar puts its .fc class on this element. */
 .lt-sideapp-calendar.fc {
     --fc-button-bg-color: var(--secondary-background);
     --fc-button-border-color: var(--main-border-color);
@@ -231,8 +231,4 @@ body:has(.lt-sideapp-panel:not([hidden])) {
 .lt-sideapp-calendar .fc-button {
     padding: 4px 10px;
     border-radius: var(--element-radius);
-}
-
-.lt-sideapp-calendar .fc-button-primary:not(:disabled).fc-button-active {
-    color: var(--main-action-color);
 }

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * The calendar as a side app: today's agenda in the panel on the right edge of every screen.
+ * The calendar as a side app: one day in the panel on the right edge of every screen.
  */
 
 use Leantime\Core\UI\SideApps\SideApp;
