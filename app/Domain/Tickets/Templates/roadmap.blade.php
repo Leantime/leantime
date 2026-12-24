@@ -95,11 +95,19 @@
                     $dependencyList[] = $mlst->milestoneid;
                 }
 
+                $barDates = \Leantime\Domain\Tickets\Support\TimelineDates::range(
+                    $mlst->type,
+                    $mlst->editFrom,
+                    $mlst->editTo,
+                    $mlst->dateToFinish,
+                    dtHelper()->userNow()
+                );
+
                 echo "{
                             id :'".$mlst->id."',
                             name :".json_encode($headline, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP).",
-                            start :'".(dtHelper()->isValidDateString($mlst->editFrom) ? $mlst->editFrom : dtHelper()->userNow()->addDays(2)->format('Y-m-d'))."',
-                            end :'".(dtHelper()->isValidDateString($mlst->editTo) ? $mlst->editTo : dtHelper()->userNow()->addDays(2)->format('Y-m-d'))."',
+                            start :'".$barDates['start']."',
+                            end :'".$barDates['end']."',
                             progress :'".format($mlst->percentDone)->decimal()."',
                             dependencies :'".implode(',', $dependencyList)."',
                             custom_class :'',
