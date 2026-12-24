@@ -201,6 +201,95 @@ class ReviewFixesTest extends TestCase
         $this->assertSame(['Empty Due Date', '12/24/2026'], [$choices['applied'][0]['label'], $choices['applied'][0]['toLabel']]);
     }
 
+    public function test_a_person_question_offers_the_team_and_adds_others_only_for_people_who_may(): void
+    {
+        $fixes = fn (bool $mayEditProjects) => new ReviewFixes(
+            $this->make(Users::class, ['getAll' => fn () => [
+                ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'username' => 'ben@example.com', 'role' => 20],
+                ['id' => 4, 'firstname' => 'Zed', 'lastname' => 'Nobody', 'username' => 'zed@example.com', 'role' => 20],
+                ['id' => 5, 'firstname' => 'Amy', 'lastname' => 'Lin', 'username' => 'amy@example.com', 'role' => 20],
+            ]]),
+            // Only Ben is on the Website team (project 9).
+            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId) => $projectId === 9 ? [['username' => 'ben@example.com']] : []]),
+            $this->make(Tickets::class),
+            $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
+                'label.import_fix_value' => '"%1$s" in %2$s',
+                'label.import_person_add_to_team' => '%s (joins the team)',
+                default => $key,
+            }]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn () => $mayEditProjects]),
+        );
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        $raw = [['Owner' => 'Zed Nobody'], ['Owner' => 'Zed Nobody']];
+        $fixable = ['Owner' => ['notification.import_row_assignee_not_on_team' => ['Zed Nobody' => [2, 3]]]];
+        $names = ['editorId' => ['name' => 'Assigned To']];
+        $inWebsite = [['projectId' => 9], ['projectId' => 9]];
+
+        $open = $fixes(true)->choices('tickets', $fields, $raw, $fixable, [], $names, $inWebsite)['open'][0];
+        $this->assertSame([
+            'ben@example.com' => 'Ben Ortiz',
+            Connector::ADD_TO_TEAM.'zed@example.com' => 'Zed Nobody (joins the team)',
+            Connector::ADD_TO_TEAM.'amy@example.com' => 'Amy Lin (joins the team)',
+        ], $open['options'], 'the team first; then the person the file names, whom the import adds to the team; then the others');
+        $this->assertFalse($open['teamOnly']);
+
+        $open = $fixes(false)->choices('tickets', $fields, $raw, $fixable, [], $names, $inWebsite)['open'][0];
+        $this->assertSame(['ben@example.com' => 'Ben Ortiz'], $open['options'], 'someone who may not edit projects is offered the team only');
+        $this->assertTrue($open['teamOnly'], 'and the question says so');
+
+        // Rows going into a project the import creates (below 0): everyone, as before.
+        $open = $fixes(false)->choices('tickets', $fields, $raw, $fixable, [], $names, [['projectId' => -1], ['projectId' => -1]])['open'][0];
+        $this->assertCount(3, $open['options']);
+        $this->assertFalse($open['teamOnly']);
+
+        // A choice made: Ready and Customize name who joins the team.
+        $chosen = ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => Connector::ADD_TO_TEAM.'zed@example.com'];
+        $applied = $fixes(true)->choices('tickets', $fields, $raw, [], [ReviewFixes::fixKey('Owner', 'Zed Nobody') => $chosen], $names, $inWebsite)['applied'][0];
+        $this->assertSame('Zed Nobody (joins the team)', $applied['toLabel']);
+    }
+
+    public function test_a_person_question_offers_who_fits_every_row_the_answer_changes(): void
+    {
+        $userCalls = 0;
+        $fixes = new ReviewFixes(
+            $this->make(Users::class, ['getAll' => function () use (&$userCalls) {
+                $userCalls++;
+
+                return [
+                    ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'username' => 'ben@example.com', 'role' => 20],
+                    ['id' => 5, 'firstname' => 'Amy', 'lastname' => 'Lin', 'username' => 'amy@example.com', 'role' => 20],
+                    ['id' => 7, 'firstname' => 'Ada', 'lastname' => 'Park', 'username' => 'ada@example.com', 'role' => 50],
+                ];
+            }]),
+            // Ben is on project A (9) only, Amy on project B (11) only; Ada is an admin.
+            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId) => match ($projectId) {
+                9 => [['username' => 'ben@example.com']],
+                11 => [['username' => 'amy@example.com']],
+                default => [],
+            }]),
+            $this->make(Tickets::class),
+            $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
+                'label.import_fix_value' => '"%1$s" in %2$s',
+                'label.import_person_add_to_team' => '%s (joins the team)',
+                default => $key,
+            }]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn () => true]),
+        );
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        // Ben's row in A is fine; only his row in B is flagged, but the answer changes both.
+        $raw = [['Owner' => 'Ben Ortiz'], ['Owner' => 'Ben Ortiz']];
+        $fixable = ['Owner' => ['notification.import_row_assignee_not_on_team' => ['Ben Ortiz' => [3]]]];
+
+        $open = $fixes->choices('tickets', $fields, $raw, $fixable, [], ['editorId' => ['name' => 'Assigned To']], [['projectId' => 9], ['projectId' => 11]])['open'][0];
+
+        $this->assertSame([
+            'ada@example.com' => 'Ada Park',
+            Connector::ADD_TO_TEAM.'ben@example.com' => 'Ben Ortiz (joins the team)',
+            Connector::ADD_TO_TEAM.'amy@example.com' => 'Amy Lin (joins the team)',
+        ], $open['options'], 'only the admin fits both rows as they are; Amy joins the team like Ben');
+        $this->assertSame(1, $userCalls, 'the people are loaded once, not again for each project');
+    }
+
     public function test_rows_that_become_milestones_are_counted_as_milestones(): void
     {
         $fields = [['sourceField' => 'Board', 'leantimeField' => 'projectName']];
