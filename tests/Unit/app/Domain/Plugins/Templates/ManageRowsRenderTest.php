@@ -255,17 +255,24 @@ class ManageRowsRenderTest extends TestCase
 
         foreach ([true, false] as $hasInstalled) {
             $page = $list([$listing('Notes'), $listing('Week')], $hasInstalled);
-            $this->assertSame('More plugins', $this->text($page, '//h2'));
+            $this->assertSame(['Bought a bundle?', $hasInstalled ? 'More plugins' : 'Install plugins'], array_map(
+                fn (\DOMNode $title) => trim($title->textContent),
+                iterator_to_array($page->query('//h2')),
+            ));
             $this->assertSame(1, $page->query('//*[@data-plugin-bundle]/following::ul[@data-plugin-queue]')->length);
+            // "Where's my key?" shows once.
+            $this->assertTrue($page->query('//*[@data-plugin-where]')->item(0)->hasAttribute('hidden'));
             // Without a name the browser never sends the bundle's key, with or without the script.
             $this->assertSame(0, $page->query('//*[@data-plugin-bundle]//input[@name]')->length);
-            $this->assertSame(['Install %s plugins', 'Installing %1$s of %2$s'], array_map(
+            $this->assertSame(['Install all', 'Installing %1$s of %2$s'], array_map(
                 fn (string $name) => $page->query('//*[@data-plugin-bundle-install]')->item(0)->getAttribute($name),
-                ['data-many', 'data-running'],
+                ['data-label', 'data-running'],
             ));
         }
 
-        $this->assertSame(0, $list([$listing('Notes')], true)->query('//*[@data-plugin-bundle]')->length);
+        $page = $list([$listing('Notes')], true);
+        $this->assertSame(0, $page->query('//*[@data-plugin-bundle]')->length);
+        $this->assertFalse($page->query('//*[@data-plugin-where]')->item(0)->hasAttribute('hidden'));
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void

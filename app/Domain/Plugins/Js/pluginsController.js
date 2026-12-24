@@ -13,7 +13,7 @@ leantime.pluginsController = (function () {
      * the server never sends one back.
      */
     var bundleKey = '';
-    var run = { total: 0, installed: 0, left: [], key: '', isStopped: false };
+    var run = { total: 0, installed: 0, notIncluded: 0, left: [], key: '', isStopped: false };
 
     var keyBox = function (form) {
         return form.querySelector('input[name="license"]');
@@ -41,7 +41,8 @@ leantime.pluginsController = (function () {
         return document.querySelector('[data-plugin-bundle' + (part ? '-' + part : '') + ']');
     };
 
-    // The button says how many plugins it installs, and where it is while it runs.
+    // "Install all" doesn't say how many: the store doesn't tell which plugins are in a bundle. While it
+    // runs it says where it is.
     var showBundle = function () {
         var button = bundle('install');
         if (!button) {
@@ -53,11 +54,9 @@ leantime.pluginsController = (function () {
         button.setAttribute('aria-disabled', isRunning ? 'true' : 'false');
         button.classList.toggle('btn-primary', isRunning || count > 0);
         button.classList.toggle('btn-default', !isRunning && count === 0);
-        if (isRunning) {
-            button.textContent = button.getAttribute('data-running').replace('%1$s', run.total - run.left.length + 1).replace('%2$s', run.total);
-        } else {
-            button.textContent = count < 2 ? button.getAttribute('data-one') : button.getAttribute('data-many').replace('%s', count);
-        }
+        button.textContent = isRunning
+            ? button.getAttribute('data-running').replace('%1$s', run.total - run.left.length + 1).replace('%2$s', run.total)
+            : button.getAttribute('data-label');
     };
 
     var showBundleError = function (message) {
@@ -101,6 +100,7 @@ leantime.pluginsController = (function () {
         run = {
             total: forms.length,
             installed: 0,
+            notIncluded: 0,
             key: bundleKey,
             isStopped: false,
             left: forms.map(function (form) {
@@ -145,13 +145,16 @@ leantime.pluginsController = (function () {
             list.insertBefore(row, next || null);
         });
         section.hidden = false;
+        var title = document.querySelector('[data-plugin-available-title]');
+        title.textContent = title.getAttribute('data-more');
 
         var available = document.querySelector('.plugin-available');
         if (available.querySelector('[data-plugin-row]') === null) {
             available.hidden = true;
         } else if (bundle() && installForms().length < 2) {
-            bundle('how').hidden = true;
             bundle('form').hidden = true;
+            bundle('where').hidden = true;
+            document.querySelector('[data-plugin-where]').hidden = false;
             bundle().hidden = bundle('done').textContent === '';
         }
 
@@ -162,7 +165,7 @@ leantime.pluginsController = (function () {
         }
     };
 
-    // One plugin of "Install 12 plugins" is answered. While it runs the focus stays on the button. After
+    // One plugin of "Install all" is answered. While it runs the focus stays on the button. After
     // the last one it goes to what needs an answer: a key that didn't work, or "Turn it on now?".
     var answered = function (identifier) {
         var place = run.left.indexOf(identifier);
@@ -181,7 +184,7 @@ leantime.pluginsController = (function () {
         var active = document.activeElement;
         var hadFocus = !active || active === document.body || active === bundle('install');
         if (!run.isStopped) {
-            bundle('done').textContent = bundle('done').getAttribute('data-text').replace('%1$s', run.installed).replace('%2$s', run.total);
+            bundle('done').textContent = bundle('done').getAttribute('data-text').replace('%1$s', run.installed).replace('%2$s', run.total - run.notIncluded);
         }
         moveInstalled();
         showBundle();
@@ -205,7 +208,8 @@ leantime.pluginsController = (function () {
         }
 
         if (problem === 'not_in_bundle') {
-            // Nothing is wrong with the key: this plugin just isn't part of it.
+            // Nothing is wrong with the key: this plugin just isn't part of it, so it doesn't count.
+            run.notIncluded++;
             keyBox(form).value = '';
             error.classList.add('plugin-error--quiet');
         } else if (problem === 'license_key_unknown' || problem === 'plan_ended') {
@@ -296,7 +300,7 @@ leantime.pluginsController = (function () {
         showBundle();
     }, true);
 
-    // Enter in the bundle's box goes to the button: nothing installs before someone has seen how many.
+    // Enter in the bundle's box goes to the button: nothing installs before someone has seen the rows.
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Enter' && event.target === bundle('key') && filledForms().length > 0) {
             event.preventDefault();

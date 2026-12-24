@@ -31,9 +31,9 @@
     margin-top: 0;
 }
 
-/* "Bought a bundle?", the first row of the plugins that can be installed. */
+/* "Bought a bundle?", above the plugins that can be installed. */
 .plugin-bundle {
-    border-bottom: 1px solid var(--main-border-color);
+    margin-bottom: 40px;
 }
 
 .plugin-bundle[hidden],
@@ -41,8 +41,31 @@
     display: none;
 }
 
-.plugin-bundle .btn {
-    min-width: 136px;
+.plugin-bundle .lt-section-hd {
+    align-items: center;
+    margin-bottom: 0;
+}
+
+.plugin-bundle .lt-section-hd-actions {
+    gap: 16px;
+}
+
+/* Wide enough for "Installing 10 of 13", so the box beside it doesn't move. On small screens every
+   button in the content box is full width; this one isn't. */
+.maincontentinner .plugin-bundle .btn {
+    flex: none;
+    width: auto;
+    min-width: 144px;
+    margin-bottom: 0;
+}
+
+.plugin-bundle-done,
+.plugin-bundle .plugin-error {
+    margin-top: 6px;
+}
+
+.plugin-bundle-done:empty {
+    display: none;
 }
 
 .plugin-bundle .btn[aria-disabled="true"] {
@@ -228,6 +251,21 @@
 }
 
 @media (max-width: 575px) {
+    .plugin-section-title:has(form) {
+        flex-wrap: wrap;
+    }
+
+    .plugin-section-title:has(form) > *,
+    .plugin-section-title:has(form) form {
+        flex: 1 0 100%;
+        flex-wrap: nowrap;
+    }
+
+    .plugin-section-title:has(form) > .lt-section-hd-actions {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
     .plugin-installed .plugin-action:empty {
         display: none;
     }

@@ -1,5 +1,6 @@
 {{--
-    "More plugins": what can be installed. Loaded after the page, because it asks the marketplace.
+    What can be installed: "Bought a bundle?" and the list, "Install plugins", or "More plugins" below an
+    "Installed" list. Loaded after the page, because it asks the marketplace.
 
     $available     {@see \Leantime\Domain\Plugins\Services\PluginList::available()}
     $hasInstalled  Whether there is an "Installed" list above it.
@@ -7,23 +8,25 @@
 --}}
 @php
     $rows = [...$available['byHand'], ...$available['store']];
+    $hasBundleBox = count($available['store']) > 1;
 @endphp
 <div class="plugin-available">
     @if ($rows !== [] || $available['unreadable'] !== [] || ! $available['storeReachable'])
-        <x-global::elements.section-header as="h2" class="plugin-available-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
-            {{ __('headlines.more_plugins') }}
+        @if ($hasBundleBox)
+            @include('plugins::partials.manage.bundle')
+        @endif
+
+        <x-global::elements.section-header as="h2" class="plugin-section-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
+            <span data-plugin-available-title data-more="{{ __('headlines.more_plugins') }}">{{ $hasInstalled ? __('headlines.more_plugins') : __('headlines.install_plugins') }}</span>
             @if ($available['store'] !== [])
-                <x-slot:actions>@include('plugins::partials.manage.whereIsMyKey')</x-slot:actions>
+                {{-- One is enough: while the bundle's box is there, it has the tip. --}}
+                <x-slot:actions><span data-plugin-where @if ($hasBundleBox) hidden @endif>@include('plugins::partials.manage.whereIsMyKey')</span></x-slot:actions>
             @endif
         </x-global::elements.section-header>
 
         {{-- Only someone who added a plugin by hand can have something here that Leantime can't read. --}}
         @if ($available['unreadable'] !== [])
             <x-global::feedback.alert tone="warning" class="tw-mb-m">{{ sprintf(__('text.plugin_folder_unreadable'), implode(', ', $available['unreadable'])) }}</x-global::feedback.alert>
-        @endif
-
-        @if (count($available['store']) > 1)
-            @include('plugins::partials.manage.bundle')
         @endif
 
         @if ($rows !== [])
