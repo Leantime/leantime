@@ -7659,6 +7659,8 @@ class Tickets extends BaseService
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
             'allAssignedprojects' => $todoProjects,
+            // The projects a new to-do can go in: without any, My To-Dos has no +.
+            'newTodoProjects' => $this->projectService->whereAllowed($todoProjects, TicketsPermissions::CREATE),
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
             'hasMoreTickets' => $hasMoreTickets,

@@ -16,7 +16,7 @@
     @dispatchEvent('afterFormOpen')
 
     <x-global::forms.field for="description" :label="__('label.title')">
-        <x-global::forms.text-input id="description" name="description" value="{{ $tpl->escape($values['description']) }}" />
+        <x-global::forms.text-input id="description" name="description" value="{{ $values['description'] }}" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_date_from" :label="__('label.start_date')">

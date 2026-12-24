@@ -82,7 +82,7 @@
 
                 {{-- Title --}}
                 <x-global::forms.text-input width="full" name="description" variant="headline"
-                    value="{{ $tpl->escape($canvasItem['description']) }}"
+                    value="{{ $canvasItem['description'] }}"
                     placeholder="{{ $tpl->__('input.placeholders.short_name') }}" /><br /><br />
 
                 @if ($dataLabels[1]['active'])
@@ -128,8 +128,8 @@
                             <div style="margin-top:4px;font-size:12px;color:var(--rd-text-3,#7a8790);">
                                 <button type="button"
                                         class="lm-suggest-why"
-                                        data-source-title="{{ $tpl->escape($canvasItem['description'] ?? '') }}"
-                                        data-source-body="{{ $tpl->escape($canvasItem['conclusion'] ?? '') }}"
+                                        data-source-title="{{ $canvasItem['description'] ?? '' }}"
+                                        data-source-body="{{ $canvasItem['conclusion'] ?? '' }}"
                                         style="background:none;border:0;padding:0;color:var(--main-titles-color,#004666);cursor:pointer;font-size:12px;font-weight:600;">
                                     <i class="fa fa-lightbulb"></i> {{ $tpl->__('logicmodel.field.why_this_matters.suggest') }}
                                 </button>
