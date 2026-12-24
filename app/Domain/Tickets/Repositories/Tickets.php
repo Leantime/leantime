@@ -317,7 +317,7 @@ class Tickets
         $states = $this->getStateLabels($projectId);
 
         foreach ($states as $key => $value) {
-            $statusByType[$value['statusType']][] = $key;
+            $statusByType[self::progressStatusType($key, $value)][] = $key;
         }
 
         $doneQuery = 'IN('.implode(',', $statusByType['DONE']).')';
@@ -347,6 +347,22 @@ class Tickets
         ];
 
         return $statusByTypeQuery;
+    }
+
+    /**
+     * The type a status counts as wherever open and done to-dos are told apart: its own type, but
+     * archived is done also when its type is set to New or In progress. An archived status set to
+     * "Not counted" stays NONE.
+     *
+     * @param  int|string  $statusId  The status id, -1 for archived.
+     * @param  mixed  $label  The status, from getStateLabels().
+     * @return string NEW, INPROGRESS, DONE, NONE, or '' for a status without a type.
+     */
+    public static function progressStatusType(int|string $statusId, mixed $label): string
+    {
+        $statusType = is_array($label) ? strtoupper((string) ($label['statusType'] ?? '')) : '';
+
+        return (int) $statusId === -1 && in_array($statusType, ['NEW', 'INPROGRESS'], true) ? 'DONE' : $statusType;
     }
 
     /**
@@ -640,7 +656,7 @@ class Tickets
         $statusKeysByProject = [];
         foreach ($projectIds as $projectId) {
             foreach ($this->getStateLabels($projectId) as $statusKey => $label) {
-                $statusType = strtoupper((string) ($label['statusType'] ?? ''));
+                $statusType = self::progressStatusType($statusKey, $label);
                 // Archived to-dos are never open, whatever type the archived status is set to.
                 $matches = in_array($statusType, $wantedTypes, true)
                     || ($includeNotDone && $statusType !== 'DONE' && (int) $statusKey !== -1);

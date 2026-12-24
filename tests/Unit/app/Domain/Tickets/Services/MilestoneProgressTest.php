@@ -115,6 +115,10 @@ class MilestoneProgressTest extends TestCase
         $this->assertSame(0.0, TicketsService::progressOf([$todo(-1), $todo(3)], $archivedNotCounted));
         $this->assertSame(0.0, TicketsService::progressOf([$todo(-1), $todo(7)], $archivedNotCounted), 'nothing counted');
         $this->assertSame(0.0, TicketsService::progressOf([], $labels), 'no to-dos');
+
+        foreach (['NEW', 'INPROGRESS'] as $openType) {
+            $this->assertSame(100.0, TicketsService::progressOf([$todo(-1)], [-1 => ['statusType' => $openType]] + $labels), 'archived is done');
+        }
     }
 
     /**

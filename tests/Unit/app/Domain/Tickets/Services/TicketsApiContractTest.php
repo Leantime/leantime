@@ -587,6 +587,29 @@ class TicketsApiContractTest extends TestCase
         $this->assertTrue($summary['activeTruncated']);
     }
 
+    public function test_status_summary_tells_not_counted_from_removed_statuses_and_archived_is_done(): void
+    {
+        $service = $this->service([
+            'countTicketsByProjectAndStatus' => fn () => [
+                ['projectId' => 9, 'status' => 0, 'count' => 1],
+                ['projectId' => 9, 'status' => 7, 'count' => 2], // "Not counted", saved without a name
+                ['projectId' => 9, 'status' => 12, 'count' => 3], // removed from the project
+                ['projectId' => 9, 'status' => -1, 'count' => 4],
+            ],
+            'getActiveTicketSummaries' => fn () => ['rows' => [], 'total' => 0],
+            'getStateLabels' => fn () => [
+                0 => ['name' => 'Done', 'statusType' => 'DONE'],
+                7 => ['name' => '', 'statusType' => 'NONE'],
+                -1 => ['name' => 'Archived', 'statusType' => 'INPROGRESS'],
+            ],
+        ]);
+
+        $summary = $service->getStatusSummary();
+
+        $this->assertSame([10, 2], [$summary['total'], $summary['notCounted']]);
+        $this->assertSame(['NEW' => 0, 'INPROGRESS' => 0, 'DONE' => 5, 'NONE' => 5], $summary['countsByType']);
+    }
+
     /**
      * getNextWork orders open to-dos from data that already exists: in-progress milestones first,
      * then in-progress to-dos, then priority, effort and due date. Done to-dos, to-dos that start

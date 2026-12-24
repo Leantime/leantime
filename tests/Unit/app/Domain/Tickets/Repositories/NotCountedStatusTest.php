@@ -152,6 +152,26 @@ class NotCountedStatusTest extends TestCase
         $this->assertEquals([2, 1], [$this->report()['sum_todos'], $this->report()['sum_closed_todos']]);
     }
 
+    /** @dataProvider openTypes */
+    public function test_archived_counts_as_done_also_when_its_type_is_an_open_one(string $type): void
+    {
+        $labels = [-1 => ['name' => 'Archived', 'statusType' => $type]] + self::LABELS;
+        $this->insertTodos([[-1], [3]]);
+
+        $aggregates = $this->tickets($labels)->getProjectProgressAggregates(self::PROJECT, 3);
+        $this->assertSame([2, 1], [$aggregates['allCount'], $aggregates['closedCount']]);
+        $this->assertSame(50, $this->goalMilestoneProgress($labels));
+
+        $report = $this->report($labels);
+        $this->assertEquals([1, 0, 1], [$report['sum_open_todos'], $report['sum_progres_todos'], $report['sum_closed_todos']]);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function openTypes(): array
+    {
+        return ['New' => ['NEW'], 'In progress' => ['INPROGRESS']];
+    }
+
     public function test_archived_set_to_not_counted_leaves_the_numbers(): void
     {
         $this->insertTodos([[-1], [0], [3], [3]]);

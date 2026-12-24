@@ -60,13 +60,8 @@ class GetFullProjectOverviewToolTest extends TestCase
     {
         $text = (string) $this->tool([
             'total' => 7,
+            'notCounted' => 3, // of the 5 without a counting type, 2 are in a status the project no longer has
             'countsByType' => ['NEW' => 1, 'DONE' => 1, 'NONE' => 5],
-            'countsByStatus' => [
-                ['statusType' => 'NEW', 'label' => 'New', 'count' => 1],
-                ['statusType' => 'DONE', 'label' => 'Done', 'count' => 1],
-                ['statusType' => 'NONE', 'label' => 'Canceled', 'count' => 3],
-                ['statusType' => 'NONE', 'label' => '', 'count' => 2], // a status the project no longer has
-            ],
             'active' => [],
         ])->handle(new Request(['projectId' => 9]))->content();
 

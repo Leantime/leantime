@@ -206,14 +206,8 @@ class GetFullProjectOverviewTool extends Tool
      */
     private function taskStats(array $summary): array
     {
-        // To-dos in a "Not counted" status leave the total. A status without a name was removed from
-        // the project; its to-dos still count.
-        $notCounted = array_sum(array_column(array_filter(
-            $summary['countsByStatus'] ?? [],
-            fn (array $status) => ($status['statusType'] ?? '') === 'NONE' && ($status['label'] ?? '') !== ''
-        ), 'count'));
-
-        $total = (int) ($summary['total'] ?? 0) - $notCounted;
+        // To-dos in a "Not counted" status leave the total, as in the project's progress.
+        $total = (int) ($summary['total'] ?? 0) - (int) ($summary['notCounted'] ?? 0);
         $completed = (int) ($summary['countsByType']['DONE'] ?? 0);
         $inProgress = (int) ($summary['countsByType']['INPROGRESS'] ?? 0);
 

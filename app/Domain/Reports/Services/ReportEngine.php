@@ -429,7 +429,7 @@ class ReportEngine extends BaseService
         foreach ($projectIds as $projectId) {
             $doneStatuses = [];
             foreach ($this->ticketRepository->getStateLabels($projectId) as $statusId => $label) {
-                if (($label['statusType'] ?? '') === 'DONE') {
+                if (TicketRepository::progressStatusType($statusId, $label) === 'DONE') {
                     $doneStatuses[] = (int) $statusId;
                 }
             }
