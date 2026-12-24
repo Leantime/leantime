@@ -206,3 +206,33 @@ body:has(.lt-sideapp-panel:not([hidden])) {
         display: none;
     }
 }
+
+/* Calendar side app: FullCalendar fills the panel body, with a compact toolbar. */
+.lt-sideapp-calendar {
+    height: 100%;
+}
+
+.lt-sideapp-calendar .fc-header-toolbar {
+    margin-bottom: 8px;
+    font-size: var(--font-size-s);
+}
+
+/* FullCalendar puts its .fc class on this element; the selected button's text has no variable. */
+.lt-sideapp-calendar.fc {
+    --fc-button-bg-color: var(--secondary-background);
+    --fc-button-border-color: var(--main-border-color);
+    --fc-button-text-color: var(--primary-font-color);
+    --fc-button-hover-bg-color: var(--dropdown-link-hover-bg);
+    --fc-button-hover-border-color: var(--main-border-color);
+    --fc-button-active-bg-color: var(--main-action-bg);
+    --fc-button-active-border-color: var(--main-action-bg);
+}
+
+.lt-sideapp-calendar .fc-button {
+    padding: 4px 10px;
+    border-radius: var(--element-radius);
+}
+
+.lt-sideapp-calendar .fc-button-primary:not(:disabled).fc-button-active {
+    color: var(--main-action-color);
+}

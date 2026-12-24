@@ -763,6 +763,80 @@ leantime.calendarController = (function () {
         }
     };
 
+    // The calendar in the side-app panel (Hxcontrollers/SideApp). One instance: the panel body is
+    // re-rendered on refresh, so the previous calendar is destroyed first.
+    var sideAppCalendar = null;
+
+    // A compact, read-only agenda: day and week-list views, events open their dialog. Its data
+    // comes from the element (data-event-sources), not from page globals, so it can sit next to
+    // the dashboard's calendar widget.
+    var initSideAppCalendar = function (calendarEl) {
+
+        // A re-render (e.g. after saving a to-do) stays on the day or week that was showing.
+        var shownDate = sideAppCalendar ? sideAppCalendar.getDate() : null;
+        if (sideAppCalendar) {
+            sideAppCalendar.destroy();
+        }
+
+        var userTimeFormat = leantime.dateHelper.getFormatFromSettings("timeformat", "luxon");
+
+        sideAppCalendar = new FullCalendar.Calendar(calendarEl, {
+            timeZone: leantime.i18n.__("usersettings.timezone"),
+            locale: leantime.i18n.__("language.code"),
+            height: '100%',
+            initialView: calendarEl.getAttribute('data-initial-view'),
+            initialDate: shownDate || undefined,
+            headerToolbar: {
+                left: 'prev,next today',
+                center: '',
+                right: 'timeGridDay,listWeek'
+            },
+            buttonText: {
+                today: leantime.i18n.__("buttons.today"),
+                timeGridDay: leantime.i18n.__("buttons.day"),
+                listWeek: leantime.i18n.__("buttons.week")
+            },
+            views: {
+                timeGridDay: {
+                    dayHeaderFormat: { weekday: 'long', month: 'short', day: 'numeric' }
+                },
+                listWeek: {
+                    listDayFormat: { weekday: 'long' },
+                    listDaySideFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon")
+                }
+            },
+            eventTimeFormat: userTimeFormat,
+            slotLabelFormat: userTimeFormat,
+            firstDay: leantime.i18n.__("language.firstDayOfWeek"),
+            nowIndicator: true,
+            scrollTime: Math.max(0, new Date().getHours() - 1) + ':00:00',
+            editable: false,
+            eventSources: JSON.parse(calendarEl.getAttribute('data-event-sources')),
+            eventDidMount: setEventHoverTitle,
+            // Remember the view (day / week list) for the next time the panel renders.
+            viewDidMount: function (info) {
+                if (info.view.type === calendarEl.getAttribute('data-initial-view')) {
+                    return;
+                }
+                calendarEl.setAttribute('data-initial-view', info.view.type);
+                leantime.rpc('Api.Api.setSubmenuState', {
+                    submenu: 'sideApps.calendar.view',
+                    state: info.view.type
+                }).catch(function (error) { console.error('Could not save the calendar view', error); });
+            }
+        });
+
+        sideAppCalendar.render();
+    };
+
+    if (window.htmx) {
+        htmx.onLoad(function (content) {
+            if (content.matches && content.matches('.lt-sideapp-calendar')) {
+                initSideAppCalendar(content);
+            }
+        });
+    }
+
     // Make public what you want to have public, everything else is private
     return {
         buildTicketDateValues: buildTicketDateValues,
