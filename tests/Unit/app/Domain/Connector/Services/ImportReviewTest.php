@@ -98,6 +98,21 @@ class ImportReviewTest extends TestCase
         }
     }
 
+    public function test_a_marker_repeated_or_in_clickups_brackets_still_names_only_the_person(): void
+    {
+        $row = fn (string $id, string $assignees) => ['Task ID' => $id, 'Task Name' => 'Task '.$id, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => 'null', 'Assignees' => $assignees, 'List Name' => 'Garden', 'Space Name' => 'Club'];
+        $rows = [
+            $row('a1', Connector::ADD_TO_TEAM.Connector::ADD_TO_TEAM.'ben@example.com'),
+            $row('a2', '['.Connector::ADD_TO_TEAM.'ben@example.com]'),
+        ];
+
+        $parsed = [];
+        $this->plainReview($parsed)->review($rows, [['sourceField' => 'Task Name', 'leantimeField' => 'headline'], ['sourceField' => 'Assignees', 'leantimeField' => 'editorId']], 'tickets', 9, [], '');
+
+        $this->assertSame('ben@example.com', $parsed[0]['Assignees'], 'a repeated marker');
+        $this->assertSame('ben@example.com', $parsed[1]['Assignees'], 'a marker inside the brackets ClickUp writes lists in');
+    }
+
     public function test_with_the_files_own_id_matched_the_key_still_goes_along_for_links_and_re_imports(): void
     {
         $parsed = [];
