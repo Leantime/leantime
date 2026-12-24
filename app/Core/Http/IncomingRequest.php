@@ -22,9 +22,9 @@ class IncomingRequest extends \Illuminate\Http\Request
 
     protected $currentRoute;
 
-    private $basePathCalculated = false;
+    private bool $basePathCalculated = false;
 
-    private $pathInfoCalculated = false;
+    private bool $pathInfoCalculated = false;
 
     public const HEADER_FORWARDED = parent::HEADER_FORWARDED; // When using RFC 7239
 

@@ -41,7 +41,6 @@ class MyToDosClearDueDateTest extends TestCase
         $properties = ['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key) => $key])];
         foreach ($properties as $property => $value) {
             $reflection = new \ReflectionProperty($controller, $property);
-            $reflection->setAccessible(true);
             $reflection->setValue($controller, $value);
         }
         $controller->init($tickets, $this->make(DashboardService::class), $this->make(PermissionService::class));

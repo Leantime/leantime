@@ -4,6 +4,17 @@ leantime.ticketsController = (function () {
 
 
     //Functions
+    // To-dos in a part of the board: the cards on the page and the ones a column hasn't loaded yet.
+    function countCards($part)
+    {
+        var count = $part.find('.moveable').length;
+        $part.find('[data-lt-more-cards]').each(function () {
+            count += parseInt(this.getAttribute('data-lt-more-cards'), 10);
+        });
+
+        return count;
+    }
+
     function countTickets()
     {
 
@@ -15,7 +26,7 @@ leantime.ticketsController = (function () {
                     ticketCounts[indexCol] = 0;
                 }
 
-                var counting = jQuery(this).find('.moveable').length;
+                var counting = countCards(jQuery(this));
                 ticketCounts[indexCol] += counting;
 
             });
@@ -45,7 +56,7 @@ leantime.ticketsController = (function () {
 
             // Find the swimlane content area and count tickets
             var $content = $row.find('.kanban-swimlane-content');
-            var ticketCount = $content.find('.moveable').length;
+            var ticketCount = countCards($content);
 
             // Update all count badges in this swimlane's sidebar
             var $sidebar = $row.find('.kanban-swimlane-sidebar');
@@ -61,6 +72,11 @@ leantime.ticketsController = (function () {
 
         // Also update the progress bars
         updateSwimlaneProgressBars();
+    }
+
+    function updateBoardCounts() {
+        countTickets();
+        updateSwimlaneCounts();
     }
 
     /**
@@ -86,7 +102,7 @@ leantime.ticketsController = (function () {
                 var statusMatch = classAttr.match(/status_(-?\d+)/);
                 if (statusMatch) {
                     var statusId = statusMatch[1];
-                    var ticketCount = $column.find('.moveable').length;
+                    var ticketCount = countCards($column);
                     if (ticketCount > 0) {
                         statusCounts[statusId] = ticketCount;
                         totalCount += ticketCount;
@@ -186,6 +202,8 @@ leantime.ticketsController = (function () {
         setTimeout(function() {
             // Move card to new swimlane
             $card.detach().appendTo($targetColumn);
+            // The button for more cards stays last.
+            $targetColumn.find('[data-lt-more-cards]').appendTo($targetColumn);
 
             // Add entrance animation
             $card.removeClass('card-moving-out').addClass('card-moving-in');
@@ -206,6 +224,55 @@ leantime.ticketsController = (function () {
         }, 200);
     };
 
+
+    /**
+     * The line from a board card's subtask count to the card of one of its subtasks, shown while
+     * the pointer is on the count.
+     *
+     * LeaderLine keeps every line it drew and re-draws them all when the window is resized. It
+     * stops at the first one whose card is gone, so the lines after it stay where they were.
+     * That's why a line goes away together with its cards, for instance when a saved dialog
+     * refreshes the board in place (core/modals.js): jQuery UI fires "remove" on an element
+     * before it leaves the page.
+     */
+    var initSubtaskLine = function (parentTicketId, subtaskId) {
+        var startElement = document.getElementById('subtaskLink_' + parentTicketId);
+        var endElement = document.getElementById('ticket_' + subtaskId);
+
+        if (!startElement || !endElement) {
+            return;
+        }
+
+        var startAnchor = LeaderLine.mouseHoverAnchor({
+            element: startElement,
+            showEffectName: 'draw',
+            style: {background: 'none', backgroundColor: 'none'},
+            hoverStyle: {background: 'none', backgroundColor: 'none', cursor: 'pointer'}
+        });
+
+        var line = new LeaderLine(startAnchor, endElement, {
+            startPlugColor: 'var(--accent1)',
+            endPlugColor: 'var(--accent2)',
+            gradient: true,
+            size: 2,
+            path: "grid",
+            startSocket: 'bottom',
+            endSocket: 'auto'
+        });
+
+        jQuery('#ticket_' + subtaskId + ', #ticket_' + parentTicketId).on('mouseup', function () {
+            if (line) {
+                line.position();
+            }
+        });
+
+        jQuery(startElement).add(endElement).on('remove', function () {
+            if (line) {
+                line.remove();
+                line = null;
+            }
+        });
+    };
 
     var updateRemainingHours = function (element, id) {
         var value = jQuery(element).val();
@@ -465,9 +532,12 @@ leantime.ticketsController = (function () {
                     "change",
                     function () {
                         to.datepicker("option", "minDate", getDate(this));
-                        var newEndDate = getDate(this).addDays(13);
-                        to.datepicker('setDate', newEndDate); //set date
 
+                        // Empty or not a date: the last day stays as it is.
+                        var newEndDate = getDate(this);
+                        if (newEndDate) {
+                            to.datepicker('setDate', newEndDate.addDays(13));
+                        }
                     }
                 ),
 
@@ -980,7 +1050,13 @@ leantime.ticketsController = (function () {
 
     var initTimeSheetChart = function (labels, d2, d3, canvasId) {
 
-        var ctx = document.getElementById(canvasId).getContext('2d');
+        // The dialog can be closed again (Escape) before its scripts run: then there is no chart to draw.
+        var canvas = document.getElementById(canvasId);
+        if (!canvas) {
+            return;
+        }
+
+        var ctx = canvas.getContext('2d');
         var stackedLine = new Chart(ctx, {
             type: 'line',
             data: {
@@ -1207,9 +1283,10 @@ leantime.ticketsController = (function () {
         var ticketStatusList = ticketStatusListParameter;
         var manualSort = !options || options.manualSort !== false;
 
-        jQuery(".sortableTicketList.kanbanBoard .ticketBox").hover(function () {
+        // On the board, so cards that load later have it too.
+        jQuery(".sortableTicketList.kanbanBoard").on('mouseenter', '.ticketBox', function () {
             jQuery(this).css("background", "var(--kanban-card-hover)");
-        },function () {
+        }).on('mouseleave', '.ticketBox', function () {
             jQuery(this).css("background", "var(--kanban-card-bg)");
         });
 
@@ -1258,7 +1335,7 @@ leantime.ticketsController = (function () {
                     // Update empty state for all columns after drag-and-drop
                     jQuery(".sortableTicketList").find(".contentInner").each(function() {
                         var $container = jQuery(this);
-                        var hasTickets = $container.find(".moveable").length > 0;
+                        var hasTickets = countCards($container) > 0;
 
                         if (hasTickets) {
                             // Column has tickets - remove empty state
@@ -1499,7 +1576,8 @@ leantime.ticketsController = (function () {
                     // column follows the sort again (a failed write also needs the reload to recover).
                     if (!manualSort) {
                         Promise.allSettled(pendingWrites).then(function () {
-                            location.reload();
+                            // In place: keeps the scroll position and the cards loaded so far.
+                            leantime.modals.softReload();
                         });
                     }
 
@@ -2417,6 +2495,7 @@ leantime.ticketsController = (function () {
         initTimeSheetChart:initTimeSheetChart,
         initTicketSearchSubmit:initTicketSearchSubmit,
         initTicketKanban:initTicketKanban,
+        initSubtaskLine:initSubtaskLine,
         initTicketsTable:initTicketsTable,
         initEffortDropdown:initEffortDropdown,
         initMilestoneDropdown:initMilestoneDropdown,
@@ -2426,6 +2505,7 @@ leantime.ticketsController = (function () {
         initAsyncInputChange:initAsyncInputChange,
         initDueDateTimePickers:initDueDateTimePickers,
         setUpKanbanColumns:setUpKanbanColumns,
+        updateBoardCounts:updateBoardCounts,
         addCommentTimesheetContent:addCommentTimesheetContent,
         initMilestoneTable:initMilestoneTable,
         initMilestoneDates:_initMilestoneDates,

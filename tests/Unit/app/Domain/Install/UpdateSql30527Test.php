@@ -203,7 +203,7 @@ class UpdateSql30527Test extends TestCase
         $connection = new SqliteStandInForInstalledDatabase;
         $this->createQueueTableAsBefore3527($connection);
 
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27']], $this->savedVersionsThrough3527(), 'Only the one new migration runs, and its version is recorded');
         $this->assertTrue($connection->getSchemaBuilder()->hasIndex('zp_queue', 'idx_queue_channel_thedate_msghash'));
@@ -220,8 +220,8 @@ class UpdateSql30527Test extends TestCase
         $this->createQueueTableAsBefore3527($connection);
 
         // The recorded version still reads 3.5.26 the second time, as after a lost settings write.
-        $this->assertSame(true, $this->updateFrom3526($connection));
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27'], ['db-version', '3.5.27']], $this->savedVersionsThrough3527());
         $channelIndexes = array_filter($this->queueIndexColumns($connection), fn (array $columns) => $columns === ['channel', 'thedate', 'msghash']);
@@ -235,7 +235,7 @@ class UpdateSql30527Test extends TestCase
         $this->createQueueTableAsBefore3527($connection);
         $connection->statement('CREATE INDEX dba_queue_batch ON zp_queue (channel, thedate, msghash)');
 
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27']], $this->savedVersionsThrough3527());
         $this->assertFalse($connection->getSchemaBuilder()->hasIndex('zp_queue', 'idx_queue_channel_thedate_msghash'));
@@ -262,7 +262,7 @@ class UpdateSql30527Test extends TestCase
     {
         $connection = new SqliteStandInForInstalledDatabase;
 
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27']], $this->savedVersionsThrough3527());
         $this->assertFalse($connection->getSchemaBuilder()->hasTable('zp_queue'), 'The migration adds an index; it does not create the table');
@@ -290,7 +290,7 @@ class UpdateSql30527Test extends TestCase
         $connection->queueTableStatus = ['table_engine' => 'InnoDB', 'table_row_format' => $rowFormat];
         $connection->statementsRun = [];
 
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27']], $this->savedVersionsThrough3527());
         $this->assertCount(1, $connection->informationSchemaReads);
@@ -330,7 +330,7 @@ class UpdateSql30527Test extends TestCase
         $connection->queueTableStatus = ['table_engine' => $engine, 'table_row_format' => $rowFormat];
         $connection->statementsRun = [];
 
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27']], $this->savedVersionsThrough3527());
         $this->assertSame(
@@ -361,7 +361,7 @@ class UpdateSql30527Test extends TestCase
         $this->createQueueTableAsBefore3527($connection);
         $connection->queueTableStatus = ['table_engine' => $engine, 'table_row_format' => $rowFormat];
 
-        $this->assertSame(true, $this->updateFrom3526($connection));
+        $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27']], $this->savedVersionsThrough3527());
         $this->assertCount(1, $connection->informationSchemaReads, 'The row format is looked up');
@@ -387,7 +387,7 @@ class UpdateSql30527Test extends TestCase
         // Would trigger a rebuild on MySQL; must not even be read here.
         $connection->queueTableStatus = ['table_engine' => 'InnoDB', 'table_row_format' => 'Compact'];
 
-        $this->assertSame(true, $this->installer($connection)->update_sql_30527());
+        $this->assertTrue($this->installer($connection)->update_sql_30527());
 
         $this->assertSame([], $connection->informationSchemaReads);
         $this->assertSame([], $this->rowFormatChanges($connection));

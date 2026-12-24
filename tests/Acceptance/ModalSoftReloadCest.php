@@ -69,6 +69,8 @@ class ModalSoftReloadCest
 
         $I->waitForText('Soft reload test renamed', 30, '#ticket_'.$this->ticketId);
         Assert::assertSame('kept', $I->executeJS('return window.__softReloadMarker || "reloaded";'));
+        // Nothing of the closed dialog is left open for the next Escape or dialog to act on.
+        Assert::assertFalse($I->executeJS('return !!jQuery.nmTop();'));
         // The board is interactive again after the in-place refresh.
         Assert::assertGreaterThan(0, (int) $I->executeJS('return document.querySelectorAll(".ui-sortable").length;'));
     }

@@ -73,14 +73,16 @@
             @foreach ($choices as $choice)
                 <x-global::elements.list-item :icon="$kindIcons[$kind] ?? 'fa-solid fa-circle-question'" :title="$choice['from'] !== '' ? $choice['from'] : $choice['label']">
                     {{ implode(' · ', array_filter([
-                        sprintf(__('text.import_question_'.$rowsWord.($choice['rows'] === 1 ? '_one' : '')), number_format($choice['rows'])),
+                        // Rows that become milestones (a board's lists) are counted as milestones, not to-dos.
+                        ($choice['rows'] - ($choice['milestones'] ?? 0)) > 0 ? sprintf(__('text.import_question_'.$rowsWord.(($choice['rows'] - ($choice['milestones'] ?? 0)) === 1 ? '_one' : '')), number_format($choice['rows'] - ($choice['milestones'] ?? 0))) : '',
+                        ($choice['milestones'] ?? 0) > 0 ? sprintf(__('text.import_question_milestones'.($choice['milestones'] === 1 ? '_one' : '')), number_format($choice['milestones'])) : '',
                         $choice['chosen'] !== null ? sprintf(__('text.import_question_rejected'), $choice['chosen'], $reason($choice)) : $reason($choice),
                     ])) }}
                     <x-slot:trailing>
                         <input type="hidden" name="choose[{{ $choice['key'] }}][column]" value="{{ $choice['column'] }}" />
                         <input type="hidden" name="choose[{{ $choice['key'] }}][from]" value="{{ $choice['from'] }}" />
                         {{-- With "Use one for all", a value can be left for it to answer. --}}
-                        <x-global::forms.select name="choose[{{ $choice['key'] }}][to]" id="fix-{{ $choice['key'] }}" :required="$allOptions === []"
+                        <x-global::forms.select name="choose[{{ $choice['key'] }}][to]" id="fix-{{ $choice['key'] }}" width="lg" :required="$allOptions === []"
                             aria-label="{{ sprintf(__('label.import_question_becomes'), $choice['from']) }}">
                             <option value="">{{ __('label.import_question_choose_'.$kind) }}</option>
                             @foreach ($choice['options'] as $value => $label)
@@ -92,6 +94,11 @@
             @endforeach
         </ul>
     </x-global::elements.card>
+
+    @if ($kind === 'person' && collect($choices)->contains(fn ($choice) => ! empty($choice['teamOnly'])))
+        {{-- People who aren't on the project's team are left out for someone who can't add them. --}}
+        <p class="lt-import-hint">{{ __('text.import_question_person_team_only') }}</p>
+    @endif
 
     @if ($canSkip)
         <p class="lt-import-hint">{{ __('text.import_question_skip_'.$kind.($one ? '_one' : '')) }}</p>

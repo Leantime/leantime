@@ -224,10 +224,13 @@ class Timesheets extends BaseService
     /**
      * logTime, will always add hours or increment existing values
      *
-     *
+     * @param  int  $ticketId  The to-do the time is for.
+     * @param  array  $params  date (or dateString / timestamp), hours, kind (a key of the
+     *                         repository's kind list), description, and userId for managers.
      *
      * @throws BindingResolutionException
      * @throws MissingParameterException
+     * @throws ValidationException When kind is not a known type of work.
      *
      * @api
      */
@@ -278,6 +281,8 @@ class Timesheets extends BaseService
             throw new MissingParameterException('Timesheet type is a required field');
         }
 
+        $this->refuseUnknownKind($params['kind']);
+
         $values['hours'] = $params['hours'];
         $values['description'] = $params['description'] ?? '';
 
@@ -302,6 +307,7 @@ class Timesheets extends BaseService
      * @return array|bool Returns true if the time entry was successfully upserted.
      *
      * @throws MissingParameterException If any of the required parameters are missing.
+     * @throws ValidationException When kind is not a known type of work.
      * @throws BindingResolutionException
      *
      * @api
@@ -342,6 +348,14 @@ class Timesheets extends BaseService
 
         if (! isset($params['kind'])) {
             throw new MissingParameterException('Timesheet type is a required field');
+        }
+
+        // An entry that already has an unknown type (older API and assistant calls could store one)
+        // stays editable: the week grid sends every row's own type back.
+        $isStoredKind = is_string($params['kind']) && ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)
+            && $this->timesheetsRepo->hasTimeOfKind((int) $values['userId'], (int) $ticketId, $params['kind']);
+        if (! $isStoredKind) {
+            $this->refuseUnknownKind($params['kind']);
         }
 
         if (! empty($params['dateString'])) {
@@ -475,9 +489,7 @@ class Timesheets extends BaseService
         }
 
         if (array_key_exists('kind', $params)) {
-            if (! is_string($params['kind']) || ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)) {
-                self::refuse('kind', 'The kind is one of: '.implode(', ', array_keys($this->timesheetsRepo->kind)).'.');
-            }
+            $this->refuseUnknownKind($params['kind']);
             $fields['kind'] = $params['kind'];
         }
 
@@ -585,6 +597,19 @@ class Timesheets extends BaseService
     {
         if ((int) ($timesheet['invoicedEmpl'] ?? 0) === 1 || (int) ($timesheet['paid'] ?? 0) === 1) {
             self::refuse('id', 'This time entry is invoiced or paid, so it stays as it is.');
+        }
+    }
+
+    /**
+     * Refuses a type of work that isn't in the repository's kind list. An unknown type would be
+     * saved as is and shown as General, billable.
+     *
+     * @throws ValidationException
+     */
+    private function refuseUnknownKind(mixed $kind): void
+    {
+        if (! is_string($kind) || ! array_key_exists($kind, $this->timesheetsRepo->kind)) {
+            self::refuse('kind', 'The kind is one of: '.implode(', ', array_keys($this->timesheetsRepo->kind)).'.');
         }
     }
 
@@ -1149,7 +1174,7 @@ class Timesheets extends BaseService
         return $timesheets;
     }
 
-    private function prepareDatesForApiResponse($timesheet)
+    private function prepareDatesForApiResponse(array $timesheet)
     {
 
         if (dtHelper()->isValidDateString($timesheet['workDate'])) {

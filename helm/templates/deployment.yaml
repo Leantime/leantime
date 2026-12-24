@@ -27,6 +27,44 @@ spec:
       serviceAccountName: {{ include "leantime.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if include "leantime.pluginVolume" . }}
+      # For custom images that come with plugins: the volume would hide those, so they are copied into
+      # it, and the image's version wins on every start. The official image has none.
+      initContainers:
+        - name: plugins-from-image
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              # Made here, as Leantime's own user. Kubernetes would make it as root, and on a disk that
+              # belongs to that user Leantime could not write to it then.
+              mkdir -p /volume/plugins 2>/dev/null || true
+              cd /var/www/html/app/Plugins
+              for plugin in *; do
+                [ -e "$plugin" ] || continue
+                kept="/volume/plugins/$plugin"
+                if diff -rq "$plugin" "$kept" >/dev/null 2>&1; then continue; fi
+                # Copied next to it and then swapped: a running pod never has half a plugin.
+                new="/volume/new-$HOSTNAME"
+                old="/volume/old-$HOSTNAME"
+                rm -rf "$new" "$old"
+                cp -R "$plugin" "$new"
+                mv -T "$kept" "$old" 2>/dev/null || true
+                # Another pod that starts at the same time may have put it there already.
+                mv -T "$new" "$kept" 2>/dev/null || [ -e "$kept" ]
+                rm -rf "$new" "$old"
+              done
+          volumeMounts:
+          - name: plugins
+            mountPath: /volume
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
@@ -38,6 +76,12 @@ spec:
             mountPath: "/var/www/html/public/userfiles"
           - name: userfiles
             mountPath: "/var/www/html/userfiles"
+          {{- if include "leantime.pluginVolume" . }}
+          # A subfolder, so the disk's own lost+found folder isn't taken for a plugin.
+          - name: plugins
+            mountPath: "/var/www/html/app/Plugins"
+            subPath: plugins
+          {{- end }}
           env:
           - name: LEAN_DB_HOST
             value: {{ .Release.Name }}-mariadb
@@ -152,6 +196,11 @@ spec:
       - name: userfiles
         persistentVolumeClaim:
           claimName: {{ include "leantime.fullname" . }}-userfiles
+      {{- if include "leantime.pluginVolume" . }}
+      - name: plugins
+        persistentVolumeClaim:
+          claimName: {{ include "leantime.fullname" . }}-plugins
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

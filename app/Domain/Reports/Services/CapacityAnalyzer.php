@@ -96,7 +96,7 @@ final class CapacityAnalyzer
             // that fell out of the resource walk but aren't in ReportEngine's
             // summaries (typically program containers themselves, not real
             // work projects). Only analyze what the report tracks.
-            if (! empty($projectNames) && ! isset($projectNames[$pid])) {
+            if ($projectNames !== [] && ! isset($projectNames[$pid])) {
                 continue;
             }
 

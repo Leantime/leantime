@@ -10,16 +10,12 @@ use Unit\TestCase;
 
 class CarbonMacrosTest extends TestCase
 {
-    private CarbonMacros $carbonMacros;
-
-    private Language $languageMock;
-
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->languageMock = $this->createMock(Language::class);
-        $this->languageMock->method('__')
+        $languageMock = $this->createMock(Language::class);
+        $languageMock->method('__')
             ->willReturnCallback(function ($key) {
                 return match ($key) {
                     'language.dateformat' => 'm/d/Y',
@@ -31,10 +27,10 @@ class CarbonMacrosTest extends TestCase
                 };
             });
 
-        app()->instance(Language::class, $this->languageMock);
+        app()->instance(Language::class, $languageMock);
 
         // Initialize with test values
-        $this->carbonMacros = new CarbonMacros(
+        $carbonMacros = new CarbonMacros(
             userTimezone: 'America/Los_Angeles',
             userLanguage: 'en_US',
             userDateFormat: 'm/d/Y',
@@ -44,7 +40,7 @@ class CarbonMacrosTest extends TestCase
         );
 
         // Mix in the macros to CarbonImmutable
-        CarbonImmutable::mixin($this->carbonMacros);
+        CarbonImmutable::mixin($carbonMacros);
     }
 
     public function test_format_date_for_user(): void

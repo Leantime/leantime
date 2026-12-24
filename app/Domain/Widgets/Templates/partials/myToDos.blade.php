@@ -5,6 +5,7 @@
     'groupBy' => '',
     'allProjects' => [],
     'allAssignedprojects' => [],
+    'newTodoProjects' => [],
     'projectFilter' => '',
 ])
 
@@ -25,10 +26,15 @@
     }
 @endphp
 
-{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more". --}}
+{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more".
+     Forms and filters in here redraw the whole widget and carry hx-sync="#yourToDoContainer:replace":
+     they stop a refresh that is still on its way. Otherwise that refresh would replace the widget
+     first, and their own answer (the new to-do) would have no place left on the page.
+     queue:none belongs to that: a second refresh waiting in line would start the moment the first is
+     stopped and still win. hx-disabled-elt keeps a double click on Save from adding the to-do twice. --}}
 <div id="yourToDoContainer"
      hx-get="{{BASE_URL}}/widgets/myToDos/get?limit={{ (int) ($limit ?? 0) }}"
-     hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body"
+     hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body queue:none"
      class="clear"
      hx-swap="outerHTML"
      hx-ext="json-enc"
@@ -58,6 +64,7 @@
                            hx-get="{{BASE_URL}}/widgets/myToDos/get"
                            hx-trigger="click"
                            hx-target="#yourToDoContainer"
+                           hx-sync="#yourToDoContainer:replace"
                            hx-swap="outerHTML"
                            hx-indicator="#todoWidgetLoader"
                            style="margin-top:4px;"
@@ -75,6 +82,7 @@
                            hx-get="{{BASE_URL}}/widgets/myToDos/get"
                            hx-trigger="click"
                            hx-target="#yourToDoContainer"
+                           hx-sync="#yourToDoContainer:replace"
                            hx-swap="outerHTML"
                            hx-indicator="#todoWidgetLoader"
                            style="margin-top:4px;"
@@ -92,6 +100,7 @@
                            hx-get="{{BASE_URL}}/widgets/myToDos/get"
                            hx-trigger="click"
                            hx-target="#yourToDoContainer"
+                           hx-sync="#yourToDoContainer:replace"
                            hx-swap="outerHTML"
                            hx-indicator="#todoWidgetLoader"
                            style="margin-top:4px;"
@@ -118,6 +127,7 @@
                 hx-get="{{BASE_URL}}/widgets/myToDos/get"
                 hx-trigger="click"
                 hx-target="#yourToDoContainer"
+                hx-sync="#yourToDoContainer:replace"
                 hx-swap="outerHTML"
                 hx-indicator="#todoWidgetLoader"
                 hx-vals='{"projectFilter": "all", "groupBy": "{{ $groupBy }}" }'
@@ -136,6 +146,7 @@
                         hx-get="{{BASE_URL}}/widgets/myToDos/get"
                         hx-trigger="click"
                         hx-target="#yourToDoContainer"
+                        hx-sync="#yourToDoContainer:replace"
                         hx-swap="outerHTML"
                         hx-indicator="#todoWidgetLoader"
                         hx-vals='{"projectFilter": "{{ $project['id'] }}", "groupBy": "{{ $groupBy }}" }'
@@ -160,7 +171,8 @@
                         {!! file_get_contents(ROOT . "/dist/images/svg/undraw_a_moment_to_relax_bbpa.svg") !!}
                     </div>
                     <br/>
-                    <h4>{{ __("text.no_tasks_assigned") }}</h4>
+                    <h4>{{ $newTodoProjects === [] ? __("text.no_tasks_assigned_view_only") : __("text.no_tasks_assigned") }}</h4>
+                    @if ($newTodoProjects !== [])
                     <x-global::actions.add-toggle for="quickAddForm-emptyGroup" class="tw-inline-flex" />
 
                     <x-global::actions.add-panel id="quickAddForm-emptyGroup" class="quickAddForm"
@@ -168,6 +180,8 @@
                         <form method="post"
                               hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                               hx-target="#yourToDoContainer"
+                              hx-sync="#yourToDoContainer:replace"
+                              hx-disabled-elt="find [type=submit]"
                               hx-swap="outerHTML"
                               hx-indicator="#todoWidgetLoader">
                             <div class="tw-flex tw-flex-row tw-gap-2">
@@ -179,12 +193,12 @@
                                 </div>
                                 <div>
                                     {{-- A strategy or program isn't listed (#4015): ask instead of preselecting the first project. --}}
-                                    @php $projectPicked = collect($allAssignedprojects)->contains('id', session('currentProject')); @endphp
+                                    @php $projectPicked = collect($newTodoProjects)->contains('id', session('currentProject')); @endphp
                                     <x-global::forms.select name="projectId" :required="! $projectPicked">
                                         @unless ($projectPicked)
                                             <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
                                         @endunless
-                                        @foreach($allAssignedprojects as $project)
+                                        @foreach($newTodoProjects as $project)
                                             <option value="{{ $project['id']  }}"
 
                                                 {{ (session('currentProject') == $project['id'] ) ? 'selected' : '' }}
@@ -210,6 +224,7 @@
                             </div>
                         </form>
                     </x-global::actions.add-panel>
+                    @endif
 
 
                 </div>
@@ -234,13 +249,18 @@
                 <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="$ticketGroup['total'] ?? count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
                     <x-slot:title>{!! __($ticketGroup["labelName"]) !!}</x-slot:title>
                     <x-slot:actions>
-                        <x-global::actions.add-toggle :for="'quickAddForm-'.$groupKey" variant="icon" reveal="hover" />
+                        @if ($newTodoProjects !== [])
+                            <x-global::actions.add-toggle :for="'quickAddForm-'.$groupKey" variant="icon" reveal="hover" />
+                        @endif
                     </x-slot:actions>
+                        @if ($newTodoProjects !== [])
                         <x-global::actions.add-panel :id="'quickAddForm-'.$groupKey" class="quickAddForm"
                              style="margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
                             <form method="post"
                                   hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
                                   hx-target="#yourToDoContainer"
+                                  hx-sync="#yourToDoContainer:replace"
+                                  hx-disabled-elt="find [type=submit]"
                                   hx-swap="outerHTML"
                                   hx-indicator="#todoWidgetLoader">
                                 <div class="tw-flex tw-flex-row tw-gap-2">
@@ -252,12 +272,12 @@
                                     </div>
                                     <div>
                                         {{-- A strategy or program isn't listed (#4015): ask instead of preselecting the first project. --}}
-                                        @php $projectPicked = collect($allAssignedprojects)->contains('id', $groupBy === "project" ? $groupKey : session('currentProject')); @endphp
+                                        @php $projectPicked = collect($newTodoProjects)->contains('id', $groupBy === "project" ? $groupKey : session('currentProject')); @endphp
                                         <x-global::forms.select name="projectId" :required="! $projectPicked">
                                             @unless ($projectPicked)
                                                 <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
                                             @endunless
-                                            @foreach($allAssignedprojects as $project)
+                                            @foreach($newTodoProjects as $project)
                                                 <option value="{{ $project['id']  }}"
 
                                                     {{ (($groupBy === "project" && $project['id'] == $groupKey) || ($groupBy !== "project" && session('currentProject') == $groupKey)) ? 'selected' : '' }}
@@ -292,6 +312,7 @@
                                 </div>
                             </form>
                         </x-global::actions.add-panel>
+                        @endif
 
                         <div class="sortable-list" data-container-type="section" data-group-key="{{ $groupKey }}" style="padding-left:5px;">
                             @foreach ($ticketGroup['tickets'] as $row)

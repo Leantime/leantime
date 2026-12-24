@@ -119,6 +119,40 @@ class ListFilterParamsTest extends TestCase
         $this->assertStringContainsString('`zp_tickets`.`editorId` in (?, ?)', $fromArrays['sql']);
     }
 
+    /**
+     * type is nullable and a NULL or empty type is a task. Leaving milestones out keeps those
+     * rows (a bare type <> 'milestone' is not true for NULL), and leaving tasks out drops them.
+     */
+    public function test_leaving_a_type_out_reads_a_missing_type_as_a_task(): void
+    {
+        $sql = "COALESCE(NULLIF(`zp_tickets`.`type`, ''), 'task') <> ?";
+
+        $query = $this->searchQuery(['excludeType' => 'milestone']);
+        $this->assertStringContainsString($sql, $query['sql']);
+        $this->assertContains('milestone', $query['bindings']);
+
+        $query = $this->searchQuery(['excludeType' => 'task']);
+        $this->assertStringContainsString($sql, $query['sql']);
+        $this->assertContains('task', $query['bindings']);
+    }
+
+    /** The condition itself, on a real database: which rows each exclusion keeps. */
+    public function test_a_missing_type_counts_as_a_task_on_a_real_database(): void
+    {
+        $pdo = new \PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE t (id INTEGER, type TEXT)');
+        $pdo->exec("INSERT INTO t VALUES (1, NULL), (2, ''), (3, 'task'), (4, 'milestone'), (5, 'bug')");
+        $kept = function (string $exclude) use ($pdo): array {
+            $statement = $pdo->prepare("SELECT id FROM t WHERE COALESCE(NULLIF(type, ''), 'task') <> ? ORDER BY id");
+            $statement->execute([$exclude]);
+
+            return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+        };
+
+        $this->assertSame([1, 2, 3, 5], $kept('milestone'));
+        $this->assertSame([4, 5], $kept('task'));
+    }
+
     public function test_an_empty_array_adds_no_filter_to_the_search(): void
     {
         $this->assertSame($this->searchQuery([]), $this->searchQuery(['users' => [], 'milestone' => [''], 'type' => []]));

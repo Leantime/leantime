@@ -58,7 +58,14 @@ class ResetPw extends Controller
             return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/');
         }
 
-        if (isset($_POST['username'])) {
+        // A field left empty is posted as null, so the keys say which form this is.
+        if (array_key_exists('username', $_POST)) {
+            if (trim((string) $_POST['username']) === '') {
+                $this->tpl->setNotification($this->language->__('notification.enter_email'), 'error');
+
+                return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/');
+            }
+
             // Everyone gets the same answer, whether or not the address has an account and whether
             // or not the email could be sent. It goes out after the answer, so nobody waits for
             // the mail server.
@@ -77,8 +84,16 @@ class ResetPw extends Controller
             return $response;
         }
 
-        if (isset($_POST['password']) && isset($_POST['password2'])) {
-            $result = $this->authService->resetPassword($_POST['password'], $_POST['password2'], $params['id']);
+        $resetToken = (string) ($params['id'] ?? '');
+
+        if (array_key_exists('password', $_POST) && array_key_exists('password2', $_POST)) {
+            if ((string) $_POST['password'] === '') {
+                $this->tpl->setNotification($this->language->__('notification.enter_password'), 'error');
+
+                return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$resetToken);
+            }
+
+            $result = $this->authService->resetPassword((string) $_POST['password'], (string) $_POST['password2'], $resetToken);
 
             if ($result === 'success') {
                 $this->tpl->setNotification(
@@ -93,7 +108,7 @@ class ResetPw extends Controller
             if ($result === 'mismatch') {
                 $this->tpl->setNotification($this->language->__('notification.passwords_dont_match'), 'error');
 
-                return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$params['id']);
+                return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$resetToken);
             }
 
             if ($result === 'weak') {
@@ -102,7 +117,7 @@ class ResetPw extends Controller
                     'error'
                 );
 
-                return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$params['id']);
+                return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$resetToken);
             }
 
             $this->tpl->setNotification(
@@ -110,7 +125,7 @@ class ResetPw extends Controller
                 'error'
             );
 
-            return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$params['id']);
+            return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$resetToken);
         }
 
         $this->tpl->setNotification(
@@ -118,6 +133,6 @@ class ResetPw extends Controller
             'error'
         );
 
-        return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$params['id']);
+        return FrontcontrollerCore::redirect(BASE_URL.'/auth/resetPw/'.$resetToken);
     }
 }

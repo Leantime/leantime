@@ -25,7 +25,7 @@
 <form class="formModal" method="post" action="{{ BASE_URL }}/wiki/wikiModal/{{ $id }}">
 
     <x-global::forms.field for="wikiTitle" :label="__('label.wiki_title')">
-        <x-global::forms.text-input name="title" id="wikiTitle" value="{{ $tpl->escape($currentWiki->title) }}" placeholder="{{ __('input.placeholders.wiki_title') }}" />
+        <x-global::forms.text-input name="title" id="wikiTitle" value="{{ $currentWiki->title }}" placeholder="{{ __('input.placeholders.wiki_title') }}" />
     </x-global::forms.field>
 
     <br />
@@ -46,23 +46,18 @@
     jQuery(document).ready(function(){
 
         @if (isset($_GET['closeModal']))
+            // Saved: the window closes and takes the title field with it, so there is nothing left to check.
             jQuery.nmTop().close();
+        @else
+            // Save works from two characters on, however they get in: typed, pasted or dictated.
+            var title = jQuery("#wikiTitle");
+            var updateSaveButton = function () {
+                jQuery("#saveBtn").prop("disabled", title.val().length < 2);
+            };
+
+            title.on("input", updateSaveButton);
+            updateSaveButton();
         @endif
-
-       if(jQuery("#wikiTitle").val().length >= 2) {
-           jQuery("#saveBtn").removeAttr("disabled");
-       }else{
-           jQuery("#saveBtn").attr("disabled", "disabled");
-       }
-
-        jQuery("#wikiTitle").keypress(function(){
-
-            if(jQuery("#wikiTitle").val().length >= 2) {
-                jQuery("#saveBtn").removeAttr("disabled");
-            }else{
-                jQuery("#saveBtn").attr("disabled", "disabled");
-            }
-        })
     });
 </script>
 @endpush

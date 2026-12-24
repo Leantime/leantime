@@ -1,9 +1,104 @@
 leantime.timesheetsController = (function () {
     var closeModal = false;
 
+    /**
+     * All Timesheets: its rows come as values in #allTimesheetsRows (TimesheetTableRows in PHP lists
+     * them in this order), and a row's HTML is only built when it is shown.
+     */
+    var allTimesheetsColumns = function (source) {
+        var canEdit = source.getAttribute('data-can-edit') === '1';
+        var canManage = source.getAttribute('data-can-manage') === '1';
+        var editLabel = source.getAttribute('data-edit-label');
+
+        var text = function (value) {
+            return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        };
+
+        /** `value` sorts and exports the cell, `html` shows it, `exported` when the file says something else. */
+        var column = function (value, html, exported) {
+            return {
+                data: null,
+                render: function (data, type, row) {
+                    if (type === 'display') {
+                        return html(row);
+                    }
+
+                    return type === 'export' && exported ? exported(row) : value(row);
+                }
+            };
+        };
+        var at = function (index) {
+            return function (row) {
+                return row[index];
+            };
+        };
+        var textAt = function (index) {
+            return function (row) {
+                return text(row[index]);
+            };
+        };
+        var linkTo = function (path, idIndex, textIndex) {
+            return function (row) {
+                return '<a href="' + path + text(row[idIndex]) + '">' + text(row[textIndex]) + '</a>';
+            };
+        };
+        /** Sorts and exports as the cell's HTML, like a column DataTables reads from the page. */
+        var textColumn = function (index) {
+            return column(function (row) {
+                return row[index].trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }, textAt(index));
+        };
+        /** The date it was marked, or a checkbox to mark it. */
+        var marked = function (index, name) {
+            return column(function (row) {
+                return row[index] === null ? '' : row[index];
+            }, function (row) {
+                if (row[index] !== null) {
+                    return text(row[index]);
+                }
+
+                return canManage ? '<input type="checkbox" name="' + name + '[]" class="' + name + '" value="' + text(row[0]) + '" />' : '';
+            });
+        };
+
+        return [
+            column(at(0), function (row) {
+                return canEdit
+                    ? '<a href="' + leantime.appUrl + '/timesheets/editTime/' + text(row[0]) + '" class="editTimeModal">#' + text(row[0]) + ' - ' + text(editLabel) + ' </a>'
+                    : '#' + text(row[0]);
+            }),
+            // Sorts on the stored UTC value; exports the date the user sees.
+            column(at(1), textAt(2), at(2)),
+            column(at(3), function (row) {
+                return text(row[3]) + ' <small class="tw-opacity-60 tw-whitespace-nowrap">(' + text(row[4]) + ')</small>';
+            }),
+            column(at(5), textAt(5)),
+            column(at(6), textAt(6)),
+            column(at(8), linkTo('#/tickets/showTicket/', 7, 8)),
+            column(at(10), linkTo(leantime.appUrl + '/projects/showProject/', 9, 10)),
+            column(at(12), linkTo(leantime.appUrl + '/clients/showClient/', 11, 12)),
+            textColumn(13),
+            // A translated label, which may hold HTML.
+            column(at(14), at(14)),
+            textColumn(15),
+            textColumn(16),
+            textColumn(17),
+            marked(18, 'invoicedEmpl'),
+            marked(19, 'invoicedComp'),
+            marked(20, 'paid')
+        ];
+    };
+
     var initTimesheetsTable = function (groupBy) {
         jQuery(document).ready(function () {
-            var allTimesheets = jQuery("#allTimesheetsTable").DataTable({
+            var rowsSource = document.getElementById('allTimesheetsRows');
+            var rowOptions = rowsSource ? {
+                "data": JSON.parse(rowsSource.textContent),
+                "columns": allTimesheetsColumns(rowsSource),
+                "deferRender": true
+            } : {};
+
+            var allTimesheets = jQuery("#allTimesheetsTable").DataTable(jQuery.extend(rowOptions, {
                 "language": {
                     "decimal":        leantime.i18n.__("datatables.decimal"),
                     "emptyTable":     leantime.i18n.__("datatables.emptyTable"),
@@ -38,7 +133,7 @@ leantime.timesheetsController = (function () {
                 "stateSave": true,
                 "displayLength":100,
 
-            });
+            }));
 
             var buttons = new jQuery.fn.dataTable.Buttons(allTimesheets, {
                 buttons: [
@@ -48,6 +143,7 @@ leantime.timesheetsController = (function () {
                         charset: 'utf-8',
                         bom: true,
                         exportOptions: {
+                            orthogonal: 'export',
                             format: {
                                 body: function ( data, row, column, node ) {
                                     // data-export: the value the user sees when the sort key is a raw UTC date.
@@ -102,6 +198,13 @@ leantime.timesheetsController = (function () {
         };
 
         jQuery(".editTimeModal").nyroModal(canvasoptions);
+
+        // All Timesheets builds a page of rows when it is shown: its links are new then.
+        jQuery("#allTimesheetsTable").on('draw.dt', function () {
+            jQuery(this).find(".editTimeModal").filter(function () {
+                return !jQuery(this).data('nmObj');
+            }).nyroModal(canvasoptions);
+        });
     };
 
     /**

@@ -400,19 +400,29 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     }
 }
 
-/* Section-tab panels (navigation.section-tabs). Until core/sectionTabs.js has run, only the first panel
-   shows, so the box doesn't open with every section stacked. Panels can be any element (CustomFields
-   prints a form). */
+/* Section-tab panels (navigation.section-tabs). core/sectionTabs.js sets each box up as soon as it is on the
+   page. Until then, or without that script, one panel shows: the one the address names (`#security`) or else
+   the first. So the tabs still work as plain links. It already has a panel's spacing, because the browser can
+   draw it a moment before the script runs. Panels can be any element (CustomFields prints a form). */
 .lt-section-tabs {
     line-height: 21px;
 }
-.lt-section-tabs > [role="tabpanel"] {
+.lt-section-tabs > [role="tabpanel"],
+.lt-section-tabs:not([data-tabs-ready]) > ul + *,
+.lt-section-tabs:not([data-tabs-ready]) > ul ~ :target {
     min-height: 150px;
     padding: 15px 0;
     color: var(--primary-font-color);
 }
+/* A page opened on a section stays at its top, so its title and tabs aren't scrolled out of sight. */
+.lt-section-tabs > :target {
+    scroll-margin-top: 100vh;
+}
 .lt-section-tabs > [role="tabpanel"][hidden],
-.lt-section-tabs:not([data-tabs-ready]) > ul ~ * ~ * {
+.lt-section-tabs:not([data-tabs-ready]) > ul ~ * ~ *:not(:target) {
+    display: none;
+}
+.lt-section-tabs:not([data-tabs-ready]):has(> :target) > ul + *:not(:target) {
     display: none;
 }
 .lt-section-tabs > [role="tabpanel"] .dropdown-menu {

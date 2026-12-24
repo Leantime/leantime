@@ -246,13 +246,22 @@ a,b,c,d
 
         $this->assertSame(4, $table->headerRow);
         $this->assertSame(2, $table->rowsAbove, 'the preview says two filled rows are above the headings');
-        $this->assertSame(['Task Name', 'Bucket Name', 'Progress', 'Assigned To'], $table->headers);
+        $this->assertSame(['Task Name', 'Bucket Name', 'Progress', 'Assigned To', 'Plan name'], $table->headers, 'the plan\'s name above the table becomes a column');
+        $this->assertSame(['Website relaunch', 'Website relaunch'], array_column($table->rows, 'Plan name'), 'in every row');
         $this->assertSame(2, $table->rowCount(), 'the empty row is skipped');
         $this->assertSame(['5', '7'], array_column($table->rows, ImportTable::ROW_KEY));
 
         $override = $this->reader()->read($this->file($csv), null, 1);
         $this->assertSame(1, $override->headerRow, 'the person can pick another heading row');
         $this->assertSame('Plan name', $override->headers[0]);
+        $this->assertNotContains('Plan name (2)', $override->headers, 'no second Plan name column when the headings are that row');
+
+        $titled = $this->reader()->read($this->file("Garden plan\nExported,2026-11-23\n\nTask Name,Bucket Name,Progress,Assigned To\nWeed,Beds,Not started,Ada\n"));
+        $this->assertSame(['Task Name', 'Bucket Name', 'Progress', 'Assigned To'], $titled->headers, 'a title or other details above the table add no column');
+
+        $own = $this->reader()->read($this->file("Plan name,Website relaunch\n\nTask Name,Plan Name,Progress,Assigned To\nHero image,Old site,Not started,Ada\n"));
+        $this->assertSame(['Task Name', 'Plan Name', 'Progress', 'Assigned To'], $own->headers, 'a table with its own Plan name column keeps it');
+        $this->assertSame('Old site', $own->rows[0]['Plan Name']);
     }
 
     public function test_a_sparse_heading_row_can_be_chosen_when_detection_skips_it(): void
@@ -542,6 +551,21 @@ a,b,c,d
         $this->assertRefused($zip, 'notification.import_file_not_workbook');
     }
 
+    public function test_the_plan_name_column_counts_toward_the_cell_limit_only_when_it_is_added(): void
+    {
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $grid = fn (string $second) => [1 => [0 => 'Plan name', 1 => 'Website'], 3 => [0 => 'Task Name', 1 => $second, 2 => 'Progress', 3 => 'Owner'], 4 => [0 => 'A', 1 => 'x', 2 => 'New', 3 => 'Ada'], 5 => [0 => 'B', 1 => 'y', 2 => 'New', 3 => 'Ben']];
+
+        $own = (new TableBuilder($language))->build($grid('Plan Name'), 'csv', null, 8);
+        $this->assertSame(['Task Name', 'Plan Name', 'Progress', 'Owner'], $own->headers, 'its own Plan name column: 2 rows of 4 cells fit 8');
+
+        $added = (new TableBuilder($language))->build($grid('Bucket'), 'csv', null, 10);
+        $this->assertSame('Plan name', $added->headers[4], 'the added column: 2 rows of 5 cells fit 10');
+
+        $this->expectException(ImportFileException::class);
+        (new TableBuilder($language))->build($grid('Bucket'), 'csv', null, 8);
+    }
+
     public function test_files_over_the_limits_are_refused_before_they_are_read(): void
     {
         $this->assertRefused($this->file("Title,Owner\nOne,Ada\nTwo,Ben\n"), 'notification.import_file_too_large', $this->reader(maxCells: 4));
@@ -737,7 +761,7 @@ a,b,c,d
             $this->assertStringStartsWith('notification.import_file_too_large', $e->getMessage());
         }
 
-        $this->assertSame(3000, count($this->reader()->read($path)->rows), 'under the usual limit it reads');
+        $this->assertCount(3000, $this->reader()->read($path)->rows, 'under the usual limit it reads');
     }
 
     public function test_a_workbook_that_understates_its_size_is_refused_by_the_bytes_it_unpacks(): void
@@ -792,5 +816,19 @@ a,b,c,d
 
         $this->assertSame(['Summary', 'Status'], $table->headers, 'semicolons are read as in an upload');
         $this->assertSame((glob(sys_get_temp_dir().'/lt-import-*') ?: []), $before, 'no copy is left in temp');
+    }
+
+    public function test_a_monday_board_reads_as_one_table_with_its_headings_and_rows(): void
+    {
+        $csv = "Garden club,,,\n,,,\nSpring,,,\nName,Subitems,Person,Status\nFix the fence,Buy posts,Sam Rivera,Working on it\n"
+            ."Subitems,Name,Owner,Status\n,Buy posts,Priya Nair,Done\n,,,\nSummer,,,\nName,Subitems,Person,Status\nHarvest party,,Ada Park,Stuck\n";
+
+        $table = $this->reader()->readText($csv);
+
+        $this->assertSame(['Name', 'Subitems', 'Person', 'Status', 'Group', 'Board', 'Parent item'], $table->headers);
+        $this->assertSame(4, $table->headerRow);
+        $this->assertSame(['5', '7', '11'], array_column($table->rows, ImportTable::ROW_KEY), 'every item and subitem with its sheet row');
+        $this->assertSame(['Buy posts', 'Priya Nair', 'Done', 'Spring', 'Fix the fence'], [$table->rows[1]['Name'], $table->rows[1]['Person'], $table->rows[1]['Status'], $table->rows[1]['Group'], $table->rows[1]['Parent item']]);
+        $this->assertSame('Summer', $table->rows[2]['Group']);
     }
 }

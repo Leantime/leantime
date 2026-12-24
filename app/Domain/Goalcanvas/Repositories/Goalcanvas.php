@@ -320,101 +320,132 @@ class Goalcanvas extends Blueprints
      */
     public function getGoalsByMilestone(int $milestoneId): false|array
     {
+        return array_map(static function (array $goal): array {
+            unset($goal['projectId']);
+
+            return $goal;
+        }, $this->getGoalsByMilestones([$milestoneId]));
+    }
+
+    /**
+     * Gets the goals related to any of several milestones, each goal once, ordered by id. Takes
+     * the same four queries however many milestones there are.
+     *
+     * Access-agnostic: callers must check VIEW on each row's `projectId` (the project of the
+     * goal's board, which is also its milestone's project).
+     *
+     * @param  array<int, int>  $milestoneIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function getGoalsByMilestones(array $milestoneIds): array
+    {
         // No valid milestone → no goals; bail before any lookup so a 0/negative
         // id can't match empty/blank legacy milestoneId values.
-        if ($milestoneId <= 0) {
+        $milestoneIds = array_values(array_unique(array_filter(
+            array_map(intval(...), $milestoneIds),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($milestoneIds === []) {
             return [];
         }
 
-        // Reverse lookup via the tracked_by edge graph, now returning a goal
-        // linked to this milestone by ANY of its (possibly many) edges. Also
+        $projectByMilestone = $this->dbConnection->table('zp_tickets')
+            ->whereIn('id', $milestoneIds)
+            ->where('type', 'milestone')
+            ->where('status', '<>', -1)   // ignore soft-deleted milestones
+            ->whereNotNull('projectId')
+            ->pluck('projectId', 'id')
+            ->map(static fn ($projectId) => (int) $projectId)
+            ->all();
+        if ($projectByMilestone === []) {
+            return [];
+        }
+        $milestoneIds = array_keys($projectByMilestone);
+
+        // Reverse lookup via the tracked_by edge graph, returning a goal
+        // linked to a milestone by ANY of its (possibly many) edges. Also
         // union in goals still linked only via the legacy milestoneId column —
         // some writers (e.g. the onboarding Helper) set the column without
         // syncing an edge, so an edge-only read would miss them.
-        $goalIds = $this->getGoalIdsForMilestone($milestoneId);
-        $columnLinked = $this->dbConnection->table('zp_canvas_items')
+        $edgeLinks = $this->dbConnection->table('zp_entity_relationship')
+            ->where('entityAType', 'GoalItem')
+            ->whereIn('entityB', $milestoneIds)
+            ->where('entityBType', 'Ticket')
+            ->where('relationship', EntityRelationshipEnum::TrackedBy->value)
+            ->get(['entityA as goalId', 'entityB as linkedMilestoneId']);
+        $columnLinks = $this->dbConnection->table('zp_canvas_items')
             ->where('box', 'goal')
-            // milestoneId is a varchar column — compare as a string so the
+            // milestoneId is a varchar column — compare as strings so the
             // predicate is portable (a varchar = int comparison errors on
             // PostgreSQL).
-            ->where('milestoneId', (string) $milestoneId)
-            ->pluck('id')
-            ->map(static fn ($id) => (int) $id)
-            ->all();
-        $goalIds = array_values(array_unique([...$goalIds, ...$columnLinked]));
-        if ($goalIds === []) {
-            return [];
-        }
+            ->whereIn('milestoneId', array_map(strval(...), $milestoneIds))
+            ->get(['id as goalId', 'milestoneId as linkedMilestoneId']);
 
         // Scope to the milestone's OWN project. Goal↔milestone links are
         // same-project, but the legacy milestoneId column (and the 30524
-        // backfill) can carry stale cross-project ids — filter the candidate
-        // goals to goalcanvas boards in the milestone's project so a foreign
+        // backfill) can carry stale cross-project ids — keep only goals on a
+        // goalcanvas board in a linked milestone's project so a foreign
         // goal can never leak into this reverse lookup.
-        $milestoneProjectId = $this->dbConnection->table('zp_tickets')
-            ->where('id', $milestoneId)
-            ->where('type', 'milestone')
-            ->where('status', '<>', -1)   // ignore soft-deleted milestones
-            ->value('projectId');
-        if ($milestoneProjectId === null) {
+        $linkedProjects = [];
+        foreach ([...$edgeLinks, ...$columnLinks] as $link) {
+            $projectId = $projectByMilestone[(int) $link->linkedMilestoneId] ?? null;
+            if ($projectId !== null) {
+                $linkedProjects[(int) $link->goalId][$projectId] = true;
+            }
+        }
+        if ($linkedProjects === []) {
             return [];
         }
-        $goalIds = $this->dbConnection->table('zp_canvas_items as ci')
+
+        $goals = $this->dbConnection->table('zp_canvas_items as ci')
             ->join('zp_canvas as cb', 'ci.canvasId', '=', 'cb.id')
-            ->whereIn('ci.id', $goalIds)
+            ->select(
+                'ci.id',
+                'ci.description',
+                'ci.title',
+                'ci.assumptions',
+                'ci.data',
+                'ci.conclusion',
+                'ci.box',
+                'ci.author',
+                'ci.created',
+                'ci.modified',
+                'ci.canvasId',
+                'ci.sortindex',
+                'ci.status',
+                'ci.relates',
+                'ci.milestoneId',
+                'ci.kpi',
+                'ci.data1',
+                'ci.data2',
+                'ci.data3',
+                'ci.data4',
+                'ci.data5',
+                'ci.startDate',
+                'ci.endDate',
+                'ci.setting',
+                'ci.metricType',
+                'ci.startValue',
+                'ci.currentValue',
+                'ci.endValue',
+                'ci.impact',
+                'ci.effort',
+                'ci.probability',
+                'ci.action',
+                'ci.assignedTo',
+                'ci.parent',
+                'ci.tags',
+                'cb.projectId'
+            )
+            ->whereIn('ci.id', array_keys($linkedProjects))
             ->where('ci.box', 'goal')
             ->where('cb.type', 'goalcanvas')
-            ->where('cb.projectId', (int) $milestoneProjectId)
-            ->pluck('ci.id')
-            ->map(static fn ($id) => (int) $id)
-            ->all();
-        if ($goalIds === []) {
-            return [];
-        }
+            ->orderBy('ci.id')
+            ->get()
+            ->map(static fn ($goal) => (array) $goal)
+            ->filter(static fn (array $goal): bool => isset($linkedProjects[(int) $goal['id']][(int) $goal['projectId']]));
 
-        $results = $this->dbConnection->table('zp_canvas_items')
-            ->select(
-                'id',
-                'description',
-                'title',
-                'assumptions',
-                'data',
-                'conclusion',
-                'box',
-                'author',
-                'created',
-                'modified',
-                'canvasId',
-                'sortindex',
-                'status',
-                'relates',
-                'milestoneId',
-                'kpi',
-                'data1',
-                'data2',
-                'data3',
-                'data4',
-                'data5',
-                'startDate',
-                'endDate',
-                'setting',
-                'metricType',
-                'startValue',
-                'currentValue',
-                'endValue',
-                'impact',
-                'effort',
-                'probability',
-                'action',
-                'assignedTo',
-                'parent',
-                'tags'
-            )
-            ->where('box', 'goal')
-            ->whereIn('id', $goalIds)
-            ->get();
-
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_values($goals->all());
     }
 
     // ─── Goal↔milestone edges (tracked_by on zp_entity_relationship) ──────
@@ -941,7 +972,7 @@ class Goalcanvas extends Blueprints
         }
 
         // If no parent projects found, return empty array
-        if (empty($parentProjectIds)) {
+        if ($parentProjectIds === []) {
             return [];
         }
 
@@ -974,7 +1005,13 @@ class Goalcanvas extends Blueprints
      */
     public function addCanvasItem(array $values): false|string
     {
-        $id = parent::addCanvasItem($values);
+        // Goals keep storing a missing number the way they always did; the shared insert would
+        // store null as empty.
+        $id = parent::addCanvasItem([
+            'impact' => $values['impact'] ?? '',
+            'currentValue' => $values['currentValue'] ?? '',
+            'endValue' => $values['endValue'] ?? '',
+        ] + $values);
 
         if ($id !== false && ($values['box'] ?? '') === 'goal') {
             $this->recordGoalValueHistory((int) $id, $values['currentValue'] ?? null);

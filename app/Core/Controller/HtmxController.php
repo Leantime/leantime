@@ -159,7 +159,7 @@ abstract class HtmxController
             self::triggerNames($templateHeaders['HX-Trigger'] ?? [])
         );
 
-        if (! empty($triggerEvents)) {
+        if ($triggerEvents !== []) {
             $response->headers->set('HX-Trigger', HtmxEvents::triggerHeader($triggerEvents));
         }
 

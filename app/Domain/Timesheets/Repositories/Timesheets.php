@@ -834,6 +834,18 @@ class Timesheets extends Repository
     }
 
     /**
+     * Whether the user has an entry of this type of work on the ticket.
+     */
+    public function hasTimeOfKind(int $userId, int $ticketId, string $kind): bool
+    {
+        return $this->db->table('zp_timesheets')
+            ->where('userId', $userId)
+            ->where('ticketId', $ticketId)
+            ->where('kind', $kind)
+            ->exists();
+    }
+
+    /**
      * findTimesheetRow - Look up a single timesheet entry by its natural unique key
      * (userId, ticketId, workDate, kind), used by the portable upsert paths.
      */
@@ -1051,7 +1063,7 @@ class Timesheets extends Repository
         $now = Carbon::now(session('usersettings.timezone'))->setTimezone('UTC')->format('Y-m-d H:i:s');
         $modified = date('Y-m-d H:i:s');
 
-        if (! empty($invEmpl)) {
+        if ($invEmpl !== []) {
             $this->db->table('zp_timesheets')
                 ->whereIn('id', $invEmpl)
                 ->update([
@@ -1061,7 +1073,7 @@ class Timesheets extends Repository
                 ]);
         }
 
-        if (! empty($invComp)) {
+        if ($invComp !== []) {
             $this->db->table('zp_timesheets')
                 ->whereIn('id', $invComp)
                 ->update([
@@ -1071,7 +1083,7 @@ class Timesheets extends Repository
                 ]);
         }
 
-        if (! empty($paid)) {
+        if ($paid !== []) {
             $this->db->table('zp_timesheets')
                 ->whereIn('id', $paid)
                 ->update([

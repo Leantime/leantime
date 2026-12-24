@@ -259,6 +259,7 @@ jQuery(function($, undefined) {
             // Public function for closing a nyroModal
             close: function() {
 
+                this.getInternal()._removeSameWindow(this);
                 this._close();
                 this._callFilters('beforeClose');
                 var self = this;
@@ -311,6 +312,10 @@ jQuery(function($, undefined) {
             // Will init the size and call the 'size' function.
             // Will call 'filledContent' callback filter
             _setCont: function(html, selector) {
+                // Leantime: closed before its content arrived, so there is nothing left to show it in.
+                if (!this._open)
+                    return;
+
                 if (selector && 1==2) {
                     var tmp = [],
                         i = 0;
@@ -622,8 +627,13 @@ jQuery(function($, undefined) {
             nyroModal: function(opts, fullObj) {
                 if (_internal.firstInit) {
                     _internal._container = $('<div />').appendTo($b);
-                    $w.smartresize($.proxy(_internal._resize, _internal));
-                    $d.bind('keydown.nyroModal', $.proxy(_internal._keyHandler, _internal));
+                    // Leantime: bound a moment later, so they don't belong to the page script that sets up the
+                    // first dialog. core/modals.js removes the listeners of page scripts when it refreshes
+                    // the page in place, and from then on Escape no longer closed any dialog.
+                    setTimeout(function() {
+                        $w.smartresize($.proxy(_internal._resize, _internal));
+                        $d.bind('keydown.nyroModal', $.proxy(_internal._keyHandler, _internal));
+                    }, 0);
                     _internal._calculateFullSize();
                     _internal.firstInit = false;
                 }
@@ -736,6 +746,18 @@ jQuery(function($, undefined) {
                 this.stack = $.map(this.stack, function(elA) {
                     if (elA['nmOpener'] != obj.get(0))
                         return elA;
+                });
+            },
+            // Leantime: a form or link inside a modal opens in the same window, with an object of its
+            // own on the stack. When the window closes, the objects it was showing before close too,
+            // otherwise nmTop() keeps returning one whose elements are gone.
+            _removeSameWindow: function(nm) {
+                this.stack = $.map(this.stack, function(elA) {
+                    var other = elA['nmObj'];
+                    if (other === nm || other.elts !== nm.elts)
+                        return elA;
+                    other._opened = false;
+                    other._open = false;
                 });
             },
             _resize: function() {

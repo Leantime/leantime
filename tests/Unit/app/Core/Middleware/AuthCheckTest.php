@@ -5,6 +5,7 @@ namespace Unit\app\Core\Middleware;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Auth\Guard;
 use Leantime\Core\Http\ApiRequest;
+use Leantime\Core\Http\HtmxRequest;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Middleware\AuthCheck;
 use Leantime\Domain\Api\Services\Api;
@@ -294,5 +295,47 @@ class AuthCheckTest extends \Unit\TestCase
         $this->assertTrue($mustUseCanonicalPath('/cron/run'));
         $this->assertFalse($mustUseCanonicalPath('/api/static-asset/Domain/Some%20File.js'));
         $this->assertFalse($mustUseCanonicalPath('/tickets/showAll'));
+    }
+
+    private function signedOutWidgetRequest(string $currentUrl): \Symfony\Component\HttpFoundation\Response
+    {
+        $request = HtmxRequest::create('/hx/widgets/myToDos/get', server: [
+            'HTTP_HX_REQUEST' => 'true',
+            'HTTP_HX_CURRENT_URL' => $currentUrl,
+        ]);
+
+        return $this->make(AuthCheck::class)->redirectWithOrigin('auth.login', $request->getRequestUri(), $request);
+    }
+
+    public function test_a_signed_out_widget_sends_the_whole_page_to_sign_in_and_back(): void
+    {
+        $response = $this->signedOutWidgetRequest(BASE_URL.'/dashboard/home?tab=1#/tickets/showTicket/5');
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(BASE_URL.'/auth/login?redirect=dashboard%2Fhome%3Ftab%3D1', $response->headers->get('HX-Redirect'));
+        $this->assertFalse($response->headers->has('Location'), 'the browser would follow it and put the sign-in page in the widget');
+    }
+
+    public function test_a_signed_out_widget_ignores_a_page_of_another_site(): void
+    {
+        $response = $this->signedOutWidgetRequest('https://example.org/dashboard/home');
+
+        $this->assertSame(BASE_URL.'/auth/login', $response->headers->get('HX-Redirect'));
+    }
+
+    public function test_a_signed_out_request_from_the_sign_in_page_does_not_reload_it(): void
+    {
+        $response = $this->signedOutWidgetRequest(BASE_URL.'/auth/login?redirect=dashboard%2Fhome');
+
+        $this->assertSame(401, $response->getStatusCode());
+        $this->assertFalse($response->headers->has('HX-Redirect'));
+    }
+
+    public function test_a_signed_out_page_load_still_gets_a_plain_redirect(): void
+    {
+        $request = IncomingRequest::create('/tickets/showKanban');
+        $response = $this->make(AuthCheck::class)->redirectWithOrigin('auth.login', $request->getRequestUri(), $request);
+
+        $this->assertSame(BASE_URL.'/auth/login?redirect=tickets%2FshowKanban', $response->headers->get('Location'));
     }
 }

@@ -70,7 +70,7 @@ class GetAllProjectsTool extends Tool
 
         $response = "## All Projects Overview\n";
 
-        if (empty($projects)) {
+        if ($projects === []) {
             return Response::text('No projects found.');
         }
 

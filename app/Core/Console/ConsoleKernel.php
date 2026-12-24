@@ -44,6 +44,7 @@ class ConsoleKernel extends Kernel implements ConsoleKernelContract
     protected $bootstrappers = [
         \Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables::class,
         \Leantime\Core\Bootstrap\LoadConfig::class,
+        \Leantime\Core\Bootstrap\HideErrorOutput::class,
         \Illuminate\Foundation\Bootstrap\HandleExceptions::class,
         \Illuminate\Foundation\Bootstrap\RegisterFacades::class,
         \Leantime\Core\Bootstrap\SetRequestForConsole::class,
@@ -366,7 +367,7 @@ class ConsoleKernel extends Kernel implements ConsoleKernelContract
             return is_dir($path);
         });
 
-        if (empty($paths)) {
+        if ($paths === []) {
             return;
         }
 

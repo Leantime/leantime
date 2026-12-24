@@ -42,7 +42,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function allModulesOn(): ProjectModules
     {
-        $store = $this->getMockBuilder(StoresProjectModules::class)->getMock();
+        $store = $this->createMock(StoresProjectModules::class);
 
         return new ProjectModules(new ModuleRegistry, $store);
     }

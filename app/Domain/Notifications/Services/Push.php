@@ -139,7 +139,7 @@ class Push
      */
     public function send(array $userIds, string $title, string $body, array $data = []): void
     {
-        if (empty($userIds)) {
+        if ($userIds === []) {
             return;
         }
 

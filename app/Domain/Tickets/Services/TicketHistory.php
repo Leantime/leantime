@@ -142,7 +142,7 @@ class TicketHistory extends BaseService
      */
     private function buildEntries(array $rows, array $predecessors, int $projectId): array
     {
-        if (empty($rows)) {
+        if ($rows === []) {
             return [];
         }
 

@@ -59,7 +59,6 @@ class AccessTokenTest extends TestCase
         // The constructor resolves AuthUser (DB-backed); these methods only need the repository.
         $accessToken = (new \ReflectionClass(AccessToken::class))->newInstanceWithoutConstructor();
         $tokenRepo = new \ReflectionProperty(AccessToken::class, 'tokenRepo');
-        $tokenRepo->setAccessible(true);
         $tokenRepo->setValue($accessToken, $repo);
 
         return $accessToken;

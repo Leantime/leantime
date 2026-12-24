@@ -69,6 +69,13 @@ class Connector
      */
     public const ROW_KIND = '__kind';
 
+    /**
+     * The key a row of a file without a key column is linked by within one import: its sheet
+     * row number (" row:12"). Only for links between rows of the same import; never remembered.
+     * Starts with a space, which a file's own key never does (it is trimmed), so the two can't mix.
+     */
+    public const ROW_LINK = ' row:';
+
     /** The key of the row (a milestone in the same file) a to-do goes into. */
     public const MILESTONE_KEY = '__milestoneKey';
 
@@ -123,6 +130,13 @@ class Connector
     public const NEW_STATUS_KINDS = ['new', 'inprogress', 'done'];
 
     /**
+     * Set on a row the tool archived (Trello's archived cards) by the check step, never by a file
+     * (see REVIEW_KEYS): the row gets Leantime's Archived status, which every project has,
+     * whatever its status cell says. Whether it counts as done is the project's own setting.
+     */
+    public const ARCHIVED = '__archived';
+
+    /**
      * The columns whose value the person skipped on the check step for this row ("Skip for
      * now"), separated by SKIPPED_SEPARATOR: the to-do is imported without those values and
      * listed on the Done page to finish.
@@ -166,8 +180,19 @@ class Connector
      */
     public const STORED_PROJECT = '__storedProject';
 
+    /**
+     * Starts an Assigned To cell the person chose on the check step for someone who isn't on the
+     * row's project team yet, followed by their email address: the import adds them to the team
+     * (Projects::addUserToProject()) before it saves the row. Only for people who may edit
+     * projects company-wide, as that method requires; for anyone else the row stays a question.
+     */
+    public const ADD_TO_TEAM = '__addToTeam:';
+
+    /** Set on a row whose assignee the import adds to the project team first (see ADD_TO_TEAM). */
+    public const JOINS_TEAM = '__joinsTeam';
+
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE];
+    public const REVIEW_KEYS = [self::JOINS_TEAM, self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE, self::ARCHIVED];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -196,7 +221,7 @@ class Connector
     /**
      * Leantime fields that hold a date or date-time.
      */
-    private const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
+    public const DATE_FIELDS = ['date', 'dateToFinish', 'editFrom', 'editTo'];
 
     /**
      * Keys the review fills in on a row (the assignee's id, the project's id, the status id),
@@ -517,6 +542,9 @@ class Connector
         'DONE' => ['status.done', 'Done'],
     ];
 
+    /** Whether the person importing may add people to project teams (see canAddToTeams()). */
+    private ?bool $canAddToTeams = null;
+
     /** @var array<int, array<int|string, mixed>> Status labels by project id. */
     private array $statusLabelsByProject = [];
 
@@ -740,7 +768,10 @@ class Connector
             foreach ($values as $index => &$row) {
                 $cell = trim((string) ($row[$matchingStatusField] ?? ''));
                 $statusProject = $row['projectId'] ?? $row[self::STORED_PROJECT] ?? null;
-                $statusId = $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
+                $archived = ! empty($row[self::ARCHIVED]);
+                $statusId = $archived
+                    ? $this->archivedStatusId($statusProject !== null ? (int) $statusProject : null)
+                    : $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
                 unset($row[self::NEW_STATUS_CHOSEN]);
                 if (self::newStatus($cell) !== null) {
                     $row[self::NEW_STATUS_CHOSEN] = $cell;
@@ -750,7 +781,7 @@ class Connector
                 // which may not exist in a project with a custom status set). It isn't a problem,
                 // but the check step offers to choose what it means.
                 $row['status'] = $statusId;
-                if ($statusId === null && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
+                if ($statusId === null && ! $archived && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
                     $this->fixableCells[$matchingStatusField][self::UNKNOWN_STATUS][$cell][] = $this->rowNumber($index);
                 }
             }
@@ -798,6 +829,10 @@ class Connector
 
             // Once per person and project: a file repeats them on many rows.
             if ($onTeam[$editorId.':'.$projectId] ??= $this->projectService->isUserAssignedToProject($editorId, $projectId)) {
+                continue;
+            }
+            // Chosen to join the team: the import adds them first, if the person importing may.
+            if (! empty($teamRow[self::JOINS_TEAM]) && $this->canAddToTeams()) {
                 continue;
             }
 
@@ -1316,6 +1351,7 @@ class Connector
 
         // Projects the person chose to create, their new statuses, then sprints, before the rows that go into them.
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $this->addChosenPeopleToTeams($finalValues);
         $finalValues = $this->createNewStatuses($finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
@@ -1440,6 +1476,12 @@ class Connector
                 }
             }
 
+            // The Milestone field takes a milestone's Id. A name there ("Release 1") can't be saved; the
+            // row is imported without a milestone instead of being refused by the ticket service.
+            if (isset($ticket['milestoneid']) && ! ctype_digit((string) $ticket['milestoneid'])) {
+                unset($ticket['milestoneid']);
+            }
+
             // Where it belongs: the milestone of its epic, the to-do a subtask is part of, its sprint.
             unset($ticket['sprint']);
             if (isset($row[self::SPRINT_ID])) {
@@ -1546,6 +1588,10 @@ class Connector
                     $idsByKey[$source[1]] = $ticketId;
                     $projectByKey[$source[1]] = $this->projectOf($row);
                 }
+                if (isset($row[self::ROW_KEY])) {
+                    $idsByKey[self::ROW_LINK.$row[self::ROW_KEY]] = $ticketId;
+                    $projectByKey[self::ROW_LINK.$row[self::ROW_KEY]] = $this->projectOf($row);
+                }
             }
             if ($source !== null && $ticketId > 0) {
                 try {
@@ -1640,21 +1686,22 @@ class Connector
     }
 
     /**
-     * A milestone's start and end (an epic's): its own work start (or creation date) and due
-     * date (or work end); without an end, the latest due date of the to-dos in it, else its
-     * start; without a start, the earliest work start (or creation date) of the to-dos in it,
-     * else its end, else the import day.
+     * A milestone's start and end (an epic's, a board list's): its own work start (or creation
+     * date) and due date (or work end); without an end, the latest due date of the to-dos in it;
+     * without a start, the earliest work start (or creation date) of the to-dos in it, else its
+     * end. Without any due date it has no end, and then only a work start starts it: a date it
+     * was created on would make a milestone that is due before the import.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
      * @param  array<string, mixed>  $row  The milestone's row.
-     * @return array{0: string, 1: string} Dates in the user's format.
+     * @return array{0: string, 1: string} Dates in the user's format, "" for none.
      */
     private function milestoneDates(array $fields, array $rows, array $row): array
     {
         [$start, $end] = $this->milestoneDateRange($fields, $rows, $row);
 
-        return [$start->formatDateForUser(), $end->formatDateForUser()];
+        return [$start?->formatDateForUser() ?? '', $end?->formatDateForUser() ?? ''];
     }
 
     /**
@@ -1676,18 +1723,19 @@ class Connector
             return $stored ? (string) ($stored->editTo ?? $stored->dateToFinish ?? '') : '';
         }
 
-        return $this->milestoneDateRange($fields, array_values($rows), $row)[1]->formatDateTimeForDb();
+        return $this->milestoneDateRange($fields, array_values($rows), $row)[1]?->formatDateTimeForDb() ?? '';
     }
 
     /**
-     * Whether an epic's row has a start or end date of its own that can be read.
+     * Whether an epic's row has a start or end date of its own that can be read. The date it was
+     * created on isn't one: importing again must not replace the dates set in Leantime with it.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<string, mixed>  $row
      */
     private function hasOwnMilestoneDates(array $fields, array $row): bool
     {
-        foreach (['editFrom', 'date', 'dateToFinish', 'editTo'] as $field) {
+        foreach (['editFrom', 'dateToFinish', 'editTo'] as $field) {
             $column = $this->columnFor($fields, $field);
             $cell = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
             if ($cell === '') {
@@ -1711,7 +1759,7 @@ class Connector
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<int, array<string, mixed>>  $rows  All rows of the import.
      * @param  array<string, mixed>  $row  The milestone's row.
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     * @return array{0: ?CarbonImmutable, 1: ?CarbonImmutable} Null for a date it doesn't get.
      */
     private function milestoneDateRange(array $fields, array $rows, array $row): array
     {
@@ -1730,17 +1778,21 @@ class Connector
 
             return null;
         };
-        $startColumns = [$this->columnFor($fields, 'editFrom'), $this->columnFor($fields, 'date')];
+        $workStartColumns = [$this->columnFor($fields, 'editFrom')];
+        $startColumns = [...$workStartColumns, $this->columnFor($fields, 'date')];
         $endColumns = [$this->columnFor($fields, 'dateToFinish'), $this->columnFor($fields, 'editTo')];
 
         $start = $read($row, $startColumns);
+        $workStart = $read($row, $workStartColumns);
         $end = $read($row, $endColumns);
         // Missing dates come from the to-dos in it: the latest due date ends it, the earliest
         // work start (or creation date) starts it, so it spans their work instead of one day.
         if ($start === null || $end === null) {
             $key = $this->sourceKeyOf($fields, $row);
             $childStart = null;
+            $childWorkStart = null;
             $childEnd = null;
+            $earliest = fn (?CarbonImmutable $date, ?CarbonImmutable $than) => $date !== null && ($than === null || $date->lt($than)) ? $date : $than;
             foreach ($key !== '' ? $rows : [] as $child) {
                 if ((string) ($child[self::MILESTONE_KEY] ?? '') !== $key) {
                     continue;
@@ -1749,18 +1801,20 @@ class Connector
                 if ($thisEnd !== null && ($childEnd === null || $thisEnd->gt($childEnd))) {
                     $childEnd = $thisEnd;
                 }
-                $thisStart = $read($child, $startColumns);
-                if ($thisStart !== null && ($childStart === null || $thisStart->lt($childStart))) {
-                    $childStart = $thisStart;
-                }
+                $childStart = $earliest($read($child, $startColumns), $childStart);
+                $childWorkStart = $earliest($read($child, $workStartColumns), $childWorkStart);
             }
             $end ??= $childEnd;
             $start ??= $childStart;
+            $workStart ??= $childWorkStart;
         }
-        $start ??= $end ?? dtHelper()->userNow();
-        $end = $end !== null && $end->gte($start) ? $end : $start;
+        if ($end === null) {
+            // No due date anywhere: no end, and only a planned start (not a creation date).
+            return [$workStart, null];
+        }
+        $start ??= $end;
 
-        return [$start, $end];
+        return [$start, $end->gte($start) ? $end : $start];
     }
 
     /**
@@ -1994,6 +2048,7 @@ class Connector
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $this->addChosenPeopleToTeams($finalValues);
 
         foreach ($finalValues as $index => $row) {
             $skippedFields = $this->skippedFields($finalMappings, $row);
@@ -2685,6 +2740,21 @@ class Connector
     }
 
     /**
+     * The status of a row the tool archived (see ARCHIVED): the project's Archived status, which
+     * Leantime keeps in every project, by its id; its done status only when it's missing.
+     *
+     * @param  int|null  $projectId  The row's project.
+     */
+    private function archivedStatusId(?int $projectId): ?int
+    {
+        if ($projectId === null || $projectId === 0) {
+            return null;
+        }
+
+        return isset($this->statusLabels($projectId)[Tickets::ARCHIVED_STATUS]) ? Tickets::ARCHIVED_STATUS : $this->statusIdFor('kind:done', $projectId);
+    }
+
+    /**
      * A project's statuses, read once (a project the import creates, below 0, gets Leantime's defaults).
      *
      * @return array<int|string, array<string, mixed>>
@@ -3081,6 +3151,35 @@ class Connector
     }
 
     /**
+     * The stored status and project of each of the given to-dos, read for all of them at once, only
+     * where the person importing can open that project: an update that sets no status keeps this
+     * one. Ids that don't exist, or are in a project they can't open, are left out. Not exposed
+     * over JSON-RPC.
+     *
+     * @param  array<int, int>  $itemIds
+     * @return array<int, array{status: int, projectId: int}> Item id => its status and project.
+     */
+    public function storedStatuses(array $itemIds): array
+    {
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)));
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $userId = (int) session('userdata.id');
+        $canOpen = [];
+        $statuses = [];
+        foreach ($this->ticketRepository->getTicketsStatusAndProject($itemIds) as $itemId => $stored) {
+            $projectId = $stored['projectId'];
+            if ($projectId > 0 && ($canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId))) {
+                $statuses[(int) $itemId] = $stored;
+            }
+        }
+
+        return $statuses;
+    }
+
+    /**
      * The project a row's to-dos are in: its own (Project column or the chosen project), or for an
      * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
      *
@@ -3186,7 +3285,7 @@ class Connector
      * Sets each row's assignee from the column matched to it: an email address or a person's
      * full name. A new row with an empty cell is left unassigned; an update row with an empty
      * cell, or without the column, keeps its assignee. Without the column, new rows are
-     * assigned to the person importing.
+     * assigned to the person importing. A cell chosen as ADD_TO_TEAM marks the row JOINS_TEAM.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
      * @param  array<int, array<string, mixed>>  $values  Rows; editorId is set on them.
@@ -3201,8 +3300,13 @@ class Connector
         foreach ($values as $index => &$row) {
             // The cell is read first: the column itself may be called editorId.
             $person = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
-            unset($row['editorId']);
+            unset($row['editorId'], $row[self::JOINS_TEAM]);
             $isUpdate = $this->isUpdateRow($row, $idColumn);
+            // Chosen on the check step for someone the import adds to the project team first.
+            $joinsTeam = str_starts_with($person, self::ADD_TO_TEAM);
+            if ($joinsTeam) {
+                $person = trim(substr($person, strlen(self::ADD_TO_TEAM)));
+            }
 
             if ($column === '') {
                 if (! $isUpdate) {
@@ -3229,6 +3333,9 @@ class Connector
             $found = $this->findPerson($person);
             if (is_int($found)) {
                 $row['editorId'] = $found;
+                if ($joinsTeam) {
+                    $row[self::JOINS_TEAM] = true;
+                }
             } else {
                 $flags[] = $this->cellFlag($column, $found, $this->rowNumber($index), $person);
             }
@@ -3484,6 +3591,45 @@ class Connector
         }
 
         return $kept;
+    }
+
+    /**
+     * Adds the people chosen to join a project team (JOINS_TEAM) to the team of their row's
+     * project, once per person and project, through Projects::addUserToProject(). Only when the
+     * person importing may edit projects company-wide, the permission that method declares (it
+     * isn't enforced on calls inside the app, so it's checked here). Someone who can't be added
+     * stays off the team, and the save of their row is refused as before.
+     *
+     * @param  array<int|string, array<string, mixed>>  $values  Rows with their projects created.
+     */
+    private function addChosenPeopleToTeams(array $values): void
+    {
+        $added = [];
+        foreach ($values as $row) {
+            $editorId = (int) ($row['editorId'] ?? 0);
+            $projectId = $this->projectOf($row);
+            if (empty($row[self::JOINS_TEAM]) || $editorId <= 0 || $projectId <= 0 || isset($added[$editorId.':'.$projectId])) {
+                continue;
+            }
+            $added[$editorId.':'.$projectId] = true;
+            if (! $this->canAddToTeams()) {
+                return;
+            }
+            try {
+                $this->projectService->addUserToProject($editorId, $projectId);
+            } catch (\Exception $e) {
+                Log::error($e);
+            }
+        }
+    }
+
+    /**
+     * Whether the person importing may add people to project teams: company-wide projects.edit,
+     * as Projects::addUserToProject() requires.
+     */
+    private function canAddToTeams(): bool
+    {
+        return $this->canAddToTeams ??= app()->make(PermissionService::class)->currentUserCan(ProjectsPermissions::EDIT, null, true);
     }
 
     /**

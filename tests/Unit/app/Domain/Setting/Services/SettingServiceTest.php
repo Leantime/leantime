@@ -380,6 +380,48 @@ class SettingServiceTest extends TestCase
     }
 
     /**
+     * The help guide switch works like the emoji one; a save without it, or with something that isn't
+     * a yes or no, leaves it alone.
+     */
+    public function test_the_help_guide_switch_is_saved_only_when_sent(): void
+    {
+        $key = SettingService::SETTING_HELP_GUIDE;
+
+        $this->assertSame('0', $this->saveMainDetails(['helpGuide' => '0'])[$key]);
+        $this->assertSame('1', $this->saveMainDetails(['helpGuide' => '1'])[$key]);
+        $this->assertSame('0', $this->saveMainDetails(['helpGuide' => false])[$key]);
+        $this->assertArrayNotHasKey($key, $this->saveMainDetails([]));
+        $this->assertArrayNotHasKey($key, $this->saveMainDetails(['helpGuide' => null]));
+        $this->assertArrayNotHasKey($key, $this->saveMainDetails(['helpGuide' => 'maybe']));
+    }
+
+    /**
+     * With the guide off in the server's config, Company Settings leaves the switch out, so saving
+     * the page sends no value and the stored choice stays.
+     */
+    public function test_company_settings_know_when_the_config_turns_the_help_guide_off(): void
+    {
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => fn ($key) => $key === SettingService::SETTING_HELP_GUIDE ? '1' : false,
+        ]);
+        $view = fn (): array => $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('')['companySettings'];
+
+        $this->assertTrue($view()['helpGuideAllowedByConfig']);
+
+        $_ENV['LEAN_HELP_GUIDE_ENABLED'] = 'false';
+        try {
+            $this->assertFalse($view()['helpGuideAllowedByConfig']);
+            $this->assertTrue($view()['helpGuide'], 'the stored choice is still there');
+        } finally {
+            unset($_ENV['LEAN_HELP_GUIDE_ENABLED']);
+        }
+
+        $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Setting/Templates/editCompanySettings.blade.php');
+        $row = strstr((string) strstr($template, "@if (\$companySettings['helpGuideAllowedByConfig'])"), '@endif', true);
+        $this->assertStringContainsString('name="helpGuide" value="0"', (string) $row, 'the hidden 0 is left out with the switch');
+    }
+
+    /**
      * @return array<string, array{mixed, string}>
      */
     public static function emojiSwitchProvider(): array

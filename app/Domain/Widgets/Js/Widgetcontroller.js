@@ -1,6 +1,58 @@
 leantime.widgetController = (function () {
     var grid = [];
 
+    // The layout on a wide window as it is saved, by grid item id. Below 1200px every widget sits in
+    // one column; those positions are only for the screen, and a save from there sends this layout.
+    var desktopLayout = {};
+    var oneColumn = false;
+
+    // The grid goes to one column a moment before oneColumn is set, and back a moment before it is
+    // cleared: in between, the positions on the screen are not the desktop layout either.
+    var isNarrow = function () { return oneColumn || window.innerWidth < 1200; };
+
+    var gridItems = function () {
+        return Array.from(grid.el.children).filter(function (el) { return el.id in desktopLayout; });
+    };
+
+    var rememberDesktopLayout = function () {
+        grid.engine.nodes.forEach(function (n) {
+            desktopLayout[n.el.id] = { x: n.x, y: n.y, w: n.w, h: n.h, minW: n.minW, minH: n.minH };
+        });
+    };
+
+    // Puts every widget back in its place when the window gets wide again, the welcome box too.
+    var restoreDesktopLayout = function () {
+        grid.column(12);
+        grid.removeAll(false);
+        gridItems()
+            .sort(function (a, b) {
+                return desktopLayout[a.id].y - desktopLayout[b.id].y || desktopLayout[a.id].x - desktopLayout[b.id].x;
+            })
+            // A copy: the grid keeps the object it gets and changes it.
+            .forEach(function (el) { grid.makeWidget(el, { ...desktopLayout[el.id] }); });
+    };
+
+    // The place on a wide window for a widget that is switched on in a narrow one: its own spot when
+    // that is free, else below the other widgets.
+    var desktopSpot = function (widget) {
+        var spot = {
+            x: Number(widget.gridX) || 0,
+            y: Number(widget.gridY) || 0,
+            w: Number(widget.gridWidth) || 2,
+            h: Number(widget.gridHeight) || 2,
+            minW: Number(widget.gridMinWidth) || undefined,
+            minH: Number(widget.gridMinHeight) || undefined
+        };
+        var others = gridItems().map(function (el) { return desktopLayout[el.id]; });
+        var taken = others.some(function (o) {
+            return o.x < spot.x + spot.w && spot.x < o.x + o.w && o.y < spot.y + spot.h && spot.y < o.y + o.h;
+        });
+        if (taken) {
+            spot.y = Math.max.apply(null, others.map(function (o) { return o.y + o.h; }));
+        }
+        return spot;
+    };
+
     // Helper function to find next available position
     var findAvailablePosition = function(widget, grid) {
         let x = widget.gridX || 0;
@@ -39,6 +91,20 @@ leantime.widgetController = (function () {
 
 
     var initGrid = function () {
+        // Read before the grid starts: on a narrow window it changes these at once.
+        desktopLayout = {};
+        document.querySelectorAll('.grid-stack > .grid-stack-item').forEach(function (el) {
+            var size = function (name) { return Number(el.getAttribute(name)) || undefined; };
+            desktopLayout[el.id] = {
+                x: size('gs-x') || 0,
+                y: size('gs-y') || 0,
+                w: size('gs-w') || 1,
+                h: size('gs-h') || 1,
+                minW: size('gs-min-w'),
+                minH: size('gs-min-h')
+            };
+        });
+
         grid = GridStack.init({
             margin: '0px 15px 15px 0px',
             handle: ".grid-handler-top",
@@ -70,9 +136,9 @@ leantime.widgetController = (function () {
         // Mobile/tablet (<1200px): force a static single-column grid so that
         // scrolling or tapping a widget doesn't drag/reshuffle it (#3350). The
         // 1-column layout comes from columnOpts.breakpoints above; setStatic
-        // disables drag/resize (so saveGrid never fires here and the desktop
-        // layout is never overwritten). Restore the draggable grid on resize up.
-        var welcomeRemoved = false;
+        // disables drag/resize. What still saves here (hiding or adding a widget)
+        // saves the desktop layout. Restore the draggable grid on resize up.
+        oneColumn = false;
         var applyResponsiveGridMode = function () {
             if (!grid) return;
             var isMobile = window.innerWidth < 1200;
@@ -82,15 +148,21 @@ leantime.widgetController = (function () {
             // Hide the low-value welcome/stats widget on mobile. Removing it from
             // the grid engine (keeping the DOM, which CSS hides) and compacting
             // closes the gap its grid rows would otherwise leave behind.
-            if (isMobile && !welcomeRemoved) {
+            if (isMobile && !oneColumn) {
                 var welcome = document.getElementById('widget_wrapper_welcome');
                 if (welcome) {
                     try {
                         grid.removeWidget(welcome, false);
                         grid.compact();
                     } catch (e) { /* grid not ready; CSS still hides it */ }
-                    welcomeRemoved = true;
                 }
+            }
+
+            var widened = oneColumn && !isMobile;
+            oneColumn = isMobile;
+            if (widened) {
+                restoreDesktopLayout();
+                fitWelcome();
             }
         };
         applyResponsiveGridMode();
@@ -139,6 +211,10 @@ leantime.widgetController = (function () {
         });
         jQuery(grid.el).on("click", ".fitContent", function(){
             resizeWidget(jQuery(this).closest(".grid-stack-item")[0]);
+            // The height that fits one column says nothing about the wide window.
+            if (!isNarrow()) {
+                saveGrid();
+            }
         });
 
         jQuery(document).ready(function(){
@@ -148,11 +224,28 @@ leantime.widgetController = (function () {
     };
 
     var saveGrid = function() {
-        let items = grid.save();
+        if (!isNarrow()) {
+            rememberDesktopLayout();
+        }
+
+        let items = gridItems().map(function (el) {
+            const place = desktopLayout[el.id];
+            const htmxElement = jQuery(el).find("[hx-get]").first();
+
+            return {
+                id: htmxElement.attr("id"),
+                widgetUrl: htmxElement.attr("hx-get"),
+                widgetTrigger: htmxElement.attr("hx-trigger"),
+                gridX: place.x,
+                gridY: place.y,
+                gridWidth: place.w,
+                gridHeight: place.h
+            };
+        });
 
         // Sort items by Y position first, then X position
         items.sort((a, b) => {
-            return a.y === b.y ? a.x - b.x : a.y - b.y;
+            return a.gridY === b.gridY ? a.gridX - b.gridX : a.gridY - b.gridY;
         });
 
         let visibilityData = null;
@@ -163,38 +256,6 @@ leantime.widgetController = (function () {
                 visible: arguments[0].visible
             };
         }
-
-        items.forEach(function(item) {
-            //get hx links
-            let htmxElement = jQuery(item.content).find("[hx-get]").first();
-
-            item.id = htmxElement.attr("id");
-            item.widgetUrl = htmxElement.attr("hx-get");
-            item.widgetTrigger = htmxElement.attr("hx-trigger");
-
-            if(item.x == undefined) {
-                item.x = 0;
-            }
-            item.gridX = item.x;
-
-            if(item.y == undefined) {
-                item.y = 0;
-            }
-            item.gridY = item.y;
-
-            if(item.w == undefined) {
-                item.w = 1;
-            }
-            item.gridWidth = item.w;
-
-            if(item.h == undefined) {
-                item.h = 1;
-            }
-            item.gridHeight = item.h;
-
-            item.content = '';
-        });
-
 
         jQuery.post(leantime.appUrl+"/widgets/widgetManager",
             {
@@ -213,15 +274,22 @@ leantime.widgetController = (function () {
         saveGrid();
     }
 
+    // Fits a widget to its content on the screen. It doesn't save: a script may call this on page
+    // load, and a saved layout only changes when the person changes something.
     var resizeWidget = function (el) {
         let grid = document.querySelector('.grid-stack').gridstack;
         grid.resizeToContent(el, false);
-        saveGrid();
     }
 
     var toggleWidgetVisibility = function(id, element, widget) {
         let grid = document.querySelector('.grid-stack').gridstack;
         let visible = jQuery(element).is(":checked");
+
+        // Still adding the widget from the last click: it stays switched on until that is done.
+        if (element.getAttribute('aria-busy') === 'true') {
+            element.checked = true;
+            return;
+        }
 
         // Find the next available position
         let position = findAvailablePosition(widget, grid);
@@ -232,9 +300,10 @@ leantime.widgetController = (function () {
                 removeWidget(widgetItem);
             }
         } else {
-            // The server renders the widget's grid item (same partial as the dashboard). The checkbox
-            // stays disabled until it is on the grid, so it can't be switched off mid-request.
-            element.disabled = true;
+            // The server renders the widget's grid item (same partial as the dashboard). The switch is
+            // busy until it is on the grid, so it can't be switched off mid-request. Busy, not disabled:
+            // disabled fades the switch, so it looked white first and got its colour only afterwards.
+            element.setAttribute('aria-busy', 'true');
             fetch(leantime.appUrl + '/hx/widgets/widgetShell/get?id=' + encodeURIComponent(id), {
                 credentials: 'include',
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'HX-Request': 'true' }
@@ -248,6 +317,9 @@ leantime.widgetController = (function () {
                         return;
                     }
 
+                    if (isNarrow()) {
+                        desktopLayout[widgetNode.id] = desktopSpot(widget);
+                    }
                     grid.el.appendChild(widgetNode);
                     grid.makeWidget(widgetNode, {
                         x: widget.gridX || 0,
@@ -263,7 +335,7 @@ leantime.widgetController = (function () {
                     element.checked = false;
                     console.error('[widgets] Could not add widget ' + id, error);
                 })
-                .finally(function () { element.disabled = false; });
+                .finally(function () { element.removeAttribute('aria-busy'); });
         }
     }
 

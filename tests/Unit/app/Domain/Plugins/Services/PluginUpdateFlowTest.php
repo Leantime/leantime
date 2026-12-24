@@ -12,6 +12,7 @@ use Leantime\Domain\Plugins\Services\PluginArchive;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
 use Leantime\Domain\Users\Services\Users as UsersService;
+use Symfony\Component\Process\Process;
 use Unit\TestCase;
 
 /**
@@ -508,5 +509,86 @@ class PluginUpdateFlowTest extends TestCase
             $this->assertSame([], $this->archiveInstalls);
             Http::assertNothingSent();
         }
+    }
+
+    public function test_without_a_way_to_test_it_an_update_is_not_even_downloaded(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], [], ['phpCommand' => null]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
+            $this->fail('It was updated without a test');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_cannot_test'), $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame([], $this->archiveInstalls);
+    }
+
+    public function test_installing_a_plugin_that_is_there_is_not_downloaded_either(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], [], ['phpCommand' => null]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('It was replaced without a test');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_cannot_test'), $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_files_that_are_there_are_never_replaced_without_a_test(): void
+    {
+        $service = $this->service([$this->composer('1.5.0'), null], ['getAllPlugins' => []], ['phpCommand' => null]);
+
+        try {
+            $service->installMarketplacePlugin($this->notes(), '1.5.0');
+            $this->fail('It was replaced without a test');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('notification.plugin_update_cannot_test'), $e->getMessage());
+        }
+
+        $this->assertSame([], $this->archiveInstalls);
+    }
+
+    public function test_it_finds_a_php_that_starts(): void
+    {
+        $service = $this->service([[], null]);
+        $php = (new \ReflectionMethod(Plugins::class, 'phpCommand'))->invoke($service);
+
+        $this->assertStringStartsWith('cli', (string) shell_exec(escapeshellarg((string) $php).' -r "echo PHP_SAPI;"'));
+    }
+
+    /** In a PHP of its own: open_basedir can't be taken back once it is set. */
+    public function test_it_finds_a_php_when_looking_for_one_is_an_error(): void
+    {
+        $script = <<<'PHP'
+            define('ROOT', __DIR__.'/public');
+            define('APP_ROOT', getcwd());
+            require 'vendor/autoload.php';
+            set_error_handler(fn ($level, $message) => throw new ErrorException($message));
+            putenv('PHP_BINARY=/outside/php');
+            $app = new Illuminate\Container\Container;
+            $app->instance('log', new Psr\Log\NullLogger);
+            Illuminate\Support\Facades\Facade::setFacadeApplication($app);
+
+            try {
+                (new Symfony\Component\Process\PhpExecutableFinder)->find(false);
+                echo 'no error; ';
+            } catch (ErrorException) {
+            }
+
+            $class = new ReflectionClass(Leantime\Domain\Plugins\Services\Plugins::class);
+            echo $class->getMethod('phpCommand')->invoke($class->newInstanceWithoutConstructor()) ?? 'none';
+            PHP;
+
+        $process = new Process([PHP_BINARY, '-d', 'open_basedir='.APP_ROOT.PATH_SEPARATOR.sys_get_temp_dir(), '-d', 'error_reporting=E_ALL&~E_DEPRECATED', '-r', $script], APP_ROOT);
+        $process->run();
+
+        // "none" where the folder this PHP was built for has no php.
+        $this->assertMatchesRegularExpression('#^(none|'.preg_quote(PHP_BINDIR, '#').'\S+)$#', trim($process->getOutput()), $process->getErrorOutput());
     }
 }

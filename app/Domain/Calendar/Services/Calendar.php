@@ -141,7 +141,7 @@ class Calendar extends BaseService
      * @param  int  $eventId  Id of event to be checked
      * @return bool true when allowed, false otherwise
      */
-    private function userIsAllowedToUpdate($eventId): bool
+    private function userIsAllowedToUpdate(int $eventId): bool
     {
         if ($this->can(CalendarPermissions::MANAGE)) {
             return true;
@@ -1194,7 +1194,7 @@ class Calendar extends BaseService
     {
         $cacheKey = 'calendar.external.'.session('userdata.id');
         $cached = Cache::get($cacheKey);
-        if (is_array($cached) && ! empty($cached)) {
+        if (is_array($cached) && $cached !== []) {
             return $cached;
         }
 

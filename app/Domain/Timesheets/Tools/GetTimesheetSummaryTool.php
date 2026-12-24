@@ -31,10 +31,10 @@ class GetTimesheetSummaryTool extends Tool
     {
         return [
             'dateFrom' => $schema->string()
-                ->description('Start date in ISO8601 format.')
+                ->description('First day, YYYY-MM-DD or in your date format (from the start of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'dateTo' => $schema->string()
-                ->description('End date in ISO8601 format.')
+                ->description('Last day, YYYY-MM-DD or in your date format (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'groupBy' => $schema->string()
                 ->description('How to group the data (project, user, day, week, ticket, kind).')
@@ -74,8 +74,11 @@ class GetTimesheetSummaryTool extends Tool
         // time needs timesheets.manage: the service checks it, so custom roles apply.
         $userId = (int) ($arguments['userId'] ?? 0) ?: $currentUserId;
 
-        $fromDate = dtHelper()->parseUserDateTime($arguments['dateFrom']);
-        $toDate = dtHelper()->parseUserDateTime($arguments['dateTo']);
+        $range = TimesheetDateRange::fromArguments($arguments['dateFrom'] ?? null, $arguments['dateTo'] ?? null);
+        if ($range === null) {
+            return Response::error(TimesheetDateRange::ERROR);
+        }
+        [$fromDate, $toDate] = $range;
         $groupBy = $arguments['groupBy'];
         $projectId = ($arguments['projectId'] ?? null);
         $targetUserId = $userId;

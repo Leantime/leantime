@@ -4,6 +4,7 @@ namespace Leantime\Domain\Blueprints\Repositories;
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
@@ -27,6 +28,14 @@ class Blueprints extends Repository
         'currentValue', 'endValue', 'impact', 'effort', 'probability',
         'action', 'assignedTo', 'parent', 'tags', 'sortindex',
         'why_this_matters', 'starting_picture',
+    ];
+
+    /** Columns on zp_canvas_items that editCanvasItem() writes, when its payload has them. */
+    private const EDITABLE_COLUMNS = [
+        'title', 'description', 'assumptions', 'data', 'conclusion', 'status',
+        'relates', 'milestoneId', 'kpi', 'data1', 'startDate', 'endDate', 'setting',
+        'metricType', 'startValue', 'currentValue', 'endValue', 'impact', 'effort',
+        'probability', 'action', 'assignedTo', 'parent', 'tags',
     ];
 
     protected ConnectionInterface $connection;
@@ -257,7 +266,8 @@ class Blueprints extends Repository
     }
 
     /**
-     * Update a canvas item's editable columns.
+     * Update a canvas item's editable columns. Only the columns in $values are written: the item
+     * windows show a few of them, and a save must not blank the ones they don't show.
      *
      * The target id must be a single positive integer; anything else (notably an array, which a
      * `where('id', [...])` would silently turn into an IN-list) is ignored.
@@ -276,35 +286,18 @@ class Blueprints extends Repository
             return;
         }
 
+        $updates = [];
+        foreach (self::EDITABLE_COLUMNS as $column) {
+            if (array_key_exists($column, $values)) {
+                // A blank form field arrives as null.
+                $updates[$column] = $values[$column] ?? '';
+            }
+        }
+        $updates['modified'] = dtHelper()->dbNow()->formatDateTimeForDb();
+
         $this->connection->table('zp_canvas_items')
             ->where('id', $itemId)
-            ->update([
-                'title' => $values['title'] ?? '',
-                'description' => $values['description'],
-                'assumptions' => $values['assumptions'] ?? '',
-                'data' => $values['data'] ?? '',
-                'conclusion' => $values['conclusion'] ?? '',
-                'modified' => dtHelper()->dbNow()->formatDateTimeForDb(),
-                'status' => $values['status'] ?? '',
-                'relates' => $values['relates'] ?? '',
-                'milestoneId' => $values['milestoneId'] ?? '',
-                'kpi' => $values['kpi'] ?? '',
-                'data1' => $values['data1'] ?? '',
-                'startDate' => $values['startDate'] ?? '',
-                'endDate' => $values['endDate'] ?? '',
-                'setting' => $values['setting'] ?? '',
-                'metricType' => $values['metricType'] ?? '',
-                'startValue' => $values['startValue'] ?? '',
-                'currentValue' => $values['currentValue'] ?? '',
-                'endValue' => $values['endValue'] ?? '',
-                'impact' => $values['impact'] ?? '',
-                'effort' => $values['effort'] ?? '',
-                'probability' => $values['probability'] ?? '',
-                'action' => $values['action'] ?? '',
-                'assignedTo' => $values['assignedTo'] ?? '',
-                'parent' => $values['parent'] ?? '',
-                'tags' => $values['tags'] ?? '',
-            ]);
+            ->update($updates);
     }
 
     /**
@@ -320,7 +313,7 @@ class Blueprints extends Repository
             }
         }
 
-        if (empty($updates)) {
+        if ($updates === []) {
             return false;
         }
 
@@ -503,6 +496,8 @@ class Blueprints extends Repository
                 'zp_canvas_items.assignedTo',
                 'zp_canvas_items.parent',
                 'zp_canvas_items.tags',
+                'zp_canvas_items.why_this_matters',
+                'zp_canvas_items.starting_picture',
                 'board.title as boardTitle',
                 'parentKPI.description as parentKPIDescription',
                 'parentGoal.title as parentGoalDescription',
@@ -578,6 +573,7 @@ class Blueprints extends Repository
      */
     public function addCanvasItem(array $values): false|string
     {
+        // Null means empty for priority, target and current; MySQL would store '' as 0.
         $id = $this->connection->table('zp_canvas_items')->insertGetId([
             'description' => $values['description'] ?? '',
             'title' => $values['title'] ?? '',
@@ -598,16 +594,18 @@ class Blueprints extends Repository
             'endDate' => $values['endDate'] ?? '',
             'setting' => $values['setting'] ?? '',
             'metricType' => $values['metricType'] ?? '',
-            'impact' => $values['impact'] ?? '',
+            'impact' => array_key_exists('impact', $values) ? $values['impact'] : '',
             'effort' => $values['effort'] ?? '',
             'probability' => $values['probability'] ?? '',
             'action' => $values['action'] ?? '',
             'assignedTo' => $values['assignedTo'] ?? '',
             'startValue' => $values['startValue'] ?? '',
-            'currentValue' => $values['currentValue'] ?? '',
-            'endValue' => $values['endValue'] ?? '',
+            'currentValue' => array_key_exists('currentValue', $values) ? $values['currentValue'] : '',
+            'endValue' => array_key_exists('endValue', $values) ? $values['endValue'] : '',
             'parent' => $values['parent'] ?? '',
             'tags' => $values['tags'] ?? '',
+            'why_this_matters' => $values['why_this_matters'] ?? null,
+            'starting_picture' => $values['starting_picture'] ?? null,
         ]);
 
         return (string) $id;
@@ -732,29 +730,7 @@ class Blueprints extends Repository
         $values = ['title' => $canvasTitle, 'author' => $authorId, 'projectId' => $projectId];
         $newCanvasId = $this->addCanvas($values, $canvasType);
 
-        $columns = [
-            'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
-            'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-        ];
-
-        $selectQuery = $this->connection->table('zp_canvas_items')
-            ->select([
-                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            ])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw('? as '.$this->dbHelper->wrapColumn('canvasId'), [$newCanvasId])
-            ->select(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->select([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->where('canvasId', $canvasId);
-
-        $this->connection->table('zp_canvas_items')->insertUsing($columns, $selectQuery);
+        $this->copyItems($canvasId, (int) $newCanvasId);
 
         return (int) $newCanvasId;
     }
@@ -765,31 +741,75 @@ class Blueprints extends Repository
      */
     public function mergeCanvas(int $canvasId, int $mergeId): bool
     {
-        $columns = [
-            'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi',
-            'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort',
-            'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-        ];
-
-        $selectQuery = $this->connection->table('zp_canvas_items')
-            ->select([
-                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
-            ])
-            ->selectRaw($this->dbHelper->currentTimestamp().' as created')
-            ->selectRaw($this->dbHelper->currentTimestamp().' as modified')
-            ->selectRaw('? as '.$this->dbHelper->wrapColumn('canvasId'), [$canvasId])
-            ->select(['status', 'relates'])
-            ->selectRaw("'' as ".$this->dbHelper->wrapColumn('milestoneId'))
-            ->select([
-                'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact',
-                'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue',
-            ])
-            ->where('canvasId', $mergeId);
-
-        $this->connection->table('zp_canvas_items')->insertUsing($columns, $selectQuery);
+        $this->connection->transaction(function () use ($canvasId, $mergeId): void {
+            $this->copyItems($mergeId, $canvasId, $this->nextPosition($canvasId));
+        });
 
         return true;
+    }
+
+    /**
+     * Copy every item of a board to another board, in the order people see them. The copies start
+     * without a milestone.
+     *
+     * @param  int  $fromCanvasId  Source canvas ID
+     * @param  int  $toCanvasId  Target canvas ID
+     * @param  int|null  $firstPosition  Number the copies from here; null keeps each item's own position
+     */
+    private function copyItems(int $fromCanvasId, int $toCanvasId, ?int $firstPosition = null): void
+    {
+        $now = $this->connection->raw($this->dbHelper->currentTimestamp());
+
+        $copies = $this->itemsInOrder($fromCanvasId)
+            ->get([
+                'title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author',
+                'status', 'relates', 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType',
+                'impact', 'effort', 'probability', 'action', 'assignedTo', 'startValue',
+                'currentValue', 'endValue', 'sortindex',
+            ])
+            ->map(fn (object $item, int $index): array => [
+                ...(array) $item,
+                'canvasId' => $toCanvasId,
+                'milestoneId' => '',
+                'created' => $now,
+                'modified' => $now,
+                'sortindex' => $firstPosition === null ? $item->sortindex : $firstPosition + $index,
+            ]);
+
+        foreach ($copies->chunk(100) as $chunk) {
+            $this->connection->table('zp_canvas_items')->insert($chunk->values()->all());
+        }
+    }
+
+    /**
+     * The position after a board's last item. Items nobody has moved have none yet, and databases
+     * disagree on whether those come first or last, so then every item gets its current place first.
+     */
+    private function nextPosition(int $canvasId): int
+    {
+        $items = $this->itemsInOrder($canvasId)->get(['id', 'sortindex']);
+
+        if ($items->contains(fn (object $item): bool => $item->sortindex === null)) {
+            foreach ($items as $index => $item) {
+                $this->connection->table('zp_canvas_items')->where('id', $item->id)->update(['sortindex' => $index + 1]);
+            }
+
+            return $items->count() + 1;
+        }
+
+        return (int) $items->max('sortindex') + 1;
+    }
+
+    /**
+     * A board's items in the order getCanvasItemsById() shows them.
+     */
+    private function itemsInOrder(int $canvasId): Builder
+    {
+        return $this->connection->table('zp_canvas_items')
+            ->where('canvasId', $canvasId)
+            ->orderBy('box')
+            ->orderBy('sortindex')
+            ->orderBy('id');
     }
 
     /**

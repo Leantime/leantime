@@ -17,17 +17,20 @@ class ImportPreviewTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function preview(): ImportPreview
+    /**
+     * @param  array<string, mixed>  $connector  Connector methods to stub besides the defaults.
+     */
+    private function preview(array $connector = []): ImportPreview
     {
         return new ImportPreview(
             $this->make(Tickets::class, [
-                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info'], 0 => ['name' => 'Done', 'class' => 'label-success']],
+                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
                 'getEffortLabels' => fn () => ['1' => 'XS', '3' => 'M'],
                 'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'class' => 'label-info']],
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
-            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => []]),
+            $this->make(Connector::class, [...['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => [], 'storedStatuses' => fn (array $ids) => []], ...$connector]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );
     }
@@ -170,6 +173,49 @@ class ImportPreviewTest extends TestCase
         $this->assertSame(23, $preview['todoCount']);
     }
 
+    public function test_a_milestone_starts_with_the_progress_of_its_done_to_dos(): void
+    {
+        $review = $this->review();
+        $this->assertSame(0, $this->preview()->build($review)['milestones'][0]['percentDone'], 'its one to-do is new');
+
+        // A second to-do in it that comes in done: one of two.
+        $review['values'][] = ['Key' => 'WEB-8', 'Summary' => 'Receipt', 'Due' => '', 'Points' => '', Connector::ROW_KEY => 98, Connector::MILESTONE_KEY => 'WEB-1'];
+        $review['reviewedValues'][] = end($review['values']) + ['projectId' => 9, 'status' => 0];
+        $milestone = $this->preview()->build($review)['milestones'][0];
+
+        $this->assertSame([50, [false, true]], [$milestone['percentDone'], array_column($milestone['todos'], 'done')]);
+    }
+
+    public function test_a_milestone_s_progress_weighs_effort_as_the_imported_milestone_does(): void
+    {
+        // A done 1-point to-do next to the open 3-point one: 1 of 4 points, as Tickets::progressOf() counts it.
+        $review = $this->review();
+        $review['values'][] = ['Key' => 'WEB-8', 'Summary' => 'Receipt', 'Due' => '', 'Points' => '1', Connector::ROW_KEY => 98, Connector::MILESTONE_KEY => 'WEB-1'];
+        $review['reviewedValues'][] = end($review['values']) + ['projectId' => 9, 'status' => 0];
+
+        $this->assertSame(25, $this->preview()->build($review)['milestones'][0]['percentDone']);
+
+        // Priority weighs too: the open to-do at the lowest priority (5), the done one at the highest (1).
+        $review['table']['columns'][] = ['source' => 'Priority', 'field' => 'priority'];
+        $review['reviewedValues'][1]['Priority'] = '5';
+        $review['reviewedValues'][4]['Priority'] = '1';
+
+        $this->assertSame(40, $this->preview()->build($review)['milestones'][0]['percentDone'], '1×2 of 1×2 + 3×1');
+    }
+
+    public function test_to_dos_getting_a_new_done_status_count_as_done(): void
+    {
+        // "Shipped", a done status the import adds: it has no label until the import makes it.
+        $review = $this->review();
+        $shipped = Connector::NEW_STATUS.'done:Shipped';
+        $review['reviewedValues'][1][Connector::NEW_STATUS_CHOSEN] = $shipped;
+        $review['reviewedValues'][1]['status'] = null;
+
+        $milestone = $this->preview()->build($review)['milestones'][0];
+
+        $this->assertSame([100, 'Shipped', true], [$milestone['percentDone'], $milestone['todos'][0]['status'], $milestone['todos'][0]['done']]);
+    }
+
     public function test_people_come_from_every_reviewed_row_not_only_the_shown_ones(): void
     {
         $review = $this->review();
@@ -182,6 +228,28 @@ class ImportPreviewTest extends TestCase
         $this->assertSame('Sam Rivera', $preview['milestones'][0]['todos'][1]['person']);
     }
 
+    public function test_a_subitem_linked_by_its_sheet_row_names_its_parent(): void
+    {
+        // A monday.com board without an Item ID column: rows are linked by sheet row.
+        $values = [
+            ['Name' => 'Order seeds', Connector::ROW_KEY => 6],
+            ['Name' => 'Beans', Connector::ROW_KEY => 8, Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => Connector::ROW_LINK.'6'],
+        ];
+        $reviewed = array_map(fn (array $row) => $row + ['projectId' => 9, 'status' => 3], $values);
+        $review = [
+            'values' => $values,
+            'reviewedValues' => $reviewed,
+            'parseFields' => [],
+            'table' => ['columns' => [['source' => 'Name', 'field' => 'headline']], 'rows' => []],
+            'structure' => [],
+        ];
+
+        $todos = $this->preview()->build($review)['todos'];
+        $beans = array_values(array_filter($todos, fn (array $todo) => $todo['title'] === 'Beans'))[0];
+
+        $this->assertSame([true, 'Order seeds'], [$beans['subtask'], $beans['parent']]);
+    }
+
     public function test_a_value_skipped_on_an_update_shows_as_kept(): void
     {
         $review = $this->review();
@@ -192,6 +260,32 @@ class ImportPreviewTest extends TestCase
         $todo = $this->preview()->build($review)['milestones'][0]['todos'][0];
 
         $this->assertSame(['text.import_value_keeps', 'text.import_value_keeps', null], [$todo['status'], $todo['person'], $todo['statusClass']], 'an update keeps its own status and person');
+    }
+
+    public function test_an_update_that_keeps_a_done_status_counts_in_its_milestones_progress(): void
+    {
+        // Payment form, the milestone's only to-do, updates to-do 12, which is Done now. Its Status
+        // cell is empty, so it stays Done: the read is for all updated to-dos at once.
+        $review = $this->review();
+        $review['reviewedValues'][1] = [Connector::IMPORTED_ID => '12', 'status' => null] + $review['reviewedValues'][1];
+        $asked = [];
+        $preview = $this->preview(['storedStatuses' => function (array $ids) use (&$asked) {
+            $asked[] = array_values(array_filter($ids));
+
+            return [12 => ['status' => 0, 'projectId' => 9]];
+        }]);
+
+        $milestone = $preview->build($review)['milestones'][0];
+
+        $this->assertSame([100, 'text.import_value_keeps', true], [$milestone['percentDone'], $milestone['todos'][0]['status'], $milestone['todos'][0]['done']]);
+        $this->assertSame([[12]], $asked, 'one read for all updated to-dos');
+
+        // Skipped the same way, and a stored status in another project counts for nothing.
+        $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
+        $review['reviewedValues'][1] += [Connector::SKIPPED => 'Status'];
+        $this->assertSame(100, $preview->build($review)['milestones'][0]['percentDone'], 'a skipped status keeps it too');
+        $elsewhere = $this->preview(['storedStatuses' => fn (array $ids) => [12 => ['status' => 0, 'projectId' => 4]]]);
+        $this->assertSame(0, $elsewhere->build($review)['milestones'][0]['percentDone']);
     }
 
     public function test_an_update_with_an_empty_title_shows_it_keeps_its_own(): void

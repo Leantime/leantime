@@ -29,7 +29,7 @@ class ApiClient
         array $creds,
         array $optionalCreds = []
     ): bool {
-        if (! empty($optionalCreds)) {
+        if ($optionalCreds !== []) {
             foreach ($optionalCreds as $optionalCred) {
                 if (isset($creds[$optionalCred])) {
                     unset($creds[$optionalCred]);
@@ -37,7 +37,7 @@ class ApiClient
             }
         }
 
-        if (empty($creds) || ! empty(array_diff($requiredCreds, array_keys($creds)))) {
+        if ($creds === [] || ! empty(array_diff($requiredCreds, array_keys($creds)))) {
             return false;
         }
 

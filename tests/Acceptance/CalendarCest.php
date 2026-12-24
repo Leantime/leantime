@@ -80,6 +80,49 @@ class CalendarCest
         Assert::assertSame(['dropped', 'other ticket'], $remaining);
     }
 
+    #[Group('calendar')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function weekViewIsAListOnPhones(AcceptanceTester $I)
+    {
+        $I->wantTo('See a saved Week view as a list on a phone and as a grid on a bigger screen, on the same week');
+
+        $I->resizeWindow(500, 900);
+        $I->amOnPage('/dashboard/home');
+        $I->waitForJS('return typeof FullCalendar !== "undefined" && typeof leantime.calendarController !== "undefined";', 60);
+
+        $I->executeJS(<<<'JS'
+            var el = document.createElement('div');
+            el.id = 'weekProbe';
+            document.body.appendChild(el);
+            window.weekProbePicked = 'timeGridWeek';
+            window.weekProbe = new FullCalendar.Calendar(el, {
+                initialView: leantime.calendarController.viewForScreen(weekProbePicked),
+                initialDate: '2026-10-07'
+            });
+            weekProbe.render();
+            leantime.calendarController.followScreenWidth(weekProbe, function () { return weekProbePicked; });
+            weekProbe.next();
+        JS);
+        $state = 'return weekProbe.view.type + " " + weekProbe.view.currentStart.toISOString().slice(0, 10);';
+        $phone = $I->executeJS($state);
+        Assert::assertStringStartsWith('listWeek ', $phone);
+        $week = substr($phone, strlen('listWeek '));
+
+        $I->resizeWindow(1280, 900);
+        $I->waitForJS('return weekProbe.view.type === "timeGridWeek";', 10);
+        Assert::assertSame('timeGridWeek '.$week, $I->executeJS($state));
+
+        $I->resizeWindow(500, 900);
+        $I->waitForJS('return weekProbe.view.type === "listWeek";', 10);
+        Assert::assertSame('listWeek '.$week, $I->executeJS($state));
+
+        // Another view stays as it is, also when the page's select can't name it (a saved view without an option).
+        $I->executeJS('weekProbe.changeView("dayGridMonth"); weekProbePicked = "timeGridDay";');
+        $I->resizeWindow(1280, 900);
+        $I->wait(1);
+        Assert::assertStringStartsWith('dayGridMonth ', $I->executeJS($state));
+    }
+
     #[Group('calendar', 'ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
     public function droppedTicketIsStoredAtTheDroppedTime(AcceptanceTester $I)
@@ -123,7 +166,7 @@ class CalendarCest
                 .catch(function (error) { done({ saved: false, error: String(error), timeZone: timeZone }); });
         JS, [$ticketId]);
 
-        Assert::assertTrue($result['saved'] === true, 'patchTicket did not save: '.json_encode($result));
+        Assert::assertTrue($result['saved'], 'patchTicket did not save: '.json_encode($result));
         Assert::assertNotSame('local', $result['timeZone'], 'Calendars must use the user timezone, not the browser zone');
 
         $expectedFromUtc = CarbonImmutable::parse('2026-10-05 10:00:00', $result['timeZone'])->utc()->format('Y-m-d H:i:s');
