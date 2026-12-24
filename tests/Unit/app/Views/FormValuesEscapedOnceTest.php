@@ -277,7 +277,7 @@ class FormValuesEscapedOnceTest extends TestCase
                 'newSettingsLayout' => false, 'idleTimeoutMinutes' => 0, 'helpGuideAllowedByConfig' => false,
                 'logo' => '', 'primarycolor' => '', 'secondarycolor' => '',
             ],
-            'languageList' => [], 'clients' => null, 'idleTimeoutOptions' => [], 'notificationCategories' => [],
+            'languageList' => [], 'clients' => null, 'emailFrequencyChoices' => [], 'idleTimeoutOptions' => [], 'notificationCategories' => [],
             'defaultNotificationTypes' => [], 'defaultRelevance' => 'all', 'relevanceLevels' => [], 'apiKeys' => [],
             'pushRelayEnabled' => false, 'pushRelayContent' => 'full', 'pushDirectConfigured' => false,
             'pushRelayAvailable' => false,
