@@ -974,8 +974,10 @@ class Calendar extends BaseService
 
             if ($keepOrder) {
                 // A step longer than a whole working day can never be placed, and the steps after
-                // it must not go ahead of it: stop here and report them all.
-                if ((int) ($pending[0]['duration'] ?? 30) * 60 > $workEnd->getTimestamp() - $workStart->getTimestamp()) {
+                // it must not go ahead of it: stop here and report them all. The working day is
+                // measured on the clock, so a day shortened by a daylight saving change doesn't
+                // stop a step that fits on the days after it.
+                if ((int) ($pending[0]['duration'] ?? 30) > $workdayMinutes) {
                     break;
                 }
 

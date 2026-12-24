@@ -257,6 +257,20 @@ class PlanInFreeTimeTest extends TestCase
         $this->assertSame(1, $this->calendarReads, 'only the 14th is read');
     }
 
+    /**
+     * On 14 March 2027 Los Angeles skips 02:00 to 03:00, so 01:00 to 09:00 holds 7 hours. An
+     * 8-hour step waits for the next day instead of stopping the sequence; the step after it follows
+     * on the day after that.
+     */
+    public function test_a_step_that_fills_the_working_day_skips_a_day_shortened_by_daylight_saving(): void
+    {
+        $plan = $this->service()->planInFreeTime($this->steps([480, 30]), '2027-03-14T00:00:00-08:00', '2027-03-16T00:00:00-07:00', true, '01:00', '09:00');
+
+        // 01:00 on the person's clock, given back at -08:00.
+        $this->assertSame(['2027-03-15T00:00:00-08:00', '2027-03-16T00:00:00-08:00'], array_column($plan['scheduled'], 'dateFrom'));
+        $this->assertSame([], $plan['unscheduled']);
+    }
+
     public function test_profile_hours_past_midnight_plan_in_09_to_18_and_say_so(): void
     {
         $this->workHours = ['workStart' => 22, 'workEnd' => 6];
