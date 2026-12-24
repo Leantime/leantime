@@ -239,40 +239,30 @@ class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//form')->length);
     }
 
-    public function test_one_box_for_a_bundles_key_comes_first_when_two_plugins_can_be_installed(): void
+    public function test_the_bundles_box_never_sends_its_key_and_hides_without_a_use(): void
     {
-        $listing = function (string $name): MarketplacePlugin {
-            $plugin = new MarketplacePlugin;
-            $plugin->identifier = 'acme_'.$name;
-            $plugin->name = $name;
+        $box = $this->row('bundle', ['canUseBundleKey' => true]);
+        $this->assertSame('Bought a bundle?', $this->text($box, '//h2'));
+        // Without a name the browser never sends the bundle's key, with or without the script.
+        $this->assertSame(0, $box->query('//input[@name]')->length);
+        $this->assertSame('Install all', $this->text($box, '//*[@data-plugin-bundle-install]'));
+        $this->assertSame(0, $box->query('//*[@data-plugin-bundle][@hidden]')->length);
 
-            return $plugin;
-        };
-        $list = fn (array $store, bool $hasInstalled) => $this->row('available', [
-            'available' => ['byHand' => [], 'store' => $store, 'unreadable' => [], 'storeReachable' => true],
-            'hasInstalled' => $hasInstalled,
-        ]);
+        $this->assertSame(1, $this->row('bundle', ['canUseBundleKey' => false])->query('//*[@data-plugin-bundle][@hidden]')->length);
+    }
 
-        foreach ([true, false] as $hasInstalled) {
-            $page = $list([$listing('Notes'), $listing('Week')], $hasInstalled);
-            $this->assertSame(['Bought a bundle?', $hasInstalled ? 'More plugins' : 'Install plugins'], array_map(
-                fn (\DOMNode $title) => trim($title->textContent),
-                iterator_to_array($page->query('//h2')),
-            ));
-            $this->assertSame(1, $page->query('//*[@data-plugin-bundle]/following::ul[@data-plugin-queue]')->length);
-            // "Where's my key?" shows once.
-            $this->assertTrue($page->query('//*[@data-plugin-where]')->item(0)->hasAttribute('hidden'));
-            // Without a name the browser never sends the bundle's key, with or without the script.
-            $this->assertSame(0, $page->query('//*[@data-plugin-bundle]//input[@name]')->length);
-            $this->assertSame(['Install all', 'Installing %1$s of %2$s'], array_map(
-                fn (string $name) => $page->query('//*[@data-plugin-bundle-install]')->item(0)->getAttribute($name),
-                ['data-label', 'data-running'],
-            ));
+    public function test_the_list_is_called_more_plugins_once_something_is_installed(): void
+    {
+        $listing = new MarketplacePlugin;
+        $listing->identifier = 'acme_notes';
+        $listing->name = 'Notes';
+
+        foreach (['Install plugins' => false, 'More plugins' => true] as $title => $hasInstalled) {
+            $this->assertSame($title, $this->text($this->row('available', [
+                'available' => ['byHand' => [], 'store' => [$listing], 'unreadable' => [], 'storeReachable' => true],
+                'hasInstalled' => $hasInstalled,
+            ]), '//h2'));
         }
-
-        $page = $list([$listing('Notes')], true);
-        $this->assertSame(0, $page->query('//*[@data-plugin-bundle]')->length);
-        $this->assertFalse($page->query('//*[@data-plugin-where]')->item(0)->hasAttribute('hidden'));
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void

@@ -31,7 +31,7 @@
     margin-top: 0;
 }
 
-/* "Bought a bundle?", above the plugins that can be installed. */
+/* "Bought a bundle?", always the first section. */
 .plugin-bundle {
     margin-bottom: 40px;
 }
@@ -59,9 +59,16 @@
     margin-bottom: 0;
 }
 
+/* Everything in the bundle is installed: only the result is left. */
+.plugin-bundle--done .lt-section-hd-actions,
+.plugin-bundle--done .lt-section-hd-desc {
+    display: none;
+}
+
 .plugin-bundle-done,
 .plugin-bundle .plugin-error {
     margin-top: 6px;
+    border-radius: 4px;
 }
 
 .plugin-bundle-done:empty {

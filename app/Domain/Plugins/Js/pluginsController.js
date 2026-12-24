@@ -13,7 +13,8 @@ leantime.pluginsController = (function () {
      * the server never sends one back.
      */
     var bundleKey = '';
-    var run = { total: 0, installed: 0, notIncluded: 0, left: [], key: '', isStopped: false };
+    var run = { total: 0, notIncluded: 0, left: [], failed: [], key: '', isStopped: false };
+    var isListLoaded = false;
 
     var keyBox = function (form) {
         return form.querySelector('input[name="license"]');
@@ -29,6 +30,12 @@ leantime.pluginsController = (function () {
         return Array.prototype.filter.call(document.querySelectorAll('.plugin-available [data-plugin-key-form]'), function (form) {
             return form.elements.identifier && !form.closest('[data-plugin-key]').hasAttribute('data-state');
         });
+    };
+
+    var installForm = function (identifier) {
+        var field = document.querySelector('.plugin-available [name="identifier"][value="' + CSS.escape(identifier) + '"]');
+
+        return field === null ? null : field.form;
     };
 
     var filledForms = function () {
@@ -51,6 +58,18 @@ leantime.pluginsController = (function () {
 
         var count = filledForms().length;
         var isRunning = run.left.length > 0;
+        if (!isRunning && isListLoaded) {
+            // The box stays while the key has a use. "12 of 12 installed" stays until the page is left.
+            var isDone = run.total > 0 && run.key !== '' && run.failed.length === 0;
+            var hasBox = !isDone && (installForms().length > 1 || run.failed.length > 0);
+            bundle().hidden = !hasBox && run.total === 0;
+            bundle().classList.toggle('plugin-bundle--done', !hasBox);
+            bundle('form').hidden = bundle('where').hidden = !hasBox;
+            var where = document.querySelector('[data-plugin-where]');
+            if (where) {
+                where.hidden = hasBox;
+            }
+        }
         button.setAttribute('aria-disabled', isRunning ? 'true' : 'false');
         button.classList.toggle('btn-primary', isRunning || count > 0);
         button.classList.toggle('btn-default', !isRunning && count === 0);
@@ -70,6 +89,44 @@ leantime.pluginsController = (function () {
         }
     };
 
+    // "11 of 12 installed", and what is still missing with the reason. Its name goes to its row, which can
+    // be far below. A plugin that is installed after all counts too.
+    var showResult = function () {
+        var done = bundle('done');
+        var reasons = {};
+        run.failed = run.failed.filter(function (identifier) {
+            var form = installForm(identifier);
+            if (form === null) {
+                return false;
+            }
+
+            var error = form.closest('[data-plugin-row]').querySelector('[data-plugin-error]');
+            var reason = (error.firstElementChild || error).textContent.trim();
+            (reasons[reason] = reasons[reason] || []).push(form.closest('[data-plugin-row]'));
+
+            return true;
+        });
+
+        done.textContent = '';
+        if (run.total === 0) {
+            return;
+        }
+
+        done.append(done.getAttribute('data-text').replace('%1$s', run.total - run.notIncluded - run.failed.length).replace('%2$s', run.total - run.notIncluded));
+        Object.keys(reasons).forEach(function (reason) {
+            var line = document.createElement('div');
+            line.className = 'plugin-error';
+            reasons[reason].forEach(function (row, index) {
+                var link = document.createElement('a');
+                link.href = '#' + row.id;
+                link.textContent = row.querySelector('.lt-list-item-title').textContent.trim();
+                line.append(index > 0 ? ', ' : '', link);
+            });
+            line.append(reason === '' ? '' : ': ' + reason);
+            done.append(line);
+        });
+    };
+
     // The empty boxes follow the bundle's box. A box with a key of its own keeps it.
     var fillBoxes = function () {
         var key = cleanKey(bundle('key').value);
@@ -82,7 +139,9 @@ leantime.pluginsController = (function () {
         });
         bundleKey = key;
         showBundleError('');
-        bundle('done').textContent = '';
+        run.total = 0;
+        run.failed = [];
+        showResult();
         showBundle();
     };
 
@@ -99,8 +158,8 @@ leantime.pluginsController = (function () {
 
         run = {
             total: forms.length,
-            installed: 0,
             notIncluded: 0,
+            failed: [],
             key: bundleKey,
             isStopped: false,
             left: forms.map(function (form) {
@@ -151,11 +210,6 @@ leantime.pluginsController = (function () {
         var available = document.querySelector('.plugin-available');
         if (available.querySelector('[data-plugin-row]') === null) {
             available.hidden = true;
-        } else if (bundle() && installForms().length < 2) {
-            bundle('form').hidden = true;
-            bundle('where').hidden = true;
-            document.querySelector('[data-plugin-where]').hidden = false;
-            bundle().hidden = bundle('done').textContent === '';
         }
 
         // Moving a row takes the focus away from it.
@@ -165,8 +219,8 @@ leantime.pluginsController = (function () {
         }
     };
 
-    // One plugin of "Install all" is answered. While it runs the focus stays on the button. After
-    // the last one it goes to what needs an answer: a key that didn't work, or "Turn it on now?".
+    // One plugin of "Install all" is answered. While it runs the focus stays on the button. After the
+    // last one it goes to the result at the top, or to the key when the store doesn't know it.
     var answered = function (identifier) {
         var place = run.left.indexOf(identifier);
         if (place === -1) {
@@ -174,7 +228,10 @@ leantime.pluginsController = (function () {
         }
 
         run.left.splice(place, 1);
-        run.installed += document.querySelector('.plugin-available [name="identifier"][value="' + CSS.escape(identifier) + '"]') === null ? 1 : 0;
+        var form = installForm(identifier);
+        if (form !== null && !run.isStopped && form.closest('[data-plugin-row]').querySelector('.plugin-error--quiet') === null) {
+            run.failed.push(identifier);
+        }
         if (run.left.length > 0) {
             showBundle();
 
@@ -183,20 +240,17 @@ leantime.pluginsController = (function () {
 
         var active = document.activeElement;
         var hadFocus = !active || active === document.body || active === bundle('install');
-        if (!run.isStopped) {
-            bundle('done').textContent = bundle('done').getAttribute('data-text').replace('%1$s', run.installed).replace('%2$s', run.total - run.notIncluded);
+        if (run.isStopped) {
+            run.total = 0;
+            run.failed = [];
         }
         moveInstalled();
+        showResult();
         showBundle();
-        if (!hadFocus) {
-            return;
-        }
-
-        var target = run.isStopped ? bundle('key') : document.querySelector('.plugin-available [name="license"][aria-invalid="true"]')
-            || document.querySelector('[data-plugin-installed] [data-plugin-focus]');
-        if (target) {
+        if (hadFocus) {
+            var target = bundle(run.isStopped ? 'key' : 'done');
             target.focus({ preventScroll: true });
-            target.scrollIntoView({ block: 'center' });
+            target.scrollIntoView({ block: 'nearest' });
         }
     };
 
@@ -293,10 +347,6 @@ leantime.pluginsController = (function () {
 
         showError(form, '');
         setState(form, 'waiting');
-        if (bundle() && run.left.length === 0) {
-            // "11 of 13 installed" isn't true any more once one more is on its way.
-            bundle('done').textContent = '';
-        }
         showBundle();
     }, true);
 
@@ -359,6 +409,8 @@ leantime.pluginsController = (function () {
             if (failed) {
                 list.querySelector('[data-plugin-loading]').hidden = true;
                 failed.hidden = false;
+                isListLoaded = true;
+                showBundle();
             }
         });
     });
@@ -426,8 +478,13 @@ leantime.pluginsController = (function () {
     document.addEventListener('htmx:load', function (event) {
         var row = event.detail.elt;
         if (row.matches && row.matches('.plugin-available')) {
-            goToRow(window.location.hash);
+            isListLoaded = true;
+            if (bundle('key') && bundle('key').value !== '') {
+                // Pasted before the list was there.
+                fillBoxes();
+            }
             showBundle();
+            goToRow(window.location.hash);
 
             return;
         }
@@ -452,6 +509,9 @@ leantime.pluginsController = (function () {
 
         focusRow(row);
         moveInstalled();
+        if (run.left.length === 0 && bundle()) {
+            showResult();
+        }
         showBundle();
     });
 

@@ -72,6 +72,7 @@ class PluginListTest extends TestCase
                 'withDisplayNames' => fn (array $plugins) => $plugins,
                 // Not the plugins and the store's list that happen to be on this machine.
                 'marketplaceIdentifier' => fn (InstalledPlugin $plugin) => $plugin->getIdentifier(),
+                'knownListings' => array_combine(array_map(fn ($plugin) => strtolower($plugin->identifier), $listed ?? []), $listed ?? []),
                 'getMarketplacePlugins' => function () use ($listed): array {
                     if ($listed === null) {
                         throw new MarketplaceUnreachableException;
@@ -104,6 +105,16 @@ class PluginListTest extends TestCase
         $this->assertSame(['boards', 'Week & day'], $this->names($available['store']));
         $this->assertSame('One.', $available['store'][0]->excerpt);
         $this->assertTrue($available['storeReachable']);
+    }
+
+    public function test_a_bundles_key_has_a_use_while_two_plugins_can_be_installed(): void
+    {
+        $listed = [$this->listing('acme_notes', 'Notes'), $this->listing('acme_week', 'Week'), $this->listing('acme_all', 'Everything', ['bundles'])];
+
+        $this->assertTrue($this->pluginList(listed: $listed)->canUseBundleKey());
+        $this->assertFalse($this->pluginList(installed: [$this->installedPlugin('Notes', 'Notes', 'acme_Notes')], listed: $listed)->canUseBundleKey());
+        $this->assertTrue($this->pluginList(listed: [])->canUseBundleKey(), 'not known yet');
+        $this->assertFalse($this->pluginList(listed: $listed, readOnly: true)->canUseBundleKey());
     }
 
     public function test_nothing_is_offered_where_plugins_are_read_only(): void

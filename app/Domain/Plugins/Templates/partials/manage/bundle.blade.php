@@ -1,9 +1,11 @@
 {{--
-    "Bought a bundle?": one place for its key, above the plugins that can be installed. pluginsController.js
-    puts the key in the empty boxes of the list, and the button installs every plugin with a key, one after
-    the other. Nothing is turned on. The box has no name, so its key is never sent from here.
+    "Bought a bundle?": one place for its key, always the first section. pluginsController.js puts the key in
+    the empty boxes of the list, and the button installs every plugin with a key, one after the other. How it
+    went stays here. Nothing is turned on. The box has no name, so its key is never sent from here.
+
+    $canUseBundleKey  {@see \Leantime\Domain\Plugins\Services\PluginList::canUseBundleKey()}
 --}}
-<div class="plugin-bundle" data-plugin-bundle>
+<div class="plugin-bundle" data-plugin-bundle @if (! $canUseBundleKey) hidden @endif>
     <x-global::elements.section-header as="h2" class="plugin-section-title" :description="__('text.plugin_bundle_how')">
         {{ __('text.plugin_bought_bundle') }}
         <x-slot:actions>
@@ -16,6 +18,6 @@
             </form>
         </x-slot:actions>
     </x-global::elements.section-header>
-    <div class="plugin-bundle-done" role="status" data-plugin-bundle-done data-text="{{ __('text.plugins_installed_of') }}"></div>
+    <div class="plugin-bundle-done" role="status" tabindex="-1" data-plugin-bundle-done data-text="{{ __('text.plugins_installed_of') }}"></div>
     <div id="pluginBundleError" class="plugin-error" role="alert" data-plugin-bundle-error></div>
 </div>
