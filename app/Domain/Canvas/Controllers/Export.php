@@ -123,7 +123,8 @@ class Export extends Controller
     }
 
     /**
-     * Generates XML markup for canvas data.
+     * Generates XML markup for canvas data. The titles are plain text, so they are escaped here;
+     * the import reads them back as typed.
      *
      * @param  string  $canvasKey  Encoded canvas name
      * @param  string  $canvasTitle  Canvas title
@@ -136,7 +137,7 @@ class Export extends Controller
         $is = str_repeat(' ', 4 * $indent);
         $tab = str_repeat(' ', 4);
         $xml = $is.'<canvas key="'.$canvasKey.'">'.PHP_EOL;
-        $xml .= $is.$tab.'<title>'.$canvasTitle.'</title>'.PHP_EOL;
+        $xml .= $is.$tab.'<title>'.e($canvasTitle).'</title>'.PHP_EOL;
         $xml .= $is.$tab.'<content>'.PHP_EOL;
 
         foreach ($this->canvasTypes as $key => $data) {
@@ -150,7 +151,7 @@ class Export extends Controller
                     $xml .= $is.$tab.$tab.$tab.$tab.'<author id="'.$record['author'].'" firstname="'.($record['authorFirstname'] ?? '').'" '.
                          'lastname="'.($record['authorLastname'] ?? '').'"/>'.PHP_EOL;
 
-                    $xml .= $is.$tab.$tab.$tab.$tab.'<description>'.($record['description'] ?? '').'</description>'.PHP_EOL;
+                    $xml .= $is.$tab.$tab.$tab.$tab.'<description>'.e($record['description'] ?? '').'</description>'.PHP_EOL;
                     $xml .= $is.$tab.$tab.$tab.$tab.'<status key="'.($record['status'] ?? '').'" />'.PHP_EOL;
                     $xml .= $is.$tab.$tab.$tab.$tab.'<relates key="'.($record['relates'] ?? '').'" />'.PHP_EOL;
                     $xml .= $is.$tab.$tab.$tab.$tab.'<assumptions>'.($record['assumptions'] ?? '').'</assumptions>'.PHP_EOL;

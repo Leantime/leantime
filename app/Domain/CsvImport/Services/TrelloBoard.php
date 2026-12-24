@@ -30,8 +30,9 @@ use Carbon\CarbonImmutable;
  * A custom field named like one of these columns (any case) gets "(custom field)" after its name,
  * so it never takes the place of the board's own column.
  *
- * Archived cards and the cards of archived lists are left out, as in Trello's own CSV export;
- * archived() says how many.
+ * Archived cards and the cards of archived lists come in too, with Yes in the Archived column, so
+ * the import gives them the project's Archived status; so do their checklist items. A card of an archived list has no Parent:
+ * an archived list isn't a row. archived() says how many cards are archived.
  */
 class TrelloBoard
 {
@@ -48,7 +49,7 @@ class TrelloBoard
     private const HEADINGS = ['Name', 'Status', 'Assigned to', 'Due date', 'Start date', 'Description', 'Type', 'Board', 'Created'];
 
     /** Headings after the custom fields and labels. */
-    private const LAST_HEADINGS = ['Due complete', 'Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'];
+    private const LAST_HEADINGS = ['Due complete', 'Archived', 'Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'];
 
     private int $archived = 0;
 
@@ -119,12 +120,11 @@ class TrelloBoard
         $cards = [];
         foreach ($this->records($board, 'cards') as $card) {
             $list = $lists[(string) ($card['idList'] ?? '')] ?? null;
-            if (! empty($card['closed']) || ! empty($list['closed'])) {
+            $archived = ! empty($card['closed']) || ! empty($list['closed']);
+            if ($archived) {
                 $this->archived++;
-
-                continue;
             }
-            $cards[] = $card + ['__list' => $list];
+            $cards[] = $card + ['__list' => $list, '__archived' => $archived, '__listArchived' => ! empty($list['closed'])];
         }
         // Left to right, top to bottom, as the board shows them. Each open list comes before its
         // cards (only when the board has cards: a board without any has nothing to import).
@@ -185,8 +185,10 @@ class TrelloBoard
                 'Due date' => (string) ($card['due'] ?? ''),
                 'Start date' => (string) ($card['start'] ?? ''),
                 'Created' => $this->createdAt($cardId),
-                'Parent' => (string) ($card['__list']['id'] ?? ''),
+                // An archived list isn't a row, so its cards have no list to go into.
+                'Parent' => empty($card['__listArchived']) ? (string) ($card['__list']['id'] ?? '') : '',
                 'Due complete' => ! empty($card['dueComplete']) ? 'Yes' : '',
+                'Archived' => ! empty($card['__archived']) ? 'Yes' : '',
                 'Checklist' => '',
                 'Other members' => implode(', ', array_slice($cardMembers, 1)),
                 'Comments' => implode("\n\n", array_reverse(array_filter($comments[$cardId] ?? [], self::filled(...)))),
@@ -211,6 +213,8 @@ class TrelloBoard
                         'Created' => $this->createdAt((string) ($item['id'] ?? '')),
                         'Board' => $boardName,
                         'Parent' => $cardId,
+                        // An archived card's open items must not come in as open work.
+                        'Archived' => ! empty($card['__archived']) ? 'Yes' : '',
                         'Checklist' => trim((string) ($checklist['name'] ?? '')),
                     ];
                 }
@@ -253,7 +257,7 @@ class TrelloBoard
     }
 
     /**
-     * How many archived cards the last grid() left out (archived lists' cards included).
+     * How many archived cards the last grid() holds (archived lists' cards included).
      */
     public function archived(): int
     {

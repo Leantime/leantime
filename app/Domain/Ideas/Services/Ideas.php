@@ -154,8 +154,11 @@ class Ideas extends BaseService
      * Requires editor+ and access to the item's project.
      *
      * @param  int  $id  The canvas item id
-     * @param  array  $params  Fields to update
+     * @param  array  $params  Fields to update. box (the stage) is a stage key or the column name
+     *                         the project's boards show.
      * @return bool True on success, false if unauthorized or the update failed
+     *
+     * @throws ValidationException When box names no column.
      *
      * @api
      */
@@ -176,7 +179,7 @@ class Ideas extends BaseService
         unset($params['canvasId'], $params['id'], $params['author']);
 
         if (array_key_exists('box', $params)) {
-            $this->assertStage($params['box']);
+            $params['box'] = $this->stageFromInput($params['box'], $projectId);
         }
 
         // Plain text keeps its line breaks and lists, as when the idea was created.
@@ -322,7 +325,8 @@ class Ideas extends BaseService
     }
 
     /**
-     * Returns the canvas items for a board.
+     * Returns the canvas items for a board, each with stage (its column's key) and stageName (the
+     * name the board shows for that column).
      *
      * @param  int  $boardId  Board id.
      * @return array<int, array<string, mixed>> Canvas items.
@@ -340,8 +344,38 @@ class Ideas extends BaseService
         $this->authorize(IdeasPermissions::VIEW, $projectId);
 
         $items = $this->ideasRepository->getCanvasItemsById($boardId);
+        if ($items === false || $items === []) {
+            return [];
+        }
 
-        return $items === false ? [] : $items;
+        // The stage key (older ideas stored the first column as '0' or nothing) and the column
+        // name the board shows for it, which a project can rename.
+        $names = $this->ideasRepository->getStageNames($projectId);
+        foreach ($items as $index => $item) {
+            $stage = in_array($item['box'] ?? '', ['', '0'], true) ? 'idea' : (string) $item['box'];
+            $items[$index]['stage'] = $stage;
+            $items[$index]['stageName'] = $names[$stage] ?? '';
+        }
+
+        return $items;
+    }
+
+    /**
+     * The name a project's idea boards show for each stage (column), keyed by stage. A project
+     * can rename the columns; the stages stay idea, research, prototype, validation, implemented
+     * and deferred.
+     *
+     * @param  int  $projectId  Project id.
+     * @return array<string, string> Stage => the name the board shows.
+     *
+     * @api
+     */
+    #[RequiresPermission(IdeasPermissions::VIEW, projectIdParam: 'projectId')]
+    public function getStageNames(int $projectId): array
+    {
+        $this->authorize(IdeasPermissions::VIEW, $projectId);
+
+        return $this->ideasRepository->getStageNames($projectId);
     }
 
     /**
@@ -619,9 +653,13 @@ class Ideas extends BaseService
      * Creates a new idea item and queues a creation notification to project users.
      *
      * @param  array<string, mixed>  $input  Idea item input (box, description, status, data, canvasId, ...).
+     *                                       box (the stage) is a stage key or the column name the
+     *                                       project's boards show.
      * @param  int  $projectId  Project id for the notification.
      * @param  int  $authorId  Author user id.
      * @return int The new idea item id.
+     *
+     * @throws ValidationException When box names no column.
      *
      * @api
      */
@@ -638,7 +676,7 @@ class Ideas extends BaseService
         }
         $this->authorize(IdeasPermissions::CREATE, $boardProjectId);
 
-        $this->assertStage($input['box'] ?? null);
+        $input['box'] = $this->stageFromInput($input['box'] ?? null, $boardProjectId);
 
         // Normalize to the resolved board project so the notification below targets the correct
         // project's users even if a mismatched/forged projectId was supplied.
@@ -1068,16 +1106,32 @@ class Ideas extends BaseService
     }
 
     /**
-     * Refuses a stage that isn't one of getStages(): it would put the idea in no column.
+     * The stage for a column given by its key (idea, research, ...) or by the name the project's
+     * boards show, case and outer spaces ignored. A key is matched first. Anything else is refused: it
+     * would put the idea in no column.
      *
-     * @throws ValidationException
+     * @throws ValidationException When no column has that key or name, or two columns share the name.
      */
-    private function assertStage(mixed $stage): void
+    private function stageFromInput(mixed $stage, int $projectId): string
     {
-        if (! is_string($stage) || ! array_key_exists($stage, $this->ideasRepository->canvasTypes)) {
-            $message = 'Unknown idea stage. Use one of: '.implode(', ', array_keys($this->ideasRepository->canvasTypes)).'.';
-
-            throw new ValidationException(['box' => [$message]], $message);
+        $wanted = is_string($stage) ? mb_strtolower(trim($stage)) : '';
+        if (array_key_exists($wanted, $this->ideasRepository->canvasTypes)) {
+            return $wanted;
         }
+
+        $names = $this->ideasRepository->getStageNames($projectId);
+        $matches = $wanted === '' ? [] : array_keys(array_filter($names, fn (string $name) => mb_strtolower(trim($name)) === $wanted));
+
+        if (count($matches) === 1) {
+            return $matches[0];
+        }
+
+        // Column names are text a project wrote, and this message can reach an assistant.
+        $columns = implode(', ', array_map(fn (string $key, string $name) => Str::sanitizeForLLM($name, true).' ('.$key.')', array_keys($names), $names));
+        $message = $matches === []
+            ? 'Unknown idea stage. Use a column name or its key: '.$columns.'.'
+            : 'More than one column is named '.Str::sanitizeForLLM(trim((string) $stage), true).'. Use its key: '.implode(' or ', $matches).'.';
+
+        throw new ValidationException(['box' => [$message]], $message);
     }
 }
