@@ -128,6 +128,17 @@ class ImportReview extends BaseService
         // A tool's way of writing nothing, lists and times (ClickUp's "null", "[Ada Park]" and
         // dates in milliseconds) read as plain values, before anything looks at the rows.
         $values = $this->presets->cleaned($recognised, $values, $fields);
+        // Only a choice on this step adds someone to a project team: a cell that already holds the
+        // marker (once or more, also inside ClickUp's brackets, which the cleaning above removed)
+        // reads as the person it names, who is then checked like anyone else.
+        foreach ($values as &$row) {
+            foreach ($row as $column => $cell) {
+                if (is_string($cell)) {
+                    $row[$column] = $this->withoutTeamMarker($cell);
+                }
+            }
+        }
+        unset($row);
 
         // Rows a former import of this tool's file made to-dos from. Not when the file's own Id
         // column is matched: that already says which to-dos to update.
@@ -252,7 +263,7 @@ class ImportReview extends BaseService
             // No project chosen and no column for it: people and statuses can't be checked yet.
             'projectMissing' => in_array($this->language->__('notification.import_choose_project'), $problems['general'], true),
             'fixes' => $fixes,
-            'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields),
+            'fixChoices' => $this->reviewFixes->choices($entity, $fields, $values, $problems['fixable'], $fixes, $leantimeFields, $reviewedValues),
             'table' => $this->reviewTable->build($entity, $fields, $values, $reviewedValues, $problems, $leantimeFields),
             'preset' => $recognised,
             'importedBefore' => $importedBefore,
@@ -957,5 +968,21 @@ class ImportReview extends BaseService
         }
 
         return array_values(array_diff(array_map(strval(...), array_keys($headings)), [Connector::ROW_KEY, ...Connector::REVIEW_KEYS]));
+    }
+
+    /**
+     * A file cell without the reserved add-to-team marker (Connector::ADD_TO_TEAM) at its start,
+     * however often it repeats there. Cells that don't start with it come back unchanged.
+     */
+    private function withoutTeamMarker(string $cell): string
+    {
+        if (! str_starts_with(ltrim($cell), Connector::ADD_TO_TEAM)) {
+            return $cell;
+        }
+        do {
+            $cell = trim(substr(ltrim($cell), strlen(Connector::ADD_TO_TEAM)));
+        } while (str_starts_with($cell, Connector::ADD_TO_TEAM));
+
+        return $cell;
     }
 }

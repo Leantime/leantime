@@ -1011,6 +1011,59 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('|2|', $joined, 'the valid first row is not flagged');
     }
 
+    public function test_someone_chosen_to_join_the_team_is_added_to_it_before_the_row_is_saved_by_people_who_may(): void
+    {
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
+        ];
+        $values = [
+            ['Title' => 'One', 'Project' => 'Website', 'Assignee' => Connector::ADD_TO_TEAM.'ben@example.com'],
+            ['Title' => 'Two', 'Project' => 'Website', 'Assignee' => Connector::ADD_TO_TEAM.'ben@example.com'],
+            ['Title' => 'Three', 'Project' => 'Website', 'Assignee' => 'ben@example.com'],
+        ];
+        $run = function (bool $mayEditProjects) use ($fields, $values): array {
+            app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn () => $mayEditProjects]));
+            $calls = [];
+            $added = [];
+            $connector = $this->connector(
+                $calls,
+                ['getStatusLabels' => fn () => []],
+                [
+                    'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+                    'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                    // Ben isn't on the Website team.
+                    'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId !== 2,
+                    'addUserToProject' => function (int $userId, int $projectId) use (&$added) {
+                        $added[] = [$userId, $projectId];
+
+                        return true;
+                    },
+                ],
+                ['getUserByEmail' => fn ($email) => ['id' => $email === 'ben@example.com' ? 2 : 1]],
+            );
+            $flags = $connector->parseValues($fields, $values, 'tickets');
+            $reviewed = $connector->reviewedValues();
+            $connector->importValues($fields, $reviewed, 'tickets');
+
+            return [implode("\n", $flags), $reviewed, $added];
+        };
+
+        [$flags, $reviewed, $added] = $run(true);
+        $this->assertStringNotContainsString('import_row_assignee_not_on_team|2|', $flags, 'chosen to join the team: no problem');
+        $this->assertStringNotContainsString('import_row_assignee_not_on_team|3|', $flags);
+        $this->assertStringContainsString('notification.import_row_assignee_not_on_team|4|ben@example.com|Website', $flags, 'a row whose cell names Ben without the choice is still checked');
+        $this->assertSame([2, 2, 2], array_column($reviewed, 'editorId'), 'Ben is the assignee');
+        $this->assertSame([true, true], [$reviewed[0][Connector::JOINS_TEAM] ?? null, $reviewed[1][Connector::JOINS_TEAM] ?? null]);
+        $this->assertArrayNotHasKey(Connector::JOINS_TEAM, $reviewed[2]);
+        $this->assertSame([[2, 9]], $added, 'added once, through the projects service, before the rows are saved');
+
+        [$flags, , $added] = $run(false);
+        $this->assertStringContainsString('notification.import_row_assignee_not_on_team|2|', $flags, 'someone who may not edit projects can\'t add people to a team');
+        $this->assertSame([], $added);
+    }
+
     public function test_the_review_flags_an_impossible_date_instead_of_rolling_it_over(): void
     {
         $calls = [];
