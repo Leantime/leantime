@@ -24,9 +24,13 @@ leantime.sideApps = (function () {
     var panel = null;
     var saveWidthTimer = null;
 
+    // One after the other: sent together, an older save could arrive last and win.
+    var lastSave = Promise.resolve();
+
     var saveState = function (name, value) {
-        leantime.rpc('Api.Api.setSubmenuState', { submenu: name, state: String(value) })
-            .catch(function (error) { console.error('Could not save the side app state', error); });
+        lastSave = lastSave.then(function () {
+            return leantime.rpc('Api.Api.setSubmenuState', { submenu: name, state: String(value) });
+        }).catch(function (error) { console.error('Could not save the side app state', error); });
     };
 
     var saveOpenApp = function (value) {
