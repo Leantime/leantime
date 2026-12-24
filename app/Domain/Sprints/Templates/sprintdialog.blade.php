@@ -55,11 +55,11 @@
     <p>{!! __('label.sprint_dates') !!}</p>
 
     <x-global::forms.field for="sprintStart" :label="__('label.first_day')">
-        <input type="text" name="startDate" autocomplete="off" value="{{ $unreadableDates['startDate'] ?? format($currentSprint->startDate)->date() }}" placeholder="{{ __('language.dateformat') }}" id="sprintStart" />
+        <x-global::forms.date-picker name="startDate" id="sprintStart" range="from" rangeGroup="sprint" :value="$unreadableDates['startDate'] ?? format($currentSprint->startDate)->date()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="sprintEnd" :label="__('label.last_day')">
-        <input type="text" name="endDate" autocomplete="off" value="{{ $unreadableDates['endDate'] ?? format($currentSprint->endDate)->date() }}" placeholder="{{ __('language.dateformat') }}" id="sprintEnd" />
+        <x-global::forms.date-picker name="endDate" id="sprintEnd" range="to" rangeGroup="sprint" :value="$unreadableDates['endDate'] ?? format($currentSprint->endDate)->date()" />
     </x-global::forms.field>
 
     <br />

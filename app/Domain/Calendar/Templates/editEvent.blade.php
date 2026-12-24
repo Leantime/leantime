@@ -20,23 +20,19 @@
     </x-global::forms.field>
 
     <x-global::forms.field for="event_date_from" :label="__('label.start_date')">
-        <input type="text" id="event_date_from" autocomplete="off" name="dateFrom" value="{{ format($values['dateFrom'])->date() }}" />
+        <x-global::forms.date-picker id="event_date_from" name="dateFrom" range="from" rangeGroup="event" :value="format($values['dateFrom'])->date()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_time_from" :label="__('label.start_time')">
-        <div class="input-append bootstrap-timepicker">
-            <input type="time" id="event_time_from" name="timeFrom" value="{{ format($values['dateFrom'])->time24() }}" />
-        </div>
+        <x-global::forms.text-input type="time" width="sm" id="event_time_from" name="timeFrom" value="{{ format($values['dateFrom'])->time24() }}" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_date_to" :label="__('label.end_date')">
-        <input type="text" id="event_date_to" autocomplete="off" name="dateTo" value="{{ format($values['dateTo'])->date() }}" />
+        <x-global::forms.date-picker id="event_date_to" name="dateTo" range="to" rangeGroup="event" :value="format($values['dateTo'])->date()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_time_to" :label="__('label.end_time')">
-        <div class="input-append bootstrap-timepicker">
-            <input type="time" id="event_time_to" name="timeTo" value="{{ format($values['dateTo'])->time24() }}" />
-        </div>
+        <x-global::forms.text-input type="time" width="sm" id="event_time_to" name="timeTo" value="{{ format($values['dateTo'])->time24() }}" />
     </x-global::forms.field>
 
     <x-global::forms.checkbox variant="toggle" id="allDay" name="allDay" value="on"
@@ -55,15 +51,5 @@
     @dispatchEvent('beforeFormClose')
 
 </form>
-
-@once
-@push('scripts')
-<script type="text/javascript">
-    jQuery(document).ready(function() {
-        leantime.calendarController.initEventDatepickers();
-    });
-</script>
-@endpush
-@endonce
 
 @endsection

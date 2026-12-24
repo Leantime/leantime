@@ -152,20 +152,10 @@ $todoTypeIcons = $ticketTypeIcons ?? [];
             jQuery.nmTop().close();
         <?php } ?>
 
-        // Manual openers (?showTicketModal=, openTicketModalManually) skip the dialog lifecycle that sets
-        // section tabs up; setting up twice is a no-op.
-        leantime.sectionTabs.init('.ticketTabs');
         leantime.commentsController.initReactions(document.querySelector('.nyroModalCont'));
         @can('tickets.edit', $ticket->projectId)
             leantime.ticketsController.initAsyncInputChange();
             leantime.ticketsController.initDueDateTimePickers();
-
-            leantime.dateController.initDatePicker(".dates");
-            leantime.dateController.initDateRangePicker(".editFrom", ".editTo");
-
-
-
-
         @else
             leantime.authController.makeInputReadonly(".nyroModalCont");
             @can('comments.create', $ticket->projectId)

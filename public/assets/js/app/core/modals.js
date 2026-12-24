@@ -621,9 +621,6 @@ leantime.modals = (function () {
                 afterShowCont: function () {
                     describeDialog(document.querySelector('.nyroModalCont'));
                     jQuery(".formModal, .modal").nyroModal(modalOptions);
-                    // nyroModal content is not an htmx swap, so htmx.onLoad never sees it.
-                    window.leantime.initLoadedContent(document.querySelector('.nyroModalCont'));
-
                     // Initialize Tiptap editors in modal (after small delay for DOM settlement)
                     setTimeout(function() {
                         if(window.leantime?.tiptapController?.initEditors) {
@@ -741,6 +738,19 @@ leantime.modals = (function () {
 })();
 
 jQuery(document).ready(function() {
+    // Dialog content is not an htmx swap, so htmx.onLoad never sees it. A nyroModal filter runs for
+    // every dialog, also the ones a page opens itself (jQuery.nmManual, .nyroModal()).
+    jQuery.nmFilters({
+        loadedContent: {
+            is: function () {
+                return true;
+            },
+            afterShowCont: function (dialog) {
+                leantime.initLoadedContent(dialog.elts.cont[0]);
+            }
+        }
+    });
+
     leantime.modals.openModal();
 });
 

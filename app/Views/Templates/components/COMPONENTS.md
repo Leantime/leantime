@@ -146,7 +146,7 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | section-tabs | `navigation.section-tabs` | navigation | ✅ | feature/section-tabs-component | Section tab sets plugins print into (the old jQuery-UI `.tabbedwidget` sets); keeps `ul > li > a[href=#id]` + `div#id`, `core/sectionTabs.js` makes the tablist; `label`, `remember` (hash / query:x / local:x); `.tab` sub-component (`for`, `icon`). Same underline look as `navigation.tabs`. See "Section tabs" |
 | view-tabs | `navigation.view-tabs` | navigation | ✅ | feature/page-toolbars | The bar between page header and content box: page VIEWS as link tabs on the left (server-side active), page ACTIONS on the right (`actions` slot: New, Filter, Group By, view settings, ranges). On narrow screens the actions wrap onto a second row; below 768px their menus open under the actions. Replaces the hand-rolled bars in tickets (ticketBoardTabs/timelineTabs, `tickets::portfolio-tabs`). See "Page layout" |
 | text-editor | `forms.text-editor` | forms | ⬜ | (Tiptap core) | wrap Tiptap (already HTMX-aware) |
-| date-picker | `forms.date-picker` | forms | 🟡 | — | Date field on the jQuery-UI picker (user's format + language): `name`, `id`, `value` (user-format string or DateTimeInterface), `range` from/to + `rangeGroup` (to ≥ from, empty to takes from), `width` (default sm). `core/datePickers.js` inits on render + every htmx swap and destroys on `htmx:beforeCleanupElement` (no per-page `initDatePicker` scripts). Done: new project dates. Left: ~20 raw `.dates`/`#dateFrom` inputs with page scripts (timesheets, to-do dialogs, goal dialog) — swap with each page |
+| date-picker | `forms.date-picker` | forms | 🟡 | — | Date field on the jQuery-UI picker (user's format + language): `name`, `id`, `value` (user-format string or DateTimeInterface), `range` from/to + `rangeGroup` (to ≥ from, a later from moves to along, empty to takes from), `width` (default sm). `core/datePickers.js` inits on render, on every htmx swap and in every dialog, and destroys on `htmx:beforeCleanupElement` (no per-page `initDatePicker` scripts). A time next to it is `forms.text-input type="time"`. Done: projects, calendar events, sprints, to-do details, goals, timesheets. Left: milestone dialog and project settings (wait for open work), search filter (native date field), inline-edit dates (`forms.inline-edit`) |
 
 ### P1
 | Component | Tag | Cat | Status | Notes |
@@ -296,11 +296,8 @@ Only visually-distinct treatments earn a variant. Verdicts:
 | ~~`form`~~ | `.form-control` | ❌ removed | overridden by forms.css element selectors |
 | ~~`legacy`~~ | `.input` | ❌ removed | no `.input` CSS rule exists anywhere |
 - ⛔ **Leave RAW — do-not-touch signals** (JS-coupled; breaking these regresses behavior):
-  - **datepickers** (jQuery-UI): `.dates .duedates .quickDueDates .dateFrom .dateTo .editFrom .editTo
-    .startDate .endDate .projectDateFrom .projectDateTo .week-picker .hasDatepicker` + ids `#deadline
-    #sprintStart #sprintEnd #event_date_* #date #startDate #endDate #timesheetdate #invoiced* #paidDate`
-    (many init via inline `<script>` in the template + an a11y pass on `.hasDatepicker`).
-  - **time**: `.timepicker`, `type="time"`, `#dueTime #timeFrom #timeTo`.
+  - **dates**: use `forms.date-picker`. Still raw: inline-edit dates (`.duedates .quickDueDates
+    .secretInput`), the week picker (`.week-picker`) and the milestone dialog.
   - **tags**: use `forms.tags` (its hidden input keeps the field's old `name`/`id`, e.g. `#wikiTagsInput`).
   - **inline-edit / async-save**: `.secretInput`, `.asyncInputUpdate` (+ `data-label` / `data-id`).
   - **color**: `.simpleColorPicker`.   **honeypot**: `.ohnohoney`.

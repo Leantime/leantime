@@ -24,24 +24,6 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
             document.getElementById('projects'),
             document.getElementById('tickets')
         );
-
-        jQuery(document).ready(function ($) {
-            jQuery("#datepicker, #date, #invoicedCompDate, #invoicedEmplDate, #paidDate").datepicker({
-                numberOfMonths: 1,
-                dateFormat:  leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                dayNames: leantime.i18n.__("language.dayNames").split(","),
-                dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                monthNames: leantime.i18n.__("language.monthNames").split(","),
-                currentText: leantime.i18n.__("language.currentText"),
-                closeText: leantime.i18n.__("language.closeText"),
-                buttonText: leantime.i18n.__("language.buttonText"),
-                isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                nextText: leantime.i18n.__("language.nextText"),
-                prevText: leantime.i18n.__("language.prevText"),
-                weekHeader: leantime.i18n.__("language.weekHeader"),
-            });
-        });
     });
 </script>
 
@@ -107,7 +89,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 </x-global::forms.field>
 
 <x-global::forms.field for="datepicker" :label="__('label.date')">
-    <input type="text" autocomplete="off" id="datepicker" name="date" value="{{ format(value: $values['date'], fromFormat: FromFormat::DbDate)->date() }}" size="7" />
+    <x-global::forms.date-picker id="datepicker" name="date" :value="format(value: $values['date'], fromFormat: FromFormat::DbDate)->date()" />
 </x-global::forms.field>
 
 <x-global::forms.field for="hours" :label="__('label.hours')">
@@ -124,8 +106,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
                 <x-global::forms.checkbox variant="toggle" name="invoicedEmpl" id="invoicedEmpl" value="on"
                     :checked="isset($values['invoicedEmpl']) && $values['invoicedEmpl'] == '1'" />
                 <x-global::forms.label for="invoicedEmplDate">{!! __('label.date') !!}</x-global::forms.label>
-                <input type="text" autocomplete="off" id="invoicedEmplDate" name="invoicedEmplDate"
-                       value="{{ format(value: $values['invoicedEmplDate'], fromFormat: FromFormat::DbDate)->date() }}" size="7"/>
+                <x-global::forms.date-picker id="invoicedEmplDate" name="invoicedEmplDate" :value="format(value: $values['invoicedEmplDate'], fromFormat: FromFormat::DbDate)->date()" />
             </div>
         </x-global::forms.field>
 
@@ -134,8 +115,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
                 <x-global::forms.checkbox variant="toggle" name="invoicedComp" id="invoicedComp" value="on"
                     :checked="$values['invoicedComp'] == '1'" />
                 <x-global::forms.label for="invoicedCompDate">{!! __('label.date') !!}</x-global::forms.label>
-                <input type="text" autocomplete="off" id="invoicedCompDate" name="invoicedCompDate"
-                       value="{{ format(value: $values['invoicedCompDate'], fromFormat: FromFormat::DbDate)->date() }}" size="7"/>
+                <x-global::forms.date-picker id="invoicedCompDate" name="invoicedCompDate" :value="format(value: $values['invoicedCompDate'], fromFormat: FromFormat::DbDate)->date()" />
             </div>
         </x-global::forms.field>
 
@@ -144,8 +124,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
                 <x-global::forms.checkbox variant="toggle" name="paid" id="paid" value="on"
                     :checked="$values['paid'] == '1'" />
                 <x-global::forms.label for="paidDate">{!! __('label.date') !!}</x-global::forms.label>
-                <input type="text" autocomplete="off" id="paidDate" name="paidDate"
-                       value="{{ format(value: $values['paidDate'], fromFormat: FromFormat::DbDate)->date() }}" size="7"/>
+                <x-global::forms.date-picker id="paidDate" name="paidDate" :value="format(value: $values['paidDate'], fromFormat: FromFormat::DbDate)->date()" />
             </div>
         </x-global::forms.field>
     @endcan

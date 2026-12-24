@@ -8,8 +8,8 @@ use Unit\TestCase;
  * ticketsController.initSprintDates() in the sprint dialog: picking a first day sets the last day
  * two weeks out. Emptying the first day, or typing something that isn't a date, leaves the last day.
  *
- * Runs the real controller in Node with stubs that record what it does. Skipped when Node isn't
- * installed.
+ * Runs the real controller and date picker script in Node with stubs that record what they do.
+ * Skipped when Node isn't installed.
  */
 class SprintDatesTest extends TestCase
 {
@@ -19,8 +19,7 @@ class SprintDatesTest extends TestCase
         global.document = { addEventListener: () => {} };
         global.window = global;
         global.leantime = { i18n: { __: () => '' }, dateHelper: { getFormatFromSettings: () => 'yy-mm-dd' } };
-        // As core/datePickers.js defines it.
-        Date.prototype.addDays = function (days) { this.setDate(this.getDate() + days); return this; };
+        global.htmx = { onLoad: () => {} };
         global.jQuery = (selector) => {
             const field = {
                 datepicker: (...call) => { if (call[0] === 'setDate') { set.push([selector, call[1].toISOString().slice(0, 10)]); } return field; },
@@ -29,7 +28,6 @@ class SprintDatesTest extends TestCase
             return field;
         };
         global.jQuery.datepicker = {
-            setDefaults: () => {},
             parseDate: (format, text) => {
                 if (text === '') { return null; }
                 if (!/^\d{4}-\d\d-\d\d$/.test(text)) { throw 'Not a date'; }
@@ -37,6 +35,7 @@ class SprintDatesTest extends TestCase
             },
         };
         console.log = () => {};
+        require(process.argv[3]);
         require(process.argv[1]);
         leantime.ticketsController.initSprintDates();
         changed['#sprintStart'].call({ value: process.argv[2] });
@@ -49,8 +48,9 @@ class SprintDatesTest extends TestCase
             $this->markTestSkipped('Node is not installed.');
         }
 
-        $controller = realpath(__DIR__.'/../../../../../../app/Domain/Tickets/Js/ticketsController.js');
-        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.escapeshellarg($controller).' '.escapeshellarg($value).' 2>&1');
+        $root = dirname(__DIR__, 6);
+        $arguments = [$root.'/app/Domain/Tickets/Js/ticketsController.js', $value, $root.'/public/assets/js/app/core/datePickers.js'];
+        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1');
         $set = json_decode($output, true);
         $this->assertIsArray($set, $output);
 
