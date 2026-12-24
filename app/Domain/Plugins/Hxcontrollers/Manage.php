@@ -48,7 +48,7 @@ class Manage extends HtmxController
     }
 
     /**
-     * Installs a plugin and asks whether to turn it on: from the marketplace with a license key, or
+     * Installs a plugin, which is then off: from the marketplace with a license key, or
      * from a folder someone copied in.
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
@@ -71,10 +71,9 @@ class Manage extends HtmxController
             return $this->availableRow($plugin, $this->problem($e));
         }
 
-        $plugin = $this->pluginList->find($id);
+        $this->tpl->assign('installedAs', $folder !== '' ? '' : $identifier);
 
-        // Installed again over a plugin that is on (from another window): nothing to ask.
-        return $plugin === null || $plugin->enabled ? $this->installedRow($plugin) : $this->questionRow($plugin, $folder !== '' ? '' : $identifier);
+        return $this->installedRow($this->pluginList->find($id));
     }
 
     /**
@@ -144,7 +143,7 @@ class Manage extends HtmxController
     }
 
     /**
-     * One installed plugin's row: after "Not now", and once a plugin is on.
+     * One installed plugin's row, once the plugin is on.
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function row(): Response
@@ -173,21 +172,16 @@ class Manage extends HtmxController
         return $this->tpl->displayPartial('plugins::partials.manage.availableRow');
     }
 
-    private function questionRow(InstalledPlugin $plugin, string $installedAs): Response
-    {
-        $this->tpl->assign('installedAs', $installedAs);
-        $this->tpl->assign('plugin', $plugin);
-        $this->tpl->assign('note', $this->pluginList->turnOnNote($plugin));
-        $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
-
-        return $this->tpl->displayPartial('plugins::partials.manage.questionRow');
-    }
-
     private function installedRow(?InstalledPlugin $plugin): Response
     {
         // Deleted in another window: the row goes away.
         if ($plugin === null) {
             return $this->tpl->emptyResponse();
+        }
+
+        // Still "installed just now" when it couldn't be turned on, or got another key.
+        if ($this->incomingRequest->request->has('installedAs')) {
+            $this->tpl->assign('installedAs', $this->posted('installedAs'));
         }
 
         $this->tpl->assign('plugin', $plugin);

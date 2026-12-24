@@ -9,12 +9,13 @@ leantime.pluginsController = (function () {
      * moves the focus with the row, and moves a plugin up under "Installed" once nothing is running.
      *
      * "Bought a bundle?" puts one key in the empty boxes, and its button sends every filled box through
-     * that same queue. Keys are only ever in the boxes and the variables below: they aren't stored, and
+     * that same queue. "Turn on all" presses "Turn on" in the rows that were installed here. Keys are only ever in the boxes and the variables below: they aren't stored, and
      * the server never sends one back.
      */
     var bundleKey = '';
     var run = { total: 0, notIncluded: [], left: [], failed: [], key: '', isStopped: false };
     var isListLoaded = false;
+    var turning = { total: 0, left: [], failed: [], tries: 0, stop: '' };
 
     var keyBox = function (form) {
         return form.querySelector('input[name="license"]');
@@ -91,20 +92,44 @@ leantime.pluginsController = (function () {
         }
     };
 
+    var nameOf = function (row) {
+        return row.querySelector('.lt-list-item-title, .plugin-title-text > span').textContent.trim();
+    };
+
+    // "Custom Fields, Notes: why", a line for every reason. Each name goes to its row.
+    var addReasons = function (element, rows) {
+        var reasons = {};
+        rows.forEach(function (row) {
+            var error = row.querySelector('.lt-accordion-subtitle, [data-plugin-error]');
+            var reason = error ? (error.firstElementChild || error).textContent.trim() : '';
+            (reasons[reason] = reasons[reason] || []).push(row);
+        });
+        Object.keys(reasons).forEach(function (reason) {
+            var line = document.createElement('div');
+            line.className = 'plugin-error';
+            reasons[reason].forEach(function (row, index) {
+                var link = document.createElement('a');
+                link.href = '#' + row.id;
+                link.textContent = nameOf(row);
+                line.append(index > 0 ? ', ' : '', link);
+            });
+            line.append(reason === '' ? '' : ': ' + reason);
+            element.append(line);
+        });
+    };
+
     // "11 of 12 installed", and what is still missing with the reason. Its name goes to its row, which can
     // be far below. A plugin that is installed after all counts too.
     var showResult = function () {
         var done = bundle('done');
-        var reasons = {};
+        var rows = [];
         run.failed = run.failed.filter(function (identifier) {
             var form = installForm(identifier);
             if (form === null) {
                 return false;
             }
 
-            var error = form.closest('[data-plugin-row]').querySelector('[data-plugin-error]');
-            var reason = (error.firstElementChild || error).textContent.trim();
-            (reasons[reason] = reasons[reason] || []).push(form.closest('[data-plugin-row]'));
+            rows.push(form.closest('[data-plugin-row]'));
 
             return true;
         });
@@ -115,18 +140,7 @@ leantime.pluginsController = (function () {
         }
 
         done.append(done.getAttribute('data-text').replace('%1$s', run.total - run.notIncluded.length - run.failed.length).replace('%2$s', run.total - run.notIncluded.length));
-        Object.keys(reasons).forEach(function (reason) {
-            var line = document.createElement('div');
-            line.className = 'plugin-error';
-            reasons[reason].forEach(function (row, index) {
-                var link = document.createElement('a');
-                link.href = '#' + row.id;
-                link.textContent = row.querySelector('.lt-list-item-title').textContent.trim();
-                line.append(index > 0 ? ', ' : '', link);
-            });
-            line.append(reason === '' ? '' : ': ' + reason);
-            done.append(line);
-        });
+        addReasons(done, rows);
     };
 
     // The empty boxes follow the bundle's box. A box with a key of its own keeps it.
@@ -177,7 +191,7 @@ leantime.pluginsController = (function () {
     };
 
     var isInstalled = function (row) {
-        return row.hasAttribute('data-plugin-installed') || row.querySelector('.plugin-installed') !== null;
+        return row.querySelector('.plugin-installed') !== null;
     };
 
     // Up under "Installed", where a reload would show them too. Only when nothing runs, so rows don't
@@ -195,19 +209,17 @@ leantime.pluginsController = (function () {
 
         var active = document.activeElement;
         var before = active && active !== document.body ? active.getBoundingClientRect().top : null;
-        var name = function (row) {
-            return row.querySelector('.lt-list-item-title, .plugin-title-text > span').textContent.trim().toLowerCase();
-        };
         var list = section.querySelector('[data-plugin-queue]');
         rows.forEach(function (row) {
             var next = Array.prototype.find.call(list.children, function (other) {
-                return name(other).localeCompare(name(row), undefined, { numeric: true }) > 0;
+                return nameOf(other).toLowerCase().localeCompare(nameOf(row).toLowerCase(), undefined, { numeric: true }) > 0;
             });
             list.insertBefore(row, next || null);
         });
         section.hidden = false;
         var title = document.querySelector('[data-plugin-available-title]');
         title.textContent = title.getAttribute('data-more');
+        showTurnOnAll();
 
         var available = document.querySelector('.plugin-available');
         // Not with a warning in it: the store that can't be reached, or a folder Leantime can't read.
@@ -249,12 +261,141 @@ leantime.pluginsController = (function () {
         moveInstalled();
         showResult();
         showBundle();
+        showTurnOnAll();
         if (hadFocus) {
             var target = bundle(run.isStopped ? 'key' : 'done');
             target.focus({ preventScroll: true });
             target.scrollIntoView({ block: 'nearest' });
         }
     };
+
+    /* "Turn on all": what was installed since the page was opened. Not a plugin someone turned off before,
+       and not one with a note about what changes for other people. */
+
+    var part = function (name) {
+        return document.querySelector('[data-plugin-turn-on-' + name + ']');
+    };
+
+    var rowsToTurnOn = function () {
+        return Array.prototype.filter.call(document.querySelectorAll('[data-plugin-installed-section] [data-plugin-installed]:not([data-plugin-note])'), function (row) {
+            return row.querySelector('[data-plugin-turn-on]') !== null;
+        });
+    };
+
+    var showTurnOnAll = function () {
+        var button = part('all');
+        if (!button) {
+            return;
+        }
+
+        var isRunning = turning.left.length > 0;
+        button.hidden = !isRunning && (rowsToTurnOn().length < 2 || run.left.length > 0);
+        button.setAttribute('aria-disabled', isRunning ? 'true' : 'false');
+        button.textContent = isRunning
+            ? button.getAttribute('data-running').replace('%1$s', turning.total - turning.left.length + 1).replace('%2$s', turning.total)
+            : button.getAttribute('data-label');
+    };
+
+    var askForRow = function (row) {
+        window.htmx.ajax('GET', row.getAttribute('hx-get'), { source: row, target: row, swap: 'outerHTML' });
+    };
+
+    // The next plugin starts when the row of the one before is back with that plugin loaded, so one that
+    // breaks Leantime is noticed before another is turned on.
+    var turnOnNext = function () {
+        turning.tries = 0;
+        var row = turning.left.length > 0 ? document.getElementById(turning.left[0]) : null;
+        var button = row ? row.querySelector('[data-plugin-turn-on]') : null;
+        if (button) {
+            showTurnOnAll();
+            button.click();
+        } else if (row && row.hasAttribute('hx-trigger')) {
+            // Turned on by hand in the meantime, and not back yet with the plugin loaded.
+            askForRow(row);
+        } else if (turning.left.length > 0) {
+            // Turned on or deleted by hand in the meantime.
+            turning.total -= row === null ? 1 : 0;
+            turnedOn();
+        } else {
+            endTurningOn();
+        }
+    };
+
+    var turnedOn = function () {
+        var id = turning.left.shift();
+        var row = document.getElementById(id);
+        if (row && row.querySelector('.lt-accordion-actions .plugin-state--on') === null) {
+            turning.failed.push(id);
+        }
+        turnOnNext();
+    };
+
+    var endTurningOn = function () {
+        var hadFocus = !document.activeElement || document.activeElement === document.body || document.activeElement === part('all');
+        var done = part('done');
+        var count = turning.total - turning.left.length - turning.failed.length;
+        turning.left = [];
+        done.textContent = done.getAttribute('data-text').replace('%1$s', count).replace('%2$s', turning.total);
+        if (turning.stop !== '') {
+            var line = document.createElement('div');
+            line.className = 'plugin-error';
+            line.textContent = turning.stop;
+            done.append(line);
+        }
+        addReasons(done, turning.failed.map(function (id) {
+            return document.getElementById(id);
+        }));
+        showTurnOnAll();
+        if (hadFocus) {
+            done.focus({ preventScroll: true });
+            done.scrollIntoView({ block: 'nearest' });
+        }
+    };
+
+    var stopTurningOn = function (row, message) {
+        turning.stop = message.replace('%s', nameOf(row));
+        endTurningOn();
+    };
+
+    document.addEventListener('htmx:afterRequest', function (event) {
+        var config = event.detail.requestConfig;
+        var row = config && turning.left.length > 0 ? config.elt.closest('[data-plugin-row]') : null;
+        // Not another key that is saved in the meantime.
+        if (!row || row.id !== turning.left[0] || !/\/manage\/(enable|row)/.test(config.path)) {
+            return;
+        }
+
+        var isOk = event.detail.successful === true;
+        // Its row is on the page a moment later.
+        setTimeout(function () {
+            var now = document.getElementById(row.id);
+            if (turning.left[0] !== row.id) {
+                return;
+            }
+            if (!now) {
+                // Deleted in another window.
+                turnOnNext();
+
+                return;
+            }
+            if (!isOk && event.detail.xhr.status === 0) {
+                stopTurningOn(now, '%s: ' + part('done').getAttribute('data-failed'));
+            } else if (config.verb === 'post') {
+                if (!isOk) {
+                    stopTurningOn(now, part('done').getAttribute('data-broke'));
+                } else if (!now.hasAttribute('hx-trigger')) {
+                    turnedOn();
+                }
+            } else if (isOk && turning.tries === 0) {
+                turnedOn();
+            } else if (!isOk && ++turning.tries <= 5) {
+                // After five errors Leantime turns a plugin off by itself. The row that comes back then says so.
+                askForRow(now);
+            } else {
+                stopTurningOn(now, part('done').getAttribute('data-broke'));
+            }
+        }, 50);
+    });
 
     // What a refused key means for the other boxes that hold the same bundle's key.
     var readRefusal = function (form, error) {
@@ -524,9 +665,21 @@ leantime.pluginsController = (function () {
             showResult();
         }
         showBundle();
+        showTurnOnAll();
     });
 
     document.addEventListener('click', function (event) {
+        if (event.target.closest('[data-plugin-turn-on-all]') && turning.left.length === 0) {
+            var ids = rowsToTurnOn().map(function (row) {
+                return row.id;
+            });
+            turning = { total: ids.length, left: ids, failed: [], tries: 0, stop: '' };
+            part('done').textContent = '';
+            turnOnNext();
+
+            return;
+        }
+
         var toggle = event.target.closest('[data-plugin-key-toggle]');
         if (toggle) {
             var box = document.getElementById(toggle.getAttribute('aria-controls'));

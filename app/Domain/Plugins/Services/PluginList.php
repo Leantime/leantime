@@ -47,6 +47,7 @@ class PluginList
 
         foreach ($plugins as $plugin) {
             $plugin->filesMissing = $this->plugins->areFilesMissing($plugin);
+            $plugin->turnOnNote = $plugin->enabled ? null : $this->turnOnNote($plugin);
             $plugin->place = $plugin->enabled && $plugin->compatible !== false && ! $plugin->filesMissing ? $this->placeOf((string) $plugin->foldername) : null;
         }
 
@@ -144,7 +145,7 @@ class PluginList
     /**
      * What turning on this plugin changes for other people; null when there is nothing to say.
      */
-    public function turnOnNote(InstalledPlugin $plugin): ?string
+    private function turnOnNote(InstalledPlugin $plugin): ?string
     {
         $key = self::TURN_ON_NOTES[Str::lower($this->plugins->marketplaceIdentifier($plugin))] ?? null;
 
