@@ -39,7 +39,8 @@
       • dates: use forms.date-picker (inline ones, .duedates / .quickDueDates / .week-picker, stay raw)
       • tags: use forms.tags
       • inline-edit: .secretInput .asyncInputUpdate (+ data-label / data-id)
-      • color: .simpleColorPicker              • any inline onchange/onblur/onkeyup/oninput handler
+      • color: .simpleColorPicker
+    Inline handlers (onchange, oninput, …) are fine: they pass through like any attribute.
     See COMPONENTS.md for the full do-not-touch list.
 
     Pass the input type via the HTML-native `type="…"` attribute. It is a declared @prop, so Blade

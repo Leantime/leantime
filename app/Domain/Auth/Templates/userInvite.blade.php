@@ -24,15 +24,15 @@
 
             <div class="tw-mb-4">
                 <x-global::forms.label for="name">{{ __('label.name') }}</x-global::forms.label>
-                <input type="text" name="name" id="name" autocomplete="name" placeholder="{{ __('input.placeholders.name') }}" value="{{ $user['firstname'] }}" data-setup-name-input />
+                <x-global::forms.text-input name="name" id="name" autocomplete="name" placeholder="{{ __('input.placeholders.name') }}" value="{{ $user['firstname'] }}" data-setup-name-input />
             </div>
             <div class="tw-mb-4">
                 <x-global::forms.label for="jobTitle">{{ __('label.role_or_title') }}</x-global::forms.label>
-                <input type="text" name="jobTitle" id="jobTitle" autocomplete="organization-title" placeholder="{{ __('input.placeholders.jobtitle') }}" value="{{ $user['jobTitle'] }}" />
+                <x-global::forms.text-input name="jobTitle" id="jobTitle" autocomplete="organization-title" placeholder="{{ __('input.placeholders.jobtitle') }}" value="{{ $user['jobTitle'] }}" />
             </div>
             <div class="tw-mb-4">
                 <x-global::forms.label for="password">{{ __('label.password') }}</x-global::forms.label>
-                <input type="password" name="password" autocomplete="new-password" id="password" placeholder="{{ __('input.placeholders.enter_new_password') }}" aria-describedby="passwordRules" />
+                <x-global::forms.text-input type="password" name="password" autocomplete="new-password" id="password" placeholder="{{ __('input.placeholders.enter_new_password') }}" aria-describedby="passwordRules" />
                 <span id="pwStrength"></span>
                 <small id="passwordRules">{{ __('label.passwordRequirements') }}</small>
             </div>

@@ -48,11 +48,8 @@
 
                             @if ($file['userId'] == session('userdata.id') || can('files.delete', $filesProjectId))
                                 <li>
-                                    <form method="post" action="{{ $deleteFileUrl }}" class="deleteFile" data-lt-permitted onsubmit="return confirm('{{ __('text.confirm_delete') }}')">
-                                        @csrf
-                                        <input type="hidden" name="delFile" value="{{ $file['id'] }}" />
-                                        <button type="submit" class="delete" style="background:none;border:none;cursor:pointer;padding:3px 20px;width:100%;text-align:left;"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</button>
-                                    </form>
+                                    <form method="post" action="{{ $deleteFileUrl }}" id="deleteAttachment-{{ $file['id'] }}" class="deleteFile" data-lt-permitted>@csrf</form>
+                                    <a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteAttachment-{{ $file['id'] }}" data-post-field="delFile" data-post-value="{{ $file['id'] }}" data-post-confirm="{{ __('text.confirm_delete') }}"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>
                                 </li>
                             @endif
 
@@ -251,7 +248,7 @@
                                     '<li class="nav-header">{!! __('subtitles.file') !!}</li>' +
                                     '<li><a target="_blank" href="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'">{!! str_replace("'", '"', __('links.download')) !!}</a></li>'+
                                     {{-- The uploader may always delete the file they just added (Files::deleteFile). --}}
-                                    '<li><form method="post" action="{{ $deleteFileUrl }}" class="deleteFile" data-lt-permitted onsubmit="return confirm(\'{{ __("text.confirm_delete") }}\')"><input type="hidden" name="_token" value="'+ jQuery('meta[name=csrf-token]').attr('content') +'" /><input type="hidden" name="delFile" value="'+ response.fileId +'" /><button type="submit" class="delete" style="background:none;border:none;cursor:pointer;padding:3px 20px;width:100%;text-align:left;"><i class="fa fa-trash"></i> {!! str_replace("'", '"', __("links.delete")) !!}</button></form></li>'+
+                                    '<li><form method="post" action="{{ $deleteFileUrl }}" id="deleteAttachment-'+ response.fileId +'" class="deleteFile" data-lt-permitted><input type="hidden" name="_token" value="'+ jQuery('meta[name=csrf-token]').attr('content') +'" /></form><a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteAttachment-'+ response.fileId +'" data-post-field="delFile" data-post-value="'+ response.fileId +'" data-post-confirm="{{ __("text.confirm_delete") }}"><i class="fa fa-trash"></i> {!! str_replace("'", '"', __("links.delete")) !!}</a></li>'+
                                 '</ul>'+
                             '</div>'+
                             '<a class="imageLink" href="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'">'+
