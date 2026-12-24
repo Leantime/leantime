@@ -7772,6 +7772,9 @@ class Tickets extends BaseService
         if (! empty($params['skipClosedGroups'])) {
             $openGroup = is_scalar($params['openGroup'] ?? null) ? (string) $params['openGroup'] : null;
             $isClosed = fn (string $groupKey, int $position): bool => $this->isTodoGroupClosed($groupKey, $position, $openGroup);
+            if ($openGroup !== null && $limit !== null) {
+                $limit = $this->limitForOpenedGroup($tickets, $openGroup, max(0, (int) ($params['shown'] ?? 0)), $limit, $isClosed);
+            }
         }
 
         [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit, $isClosed);
@@ -7807,15 +7810,6 @@ class Tickets extends BaseService
      */
     private function firstRowsOfTicketGroups(array $groups, ?int $limit, ?\Closure $isClosed = null): array
     {
-        $countRows = function (array $items) use (&$countRows): int {
-            $rows = 0;
-            foreach ($items as $item) {
-                $rows += 1 + $countRows($item['children'] ?? []);
-            }
-
-            return $rows;
-        };
-
         $shown = 0;
         $hasMore = false;
         $position = -1;
@@ -7823,14 +7817,15 @@ class Tickets extends BaseService
             $items = $group['tickets'] ?? [];
             $groups[$key]['total'] = count($items);
             $position++;
-            if ($items !== [] && ($limit === null || $shown < $limit) && $isClosed !== null && $isClosed((string) $key, $position)) {
+            // Shown as long as every to-do above it is: also when those fill the page exactly.
+            if ($items !== [] && ! $hasMore && $isClosed !== null && $isClosed((string) $key, $position)) {
                 $groups[$key]['tickets'] = [];
                 $groups[$key]['closed'] = true;
 
                 continue;
             }
             if ($limit === null) {
-                $shown += $countRows($items);
+                $shown += $this->countTodoRows($items);
 
                 continue;
             }
@@ -7842,7 +7837,7 @@ class Tickets extends BaseService
                     break;
                 }
                 $page[] = $item;
-                $shown += $countRows([$item]);
+                $shown += $this->countTodoRows([$item]);
             }
 
             if ($page === [] && $items !== []) {
@@ -7854,6 +7849,48 @@ class Tickets extends BaseService
         }
 
         return [$groups, $hasMore, $shown];
+    }
+
+    /**
+     * The rows a list of nested to-dos takes, children included.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function countTodoRows(array $items): int
+    {
+        $rows = 0;
+        foreach ($items as $item) {
+            $rows += 1 + $this->countTodoRows($item['children'] ?? []);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * How many rows to show once a My To-Dos group is opened, so every to-do already on the page
+     * stays: the rows shown now plus a page of the opened group. With an open group below it, the
+     * opened group is shown whole: rows are cut from the end of the list, so a part of it would
+     * push out the to-dos below.
+     *
+     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
+     * @param  int  $shown  The rows on the page now.
+     * @param  int  $pageSize  The rows of a page.
+     * @param  \Closure(string, int): bool  $isClosed  Whether a group, by key and position, is closed.
+     */
+    private function limitForOpenedGroup(array $groups, string $openGroup, int $shown, int $pageSize, \Closure $isClosed): int
+    {
+        $position = -1;
+        $openedRows = null;
+        foreach ($groups as $key => $group) {
+            $position++;
+            if ((string) $key === $openGroup) {
+                $openedRows = $this->countTodoRows($group['tickets'] ?? []);
+            } elseif ($openedRows !== null && ! $isClosed((string) $key, $position)) {
+                return $shown + max($openedRows, $pageSize);
+            }
+        }
+
+        return $shown + $pageSize;
     }
 
     /**

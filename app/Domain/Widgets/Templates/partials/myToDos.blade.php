@@ -320,7 +320,8 @@
                         <div class="sortable-list" data-container-type="section" data-group-key="{{ $groupKey }}" style="padding-left:5px;">
                             @if ($ticketGroup['closed'] ?? false)
                                 {{-- A closed group has no to-dos on the page yet. Opening it loads them into this list
-                                     only, so an "add" form that opened the group stays as it is. --}}
+                                     only, so an "add" form that opened the group stays as it is. It sends the rows
+                                     shown at that moment, one group after another, so the loaded ones stay. --}}
                                 <div class="tw-text-center tw-py-4 tw-text-sm tw-text-gray-500"
                                      hx-get="{{ BASE_URL }}/widgets/myToDos/get"
                                      hx-trigger="intersect once"
@@ -328,7 +329,9 @@
                                      hx-swap="outerHTML"
                                      hx-select="[data-todo-group='{{ $groupKey }}'] .sortable-list[data-container-type='section']"
                                      hx-select-oob="#todoLoadMore"
-                                     hx-vals="{{ json_encode(['openGroup' => (string) $groupKey, 'limit' => ($shownRows ?? 0) + 50, 'groupBy' => $groupBy, 'projectFilter' => (string) $projectFilter]) }}">
+                                     hx-include="#todoLoadMore [name=shown]"
+                                     hx-sync="#yourToDoContainer:queue all"
+                                     hx-vals="{{ json_encode(['openGroup' => (string) $groupKey, 'groupBy' => $groupBy, 'projectFilter' => (string) $projectFilter]) }}">
                                     {{ __('text.loading_more_tasks') }}
                                 </div>
                             @endif
@@ -345,6 +348,7 @@
 
         <div id="todoLoadMore">
         <input type="hidden" name="limit" value="{{ (int) ($limit ?? 0) }}" />
+        <input type="hidden" name="shown" value="{{ (int) ($shownRows ?? 0) }}" />
         @if(isset($hasMoreTickets) && $hasMoreTickets === true)
             <!-- Global Load more trigger for infinite scroll -->
             <div id="global-load-more"

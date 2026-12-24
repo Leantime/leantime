@@ -142,6 +142,56 @@ class TodoWidgetPagingTest extends TestCase
         $this->assertSame('open', $states->get('accordion_content-ticketBox1-'.self::PROJECT_ID.'-0'));
     }
 
+    public function test_a_closed_group_after_a_full_page_keeps_its_heading(): void
+    {
+        $this->addSecondProjectWithTwoTodos();
+        $this->uiStates(['accordion_content-ticketBox1-2-1' => 'closed']);
+
+        // The first group's seven rows fill the page exactly; nothing visible is missing.
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 7, 'skipClosedGroups' => true]);
+        $this->assertSame(['1', '2'], array_map(strval(...), array_keys($result['tickets'])));
+        $this->assertSame(2, $result['tickets'][2]['total']);
+        $this->assertFalse($result['hasMoreTickets']);
+
+        // With to-dos of the first group still to come, the closed one below waits for them.
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 1, 'skipClosedGroups' => true]);
+        $this->assertSame(['1'], array_map(strval(...), array_keys($result['tickets'])));
+        $this->assertTrue($result['hasMoreTickets']);
+    }
+
+    public function test_opening_a_group_keeps_the_todos_that_are_shown(): void
+    {
+        $this->addSecondProjectWithTwoTodos();
+        $open = fn (string $group, int $shown): array => $this->ticketsService->getToDoWidgetHierarchicalAssignments([
+            'groupBy' => 'project', 'limit' => 1, 'skipClosedGroups' => true, 'openGroup' => $group, 'shown' => $shown,
+        ]);
+
+        // The first group is open (seven rows): the second gets its own page after them.
+        $this->uiStates(['accordion_content-ticketBox1-2-1' => 'closed']);
+        $result = $open('2', 7);
+        $this->assertCount(1, $result['tickets'][2]['tickets']);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds([1 => $result['tickets'][1]]));
+
+        // The second group is open (two rows), then the first one above it: it comes whole.
+        $this->uiStates(['accordion_content-ticketBox1-1-0' => 'closed']);
+        $result = $open('1', 2);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds([1 => $result['tickets'][1]]));
+        $this->assertCount(2, $result['tickets'][2]['tickets']);
+    }
+
+    /** Project 2, with two open to-dos of user 1. */
+    private function addSecondProjectWithTwoTodos(): void
+    {
+        $this->connection->table('zp_projects')->insert([
+            'id' => 2, 'name' => 'Second project', 'details' => '', 'clientId' => 0, 'psettings' => 'restricted', 'state' => 0,
+        ]);
+        $this->connection->table('zp_relationuserproject')->insert(['userId' => 1, 'projectId' => 2]);
+        $base = (array) $this->connection->table('zp_tickets')->where('id', 15)->first();
+        foreach ([40, 41] as $id) {
+            $this->connection->table('zp_tickets')->insert(['id' => $id, 'headline' => 'To-do '.$id, 'projectId' => 2, 'milestoneid' => 0, 'dependingTicketId' => 0] + $base);
+        }
+    }
+
     public function test_closed_groups_only_count_for_the_widget(): void
     {
         $this->uiStates(['accordion_content-ticketBox1-'.self::PROJECT_ID.'-0' => 'closed']);
