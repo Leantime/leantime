@@ -2830,7 +2830,7 @@ class Tickets extends BaseService
      *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
      * @throws AuthorizationException When the caller may not create to-dos in the project.
-     * @throws ValidationException When the project is a strategy or program (#4015).
+     * @throws ValidationException When the project is a strategy or program (#4015), or the milestone isn't a milestone ID.
      *
      * @api
      */
@@ -2873,10 +2873,7 @@ class Tickets extends BaseService
             'tags' => $tags,
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
-            // The milestone field goes by milestone, milestoneId and milestoneid across the API.
-            'milestoneid' => isset($params['milestone']) || isset($params['milestoneId']) || isset($params['milestoneid'])
-                ? (int) ($params['milestone'] ?? $params['milestoneId'] ?? $params['milestoneid'])
-                : '',
+            'milestoneid' => self::milestoneFromInput($params),
             'dependingTicketId' => isset($params['dependingTicketId']) ? (int) $params['dependingTicketId'] : '',
             'sortIndex' => $params['sortIndex'] ?? '',
             'collaborators' => $params['collaborators'] ?? [],
@@ -3090,7 +3087,7 @@ class Tickets extends BaseService
      *                        If the headline is missing, returns an error message and type array.
      *
      * @throws AuthorizationException When the caller may not create to-dos in the project.
-     * @throws ValidationException When the project is a strategy or program (#4015).
+     * @throws ValidationException When the project is a strategy or program (#4015), or the milestone isn't a milestone ID.
      *
      * @api
      */
@@ -3124,8 +3121,7 @@ class Tickets extends BaseService
             'editTo' => $values['editTo'] ?? '',
             'timeTo' => $values['timeTo'] ?? '',
             'dependingTicketId' => $values['dependingTicketId'] ?? '',
-            // milestoneid is the column; addTask and the patch path also take milestoneId and milestone.
-            'milestoneid' => $values['milestoneid'] ?? $values['milestoneId'] ?? $values['milestone'] ?? '',
+            'milestoneid' => self::milestoneFromInput($values),
             'collaborators' => $values['collaborators'] ?? [],
         ];
 
@@ -4997,6 +4993,35 @@ class Tickets extends BaseService
         }
 
         return $this->patch($id, $values);
+    }
+
+    /**
+     * The milestone a new to-do goes into. The column is milestoneid; the API also calls the field
+     * milestoneId and milestone. milestoneid wins when several are sent, as on edits.
+     *
+     * @param  array<string, mixed>  $params  The submitted fields.
+     * @return int|string The milestone ID (0 = none), or '' when none of the fields was sent.
+     *
+     * @throws ValidationException When the value isn't a whole number of 0 or more: casting
+     *                             would put the to-do in another milestone (12.9 -> 12) or none.
+     */
+    private static function milestoneFromInput(array $params): int|string
+    {
+        $raw = $params['milestoneid'] ?? $params['milestoneId'] ?? $params['milestone'] ?? null;
+        if ($raw === null || $raw === '') {
+            return '';
+        }
+
+        $id = is_int($raw) || is_string($raw)
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]])
+            : false;
+        if ($id === false) {
+            $message = 'The milestone is a milestone ID (a whole number), or 0 for none.';
+
+            throw new ValidationException(['milestoneid' => [$message]], $message);
+        }
+
+        return $id;
     }
 
     /**

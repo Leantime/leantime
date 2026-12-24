@@ -97,8 +97,9 @@ class MilestoneAnswersToolsTest extends TestCase
     }
 
     /**
-     * findTasks rows come from the to-do search, which names the creator author* and carries the
-     * milestone's name; both used to be dropped ("Untitled Milestone", "Created By: Unknown").
+     * findTasks rows come from the to-do search, which names the creator author* (authorId, no
+     * userId) and carries the milestone's name; both used to be dropped ("Untitled Milestone",
+     * "Created By: Unknown"). The fixture has the columns the search query selects.
      */
     public function test_find_tasks_shows_the_milestone_name_and_creator_and_leaves_milestones_out(): void
     {
@@ -109,7 +110,7 @@ class MilestoneAnswersToolsTest extends TestCase
 
                 return [[
                     'id' => 15824, 'headline' => 'Ship it', 'type' => 'task', 'status' => 4, 'projectId' => 125, 'projectName' => 'Releases',
-                    'milestoneid' => 14209, 'milestoneHeadline' => 'Release Jan 11', 'authorFirstname' => 'Gloria', 'authorLastname' => 'F', 'userId' => 21,
+                    'milestoneid' => 14209, 'milestoneHeadline' => 'Release Jan 11', 'authorFirstname' => 'Gloria', 'authorLastname' => 'F', 'authorId' => 21,
                 ]];
             },
         ]);

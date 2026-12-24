@@ -900,7 +900,9 @@ class Tickets
         }
 
         if (isset($searchCriteria['excludeType']) && $searchCriteria['excludeType'] != '') {
-            $query->where('zp_tickets.type', '<>', $searchCriteria['excludeType']);
+            // type is nullable and a NULL type is a task: <> alone would drop those rows too.
+            $excludeType = $searchCriteria['excludeType'];
+            $query->where(fn ($q) => $q->whereNull('zp_tickets.type')->orWhere('zp_tickets.type', '<>', $excludeType));
         }
 
         // A multi-project filter (program cross-project views) takes precedence over the

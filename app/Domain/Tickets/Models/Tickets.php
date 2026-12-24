@@ -111,7 +111,8 @@ class Tickets
             $this->description = $values['description'] ?? '';
             $this->projectId = $values['projectId'] ?? '';
             $this->editorId = $values['editorId'] ?? '';
-            $this->userId = $values['userId'] ?? '';
+            // The to-do search returns the creator's ID as authorId (and no userId).
+            $this->userId = $values['userId'] ?? $values['authorId'] ?? '';
             $this->priority = $values['priority'] ?? '';
 
             $this->date = $values['date'] ?? date('Y-m-d  H:i:s');

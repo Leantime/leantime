@@ -119,6 +119,18 @@ class ListFilterParamsTest extends TestCase
         $this->assertStringContainsString('`zp_tickets`.`editorId` in (?, ?)', $fromArrays['sql']);
     }
 
+    /**
+     * type is nullable and a NULL type is a task. Leaving milestones out keeps those rows: a bare
+     * type <> 'milestone' is not true for NULL, so it dropped them too.
+     */
+    public function test_leaving_milestones_out_keeps_to_dos_without_a_type(): void
+    {
+        $query = $this->searchQuery(['excludeType' => 'milestone']);
+
+        $this->assertStringContainsString('(`zp_tickets`.`type` is null or `zp_tickets`.`type` <> ?)', $query['sql']);
+        $this->assertContains('milestone', $query['bindings']);
+    }
+
     public function test_an_empty_array_adds_no_filter_to_the_search(): void
     {
         $this->assertSame($this->searchQuery([]), $this->searchQuery(['users' => [], 'milestone' => [''], 'type' => []]));

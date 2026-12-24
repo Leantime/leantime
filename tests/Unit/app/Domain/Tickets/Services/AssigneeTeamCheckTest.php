@@ -246,6 +246,34 @@ class AssigneeTeamCheckTest extends TestCase
      * A comma list was only parsed for the check: patch() then cleared the collaborators and
      * the create paths handed the repository a string. The parsed ids are what gets written.
      */
+    /**
+     * Both add paths read the milestone under each name the API uses (milestoneid wins) and
+     * refuse a value that isn't a milestone ID instead of casting it: 12.9 would land in
+     * milestone 12, a word in no milestone.
+     */
+    public function test_the_milestone_of_a_new_to_do_is_read_and_checked_on_both_add_paths(): void
+    {
+        $service = $this->buildService();
+
+        $service->quickAddTicket(['headline' => 'A', 'projectId' => 7, 'milestone' => '786']);
+        $service->addTicket(['headline' => 'B', 'projectId' => 7, 'editorId' => 1, 'milestoneId' => 12]);
+        $service->quickAddTicket(['headline' => 'C', 'projectId' => 7, 'milestone' => 3, 'milestoneid' => 5]);
+        $service->addTicket(['headline' => 'D', 'projectId' => 7, 'editorId' => 1]);
+        $this->assertSame([786, 12, 5, ''], array_column($this->adds, 'milestoneid'));
+
+        foreach (['12.9', 'not-a-milestone', -1, [4]] as $bad) {
+            foreach (['quickAddTicket', 'addTicket'] as $method) {
+                try {
+                    $service->$method(['headline' => 'E', 'projectId' => 7, 'editorId' => 1, 'milestoneId' => $bad]);
+                    $this->fail($method.' refuses '.json_encode($bad));
+                } catch (ValidationException $e) {
+                    $this->assertStringContainsString('milestone ID', $e->getMessage());
+                }
+            }
+        }
+        $this->assertCount(4, $this->adds, 'nothing more was written');
+    }
+
     public function test_a_comma_list_of_collaborators_is_saved_on_every_path(): void
     {
         $service = $this->buildService();
