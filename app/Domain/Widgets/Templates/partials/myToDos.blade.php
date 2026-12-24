@@ -5,6 +5,7 @@
     'groupBy' => '',
     'allProjects' => [],
     'allAssignedprojects' => [],
+    'newTodoProjects' => [],
     'projectFilter' => '',
 ])
 
@@ -170,7 +171,8 @@
                         {!! file_get_contents(ROOT . "/dist/images/svg/undraw_a_moment_to_relax_bbpa.svg") !!}
                     </div>
                     <br/>
-                    <h4>{{ __("text.no_tasks_assigned") }}</h4>
+                    <h4>{{ $newTodoProjects === [] ? __("text.no_tasks_assigned_view_only") : __("text.no_tasks_assigned") }}</h4>
+                    @if ($newTodoProjects !== [])
                     <x-global::actions.add-toggle for="quickAddForm-emptyGroup" class="tw-inline-flex" />
 
                     <x-global::actions.add-panel id="quickAddForm-emptyGroup" class="quickAddForm"
@@ -191,12 +193,12 @@
                                 </div>
                                 <div>
                                     {{-- A strategy or program isn't listed (#4015): ask instead of preselecting the first project. --}}
-                                    @php $projectPicked = collect($allAssignedprojects)->contains('id', session('currentProject')); @endphp
+                                    @php $projectPicked = collect($newTodoProjects)->contains('id', session('currentProject')); @endphp
                                     <x-global::forms.select name="projectId" :required="! $projectPicked">
                                         @unless ($projectPicked)
                                             <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
                                         @endunless
-                                        @foreach($allAssignedprojects as $project)
+                                        @foreach($newTodoProjects as $project)
                                             <option value="{{ $project['id']  }}"
 
                                                 {{ (session('currentProject') == $project['id'] ) ? 'selected' : '' }}
@@ -222,6 +224,7 @@
                             </div>
                         </form>
                     </x-global::actions.add-panel>
+                    @endif
 
 
                 </div>
@@ -246,8 +249,11 @@
                 <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="$ticketGroup['total'] ?? count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
                     <x-slot:title>{!! __($ticketGroup["labelName"]) !!}</x-slot:title>
                     <x-slot:actions>
-                        <x-global::actions.add-toggle :for="'quickAddForm-'.$groupKey" variant="icon" reveal="hover" />
+                        @if ($newTodoProjects !== [])
+                            <x-global::actions.add-toggle :for="'quickAddForm-'.$groupKey" variant="icon" reveal="hover" />
+                        @endif
                     </x-slot:actions>
+                        @if ($newTodoProjects !== [])
                         <x-global::actions.add-panel :id="'quickAddForm-'.$groupKey" class="quickAddForm"
                              style="margin-bottom:15px; padding-bottom:5px; padding-left:5px;">
                             <form method="post"
@@ -266,12 +272,12 @@
                                     </div>
                                     <div>
                                         {{-- A strategy or program isn't listed (#4015): ask instead of preselecting the first project. --}}
-                                        @php $projectPicked = collect($allAssignedprojects)->contains('id', $groupBy === "project" ? $groupKey : session('currentProject')); @endphp
+                                        @php $projectPicked = collect($newTodoProjects)->contains('id', $groupBy === "project" ? $groupKey : session('currentProject')); @endphp
                                         <x-global::forms.select name="projectId" :required="! $projectPicked">
                                             @unless ($projectPicked)
                                                 <option value="" selected disabled>{{ __('input.placeholders.choose_project') }}</option>
                                             @endunless
-                                            @foreach($allAssignedprojects as $project)
+                                            @foreach($newTodoProjects as $project)
                                                 <option value="{{ $project['id']  }}"
 
                                                     {{ (($groupBy === "project" && $project['id'] == $groupKey) || ($groupBy !== "project" && session('currentProject') == $groupKey)) ? 'selected' : '' }}
@@ -306,6 +312,7 @@
                                 </div>
                             </form>
                         </x-global::actions.add-panel>
+                        @endif
 
                         <div class="sortable-list" data-container-type="section" data-group-key="{{ $groupKey }}" style="padding-left:5px;">
                             @foreach ($ticketGroup['tickets'] as $row)

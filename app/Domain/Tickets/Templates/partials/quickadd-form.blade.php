@@ -60,7 +60,7 @@ $hasError = $isActive && !empty($reopenState['error']);
                    id="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
                    class="form-control quickAddInput {{ $hasError ? 'error' : '' }}"
                    placeholder="{{ __('label.quickAddPlaceholder', 'What are you working on? ↵') }}"
-                   value="{{ htmlspecialchars($savedHeadline) }}"
+                   value="{{ $savedHeadline }}"
                    {{ $isActive ? 'autofocus' : '' }}
                    data-quickadd-input
                    data-lt-add-focus />

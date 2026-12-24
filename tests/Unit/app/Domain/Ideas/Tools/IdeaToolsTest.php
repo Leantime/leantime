@@ -33,14 +33,18 @@ class IdeaToolsTest extends TestCase
     {
         $ideas = $this->ideas([
             'getAllBoards' => fn () => [['id' => 3, 'title' => 'Party inspiration']],
-            'getBoardItems' => fn () => [['id' => 41, 'description' => 'Taco bar', 'box' => 'research', 'data' => 'Ask the caterer', 'tags' => 'food', 'milestoneHeadline' => '', 'commentCount' => 2]],
+            'getBoardItems' => fn () => [
+                ['id' => 41, 'description' => 'Taco bar', 'box' => 'research', 'stage' => 'research', 'stageName' => 'Discovery', 'data' => 'Ask the caterer', 'tags' => 'food', 'milestoneHeadline' => '', 'commentCount' => 2],
+                ['id' => 42, 'description' => 'Piñata', 'box' => '0', 'stage' => 'idea', 'data' => '', 'tags' => '', 'milestoneHeadline' => '', 'commentCount' => 0],
+            ],
         ]);
 
         $boards = (string) (new GetIdeaBoardsTool($ideas))->handle(new Request(['projectId' => 9]))->content();
         $list = (string) (new GetIdeasTool($ideas))->handle(new Request(['boardId' => 3]))->content();
 
         $this->assertMatchesRegularExpression('/id\W+3\b.*?title\W+Party inspiration/si', $boards);
-        $this->assertMatchesRegularExpression('/id\W+41\b.*?title\W+Taco bar.*?stage\W+research/si', $list);
+        $this->assertMatchesRegularExpression('/id\W+41\b.*?title\W+Taco bar.*?stage\W+Discovery \(research\)/si', $list, 'the column as the board names it, with its key');
+        $this->assertMatchesRegularExpression('/id\W+42\b.*?stage\W+idea\b/si', $list, 'without a name, the key alone');
     }
 
     public function test_create_board_and_idea_pass_the_given_values(): void
