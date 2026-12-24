@@ -1423,4 +1423,77 @@ class TimesheetsServiceTest extends TestCase
 
         $this->makeService(timesheetsRepo: $repo, perms: $perms)->markInvoiced([7]);
     }
+
+    /**
+     * logTime checks the type of work against the same list editTimeEntry does. An unknown type
+     * used to be saved as is and shown as General, billable.
+     */
+    public function test_log_time_refuses_an_unknown_type_of_work(): void
+    {
+        $saved = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'addTime' => function (array $values) use (&$saved): bool {
+                $saved[] = $values['kind'];
+
+                return true;
+            },
+        ]);
+        $users = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $users);
+        $general = TimesheetRepository::GENERAL_WORK_TICKET_ID;
+
+        try {
+            $service->logTime($general, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'Design']);
+            $this->fail('an unknown type is refused');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('The kind is one of: GENERAL_BILLABLE, GENERAL_NOT_BILLABLE', $e->getMessage());
+        }
+        $this->assertSame([], $saved, 'nothing is saved');
+
+        $this->assertTrue($service->logTime($general, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'DEVELOPMENT']));
+        $this->assertSame(['DEVELOPMENT'], $saved);
+    }
+
+    /** upsertTime (the timesheet grid, and JSON-RPC) checks the type of work the same way. */
+    public function test_upsert_time_refuses_an_unknown_type_of_work(): void
+    {
+        $saved = false;
+        $repo = $this->make(TimesheetRepository::class, [
+            'hasTimeOfKind' => fn () => false,
+            'upsertTimesheetEntry' => function () use (&$saved): bool {
+                $saved = true;
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]));
+
+        $this->expectException(ValidationException::class);
+        try {
+            $service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'Design']);
+        } finally {
+            $this->assertFalse($saved, 'nothing is saved');
+        }
+    }
+
+    /**
+     * Entries stored with an unknown type before it was refused stay editable: the week grid
+     * sends the type of every row back, so refusing it would fail each save of that week.
+     */
+    public function test_upsert_time_keeps_the_unknown_type_an_entry_already_has(): void
+    {
+        $saved = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'hasTimeOfKind' => fn (int $userId, int $ticketId, string $kind) => $kind === 'Design',
+            'upsertTimesheetEntry' => function (array $values) use (&$saved): bool {
+                $saved[] = [$values['kind'], $values['hours']];
+
+                return false;
+            },
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]));
+
+        $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
+        $this->assertSame([['Design', 2]], $saved);
+    }
 }

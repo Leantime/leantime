@@ -13,6 +13,8 @@ use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\Push as PushService;
 use Leantime\Domain\Notifications\Services\PushRelay;
+use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
+use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 
@@ -30,6 +32,8 @@ class EditCompanySettings extends Controller
 
     private ClientService $clientService;
 
+    private PluginService $pluginService;
+
     /**
      * init - initialize private variables
      */
@@ -40,6 +44,7 @@ class EditCompanySettings extends Controller
         PushService $pushService,
         PushRelay $pushRelay,
         ClientService $clientService,
+        PluginService $pluginService,
     ): void {
         $this->APIService = $APIService;
         $this->settingsSvc = $settingsSvc;
@@ -47,6 +52,7 @@ class EditCompanySettings extends Controller
         $this->pushService = $pushService;
         $this->pushRelay = $pushRelay;
         $this->clientService = $clientService;
+        $this->pluginService = $pluginService;
     }
 
     /**
@@ -88,6 +94,12 @@ class EditCompanySettings extends Controller
         $this->tpl->assign('pushDirectConfigured', $this->pushService->sendPath() === 'direct');
         // Without the licensed plugin the relay never sends, so its settings show grayed out.
         $this->tpl->assign('pushRelayAvailable', $this->pushRelay->isAvailable());
+        // The Plugins tab is only for people who may manage plugins. It saves to the plugin page, which checks that too.
+        $this->tpl->assign('pluginSettings', can(PluginsPermissions::MANAGE) ? [
+            // Null where plugins can't be updated at all: there is nothing to switch.
+            'autoUpdate' => $this->pluginService->isPluginFolderReadOnly() ? null : $this->pluginService->isAutoUpdateEnabled(),
+            'showStorePictures' => $this->pluginService->showsStorePictures(),
+        ] : null);
         $this->tpl->assign('relevanceLevels', [
             Notification::RELEVANCE_ALL => 'label.notifications_all_activity',
             Notification::RELEVANCE_MY_WORK => 'label.notifications_my_work',

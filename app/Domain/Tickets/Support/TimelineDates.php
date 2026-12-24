@@ -13,7 +13,8 @@ use Carbon\CarbonImmutable;
  * - A to-do that misses one or both of them: what is there places the bar. It ends on the due
  *   date (dateToFinish) when nothing else says where it ends, and an entry with a single known
  *   day covers that day.
- * - Nothing to go by, or a milestone that misses a planned date: two days from now.
+ * - Nothing to go by, or a milestone that misses a planned date: two days from now, or the
+ *   milestone's own start day when that is later.
  *
  * This only reads dates. The timeline saves planned dates when someone moves or resizes a bar.
  */
@@ -51,9 +52,12 @@ final class TimelineDates
 
         $soon = $now->addDays(2)->format('Y-m-d');
 
+        $start = $hasStart ? $editFrom : $soon;
+
         return [
-            'start' => $hasStart ? $editFrom : $soon,
-            'end' => $hasEnd ? $editTo : $soon,
+            'start' => $start,
+            // Without an end: two days from now, but never before its start (a bar can't run backwards).
+            'end' => $hasEnd ? $editTo : max($soon, substr($start, 0, 10)),
         ];
     }
 }

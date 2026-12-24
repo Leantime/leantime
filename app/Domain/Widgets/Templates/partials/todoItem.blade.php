@@ -230,7 +230,7 @@
             @include('widgets::partials.todoItem', ['ticket' => $childTicket, 'statusLabels' => $statusLabels, 'onTheClock' => $onTheClock, 'tpl' => $tpl, 'level' => $level + 1, 'groupKey' => $groupKey])
         @endforeach
 
-        @if($level == 0 && $ticket['type'] === "milestone")
+        @if($level == 0 && $ticket['type'] === "milestone" && can('tickets.create', $ticket['projectId']))
 
             {{-- A new to-do in this milestone: the "+ Add To-Do" link under its to-dos opens it. --}}
             <x-global::actions.add-panel :id="'task-add-form-'.$groupKey.'-'.$ticket['id']">

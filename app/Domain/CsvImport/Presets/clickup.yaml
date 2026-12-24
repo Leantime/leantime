@@ -26,6 +26,9 @@ columns:
   Date Created: date
   # In milliseconds: read as hours.
   Time Estimated: planHours
+  # The List the task is in, the ClickUp level that holds tasks, as a project does: the check step
+  # finds the project of that name or offers to create it. A Folder or Space export has one per List.
+  List Name: projectName
 
 # The column that names each task in ClickUp. Leantime remembers it with the to-do, so importing
 # the same tasks again can update the to-dos instead of adding them twice.

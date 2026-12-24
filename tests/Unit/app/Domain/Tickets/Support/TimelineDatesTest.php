@@ -91,5 +91,8 @@ class TimelineDatesTest extends TestCase
         $this->assertSame(['2027-01-04 08:00:00', '2027-01-30 08:00:00'], $milestone('2027-01-04 08:00:00', '2027-01-30 08:00:00'));
         $this->assertSame(['2026-12-25', '2027-01-30 08:00:00'], $milestone(null, '2027-01-30 08:00:00'));
         $this->assertSame(['2026-12-25', '2026-12-25'], $milestone(null, null));
+        // Without an end, the bar never ends before it starts.
+        $this->assertSame(['2027-01-04 08:00:00', '2027-01-04'], $milestone('2027-01-04 08:00:00', null));
+        $this->assertSame(['2026-12-01 08:00:00', '2026-12-25'], $milestone('2026-12-01 08:00:00', null));
     }
 }
