@@ -95,15 +95,19 @@
                     $dependencyList[] = $mlst->milestoneid;
                 }
 
-                $startDate = dtHelper()->isValidDateString($mlst->editFrom) ? $mlst->editFrom : dtHelper()->userNow()->addDays(2)->format('Y-m-d');
-                // Without an end: the day after tomorrow, but never before its start (a bar can't run backwards).
-                $endDate = dtHelper()->isValidDateString($mlst->editTo) ? $mlst->editTo : max(dtHelper()->userNow()->addDays(2)->format('Y-m-d'), substr((string) $startDate, 0, 10));
+                $barDates = \Leantime\Domain\Tickets\Support\TimelineDates::range(
+                    $mlst->type,
+                    $mlst->editFrom,
+                    $mlst->editTo,
+                    $mlst->dateToFinish,
+                    dtHelper()->userNow()
+                );
 
                 echo "{
                             id :'".$mlst->id."',
                             name :".json_encode($headline, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP).",
-                            start :'".$startDate."',
-                            end :'".$endDate."',
+                            start :'".$barDates['start']."',
+                            end :'".$barDates['end']."',
                             progress :'".format($mlst->percentDone)->decimal()."',
                             dependencies :'".implode(',', $dependencyList)."',
                             custom_class :'',
