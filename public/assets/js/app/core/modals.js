@@ -730,17 +730,20 @@ leantime.modals = (function () {
     // filter does both for every dialog, also the ones a page opens itself (jQuery.nmManual,
     // .nyroModal()).
     jQuery(document).ready(function () {
+        var releaseDialog = function (dialog) {
+            releaseContent(dialog.elts.cont && dialog.elts.cont[0], false);
+        };
         jQuery.nmFilters({
             loadedContent: {
                 is: function () {
                     return true;
                 },
+                // A form saved in the dialog: the answer is here and is about to replace what the dialog holds.
+                filledContent: releaseDialog,
                 afterShowCont: function (dialog) {
                     leantime.initLoadedContent(dialog.elts.cont[0]);
                 },
-                beforeClose: function (dialog) {
-                    releaseContent(dialog.elts.cont && dialog.elts.cont[0], false);
-                }
+                beforeClose: releaseDialog
             }
         });
     });
