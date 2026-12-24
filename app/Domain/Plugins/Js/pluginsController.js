@@ -13,7 +13,7 @@ leantime.pluginsController = (function () {
      * the server never sends one back.
      */
     var bundleKey = '';
-    var run = { total: 0, notIncluded: 0, left: [], failed: [], key: '', isStopped: false };
+    var run = { total: 0, notIncluded: [], left: [], failed: [], key: '', isStopped: false };
     var isListLoaded = false;
 
     var keyBox = function (form) {
@@ -59,9 +59,9 @@ leantime.pluginsController = (function () {
         var count = filledForms().length;
         var isRunning = run.left.length > 0;
         if (!isRunning && isListLoaded) {
-            // The box stays while the key has a use. "12 of 12 installed" stays until the page is left.
+            // The box stays while the key has a use, or was refused. "12 of 12 installed" stays until the page is left.
             var isDone = run.total > 0 && run.key !== '' && run.failed.length === 0;
-            var hasBox = !isDone && (installForms().length > 1 || run.failed.length > 0);
+            var hasBox = !isDone && (installForms().length > 1 || run.failed.length > 0 || bundle('error').textContent !== '');
             bundle().hidden = !hasBox && run.total === 0;
             bundle().classList.toggle('plugin-bundle--done', !hasBox);
             bundle('form').hidden = bundle('where').hidden = !hasBox;
@@ -71,6 +71,8 @@ leantime.pluginsController = (function () {
             }
         }
         button.setAttribute('aria-disabled', isRunning ? 'true' : 'false');
+        // The rows that wait go with the key they were sent with.
+        bundle('key').readOnly = isRunning;
         button.classList.toggle('btn-primary', isRunning || count > 0);
         button.classList.toggle('btn-default', !isRunning && count === 0);
         button.textContent = isRunning
@@ -112,7 +114,7 @@ leantime.pluginsController = (function () {
             return;
         }
 
-        done.append(done.getAttribute('data-text').replace('%1$s', run.total - run.notIncluded - run.failed.length).replace('%2$s', run.total - run.notIncluded));
+        done.append(done.getAttribute('data-text').replace('%1$s', run.total - run.notIncluded.length - run.failed.length).replace('%2$s', run.total - run.notIncluded.length));
         Object.keys(reasons).forEach(function (reason) {
             var line = document.createElement('div');
             line.className = 'plugin-error';
@@ -158,7 +160,7 @@ leantime.pluginsController = (function () {
 
         run = {
             total: forms.length,
-            notIncluded: 0,
+            notIncluded: [],
             failed: [],
             key: bundleKey,
             isStopped: false,
@@ -208,7 +210,8 @@ leantime.pluginsController = (function () {
         title.textContent = title.getAttribute('data-more');
 
         var available = document.querySelector('.plugin-available');
-        if (available.querySelector('[data-plugin-row]') === null) {
+        // Not with a warning in it: the store that can't be reached, or a folder Leantime can't read.
+        if (available.querySelector('[data-plugin-row]') === null && !available.hasAttribute('data-plugin-warning')) {
             available.hidden = true;
         }
 
@@ -228,8 +231,7 @@ leantime.pluginsController = (function () {
         }
 
         run.left.splice(place, 1);
-        var form = installForm(identifier);
-        if (form !== null && !run.isStopped && form.closest('[data-plugin-row]').querySelector('.plugin-error--quiet') === null) {
+        if (installForm(identifier) !== null && !run.isStopped && run.notIncluded.indexOf(identifier) === -1) {
             run.failed.push(identifier);
         }
         if (run.left.length > 0) {
@@ -263,9 +265,8 @@ leantime.pluginsController = (function () {
 
         if (problem === 'not_in_bundle') {
             // Nothing is wrong with the key: this plugin just isn't part of it, so it doesn't count.
-            run.notIncluded++;
+            run.notIncluded.push(form.elements.identifier.value);
             keyBox(form).value = '';
-            error.classList.add('plugin-error--quiet');
         } else if (problem === 'license_key_unknown' || problem === 'plan_ended') {
             // The answer would be the same for every plugin, so it is asked once and said once.
             run.isStopped = true;
@@ -475,6 +476,16 @@ leantime.pluginsController = (function () {
         }
     });
 
+    // Before the next plugin in the queue is asked for, so a refused key isn't sent again.
+    document.addEventListener('htmx:afterSwap', function (event) {
+        var row = event.target;
+        var form = row.matches && row.matches('[data-plugin-row]') ? row.querySelector('[data-plugin-key-form]') : null;
+        var error = form ? row.querySelector('[data-plugin-error]') : null;
+        if (error && form.elements.identifier) {
+            readRefusal(form, error);
+        }
+    });
+
     document.addEventListener('htmx:load', function (event) {
         var row = event.detail.elt;
         if (row.matches && row.matches('.plugin-available')) {
@@ -495,12 +506,11 @@ leantime.pluginsController = (function () {
         var form = row.querySelector('[data-plugin-key-form]');
         var error = row.querySelector('[data-plugin-error]');
         var box = form ? keyBox(form) : null;
-        if (form && form.elements.identifier && error) {
-            readRefusal(form, error);
-        }
         if (box && error) {
             // The box is the one from before the answer (hx-preserve), so it doesn't know yet.
-            if (error.textContent.trim() !== '' && !error.classList.contains('plugin-error--quiet')) {
+            var isQuiet = form.elements.identifier && run.notIncluded.indexOf(form.elements.identifier.value) !== -1 && box.value === '';
+            error.classList.toggle('plugin-error--quiet', isQuiet);
+            if (error.textContent.trim() !== '' && !isQuiet) {
                 box.setAttribute('aria-invalid', 'true');
             } else {
                 box.removeAttribute('aria-invalid');

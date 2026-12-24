@@ -9,7 +9,7 @@
 @php
     $rows = [...$available['byHand'], ...$available['store']];
 @endphp
-<div class="plugin-available">
+<div class="plugin-available" @if ($available['unreadable'] !== [] || ! $available['storeReachable']) data-plugin-warning @endif>
     @if ($rows !== [] || $available['unreadable'] !== [] || ! $available['storeReachable'])
         <x-global::elements.section-header as="h2" class="plugin-section-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
             <span data-plugin-available-title data-more="{{ __('headlines.more_plugins') }}">{{ $hasInstalled ? __('headlines.more_plugins') : __('headlines.install_plugins') }}</span>
