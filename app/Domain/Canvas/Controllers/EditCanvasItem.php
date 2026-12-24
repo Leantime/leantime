@@ -125,6 +125,17 @@ class EditCanvasItem extends Controller
     }
 
     /**
+     * Fields only this board type's window has, stored with a new item.
+     *
+     * @param  array<string, mixed>  $params  Request parameters
+     * @return array<string, mixed>
+     */
+    protected function extraItemValues(array $params): array
+    {
+        return [];
+    }
+
+    /**
      * post - handle post requests
      */
     #[RequiresPermission(BlueprintsPermissions::EDIT, entityScoped: true)]
@@ -280,7 +291,7 @@ class EditCanvasItem extends Controller
                     ];
 
                     // Resolves the target board's real project from canvasId and authorizes CREATE.
-                    $id = $this->blueprintsService->createCanvasItem($canvasItem, $canvasType);
+                    $id = $this->blueprintsService->createCanvasItem($canvasItem + $this->extraItemValues($params), $canvasType);
 
                     // The board need not be in the session's project: notify the project the new
                     // item actually landed in.

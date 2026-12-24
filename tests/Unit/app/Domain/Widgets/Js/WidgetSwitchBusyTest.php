@@ -34,7 +34,7 @@ class WidgetSwitchBusyTest extends TestCase
             on: () => {},
             setStatic: () => {},
             margin: () => {},
-            el: { appendChild: () => {} },
+            el: { appendChild: () => {}, children: [] },
         };
         const node = { id: 'widget_wrapper_calendar' };
         global.window = global;
@@ -46,6 +46,7 @@ class WidgetSwitchBusyTest extends TestCase
         global.console.error = () => {};
         global.document = {
             querySelector: () => ({ gridstack: grid }),
+            querySelectorAll: () => [],
             getElementById: () => null,
             createElement: () => ({ content: { querySelector: () => node } }),
         };
