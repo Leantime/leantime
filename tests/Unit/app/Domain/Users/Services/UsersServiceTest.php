@@ -1020,10 +1020,11 @@ class UsersServiceTest extends TestCase
 
     public function test_the_company_setting_and_six_hours_are_saved_as_picked(): void
     {
-        foreach (['' => 0, '21600' => 21600, '36000' => 21600] as $sent => $stored) {
+        // The request middleware turns the empty choice into null.
+        foreach ([['', 0], [null, 0], ['21600', 21600], ['36000', 21600]] as [$sent, $stored]) {
             $saved = [];
             $this->makeService($this->profileRepo(), ['settingsService' => $this->settingsStore([], $saved)])
-                ->saveOwnNotificationPreferences(1, ['messagesfrequency' => (string) $sent]);
+                ->saveOwnNotificationPreferences(1, ['messagesfrequency' => $sent]);
 
             $this->assertSame($stored, $saved['usersettings.1.messageFrequency']);
         }

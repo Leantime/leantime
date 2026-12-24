@@ -1423,7 +1423,9 @@ class Users extends BaseService
         $this->userRepo->editOwn($values, $userId);
 
         // Storing option messagefrequency
-        $this->settingsService->saveSetting('usersettings.'.$userId.'.messageFrequency', EmailFrequency::seconds($post['messagesfrequency'] ?? 3600));
+        // An empty choice means "company setting" and arrives as null; only a missing key gets the default.
+        $frequency = array_key_exists('messagesfrequency', $post) ? $post['messagesfrequency'] : 3600;
+        $this->settingsService->saveSetting('usersettings.'.$userId.'.messageFrequency', EmailFrequency::seconds($frequency));
 
         // The push switch is its own channel setting. Unlike the email checkbox, a missing key
         // leaves it unchanged, so clients that predate the switch never turn it off by omission;
