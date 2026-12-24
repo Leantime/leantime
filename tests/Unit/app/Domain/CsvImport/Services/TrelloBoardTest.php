@@ -232,6 +232,18 @@ class TrelloBoardTest extends TestCase
         $this->assertNotContains('Old ideas', array_column($this->reader()->read($this->file(json_encode($this->board())))->rows, 'Name'), 'an archived list is no row');
     }
 
+    public function test_the_checklist_items_of_an_archived_card_are_archived_too(): void
+    {
+        $board = $this->board();
+        foreach ($board['cards'] as &$card) {
+            $card['closed'] = true;
+        }
+        unset($card);
+        $rows = array_column($this->reader()->read($this->file(json_encode($board)))->rows, 'Archived', 'Name');
+
+        $this->assertSame(['Yes', 'Yes'], [$rows['Beans'], $rows['Tomatoes']], 'an unticked item of an archived card is not open work');
+    }
+
     public function test_a_board_with_only_archived_cards_is_read(): void
     {
         $board = $this->board();

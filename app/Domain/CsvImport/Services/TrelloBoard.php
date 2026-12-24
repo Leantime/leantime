@@ -31,7 +31,7 @@ use Carbon\CarbonImmutable;
  * so it never takes the place of the board's own column.
  *
  * Archived cards and the cards of archived lists come in too, with Yes in the Archived column, so
- * the import gives them the project's Archived status. A card of an archived list has no Parent:
+ * the import gives them the project's Archived status; so do their checklist items. A card of an archived list has no Parent:
  * an archived list isn't a row. archived() says how many cards are archived.
  */
 class TrelloBoard
@@ -213,6 +213,8 @@ class TrelloBoard
                         'Created' => $this->createdAt((string) ($item['id'] ?? '')),
                         'Board' => $boardName,
                         'Parent' => $cardId,
+                        // An archived card's open items must not come in as open work.
+                        'Archived' => ! empty($card['__archived']) ? 'Yes' : '',
                         'Checklist' => trim((string) ($checklist['name'] ?? '')),
                     ];
                 }
