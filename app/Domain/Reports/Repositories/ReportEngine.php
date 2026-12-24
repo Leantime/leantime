@@ -45,6 +45,37 @@ class ReportEngine
             return [];
         }
 
+        return $this->milestoneQuery($userId, $clientId)
+            ->whereIn('zp_tickets.projectId', $projectIds)
+            ->orderBy('zp_tickets.editTo')
+            ->get()
+            ->all();
+    }
+
+    /**
+     * The given milestones the requesting user may see, from any project. Ids of deleted
+     * milestones, and of tickets that aren't milestones, are left out.
+     *
+     * @param  int[]  $milestoneIds
+     * @return array<int, object>
+     */
+    public function getMilestonesByIds(array $milestoneIds, int $userId, int $clientId): array
+    {
+        if ($milestoneIds === []) {
+            return [];
+        }
+
+        return $this->milestoneQuery($userId, $clientId)
+            ->whereIn('zp_tickets.id', $milestoneIds)
+            ->get()
+            ->all();
+    }
+
+    /**
+     * The milestones the requesting user may see, with their project's name.
+     */
+    private function milestoneQuery(int $userId, int $clientId): Builder
+    {
         $query = $this->connection->table('zp_tickets')
             ->select([
                 'zp_tickets.id',
@@ -62,13 +93,11 @@ class ReportEngine
             ->selectRaw("'milestone' AS ".$this->dbHelper->wrapColumn('type'))
             ->selectRaw("CASE WHEN (zp_tickets.tags IS NULL OR zp_tickets.tags = '') THEN 'var(--grey)' ELSE zp_tickets.tags END AS tags")
             ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
-            ->where('zp_tickets.type', '=', 'milestone')
-            ->whereIn('zp_tickets.projectId', $projectIds)
-            ->orderBy('zp_tickets.editTo');
+            ->where('zp_tickets.type', '=', 'milestone');
 
         $this->applyAccessPredicate($query, $userId, $clientId);
 
-        return $query->get()->all();
+        return $query;
     }
 
     /**

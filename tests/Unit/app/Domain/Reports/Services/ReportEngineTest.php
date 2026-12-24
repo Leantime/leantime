@@ -208,6 +208,45 @@ class ReportEngineTest extends TestCase
         $this->assertTrue($milestone->keyTasks[0]->isDone);
     }
 
+    public function test_milestone_states_follow_the_status_and_the_progress(): void
+    {
+        $this->repository->expects($this->once())->method('getMilestonesByIds')->with([1, 2, 3, 4, 5])->willReturn([
+            $this->milestone(1, ['status' => 3]),
+            $this->milestone(2, ['status' => 2]),
+            // Status still "New", but one of its two tasks is done.
+            $this->milestone(3, ['status' => 1]),
+            $this->milestone(4, ['status' => 1]),
+            // 5 was deleted.
+        ]);
+        $this->repository->expects($this->once())->method('getTasksForMilestones')->willReturn([
+            (object) ['id' => 31, 'milestoneid' => 3, 'projectId' => 10, 'status' => 3, 'storypoints' => 3, 'priority' => 3],
+            (object) ['id' => 32, 'milestoneid' => 3, 'projectId' => 10, 'status' => 1, 'storypoints' => 3, 'priority' => 3],
+            (object) ['id' => 41, 'milestoneid' => 4, 'projectId' => 10, 'status' => 1, 'storypoints' => 3, 'priority' => 3],
+        ]);
+        $this->repository->expects($this->once())->method('getStatusHistoryForTickets')->with([1])->willReturn([
+            (object) ['ticketId' => 1, 'changeValue' => '3', 'dateModified' => '2026-05-10 09:00:00'],
+        ]);
+
+        $states = $this->service->getMilestoneStates([1, 2, 3, 4, 5, 1]);
+
+        $this->assertSame([1 => 'done', 2 => 'started', 3 => 'started', 4 => 'open'], array_map(fn (array $s) => $s['state'], $states));
+        $this->assertSame('2026-05-10', $states[1]['completedOn']->format('Y-m-d'));
+        $this->assertSame(50.0, $states[3]['percentDone']);
+    }
+
+    public function test_milestone_states_leave_out_projects_whose_reports_the_user_may_not_see(): void
+    {
+        $permissionService = $this->createMock(PermissionService::class);
+        $permissionService->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId) => $projectId === 10);
+        $this->service->setPermissionService($permissionService);
+        $this->repository->method('getMilestonesByIds')->willReturn([
+            $this->milestone(1, ['status' => 3]),
+            $this->milestone(2, ['status' => 3, 'projectId' => 11]),
+        ]);
+
+        $this->assertSame([1], array_keys($this->service->getMilestoneStates([1, 2])));
+    }
+
     public function test_slippage_reports_milestones_pushed_out_and_added_mid_period(): void
     {
         $this->repository->method('getMilestonesForProjects')->willReturn([
