@@ -463,6 +463,18 @@ class Presets
     }
 
     /**
+     * The file's column that says a row was archived in the tool it came from (Trello's
+     * "Archived"), or null when the preset has none or the file lacks it.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function archivedColumn(?array $preset, array $headings): ?string
+    {
+        return $this->presetColumn($preset, 'archived', $headings);
+    }
+
+    /**
      * The file's column with each row's id in the tool it came from (Jira's "Issue id"), or null.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.

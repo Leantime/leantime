@@ -2034,6 +2034,36 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['Waiting' => [4]], $connector->reviewProblems($flags)['fixable']['Status'][Connector::UNKNOWN_STATUS]);
     }
 
+    public function test_an_archived_row_gets_leantimes_archived_status(): void
+    {
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+        $projects = [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ];
+        $status = function (array $labels, array $row = [Connector::ARCHIVED => '1', 'Status' => '']) use ($fields, $projects): ?int {
+            $calls = [];
+            $connector = $this->connector($calls, ['getStatusLabels' => fn () => $labels], $projects);
+            $flags = $connector->parseValues($fields, [['Summary' => 'A', 'Project' => 'Website'] + $row], 'tickets');
+            $this->assertSame([], $flags, 'an archived row is no question');
+
+            return $connector->reviewedValues()[0]['status'];
+        };
+
+        // Leantime's protected Archived status (-1), also in a project with its own statuses.
+        $this->assertSame(-1, $status([3 => ['name' => 'status.new', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE'], 0 => ['name' => 'status.done', 'statusType' => 'DONE']]));
+        $this->assertSame(-1, $status([0 => ['name' => 'Finished', 'statusType' => 'DONE'], 8 => ['name' => 'Archived', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE']]), 'by its id, not a status someone named Archived');
+        // Without it (a status set the repository didn't complete): the usual done status.
+        $this->assertSame(0, $status([3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']]));
+        // Only the check step archives a row: a status cell can't ask for it.
+        $this->assertNull($status([3 => ['name' => 'status.new', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE']], ['Status' => 'kind:archived']));
+    }
+
     public function test_a_kind_of_status_finds_the_usual_status_on_a_translated_install(): void
     {
         // A German install: the default statuses are stored as language keys and read in German.
