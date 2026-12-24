@@ -223,6 +223,21 @@ class PlanInFreeTimeTest extends TestCase
         $this->assertSame("Working hours used: 07:00 to 10:00. The one not given is from the person's profile.", $mixed['workday']['note']);
     }
 
+    /**
+     * Los Angeles moves its clocks forward on 14 March 2027. The given -08:00 offset stays on the
+     * times returned, but the working day follows the person's clock: 07:00 on the 14th is 06:00
+     * at -08:00.
+     */
+    public function test_working_hours_follow_the_persons_clock_across_daylight_saving(): void
+    {
+        $this->workHours = ['workStart' => 7, 'workEnd' => 15];
+
+        $plan = $this->service()->planInFreeTime($this->steps([480, 60]), '2027-03-13T00:00:00-08:00', keepOrder: true);
+
+        $this->assertSame(['2027-03-13T07:00:00-08:00', '2027-03-14T06:00:00-08:00'], array_column($plan['scheduled'], 'dateFrom'));
+        $this->assertSame('2027-03-14T07:00:00-08:00', $plan['scheduled'][1]['dateTo']);
+    }
+
     public function test_profile_hours_past_midnight_plan_in_09_to_18_and_say_so(): void
     {
         $this->workHours = ['workStart' => 22, 'workEnd' => 6];

@@ -885,7 +885,8 @@ class Calendar extends BaseService
      * most MAX_PLAN_DAYS (60) days: a later $until is moved back to 60 days after $from. An item
      * longer than the working day is reported as unscheduled straight away.
      *
-     * Working hours left out come from the user's profile (My Profile, work hours). Without
+     * Days and working hours are on the user's own clock (their timezone setting), daylight saving
+     * included. Working hours left out come from the user's profile (My Profile, work hours). Without
      * profile hours, or with hours that run past midnight, the planner uses 09:00 to 18:00. The
      * result's 'workday' says which hours were used and where they came from.
      *
@@ -918,6 +919,14 @@ class Calendar extends BaseService
         $until = is_string($until) && $until !== '' ? dtHelper()->parseUserDateTime($until) : ($until instanceof CarbonImmutable ? $until : $from->addDays(7));
         // Each day costs two calendar reads, so the window is capped.
         $until = min($until, $from->addDays(self::MAX_PLAN_DAYS));
+
+        // Plan on the person's own clock, so each day's working hours follow it across a daylight
+        // saving change (an ISO 8601 date carries a fixed offset). Times come back in $from's timezone.
+        $outputTimezone = $from->getTimezone();
+        $planTimezone = session('usersettings.timezone') ?: $outputTimezone;
+        $from = $from->setTimezone($planTimezone);
+        $until = $until->setTimezone($planTimezone);
+        $iso = fn (CarbonImmutable $time): string => $time->setTimezone($outputTimezone)->toIso8601String();
 
         $workday = $this->workdayHours($workdayStart, $workdayEnd);
         $workdayStart = $workday['start'];
@@ -987,7 +996,7 @@ class Calendar extends BaseService
 
                     $cursor = $placed->addMinutes($minutes);
                     // The planned times win over any dateFrom/dateTo the item came with.
-                    $scheduled[] = ['dateFrom' => $placed->toIso8601String(), 'dateTo' => $cursor->toIso8601String()] + array_shift($pending);
+                    $scheduled[] = ['dateFrom' => $iso($placed), 'dateTo' => $iso($cursor)] + array_shift($pending);
                 }
 
                 continue;
@@ -1001,7 +1010,7 @@ class Calendar extends BaseService
                 foreach ($slots as $key => $slot) {
                     if ($slot['end']->getTimestamp() - $slot['start']->getTimestamp() >= $minutes * 60) {
                         $end = $slot['start']->addMinutes($minutes);
-                        $scheduled[] = ['dateFrom' => $slot['start']->toIso8601String(), 'dateTo' => $end->toIso8601String()] + $item;
+                        $scheduled[] = ['dateFrom' => $iso($slot['start']), 'dateTo' => $iso($end)] + $item;
                         $slots[$key]['start'] = $end;
 
                         // Leftovers under 15 minutes aren't worth offering.
