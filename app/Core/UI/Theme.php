@@ -807,6 +807,16 @@ class Theme
     }
 
     /**
+     * The light style file of the theme for a page shown in dark mode, so it prints dark on white.
+     *
+     * @return string|false URL to the light style file, or false when the page is light already or the theme has none
+     */
+    public function getPrintStyleUrl(): string|false
+    {
+        return $this->getColorMode() === 'dark' ? $this->getAssetPath('light', 'css') : false;
+    }
+
+    /**
      * getCustomStyleUrl - Return URL that allows loading the customized part of the style file of the theme
      *
      * @return string|false URL to the customized part of the css style file of the current theme or false, if it does not exist
