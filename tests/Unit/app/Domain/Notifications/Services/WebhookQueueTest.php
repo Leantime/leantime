@@ -6,6 +6,7 @@ use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Domain\Notifications\Jobs\DeliverPersonalWebhooks;
@@ -210,6 +211,23 @@ class WebhookQueueTest extends TestCase
         ]);
 
         return new WebhookQueue($queueRepo, $job);
+    }
+
+    public function test_each_delivery_reads_the_recipients_access_again(): void
+    {
+        $forgets = 0;
+        app()->instance(PermissionService::class, $this->make(PermissionService::class, [
+            'forgetResolvedProjects' => function () use (&$forgets): void {
+                $forgets++;
+            },
+        ]));
+        $this->queueRow('a', '2026-09-30 10:00:00', ['n' => 1]);
+        $this->queueRow('b', '2026-09-30 10:00:01', ['n' => 2]);
+
+        $this->makeRunner()->processQueue();
+
+        $this->assertCount(2, $this->handledPayloads);
+        $this->assertSame(2, $forgets, 'A role changed after the first delivery counts for the second');
     }
 
     public function test_every_queued_row_runs_through_the_personal_webhook_job_and_leaves_the_queue(): void
