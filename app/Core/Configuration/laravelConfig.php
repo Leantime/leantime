@@ -671,6 +671,7 @@ return [
        |
         */
         'client' => 'phpredis',
+        'ssl_ca' => env('LEAN_REDIS_SSL_CA', ''),
         'options' => [
             'parameters' => ['timeout' => 1.0],
             'cluster' => 'redis',
