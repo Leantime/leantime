@@ -6,6 +6,7 @@ use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
@@ -119,6 +120,51 @@ class TodoWidgetPagingTest extends TestCase
         $this->assertFalse($third['hasMoreTickets']);
         // Seven rows show for a limit of 4; load more continues from there, not from 4.
         $this->assertSame(7, $third['shownRows']);
+    }
+
+    public function test_a_closed_group_keeps_its_count_but_none_of_its_todos(): void
+    {
+        $states = $this->uiStates(['accordion_content-ticketBox1-'.self::PROJECT_ID.'-0' => 'closed']);
+
+        $closed = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 1, 'skipClosedGroups' => true]);
+        $group = $closed['tickets'][(string) self::PROJECT_ID];
+        $this->assertSame([], $group['tickets']);
+        $this->assertTrue($group['closed']);
+        $this->assertSame(3, $group['total']);
+        $this->assertFalse($closed['hasMoreTickets'], 'Nothing visible is missing, so the widget must not load more');
+        $this->assertSame(0, $closed['shownRows']);
+
+        // Opening the group brings its to-dos and remembers it as open.
+        $opened = $this->ticketsService->getToDoWidgetHierarchicalAssignments([
+            'groupBy' => 'project', 'limit' => 50, 'skipClosedGroups' => true, 'openGroup' => (string) self::PROJECT_ID,
+        ]);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds($opened['tickets']));
+        $this->assertSame('open', $states->get('accordion_content-ticketBox1-'.self::PROJECT_ID.'-0'));
+    }
+
+    public function test_closed_groups_only_count_for_the_widget(): void
+    {
+        $this->uiStates(['accordion_content-ticketBox1-'.self::PROJECT_ID.'-0' => 'closed']);
+
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 50]);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds($result['tickets']));
+    }
+
+    /** @param  array<string, string>  $saved */
+    private function uiStates(array $saved): UiState
+    {
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->getSchemaBuilder()->create('zp_settings', function ($table): void {
+            $table->string('key', 175)->primary();
+            $table->text('value')->nullable();
+        });
+        $states = new UiState($connection);
+        foreach ($saved as $name => $value) {
+            $states->set($name, $value);
+        }
+        app()->instance(UiState::class, $states);
+
+        return $states;
     }
 
     public function test_a_milestone_in_another_project_still_holds_its_todo(): void

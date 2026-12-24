@@ -19,6 +19,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
@@ -7766,7 +7767,14 @@ class Tickets extends BaseService
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
 
-        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit);
+        // The widget leaves the to-dos of closed groups out until the group is opened (openGroup).
+        $isClosed = null;
+        if (! empty($params['skipClosedGroups'])) {
+            $openGroup = is_scalar($params['openGroup'] ?? null) ? (string) $params['openGroup'] : null;
+            $isClosed = fn (string $groupKey, int $position): bool => $this->isTodoGroupClosed($groupKey, $position, $openGroup);
+        }
+
+        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit, $isClosed);
 
         return [
             'tickets' => $tickets,
@@ -7789,13 +7797,15 @@ class Tickets extends BaseService
      * Cut the first rows from grouped, nested to-dos, in display order. A to-do is never split
      * from its subtasks (or a milestone from its to-dos): it is shown whole or not at all, so a
      * saved order and parent links stay intact. Each group keeps its full count in 'total'.
+     * A closed group keeps its heading and count but no to-dos ('closed'), and uses no rows.
      *
      * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
      * @param  int|null  $limit  Rows to show; null shows everything.
+     * @param  (\Closure(string, int): bool)|null  $isClosed  Whether a group, by key and position, is closed.
      * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The page, whether rows
      *                                                                            remain, and the rows shown.
      */
-    private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
+    private function firstRowsOfTicketGroups(array $groups, ?int $limit, ?\Closure $isClosed = null): array
     {
         $countRows = function (array $items) use (&$countRows): int {
             $rows = 0;
@@ -7808,9 +7818,17 @@ class Tickets extends BaseService
 
         $shown = 0;
         $hasMore = false;
+        $position = -1;
         foreach ($groups as $key => $group) {
             $items = $group['tickets'] ?? [];
             $groups[$key]['total'] = count($items);
+            $position++;
+            if ($items !== [] && ($limit === null || $shown < $limit) && $isClosed !== null && $isClosed((string) $key, $position)) {
+                $groups[$key]['tickets'] = [];
+                $groups[$key]['closed'] = true;
+
+                continue;
+            }
             if ($limit === null) {
                 $shown += $countRows($items);
 
@@ -7836,6 +7854,40 @@ class Tickets extends BaseService
         }
 
         return [$groups, $hasMore, $shown];
+    }
+
+    /**
+     * The id a My To-Dos group remembers its open/closed state under (elements.accordion).
+     *
+     * @param  int|string  $groupKey  The group's key: a due-date bucket, project or priority.
+     * @param  int  $position  The group's place in the list, from 0.
+     */
+    public static function todoGroupId(int|string $groupKey, int $position): string
+    {
+        return 'ticketBox1-'.$groupKey.'-'.$position;
+    }
+
+    /**
+     * Whether the current user closed a My To-Dos group. The group being opened right now
+     * ($openGroup) counts as open and is saved as open: the browser saves that too, but its
+     * request can arrive after this one.
+     */
+    private function isTodoGroupClosed(string $groupKey, int $position, ?string $openGroup): bool
+    {
+        $uiState = app(UiState::class);
+        $name = 'accordion_content-'.UiState::accordionId(self::todoGroupId($groupKey, $position));
+
+        if ($uiState->get($name) !== 'closed') {
+            return false;
+        }
+
+        if ($groupKey === $openGroup) {
+            $uiState->set($name, 'open');
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

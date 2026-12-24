@@ -26,14 +26,17 @@
     }
 @endphp
 
-{{-- A refresh keeps the to-dos already loaded: the limit grows with each "load more".
+{{-- A refresh keeps the to-dos already loaded: the limit (#todoLoadMore) grows with each "load more"
+     and when a closed group is opened.
      Forms and filters in here redraw the whole widget and carry hx-sync="#yourToDoContainer:replace":
      they stop a refresh that is still on its way. Otherwise that refresh would replace the widget
      first, and their own answer (the new to-do) would have no place left on the page.
      queue:none belongs to that: a second refresh waiting in line would start the moment the first is
      stopped and still win. hx-disabled-elt keeps a double click on Save from adding the to-do twice. --}}
 <div id="yourToDoContainer"
-     hx-get="{{BASE_URL}}/widgets/myToDos/get?limit={{ (int) ($limit ?? 0) }}"
+     hx-get="{{BASE_URL}}/widgets/myToDos/get"
+     hx-include="#todoLoadMore [name=limit]"
+     hx-disinherit="hx-include"
      hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body queue:none, {{ \Leantime\Domain\Tickets\Events\SubtasksUpdated::CLIENT_EVENT }} from:body queue:none"
      class="clear"
      hx-swap="outerHTML"
@@ -246,7 +249,7 @@
                 @endphp
 
                 {{-- data-lt-add-scope: pointing at the group shows its "+" (as on the kanban columns). --}}
-                <x-global::elements.accordion :id="'ticketBox1-' . $groupKey . '-' . $loop->index" open :count="$ticketGroup['total'] ?? count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
+                <x-global::elements.accordion :id="\Leantime\Domain\Tickets\Services\Tickets::todoGroupId($groupKey, $loop->index)" open :count="$ticketGroup['total'] ?? count($ticketGroup['tickets'])" class="todo-group" data-todo-group="{{ $groupKey }}" data-lt-add-scope="">
                     <x-slot:title>{!! __($ticketGroup["labelName"]) !!}</x-slot:title>
                     <x-slot:actions>
                         @if ($newTodoProjects !== [])
@@ -315,6 +318,20 @@
                         @endif
 
                         <div class="sortable-list" data-container-type="section" data-group-key="{{ $groupKey }}" style="padding-left:5px;">
+                            @if ($ticketGroup['closed'] ?? false)
+                                {{-- A closed group has no to-dos on the page yet. Opening it loads them into this list
+                                     only, so an "add" form that opened the group stays as it is. --}}
+                                <div class="tw-text-center tw-py-4 tw-text-sm tw-text-gray-500"
+                                     hx-get="{{ BASE_URL }}/widgets/myToDos/get"
+                                     hx-trigger="intersect once"
+                                     hx-target="closest .sortable-list"
+                                     hx-swap="outerHTML"
+                                     hx-select="[data-todo-group='{{ $groupKey }}'] .sortable-list[data-container-type='section']"
+                                     hx-select-oob="#todoLoadMore"
+                                     hx-vals="{{ json_encode(['openGroup' => (string) $groupKey, 'limit' => ($shownRows ?? 0) + 50, 'groupBy' => $groupBy, 'projectFilter' => (string) $projectFilter]) }}">
+                                    {{ __('text.loading_more_tasks') }}
+                                </div>
+                            @endif
                             @foreach ($ticketGroup['tickets'] as $row)
                                 @include('widgets::partials.todoItem', ['ticket' => $row, 'statusLabels' => $statusLabels, 'onTheClock' => $onTheClock, 'tpl' => $tpl, 'level' => 0, 'groupKey' => $groupKey])
                             @endforeach
@@ -326,6 +343,8 @@
 
         </div>
 
+        <div id="todoLoadMore">
+        <input type="hidden" name="limit" value="{{ (int) ($limit ?? 0) }}" />
         @if(isset($hasMoreTickets) && $hasMoreTickets === true)
             <!-- Global Load more trigger for infinite scroll -->
             <div id="global-load-more"
@@ -345,6 +364,7 @@
                 </div>
             </div>
         @endif
+        </div>
 
     </div>
 
@@ -388,8 +408,12 @@
         // every ticket event, so an unguarded htmx.onLoad stacked a new handler per refresh.
         if (!window.leantime._todoSortableOnLoadRegistered) {
             window.leantime._todoSortableOnLoadRegistered = true;
-            htmx.onLoad(function () {
+            htmx.onLoad(function (content) {
                 jQuery('.sortable-list').nestedSortable();
+                // A closed group that was opened: its to-dos came in without this script.
+                if (content && content.matches && content.matches('.sortable-list')) {
+                    leantime.ticketsController.initDueDateTimePickers();
+                }
             });
         }
 
