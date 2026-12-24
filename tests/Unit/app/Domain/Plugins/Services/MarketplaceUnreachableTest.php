@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Plugins\PluginCompatibility;
@@ -53,6 +54,7 @@ class MarketplaceUnreachableTest extends TestCase
         $appSettings->appVersion = '3.12.0';
 
         return $this->make(Plugins::class, $overrides + [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
@@ -261,6 +263,7 @@ class MarketplaceUnreachableTest extends TestCase
         view()->share('tpl', $controller->tpl);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/marketplaceplugins/getlist'));
         $controller->init($this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'getMarketplacePlugins' => fn () => throw new MarketplaceUnreachableException,
             'getLatestPluginUpdates' => fn () => throw new MarketplaceUnreachableException,
         ]));

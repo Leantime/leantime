@@ -892,9 +892,15 @@ class Tickets extends BaseService
      *                                      - 'statusType': comma list of NEW, INPROGRESS, DONE, NOT_DONE,
      *                                      resolved against each ticket's own project status labels.
      *                                      - 'tags': comma-separated whole tags, matching any tag case-insensitively.
+     *                                      - 'dueBefore': ISO 8601 datetime; to-dos due before it. To-dos
+     *                                      without a due date never match.
+     *                                      - 'overdue': true for to-dos whose due day is over in the person's
+     *                                      timezone and that aren't done (the app's overdue rule). Without a
+     *                                      statusType it adds NOT_DONE.
      * @return array|false An array of tickets matching the search criteria, or false on failure.
      *
-     * @throws ValidationException When modifiedAfter/modifiedBefore is not a date or statusType is unknown.
+     * @throws ValidationException When modifiedAfter/modifiedBefore/dueBefore is not a date, overdue is not
+     *                             true or false, statusType is unknown, or overdue is asked with DONE.
      *
      * @api
      */
@@ -1235,6 +1241,41 @@ class Tickets extends BaseService
             }
         }
 
+        // Overdue as the app decides it (DueDate::isOverdue): the due day is over where the person
+        // is, and the to-do isn't done. So due before the start of their today, in UTC.
+        $overdue = filter_var($searchCriteria['overdue'] ?? false, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+        unset($searchCriteria['overdue']);
+        if ($overdue === null) {
+            $message = 'overdue must be true or false.';
+
+            throw new ValidationException(['overdue' => [$message]], $message);
+        }
+
+        if (isset($searchCriteria['dueBefore']) && $searchCriteria['dueBefore'] !== '') {
+            try {
+                // Parsing rolls an impossible day or time over (Feb 30 → Mar 2, 25:00 → 01:00 the next
+                // day), which would widen the search.
+                $parsed = date_parse((string) $searchCriteria['dueBefore']);
+                if (dtHelper()->isImpossibleDay((string) $searchCriteria['dueBefore']) || $parsed['error_count'] > 0 || $parsed['warning_count'] > 0) {
+                    throw new \InvalidArgumentException('Impossible day');
+                }
+                $searchCriteria['dueBefore'] = dtHelper()->parseUserDateTime((string) $searchCriteria['dueBefore'])->formatDateTimeForDb();
+            } catch (\Throwable) {
+                $message = 'dueBefore must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).';
+
+                throw new ValidationException(['dueBefore' => [$message]], $message);
+            }
+        }
+
+        if ($overdue) {
+            $startOfToday = dtHelper()->userNow()->startOfDay()->formatDateTimeForDb();
+            $dueBefore = (string) ($searchCriteria['dueBefore'] ?? '');
+            $searchCriteria['dueBefore'] = $dueBefore !== '' && $dueBefore < $startOfToday ? $dueBefore : $startOfToday;
+            if (($searchCriteria['statusType'] ?? '') === '') {
+                $searchCriteria['statusType'] = 'NOT_DONE';
+            }
+        }
+
         if (isset($searchCriteria['statusType']) && $searchCriteria['statusType'] !== '') {
             $allowedTypes = ['NEW' => 'NEW', 'INPROGRESS' => 'INPROGRESS', 'DONE' => 'DONE', 'NOTDONE' => 'NOT_DONE'];
             $statusTypes = [];
@@ -1251,6 +1292,12 @@ class Tickets extends BaseService
             }
 
             $searchCriteria['statusType'] = implode(',', array_unique($statusTypes));
+
+            if ($overdue && in_array('DONE', $statusTypes, true)) {
+                $message = 'A done to-do is never overdue: leave out DONE, or leave out overdue.';
+
+                throw new ValidationException(['overdue' => [$message]], $message);
+            }
         }
 
         return $searchCriteria;
@@ -2820,7 +2867,8 @@ class Tickets extends BaseService
      *                         - sprint (int)             : The sprint associated with the ticket.
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
-     *                         - milestone (int)          : The ID of the associated milestone.
+     *                         - milestone (int)          : The ID of the associated milestone (milestoneId and
+     *                         milestoneid are read too).
      *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
      *                         - priority (int)           : The priority of the ticket.
      *                         - storypoints (float)      : The effort of the ticket.
@@ -2829,7 +2877,7 @@ class Tickets extends BaseService
      *                        If 'headline' is missing in $params or ticket creation fails, an error array will be returned with a status and message.
      *
      * @throws AuthorizationException When the caller may not create to-dos in the project.
-     * @throws ValidationException When the project is a strategy or program (#4015).
+     * @throws ValidationException When the project is a strategy or program (#4015), or the milestone isn't a milestone ID.
      *
      * @api
      */
@@ -2872,7 +2920,7 @@ class Tickets extends BaseService
             'tags' => $tags,
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
-            'milestoneid' => isset($params['milestone']) ? (int) $params['milestone'] : '',
+            'milestoneid' => self::milestoneFromInput($params),
             'dependingTicketId' => isset($params['dependingTicketId']) ? (int) $params['dependingTicketId'] : '',
             'sortIndex' => $params['sortIndex'] ?? '',
             'collaborators' => $params['collaborators'] ?? [],
@@ -3079,13 +3127,14 @@ class Tickets extends BaseService
      *                         - editTo (optional): The edit to date of the ticket.
      *                         - timeTo (optional): The edit to time of the ticket.
      *                         - dependingTicketId (optional): The ID of the depending ticket.
-     *                         - milestoneid (optional): The ID of the milestone the ticket belongs to.
+     *                         - milestoneid (optional): The ID of the milestone the ticket belongs to
+     *                         (milestoneId and milestone are read too).
      * @return array|int|bool If the ticket is successfully added, returns the ID of the ticket.
      *                        If the user does not have access to the project, returns an error message and type array.
      *                        If the headline is missing, returns an error message and type array.
      *
      * @throws AuthorizationException When the caller may not create to-dos in the project.
-     * @throws ValidationException When the project is a strategy or program (#4015).
+     * @throws ValidationException When the project is a strategy or program (#4015), or the milestone isn't a milestone ID.
      *
      * @api
      */
@@ -3119,7 +3168,7 @@ class Tickets extends BaseService
             'editTo' => $values['editTo'] ?? '',
             'timeTo' => $values['timeTo'] ?? '',
             'dependingTicketId' => $values['dependingTicketId'] ?? '',
-            'milestoneid' => $values['milestoneid'] ?? '',
+            'milestoneid' => self::milestoneFromInput($values),
             'collaborators' => $values['collaborators'] ?? [],
         ];
 
@@ -4978,6 +5027,7 @@ class Tickets extends BaseService
         // access to it. Replaces the prior session-scoped userIsAtLeast + assignment checks.
         $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
 
+        $values = self::withMilestoneFieldName($values);
         $ignoredFields = $this->getIgnoredPatchFields($values);
         $nothingApplies = count($ignoredFields) === count($values);
 
@@ -4990,6 +5040,73 @@ class Tickets extends BaseService
         }
 
         return $this->patch($id, $values);
+    }
+
+    /**
+     * The milestone a quick-add form sends. The forms copy the list's milestone filter, which can
+     * hold several IDs ("786,12"); the to-do goes into the first, as quick add always saved it.
+     * The API itself takes one milestone ID.
+     *
+     * @param  mixed  $filter  The form's milestone value: one ID, a comma list or a list.
+     * @return string The first ID, or '' for none.
+     */
+    public static function milestoneFromQuickAddFilter(mixed $filter): string
+    {
+        $value = is_array($filter) ? implode(',', array_map('strval', $filter)) : (string) ($filter ?? '');
+
+        return trim(explode(',', $value)[0]);
+    }
+
+    /**
+     * The milestone a new to-do goes into. The column is milestoneid; the API also calls the field
+     * milestoneId and milestone. milestoneid wins when several are sent, as on edits.
+     *
+     * @param  array<string, mixed>  $params  The submitted fields.
+     * @return int|string The milestone ID (0 = none), or '' when none of the fields was sent.
+     *
+     * @throws ValidationException When the value isn't a whole number of 0 or more: casting
+     *                             would put the to-do in another milestone (12.9 -> 12) or none.
+     */
+    private static function milestoneFromInput(array $params): int|string
+    {
+        $raw = $params['milestoneid'] ?? $params['milestoneId'] ?? $params['milestone'] ?? null;
+        if ($raw === null || $raw === '') {
+            return '';
+        }
+
+        $id = is_int($raw) || is_string($raw)
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]])
+            : false;
+        if ($id === false) {
+            $message = 'The milestone is a milestone ID (a whole number), or 0 for none.';
+
+            throw new ValidationException(['milestoneid' => [$message]], $message);
+        }
+
+        return $id;
+    }
+
+    /**
+     * The to-do's milestone is the column milestoneid. addTask and bulkAddTasks call it
+     * "milestone", so a patch with "milestone" (any case) writes milestoneid too, unless the patch
+     * also names milestoneid (any case), which then wins and "milestone" is reported as unknown.
+     *
+     * @param  array<string, mixed>  $values  The submitted field => value pairs.
+     * @return array<string, mixed> The same pairs, with "milestone" renamed to milestoneid.
+     */
+    private static function withMilestoneFieldName(array $values): array
+    {
+        $keys = array_map(fn ($key): string => strtolower((string) $key), array_keys($values));
+        if (in_array('milestoneid', $keys, true)) {
+            return $values;
+        }
+
+        $renamed = [];
+        foreach ($values as $field => $value) {
+            $renamed[strtolower((string) $field) === 'milestone' ? 'milestoneid' : $field] = $value;
+        }
+
+        return $renamed;
     }
 
     /**
@@ -5006,7 +5123,7 @@ class Tickets extends BaseService
         $handledFields = ['collaborators', 'timetofinish', 'timefrom', 'timeto'];
 
         $ignoredFields = [];
-        foreach (array_keys($values) as $field) {
+        foreach (array_keys(self::withMilestoneFieldName($values)) as $field) {
             $field = (string) $field;
             if (in_array(strtolower($field), $handledFields, true) || TicketRepository::isPatchableField($field)) {
                 continue;
@@ -7659,6 +7776,8 @@ class Tickets extends BaseService
             'ticketTypes' => $ticketTypes,
             'statusLabels' => $statusLabels,
             'allAssignedprojects' => $todoProjects,
+            // The projects a new to-do can go in: without any, My To-Dos has no +.
+            'newTodoProjects' => $this->projectService->whereAllowed($todoProjects, TicketsPermissions::CREATE),
             'projectFilter' => $projectFilter,
             'groupBy' => $groupBy,
             'hasMoreTickets' => $hasMoreTickets,

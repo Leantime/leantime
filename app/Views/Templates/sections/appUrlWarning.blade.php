@@ -5,10 +5,7 @@
         <div class="tw-flex tw-items-start tw-gap-2">
             <span class="fa fa-triangle-exclamation" aria-hidden="true"></span>
             <span class="tw-flex-1">{{ $appUrlWarning }}</span>
-            <button type="button" class="appUrlWarningDismiss" aria-label="{{ __('buttons.close') }}"
-                    style="background:none; border:0; cursor:pointer; color:inherit;">
-                <span class="fa fa-xmark" aria-hidden="true"></span>
-            </button>
+            <x-global::forms.button icon="fa fa-xmark" :ariaLabel="__('buttons.close')" contentRole="ghost" class="appUrlWarningDismiss" />
         </div>
     </x-global::elements.card>
     <script>

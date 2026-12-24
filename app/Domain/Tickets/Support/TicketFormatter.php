@@ -270,6 +270,15 @@ class TicketFormatter extends AbstractEntityFormatter
     }
 
     /**
+     * The status by its name in the project, with its id ("🔄 In Review (ID: 2)"), for tools that
+     * show one field of a to-do or milestone rather than the whole entry.
+     */
+    public function statusText(): string
+    {
+        return $this->formatStatus($this->ticket->status);
+    }
+
+    /**
      * Format status for summary (simple version): the status name in brackets.
      *
      * @param  mixed  $status  The stored status id.

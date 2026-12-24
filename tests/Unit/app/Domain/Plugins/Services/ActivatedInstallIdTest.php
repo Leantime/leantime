@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Notifications\Services\Notifications;
@@ -81,6 +82,7 @@ class ActivatedInstallIdTest extends TestCase
         app()->instance(Notifications::class, $this->makeEmpty(Notifications::class));
 
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'appSettings' => $appSettings,
             'compatibility' => $this->makeEmpty(PluginCompatibility::class, ['isCompatible' => true, 'rangeFor' => '*']),
@@ -157,13 +159,26 @@ class ActivatedInstallIdTest extends TestCase
         $this->installNotes('id-at-activation');
         // An administrator disables the plugin while the marketplace answers the daily check.
         $plugins = $this->plugins('current-id', ['verify' => function () {
-            $this->repository()->clearActivatedInstallId(3);
+            $this->repository()->clearActivatedInstallId(3, 'key-123', 'id-at-activation');
 
             return Http::response(['valid' => true]);
         }]);
 
         $plugins->validLicense($this->repository()->getPlugin(3));
 
+        $this->assertNull($this->recordedId());
+    }
+
+    public function test_only_what_was_released_is_forgotten(): void
+    {
+        $this->installNotes('install-b');
+
+        // Another key, or another install ID, by the time the marketplace has answered.
+        $this->repository()->clearActivatedInstallId(3, 'another-key', 'install-b');
+        $this->repository()->clearActivatedInstallId(3, 'key-123', 'install-a');
+        $this->assertSame('install-b', $this->recordedId());
+
+        $this->repository()->clearActivatedInstallId(3, 'key-123', 'install-b');
         $this->assertNull($this->recordedId());
     }
 

@@ -17,27 +17,23 @@
     @dispatchEvent('afterFormOpen')
 
     <x-global::forms.field for="description" :label="__('label.title')">
-        <x-global::forms.text-input id="description" name="description" value="{{ $tpl->escape($values['description']) }}" />
+        <x-global::forms.text-input id="description" name="description" value="{{ $values['description'] }}" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_date_from" :label="__('label.start_date')">
-        <input type="text" id="event_date_from" name="dateFrom" value="" autocomplete="off" />
+        <x-global::forms.date-picker id="event_date_from" name="dateFrom" range="from" rangeGroup="event" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_time_from" :label="__('label.start_time')">
-        <div class="input-append bootstrap-timepicker">
-            <input type="time" id="event_time_from" name="timeFrom" value="" />
-        </div>
+        <x-global::forms.text-input type="time" width="sm" id="event_time_from" name="timeFrom" value="" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_date_to" :label="__('label.end_date')">
-        <input type="text" id="event_date_to" name="dateTo" value="" autocomplete="off" />
+        <x-global::forms.date-picker id="event_date_to" name="dateTo" range="to" rangeGroup="event" />
     </x-global::forms.field>
 
     <x-global::forms.field for="event_time_to" :label="__('label.end_time')">
-        <div class="input-append bootstrap-timepicker">
-            <input type="time" id="event_time_to" name="timeTo" value="" />
-        </div>
+        <x-global::forms.text-input type="time" width="sm" id="event_time_to" name="timeTo" value="" />
     </x-global::forms.field>
 
     <x-global::forms.checkbox variant="toggle" id="allDay" name="allDay" value="on"
@@ -59,10 +55,6 @@
 <script type="text/javascript">
 
     @dispatchEvent('scripts.afterOpen')
-
-    jQuery(document).ready(function() {
-        leantime.calendarController.initEventDatepickers();
-    });
 
     @dispatchEvent('scripts.beforeClose')
 

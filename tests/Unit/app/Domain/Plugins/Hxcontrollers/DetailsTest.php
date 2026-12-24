@@ -133,8 +133,8 @@ class DetailsTest extends TestCase
         $plugin->identifier = 'leantime_notes';
         $plugin->marketplaceId = '12';
 
-        $html = view('plugins::plugindetails', $data + [
-            'layout' => 'global::layouts.blank', 'plugin' => $plugin, 'isBundle' => false,
+        $html = view('plugins::partials.installForm', $data + [
+            'plugin' => $plugin, 'isBundle' => false,
             'licenseKeysUrl' => 'https://store.example/my-account/my-license-keys/',
         ])->fragment('plugin-installation');
 

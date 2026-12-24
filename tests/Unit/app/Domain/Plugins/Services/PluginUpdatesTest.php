@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
@@ -50,6 +51,7 @@ class PluginUpdatesTest extends TestCase
         ]);
 
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, $repositoryCalls + ['getAllPlugins' => fn () => $installed]),
             'appSettings' => $appSettings,
@@ -170,6 +172,7 @@ class PluginUpdatesTest extends TestCase
         \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response('Unavailable', 503)]);
 
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->marketplacePlugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => new AppSettings,
             'compatibility' => new PluginCompatibility(new AppSettings),

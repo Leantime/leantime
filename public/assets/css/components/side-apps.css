@@ -1,0 +1,243 @@
+/* Side apps: the icon rail on the right edge of the screen and the panel an app opens in.
+   Both are columns of the shell row (.mainwrapper > .overlay, see structure.css): they are
+   sticky like the left menu while the page scrolls with the window. Markup:
+   app/Views/Templates/sections/sideApps.blade.php, behaviour: js/app/core/sideApps.js. */
+
+/* The rail mirrors the collapsed left menu (nav.css, .menuclosed): same circles, same rows, same
+   icon size, and the same 16px between a circle and the content next to it. The padding on the
+   right centres the icons below the profile picture in the page header. Phones line up without it. */
+body {
+    --lt-sideapp-rail-w: 56px;
+    --lt-sideapp-gap: 15px; /* what .primaryContent leaves on its right; the open panel leaves the same */
+}
+
+.lt-sideapp-rail {
+    flex: 0 0 var(--lt-sideapp-rail-w);
+    box-sizing: border-box;
+    padding-right: 16px;
+    padding-left: 1px;
+    position: sticky;
+    top: 60px;
+    margin-top: 60px;
+    height: calc(100vh - 70px);
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding-top: 10px;
+}
+
+.lt-sideapp-button {
+    width: 39px;
+    height: 39px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--nav-link-color);
+    font-size: var(--base-font-size);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.lt-sideapp-button img {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.lt-sideapp-button:hover,
+.lt-sideapp-button.active {
+    background: var(--main-menu-link-hover-bg);
+}
+
+.lt-sideapp-button:focus-visible,
+.lt-sideapp-resizer:focus-visible {
+    outline: 2px solid var(--accent1);
+    outline-offset: 2px;
+}
+
+/* The panel: a glass card like the page content, as tall as the screen below the header. Its
+   width is the user's (--lt-sideapp-w), but it shrinks, down to 280px, to leave the page content
+   at least 480px. Where both don't fit (small tablets), the content takes what is left. */
+.lt-sideapp-panel {
+    flex: 0 1 var(--lt-sideapp-w, 360px);
+    min-width: 280px;
+    margin-right: var(--lt-sideapp-gap);
+    position: sticky;
+    top: 60px;
+    margin-top: 60px;
+    height: calc(100vh - 70px);
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--box-radius);
+    background: var(--glass-background);
+    border: var(--glass-border);
+    box-shadow: var(--large-shadow);
+    color: var(--primary-font-color);
+}
+
+.lt-sideapp-panel[hidden] {
+    display: none;
+}
+
+.overlay:has(> .lt-sideapp-panel:not([hidden])) > .rightpanel {
+    min-width: min(480px, calc(100% - var(--lt-sideapp-rail-w) - var(--lt-sideapp-gap) - 280px));
+}
+
+.lt-sideapp-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 10px 10px 6px 16px;
+}
+
+.lt-sideapp-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: var(--font-size-l);
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lt-sideapp-link[hidden] {
+    display: none !important; /* over .btn-icon's display */
+}
+
+.lt-sideapp-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 16px 16px;
+}
+
+/* The divider: an 8px grab area on the panel's left edge, a 2px line on hover / drag / focus. */
+.lt-sideapp-resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.lt-sideapp-resizer::after {
+    content: "";
+    position: absolute;
+    top: var(--box-radius);
+    bottom: var(--box-radius);
+    left: 3px;
+    width: 2px;
+    border-radius: 1px;
+    background: transparent;
+}
+
+.lt-sideapp-resizer:hover::after,
+.lt-sideapp-resizer:focus-visible::after,
+.lt-sideapp-resizing .lt-sideapp-resizer::after {
+    background: var(--accent1);
+}
+
+/* While dragging, nothing on the page should select text or swallow the pointer. */
+.lt-sideapp-resizing {
+    cursor: col-resize;
+    user-select: none;
+}
+
+/* The help guide's button (helpGuide.css) floats in the bottom right corner: next to the rail, and
+   next to the panel while an app is open (sideApps.js sets --lt-sideapp-taken to its width). */
+body:has(.lt-sideapp-rail) {
+    --lt-help-guide-right: calc(var(--lt-sideapp-rail-w) + 16px + var(--lt-sideapp-taken, 0px));
+}
+
+body:has(.lt-sideapp-panel:not([hidden])) {
+    --lt-help-guide-right: calc(var(--lt-sideapp-rail-w) + 16px + var(--lt-sideapp-gap) + var(--lt-sideapp-taken, 0px));
+}
+
+/* Phones: there is no room for content and an app side by side. The open app takes the place of
+   the page content; closing it brings the content back. The rail stays. The server may render the
+   panel open (saved on a computer): it shows here only after a tap, which sets .lt-sideapp-open. */
+@media screen and (max-width: 767px) {
+    body {
+        --lt-sideapp-rail-w: 40px;
+        --lt-sideapp-gap: 0px;
+    }
+
+    .lt-sideapp-rail {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .mainwrapper.lt-sideapp-open .rightpanel,
+    .mainwrapper:not(.lt-sideapp-open) .lt-sideapp-panel {
+        display: none;
+    }
+
+    .lt-sideapp-panel {
+        flex: 1 1 0;
+        min-width: 0;
+        margin-left: 5px;
+    }
+
+    .lt-sideapp-resizer {
+        display: none;
+    }
+
+    body:has(.lt-sideapp-rail) {
+        --lt-help-guide-right: calc(var(--lt-sideapp-rail-w) + 12px);
+    }
+
+    /* The open app fills the screen: the help guide's button would cover it. */
+    body:has(.mainwrapper.lt-sideapp-open) .lt-help-guide {
+        display: none;
+    }
+}
+
+@media print {
+    .lt-sideapp-rail,
+    .lt-sideapp-panel {
+        display: none;
+    }
+}
+
+/* Calendar side app: FullCalendar fills the panel body, with a compact toolbar. */
+.lt-sideapp-calendar {
+    height: 100%;
+}
+
+.lt-sideapp-calendar .fc-header-toolbar {
+    margin-bottom: 8px;
+    font-size: var(--font-size-s);
+}
+
+/* FullCalendar puts its .fc class on this element. */
+.lt-sideapp-calendar.fc {
+    --fc-button-bg-color: var(--secondary-background);
+    --fc-button-border-color: var(--main-border-color);
+    --fc-button-text-color: var(--primary-font-color);
+    --fc-button-hover-bg-color: var(--dropdown-link-hover-bg);
+    --fc-button-hover-border-color: var(--main-border-color);
+    --fc-button-active-bg-color: var(--main-action-bg);
+    --fc-button-active-border-color: var(--main-action-bg);
+}
+
+.lt-sideapp-calendar .fc-button {
+    padding: 4px 10px;
+    border-radius: var(--element-radius);
+}
+
+/* A to-do dragged onto the panel is wider than the room next to the pointer: without this the page
+   gets a horizontal scroll bar during the drag. */
+body:has(.draggable-todo.ui-sortable-helper) {
+    overflow-x: hidden;
+}

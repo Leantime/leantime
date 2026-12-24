@@ -36,12 +36,11 @@
     maxlength, autofocus, …) passes straight through via $attributes. Zero visual/behaviour change.
 
     ⚠️ DO NOT route JS-coupled inputs through this component — they will break. Keep these RAW:
-      • date pickers: .dates .duedates .quickDueDates .dateFrom .dateTo .editFrom .editTo
-        .startDate .endDate .projectDateFrom .projectDateTo .week-picker .hasDatepicker
-        #deadline #sprintStart #sprintEnd #event_date_* #date #startDate #endDate #timesheetdate …
-      • time: .timepicker, type="time"        • tags: use forms.tags
+      • dates: use forms.date-picker (inline ones, .duedates / .quickDueDates / .week-picker, stay raw)
+      • tags: use forms.tags
       • inline-edit: .secretInput .asyncInputUpdate (+ data-label / data-id)
-      • color: .simpleColorPicker              • any inline onchange/onblur/onkeyup/oninput handler
+      • color: .simpleColorPicker
+    Inline handlers (onchange, oninput, …) are fine: they pass through like any attribute.
     See COMPONENTS.md for the full do-not-touch list.
 
     Pass the input type via the HTML-native `type="…"` attribute. It is a declared @prop, so Blade

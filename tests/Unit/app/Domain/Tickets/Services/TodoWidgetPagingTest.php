@@ -73,6 +73,7 @@ class TodoWidgetPagingTest extends TestCase
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
                 'getProjectsAssignedToUser' => fn () => [$project],
+                'whereAllowed' => fn (array $projects) => $projects,
             ]),
             timesheetService: $this->make(TimesheetService::class, ['isClocked' => false]),
             sprintService: $this->make(SprintService::class),
