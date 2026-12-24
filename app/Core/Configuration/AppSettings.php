@@ -7,7 +7,7 @@ namespace Leantime\Core\Configuration;
  */
 class AppSettings
 {
-    public string $appVersion = '3.18.0';
+    public string $appVersion = '3.19.0';
 
     public string $dbVersion = '3.5.44';
 }

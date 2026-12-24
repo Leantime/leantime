@@ -2195,6 +2195,21 @@ button.lt-info-tip {
     cursor: pointer;
 }
 
+/* With words of its own ("Where's my key?"): the words are part of the button. */
+button.lt-info-tip--words {
+    gap: 6px;
+    width: auto;
+    height: auto;
+    min-height: 24px;
+    /* The hover background reaches past the words, so they still line up with what is above and below. */
+    margin: 0 -6px;
+    padding: 0 6px;
+    border-radius: var(--box-radius-small);
+    font-family: inherit;
+    font-size: inherit;
+    white-space: nowrap;
+}
+
 button.lt-info-tip:hover,
 button.lt-info-tip:focus-visible,
 button.lt-info-tip[aria-expanded="true"] {
@@ -2417,10 +2432,6 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
     margin: 0 0 8px;
     color: var(--color-text-muted);
     font-size: var(--font-size-s);
-}
-
-.lt-summary-settings .lt-summary-note--under {
-    margin-top: 6px;
 }
 
 .lt-summary-settings .lt-summary-lookback {

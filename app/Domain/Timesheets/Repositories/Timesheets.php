@@ -834,6 +834,18 @@ class Timesheets extends Repository
     }
 
     /**
+     * Whether the user has an entry of this type of work on the ticket.
+     */
+    public function hasTimeOfKind(int $userId, int $ticketId, string $kind): bool
+    {
+        return $this->db->table('zp_timesheets')
+            ->where('userId', $userId)
+            ->where('ticketId', $ticketId)
+            ->where('kind', $kind)
+            ->exists();
+    }
+
+    /**
      * findTimesheetRow - Look up a single timesheet entry by its natural unique key
      * (userId, ticketId, workDate, kind), used by the portable upsert paths.
      */

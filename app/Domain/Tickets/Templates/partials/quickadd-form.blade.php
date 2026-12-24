@@ -54,14 +54,14 @@ $hasError = $isActive && !empty($reopenState['error']);
         @endif
 
         <div class="form-group">
-            <label for="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}" class="sr-only">{{ __('label.taskName', 'Task name') }}</label>
-            <input type="text"
+            <x-global::forms.label for="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}" class="sr-only">{{ __('label.taskName', 'Task name') }}</x-global::forms.label>
+            <x-global::forms.text-input
                    name="headline"
                    id="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
-                   class="form-control quickAddInput {{ $hasError ? 'error' : '' }}"
+                   class="quickAddInput {{ $hasError ? 'error' : '' }}"
                    placeholder="{{ __('label.quickAddPlaceholder', 'What are you working on? ↵') }}"
-                   value="{{ htmlspecialchars($savedHeadline) }}"
-                   {{ $isActive ? 'autofocus' : '' }}
+                   value="{{ $savedHeadline }}"
+                   :autofocus="(bool) $isActive"
                    data-quickadd-input
                    data-lt-add-focus />
 

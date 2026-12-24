@@ -1,4 +1,4 @@
-# Trello's CSV export (board menu → Print, export and share → Export as CSV, on paid plans).
+# Trello's CSV export (board menu → Print, Export, and Share → Export as CSV, not on every plan).
 # One row per card. Members are Trello usernames and Labels hold each label's colour:
 # "Spring (green), Urgent (red)".
 id: trello-csv
@@ -32,6 +32,10 @@ columns:
 # same board again can update the to-dos instead of adding them twice.
 key: Card ID
 
+# true for an archived card (the menu export has none; a board link with .csv added has them too):
+# it gets the project's Archived status, whatever its list.
+archived: [Archived]
+
 # Columns whose values end in a Trello label colour, which is left out: "CICD (purple)" is the
 # tag "CICD".
 labelColours: [Labels]
@@ -60,4 +64,4 @@ values:
     Completed: done
 
 # Columns Trello exports that the import doesn't use, so the matching step can say why.
-leftovers: [Attachment Count, Attachment Links, Checklist Item Total Count, Checklist Item Completed Count, Vote Count, Comment Count, Last Activity Date, List ID, Board ID, Archived, Due Complete, Due Reminder]
+leftovers: [Attachment Count, Attachment Links, Checklist Item Total Count, Checklist Item Completed Count, Vote Count, Comment Count, Last Activity Date, List ID, Board ID, Due Complete, Due Reminder]

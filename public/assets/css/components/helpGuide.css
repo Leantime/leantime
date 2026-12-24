@@ -387,7 +387,7 @@
 
 @media (max-width: 480px) {
     .lt-help-guide {
-        right: 12px;
+        right: var(--lt-help-guide-right, 12px);
         bottom: 12px;
     }
 
@@ -694,7 +694,7 @@
 /* Up to 1366px wide: a smaller card. */
 @media (max-width: 1366px) {
     .lt-help-guide__card {
-        width: min(280px, calc(100vw - 24px));
+        width: min(280px, calc(100vw - var(--lt-help-guide-right, 12px) - 12px));
         padding: 12px 14px;
     }
 }

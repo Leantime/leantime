@@ -34,13 +34,11 @@
               hx-target="#milestoneOutcome-{{ $milestone->id }}"
               hx-swap="outerHTML">
             <input type="hidden" name="milestoneId" value="{{ $milestone->id }}" />
-            <textarea name="outcomeImpact" rows="2" class="tw-w-full tw-text-sm"
-                      placeholder="{{ __('input.placeholders.outcome_impact') }}">{{ $milestone->outcomeImpact }}</textarea>
-            <button type="submit" class="btn btn-primary btn-xs">{{ __('buttons.save') }}</button>
-            <a href="javascript:void(0)" class="btn btn-xs"
-               onclick="jQuery('#milestoneOutcome-{{ $milestone->id }} .outcomeForm').hide(); jQuery('#milestoneOutcome-{{ $milestone->id }} .outcomeText').show();">
-                {{ __('buttons.cancel') }}
-            </a>
+            <x-global::forms.textarea name="outcomeImpact" rows="2" class="tw-w-full tw-text-sm"
+                      placeholder="{{ __('input.placeholders.outcome_impact') }}">{{ $milestone->outcomeImpact }}</x-global::forms.textarea>
+            <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.save') }}</x-global::forms.button>
+            <x-global::forms.button inputType="button" contentRole="tertiary"
+               onclick="jQuery('#milestoneOutcome-{{ $milestone->id }} .outcomeForm').hide(); jQuery('#milestoneOutcome-{{ $milestone->id }} .outcomeText').show();">{{ __('buttons.cancel') }}</x-global::forms.button>
         </form>
     @endif
 </div>

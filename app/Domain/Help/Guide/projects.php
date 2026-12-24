@@ -3,6 +3,9 @@
 /**
  * Help guide entry for the Project Hub. See Leantime\Domain\Help\Services\HelpGuide.
  */
+
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
+
 return [
     'key' => 'projects',
     'routes' => ['projects.showMy'],
@@ -12,7 +15,7 @@ return [
             'target' => '.projectBox', 'point' => 'help.guide.projects.open_point'],
         ['title' => 'help.guide.projects.star', 'text' => 'help.guide.projects.star_text', 'check' => 'projects.starred',
             'target' => '.projectBox .favoriteStar', 'point' => 'help.guide.projects.star_point'],
-        ['title' => 'help.guide.projects.new', 'text' => 'help.guide.projects.new_text', 'check' => 'projects.second',
+        ['title' => 'help.guide.projects.new', 'text' => 'help.guide.projects.new_text', 'check' => 'projects.second', 'permission' => ProjectsPermissions::CREATE,
             'target' => '.bigProjectSelector', 'point' => 'help.guide.projects.new_point'],
     ],
     'fits' => 'help.guide.projects.fits',

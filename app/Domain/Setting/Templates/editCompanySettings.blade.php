@@ -15,6 +15,9 @@
                     <x-slot:tabs>
                         <x-global::navigation.section-tabs.tab for="details" icon="fa-building">{!! __('tabs.details') !!}</x-global::navigation.section-tabs.tab>
                         <x-global::navigation.section-tabs.tab for="apiKeys" icon="fa-solid fa-key">{!! __('tabs.apiKeys') !!}</x-global::navigation.section-tabs.tab>
+                        @if ($pluginSettings !== null)
+                            <x-global::navigation.section-tabs.tab for="plugins" icon="fa-puzzle-piece">{{ __('headlines.plugins') }}</x-global::navigation.section-tabs.tab>
+                        @endif
                         @dispatchEvent('tabs')
                     </x-slot:tabs>
 
@@ -41,7 +44,8 @@
                                     </x-global::forms.field>
 
                                     <x-global::forms.field layout="inline" for="companyName" :label="__('label.company_name')" :help="__('text.company_name_helper')">
-                                        <x-global::forms.text-input name="name" id="companyName" value="{{ $companySettings['name'] }}" aria-describedby="companyName-help" />
+                                        {{-- The name is stored escaped (htmlspecialchars + addslashes): undo that here, or every save escapes it once more. --}}
+                                        <x-global::forms.text-input name="name" id="companyName" value="{{ stripslashes(html_entity_decode((string) $companySettings['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) }}" aria-describedby="companyName-help" />
                                     </x-global::forms.field>
 
                                     @dispatchEvent('beforeTelemetrySettings')
@@ -269,6 +273,31 @@
                         </ul>
 
                     </div>
+
+                    @if ($pluginSettings !== null)
+                        <div id="plugins">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <form method="post" action="{{ BASE_URL }}/plugins/myapps">
+                                        @csrf
+                                        <input type="hidden" name="pluginSettingsShown" value="1" />
+                                        <x-global::elements.section-header icon="fa fa-puzzle-piece">{{ __('headlines.plugins') }}</x-global::elements.section-header>
+                                        @if ($pluginSettings['autoUpdate'] !== null)
+                                            <div class="form-group tw-mt-m tw-mb-l">
+                                                <x-global::forms.checkbox variant="toggle" name="autoUpdate" id="pluginAutoUpdate" :checked="$pluginSettings['autoUpdate']"
+                                                    :description="__('text.plugin_auto_update_hint')">{{ __('label.plugin_auto_update') }}</x-global::forms.checkbox>
+                                            </div>
+                                        @endif
+                                        <div class="form-group tw-mt-m tw-mb-l">
+                                            <x-global::forms.checkbox variant="toggle" name="showStorePictures" id="pluginStorePictures" :checked="$pluginSettings['showStorePictures']"
+                                                :description="__('text.plugin_store_pictures_hint')">{{ __('label.plugin_store_pictures') }}</x-global::forms.checkbox>
+                                        </div>
+                                        <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" />
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
 
                     @dispatchEvent('tabsContent')
                 </x-global::navigation.section-tabs>

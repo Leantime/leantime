@@ -30,7 +30,7 @@ class ImportTable
      * @param  int  $rowsAbove  Filled rows above the heading row, which aren't imported.
      * @param  string|null  $fileName  Name of the uploaded file, as the person's computer named it.
      * @param  array<int, string>  $headerRowChoices  Rows that can be the heading row, by row number, with their first values.
-     * @param  int  $archived  Archived cards a Trello board export holds, which aren't imported.
+     * @param  int  $archived  Archived cards a Trello board export holds; they come in with the Archived status.
      * @param  int  $linkCards  Link cards a Trello board export holds, imported with their link as description.
      */
     public function __construct(

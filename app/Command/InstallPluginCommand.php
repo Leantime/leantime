@@ -3,6 +3,7 @@
 namespace Leantime\Command;
 
 use Illuminate\Console\Command;
+use Leantime\Domain\Plugins\Exceptions\PluginChangeRefusedException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Input\InputArgument;
@@ -36,6 +37,11 @@ class InstallPluginCommand extends AbstractPluginCommand
 
         if (! isset($plugin->foldername)) {
             throw new RuntimeException(sprintf('Plugin %s cannot be installed', $plugin->name));
+        }
+
+        // The service refuses it too. Here it is said before the question.
+        if ($this->plugins->isPluginFolderReadOnly()) {
+            return $this->refused(PluginChangeRefusedException::readOnly());
         }
 
         if (! $this->confirm(sprintf('Install plugin %s', $plugin->name))) {

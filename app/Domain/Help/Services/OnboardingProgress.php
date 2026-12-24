@@ -79,11 +79,12 @@ class OnboardingProgress
     /**
      * What "Getting started" shows for this person, or null when it shows nothing.
      *
+     * @param  list<string>  $only  The steps the person may do; without any, there's nothing to show.
      * @return array{stage: 'steps'|'extras', steps: array<string, bool>, extras: array<string, bool>}|null
      */
-    public function forUser(int $userId, ?CarbonInterface $now = null, bool $canInvite = false): ?array
+    public function forUser(int $userId, ?CarbonInterface $now = null, bool $canInvite = false, array $only = self::STEPS): ?array
     {
-        if ($userId <= 0 || $this->ui()->get(self::STATE_HIDDEN) === '1') {
+        if ($userId <= 0 || $only === [] || $this->ui()->get(self::STATE_HIDDEN) === '1') {
             return null;
         }
 
@@ -92,7 +93,7 @@ class OnboardingProgress
         }
 
         $steps = [];
-        foreach (self::STEPS as $key) {
+        foreach ($only as $key) {
             $steps[$key] = $this->sticky($key, fn () => $this->checkStep($key, $userId));
         }
 

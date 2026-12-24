@@ -1005,7 +1005,13 @@ class Goalcanvas extends Blueprints
      */
     public function addCanvasItem(array $values): false|string
     {
-        $id = parent::addCanvasItem($values);
+        // Goals keep storing a missing number the way they always did; the shared insert would
+        // store null as empty.
+        $id = parent::addCanvasItem([
+            'impact' => $values['impact'] ?? '',
+            'currentValue' => $values['currentValue'] ?? '',
+            'endValue' => $values['endValue'] ?? '',
+        ] + $values);
 
         if ($id !== false && ($values['box'] ?? '') === 'goal') {
             $this->recordGoalValueHistory((int) $id, $values['currentValue'] ?? null);

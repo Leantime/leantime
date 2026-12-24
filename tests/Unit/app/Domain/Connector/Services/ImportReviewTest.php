@@ -59,6 +59,60 @@ class ImportReviewTest extends TestCase
         $this->assertContains(['sourceField' => 'Issue id', 'leantimeField' => Connector::SOURCE_REF.':jira'], $fields);
     }
 
+    public function test_only_a_choice_on_the_check_step_adds_someone_to_a_project_team(): void
+    {
+        foreach (['tickets', 'milestones'] as $entity) {
+            $parsed = [];
+            $connector = $this->make(Connector::class, [
+                'importedBefore' => fn () => [],
+                'importedParents' => fn () => [],
+                'parseValues' => function ($fields, $values) use (&$parsed) {
+                    $parsed = $values;
+
+                    return [];
+                },
+                'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+                'reviewedValues' => fn () => [],
+                'newSprints' => fn () => [],
+                'newProjects' => fn () => [],
+            ]);
+            // The choices are applied as on the check step.
+            $review = new ImportReview(
+                $connector,
+                new Presets,
+                $this->make(ReviewFixes::class, ['choices' => fn () => ['open' => [], 'applied' => []]]),
+                $this->make(ReviewTable::class, ['build' => fn () => []]),
+                $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+                $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            );
+            $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+            $chosen = [ReviewFixes::fixKey('Owner', 'Zed Nobody') => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => Connector::ADD_TO_TEAM.'zed@example.com']];
+
+            $review->review([
+                ['Title' => 'Order seeds', 'Owner' => ' '.Connector::ADD_TO_TEAM.'ben@example.com'],
+                ['Title' => 'Plan beds', 'Owner' => 'Zed Nobody'],
+            ], $fields, $entity, 9, $chosen, '');
+
+            $this->assertSame('ben@example.com', $parsed[0]['Owner'], $entity.': a cell with the marker names the person, checked like anyone else');
+            $this->assertSame(Connector::ADD_TO_TEAM.'zed@example.com', $parsed[1]['Owner'], $entity.': the choice still adds them');
+        }
+    }
+
+    public function test_a_marker_repeated_or_in_clickups_brackets_still_names_only_the_person(): void
+    {
+        $row = fn (string $id, string $assignees) => ['Task ID' => $id, 'Task Name' => 'Task '.$id, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => 'null', 'Assignees' => $assignees, 'List Name' => 'Garden', 'Space Name' => 'Club'];
+        $rows = [
+            $row('a1', Connector::ADD_TO_TEAM.Connector::ADD_TO_TEAM.'ben@example.com'),
+            $row('a2', '['.Connector::ADD_TO_TEAM.'ben@example.com]'),
+        ];
+
+        $parsed = [];
+        $this->plainReview($parsed)->review($rows, [['sourceField' => 'Task Name', 'leantimeField' => 'headline'], ['sourceField' => 'Assignees', 'leantimeField' => 'editorId']], 'tickets', 9, [], '');
+
+        $this->assertSame('ben@example.com', $parsed[0]['Assignees'], 'a repeated marker');
+        $this->assertSame('ben@example.com', $parsed[1]['Assignees'], 'a marker inside the brackets ClickUp writes lists in');
+    }
+
     public function test_with_the_files_own_id_matched_the_key_still_goes_along_for_links_and_re_imports(): void
     {
         $parsed = [];
@@ -180,6 +234,68 @@ class ImportReviewTest extends TestCase
         $this->assertSame('Spring', $result['values'][1]['Status'], 'the check table still shows the list the card is in');
     }
 
+    public function test_archived_cards_get_the_archived_status_whatever_their_list(): void
+    {
+        [$rows, $fields] = $this->trelloBoard('To Do');
+        $rows = array_map(fn (array $row) => $row + ['Archived' => ''], $rows);
+        // Order seeds is archived and its due date complete; the card of an archived list has no list.
+        $rows[1]['Archived'] = 'Yes';
+        $rows[] = ['Card ID' => 'c-9', 'Type' => 'Card', 'Name' => 'Old poster', 'Status' => 'Old ideas', 'Parent' => '', 'Archived' => 'Yes'] + $rows[2];
+
+        foreach (['statuses', 'milestones'] as $lists) {
+            $parsed = [];
+            $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => $lists]);
+            $byName = array_column($parsed, null, 'Name');
+
+            $this->assertSame(['1', ''], [$byName['Order seeds'][Connector::ARCHIVED] ?? null, $byName['Order seeds']['Status']], $lists.': archived wins over a complete due date');
+            $this->assertSame(['1', ''], [$byName['Old poster'][Connector::ARCHIVED] ?? null, $byName['Old poster']['Status']], $lists.': a card of an archived list');
+            $this->assertArrayNotHasKey(Connector::ARCHIVED, $byName['Book the hall'], $lists.': an open card');
+            $this->assertSame('Complete', $byName['Beans']['Status'], $lists.': a checklist item keeps its own state');
+            $this->assertSame(2, $result['structure']['archived'], $lists.': counted for Ready');
+        }
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame(['Old ideas'], $result['structure']['unusedStatuses'], 'only archived cards have it; To Do still has an open card');
+
+        $result = $this->structureReview($parsed)->review($rows, [$fields[0], $fields[1]], 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame(0, $result['structure']['archived'], 'no status imported: nothing to set');
+    }
+
+    public function test_only_the_archived_column_archives_a_card(): void
+    {
+        [$rows, $fields] = $this->trelloBoard('kind:archived');
+        // An open card in a list named like the old marker, and a file column named like the new one.
+        $rows = array_map(fn (array $row) => $row + ['Archived' => '', Connector::ARCHIVED => '1'], $rows);
+
+        foreach (['statuses', 'milestones'] as $lists) {
+            $parsed = [];
+            $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => $lists]);
+            $byName = array_column($parsed, null, 'Name');
+
+            $this->assertArrayNotHasKey(Connector::ARCHIVED, $byName['Book the hall'], $lists.': the file can\'t archive a card');
+            $this->assertSame(0, $result['structure']['archived'], $lists);
+            $this->assertSame($lists === 'statuses' ? 'kind:archived' : 'kind:new', $byName['Book the hall']['Status'], $lists.': its status as without the Archived column');
+        }
+    }
+
+    public function test_a_status_is_unused_only_when_no_row_gets_its_status_from_it(): void
+    {
+        [$rows, $fields] = $this->trelloBoard('Doing');
+        $rows = array_map(fn (array $row) => $row + ['Archived' => ''], $rows);
+        // Doing's cards come from the milestone and an archived card; doing (another case) and
+        // Waiting each still have an open card outside a list.
+        $rows[] = ['Card ID' => 'c-7', 'Name' => 'Old flyer', 'Status' => 'Doing', 'Parent' => '', 'Archived' => 'Yes'] + $rows[2];
+        $rows[] = ['Card ID' => 'c-8', 'Name' => 'Paint signs', 'Status' => 'doing', 'Parent' => ''] + $rows[2];
+        $rows[] = ['Card ID' => 'c-9', 'Name' => 'Rent tables', 'Status' => 'Waiting', 'Parent' => '', 'Archived' => 'Yes'] + $rows[2];
+        $rows[] = ['Card ID' => 'c-10', 'Name' => 'Call caterer', 'Status' => ' Waiting ', 'Parent' => ''] + $rows[2];
+
+        $parsed = [];
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
+        $this->assertSame(['Doing'], $result['structure']['unusedStatuses'], 'milestone and archived cards together; doing and Waiting still in use');
+
+        $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'statuses']);
+        $this->assertSame([], $result['structure']['unusedStatuses'], 'as statuses, Doing\'s open cards still use it');
+    }
+
     public function test_a_to_do_a_list_card_updates_keeps_its_status_unless_the_card_is_complete(): void
     {
         [$rows, $fields] = $this->trelloBoard();
@@ -285,11 +401,11 @@ class ImportReviewTest extends TestCase
 
         $parsed = [];
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
-        $this->assertSame([], $result['structure']['listOnlyStatuses'], 'the checklist item\'s "Complete" still needs it');
+        $this->assertSame([], $result['structure']['unusedStatuses'], 'the checklist item\'s "Complete" still needs it');
 
         [$rows] = $this->trelloBoard();
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
-        $this->assertSame(['spring'], $result['structure']['listOnlyStatuses']);
+        $this->assertSame(['Spring'], $result['structure']['unusedStatuses']);
     }
 
     public function test_as_statuses_cards_leave_the_milestone_an_earlier_import_made_of_their_list(): void
@@ -353,7 +469,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'clearsParents' => false], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'archived' => 0, 'unusedStatuses' => [], 'clearsParents' => false], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);

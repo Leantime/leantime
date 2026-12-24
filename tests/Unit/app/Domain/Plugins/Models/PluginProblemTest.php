@@ -24,12 +24,30 @@ class PluginProblemTest extends TestCase
     public function test_the_messages_send_people_to_the_tabs_by_name(): void
     {
         foreach (['invalid_user_count', 'bundle_plan_inactive', 'some_new_code'] as $error) {
-            $this->assertStringContainsString('click Enable under Manage', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
+            $this->assertStringContainsString('turn the plugin on again under Manage', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
         }
 
         foreach (['Missing required parameters', 'invalid_license', 'plugin_not_in_bundle'] as $error) {
-            $this->assertStringContainsString('Open it in the Store', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
+            $this->assertStringContainsString('choose Change key', PluginProblem::fromMarketplace(['valid' => false, 'error' => $error], 10)->message);
         }
+    }
+
+    public function test_a_key_someone_just_typed_gets_words_without_a_saved_key(): void
+    {
+        foreach ([
+            ['error' => 'We could not find this license key.', 'reason' => 'license_key_not_found'],
+            ['error' => 'invalid_license'],
+            ['error' => 'plugin_not_in_bundle'],
+            ['error' => 'x', 'reason' => 'no_activations_left'],
+        ] as $answer) {
+            $message = PluginProblem::fromTypedKey($answer, 10)->message;
+
+            $this->assertStringNotContainsString('saved', $message);
+            $this->assertStringNotContainsString('text.plugin', $message);
+        }
+
+        // A refusal we have no words for keeps the marketplace's own.
+        $this->assertSame('Wait & see', PluginProblem::fromTypedKey(['error' => '<p>Wait &amp; see</p>', 'reason' => 'activation_failed'], 10)->message);
     }
 
     public function test_without_the_limit_it_still_gives_the_number_it_knows(): void

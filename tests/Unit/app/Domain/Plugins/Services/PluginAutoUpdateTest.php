@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
@@ -42,6 +43,7 @@ class PluginAutoUpdateTest extends TestCase
     private function service(array $available, bool $autoUpdate, ?callable $updatePlugin = null, ?string $php = 'php'): Plugins
     {
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'phpCommand' => $php,
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, [
                 'getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2'), $this->plugin(2, 'PgmPro', '1.3.1')],
@@ -111,6 +113,7 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings->appVersion = '3.12.0';
 
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed ?? $this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
@@ -302,6 +305,7 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$keyless]]),
             'appSettings' => $appSettings,
@@ -326,6 +330,7 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
@@ -355,6 +360,7 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
@@ -379,6 +385,7 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
