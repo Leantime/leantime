@@ -274,7 +274,7 @@ class FormValuesEscapedOnceTest extends TestCase
                 'name' => htmlspecialchars(addslashes(self::TYPED)),
                 'language' => 'en-US', 'telemetryAllowedByConfig' => false, 'telemetryActive' => false,
                 'messageFrequency' => '', 'emojiSuggestions' => true, 'defaultClientId' => 0,
-                'newSettingsLayout' => false, 'idleTimeoutMinutes' => 0,
+                'newSettingsLayout' => false, 'idleTimeoutMinutes' => 0, 'helpGuideAllowedByConfig' => false,
                 'logo' => '', 'primarycolor' => '', 'secondarycolor' => '',
             ],
             'languageList' => [], 'clients' => null, 'idleTimeoutOptions' => [], 'notificationCategories' => [],
