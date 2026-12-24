@@ -98,7 +98,7 @@ foreach ($allCanvas as $canvasRow) {
                     <x-global::elements.section-header as="h5">
                         <a href='{{ BASE_URL }}/goalcanvas/showCanvas/{{ $canvasRow["id"] }}'>{{ $canvasRow["title"] }}</a>
                         <x-slot:actions>
-                            <a href='#/goalcanvas/editCanvasItem?type=goal&canvasId={{ $canvasRow["id"] }}' class='btn btn-primary'><i class="fa fa-plus"></i> {{ __('links.create_new_goal') }}</a>
+                            <x-global::forms.button tag="a" link="#/goalcanvas/editCanvasItem?type=goal&canvasId={{ $canvasRow['id'] }}" contentRole="primary" leadingVisual="fa fa-plus">{{ __('links.create_new_goal') }}</x-global::forms.button>
                         </x-slot:actions>
                     </x-global::elements.section-header>
                 </div>

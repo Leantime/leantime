@@ -9,13 +9,8 @@
 <x-global::elements.section-header as="h5">{{ __('label.planned_days') }}</x-global::elements.section-header>
 <form class="formModal" method="post" action="{{ BASE_URL }}/calendar/calendarSettings">
     <input type="hidden" name="savePlannedDays" value="1" />
-    <label for="showPlannedDays" style="display:flex; gap:8px; align-items:flex-start;">
-        <input type="checkbox" id="showPlannedDays" name="showPlannedDays" value="1" @if(!empty($showPlannedDays)) checked="checked" @endif style="margin-top:3px;" />
-        <span>
-            {{ __('label.show_planned_days') }}<br />
-            <small class="text-muted">{{ __('text.show_planned_days_help') }}</small>
-        </span>
-    </label>
+    <x-global::forms.checkbox id="showPlannedDays" name="showPlannedDays" :checked="! empty($showPlannedDays)"
+        :description="__('text.show_planned_days_help')" wrapperClass="tw-mb-s">{{ __('label.show_planned_days') }}</x-global::forms.checkbox>
     <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" />
 </form>
 <hr style="margin: 20px 0;" />
@@ -93,13 +88,8 @@
     @if(isset($section['actions']))
         <div style="margin-top: 10px;">
             @foreach($section['actions'] as $action)
-                <a href="{{ $action['url'] }}"
-                   class="btn {{ $action['class'] ?? 'btn-default' }} {{ ($action['type'] ?? 'link') === 'modal' ? 'formModal' : '' }}">
-                    @if(isset($action['icon']))
-                        <i class="{{ e($action['icon']) }}"></i>
-                    @endif
-                    {{ $action['label'] }}
-                </a>
+                <x-global::forms.button tag="a" :link="$action['url']" :leadingVisual="$action['icon'] ?? ''"
+                    :class="($action['class'] ?? 'btn-default') . (($action['type'] ?? 'link') === 'modal' ? ' formModal' : '')">{{ $action['label'] }}</x-global::forms.button>
             @endforeach
         </div>
     @endif

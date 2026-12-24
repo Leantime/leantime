@@ -19,14 +19,15 @@
             @endforeach
 
             @if ($hasMore)
-                <button
-                    type="button"
-                    class="btn btn-link searchPage__more"
+                <x-global::forms.button
+                    inputType="button"
+                    contentRole="link"
+                    class="searchPage__more"
                     hx-get="{{ BASE_URL }}/hx/search/results/get"
                     hx-vals='{!! json_encode(array_merge($filters, ['q' => $term, 'type' => $provider->key(), 'offset' => $nextOffset]), JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) !!}'
                     hx-target="this"
                     hx-swap="outerHTML"
-                >{{ __('search.load_more') }}</button>
+                >{{ __('search.load_more') }}</x-global::forms.button>
             @endif
         @endfragment
     </div>

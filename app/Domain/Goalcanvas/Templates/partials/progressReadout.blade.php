@@ -84,7 +84,7 @@
                 <span class="gv-scale-col gv-scale-col--now">
                     <span class="gv-scale-lbl">{{ __('goalcanvas.v_now') }}</span>
                     @if ($roEditable && $roLive)
-                        <input class="gv-mb-input" type="number" step="0.01" name="currentValue"
+                        <x-global::forms.text-input class="gv-mb-input" type="number" step="0.01" name="currentValue"
                                value="{{ $roCur == floor($roCur) ? (int) $roCur : $roCur }}"
                                aria-label="{{ __('goalcanvas.update_current') }}"
                                data-tippy-content="{{ __('goalcanvas.update_current') }}"
@@ -93,14 +93,14 @@
                                hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'
                                hx-trigger="blur changed"
                                hx-target="#gvReadout"
-                               hx-swap="outerHTML">
+                               hx-swap="outerHTML" />
                     @elseif ($roEditable)
                         {{-- New goal: same editable number, no HTMX — the value rides
                              the create form's own submit. --}}
-                        <input class="gv-mb-input" type="number" step="0.01" name="currentValue"
+                        <x-global::forms.text-input class="gv-mb-input" type="number" step="0.01" name="currentValue"
                                value="{{ $roCur == floor($roCur) ? (int) $roCur : $roCur }}"
                                aria-label="{{ __('goalcanvas.update_current') }}"
-                               data-tippy-content="{{ __('goalcanvas.update_current') }}">
+                               data-tippy-content="{{ __('goalcanvas.update_current') }}" />
                     @else
                         <span class="gv-mb-now" @if (($canvasItem['setting'] ?? '') === 'linkAndReport') data-tippy-content="{{ __('text.current_value_calculated_from_children') }}" @endif>{{ $roFmt($roCur) }}</span>
                         {{-- Static readout (linkAndReport / viewer) submits no

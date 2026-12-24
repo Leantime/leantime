@@ -56,11 +56,8 @@
 
                                 @if ($file['userId'] == session('userdata.id') || can('files.delete'))
                                     <li>
-                                        <form method="post" action="{{ BASE_URL }}/files/browse{{ $openedAsPopup ? '?modalPopUp=true' : '' }}" class="deleteFile" data-lt-permitted onsubmit="return confirm('{{ __('text.confirm_delete') }}')">
-                                            @csrf
-                                            <input type="hidden" name="delFile" value="{{ $file['id'] }}" />
-                                            <button type="submit" class="delete" style="background:none;border:none;cursor:pointer;padding:3px 20px;width:100%;text-align:left;"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</button>
-                                        </form>
+                                        <form method="post" action="{{ BASE_URL }}/files/browse{{ $openedAsPopup ? '?modalPopUp=true' : '' }}" id="deleteFile-{{ $file['id'] }}" class="deleteFile" data-lt-permitted>@csrf</form>
+                                        <a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteFile-{{ $file['id'] }}" data-post-field="delFile" data-post-value="{{ $file['id'] }}" data-post-confirm="{{ __('text.confirm_delete') }}"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>
                                     </li>
                                 @endif
 
