@@ -58,6 +58,15 @@ class TimelineDatesTest extends TestCase
         $this->assertSame(['2027-01-04', '2027-01-04'], self::todo([null, '2027-01-04 09:00:00', '2027-01-06 17:00:00']));
     }
 
+    public function test_a_planned_date_alone_is_the_day_the_person_picked(): void
+    {
+        // January 4 starts at 08:00 UTC in Los Angeles, and at 15:00 UTC the day before in Tokyo.
+        $this->assertSame(['2027-01-04', '2027-01-04'], self::todo(['2027-01-04 08:00:00', null, null], self::LA));
+        $this->assertSame(['2027-01-04', '2027-01-04'], self::todo(['2027-01-03 15:00:00', null, null], 'Asia/Tokyo'));
+        $this->assertSame(['2027-01-04', '2027-01-04'], self::todo([null, '2027-01-05 07:59:59', null], self::LA));
+        $this->assertSame(['2027-01-04', '2027-01-04'], self::todo([null, '2027-01-04 14:59:59', null], 'Asia/Tokyo'));
+    }
+
     public function test_both_planned_dates_are_used_as_stored(): void
     {
         $this->assertSame(
