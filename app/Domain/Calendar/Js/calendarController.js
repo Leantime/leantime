@@ -138,17 +138,31 @@ leantime.calendarController = (function () {
     // the other.
     var pageCalendars = [];
 
-    var addPageCalendar = function (calendar) {
-        pageCalendars.push(calendar);
-    };
-
-    var showInOtherCalendars = function (info) {
+    var dropGonePageCalendars = function () {
         pageCalendars = pageCalendars.filter(function (calendar) {
             return calendar.el.isConnected;
         });
+    };
+
+    // Every reload of the panel or the widget renders a new calendar: the ones gone from the page
+    // are let go here, so they aren't kept in memory.
+    var addPageCalendar = function (calendar) {
+        dropGonePageCalendars();
+        pageCalendars.push(calendar);
+    };
+
+    // A due date is a moment: its entry can be moved, but has no length to change.
+    var withoutLengthWhenDue = function (entry) {
+        var props = entry.extendedProps || entry;
+        return props.dateContext === 'due' ? Object.assign({}, entry, { durationEditable: false }) : entry;
+    };
+
+    var showInOtherCalendars = function (info) {
+        dropGonePageCalendars();
         pageCalendars.forEach(function (calendar) {
             if (calendar !== info.view.calendar) {
-                removeStaleCopies(calendar, calendar.addEvent(info.event.toPlainObject()));
+                // FullCalendar runs eventDataTransform only for event sources, not for addEvent.
+                removeStaleCopies(calendar, calendar.addEvent(withoutLengthWhenDue(info.event.toPlainObject())));
             }
         });
     };
@@ -410,6 +424,7 @@ leantime.calendarController = (function () {
         eventStartEditable: true,
         eventDurationEditable: true,
         droppable: true,
+        eventDataTransform: withoutLengthWhenDue,
         eventDrop: onEntryMoved,
         eventResize: onEntryMoved,
         eventReceive: onTodoDropped,

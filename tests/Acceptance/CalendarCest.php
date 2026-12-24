@@ -125,7 +125,7 @@ class CalendarCest
             var reverted = 0;
             var move = function (title, start) {
                 var event = first.getEvents().find(function (candidate) { return candidate.title === title; });
-                event.setStart(start);
+                event.setStart(start, { maintainDuration: true }); // the whole entry moves, as in a drag
                 controller.planningOptions.eventDrop({ event: event, view: first.view, revert: function () { reverted++; } });
                 return new Promise(function (resolve) { setTimeout(resolve, 50); });
             };
@@ -135,7 +135,10 @@ class CalendarCest
                 .then(function () { return move('event', '2026-10-04T09:00:00Z'); })
                 .then(function () { answer = false; return move('event', '2026-10-04T12:00:00Z'); })
                 .then(function () {
-                    var state = { saves: saves, second: entries(second), reverted: reverted, acceptsOtherCalendars: Boolean(first.getOption('editable')) };
+                    var resizable = function (calendar) {
+                        return Array.from(calendar.el.querySelectorAll('.fc-event-resizable')).map(function (entry) { return entry.querySelector('.fc-event-title').textContent; }).sort().join(', ');
+                    };
+                    var state = { resizable: [resizable(first), resizable(second)], saves: saves, second: entries(second), reverted: reverted, acceptsOtherCalendars: Boolean(first.getOption('editable')) };
                     [first, second].forEach(function (calendar) { calendar.destroy(); calendar.el.remove(); });
                     leantime.rpc = realRpc;
                     done(state);
@@ -150,6 +153,7 @@ class CalendarCest
         ], $result['saves']);
         Assert::assertSame('due 16:00, event 09:00, planned 11:00', $result['second'], 'A refused move must not reach the other calendar.');
         Assert::assertSame(1, $result['reverted']);
+        Assert::assertSame(['event, planned', 'event, planned'], $result['resizable'], 'A due date has no length to change.');
         Assert::assertFalse($result['acceptsOtherCalendars'], 'Entries dragged in from another calendar would vanish from both.');
     }
 

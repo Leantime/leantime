@@ -6,6 +6,7 @@
 
 use Leantime\Core\UI\SideApps\SideApp;
 use Leantime\Core\UI\SideApps\SideAppRegistry;
+use Leantime\Domain\Calendar\Events\CalendarDisplayUpdated;
 use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
 use Leantime\Domain\Tickets\Events\TicketCreated;
 use Leantime\Domain\Tickets\Events\TicketDeleted;
@@ -23,6 +24,7 @@ app()->make(SideAppRegistry::class)->register(new SideApp(
         TicketCreated::class,
         TicketUpdated::class,
         TicketDeleted::class,
+        CalendarDisplayUpdated::class,
         'lt:ui:page.refreshed',
     ],
     href: '/calendar/showMyCalendar',
