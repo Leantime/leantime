@@ -401,6 +401,7 @@ leantime.pluginsController = (function () {
             if (form.matches && form.matches('[data-plugin-key-form]')) {
                 setState(form, null);
                 showError(form, form.getAttribute('data-failed'));
+                moveInstalled();
                 showBundle();
             }
 

@@ -50,8 +50,7 @@
     gap: 16px;
 }
 
-/* Wide enough for "Installing 10 of 13", so the box beside it doesn't move. On small screens every
-   button in the content box is full width; this one isn't. */
+/* Wide enough for "Installing 10 of 13", so the box beside it doesn't move. */
 .maincontentinner .plugin-bundle .btn {
     flex: none;
     width: auto;
