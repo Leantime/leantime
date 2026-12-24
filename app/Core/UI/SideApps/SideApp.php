@@ -13,7 +13,7 @@ namespace Leantime\Core\UI\SideApps;
 final class SideApp
 {
     /**
-     * @param  string  $id  Unique id (letters, digits, dash, underscore).
+     * @param  string  $id  Unique id (letters, digits, dash, underscore). "closed" is reserved.
      * @param  string  $title  Language key (or plain text) for the tooltip and the panel header.
      * @param  string  $icon  Font Awesome classes for the rail button, or the path of an image (starts with "/").
      * @param  string  $endpoint  Route after /hx/ that renders the app body, e.g. "calendar/sideApp/get".
@@ -38,6 +38,11 @@ final class SideApp
     ) {
         if (preg_match('/^[A-Za-z0-9_-]+$/', $id) !== 1) {
             throw new \InvalidArgumentException('A side app id may only contain letters, digits, dashes and underscores: '.$id);
+        }
+
+        // Saved in place of an app's id while the panel is closed (sideApps.js).
+        if (strtolower($id) === 'closed') {
+            throw new \InvalidArgumentException('"closed" is reserved and can\'t be used as a side app id.');
         }
     }
 
