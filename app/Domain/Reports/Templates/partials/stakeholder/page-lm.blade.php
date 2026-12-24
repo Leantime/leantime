@@ -6,12 +6,14 @@
     1. Goal-as-truth. If an item has any linked goal (projectLinks entry with
        linked_entity_type='goal'), the goal record supplies BOTH current and
        target values. The item description is display label only — never
-       parsed for a number in that case. Items with no goal link show no
-       denominator and no percent.
+       parsed for a number in that case. Without a goal that counts, the
+       item's linked milestones give its status. The rule is written down in
+       Reports\Services\LogicModelEvidence.
     2. Guard: if aggregate target <= 0 or current/target > 5, drop the ratio
        (impossible math never reaches a funder) and Log it.
     3. Templated read: max 2 lines per stage, one going-well + one exception,
        materiality-weighted at 20%. Vocabulary is fixed — no freeform prose.
+       Milestones that count add one line: how many of them are done.
     4. Belief line is ONE sentence, ≤220 chars, built from first 3 activities
        + first impact.
     5. Risk box: one weakest health badge, single sentence, single period.
@@ -24,6 +26,7 @@
                             coverageMatrix, projectLinks, linkedGoals, projectMeta}
       $hasLM       bool
       $scope       'strategy' | 'program'
+      $lmEvidence  null | {goals, milestones, groups} from LogicModelEvidence::forLogicModel()
 --}}
 
 
@@ -100,7 +103,8 @@
         $unaligned = $logicModel['coverageMatrix']['unalignedColumns'] ?? [];
         $healthBadges = $logicModel['healthBadges'] ?? [];
         $projectLinks = $logicModel['projectLinks'] ?? [];
-        $linkedGoals = $logicModel['linkedGoals'] ?? [];
+        // Which goals count per item, and the state of the milestones of items without one.
+        $evidence = $lmEvidence ?? [];
         $projectMeta = $logicModel['projectMeta'] ?? [];
 
         $activityItems = $stages['activities']['items'] ?? [];
@@ -142,51 +146,12 @@
             $beliefLine = sprintf(__('stakeholder.lm.belief_activities_only'), $activitiesSummary);
         }
 
-        // Infer the item's expected metric unit ONCE from its authored label.
-        // Cached in $itemExpectedUnit so render never regexes. `%` → percent,
-        // `$` → currency, anything else → number. This is the label's contract;
-        // goals whose metricType disagrees are dropped from the item's rollup
-        // (rather than silently pretending unrelated units are the same thing).
-        $itemExpectedUnit = [];
-        $inferItemUnit = function (string $desc): string {
-            $d = trim($desc);
-            if ($d === '') return 'number';
-            if (str_contains($d, '%')) return 'percent';
-            if (str_contains($d, '$')) return 'currency';
-            return 'number';
-        };
-        foreach (array_merge($outputItems, $outcomeItems, $activityItems, $impactItems) as $it) {
-            $iid = (int) (((array) $it)['id'] ?? 0);
-            if ($iid > 0) $itemExpectedUnit[$iid] = $inferItemUnit((string) (((array) $it)['description'] ?? ''));
-        }
-
         // Goal-based aggregate for an item. Only goals whose unit matches the
-        // item's expected unit contribute — mismatched goals are logged and
-        // dropped (safety over silent lying). Returns null when no matching
-        // goals exist, or the ratio is impossible.
-        $itemGoalAggregate = function ($item) use ($projectLinks, $linkedGoals, $itemExpectedUnit) {
+        // item's unit contribute (see LogicModelEvidence). Returns null when
+        // the item has none.
+        $itemGoalAggregate = function ($item) use ($evidence) {
             $itemId = (int) (((array) $item)['id'] ?? 0);
-            $expectedUnit = $itemExpectedUnit[$itemId] ?? 'number';
-            $links = $projectLinks[$itemId] ?? [];
-            $goals = [];
-            $mismatched = 0;
-            foreach ($links as $link) {
-                if (($link['linked_entity_type'] ?? '') !== 'goal') continue;
-                $gid = (int) ($link['linked_entity_id'] ?? 0);
-                if (! isset($linkedGoals[$gid])) continue;
-                $g = $linkedGoals[$gid];
-                $gUnit = ($g['metricType'] ?? 'number') === 'percent' ? 'percent'
-                       : (($g['metricType'] ?? 'number') === 'currency' ? 'currency' : 'number');
-                if ($gUnit !== $expectedUnit) {
-                    $mismatched++;
-                    \Illuminate\Support\Facades\Log::info('page2: unit mismatch on link', [
-                        'itemId' => $itemId, 'expected' => $expectedUnit,
-                        'goalId' => $gid,   'goalUnit' => $gUnit,
-                    ]);
-                    continue;
-                }
-                $goals[] = $g;
-            }
+            $goals = $evidence['goals'][$itemId] ?? [];
             if (count($goals) === 0) return null;
 
             $current = array_sum(array_column($goals, 'currentValue'));
@@ -209,9 +174,8 @@
                 'end'        => $end,
                 'hasTarget'  => $hasTarget,
                 'pct'        => $hasTarget ? min(100, (int) round($ratio * 100)) : 0,
-                'metricType' => $expectedUnit,
+                'metricType' => (string) ($goals[0]['metricType'] ?? 'number'),
                 'ragClass'   => $anyRisk ? 'risk' : ($allOnTrack ? 'ok' : 'wip'),
-                'mismatched' => $mismatched,
             ];
         };
 
@@ -277,10 +241,7 @@
                     // Unresolved: no project, no program, or the "project" is
                     // actually a strategy row (which happens when a goal lives
                     // on the strategy's own canvas).
-                    $isUnresolved = ($pid === null)
-                        || ($progId === null)
-                        || (($g['projectType'] ?? '') === 'strategy');
-                    if ($isUnresolved) {
+                    if (! \Leantime\Domain\Reports\Services\LogicModelEvidence::belongsToProgram($g)) {
                         $unresolvedCurrent += $g['currentValue'];
                         $unresolvedEnd     += $g['endValue'];
                         continue;
@@ -528,15 +489,32 @@
             $scopeLabel   = $stage['key'] === 'outputs' ? __('stakeholder.lm.scope_outputs') : __('stakeholder.lm.scope_outcomes');
             $readLns      = $renderRead($rollup, $scopeLabel);
 
+            // The milestones of items without a goal get one line of their own,
+            // so the badge below still says what the lines say.
+            $groupMilestones = $evidence['groups'][$stage['key']] ?? null;
+            if ($groupMilestones !== null) {
+                $readLns[] = [
+                    'type' => $groupMilestones['done'] === $groupMilestones['total'] ? 'good' : 'watch',
+                    'html' => e(sprintf(__('goalcanvas.milestones_done_stat'), $groupMilestones['done'], $groupMilestones['total'])),
+                ];
+            }
+
             // Badge derives from the READ's outcome, not from item-level rollup.
             // This makes the badge the read's headline — a reader can't catch
             // the card contradicting itself (v4 Fix 4).
-            //   No resolved contributors  → "no evidence yet"
+            //   No lines at all           → "no evidence yet"
             //   Any Critical line         → "At risk"
             //   Any Watch line only       → "In progress"
             //   All going-well            → "On track"
+            // Goals without a program have no line; next to milestones they
+            // still count, through the group's verdict.
             $readTypes = array_column($readLns, 'type');
-            if (count($rollup) === 0) {
+            $readTypes[] = match ($groupMilestones['verdict'] ?? '') {
+                'atrisk'     => 'risk',
+                'inprogress' => 'watch',
+                default      => 'good',
+            };
+            if (count($readLns) === 0) {
                 $badgeCls = 'pending';
                 $badgeLbl = __('stakeholder.lm.no_evidence_yet');
             } elseif (in_array('risk', $readTypes, true)) {
@@ -566,13 +544,15 @@
                         </div>
                     @endforeach
                 </div>
-            @elseif ($rollupResult['hasUnresolved'])
-                {{-- No resolved contributors, only unresolved: don't render a
-                     read; render the not-linked note alone. --}}
+            @endif
+
+            @if (count($rollup) === 0 && $rollupResult['hasUnresolved'])
+                {{-- No resolved contributors, only unresolved: there is no read
+                     about them; render the not-linked note instead. --}}
                 <div class="p2-unresolved">{{ __('stakeholder.lm.not_linked_note') }}</div>
             @endif
 
-            @if (count($readLns) > 0 && $rollupResult['unresolvedShare'] >= 10)
+            @if (count($rollup) > 0 && $rollupResult['unresolvedShare'] >= 10)
                 {{-- Data-quality note, muted, non-prose. Not a bullet, not in
                      the read's voice. --}}
                 <div class="p2-unresolved">{{ sprintf(__('stakeholder.lm.unresolved_note'), $rollupResult['unresolvedShare']) }}</div>
@@ -591,6 +571,7 @@
                         // render the current value as its own element beside
                         // the label — no splice.
                         $a = $agg['rolled'][$itemId] ?? null;
+                        $milestones = $evidence['milestones'][$itemId] ?? null;
                         $currentDisplay = '';
                         if ($a !== null) {
                             // Row status = goal RAG (same as the contributor
@@ -604,6 +585,17 @@
                                 $rowCls = 'wip'; $rowLbl = __('stakeholder.lm.status_in_progress');
                             }
                             $currentDisplay = sprintf(__('stakeholder.lm.so_far'), $fmtMetric($a['current'], $a['metricType']));
+                        } elseif (($milestones['state'] ?? 'open') === 'done') {
+                            $rowCls = 'ok'; $rowLbl = __('goalcanvas.summary_done');
+                            // Without a history entry the date is the due date, which can be ahead.
+                            if ($milestones['completedOn'] !== null && $milestones['completedOn']->isPast()) {
+                                $currentDisplay = $milestones['completedOn']->setToUserTimezone()->formatDateForUser();
+                            }
+                        } elseif (($milestones['state'] ?? 'open') === 'started') {
+                            $rowCls = 'wip'; $rowLbl = __('stakeholder.lm.status_in_progress');
+                            $currentDisplay = $milestones['total'] > 1
+                                ? sprintf(__('goalcanvas.milestones_done_stat'), $milestones['done'], $milestones['total'])
+                                : $fmtMetric(round($milestones['percentDone']), 'percent');
                         } else {
                             $rowCls = 'pending';
                             $rowLbl = __('stakeholder.lm.status_pending');

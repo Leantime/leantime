@@ -26,6 +26,10 @@
       $goalsGroup       {goals, byProject, counts}   — strategy: strategyGoals; program: programGoals
       $programRows      array — strategy only, empty at program scope
       $programUpdates   array — strategy only, empty at program scope
+
+    Added by the StakeholderDeck composer:
+      $lmEvidence       null | what the linked goals and milestones say (LogicModelEvidence)
+      $verdict, $verdictLabel, $verdictSource — with the milestones counted
 --}}
 
 @php
