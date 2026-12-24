@@ -130,11 +130,14 @@ class Tickets
             $this->milestoneid = $values['milestoneid'] ?? '';
             $this->projectName = $values['projectName'] ?? '';
             $this->clientName = $values['clientName'] ?? '';
-            $this->userFirstname = $values['userFirstname'] ?? '';
-            $this->userLastname = $values['userLastname'] ?? '';
+            // The to-do search names the creator author*; a single to-do names them user*.
+            $this->userFirstname = $values['userFirstname'] ?? $values['authorFirstname'] ?? '';
+            $this->userLastname = $values['userLastname'] ?? $values['authorLastname'] ?? '';
             $this->editorFirstname = $values['editorFirstname'] ?? '';
             $this->editorLastname = $values['editorLastname'] ?? '';
             $this->modified = $values['modified'] ?? '';
+            $this->milestoneHeadline = $values['milestoneHeadline'] ?? null;
+            $this->parentHeadline = $values['parentHeadline'] ?? '';
         }
     }
 

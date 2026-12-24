@@ -1058,4 +1058,40 @@ class TicketsApiContractTest extends TestCase
             }
         }
     }
+
+    /**
+     * The milestone column is milestoneid, while addTask and bulkAddTasks call the field
+     * "milestone". Edits and new to-dos take milestone, milestoneId and milestoneid alike.
+     */
+    public function test_milestone_field_names_all_reach_milestoneid(): void
+    {
+        $patched = [];
+        $added = [];
+        $service = $this->service([
+            'getTicket' => fn () => $this->storedSubtask(),
+            'patchTicket' => function ($id, $params) use (&$patched) {
+                $patched[] = $params;
+
+                return true;
+            },
+            'addTicket' => function ($values) use (&$added) {
+                $added[] = $values['milestoneid'];
+
+                return 101;
+            },
+        ]);
+
+        $this->assertSame([], $service->getIgnoredPatchFields(['milestone' => 786]));
+        $this->assertSame(['milestone'], $service->getIgnoredPatchFields(['milestone' => 786, 'milestoneId' => 12]), 'milestoneid named too: it wins');
+
+        $service->patchTicket(977, ['Milestone' => 786]);
+        $service->patchTicket(977, ['milestoneId' => 12]);
+        $this->assertSame(786, $patched[0]['milestoneid'] ?? null);
+        $this->assertArrayNotHasKey('Milestone', $patched[0]);
+        $this->assertSame(12, $patched[1]['milestoneId'] ?? $patched[1]['milestoneid'] ?? null);
+
+        $service->addTicket(['headline' => 'A', 'projectId' => 9, 'milestone' => 786]);
+        $service->addTicket(['headline' => 'B', 'projectId' => 9, 'milestoneId' => 12]);
+        $this->assertSame([786, 12], $added);
+    }
 }

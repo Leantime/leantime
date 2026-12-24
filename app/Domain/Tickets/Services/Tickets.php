@@ -3079,7 +3079,8 @@ class Tickets extends BaseService
      *                         - editTo (optional): The edit to date of the ticket.
      *                         - timeTo (optional): The edit to time of the ticket.
      *                         - dependingTicketId (optional): The ID of the depending ticket.
-     *                         - milestoneid (optional): The ID of the milestone the ticket belongs to.
+     *                         - milestoneid (optional): The ID of the milestone the ticket belongs to
+     *                         (milestoneId and milestone are read too).
      * @return array|int|bool If the ticket is successfully added, returns the ID of the ticket.
      *                        If the user does not have access to the project, returns an error message and type array.
      *                        If the headline is missing, returns an error message and type array.
@@ -3119,7 +3120,8 @@ class Tickets extends BaseService
             'editTo' => $values['editTo'] ?? '',
             'timeTo' => $values['timeTo'] ?? '',
             'dependingTicketId' => $values['dependingTicketId'] ?? '',
-            'milestoneid' => $values['milestoneid'] ?? '',
+            // milestoneid is the column; addTask and the patch path also take milestoneId and milestone.
+            'milestoneid' => $values['milestoneid'] ?? $values['milestoneId'] ?? $values['milestone'] ?? '',
             'collaborators' => $values['collaborators'] ?? [],
         ];
 
@@ -4978,6 +4980,7 @@ class Tickets extends BaseService
         // access to it. Replaces the prior session-scoped userIsAtLeast + assignment checks.
         $this->authorize(TicketsPermissions::EDIT, (int) $ticket->projectId);
 
+        $values = self::withMilestoneFieldName($values);
         $ignoredFields = $this->getIgnoredPatchFields($values);
         $nothingApplies = count($ignoredFields) === count($values);
 
@@ -4990,6 +4993,29 @@ class Tickets extends BaseService
         }
 
         return $this->patch($id, $values);
+    }
+
+    /**
+     * The to-do's milestone is the column milestoneid. addTask and bulkAddTasks call it
+     * "milestone", so a patch with "milestone" (any case) writes milestoneid too, unless the patch
+     * also names milestoneid (any case), which then wins and "milestone" is reported as unknown.
+     *
+     * @param  array<string, mixed>  $values  The submitted field => value pairs.
+     * @return array<string, mixed> The same pairs, with "milestone" renamed to milestoneid.
+     */
+    private static function withMilestoneFieldName(array $values): array
+    {
+        $keys = array_map(fn ($key): string => strtolower((string) $key), array_keys($values));
+        if (in_array('milestoneid', $keys, true)) {
+            return $values;
+        }
+
+        $renamed = [];
+        foreach ($values as $field => $value) {
+            $renamed[strtolower((string) $field) === 'milestone' ? 'milestoneid' : $field] = $value;
+        }
+
+        return $renamed;
     }
 
     /**
@@ -5006,7 +5032,7 @@ class Tickets extends BaseService
         $handledFields = ['collaborators', 'timetofinish', 'timefrom', 'timeto'];
 
         $ignoredFields = [];
-        foreach (array_keys($values) as $field) {
+        foreach (array_keys(self::withMilestoneFieldName($values)) as $field) {
             $field = (string) $field;
             if (in_array(strtolower($field), $handledFields, true) || TicketRepository::isPatchableField($field)) {
                 continue;
