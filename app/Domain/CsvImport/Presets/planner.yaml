@@ -24,6 +24,9 @@ columns:
   Due Date: dateToFinish
   # When the task was made: a new to-do keeps it.
   Created Date: date
+  # The plan, from the "Plan name" row above the table (see TableBuilder): the check step finds
+  # the project of that name or offers to create it.
+  Plan name: projectName
 
 # The column that names each task in Planner. Leantime remembers it with the to-do, so importing
 # the same plan again can update the to-dos instead of adding them twice.
