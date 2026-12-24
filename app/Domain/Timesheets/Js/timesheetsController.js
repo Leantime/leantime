@@ -257,8 +257,7 @@ leantime.timesheetsController = (function () {
 
         // The two handlers set each other's select, and setting a value fires `change`. These flags
         // stop the echo: a to-do pick sets the project (which must not then clear that to-do), and a
-        // project pick clears the to-do (which must not then set the project from whatever option
-        // the browser falls back to — the edit form's to-do list has no blank option).
+        // project pick clears the to-do (which must not then set the project again).
         var settingProjectFromTicket = false;
         var clearingTicket = false;
 

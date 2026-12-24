@@ -343,19 +343,14 @@
 
                 {{-- One label per field ("Due Dates" + "Start Date" + "End
                      Date" was triple-labeling — part of the clutter). --}}
-                {{-- Keep .startDate / .endDate exactly as they are: the script block
-                     below calls initDateRangePicker('.startDate', '.endDate'), which
-                     binds them as a LINKED RANGE (start constrains end). Adding the
-                     generic `dates` class would attach a second, independent
-                     datepicker to the same fields. --}}
                 <div class="gv-dates">
                     <div class="form-group">
                         <x-global::forms.label for="goalStartDate">{{ __('label.start_date') }}</x-global::forms.label>
-                        <input type="text" autocomplete="off" id="goalStartDate" value="{{ format($canvasItem['startDate'])->date() }}" name="startDate" class="field-width-full startDate"/>
+                        <x-global::forms.date-picker width="full" id="goalStartDate" name="startDate" range="from" rangeGroup="goal" :value="format($canvasItem['startDate'])->date()" />
                     </div>
                     <div class="form-group">
                         <x-global::forms.label for="goalEndDate">{{ __('label.end_date') }}</x-global::forms.label>
-                        <input type="text" autocomplete="off" id="goalEndDate" value="{{ format($canvasItem['endDate'])->date() }}" name="endDate" class="field-width-full endDate"/>
+                        <x-global::forms.date-picker width="full" id="goalEndDate" name="endDate" range="to" rangeGroup="goal" :value="format($canvasItem['endDate'])->date()" />
                     </div>
                 </div>
 
@@ -396,8 +391,6 @@
 
     <script type="text/javascript">
         jQuery(document).ready(function() {
-
-            leantime.dateController.initDateRangePicker(".startDate", ".endDate");
 
             // Live unit cue on Start/Now/Goal so it's clear they're numbers.
             (function () {
