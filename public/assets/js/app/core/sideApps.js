@@ -45,11 +45,18 @@ leantime.sideApps = (function () {
         }) || null;
     };
 
-    // The width the open panel takes up: things that float in the bottom right corner (the help
-    // guide) keep clear of it. The panel is 0 wide while it is closed.
+    // The width the open panel takes up, which is less than the saved one when the window is too
+    // narrow for it. The resizer reports it, and things that float in the bottom right corner (the
+    // help guide) keep clear of it. The panel is 0 wide while it is closed.
     var trackPanelWidth = function () {
+        var resizer = panel.querySelector('.lt-sideapp-resizer');
+
         new ResizeObserver(function () {
-            document.body.style.setProperty('--lt-sideapp-taken', Math.round(panel.offsetWidth) + 'px');
+            var width = Math.round(panel.offsetWidth);
+            document.body.style.setProperty('--lt-sideapp-taken', width + 'px');
+            if (width > 0) {
+                resizer.setAttribute('aria-valuenow', String(width));
+            }
         }).observe(panel);
     };
 
@@ -78,6 +85,19 @@ leantime.sideApps = (function () {
         htmx.process(body);
     };
 
+    // The panel is about to be hidden or emptied. When focus is in it, hand it to the app's rail
+    // button: otherwise keyboard users start over at the top of the page.
+    var returnFocusTo = function (button) {
+        if (!button || !panel.contains(document.activeElement)) {
+            return;
+        }
+        button.focus();
+        // After a mouse click the button's tooltip would pop up, although the pointer isn't on it.
+        if (button._tippy && !button.matches(':focus-visible')) {
+            button._tippy.clearDelayTimeouts();
+        }
+    };
+
     var markActive = function (activeButton) {
         railButtons().forEach(function (button) {
             var isActive = button === activeButton;
@@ -97,6 +117,7 @@ leantime.sideApps = (function () {
         panel.setAttribute('data-open', button.getAttribute('data-sideapp'));
         wrapper.classList.add('lt-sideapp-open');
         markActive(button);
+        returnFocusTo(button);
         mountBody(button);
         announceLayoutChange();
     };
@@ -111,6 +132,7 @@ leantime.sideApps = (function () {
     };
 
     var hide = function () {
+        returnFocusTo(buttonOf(panel.getAttribute('data-open')));
         replaceBody();
         panel.hidden = true;
         panel.setAttribute('data-open', '');
@@ -137,10 +159,8 @@ leantime.sideApps = (function () {
     };
 
     var setWidth = function (width) {
-        var resizer = panel.querySelector('.lt-sideapp-resizer');
         var clampedWidth = Math.round(Math.max(limitOf('min'), Math.min(limitOf('max'), width)));
         panel.style.setProperty('--lt-sideapp-w', clampedWidth + 'px');
-        resizer.setAttribute('aria-valuenow', String(clampedWidth));
 
         clearTimeout(saveWidthTimer);
         saveWidthTimer = setTimeout(function () {

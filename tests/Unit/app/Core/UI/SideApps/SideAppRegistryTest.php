@@ -75,4 +75,11 @@ class SideAppRegistryTest extends \Unit\TestCase
 
         $this->app('notes" onclick="x');
     }
+
+    public function test_the_id_saved_for_a_closed_panel_is_refused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->app('Closed');
+    }
 }

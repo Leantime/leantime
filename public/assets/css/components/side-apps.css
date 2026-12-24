@@ -62,11 +62,11 @@ body {
 }
 
 /* The panel: a glass card like the page content, as tall as the screen below the header. Its
-   width is the user's (--lt-sideapp-w), but never so wide that the page content gets narrower
-   than 480px, and never narrower than 280px itself. */
+   width is the user's (--lt-sideapp-w), but it shrinks, down to 280px, to leave the page content
+   at least 480px. Where both don't fit (small tablets), the content takes what is left. */
 .lt-sideapp-panel {
-    flex: 0 0 auto;
-    width: min(var(--lt-sideapp-w, 360px), max(280px, calc(100% - var(--lt-sideapp-rail-w) - var(--lt-sideapp-gap) - 480px)));
+    flex: 0 1 var(--lt-sideapp-w, 360px);
+    min-width: 280px;
     margin-right: var(--lt-sideapp-gap);
     position: sticky;
     top: 60px;
@@ -84,6 +84,10 @@ body {
 
 .lt-sideapp-panel[hidden] {
     display: none;
+}
+
+.overlay:has(> .lt-sideapp-panel:not([hidden])) > .rightpanel {
+    min-width: min(480px, calc(100% - var(--lt-sideapp-rail-w) - var(--lt-sideapp-gap) - 280px));
 }
 
 .lt-sideapp-header {
@@ -163,7 +167,7 @@ body:has(.lt-sideapp-panel:not([hidden])) {
 /* Phones: there is no room for content and an app side by side. The open app takes the place of
    the page content; closing it brings the content back. The rail stays. The server may render the
    panel open (saved on a computer): it shows here only after a tap, which sets .lt-sideapp-open. */
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
     body {
         --lt-sideapp-rail-w: 40px;
         --lt-sideapp-gap: 0px;
@@ -181,7 +185,6 @@ body:has(.lt-sideapp-panel:not([hidden])) {
 
     .lt-sideapp-panel {
         flex: 1 1 0;
-        width: auto;
         min-width: 0;
         margin-left: 5px;
     }
