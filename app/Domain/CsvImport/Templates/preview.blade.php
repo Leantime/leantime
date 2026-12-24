@@ -112,6 +112,10 @@
                 {{ $table->rowsAbove === 1
                     ? sprintf(__('text.import_row_above_headings'), $table->headerRow)
                     : sprintf(__('text.import_rows_above_headings'), $table->rowsAbove, $table->headerRow) }}
+                {{-- The builder adds the plan's name above the table as the last column (Planner). --}}
+                @if (last($table->headers) === \Leantime\Domain\CsvImport\Services\TableBuilder::PLAN_NAME)
+                    {{ __('text.import_plan_name_column') }}
+                @endif
             </x-global::feedback.alert>
         @endif
 

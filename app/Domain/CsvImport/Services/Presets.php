@@ -320,6 +320,7 @@ class Presets
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
+     * - "sharedProject": see withSharedProject().
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -339,7 +340,7 @@ class Presets
             }
         }
         if ($empty === [] && $lists === [] && $milliseconds === []) {
-            return $rows;
+            return $this->withSharedProject($preset, $rows, $fields);
         }
 
         foreach ($rows as &$row) {
@@ -365,7 +366,115 @@ class Presets
         }
         unset($row);
 
+        return $this->withSharedProject($preset, $rows, $fields);
+    }
+
+    /**
+     * The rows with the project the file was exported from, in the preset's sharedProject column
+     * when it is matched to Project (Asana's "Projects"). A task in several projects names them
+     * all, separated by commas ("Garden, Events"), and a subtask often names none.
+     *
+     * A project name may hold a comma ("Seeds, Bulbs and Tools"), so a cell is read as every run
+     * of its comma-separated parts: "Events, Seeds, Bulbs and Tools" may be the project "Seeds,
+     * Bulbs and Tools". The runs in every row that names a project are the shared ones; a run
+     * inside a longer shared run ("Seeds" in "Seeds, Bulbs and Tools") is part of that name.
+     * When exactly one shared name is left, each row that names a project and each empty one
+     * gets it; the check table shows it. When none or several are left (tasks from many
+     * projects, or every task in the same two), the cells stay as they are, and the check step
+     * asks which project each one is. They also stay when a cell has more than MAX_PROJECT_PARTS
+     * parts, since the runs grow with the square of the parts.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withSharedProject(?array $preset, array $rows, array $fields): array
+    {
+        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['sharedProject'] ?? []));
+        $column = null;
+        foreach ($fields as $field) {
+            if ($field['leantimeField'] === 'projectName' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
+                $column = $field['sourceField'];
+                break;
+            }
+        }
+        if ($column === null) {
+            return $rows;
+        }
+
+        $shared = null;
+        foreach ($rows as $row) {
+            $cell = trim((string) ($row[$column] ?? ''));
+            if ($cell === '') {
+                continue;
+            }
+            $runs = self::commaRuns($cell);
+            if ($runs === null) {
+                return $rows;
+            }
+            $shared = $shared === null ? $runs : array_values(array_intersect($shared, $runs));
+        }
+        if ($shared === null) {
+            return $rows;
+        }
+        // A shared run inside a longer shared run is a piece of that name.
+        $inside = [];
+        foreach ($shared as $other) {
+            foreach (self::commaRuns($other) ?? [] as $run) {
+                if ($run !== $other) {
+                    $inside[$run] = true;
+                }
+            }
+        }
+        $names = array_values(array_filter($shared, fn (string $name): bool => ! isset($inside[$name])));
+        if (count($names) !== 1) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            $row[$column] = $names[0];
+        }
+        unset($row);
+
         return $rows;
+    }
+
+    /** The most comma-separated parts a Projects cell may have for the shared project to be looked for. */
+    private const MAX_PROJECT_PARTS = 20;
+
+    /**
+     * Every run of a cell's comma-separated parts, as written between its commas with only the
+     * ends trimmed: "A, B,C" gives A, B, C, "A, B", "B,C" and "A, B,C". Null when the cell has
+     * more than MAX_PROJECT_PARTS parts.
+     *
+     * @return array<int, string>|null
+     */
+    private static function commaRuns(string $cell): ?array
+    {
+        // Counted first, so a cell of millions of commas isn't taken apart.
+        if (substr_count($cell, ',') >= self::MAX_PROJECT_PARTS) {
+            return null;
+        }
+
+        $commas = [-1];
+        for ($at = strpos($cell, ','); $at !== false; $at = strpos($cell, ',', $at + 1)) {
+            $commas[] = $at;
+        }
+        $commas[] = strlen($cell);
+
+        $between = fn (int $from, int $to): string => trim(substr($cell, $commas[$from] + 1, $commas[$to] - $commas[$from] - 1));
+        $runs = [];
+        for ($start = 0; $start < count($commas) - 1; $start++) {
+            for ($end = $start + 1; $end < count($commas); $end++) {
+                // A run starts and ends with a part that isn't empty.
+                if ($between($start, $start + 1) !== '' && $between($end - 1, $end) !== '') {
+                    $runs[] = $between($start, $end);
+                }
+            }
+        }
+
+        return array_values(array_unique($runs));
     }
 
     /** A Trello label colour at the end of a label: " (green)", " (yellow_dark)". */

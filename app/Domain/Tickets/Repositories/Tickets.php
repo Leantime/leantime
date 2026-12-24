@@ -900,7 +900,12 @@ class Tickets
         }
 
         if (isset($searchCriteria['excludeType']) && $searchCriteria['excludeType'] != '') {
-            $query->where('zp_tickets.type', '<>', $searchCriteria['excludeType']);
+            // A NULL or empty type is a task, as the select above reads it: <> alone would drop
+            // those rows when excluding milestones, and keep them when excluding tasks.
+            $query->whereRaw(
+                'COALESCE(NULLIF('.$this->dbHelper->wrapColumn('zp_tickets.type').", ''), 'task') <> ?",
+                [$searchCriteria['excludeType']]
+            );
         }
 
         // A multi-project filter (program cross-project views) takes precedence over the

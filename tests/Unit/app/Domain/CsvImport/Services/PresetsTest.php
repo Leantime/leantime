@@ -355,8 +355,8 @@ class PresetsTest extends TestCase
         $suggested = $presets->suggest(self::ASANA, self::FIELDS, $asana, 'tickets');
         $this->assertSame([
             'Created At' => 'date', 'Name' => 'headline', 'Section/Column' => 'status', 'Assignee Email' => 'editorId',
-            'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Tags' => 'tags', 'Notes' => 'description', 'Priority' => 'priority',
-        ], $suggested, 'the section is the status, not the Status custom field; Assignee only shows a name');
+            'Start Date' => 'editFrom', 'Due Date' => 'dateToFinish', 'Tags' => 'tags', 'Notes' => 'description', 'Projects' => 'projectName', 'Priority' => 'priority',
+        ], $suggested, 'the section is the status, not the Status custom field; Assignee only shows a name; Projects names the project');
         $this->assertSame(['Task ID', 'Completed At'], [$presets->keyColumn($asana, self::ASANA), $presets->doneColumn($asana, self::ASANA)]);
         $this->assertNull($presets->doneColumn($presets->recognise(self::JIRA), self::JIRA));
 
@@ -403,6 +403,38 @@ class PresetsTest extends TestCase
         ], $presets->tools($language), 'one per tool, the preset named like it first; a tool without steps is left out; sorted by name');
     }
 
+    public function test_an_asana_file_names_the_project_it_was_exported_from_in_every_row(): void
+    {
+        $presets = new Presets;
+        $asana = $presets->recognise(self::ASANA, 'tickets');
+        $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Projects', 'leantimeField' => 'projectName']];
+        $projects = fn (array $cells) => array_column($presets->cleaned($asana, array_map(fn (string $cell) => ['Name' => 'Task', 'Projects' => $cell], $cells), $fields), 'Projects');
+
+        $this->assertSame(['Garden', 'Garden', 'Garden'], $projects(['Garden', 'Events, Garden', '']), 'a task in two projects and a subtask in none get the exported one');
+        $this->assertSame(['Events, Garden', 'Garden, Events'], $projects(['Events, Garden', 'Garden, Events']), 'every task in the same two: as in the file, for the check step to ask');
+        $this->assertSame(['Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools'], $projects(['Seeds, Bulbs and Tools', 'Events, Seeds, Bulbs and Tools', '']), 'a shared name with a comma stays whole, not its first piece');
+        $this->assertSame(['Seeds, Bulbs, Garden', 'Garden, Seeds'], $projects(['Seeds, Bulbs, Garden', 'Garden, Seeds']), 'two pieces shared in another order: as in the file');
+        $this->assertSame(['Garden, Events', 'Garden, Events'], $projects(['Garden, Events', 'Garden, Events']), 'every row the same: kept whole, as it may be one name; the check step asks about a project Leantime doesn\'t have');
+        $this->assertSame(['Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools'], $projects(['Seeds, Bulbs and Tools', 'Seeds, Bulbs and Tools']), 'a name with a comma stays whole');
+        $this->assertSame(['Garden', 'Events', ''], $projects(['Garden', 'Events', '']), 'tasks from many projects: as in the file');
+        $this->assertSame(['', ''], $projects(['', '']), 'no project in the file');
+        $this->assertSame(['Design,QA', 'Design,QA'], $projects(['Design,QA', 'Events, Design,QA']), 'a shared name keeps its commas and spaces as written');
+
+        $many = implode(', ', array_map(fn (int $i) => 'p'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), range(1, 1000)));
+        $before = memory_get_peak_usage();
+        $this->assertSame([$many, $many], $projects([$many, $many]), 'a cell with too many parts stays as it is, for the check step to ask');
+        $this->assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before, 'without building every run of its parts');
+        $this->assertSame(['Garden, Events', ''], array_column($presets->cleaned($asana, [['Projects' => 'Garden, Events'], ['Projects' => '']], [['sourceField' => 'Name', 'leantimeField' => 'headline']]), 'Projects'), 'only when Projects is matched to Project');
+    }
+
+    public function test_planner_and_clickup_name_the_project(): void
+    {
+        $presets = new Presets;
+        $planner = $presets->recognise(['Task ID', 'Task Name', 'Bucket Name', 'Progress', 'Priority', 'Assigned To', 'Created By', 'Created Date', 'Start Date', 'Due Date', 'Late', 'Completed Date', 'Completed By', 'Checklist Items', 'Labels', 'Plan name'], 'tickets');
+        $this->assertSame('planner', $planner['id'] ?? null);
+        $this->assertSame('projectName', $presets->suggest(['Task ID', 'Task Name', 'Bucket Name', 'Plan name'], self::FIELDS, $planner, 'tickets')['Plan name'] ?? null, 'the plan from the row above the table');
+    }
+
     public function test_a_clickup_export_is_recognised_and_matched(): void
     {
         $presets = new Presets;
@@ -410,7 +442,8 @@ class PresetsTest extends TestCase
         $this->assertSame('clickup', $clickup['id'] ?? null);
         $older = array_map(fn ($heading) => $heading === 'Folder Name' ? 'Project Name' : $heading, array_diff(self::CLICKUP, ['Assigned Comments']));
         $this->assertSame('clickup', $presets->recognise(array_values($older))['id'] ?? null, 'the 2020 export');
-        $this->assertNotContains('projectName', $presets->suggest(array_values($older), self::FIELDS, $clickup, 'tickets'), 'the 2020 export\'s Folder isn\'t the Leantime project');
+        $this->assertSame(['List Name'], array_keys($presets->suggest(array_values($older), self::FIELDS, $clickup, 'tickets'), 'projectName'), 'the List is the project; the 2020 export\'s Project Name is its Folder');
+        $this->assertSame('projectName', $presets->suggest(self::CLICKUP, self::FIELDS, $clickup, 'tickets')['List Name'] ?? null);
 
         $this->assertSame([
             'Task Name' => 'headline', 'Task Content' => 'description', 'Status' => 'status', 'Date Created' => 'date', 'Due Date' => 'dateToFinish',
