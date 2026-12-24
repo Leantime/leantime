@@ -22,7 +22,17 @@
 
             {{-- Without plugins it is there but hidden: pluginsController.js moves the first one in. --}}
             <div class="plugin-installed-section" data-plugin-installed-section @if ($installedPlugins === []) hidden @endif>
-                <x-global::elements.section-header as="h2">{{ __('text.installed_plugins') }}</x-global::elements.section-header>
+                <x-global::elements.section-header as="h2">
+                    {{ __('text.installed_plugins') }}
+                    @if (! $pluginsReadOnly)
+                        {{-- Shown when two or more plugins ask "Turn it on now?". --}}
+                        <x-slot:actions>
+                            <x-global::forms.button contentRole="default" inputType="button" hidden data-plugin-turn-on-all
+                                :data-label="__('buttons.turn_on_all')" :data-running="__('text.plugin_turning_on')">{{ __('buttons.turn_on_all') }}</x-global::forms.button>
+                        </x-slot:actions>
+                    @endif
+                </x-global::elements.section-header>
+                @includeWhen(! $pluginsReadOnly, 'plugins::partials.manage.turnOnAll')
                 <ul class="lt-list plugin-list" data-plugin-queue>
                     @foreach ($installedPlugins as $plugin)
                         @include('plugins::partials.manage.installedRow', [

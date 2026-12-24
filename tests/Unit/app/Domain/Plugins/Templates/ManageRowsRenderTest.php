@@ -265,6 +265,16 @@ class ManageRowsRenderTest extends TestCase
         }
     }
 
+    public function test_turn_on_all_can_tell_which_plugins_change_something_for_other_people(): void
+    {
+        $question = fn (?string $note) => $this->row('questionRow', ['plugin' => $this->installed(['enabled' => false]), 'installedAs' => 'acme_notes', 'note' => $note]);
+
+        $this->assertSame(0, $question(null)->query('//*[@data-plugin-note]')->length);
+        $this->assertSame('Others can do more.', $this->text($question('Others can do more.'), '//*[@data-plugin-note]'));
+        // "Turn on all" presses this button, so it does what the row's own "Turn on" does.
+        $this->assertSame(BASE_URL.'/hx/plugins/manage/enable', $question(null)->query('//button[@data-plugin-turn-on]')->item(0)->getAttribute('hx-post'));
+    }
+
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
     {
         $listing = new MarketplacePlugin;

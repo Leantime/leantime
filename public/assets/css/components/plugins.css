@@ -79,6 +79,35 @@
     opacity: .65;
 }
 
+/* "Turn on all", next to "Installed" */
+.maincontentinner .btn[data-plugin-turn-on-all] {
+    width: auto;
+    margin: 0;
+}
+
+.btn[data-plugin-turn-on-all][hidden] {
+    display: none;
+}
+
+.btn[data-plugin-turn-on-all][aria-disabled="true"] {
+    cursor: default;
+    opacity: .65;
+}
+
+.plugin-turn-on-all {
+    margin: -6px 0 8px;
+}
+
+.plugin-turn-on-all > [role="status"] {
+    border-radius: 4px;
+}
+
+.plugin-turn-on-alone:not(:empty) {
+    margin-top: 6px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
 /* Installed rows */
 .plugin-installed {
     /* The 32px picture and its gap: on phones the button lines up with the name. */

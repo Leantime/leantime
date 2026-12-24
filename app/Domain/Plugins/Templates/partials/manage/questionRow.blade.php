@@ -11,14 +11,14 @@
 
     {{ $plugin->description }}
     @if ($note)
-        <div class="plugin-note">{{ $note }}</div>
+        <div class="plugin-note" data-plugin-note>{{ $note }}</div>
     @endif
 
     <x-slot:trailing>
         <div class="plugin-question" role="group" aria-labelledby="pluginQuestion-{{ $plugin->id }}">
             <span class="plugin-question-text" id="pluginQuestion-{{ $plugin->id }}" tabindex="-1" data-plugin-focus>{{ __('text.plugin_turn_on_now') }}</span>
             <span class="plugin-question-answers">
-                <x-global::forms.button contentRole="default" inputType="button" hx-post="{{ BASE_URL }}/hx/plugins/manage/enable" :hx-vals="json_encode(['id' => (int) $plugin->id])"
+                <x-global::forms.button contentRole="default" inputType="button" data-plugin-turn-on hx-post="{{ BASE_URL }}/hx/plugins/manage/enable" :hx-vals="json_encode(['id' => (int) $plugin->id])"
                     hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-disabled-elt="#plugin-{{ $plugin->foldername }} .plugin-question-answers button">{{ __('buttons.enable') }}</x-global::forms.button>
                 <x-global::forms.button contentRole="ghost" inputType="button" hx-get="{{ BASE_URL }}/hx/plugins/manage/row?id={{ (int) $plugin->id }}"
                     hx-target="closest [data-plugin-row]" hx-swap="outerHTML">{{ __('buttons.not_now') }}</x-global::forms.button>
