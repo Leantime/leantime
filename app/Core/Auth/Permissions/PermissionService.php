@@ -40,6 +40,18 @@ class PermissionService
     private bool $grantMapIsEmpty = false;
 
     /**
+     * The grant map and the vocabulary meta, read from the cache once per request: a list checks
+     * several permissions for every row, and each check would read both again. Dropped with the
+     * resolved projects, so a queue worker reads them again for every job.
+     *
+     * @var array<string, array<int, string>>|null
+     */
+    private ?array $grantMap = null;
+
+    /** @var array<string, array{projectScoped: bool}>|null */
+    private ?array $permissionMeta = null;
+
+    /**
      * Effective role per user and project, resolved once per request: lists check a permission
      * for every row, and each resolution queries the project relation.
      *
@@ -141,11 +153,13 @@ class PermissionService
     }
 
     /**
-     * Drop the per-request project roles and memberships. Called when grants change and between
-     * queued jobs, where one worker process serves many users and requests.
+     * Drop the per-request project roles, memberships, grant map and vocabulary meta. Called when
+     * grants change and between queued jobs, where one worker process serves many users and requests.
      */
     public function forgetResolvedProjects(): void
     {
+        $this->grantMap = null;
+        $this->permissionMeta = null;
         $this->projectRoles = [];
         $this->projectMemberships = [];
     }
@@ -245,8 +259,7 @@ class PermissionService
      * grant map was rebuilt last. An empty map is not cached either — it means the role tables
      * are unseeded (every check denies), and caching it would pin that state until the next flush.
      * The empty result is remembered on this instance instead, so a page full of checks reads and
-     * logs it once per request. A non-empty map is not held in memory: long-running workers must
-     * keep seeing role edits flushed by other processes.
+     * logs it once per request. A non-empty map is held for the request, see {@see $grantMap}.
      *
      * @return array<string, array<int, string>>
      */
@@ -256,10 +269,14 @@ class PermissionService
             return [];
         }
 
+        if ($this->grantMap !== null) {
+            return $this->grantMap;
+        }
+
         $cachedMap = Cache::store()->get(self::MAP_CACHE_KEY);
 
         if (is_array($cachedMap)) {
-            return $cachedMap;
+            return $this->grantMap = $cachedMap;
         }
 
         $map = $this->repo->getRolePermissionMap();
@@ -273,7 +290,7 @@ class PermissionService
 
         Cache::store()->forever(self::MAP_CACHE_KEY, $map);
 
-        return $map;
+        return $this->grantMap = $map;
     }
 
     /**
@@ -283,7 +300,8 @@ class PermissionService
      */
     private function meta(): array
     {
-        return Cache::store()->rememberForever(self::META_CACHE_KEY, function () {
+        // An empty vocabulary (tables not seeded yet) is not kept, so a seed in this request counts.
+        return $this->permissionMeta ?: $this->permissionMeta = Cache::store()->rememberForever(self::META_CACHE_KEY, function () {
             $meta = [];
             foreach ($this->repo->getAllPermissions() as $permission) {
                 $meta[$permission['permissionKey']] = ['projectScoped' => (bool) $permission['isProjectScoped']];

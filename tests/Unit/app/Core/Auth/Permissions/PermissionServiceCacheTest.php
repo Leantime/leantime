@@ -92,4 +92,48 @@ class PermissionServiceCacheTest extends \Unit\TestCase
 
         $this->assertNull(Cache::store()->get('leantime.permissionMap'));
     }
+
+    public function test_a_page_full_of_checks_reads_the_cache_once(): void
+    {
+        $service = $this->service(['owner' => ['users.view']]);
+        $this->assertTrue($service->roleHasPermission('owner', 'users.view'));
+
+        Cache::store()->forget('leantime.permissionMap');
+        $this->assertTrue($service->roleHasPermission('owner', 'users.view'));
+        $this->assertSame(1, $this->mapReads, 'Later checks use the map this request already read');
+    }
+
+    public function test_the_next_queued_job_sees_grants_another_process_changed(): void
+    {
+        $service = $this->service(['owner' => ['users.view']]);
+        $this->assertTrue($service->roleHasPermission('owner', 'users.view'));
+
+        // Another process changed the role and saved the new map; the worker starts its next job.
+        Cache::store()->forever('leantime.permissionMap', ['owner' => []]);
+        $service->forgetResolvedProjects();
+
+        $this->assertFalse($service->roleHasPermission('owner', 'users.view'));
+    }
+
+    public function test_the_permission_vocabulary_is_read_once_per_request_and_again_after_a_flush(): void
+    {
+        $reads = 0;
+        $repo = $this->make(PermissionRepository::class, [
+            'getAllPermissions' => function () use (&$reads): array {
+                $reads++;
+
+                return [['permissionKey' => 'tickets.view', 'isProjectScoped' => 1]];
+            },
+        ]);
+        $service = new PermissionService($repo, $this->makeEmpty(RoleResolver::class), $this->makeEmpty(ChecksProjectAccess::class), $this->allModulesOn());
+
+        $this->assertTrue($service->isProjectScoped('tickets.view'));
+        Cache::store()->forget('leantime.permissionMeta');
+        $this->assertTrue($service->isManagedPermission('tickets.view'));
+        $this->assertSame(1, $reads);
+
+        $service->flushCache();
+        $this->assertTrue($service->isManagedPermission('tickets.view'));
+        $this->assertSame(2, $reads);
+    }
 }
