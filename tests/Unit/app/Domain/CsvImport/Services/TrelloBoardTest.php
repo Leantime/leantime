@@ -126,15 +126,15 @@ class TrelloBoardTest extends TestCase
         $this->assertSame(1, $table->headerRow);
         $this->assertSame(
             ['Name', 'Status', 'Assigned to', 'Due date', 'Start date', 'Description', 'Type', 'Board', 'Created',
-                'Budget', 'Size', 'Approved', 'Labels', 'Labels (2)', 'Due complete', 'Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'],
+                'Budget', 'Size', 'Approved', 'Labels', 'Labels (2)', 'Due complete', 'Archived', 'Checklist', 'Other members', 'Comments', 'Link', 'Parent', 'Card ID'],
             $table->headers,
             'what people read first; custom fields by name; one Labels column per label of the card with the most; the ids last'
         );
 
-        $this->assertSame(['To Do', 'Order seeds', 'Beans', 'Tomatoes', 'Done', 'Book the hall'], array_column($table->rows, 'Name'), 'each list before its cards; the To Do list is left of Done; checklist items in their order');
+        $this->assertSame(['To Do', 'Order seeds', 'Beans', 'Tomatoes', 'Archived card', 'Done', 'Book the hall', 'On an archived list'], array_column($table->rows, 'Name'), 'each list before its cards; the To Do list is left of Done; checklist items in their order; archived cards too, an archived list without a row');
         $this->assertSame([TrelloBoard::TYPE_LIST, 'l-todo', 'Garden club', ''], [$table->rows[0]['Type'], $table->rows[0]['Card ID'], $table->rows[0]['Board'], $table->rows[0]['Created']], 'a list has no Created date: a milestone made of it takes its dates from its cards');
         $this->assertSame(['Garden club'], array_values(array_unique(array_column($table->rows, 'Board'))), 'every row names the board');
-        $this->assertSame(2, $table->archived, 'an archived card and the card of an archived list are left out');
+        $this->assertSame(2, $table->archived, 'an archived card and the card of an archived list are counted');
     }
 
     public function test_a_card_row_holds_its_list_members_labels_dates_and_custom_fields(): void
@@ -213,7 +213,38 @@ class TrelloBoardTest extends TestCase
         $this->assertSame('', $table->rows[1]['Description']);
     }
 
-    public function test_a_board_without_open_cards_says_so(): void
+    public function test_a_board_without_cards_says_so(): void
+    {
+        $board = $this->board();
+        $board['cards'] = [];
+
+        $this->expectExceptionMessage('notification.import_trello_no_cards|%s');
+        $this->reader()->read($this->file(json_encode($board)));
+    }
+
+    public function test_archived_cards_come_in_marked_archived(): void
+    {
+        $rows = array_column($this->reader()->read($this->file(json_encode($this->board())))->rows, null, 'Name');
+
+        $this->assertSame(['Yes', 'l-todo', 'To Do'], [$rows['Archived card']['Archived'], $rows['Archived card']['Parent'], $rows['Archived card']['Status']], 'an archived card stays in its list');
+        $this->assertSame(['Yes', ''], [$rows['On an archived list']['Archived'], $rows['On an archived list']['Parent']], 'an archived list is no row, so its card has no list to go into');
+        $this->assertSame(['', ''], [$rows['Order seeds']['Archived'], $rows['Beans']['Archived']], 'open cards and checklist items');
+        $this->assertNotContains('Old ideas', array_column($this->reader()->read($this->file(json_encode($this->board())))->rows, 'Name'), 'an archived list is no row');
+    }
+
+    public function test_the_checklist_items_of_an_archived_card_are_archived_too(): void
+    {
+        $board = $this->board();
+        foreach ($board['cards'] as &$card) {
+            $card['closed'] = true;
+        }
+        unset($card);
+        $rows = array_column($this->reader()->read($this->file(json_encode($board)))->rows, 'Archived', 'Name');
+
+        $this->assertSame(['Yes', 'Yes'], [$rows['Beans'], $rows['Tomatoes']], 'an unticked item of an archived card is not open work');
+    }
+
+    public function test_a_board_with_only_archived_cards_is_read(): void
     {
         $board = $this->board();
         foreach ($board['cards'] as &$card) {
@@ -221,8 +252,10 @@ class TrelloBoardTest extends TestCase
         }
         unset($card);
 
-        $this->expectExceptionMessage('notification.import_trello_no_cards|%s');
-        $this->reader()->read($this->file(json_encode($board)));
+        $table = $this->reader()->read($this->file(json_encode($board)));
+
+        $this->assertSame(4, $table->archived);
+        $this->assertSame(['Yes'], array_values(array_unique(array_column(array_filter($table->rows, fn (array $row) => $row['Type'] === TrelloBoard::TYPE_CARD), 'Archived'))));
     }
 
     public function test_text_is_read_as_csv_even_when_it_is_a_board(): void
@@ -308,7 +341,7 @@ class TrelloBoardTest extends TestCase
         $board = $this->board();
         $board['cards'][0]['dueComplete'] = true;
 
-        $hall = $this->reader()->read($this->file(json_encode($board)))->rows[5];
+        $hall = $this->reader()->read($this->file(json_encode($board)))->rows[6];
 
         $this->assertSame(['Book the hall', 'Yes'], [$hall['Name'], $hall['Due complete']]);
     }

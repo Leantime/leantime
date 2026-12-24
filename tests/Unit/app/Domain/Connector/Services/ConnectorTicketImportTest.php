@@ -1981,6 +1981,36 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['Waiting' => [4]], $connector->reviewProblems($flags)['fixable']['Status'][Connector::UNKNOWN_STATUS]);
     }
 
+    public function test_an_archived_row_gets_leantimes_archived_status(): void
+    {
+        $fields = [
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Status', 'leantimeField' => 'status'],
+        ];
+        $projects = [
+            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name) => 9,
+            'isUserAssignedToProject' => fn () => true,
+        ];
+        $status = function (array $labels, array $row = [Connector::ARCHIVED => '1', 'Status' => '']) use ($fields, $projects): ?int {
+            $calls = [];
+            $connector = $this->connector($calls, ['getStatusLabels' => fn () => $labels], $projects);
+            $flags = $connector->parseValues($fields, [['Summary' => 'A', 'Project' => 'Website'] + $row], 'tickets');
+            $this->assertSame([], $flags, 'an archived row is no question');
+
+            return $connector->reviewedValues()[0]['status'];
+        };
+
+        // Leantime's protected Archived status (-1), also in a project with its own statuses.
+        $this->assertSame(-1, $status([3 => ['name' => 'status.new', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE'], 0 => ['name' => 'status.done', 'statusType' => 'DONE']]));
+        $this->assertSame(-1, $status([0 => ['name' => 'Finished', 'statusType' => 'DONE'], 8 => ['name' => 'Archived', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE']]), 'by its id, not a status someone named Archived');
+        // Without it (a status set the repository didn't complete): the usual done status.
+        $this->assertSame(0, $status([3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']]));
+        // Only the check step archives a row: a status cell can't ask for it.
+        $this->assertNull($status([3 => ['name' => 'status.new', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE']], ['Status' => 'kind:archived']));
+    }
+
     public function test_a_kind_of_status_finds_the_usual_status_on_a_translated_install(): void
     {
         // A German install: the default statuses are stored as language keys and read in German.
@@ -2090,6 +2120,28 @@ class ConnectorTicketImportTest extends TestCase
         // before and after them stays, a bold line of the person's own included.
         $this->assertSame('update', $calls[1][0]);
         $this->assertSame('<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Platform</p><p>Added after the import</p><p><strong>Decision:</strong> keep</p>', $calls[1][1]['description']);
+    }
+
+    /**
+     * Tickets::addTicket() refuses a milestone that isn't an Id, so a named one must not reach it.
+     */
+    public function test_a_row_that_names_its_milestone_is_imported_without_one(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls);
+
+        $fields = [
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Milestone', 'leantimeField' => 'milestoneid'],
+        ];
+        $connector->importValues($fields, [
+            ['Title' => 'By name', 'Milestone' => 'Release 1', 'projectId' => 9],
+            ['Title' => 'By Id', 'Milestone' => '12', 'projectId' => 9],
+        ], 'tickets');
+
+        $this->assertSame(['By name', 'By Id'], array_column(array_column($calls, 1), 'headline'));
+        $this->assertArrayNotHasKey('milestoneid', $calls[0][1]);
+        $this->assertSame('12', (string) $calls[1][1]['milestoneid']);
     }
 
     public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void
