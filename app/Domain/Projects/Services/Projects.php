@@ -1611,6 +1611,31 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * Narrows a list of the signed-in user's own projects to those where they have a permission.
+     *
+     * People have few different roles, so one project per role is checked instead of every project.
+     *
+     * @param  array  $projects  Rows with 'id' of projects the user is assigned to.
+     * @param  string  $permission  A project-scoped permission key that no project module can switch off.
+     * @return array The remaining rows, reindexed.
+     */
+    public function whereAllowed(array $projects, string $permission): array
+    {
+        $roles = [];
+        foreach ($projects === [] ? [] : $this->projectRepository->getUserProjectRelation($this->currentUserId()) as $relation) {
+            $roles[(int) $relation['projectId']] ??= (string) $relation['projectRole'];
+        }
+
+        $allowed = [];
+
+        return array_values(array_filter($projects, function (array $project) use ($roles, $permission, &$allowed): bool {
+            $role = 'role '.($roles[(int) $project['id']] ?? '');
+
+            return $allowed[$role] ??= $this->can($permission, (int) $project['id']);
+        }));
+    }
+
+    /**
      * Whether a project row is a type that holds to-dos (not a strategy or program).
      *
      * @param  array  $project  A project row with 'type'.

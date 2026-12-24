@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Help\Services;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\UI\UiState;
@@ -12,6 +13,7 @@ use Leantime\Domain\Help\Services\Helper;
 use Leantime\Domain\Help\Services\HelpGuide;
 use Leantime\Domain\Help\Services\OnboardingProgress;
 use Leantime\Domain\Help\Services\PageChecklist;
+use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Setting\Services\Setting;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
@@ -70,15 +72,17 @@ class HelpGuideTest extends TestCase
 
     /**
      * A guide whose Getting started part shows the given stage (or nothing).
+     *
+     * @param  list<string>  $denied  Permissions the person doesn't have (they have every other one).
      */
-    private function guide(?string $stage = 'steps', bool $todoDone = true, ?string $mode = 'full', ?ProjectModules $modules = null): HelpGuide
+    private function guide(?string $stage = 'steps', bool $todoDone = true, ?string $mode = 'full', ?ProjectModules $modules = null, array $denied = []): HelpGuide
     {
         $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
-        $progress->method('forUser')->willReturn($stage === null ? null : [
+        $progress->method('forUser')->willReturnCallback(fn ($id, $now, $canInvite, array $only) => $stage === null || $only === [] ? null : [
             'stage' => $stage,
-            'steps' => $steps,
-            'extras' => $stage === 'extras' ? ['app' => false, 'docs' => false] : [],
+            'steps' => array_intersect_key($steps, array_flip($only)),
+            'extras' => $stage === 'extras' ? ['app' => false, 'docs' => false] + ($canInvite ? ['team' => false] : []) : [],
         ]);
         $progress->method('stepDone')->willReturnCallback(fn (string $key) => $steps[$key] ?? false);
 
@@ -88,7 +92,57 @@ class HelpGuideTest extends TestCase
             $ui->set(HelpGuide::STATE_MODE, $mode);
         }
 
-        return new HelpGuide($ui, $progress, null, new PageChecklist($this->db, $ui, $progress), $modules);
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $key) => ! in_array($key, $denied, true));
+        // My Work asks for any of the person's projects.
+        $projects = $this->createMock(Projects::class);
+        $projects->method('whereAllowed')->willReturnCallback(fn (array $rows, string $key) => in_array($key, $denied, true) ? [] : [['id' => 1]]);
+
+        return new HelpGuide($ui, $progress, null, new PageChecklist($this->db, $ui, $progress), $modules, $permissions, $projects);
+    }
+
+    private const READ_ONLY = ['tickets.create', 'tickets.edit', 'goals.create', 'goals.edit', 'timesheets.create', 'projects.create', 'users.create', 'users.view', 'company.settings.edit'];
+
+    public function test_steps_need_the_permission_they_declare(): void
+    {
+        $titles = function (string $route, array $denied): array {
+            $page = $this->guide(null, denied: $denied)->forPage(self::USER, $route, false, false)['page'];
+
+            return [$page['mode'], array_column($page['items'], 'title')];
+        };
+
+        foreach (['dashboard.home', 'dashboard.show', 'tickets.roadmap', 'goalcanvas.dashboard', 'setting.editCompanySettings'] as $route) {
+            $this->assertCount(3, $titles($route, [])[1], $route);
+            $this->assertSame(['plain', []], $titles($route, self::READ_ONLY), $route);
+        }
+        $this->assertCount(1, $titles('tickets.showKanban', self::READ_ONLY)[1], 'other views of the to-dos');
+        $this->assertCount(2, $titles('projects.showMy', self::READ_ONLY)[1], 'open and star a project');
+
+        // One permission at a time, so a custom role gets exactly the steps it can do.
+        $this->assertCount(2, $titles('goalcanvas.dashboard', ['goals.create'])[1]);
+        $this->assertCount(2, $titles('setting.editCompanySettings', ['users.create'])[1]);
+    }
+
+    public function test_getting_started_counts_only_the_steps_the_person_can_do(): void
+    {
+        $none = $this->guide('steps', false, denied: self::READ_ONLY)->forPage(self::USER, 'dashboard.home', true, false);
+        $this->assertNull($none['gettingStarted']);
+        $this->assertSame([false, false, false, false], [$none['coach'], $none['autoOpen'], $none['openAfterTodo'], $none['rowsWait']]);
+        $this->assertNotSame('', $none['page']['fits'], 'the page is still explained');
+
+        // May plan to-dos and log time, but not add any: no arrow, and nothing waits for a first to-do.
+        $two = $this->guide('steps', false, denied: ['tickets.create'])->forPage(self::USER, 'dashboard.home', true, false);
+        $this->assertSame([0, 2], [$two['gettingStarted']['done'], $two['gettingStarted']['total']]);
+        $this->assertSame([false, false], [$two['coach'], $two['rowsWait']]);
+    }
+
+    public function test_invite_a_teammate_opens_a_page_the_person_may_see(): void
+    {
+        $link = fn (array $denied) => array_column($this->guide('extras', denied: $denied)->forPage(self::USER, 'dashboard.home', false, false)['page']['extras'], 'href', 'key')['team'] ?? null;
+
+        $this->assertStringEndsWith('/users/showAll', $link([]));
+        $this->assertSame('#/users/newUser', $link(['users.view']), 'a manager');
+        $this->assertNull($link(['users.view', 'users.create']));
     }
 
     /** Project modules with Goals switched off (every other module on). */
@@ -506,7 +560,7 @@ class HelpGuideTest extends TestCase
 
     public function test_extras_open_outside_links_in_a_new_tab(): void
     {
-        $page = $this->guide('extras')->forPage(self::USER, 'dashboard.home', false, false)['page'];
+        $page = $this->guide('extras', denied: ['users.create'])->forPage(self::USER, 'dashboard.home', false, false)['page'];
         $this->assertSame('extras', $page['mode'], 'My Work shows More to try once the three are done');
         $extras = $page['extras'];
 

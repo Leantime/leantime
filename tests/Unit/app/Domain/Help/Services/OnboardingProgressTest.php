@@ -304,6 +304,14 @@ class OnboardingProgressTest extends TestCase
         $this->assertTrue($owner()['extras']['team'], 'an invited teammate counts');
     }
 
+    public function test_only_the_steps_a_person_may_do_count(): void
+    {
+        $for = fn (array $only) => (new OnboardingProgress($this->db, new UiState($this->db)))->forUser(self::USER, $this->now, false, $only);
+
+        $this->assertSame(['timer' => false], $for(['timer'])['steps'] ?? null);
+        $this->assertNull($for([]));
+    }
+
     public function test_a_step_that_could_not_be_saved_is_not_done_yet(): void
     {
         $ui = $this->createMock(UiState::class);

@@ -41,7 +41,8 @@
                                     </x-global::forms.field>
 
                                     <x-global::forms.field layout="inline" for="companyName" :label="__('label.company_name')" :help="__('text.company_name_helper')">
-                                        <x-global::forms.text-input name="name" id="companyName" value="{{ $companySettings['name'] }}" aria-describedby="companyName-help" />
+                                        {{-- The name is stored escaped (htmlspecialchars + addslashes): undo that here, or every save escapes it once more. --}}
+                                        <x-global::forms.text-input name="name" id="companyName" value="{{ stripslashes(html_entity_decode((string) $companySettings['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) }}" aria-describedby="companyName-help" />
                                     </x-global::forms.field>
 
                                     @dispatchEvent('beforeTelemetrySettings')
