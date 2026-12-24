@@ -27,17 +27,27 @@
     margin-top: 40px;
 }
 
-.plugin-available:first-child {
+.plugin-installed-section[hidden] + .plugin-available {
     margin-top: 0;
 }
 
-.plugin-key-how {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
-    margin-bottom: 8px;
+/* "Bought a bundle?", the first row of the plugins that can be installed. */
+.plugin-bundle {
+    border-bottom: 1px solid var(--main-border-color);
+}
+
+.plugin-bundle[hidden],
+.plugin-bundle [hidden] {
+    display: none;
+}
+
+.plugin-bundle .btn {
+    min-width: 136px;
+}
+
+.plugin-bundle .btn[aria-disabled="true"] {
+    cursor: default;
+    opacity: .65;
 }
 
 /* Installed rows */
@@ -133,7 +143,7 @@
     margin: 0;
 }
 
-.plugin-key-form input[name="license"] {
+.plugin-key-form input[type="text"] {
     width: 240px;
     min-width: 0;
     margin: 0;
@@ -167,6 +177,10 @@
 
 .plugin-error:empty {
     display: none;
+}
+
+.plugin-error--quiet {
+    color: var(--color-text-muted);
 }
 
 .plugin-note {
@@ -227,7 +241,7 @@
         width: 100%;
     }
 
-    .plugin-key-form input[name="license"] {
+    .plugin-key-form input[type="text"] {
         flex: 1 1 0;
         width: 0;
     }

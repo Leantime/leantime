@@ -191,7 +191,6 @@ class Manage extends HtmxController
         }
 
         $this->tpl->assign('plugin', $plugin);
-        $this->tpl->assign('offerKey', (bool) $this->incomingRequest->input('offerKey', false));
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
         return $this->tpl->displayPartial('plugins::partials.manage.installedRow');

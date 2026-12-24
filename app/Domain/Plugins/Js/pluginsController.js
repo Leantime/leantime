@@ -6,24 +6,215 @@ leantime.pluginsController = (function () {
      *
      * The rows are htmx: installs run one at a time (hx-sync on the list) and every answer is the
      * row again. This says "Waiting" and "Installing", catches an empty box before anything is sent,
-     * moves the focus with the row, and offers the first key for the other boxes ("Bought a
-     * bundle?"). That key is only ever in the variable below: it isn't stored, and the server never
-     * sends one back.
+     * moves the focus with the row, and moves a plugin up under "Installed" once nothing is running.
+     *
+     * "Bought a bundle?" puts one key in the empty boxes, and its button sends every filled box through
+     * that same queue. Keys are only ever in the boxes and the variables below: they aren't stored, and
+     * the server never sends one back.
      */
-    var firstKey = null;
-    var isFirstInstall = true;
-    var typedKeys = {};
+    var bundleKey = '';
+    var run = { total: 0, installed: 0, left: [], key: '', isStopped: false };
 
     var keyBox = function (form) {
         return form.querySelector('input[name="license"]');
     };
 
-    var emptyKeyForms = function () {
-        return Array.prototype.filter.call(document.querySelectorAll('.plugin-available [data-plugin-key-form]'), function (form) {
-            var box = keyBox(form);
+    // As the server cleans it: spaces and invisible characters come along when a key is copied.
+    var cleanKey = function (key) {
+        return key.replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF]+/g, '');
+    };
 
-            return box && box.value.trim() === '' && !form.closest('[data-plugin-key]').hasAttribute('data-state');
+    // Plugins that can be installed with a key, and aren't being installed.
+    var installForms = function () {
+        return Array.prototype.filter.call(document.querySelectorAll('.plugin-available [data-plugin-key-form]'), function (form) {
+            return form.elements.identifier && !form.closest('[data-plugin-key]').hasAttribute('data-state');
         });
+    };
+
+    var filledForms = function () {
+        return installForms().filter(function (form) {
+            return cleanKey(keyBox(form).value) !== '';
+        });
+    };
+
+    var bundle = function (part) {
+        return document.querySelector('[data-plugin-bundle' + (part ? '-' + part : '') + ']');
+    };
+
+    // The button says how many plugins it installs, and where it is while it runs.
+    var showBundle = function () {
+        var button = bundle('install');
+        if (!button) {
+            return;
+        }
+
+        var count = filledForms().length;
+        var isRunning = run.left.length > 0;
+        button.setAttribute('aria-disabled', isRunning ? 'true' : 'false');
+        button.classList.toggle('btn-primary', isRunning || count > 0);
+        button.classList.toggle('btn-default', !isRunning && count === 0);
+        if (isRunning) {
+            button.textContent = button.getAttribute('data-running').replace('%1$s', run.total - run.left.length + 1).replace('%2$s', run.total);
+        } else {
+            button.textContent = count < 2 ? button.getAttribute('data-one') : button.getAttribute('data-many').replace('%s', count);
+        }
+    };
+
+    var showBundleError = function (message) {
+        var box = bundle('key');
+        bundle('error').textContent = message;
+        if (message === '') {
+            box.removeAttribute('aria-invalid');
+        } else {
+            box.setAttribute('aria-invalid', 'true');
+            box.focus();
+        }
+    };
+
+    // The empty boxes follow the bundle's box. A box with a key of its own keeps it.
+    var fillBoxes = function () {
+        var key = cleanKey(bundle('key').value);
+        installForms().forEach(function (form) {
+            var box = keyBox(form);
+            if (cleanKey(box.value) === '' || (bundleKey !== '' && cleanKey(box.value) === bundleKey)) {
+                box.value = key;
+                showError(form, '');
+            }
+        });
+        bundleKey = key;
+        showBundleError('');
+        bundle('done').textContent = '';
+        showBundle();
+    };
+
+    var installFilled = function () {
+        var forms = filledForms();
+        if (run.left.length > 0) {
+            return;
+        }
+        if (forms.length === 0) {
+            showBundleError(bundle('key').getAttribute('data-empty'));
+
+            return;
+        }
+
+        run = {
+            total: forms.length,
+            installed: 0,
+            key: bundleKey,
+            isStopped: false,
+            left: forms.map(function (form) {
+                return form.elements.identifier.value;
+            })
+        };
+        showBundleError('');
+        bundle('done').textContent = '';
+        forms.forEach(function (form) {
+            form.requestSubmit();
+        });
+        showBundle();
+    };
+
+    var isInstalled = function (row) {
+        return row.hasAttribute('data-plugin-installed') || row.querySelector('.plugin-installed') !== null;
+    };
+
+    // Up under "Installed", where a reload would show them too. Only when nothing runs, so rows don't
+    // move under someone's hands, and what has the focus stays where it is on the screen.
+    var moveInstalled = function () {
+        var section = document.querySelector('[data-plugin-installed-section]');
+        if (!section || run.left.length > 0 || document.querySelector('.plugin-available [data-plugin-key][data-state]')) {
+            return;
+        }
+
+        var rows = Array.prototype.filter.call(document.querySelectorAll('.plugin-available [data-plugin-row]'), isInstalled);
+        if (rows.length === 0) {
+            return;
+        }
+
+        var active = document.activeElement;
+        var before = active && active !== document.body ? active.getBoundingClientRect().top : null;
+        var name = function (row) {
+            return row.querySelector('.lt-list-item-title, .plugin-title-text > span').textContent.trim().toLowerCase();
+        };
+        var list = section.querySelector('[data-plugin-queue]');
+        rows.forEach(function (row) {
+            var next = Array.prototype.find.call(list.children, function (other) {
+                return name(other).localeCompare(name(row), undefined, { numeric: true }) > 0;
+            });
+            list.insertBefore(row, next || null);
+        });
+        section.hidden = false;
+
+        var available = document.querySelector('.plugin-available');
+        if (available.querySelector('[data-plugin-row]') === null) {
+            available.hidden = true;
+        } else if (bundle() && installForms().length < 2) {
+            bundle('how').hidden = true;
+            bundle('form').hidden = true;
+            bundle().hidden = bundle('done').textContent === '';
+        }
+
+        // Moving a row takes the focus away from it.
+        if (before !== null && document.contains(active)) {
+            active.focus({ preventScroll: true });
+            window.scrollBy(0, active.getBoundingClientRect().top - before);
+        }
+    };
+
+    // One plugin of "Install 12 plugins" is answered. While it runs the focus stays on the button. After
+    // the last one it goes to what needs an answer: a key that didn't work, or "Turn it on now?".
+    var answered = function (identifier) {
+        var place = run.left.indexOf(identifier);
+        if (place === -1) {
+            return;
+        }
+
+        run.left.splice(place, 1);
+        run.installed += document.querySelector('.plugin-available [name="identifier"][value="' + CSS.escape(identifier) + '"]') === null ? 1 : 0;
+        if (run.left.length > 0) {
+            showBundle();
+
+            return;
+        }
+
+        var active = document.activeElement;
+        var hadFocus = !active || active === document.body || active === bundle('install');
+        if (!run.isStopped) {
+            bundle('done').textContent = bundle('done').getAttribute('data-text').replace('%1$s', run.installed).replace('%2$s', run.total);
+        }
+        moveInstalled();
+        showBundle();
+        if (!hadFocus) {
+            return;
+        }
+
+        var target = run.isStopped ? bundle('key') : document.querySelector('.plugin-available [name="license"][aria-invalid="true"]')
+            || document.querySelector('[data-plugin-installed] [data-plugin-focus]');
+        if (target) {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'center' });
+        }
+    };
+
+    // What a refused key means for the other boxes that hold the same bundle's key.
+    var readRefusal = function (form, error) {
+        var problem = error.getAttribute('data-problem');
+        if (run.left.indexOf(form.elements.identifier.value) === -1 || run.key === '' || cleanKey(keyBox(form).value) !== run.key) {
+            return;
+        }
+
+        if (problem === 'not_in_bundle') {
+            // Nothing is wrong with the key: this plugin just isn't part of it.
+            keyBox(form).value = '';
+            error.classList.add('plugin-error--quiet');
+        } else if (problem === 'license_key_unknown' || problem === 'plan_ended') {
+            // The answer would be the same for every plugin, so it is asked once and said once.
+            run.isStopped = true;
+            bundle('error').textContent = error.firstElementChild.textContent;
+            bundle('key').setAttribute('aria-invalid', 'true');
+            error.textContent = '';
+        }
     };
 
     var setState = function (form, state) {
@@ -38,6 +229,8 @@ leantime.pluginsController = (function () {
         } else {
             wrapper.setAttribute('data-state', state);
         }
+        // A dozen rows that start waiting at once would be read out one by one.
+        busy.setAttribute('aria-live', state === 'waiting' && run.left.length > 0 ? 'off' : 'polite');
         busy.querySelector('[data-plugin-busy-text]').textContent = state === null ? '' : busy.getAttribute('data-' + state);
     };
 
@@ -61,7 +254,9 @@ leantime.pluginsController = (function () {
                 box.removeAttribute('aria-invalid');
             } else {
                 box.setAttribute('aria-invalid', 'true');
-                box.focus();
+                if (run.left.length === 0) {
+                    box.focus();
+                }
             }
         }
     };
@@ -69,6 +264,12 @@ leantime.pluginsController = (function () {
     // Before htmx sees the submit (it listens on the form itself).
     document.addEventListener('submit', function (event) {
         var form = event.target;
+        if (form.matches && form.matches('[data-plugin-bundle-form]')) {
+            event.preventDefault();
+            installFilled();
+
+            return;
+        }
         if (!form.matches || !form.matches('[data-plugin-key-form]')) {
             return;
         }
@@ -88,10 +289,41 @@ leantime.pluginsController = (function () {
 
         showError(form, '');
         setState(form, 'waiting');
-        if (box && form.elements.identifier) {
-            typedKeys[form.elements.identifier.value] = box.value;
+        if (bundle() && run.left.length === 0) {
+            // "11 of 13 installed" isn't true any more once one more is on its way.
+            bundle('done').textContent = '';
         }
+        showBundle();
     }, true);
+
+    // Enter in the bundle's box goes to the button: nothing installs before someone has seen how many.
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && event.target === bundle('key') && filledForms().length > 0) {
+            event.preventDefault();
+            bundle('install').focus();
+        }
+    });
+
+    document.addEventListener('input', function (event) {
+        if (event.target === bundle('key')) {
+            fillBoxes();
+        } else if (event.target.matches && event.target.matches('.plugin-available input[name="license"]')) {
+            showBundle();
+        }
+    });
+
+    // The bundle's key was refused: the plugins that wait with the same key aren't asked for any more.
+    document.addEventListener('htmx:beforeRequest', function (event) {
+        var form = event.detail.elt;
+        if (!run.isStopped || !form.matches || !form.matches('[data-plugin-key-form]') || !form.elements.identifier
+            || run.left.indexOf(form.elements.identifier.value) === -1 || cleanKey(keyBox(form).value) !== run.key) {
+            return;
+        }
+
+        event.preventDefault();
+        setState(form, null);
+        setTimeout(answered, 50, form.elements.identifier.value);
+    });
 
     document.addEventListener('htmx:beforeSend', function (event) {
         var form = event.detail.elt;
@@ -100,11 +332,11 @@ leantime.pluginsController = (function () {
         }
     });
 
-    // The person was offered nothing yet, so the first answered question may bring the offer along.
-    document.addEventListener('htmx:configRequest', function (event) {
-        var question = event.detail.elt.closest ? event.detail.elt.closest('[data-plugin-installed]') : null;
-        if (question && question.hasAttribute('data-first') && firstKey !== null && emptyKeyForms().length > 0) {
-            event.detail.parameters.offerKey = 1;
+    // Every request ends here, also one without an answer. Its row is on the page a moment later.
+    document.addEventListener('htmx:afterRequest', function (event) {
+        var form = event.detail.requestConfig ? event.detail.requestConfig.elt : event.detail.elt;
+        if (run.left.length > 0 && form.matches && form.matches('[data-plugin-key-form]') && form.elements.identifier) {
+            setTimeout(answered, 50, form.elements.identifier.value);
         }
     });
 
@@ -114,6 +346,7 @@ leantime.pluginsController = (function () {
             if (form.matches && form.matches('[data-plugin-key-form]')) {
                 setState(form, null);
                 showError(form, form.getAttribute('data-failed'));
+                showBundle();
             }
 
             // "More plugins" didn't come: say so, with a way to try again, in place of the loading lines.
@@ -125,13 +358,6 @@ leantime.pluginsController = (function () {
             }
         });
     });
-
-    var withdrawOffer = function () {
-        firstKey = null;
-        document.querySelectorAll('[data-plugin-offer]').forEach(function (element) {
-            element.remove();
-        });
-    };
 
     // A row that came back takes over the focus, unless the person is busy somewhere else.
     var focusRow = function (row) {
@@ -197,6 +423,7 @@ leantime.pluginsController = (function () {
         var row = event.detail.elt;
         if (row.matches && row.matches('.plugin-available')) {
             goToRow(window.location.hash);
+            showBundle();
 
             return;
         }
@@ -204,30 +431,15 @@ leantime.pluginsController = (function () {
             return;
         }
 
-        // The marketplace identifier the row was installed with; empty for a folder someone copied in.
-        var installed = row.getAttribute('data-plugin-installed');
-        if (installed) {
-            if (isFirstInstall) {
-                firstKey = typedKeys[installed] || null;
-                row.setAttribute('data-first', '');
-            } else {
-                // A second plugin with its own key: this isn't a bundle.
-                withdrawOffer();
-            }
-            isFirstInstall = false;
-            delete typedKeys[installed];
-        }
-        // A row asked for before the offer was used or withdrawn can still bring it back.
-        if (firstKey === null) {
-            withdrawOffer();
-        }
-
         var form = row.querySelector('[data-plugin-key-form]');
         var error = row.querySelector('[data-plugin-error]');
         var box = form ? keyBox(form) : null;
+        if (form && form.elements.identifier && error) {
+            readRefusal(form, error);
+        }
         if (box && error) {
             // The box is the one from before the answer (hx-preserve), so it doesn't know yet.
-            if (error.textContent.trim() !== '') {
+            if (error.textContent.trim() !== '' && !error.classList.contains('plugin-error--quiet')) {
                 box.setAttribute('aria-invalid', 'true');
             } else {
                 box.removeAttribute('aria-invalid');
@@ -235,6 +447,8 @@ leantime.pluginsController = (function () {
         }
 
         focusRow(row);
+        moveInstalled();
+        showBundle();
     });
 
     document.addEventListener('click', function (event) {
@@ -247,19 +461,6 @@ leantime.pluginsController = (function () {
                 box.querySelector('input[name="license"]').focus();
             }
 
-            return;
-        }
-
-        if (event.target.closest('[data-plugin-use-key]') && firstKey !== null) {
-            var forms = emptyKeyForms();
-            forms.forEach(function (form) {
-                keyBox(form).value = firstKey;
-                showError(form, '');
-            });
-            withdrawOffer();
-            if (forms.length > 0) {
-                keyBox(forms[0]).focus();
-            }
         }
     });
 

@@ -7,7 +7,6 @@
     $problem       Why it could not be turned on just now: {@see \Leantime\Domain\Plugins\Services\Plugins::lastEnableProblem()}.
     $keyProblem    PluginProblem when another key was refused just now.
     $keySaved      Another key was saved just now.
-    $offerKey      Offer the key it was installed with for the empty key boxes on this page.
     $loadAgain     Just turned on: ask for this row once more, now that the plugin is loaded.
     $pluginsReadOnly  Plugins can only be turned on and off here (LEAN_PLUGINS_READ_ONLY).
 --}}
@@ -22,7 +21,6 @@
     // Its files can only come back with a key: the one it has ("Install again"), or a new one.
     $canChangeKey = $isMarketplace && ! ($filesMissing && $pluginsReadOnly);
     $needsKey = $canChangeKey && (! empty($keyProblem) || ($filesMissing && ! $hasKey) || ($problem !== null && \Leantime\Domain\Plugins\Models\PluginProblem::needsKey($problem['problem'])));
-    $offerKey = ! empty($offerKey) && $problem === null;
     $key = 'installed-'.($plugin->id ?? $plugin->foldername);
 
     // The small line under the name: what needs an answer. The button next to it is the answer.
@@ -37,12 +35,11 @@
         ! $fits => sprintf(__('text.plugin_too_old'), $appVersion),
         $isSystem => __('text.system_plugin_locked'),
         $plugin->renewalUpdate !== null && $plugin->availableUpdate === null => sprintf(__('text.plugin_update_needs_renewal'), dtHelper()->userNow()->setDate(...array_map('intval', explode('-', (string) $plugin->updatesEndedOn)))->formatDateForUser()),
-        $offerKey => __('text.plugin_bought_bundle'),
         default => null,
     };
 @endphp
 <li class="plugin-row" id="plugin-{{ $plugin->foldername }}" data-plugin-row
-    @if (! empty($loadAgain)) hx-get="{{ BASE_URL }}/hx/plugins/manage/row?id={{ (int) $plugin->id }}{{ $offerKey ? '&offerKey=1' : '' }}" hx-trigger="load" hx-swap="outerHTML" @endif>
+    @if (! empty($loadAgain)) hx-get="{{ BASE_URL }}/hx/plugins/manage/row?id={{ (int) $plugin->id }}" hx-trigger="load" hx-swap="outerHTML" @endif>
     <x-global::elements.accordion size="sm" row class="plugin-installed" :open="$needsKey || ! empty($keySaved)">
         <x-slot:title>
             <span class="plugin-title">
@@ -50,7 +47,7 @@
                 <span class="plugin-title-text">
                     <span>{{ $plugin->name }}</span>
                     @if ($line)
-                        <span class="lt-accordion-subtitle" @if ($offerKey) data-plugin-offer @endif>{{ $line }}</span>
+                        <span class="lt-accordion-subtitle">{{ $line }}</span>
                     @endif
                 </span>
             </span>
@@ -78,10 +75,6 @@
                 </span>
             @elseif ($filesMissing)
                 <span class="plugin-action"></span>
-            @elseif ($offerKey)
-                <span class="plugin-action">
-                    <x-global::forms.button contentRole="default" inputType="button" data-plugin-offer data-plugin-use-key>{{ __('buttons.use_key_for_rest') }}</x-global::forms.button>
-                </span>
             @elseif ($isSystem)
                 <span class="plugin-action"></span>
             @elseif ($plugin->availableUpdate !== null)

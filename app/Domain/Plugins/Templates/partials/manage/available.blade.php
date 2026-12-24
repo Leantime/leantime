@@ -2,7 +2,7 @@
     "More plugins": what can be installed. Loaded after the page, because it asks the marketplace.
 
     $available     {@see \Leantime\Domain\Plugins\Services\PluginList::available()}
-    $hasInstalled  Whether there is an "Installed" list above it. Without one the page needs no headings.
+    $hasInstalled  Whether there is an "Installed" list above it.
     $showPictures  Whether pictures from the marketplace may load.
 --}}
 @php
@@ -10,23 +10,20 @@
 @endphp
 <div class="plugin-available">
     @if ($rows !== [] || $available['unreadable'] !== [] || ! $available['storeReachable'])
-        @if ($hasInstalled)
-            <x-global::elements.section-header as="h2" class="plugin-available-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
-                {{ __('headlines.more_plugins') }}
-                @if ($available['store'] !== [])
-                    <x-slot:actions>@include('plugins::partials.manage.whereIsMyKey')</x-slot:actions>
-                @endif
-            </x-global::elements.section-header>
-        @elseif ($available['store'] !== [])
-            <div class="plugin-key-how">
-                <span>{{ __('text.plugin_key_how') }}</span>
-                @include('plugins::partials.manage.whereIsMyKey')
-            </div>
-        @endif
+        <x-global::elements.section-header as="h2" class="plugin-available-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
+            {{ __('headlines.more_plugins') }}
+            @if ($available['store'] !== [])
+                <x-slot:actions>@include('plugins::partials.manage.whereIsMyKey')</x-slot:actions>
+            @endif
+        </x-global::elements.section-header>
 
         {{-- Only someone who added a plugin by hand can have something here that Leantime can't read. --}}
         @if ($available['unreadable'] !== [])
             <x-global::feedback.alert tone="warning" class="tw-mb-m">{{ sprintf(__('text.plugin_folder_unreadable'), implode(', ', $available['unreadable'])) }}</x-global::feedback.alert>
+        @endif
+
+        @if (count($available['store']) > 1)
+            @include('plugins::partials.manage.bundle')
         @endif
 
         @if ($rows !== [])

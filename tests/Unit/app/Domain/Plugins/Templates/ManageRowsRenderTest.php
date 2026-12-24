@@ -239,13 +239,33 @@ class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//form')->length);
     }
 
-    public function test_the_bundle_offer_shows_only_when_asked_for_and_not_with_a_problem(): void
+    public function test_one_box_for_a_bundles_key_comes_first_when_two_plugins_can_be_installed(): void
     {
-        $offers = fn (array $data) => $this->row('installedRow', $data + ['plugin' => $this->installed()])->query('//*[@data-plugin-use-key]')->length;
+        $listing = function (string $name): MarketplacePlugin {
+            $plugin = new MarketplacePlugin;
+            $plugin->identifier = 'acme_'.$name;
+            $plugin->name = $name;
 
-        $this->assertSame(0, $offers([]));
-        $this->assertSame(1, $offers(['offerKey' => true]));
-        $this->assertSame(0, $offers(['offerKey' => true, 'problem' => $this->problem()]));
+            return $plugin;
+        };
+        $list = fn (array $store, bool $hasInstalled) => $this->row('available', [
+            'available' => ['byHand' => [], 'store' => $store, 'unreadable' => [], 'storeReachable' => true],
+            'hasInstalled' => $hasInstalled,
+        ]);
+
+        foreach ([true, false] as $hasInstalled) {
+            $page = $list([$listing('Notes'), $listing('Week')], $hasInstalled);
+            $this->assertSame('More plugins', $this->text($page, '//h2'));
+            $this->assertSame(1, $page->query('//*[@data-plugin-bundle]/following::ul[@data-plugin-queue]')->length);
+            // Without a name the browser never sends the bundle's key, with or without the script.
+            $this->assertSame(0, $page->query('//*[@data-plugin-bundle]//input[@name]')->length);
+            $this->assertSame(['Install %s plugins', 'Installing %1$s of %2$s'], array_map(
+                fn (string $name) => $page->query('//*[@data-plugin-bundle-install]')->item(0)->getAttribute($name),
+                ['data-many', 'data-running'],
+            ));
+        }
+
+        $this->assertSame(0, $list([$listing('Notes')], true)->query('//*[@data-plugin-bundle]')->length);
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
