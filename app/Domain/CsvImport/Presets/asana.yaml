@@ -24,6 +24,12 @@ columns:
   Tags: tags
   # When the task was made: a new to-do keeps it.
   Created At: date
+  # The project the task is in: the check step finds the project of that name or offers to create it.
+  Projects: projectName
+
+# A task in several projects names them all ("Garden, Events") and a subtask often names none: each
+# row gets the project every task in the file is in, the one the file was exported from.
+sharedProject: [Projects]
 
 # The column that names each task in Asana. Leantime remembers it with the to-do, so importing the
 # same project again can update the to-dos instead of adding them twice.

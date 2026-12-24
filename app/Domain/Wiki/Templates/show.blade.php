@@ -151,8 +151,8 @@
                                         <x-global::forms.text-input
                                                id="wikiTitleEditable"
                                                variant="headline"
-                                               value="{{ e($currentArticle->title) }}"
-                                               data-original="{{ e($currentArticle->title) }}"
+                                               value="{{ $currentArticle->title }}"
+                                               data-original="{{ $currentArticle->title }}"
                                                placeholder="{{ __('input.placeholders.wiki_title') }}"
                                                autocomplete="off" />
                                     </div>

@@ -21,7 +21,7 @@
                 <x-global::elements.list-item icon="fa-solid fa-clock-rotate-left" :title="__('label.import_customize_before')">
                     {{ sprintf(__($beforeOne !== '' ? 'text.import_count_tickets_one' : 'text.import_count_tickets'), number_format(count($importedBefore))) }}
                     <x-slot:trailing>
-                        <x-global::forms.select name="importedBefore" aria-label="{{ __('label.import_customize_before') }}">
+                        <x-global::forms.select name="importedBefore" width="lg" aria-label="{{ __('label.import_customize_before') }}">
                             <option value="update" @selected(($matchParams['importedBefore'] ?? '') === 'update')>{{ __('buttons.import_before_update'.$beforeOne) }}</option>
                             <option value="new" @selected(($matchParams['importedBefore'] ?? '') === 'new')>{{ __('buttons.import_before_new'.$beforeOne) }}</option>
                         </x-global::forms.select>
@@ -38,7 +38,7 @@
                     </x-slot:title>
                     {{ sprintf(__(($structure['epics'] ?? 0) === 1 ? 'text.import_customize_epics_one' : 'text.import_customize_epics'), number_format($structure['epics'])) }}
                     <x-slot:trailing>
-                        <x-global::forms.select name="importEpics" aria-label="{{ __('label.import_customize_epics') }}">
+                        <x-global::forms.select name="importEpics" width="lg" aria-label="{{ __('label.import_customize_epics') }}">
                             <option value="milestones" @selected(($matchParams['importEpics'] ?? '') === 'milestones')>{{ __('label.import_customize_milestones') }}</option>
                             <option value="todos" @selected(($matchParams['importEpics'] ?? '') === 'todos')>{{ __('label.import_customize_todos') }}</option>
                         </x-global::forms.select>
@@ -52,7 +52,7 @@
                 <x-global::elements.list-item icon="fa-solid fa-table-columns" :title="__('label.import_customize_lists')">
                     {{ implode(', ', $structure['lists']) }}
                     <x-slot:trailing>
-                        <x-global::forms.select name="importLists" aria-label="{{ __('label.import_customize_lists') }}">
+                        <x-global::forms.select name="importLists" width="lg" aria-label="{{ __('label.import_customize_lists') }}">
                             <option value="statuses" @selected(($structure['listChoice'] ?? '') === 'statuses')>{{ __('label.import_lists_statuses') }}</option>
                             <option value="milestones" @selected(($structure['listChoice'] ?? '') === 'milestones')>{{ __('label.import_lists_milestones') }}</option>
                         </x-global::forms.select>
@@ -69,7 +69,7 @@
                     </x-slot:title>
                     {{ implode(', ', array_column($structure['newSprints'], 'name')) }}
                     <x-slot:trailing>
-                        <x-global::forms.select name="newSprints" aria-label="{{ __('label.import_customize_sprints') }}">
+                        <x-global::forms.select name="newSprints" width="lg" aria-label="{{ __('label.import_customize_sprints') }}">
                             <option value="create" @selected(($matchParams['newSprints'] ?? '') === 'create')>{{ __('buttons.import_sprints_create') }}</option>
                             <option value="leave" @selected(($matchParams['newSprints'] ?? '') === 'leave')>{{ __('buttons.import_sprints_leave') }}</option>
                         </x-global::forms.select>
@@ -83,7 +83,7 @@
                 <x-global::elements.list-item icon="fa-solid fa-circle-check" :title="__('label.import_customize_completed')">
                     {{ sprintf(__($structure['completed'] === 1 ? 'text.import_count_tickets_one' : 'text.import_count_tickets'), number_format($structure['completed'])) }}
                     <x-slot:trailing>
-                        <x-global::forms.select name="completedTasks" aria-label="{{ __('label.import_customize_completed') }}">
+                        <x-global::forms.select name="completedTasks" width="lg" aria-label="{{ __('label.import_customize_completed') }}">
                             <option value="done" @selected(($matchParams['completedTasks'] ?? '') === 'done')>{{ __('label.import_customize_completed_done') }}</option>
                             <option value="keep" @selected(($matchParams['completedTasks'] ?? '') === 'keep')>{{ __('label.import_customize_completed_keep') }}</option>
                         </x-global::forms.select>
@@ -99,7 +99,8 @@
                     <x-slot:trailing>
                         <input type="hidden" name="choose[{{ $fix['key'] }}][column]" value="{{ $fix['column'] }}" />
                         <input type="hidden" name="choose[{{ $fix['key'] }}][from]" value="{{ $fix['from'] }}" />
-                        <x-global::forms.select name="choose[{{ $fix['key'] }}][to]" aria-label="{{ sprintf(__('label.import_question_becomes'), $fix['from']) }}">
+                        {{-- Wide: an option can be a whole name, "New status “Waiting on council” (in progress)". --}}
+                        <x-global::forms.select name="choose[{{ $fix['key'] }}][to]" width="lg" aria-label="{{ sprintf(__('label.import_question_becomes'), $fix['from']) }}">
                             <option value="">{{ $fix['toLabel'] }}</option>
                             @foreach (($fix['options'] ?? $fixOptions[$fix['kind']] ?? []) as $value => $label)
                                 @continue((string) $value === (string) $fix['to'] && empty($fix['skipped']))
@@ -132,7 +133,7 @@
                         @elseif ($fill['kind'] === 'date')
                             <x-global::forms.date-picker name="choose[{{ $fill['key'] }}][to]" id="fill-{{ $fill['key'] }}" aria-label="{{ $fill['label'] }}" />
                         @else
-                            <x-global::forms.select name="choose[{{ $fill['key'] }}][to]" aria-label="{{ $fill['label'] }}">
+                            <x-global::forms.select name="choose[{{ $fill['key'] }}][to]" width="lg" aria-label="{{ $fill['label'] }}">
                                 <option value="">{{ __('label.import_fill_leave_empty') }}</option>
                                 @foreach (($fill['options'] ?? $fixOptions[$fill['kind']] ?? []) as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>

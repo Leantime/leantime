@@ -75,13 +75,24 @@ class Preview extends Controller
         $this->tpl->assign('integrationId', $integrationId);
         $this->tpl->assign('largeFile', $table->rowCount() > self::LARGE_FILE_ROWS);
         $this->tpl->assign('mcpServerEnabled', $this->plugins->isEnabled(self::MCP_PLUGIN));
-        // What each row is: asked here. Only a choice already made for this upload is shown as chosen.
-        $this->tpl->assign('leantimeEntities', $this->integrations->getAvailableEntities());
+        // What each row is: asked here. A choice already made for this upload is shown as chosen.
+        $entities = $this->integrations->getAvailableEntities();
+        $this->tpl->assign('leantimeEntities', $entities);
         $integration = $this->integrations->get($integrationId);
-        $this->tpl->assign('chosenEntity', is_object($integration) ? (string) ($integration->entity ?? '') : '');
-        // A file from a tool Leantime knows: the hint says so (nothing is chosen for the person).
+        $chosenEntity = is_object($integration) ? (string) ($integration->entity ?? '') : '';
+        // A file from a tool Leantime knows: the hint says so.
         $preset = $this->presets->recognise(array_map(strval(...), $table->headers));
         $this->tpl->assign('preset', $preset);
+        // Nothing chosen yet and the tool's rows can only be one thing (to-dos): the select starts
+        // on it and the hint says why, so the person sees the choice and can change it.
+        $suggestedEntity = $chosenEntity === '' ? $this->presets->defaultEntity($preset) : null;
+        if ($suggestedEntity !== null && isset($entities[$suggestedEntity])) {
+            $chosenEntity = $suggestedEntity;
+        } else {
+            $suggestedEntity = null;
+        }
+        $this->tpl->assign('chosenEntity', $chosenEntity);
+        $this->tpl->assign('suggestedEntity', $suggestedEntity);
         // A tool's export without the column that names each row: how to get it next time.
         $this->tpl->assign('missingKeyHint', $this->presets->missingKeyHint($preset, array_map(strval(...), $table->headers), $table->rows));
 

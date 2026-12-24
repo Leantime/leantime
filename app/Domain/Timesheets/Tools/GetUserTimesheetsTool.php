@@ -31,10 +31,10 @@ class GetUserTimesheetsTool extends Tool
     {
         return [
             'dateFrom' => $schema->string()
-                ->description('Start date in ISO8601 format.')
+                ->description('First day, YYYY-MM-DD or in your date format (from the start of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'dateTo' => $schema->string()
-                ->description('End date in ISO8601 format.')
+                ->description('Last day, YYYY-MM-DD or in your date format (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'projectId' => $schema->integer()
                 ->description('Project ID to filter by (optional).'),
@@ -63,8 +63,11 @@ class GetUserTimesheetsTool extends Tool
     {
         $arguments = $request->all();
 
-        $fromDate = dtHelper()->parseUserDateTime($arguments['dateFrom']);
-        $toDate = dtHelper()->parseUserDateTime($arguments['dateTo']);
+        $range = TimesheetDateRange::fromArguments($arguments['dateFrom'] ?? null, $arguments['dateTo'] ?? null);
+        if ($range === null) {
+            return Response::error(TimesheetDateRange::ERROR);
+        }
+        [$fromDate, $toDate] = $range;
 
         $userId = session('userdata.id');
         $projectId = ($arguments['projectId'] ?? null);

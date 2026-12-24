@@ -153,11 +153,15 @@
                         // empty choice says that instead of "Don't import".
                         $baseHeading = mb_strtolower(\Leantime\Domain\CsvImport\Services\Presets::baseHeading((string) $heading));
                         $keptForLinks = in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true) || in_array($baseHeading, $structureColumns ?? [], true);
+                        // Trello's Archived column is read whether or not it's matched to a field.
+                        $usedForArchived = $heading === ($archivedColumn ?? null);
                     @endphp
                     <tr>
                         <td>
                             <strong>{{ $heading }}</strong>
-                            @if (in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true))
+                            @if ($usedForArchived)
+                                <span class="lt-cell-note">{{ __('text.import_column_archived') }}</span>
+                            @elseif (in_array($heading, [$keyColumn ?? null, $refColumn ?? null], true))
                                 <span class="lt-cell-note">{{ __('text.import_column_key') }}</span>
                             @elseif (in_array($baseHeading, $structureColumns ?? [], true))
                                 <span class="lt-cell-note">{{ __('text.import_column_structure') }}</span>
@@ -175,7 +179,7 @@
                         <td>
                             {{-- "Don't import" comes first, so a column that matches no field stays out of the import. --}}
                             <x-global::forms.select name="field_{{ md5($heading) }}" width="md" :aria-label="$heading" data-import-column>
-                                <option value="">{{ __($keptForLinks ? 'label.import_kept_for_links' : 'label.dont_map') }}</option>
+                                <option value="">{{ __($usedForArchived ? 'label.import_used_automatically' : ($keptForLinks ? 'label.import_kept_for_links' : 'label.dont_map')) }}</option>
                                 @foreach ($leantimeFields as $key => $field)
                                     <option value="{{ $heading }}|{{ $key }}" @if (($matchedField[$heading] ?? null) === $key) selected @endif>{{ $field['name'] }}</option>
                                 @endforeach

@@ -2,8 +2,6 @@
 
 namespace Leantime\Domain\Timesheets\Tools;
 
-use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
-use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
@@ -37,10 +35,10 @@ class GetTimeEntriesTool extends Tool
     {
         return [
             'dateFrom' => $schema->string()
-                ->description('First day, YYYY-MM-DD.')
+                ->description('First day, YYYY-MM-DD or in your date format (from the start of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'dateTo' => $schema->string()
-                ->description('Last day, YYYY-MM-DD.')
+                ->description('Last day, YYYY-MM-DD or in your date format (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'projectId' => $schema->integer()
                 ->description('Only entries in this project.'),
@@ -75,18 +73,12 @@ class GetTimeEntriesTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $dateFrom = $request->get('dateFrom');
-        $dateTo = $request->get('dateTo');
-        try {
-            if (! is_string($dateFrom) || ! is_string($dateTo) || dtHelper()->isImpossibleDay($dateFrom) || dtHelper()->isImpossibleDay($dateTo)) {
-                throw new InvalidFormatException('Not a date');
-            }
-            // The user's whole days, as UTC: entries are stored in UTC.
-            $from = dtHelper()->parseUserDateTime($dateFrom)->startOfDay()->setToDbTimezone();
-            $to = dtHelper()->parseUserDateTime($dateTo)->endOfDay()->setToDbTimezone();
-        } catch (UnreadableDate) {
-            return Response::error('Give dateFrom and dateTo as YYYY-MM-DD.');
+        // The person's whole days, as UTC: entries are stored in UTC.
+        $range = TimesheetDateRange::fromArguments($request->get('dateFrom'), $request->get('dateTo'));
+        if ($range === null) {
+            return Response::error(TimesheetDateRange::ERROR);
         }
+        [$from, $to] = $range;
 
         $projectId = $request->get('projectId') === null ? -1 : filter_var($request->get('projectId'), FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
         if ($projectId === null) {
